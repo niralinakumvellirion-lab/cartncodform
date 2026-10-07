@@ -431,6 +431,51 @@ function renderEmailDocument(design, opts){
     +'\n</body>\n</html>';
 }
 
+// ── designFromTemplate ────────────────────────────────────────────────────────
+// Builds a design object for renderEmailDocument from a saved template + store.
+// Lives here so the SAME function is used by both backend render paths and the
+// frontend live-preview (the file is synced verbatim in Phase E3).
+// store: { shopName, logoUrl, primaryColor, shopDomain }
+// opts:  { placeholder } — true only for previews without a real photo
+
+var DEFAULT_LAYOUT_BY_TYPE={special_offer:'poster',festival:'float',normal:'letter'};
+
+function _isValidHex(v){return typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v.trim());}
+
+function designFromTemplate(template,store,opts){
+  opts=opts||{};
+  var type=template.type||'normal';
+  var shopDomain=(store&&store.shopDomain)||(template&&template.shopDomain)||'';
+  var storeName=(store&&store.shopName)||(shopDomain.split('.')[0])||'Store';
+  var color=_isValidHex(template.color)
+    ?template.color
+    :(_isValidHex(store&&store.primaryColor)?store.primaryColor:'#4f46e5');
+  return {
+    layout:   template.layout   ||DEFAULT_LAYOUT_BY_TYPE[type]||'letter',
+    color:    color,
+    hFont:    template.hFont    ||'arial',
+    bFont:    template.bFont    ||'arial',
+    radius:   template.radius   ||'round',
+    store:    storeName,
+    subject:  template.subject  ||'',
+    eyebrow:  template.eyebrow  ||'',
+    headline: template.headline ||template.subject||'',
+    offer:    template.offerText||null,
+    body:     template.body     ||'',
+    cta:      template.ctaLabel ||'',
+    ctaUrl:   template.ctaUrl   ||null,
+    note:     template.note     ||'',
+    image:    template.imageUrl ||null,
+    imgW:     template.imgW     ||null,
+    imgH:     template.imgH     ||null,
+    pageBg:   template.pageBg   ||null,
+    cardBg:   template.cardBg   ||null,
+    showLogo: template.showLogo ||false,
+    logoUrl:  (store&&store.logoUrl)||null,
+    placeholder:opts.placeholder===true
+  };
+}
+
 // ── guarded export ─────────────────────────────────────────────────────────────
 if(typeof module!=='undefined'&&module.exports){
   module.exports={
@@ -438,6 +483,7 @@ if(typeof module!=='undefined'&&module.exports){
     soften:soften,onColour:onColour,rgba:rgba,
     FONTS:FONTS,FONT_ORDER:FONT_ORDER,LAYOUT_INFO:LAYOUT_INFO,
     layoutInfo:layoutInfo,bgDefaults:bgDefaults,PRESETS:PRESETS,
-    themeFor:themeFor,renderEmail:renderEmail,renderEmailDocument:renderEmailDocument
+    themeFor:themeFor,renderEmail:renderEmail,renderEmailDocument:renderEmailDocument,
+    DEFAULT_LAYOUT_BY_TYPE:DEFAULT_LAYOUT_BY_TYPE,designFromTemplate:designFromTemplate
   };
 }
