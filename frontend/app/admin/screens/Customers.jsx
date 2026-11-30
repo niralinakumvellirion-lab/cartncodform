@@ -23,8 +23,6 @@ function PageHeader({ title, subtitle, action }) {
           <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
         )}
       </div>
-      <div style={{ height: 3, background: 'linear-gradient(90deg, #4f46e5, #818cf8)',
-                    borderRadius: 2, marginTop: 12, width: 48 }} />
     </div>
   );
 }
@@ -76,7 +74,7 @@ const SIGNAL_LABELS = {
 };
 
 // ── Export panel chip styles ──────────────────────────────────────────────────
-const chipSelected   = { background: '#eef2ff', color: '#3730a3', border: '1px solid #818cf8', borderRadius: 20, padding: '6px 14px', fontSize: 13, fontWeight: 500, cursor: 'pointer', minHeight: 36, lineHeight: '1.4' };
+const chipSelected   = { background: '#F1F1F1', color: '#303030', border: '1px solid #8A8A8A', borderRadius: 20, padding: '6px 14px', fontSize: 13, fontWeight: 500, cursor: 'pointer', minHeight: 36, lineHeight: '1.4' };
 const chipUnselected = { background: '#fff',    color: '#374151', border: '1px solid #d1d5db', borderRadius: 20, padding: '6px 14px', fontSize: 13, fontWeight: 500, cursor: 'pointer', minHeight: 36, lineHeight: '1.4' };
 const chipStyle = (selected) => selected ? chipSelected : chipUnselected;
 
@@ -136,7 +134,7 @@ function NumberInput({ value, onChange, placeholder, min = 0 }) {
       value={value}
       onChange={e => onChange(e.target.value)}
       style={{ width: 100, padding: '7px 10px', fontSize: 13, border: '1px solid #d1d5db', borderRadius: 8, outline: 'none' }}
-      onFocus={e => { e.target.style.borderColor = '#818cf8'; }}
+      onFocus={e => { e.target.style.borderColor = '#8A8A8A'; }}
       onBlur={e => { e.target.style.borderColor = '#d1d5db'; }}
     />
   );
@@ -296,9 +294,9 @@ function ExportPanel({ shop, initialSegment, initialSearch, onClose, isMobile })
   }
 
   const dlDisabled = downloading || counting || ct === 0 || overLimit;
-  const bannerBg = overLimit ? '#fffbeb' : (ct === 0 && !counting ? '#f9fafb' : '#eef2ff');
-  const bannerBorder = overLimit ? '#fcd34d' : (ct === 0 && !counting ? '#e5e7eb' : '#c7d2fe');
-  const bannerColor = overLimit ? '#92400e' : (ct === 0 && !counting ? '#6b7280' : '#312e81');
+  const bannerBg = overLimit ? '#fffbeb' : (ct === 0 && !counting ? '#f9fafb' : '#F1F1F1');
+  const bannerBorder = overLimit ? '#fcd34d' : (ct === 0 && !counting ? '#e5e7eb' : '#E3E3E3');
+  const bannerColor = overLimit ? '#92400e' : (ct === 0 && !counting ? '#6b7280' : '#303030');
 
   const panelWidth = isMobile ? '100%' : 560;
 
@@ -363,7 +361,7 @@ function ExportPanel({ shop, initialSegment, initialSearch, onClose, isMobile })
               </div>
             ) : ct === 0 ? (
               <div style={{ fontSize: 13, color: bannerColor }}>No customers match. Loosen a filter to include more people.
-                {activeFilters > 0 && <> <button type="button" onClick={resetAll} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#4f46e5', fontSize: 13, padding: 0, textDecoration: 'underline' }}>Reset all filters</button></>}
+                {activeFilters > 0 && <> <button type="button" onClick={resetAll} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#005BD3', fontSize: 13, padding: 0, textDecoration: 'underline' }}>Reset all filters</button></>}
               </div>
             ) : (
               <div style={{ color: bannerColor }}>
@@ -372,7 +370,7 @@ function ExportPanel({ shop, initialSegment, initialSearch, onClose, isMobile })
                   {activeFilters > 0 ? `customer${ct !== 1 ? 's' : ''} match your ${activeFilters} filter${activeFilters !== 1 ? 's' : ''}` : `customer${ct !== 1 ? 's' : ''} in your store`}
                 </span>
                 {activeFilters > 0 && (
-                  <> · <button type="button" onClick={resetAll} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#4f46e5', fontSize: 13, padding: 0, textDecoration: 'underline' }}>Reset all filters</button></>
+                  <> · <button type="button" onClick={resetAll} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#005BD3', fontSize: 13, padding: 0, textDecoration: 'underline' }}>Reset all filters</button></>
                 )}
               </div>
             )}
@@ -415,7 +413,7 @@ function ExportPanel({ shop, initialSegment, initialSearch, onClose, isMobile })
               onChange={e => setSearch(e.target.value)}
               placeholder="e.g. @gmail.com"
               style={{ width: '100%', boxSizing: 'border-box', padding: '8px 12px', fontSize: 13, border: '1px solid #d1d5db', borderRadius: 8, outline: 'none' }}
-              onFocus={e => { e.target.style.borderColor = '#818cf8'; }}
+              onFocus={e => { e.target.style.borderColor = '#8A8A8A'; }}
               onBlur={e => { e.target.style.borderColor = '#d1d5db'; }}
             />
           </div>
@@ -529,12 +527,12 @@ function ExportPanel({ shop, initialSegment, initialSearch, onClose, isMobile })
 
           {/* ACTIVITY SHEET */}
           <SectionLabel>Add browsing activity</SectionLabel>
-          <label style={{ display: 'flex', gap: 12, alignItems: 'flex-start', cursor: 'pointer', padding: '12px 14px', border: `1px solid ${inclActivity ? '#818cf8' : '#e5e7eb'}`, borderRadius: 10, background: inclActivity ? '#f5f3ff' : '#fafafa' }}>
+          <label style={{ display: 'flex', gap: 12, alignItems: 'flex-start', cursor: 'pointer', padding: '12px 14px', border: `1px solid ${inclActivity ? '#8A8A8A' : '#e5e7eb'}`, borderRadius: 10, background: inclActivity ? '#F7F7F7' : '#fafafa' }}>
             <input
               type="checkbox"
               checked={inclActivity}
               onChange={e => setInclActivity(e.target.checked)}
-              style={{ marginTop: 2, flexShrink: 0, accentColor: '#4f46e5' }}
+              style={{ marginTop: 2, flexShrink: 0, accentColor: '#303030' }}
             />
             <div>
               <div style={{ fontSize: 13, fontWeight: 600, color: '#111827' }}>Include an "Activity" sheet</div>
@@ -575,7 +573,7 @@ function ExportPanel({ shop, initialSegment, initialSearch, onClose, isMobile })
               style={{
                 flex: 1,
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                background: dlDisabled ? '#e5e7eb' : '#4f46e5',
+                background: dlDisabled ? '#e5e7eb' : '#303030',
                 color: dlDisabled ? '#6b7280' : '#fff',
                 border: 'none', borderRadius: 10, padding: '0 18px', height: 44,
                 fontSize: 13, fontWeight: 600, cursor: dlDisabled ? 'not-allowed' : 'pointer',
@@ -786,8 +784,8 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
           <div style={{
             display: 'inline-flex', alignItems: 'center', gap: 6,
-            background: '#ede9fe', borderRadius: 20, padding: '4px 12px 4px 10px',
-            fontSize: 12, fontWeight: 600, color: '#4f46e5',
+            background: '#F1F1F1', borderRadius: 20, padding: '4px 12px 4px 10px',
+            fontSize: 12, fontWeight: 600, color: '#005BD3',
           }}>
             <span>Signal: {SIGNAL_LABELS[activeSignalType] || activeSignalType.replace(/_/g, ' ')}</span>
             <button
@@ -796,7 +794,7 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
               aria-label="Clear signal filter"
               style={{
                 background: 'none', border: 'none', cursor: 'pointer',
-                color: '#6d28d9', fontSize: 14, lineHeight: 1, padding: 0,
+                color: '#303030', fontSize: 14, lineHeight: 1, padding: 0,
               }}
             >×</button>
           </div>
@@ -1076,7 +1074,7 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
                                   gap: 10, minWidth: 0 }}>
                       <div style={{
                         width: 34, height: 34, borderRadius: '50%',
-                        background: '#eef2ff', color: '#4f46e5',
+                        background: '#F1F1F1', color: '#005BD3',
                         display: 'flex', alignItems: 'center',
                         justifyContent: 'center', fontSize: 13,
                         fontWeight: 700, flexShrink: 0,

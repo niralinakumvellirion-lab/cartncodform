@@ -8,7 +8,7 @@ import { ShimmerRow, ShimmerTable } from '../components/Shimmer';
 // (same paths/viewBox), replacing the emoji previously used here.
 const CartIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-    stroke="#6366f1" strokeWidth="2" strokeLinecap="round"
+    stroke="#005BD3" strokeWidth="2" strokeLinecap="round"
     strokeLinejoin="round">
     <circle cx="9" cy="21" r="1"/>
     <circle cx="20" cy="21" r="1"/>
@@ -18,7 +18,7 @@ const CartIcon = () => (
 
 const CreditCardIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-    stroke="#6366f1" strokeWidth="2" strokeLinecap="round"
+    stroke="#005BD3" strokeWidth="2" strokeLinecap="round"
     strokeLinejoin="round">
     <rect x="1" y="4" width="22" height="16" rx="2" ry="2"/>
     <line x1="1" y1="10" x2="23" y2="10"/>
@@ -27,7 +27,7 @@ const CreditCardIcon = () => (
 
 const CheckCircleIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-    stroke="#6366f1" strokeWidth="2" strokeLinecap="round"
+    stroke="#005BD3" strokeWidth="2" strokeLinecap="round"
     strokeLinejoin="round">
     <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
     <polyline points="22 4 12 14.01 9 11.01"/>
@@ -36,7 +36,7 @@ const CheckCircleIcon = () => (
 
 const RepeatIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-    stroke="#6366f1" strokeWidth="2" strokeLinecap="round"
+    stroke="#005BD3" strokeWidth="2" strokeLinecap="round"
     strokeLinejoin="round">
     <polyline points="17 1 21 5 17 9"/>
     <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
@@ -59,7 +59,7 @@ const FILTER_TABS = [
 // JSX below) — the tile's count no longer uses it, per this task.
 const ACTIVITY_TYPES = [
   { key: 'add_to_cart', Icon: CartIcon, label: 'Added to cart', color: '#f59e0b' },
-  { key: 'checkout_start', Icon: CreditCardIcon, label: 'Started checkout', color: '#8b5cf6' },
+  { key: 'checkout_start', Icon: CreditCardIcon, label: 'Started checkout', color: '#616161' },
   { key: 'purchase', Icon: CheckCircleIcon, label: 'Purchased', color: '#10b981' },
   { key: 'revisit', Icon: RepeatIcon, label: 'Revisited', color: '#3b82f6' },
 ];
@@ -69,7 +69,7 @@ const ACTIVITY_TYPES = [
 // ("Checkout started" vs. the tile's "Started checkout"), used verbatim.
 const BADGE_CONFIG = {
   add_to_cart: { icon: '🛒', label: 'Added to cart', color: '#f59e0b' },
-  checkout_start: { icon: '💳', label: 'Checkout started', color: '#8b5cf6' },
+  checkout_start: { icon: '💳', label: 'Checkout started', color: '#616161' },
   purchase: { icon: '✅', label: 'Purchased', color: '#10b981' },
   revisit: { icon: '🔁', label: 'Revisited', color: '#3b82f6' },
 };

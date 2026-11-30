@@ -318,7 +318,7 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
             aria-checked={enabled}
             aria-label="Enable quantity tiers"
             onClick={() => setEnabled((v) => !v)}
-            style={{ ...styles.toggle, background: enabled ? '#4F46E5' : '#9CA3AF' }}
+            style={{ ...styles.toggle, background: enabled ? '#303030' : '#9CA3AF' }}
           >
             <span style={{ ...styles.toggleKnob, transform: enabled ? 'translateX(20px)' : 'translateX(0)' }} />
           </button>
@@ -722,7 +722,7 @@ const styles = {
   numInput: { width: 70, padding: '6px 8px', border: '1px solid #D1D5DB', borderRadius: 6, fontSize: 14 },
   textInput: { width: '100%', padding: '6px 8px', border: '1px solid #D1D5DB', borderRadius: 6, fontSize: 14 },
   removeBtn: { background: 'none', border: 'none', color: '#9CA3AF', cursor: 'pointer', fontSize: 14, padding: '4px 8px' },
-  addBtn: { background: 'none', border: 'none', color: '#4F46E5', cursor: 'pointer', fontSize: 13, padding: '4px 0', fontWeight: 500 },
+  addBtn: { background: 'none', border: 'none', color: '#005BD3', cursor: 'pointer', fontSize: 13, padding: '4px 0', fontWeight: 500 },
   fieldLabel: { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: '#374151', fontWeight: 500, marginBottom: 14 },
   colorRow: { display: 'flex', alignItems: 'center', gap: 8 },
   colorPicker: { width: 36, height: 36, border: '1px solid #D1D5DB', borderRadius: 6, cursor: 'pointer', padding: 2 },
@@ -736,7 +736,7 @@ const styles = {
   amberIcon: { flexShrink: 0, fontSize: 16 },
   saveRow: { display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' },
   saveBtn: {
-    background: '#4F46E5', color: '#fff', border: 'none', borderRadius: 6,
+    background: '#303030', color: '#fff', border: 'none', borderRadius: 6,
     padding: '10px 20px', fontWeight: 600, fontSize: 14, cursor: 'pointer',
   },
   syncOk: { fontSize: 13, color: '#059669' },
@@ -758,5 +758,5 @@ const styles = {
   perkQty: { fontSize: 13, fontWeight: 700, color: '#171A22', minWidth: 64 },
   perkCheck: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#374151', cursor: 'pointer' },
   giftChip: { display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#065F46', background: '#ECFDF5', borderRadius: 6, padding: '4px 8px' },
-  linkBtn: { background: 'none', border: 'none', color: '#4F46E5', cursor: 'pointer', fontSize: 12, padding: 0, textDecoration: 'underline' },
+  linkBtn: { background: 'none', border: 'none', color: '#005BD3', cursor: 'pointer', fontSize: 12, padding: 0, textDecoration: 'underline' },
 };

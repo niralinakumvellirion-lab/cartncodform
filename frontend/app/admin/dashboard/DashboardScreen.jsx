@@ -36,15 +36,15 @@ const DS = {
     marginBottom: 16,
   },
   pageTitle: {
-    fontSize: 22,
-    fontWeight: 800,
-    color: '#0f0f0f',
+    fontSize: 20,
+    fontWeight: 650,
+    color: '#303030',
     margin: 0,
     letterSpacing: '-0.3px',
   },
   pageSubtitle: {
     fontSize: 13,
-    color: '#9ca3af',
+    color: '#616161',
     margin: '4px 0 0',
     fontWeight: 400,
   },
@@ -56,8 +56,8 @@ const DS = {
     letterSpacing: '0.06em',
     marginBottom: 10,
   },
-  primary: '#4f46e5',
-  primaryLight: '#eef2ff',
+  primary: '#303030',
+  primaryLight: '#F1F1F1',
   success: '#16a34a',
   successLight: '#dcfce7',
   warning: '#d97706',
@@ -71,7 +71,7 @@ const DS = {
   gray600: '#4b5563',
   gray900: '#111827',
   btnPrimary: {
-    background: '#4f46e5',
+    background: '#303030',
     color: '#fff',
     border: 'none',
     borderRadius: 9,
@@ -152,8 +152,8 @@ function SidebarCalendar({ from, to, onRangeSelect, onClear }) {
     return new Date(y, m - 1, d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   }
 
-  const accent      = '#4f46e5';
-  const accentLight = '#eef2ff';
+  const accent      = '#303030';
+  const accentLight = '#F1F1F1';
 
   return (
     <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12, padding: '14px 16px' }}>
@@ -275,8 +275,6 @@ function PageHeader({ title, subtitle, action }) {
           <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
         )}
       </div>
-      <div style={{ height: 3, background: 'linear-gradient(90deg, #4f46e5, #818cf8)',
-                    borderRadius: 2, marginTop: 12, width: 48 }} />
     </div>
   );
 }
@@ -1434,7 +1432,7 @@ export default function DashboardScreen({ shop }) {
                                     ? navigate(`/admin/email-templates?template=${r.template.id}&focus=photo`)
                                     : navigate('/admin/email-templates')
                                   }
-                                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#4f46e5', color: '#fff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#303030', color: '#fff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
                                 >
                                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
@@ -2118,7 +2116,7 @@ export default function DashboardScreen({ shop }) {
                     style={{
                       flex: 1, padding: '10px 0', borderRadius: 8,
                       border: 'none',
-                      background: (sendingNow || multiDateMode) ? '#818cf8' : '#4f46e5',
+                      background: (sendingNow || multiDateMode) ? '#8A8A8A' : '#303030',
                       color: '#fff', fontSize: 13, fontWeight: 700,
                       cursor: (sendingNow || multiDateMode) ? 'not-allowed' : 'pointer',
                       opacity: (sendingNow || multiDateMode) ? 0.5 : 1,
@@ -2310,7 +2308,7 @@ export default function DashboardScreen({ shop }) {
                         }}>
                           <div style={{
                             width: 12, height: 12,
-                            background: '#4f46e5', borderRadius: 3,
+                            background: '#303030', borderRadius: 3,
                             flexShrink: 0,
                           }} />
                           <span style={{ fontSize: 8, fontWeight: 700,
@@ -2348,7 +2346,7 @@ export default function DashboardScreen({ shop }) {
                           <div style={{
                             width: 32, height: 32, borderRadius: 6,
                             overflow: 'hidden', flexShrink: 0,
-                            background: '#eef2ff',
+                            background: '#F1F1F1',
                             display: 'flex', alignItems: 'center',
                             justifyContent: 'center',
                           }}>
@@ -2407,7 +2405,7 @@ export default function DashboardScreen({ shop }) {
                         gap: 5, padding: '7px 8px 3px',
                       }}>
                         <div style={{ width: 12, height: 12,
-                                      background: '#4f46e5', borderRadius: 3,
+                                      background: '#303030', borderRadius: 3,
                                       flexShrink: 0 }} />
                         <span style={{ fontSize: 8, fontWeight: 700,
                                        color: 'rgba(255,255,255,0.7)', flex: 1 }}>

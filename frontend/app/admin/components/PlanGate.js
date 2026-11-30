@@ -137,7 +137,7 @@ export default function PlanGate({ children }) {
           }}
         >
           <span>{notice}</span>
-          <a href={plansHref} style={{ color: '#4F46E5', fontWeight: 700, textDecoration: 'none' }}>
+          <a href={plansHref} style={{ color: '#005BD3', fontWeight: 700, textDecoration: 'none' }}>
             See plans
           </a>
         </div>

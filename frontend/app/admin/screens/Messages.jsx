@@ -28,15 +28,15 @@ const DS = {
     marginBottom: 16,
   },
   pageTitle: {
-    fontSize: 22,
-    fontWeight: 800,
-    color: '#0f0f0f',
+    fontSize: 20,
+    fontWeight: 650,
+    color: '#303030',
     margin: 0,
     letterSpacing: '-0.3px',
   },
   pageSubtitle: {
     fontSize: 13,
-    color: '#9ca3af',
+    color: '#616161',
     margin: '4px 0 0',
     fontWeight: 400,
   },
@@ -48,8 +48,8 @@ const DS = {
     letterSpacing: '0.06em',
     marginBottom: 10,
   },
-  primary: '#4f46e5',
-  primaryLight: '#eef2ff',
+  primary: '#303030',
+  primaryLight: '#F1F1F1',
   success: '#16a34a',
   successLight: '#dcfce7',
   warning: '#d97706',
@@ -63,7 +63,7 @@ const DS = {
   gray600: '#4b5563',
   gray900: '#111827',
   btnPrimary: {
-    background: '#4f46e5',
+    background: '#303030',
     color: '#fff',
     border: 'none',
     borderRadius: 9,
@@ -98,9 +98,7 @@ function PageHeader({ title, subtitle, action }) {
         {action && (
           <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
         )}
-      </div>
-      <div style={{ height: 3, background: 'linear-gradient(90deg, #4f46e5, #818cf8)',
-                    borderRadius: 2, marginTop: 12, width: 48 }} />
+      </div>
     </div>
   );
 }
@@ -207,7 +205,7 @@ const FILTER_TABS = [
 function BellIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-      stroke="#4f46e5" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+      stroke="#005BD3" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
       aria-hidden="true" style={{ display: 'block', flexShrink: 0 }}>
       <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
       <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
@@ -560,7 +558,7 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
                     <span
                       style={{
                         fontSize: '11px',
-                        color: '#6366f1',
+                        color: '#005BD3',
                         marginLeft: '8px',
                       }}
                     >
@@ -627,7 +625,7 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
                   >
                     {identifier}
                   </div>
-                  <div style={{ fontSize: '11px', color: '#6366f1' }}>
+                  <div style={{ fontSize: '11px', color: '#005BD3' }}>
                     {signalLabel}
                   </div>
                 </div>

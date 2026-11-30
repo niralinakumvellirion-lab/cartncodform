@@ -23,7 +23,7 @@ const STARTER_TYPES = ['special_offer', 'festival', 'normal'];
 const DS = {
   fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   btnPrimary: {
-    background: '#4f46e5', color: '#fff', border: 'none', borderRadius: 9,
+    background: '#303030', color: '#fff', border: 'none', borderRadius: 9,
     padding: '7px 18px', fontSize: 13, fontWeight: 700, cursor: 'pointer',
   },
   btnSecondary: {
@@ -51,7 +51,7 @@ function NumberedCard({ n, title, children }) {
       }}>
         <span style={{
           width: 24, height: 24, borderRadius: '50%',
-          background: 'var(--acc, #4f46e5)', color: '#fff',
+          background: 'var(--acc, #303030)', color: '#fff',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontSize: 11, fontWeight: 800, flexShrink: 0,
         }}>{n}</span>
@@ -563,7 +563,7 @@ export default function EmailTemplatesScreen() {
       <button type="button" onClick={surpriseMe} style={{
         display: 'inline-flex', alignItems: 'center', gap: 5,
         padding: '4px 10px', fontSize: 11, fontWeight: 700, borderRadius: 999, cursor: 'pointer',
-        background: 'var(--acc, #4f46e5)', color: '#fff', border: 'none', outline: 'none',
+        background: 'var(--acc, #303030)', color: '#fff', border: 'none', outline: 'none',
       }}>
         Surprise me
       </button>
@@ -603,8 +603,8 @@ export default function EmailTemplatesScreen() {
           {LAYOUT_INFO && LAYOUT_INFO.length > 0 && (
             <span style={{
               fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999,
-              background: 'var(--accsoft, #eef0ff)', color: 'var(--acc, #4f46e5)',
-              border: '1px solid var(--acc, #4f46e5)',
+              background: 'var(--accsoft, #F1F1F1)', color: 'var(--acc, #005BD3)',
+              border: '1px solid var(--acc, #303030)',
             }}>
               {LAYOUT_INFO.length} styles
             </span>
@@ -626,8 +626,8 @@ export default function EmailTemplatesScreen() {
           {FONT_ORDER && FONT_ORDER.length > 0 && (
             <span style={{
               fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999,
-              background: 'var(--accsoft, #eef0ff)', color: 'var(--acc, #4f46e5)',
-              border: '1px solid var(--acc, #4f46e5)',
+              background: 'var(--accsoft, #F1F1F1)', color: 'var(--acc, #005BD3)',
+              border: '1px solid var(--acc, #303030)',
             }}>
               {FONT_ORDER.length} families
             </span>
@@ -646,7 +646,7 @@ export default function EmailTemplatesScreen() {
               {['special_offer', 'festival', 'normal'].map(key => (
                 <button key={key} onClick={() => setDraftField('type', key)} style={{
                   padding: '5px 12px', fontSize: 12, fontWeight: 700, borderRadius: 8, cursor: 'pointer',
-                  background: draft.type === key ? '#4f46e5' : '#f3f4f6',
+                  background: draft.type === key ? '#303030' : '#f3f4f6',
                   color: draft.type === key ? '#fff' : '#374151',
                   border: draft.type === key ? 'none' : '1px solid #e5e7eb',
                 }}>
@@ -659,7 +659,7 @@ export default function EmailTemplatesScreen() {
 
         {/* Write with AI — moved from Send tab */}
         <div style={{ background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: 12, padding: '14px 16px', marginBottom: 14 }}>
-          <p style={{ fontSize: 11, fontWeight: 700, color: '#7c3aed', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 10px' }}>Write with AI</p>
+          <p style={{ fontSize: 11, fontWeight: 700, color: '#303030', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 10px' }}>Write with AI</p>
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
             <div style={{ flex: 1, minWidth: 120 }}>
               <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4, display: 'block' }}>Product (optional)</label>
@@ -671,7 +671,7 @@ export default function EmailTemplatesScreen() {
               />
             </div>
             <button
-              style={{ background: '#7c3aed', color: '#fff', border: 'none', borderRadius: 9, padding: '7px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: generating ? 0.7 : 1, flexShrink: 0 }}
+              style={{ background: '#303030', color: '#fff', border: 'none', borderRadius: 9, padding: '7px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: generating ? 0.7 : 1, flexShrink: 0 }}
               onClick={handleGenerateClick}
               disabled={generating}
             >
@@ -822,8 +822,8 @@ export default function EmailTemplatesScreen() {
           --line: #e5e5ea;
           --ink: #16161a;
           --mut: #6a6a76;
-          --acc: #4f46e5;
-          --accsoft: #eef0ff;
+          --acc: #303030;
+          --accsoft: #F1F1F1;
           --field: #fff;
           --stage: #e8e8ee;
           display: grid;

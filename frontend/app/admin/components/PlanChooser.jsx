@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { apiSend } from '../../../lib/api';
 import { planFeatures, priceLabel } from '../screens/Plans';
 
-const ACCENT = '#4F46E5';
+const ACCENT = '#303030';
 
 /**
  * "Choose your plan": shown right after an install or reinstall, before the app. Paid plans show the free

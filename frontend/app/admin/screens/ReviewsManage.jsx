@@ -208,7 +208,7 @@ export default function ReviewsManage({ shop }) {
   );
 }
 
-const ACCENT = '#4F46E5';
+const ACCENT = '#303030';
 const ui = {
   tabs: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 },
   tab: { display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 14px', borderRadius: 999, border: '1px solid #E5E7EB', background: '#fff', color: '#374151', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' },

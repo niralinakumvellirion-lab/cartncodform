@@ -11,7 +11,7 @@ function ToggleSwitch({ checked, onChange }) {
       onClick={() => onChange(!checked)}
       style={{
         width: '44px', height: '24px', borderRadius: '12px', cursor: 'pointer',
-        background: checked ? '#4f46e5' : '#d1d5db', position: 'relative',
+        background: checked ? '#303030' : '#d1d5db', position: 'relative',
         transition: 'background 0.2s', flexShrink: 0,
       }}
     >
@@ -71,12 +71,12 @@ const DOT_COLOR = {
   browse_abandon: '#d97706',
   high_intent: '#d97706',
   price_hesitation: '#d97706',
-  lapsing: '#7c3aed',
-  winback: '#7c3aed',
+  lapsing: '#303030',
+  winback: '#303030',
   email_capture: '#1d4ed8',
   post_purchase_d3: '#16a34a',
-  price_drop: '#4f46e5',
-  back_in_stock: '#4f46e5',
+  price_drop: '#303030',
+  back_in_stock: '#303030',
   cod_to_prepaid: '#ea580c',
   page_visit: '#0d9488',
 };
@@ -264,18 +264,15 @@ export default function AutomationScreen({ shop }) {
                     pointerEvents: saving ? 'none' : 'auto',
                     transition: 'opacity 0.15s' }}>
         <div>
-          <h1 style={{ fontSize: 20, fontWeight: 800, color: '#111827',
+          <h1 style={{ fontSize: 20, fontWeight: 650, color: '#303030',
                        margin: 0 }}>Automation</h1>
           <p style={{ fontSize: 13, color: '#9ca3af', margin: '4px 0 0' }}>
             Control when and how notifications are sent automatically
           </p>
-          <div style={{ height: 3, width: 40, borderRadius: 2,
-                        background: 'linear-gradient(90deg, #4f46e5, #818cf8)',
-                        marginTop: 10 }} />
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span style={{ fontSize: 13, color: config.enabled
-                          ? '#4f46e5' : '#9ca3af', fontWeight: 600 }}>
+                          ? '#005BD3' : '#9ca3af', fontWeight: 600 }}>
             {config.enabled ? 'ON' : 'OFF'}
           </span>
           <ToggleSwitch
@@ -385,11 +382,11 @@ export default function AutomationScreen({ shop }) {
         <div style={{ display: 'flex', alignItems: 'center',
                       gap: 10, marginBottom: 20 }}>
           <div style={{ width: 36, height: 36, borderRadius: 10,
-                        background: '#eef2ff', display: 'flex',
+                        background: '#F1F1F1', display: 'flex',
                         alignItems: 'center', justifyContent: 'center',
                         flexShrink: 0 }}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-              stroke="#4f46e5" strokeWidth="2" strokeLinecap="round"
+              stroke="#005BD3" strokeWidth="2" strokeLinecap="round"
               strokeLinejoin="round">
               <path d="M3 12h4l3 8 4-16 3 8h4"/>
             </svg>
@@ -460,7 +457,7 @@ export default function AutomationScreen({ shop }) {
         {saving && (
           <div style={{
             position: 'absolute', inset: 0,
-            background: 'rgba(79,70,229,0.05)',
+            background: 'rgba(0,91,211,0.05)',
             pointerEvents: 'none',
           }} />
         )}
@@ -473,7 +470,7 @@ export default function AutomationScreen({ shop }) {
           style={{
             padding: '10px 28px', borderRadius: 10,
             border: 'none', cursor: saving ? 'not-allowed' : 'pointer',
-            background: saving ? '#e5e7eb' : '#4f46e5',
+            background: saving ? '#e5e7eb' : '#303030',
             color: saving ? '#9ca3af' : '#fff',
             fontSize: 14, fontWeight: 700,
             opacity: saving ? 0.7 : 1,

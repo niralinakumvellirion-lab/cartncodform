@@ -1,0 +1,70 @@
+/**
+ * Phase 30 — one Shopify-style look in the admin. The old purple accent (buttons, toggles, title underlines,
+ * selected tabs) must not come back. Seller-chosen colours (popup / birthday / Buy more defaults, swatches,
+ * placeholders) and the storefront previews are allowed to stay purple — they are the seller's store, not our UI.
+ */
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..', 'app', 'admin');
+// Files that draw the seller's store / emails, or were already in the Shopify style.
+const EXCLUDE = [
+  /[\\/]lib[\\/]/, /emailStudio[\\/]/, /Preview\.jsx$/, /SizeFinder\.jsx$/, /StoreTypePicker\.jsx$/,
+  /Prepaid(Tour|Locked|Offer)\.jsx$/, /Plans\.jsx$/, /EmailPreviewFrame\.jsx$/,
+];
+// A line that holds a seller's colour (fallbacks, defaults, swatches, previews).
+const SELLER_LINE = new RegExp([
+  "\\|\\|\\s*['\"]#", '\\.test\\(', "name:\\s*['\"]", "hex:\\s*['\"]", 'SWATCH', 'placeholder=', 'rawHex',
+  'useState\\(\\{\\s*accentColor', "accentColor:\\s*['\"]#4F46E5['\"]\\s*\\}", 'bgColor', 'buttonColor',
+  'previewColors', 'previewAccent', 'poColors', 'ppColors', 'pvAccent', 'COLORS', 'DEFAULT_', 'defaultColors',
+  'defaultValue', '\\$\\{accent', 'accent\\s*:', 'chip(Border|CodeColor|LabelColor)',
+].join('|'), 'i');
+const PURPLE = /#(4F46E5|4338CA|6366F1|5B5BD6|818CF8|A5B4FC|C7D2FE|E0E7FF|EEF2FF|EEF0FF|3730A3|312E81|F5F3FF|EDE9FE|F3E8FF|7C3AED|8B5CF6|6D28D9|5B21B6|DDD6FE|C4B5FD|D9D8FF)\b/i;
+
+function files(dir, out = []) {
+  for (const f of fs.readdirSync(dir)) {
+    const p = path.join(dir, f);
+    if (fs.statSync(p).isDirectory()) files(p, out);
+    else if (/\.(jsx|js)$/.test(p) && !EXCLUDE.some((r) => r.test(p))) out.push(p);
+  }
+  return out;
+}
+
+describe('admin look (phase 30)', () => {
+  const all = files(ROOT);
+
+  it('scans the admin screens', () => {
+    expect(all.length).toBeGreaterThan(20);
+  });
+
+  it('no purple accent in admin buttons, toggles, tabs or links (seller colours excepted)', () => {
+    const hits = [];
+    all.forEach((f) => fs.readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+      if (PURPLE.test(line) && !SELLER_LINE.test(line)) hits.push(path.relative(ROOT, f) + ':' + (i + 1) + '  ' + line.trim().slice(0, 100));
+    }));
+    expect(hits).toEqual([]);
+  });
+
+  it('no gradient bar under page titles', () => {
+    // The old bar had fixed colours; the popup preview's top bar uses the seller's accent and stays.
+    const hits = all.filter((f) => /<div style=\{\{\s*height: 3, background: 'linear-gradient\(90deg, #/.test(fs.readFileSync(f, 'utf8')));
+    expect(hits.map((f) => path.relative(ROOT, f))).toEqual([]);
+  });
+
+  it('switches are dark when on, not green or purple', () => {
+    const hits = [];
+    all.forEach((f) => fs.readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+      if (/(enabled|checked|isEnabled|!== false)\s*\?\s*'#(16a34a|22c55e|10b981|4f46e5)'\s*:\s*'#d1d5db'/i.test(line)) hits.push(path.relative(ROOT, f) + ':' + (i + 1));
+    }));
+    expect(hits).toEqual([]);
+  });
+
+  it('seller colours are untouched: the Buy more default accent and popup swatches keep their purple', () => {
+    const qt = fs.readFileSync(path.join(ROOT, 'screens', 'QuantityTiers.jsx'), 'utf8');
+    expect(qt).toMatch(/DEFAULT_ACCENT = '#4F46E5'/);
+    const disc = fs.readFileSync(path.join(ROOT, 'screens', 'Discounts.jsx'), 'utf8');
+    expect(disc).toMatch(/ACCENT_SWATCHES = \['#4F46E5'/);
+    const set = fs.readFileSync(path.join(ROOT, 'screens', 'Settings.jsx'), 'utf8');
+    expect(set).toMatch(/const accent = cfg\.accentColor \|\| '#4f46e5'/);
+  });
+});

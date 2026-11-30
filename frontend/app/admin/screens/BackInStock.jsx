@@ -272,7 +272,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
                 aria-checked={enabled}
                 aria-label={`Turn on ${K.title}`}
                 onClick={() => set({ enabled: !enabled })}
-                style={{ ...ui.toggle, background: enabled ? '#4F46E5' : '#9CA3AF' }}
+                style={{ ...ui.toggle, background: enabled ? '#303030' : '#9CA3AF' }}
               >
                 <span style={{ ...ui.knob, transform: enabled ? 'translateX(20px)' : 'translateX(0)' }} />
               </button>
