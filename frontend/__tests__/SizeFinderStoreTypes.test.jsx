@@ -201,6 +201,30 @@ describe('other products in the store', () => {
     expect(s.measureCharts.rings).toEqual([{ size: '12', value: 52 }]);
   });
 
+  it('the live preview follows the open chart: Shoes → the shoe with that chart; Done → back to clothing', async () => {
+    load({ storeType: 'clothing', enabled: true });
+    render(<SizeFinderScreen shop={SHOP} />);
+    const box = await screen.findByRole('region', { name: 'Other products' });
+    const frame = await screen.findByTestId('preview-frame');
+    expect(frame.querySelector('.sfp-shoe')).toBeNull();
+    fireEvent.click(within(box).getByRole('button', { name: 'Shoes chart' }));
+    expect(screen.getByTestId('preview-subject')).toHaveTextContent('Showing the size preview for shoes products');
+    await waitFor(() => expect(frame.querySelector('.sfp-pvis.is-shoe .sfp-shoe')).not.toBeNull());
+    await waitFor(() => expect(apiSend.mock.calls.some(([u, , b]) => u.endsWith('/preview') && b.storeType === 'shoes' && b.chart.length === 2)).toBe(true));
+    // editing the shoe chart re-works the preview with the edited chart
+    fireEvent.change(within(box).getByLabelText('Shoes row 1 size'), { target: { value: 'UK 7' } });
+    await waitFor(() => expect(apiSend.mock.calls.some(([u, , b]) => u.endsWith('/preview') && b.storeType === 'shoes' && b.chart[0].size === 'UK 7')).toBe(true));
+    // Rings next → the ring
+    fireEvent.click(within(box).getByRole('button', { name: 'Rings chart' }));
+    expect(screen.getByTestId('preview-subject')).toHaveTextContent('rings products');
+    await waitFor(() => expect(frame.querySelector('.sfp-ring')).not.toBeNull());
+    // Done → the store's own clothing preview
+    fireEvent.click(within(box).getByRole('button', { name: 'Rings chart' }));
+    expect(screen.queryByTestId('preview-subject')).toBeNull();
+    await waitFor(() => expect(frame.querySelector('.sfp-ring')).toBeNull());
+    expect(frame.querySelector('.sfp-shoe')).toBeNull();
+  });
+
   it('not shown when sizes are not needed', async () => {
     load({ storeType: 'none', enabled: false });
     render(<SizeFinderScreen shop={SHOP} />);

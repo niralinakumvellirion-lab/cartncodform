@@ -119,6 +119,22 @@ export default function SizeFinderScreen({ shop }) {
   const twoStep = !!(measure || baby); // Measure → Result, instead of the 4-step avatar flow
   // Shoes / rings / bangles other than the store's own type: those products still get their own finder.
   const otherKinds = Object.keys(meta.measureTypes).filter((t) => t !== storeType);
+  // The live preview shows the "Other products" chart that is open (e.g. Shoes in a clothing store) while the
+  // Size chart step is open; otherwise the store's own type.
+  const pvOther = tab === 'chart' && otherKinds.includes(otherOpen) ? otherOpen : '';
+  const pv = pvOther
+    ? {
+      type: pvOther, measure: meta.measureTypes[pvOther], baby: null,
+      chart: (settings.measureCharts && settings.measureCharts[pvOther]) || [],
+      subject: `${((meta.kindNames && meta.kindNames[pvOther]) || pvOther).toLowerCase()} products`,
+    }
+    : { type: storeType, measure, chart: measureRows, baby, subject: '' };
+  function toggleOther(t) {
+    setOtherOpen(t);
+    setHighlight(null);
+    // Opening a chart shows that kind's result; closing goes back to the store's own result screen.
+    setPreviewView(t ? 2 : mv(5));
+  }
   // Preview screens: clothing 1–5; measure and baby types 1 Measure · 2 Result.
   const mv = (v) => (twoStep ? (v >= 4 ? 2 : 1) : v);
 
@@ -725,7 +741,7 @@ export default function SizeFinderScreen({ shop }) {
             const open = otherOpen === t;
             return (
               <div key={t} className={`sf-other${open ? ' is-open' : ''}`}>
-                <button type="button" className="sf-otherhead" aria-expanded={open} aria-label={`${name} chart`} onClick={() => setOtherOpen(open ? '' : t)}>
+                <button type="button" className="sf-otherhead" aria-expanded={open} aria-label={`${name} chart`} onClick={() => toggleOther(open ? '' : t)}>
                   <span className="sf-othercopy">
                     <span className="sf-othername">{name}</span>
                     <span className="sf-help">{m.value} → size · named {words.map((w) => `“${w}”`).join(', ')}…</span>
@@ -793,11 +809,12 @@ export default function SizeFinderScreen({ shop }) {
             onViewChange={setPreviewView}
             show={previewShow}
             highlight={highlight}
-            storeType={storeType}
-            measure={measure}
-            measureChart={measureRows}
-            baby={baby}
+            storeType={pv.type}
+            measure={pv.measure}
+            measureChart={pv.chart}
+            baby={pv.baby}
             babyChart={babyRows}
+            subject={pv.subject}
           />
         </div>
       </aside>
