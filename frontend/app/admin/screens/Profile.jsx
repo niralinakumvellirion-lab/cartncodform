@@ -14,6 +14,7 @@ import {
 } from '@shopify/polaris';
 import { apiGet } from '../../../lib/api';
 import { getCustomerEmail } from './customerShared';
+import { useMoney } from '../components/money';
 
 const DS = {
   page: {
@@ -114,6 +115,7 @@ function PageHeader({ title, subtitle, action }) {
 }
 
 export default function Profile({ shop, profileId, onBack }) {
+  const fmt = useMoney(); // the store's currency
   const [profile, setProfile] = useState(null);
   const [signals, setSignals] = useState([]);
   const [error, setError] = useState('');
@@ -214,7 +216,7 @@ export default function Profile({ shop, profileId, onBack }) {
                     <Text tone="subdued">LTV</Text>
                     <Text>
                       {profile?.orders?.ltv > 0
-                        ? `₹${profile.orders.ltv.toLocaleString('en-IN')}`
+                        ? fmt(profile.orders.ltv)
                         : '—'}
                     </Text>
                   </InlineStack>

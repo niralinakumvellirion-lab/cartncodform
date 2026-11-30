@@ -70,6 +70,7 @@ async function doBootstrap(shop, sessionToken) {
   const brand = await fetchBrandData(shop, pair.accessToken);
   if (info.email) set.ownerEmail = info.email;
   if (info.shopName) set.shopName = info.shopName;
+  if (info.currencyCode) set.currencyCode = info.currencyCode;
   const tz = validTimezone(info.ianaTimezone);
   if (tz) set.timezone = tz; // otherwise the schema's default applies
   if (brand.logoUrl) set.logoUrl = brand.logoUrl;

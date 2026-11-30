@@ -3,18 +3,9 @@
 import { useEffect, useState } from 'react';
 import { apiGet } from '../../../lib/api';
 
-/** ₹48,250 / ₹1,199.50 / $19.99 — the store's currency (INR when not known yet). */
-export function money(n, currency) {
-  const code = /^[A-Z]{3}$/.test(String(currency || '')) ? currency : 'INR';
-  const v = Number(n) || 0;
-  try {
-    return new Intl.NumberFormat(code === 'INR' ? 'en-IN' : 'en-US', {
-      style: 'currency', currency: code, maximumFractionDigits: v % 1 ? 2 : 0,
-    }).format(v);
-  } catch (e) {
-    return `${code} ${v}`;
-  }
-}
+import { money } from '../components/money';
+
+export { money };
 
 /** 'YYYY-MM' of this month (offset 0) or last month (offset -1), UTC — matches the backend. */
 export function monthKey(offset = 0, now = new Date()) {

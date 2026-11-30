@@ -9,6 +9,7 @@ const { refreshPlan, planCheckIsStale } = require('../utils/subscriptionSync');
 const { PLANS, TIER_ORDER, tierOf, needsPlanChoice } = require('../utils/plans');
 const { usageReport } = require('../utils/planUsage');
 const { refreshAccessTokenIfNeeded } = require('../utils/shopify');
+const { ensureStoreCurrency } = require('../utils/storeCurrency');
 
 const router = express.Router();
 
@@ -82,8 +83,12 @@ router.get('/:shopDomain/usage', requireAuth, requireStoreOwnerAnyPlan, async (r
   try {
     await syncPlan(req, req.query.refresh === '1');
     const report = await usageReport(req.store);
+    // The store currency for money in the admin (filled in once for stores installed before it was saved).
+    const currency = await ensureStoreCurrency(req.store,
+      () => refreshAccessTokenIfNeeded(req.store, { sessionToken: sessionTokenOf(req) })).catch(() => null);
     return res.json({
       ...report,
+      currency,
       plans: planCards(),
       upgradeUrl: managedPricingUrl(req.store.shopDomain),
       planCheckedAt: req.store.planCheckedAt || null,

@@ -1350,7 +1350,7 @@ export default function DashboardScreen({ shop }) {
             />
             <ChannelCard
               channel="whatsapp"
-              label="WhatsApp"
+              label="WhatsApp · you send"
               sent={channelStats?.whatsapp?.sent ?? 0}
               pending={channelStats?.whatsapp?.pending ?? 0}
               types={[

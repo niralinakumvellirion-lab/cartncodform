@@ -301,7 +301,7 @@ export function ChannelDrawer({ shop, channel, initialStatus, onClose, isMobileV
   const { sendWhatsapp, waError: waSendError, waFallbackUrl, clearWaError } = useWhatsapp();
   const LIMIT = 20;
 
-  const CHANNEL_LABEL = { push: 'Push', email: 'Email', whatsapp: 'WhatsApp' };
+  const CHANNEL_LABEL = { push: 'Push', email: 'Email', whatsapp: 'WhatsApp (you send)' };
 
   // Save + restore focus
   useEffect(() => {

@@ -151,6 +151,7 @@ router.get('/callback', async (req, res) => {
     };
     if (ownerEmail) update.ownerEmail = ownerEmail;
     if (info.shopName) update.shopName = info.shopName;
+    if (info.currencyCode) update.currencyCode = info.currencyCode;
     if (brandData.logoUrl) update.logoUrl = brandData.logoUrl;
     if (brandData.primaryColor) update.primaryColor = brandData.primaryColor;
     if (isNewInstall) {

@@ -229,7 +229,7 @@ async function getOnlineToken(shop, sessionToken) {
 async function fetchShopInfo(shop, accessToken) {
   try {
     const url = `https://${shop}/admin/api/${API_VERSION}/graphql.json`;
-    const query = `{ shop { email ianaTimezone name } }`;
+    const query = `{ shop { email ianaTimezone name currencyCode } }`;
     const { data } = await axios.post(
       url,
       { query },
@@ -240,11 +240,13 @@ async function fetchShopInfo(shop, accessToken) {
       email: (s && s.email) || null,
       ianaTimezone: (s && s.ianaTimezone) || null,
       shopName: (s && s.name) || null,
+      // The store currency (ISO 4217, e.g. INR, USD) for money shown in the admin.
+      currencyCode: (s && /^[A-Z]{3}$/.test(s.currencyCode || '') && s.currencyCode) || null,
     };
   } catch (err) {
     const detail = err.response ? JSON.stringify(err.response.data) : err.message;
     console.error(`[shopify] Failed to fetch shop info for ${shop}: ${detail}`);
-    return { email: null, ianaTimezone: null, shopName: null };
+    return { email: null, ianaTimezone: null, shopName: null, currencyCode: null };
   }
 }
 
