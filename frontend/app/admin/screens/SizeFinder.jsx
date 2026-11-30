@@ -109,31 +109,29 @@ export default function SizeFinderScreen({ shop }) {
   // Settings saved before store types existed have none → clothing.
   const storeType = settings.storeType === undefined ? 'clothing' : settings.storeType;
   const typeInfo = meta.storeTypes.find((t) => t.id === storeType) || null;
-  const measure = meta.measureTypes[storeType] || null; // shoes / rings / bangles
+  // "Other products" being edited (e.g. Shoes in a clothing store): every step, chart and the preview follow it
+  // until the seller goes back. Button, features and words are shared by all products.
+  const editKind = otherOpen && otherOpen !== storeType && meta.measureTypes[otherOpen] ? otherOpen : '';
+  const vt = editKind || storeType; // the kind on screen
+  const kindName = (t) => (meta.kindNames && meta.kindNames[t]) || t;
+  const measure = meta.measureTypes[vt] || null; // shoes / rings / bangles
   const isOn = storeType !== '' && storeType !== 'none';
   const showPicker = storeType === '' || choosing;
-  const measureRows = (measure && settings.measureCharts && settings.measureCharts[storeType]) || [];
+  const measureRows = (measure && settings.measureCharts && settings.measureCharts[vt]) || [];
   // Baby & kids clothes: length + weight (or age) → a size; its own 3-column chart.
-  const baby = storeType === 'baby' ? meta.babyType : null;
+  const baby = vt === 'baby' ? meta.babyType : null;
   const babyRows = (baby && settings.babyChart) || [];
   const twoStep = !!(measure || baby); // Measure → Result, instead of the 4-step avatar flow
   // Shoes / rings / bangles other than the store's own type: those products still get their own finder.
   const otherKinds = Object.keys(meta.measureTypes).filter((t) => t !== storeType);
-  // The live preview shows the "Other products" chart that is open (e.g. Shoes in a clothing store) while the
-  // Size chart step is open; otherwise the store's own type.
-  const pvOther = tab === 'chart' && otherKinds.includes(otherOpen) ? otherOpen : '';
-  const pv = pvOther
-    ? {
-      type: pvOther, measure: meta.measureTypes[pvOther], baby: null,
-      chart: (settings.measureCharts && settings.measureCharts[pvOther]) || [],
-      subject: `${((meta.kindNames && meta.kindNames[pvOther]) || pvOther).toLowerCase()} products`,
-    }
-    : { type: storeType, measure, chart: measureRows, baby, subject: '' };
+  // The live preview shows the kind on screen, on every step.
+  const pv = { type: vt, measure, chart: measureRows, baby, subject: editKind ? `${kindName(editKind).toLowerCase()} products` : '' };
   function toggleOther(t) {
     setOtherOpen(t);
     setHighlight(null);
-    // Opening a chart shows that kind's result; closing goes back to the store's own result screen.
-    setPreviewView(t ? 2 : mv(5));
+    // Opening a kind shows its result; going back shows the store's own result screen.
+    const ownTwoStep = !!(meta.measureTypes[storeType] || storeType === 'baby');
+    setPreviewView(t || ownTwoStep ? 2 : 5);
   }
   // Preview screens: clothing 1–5; measure and baby types 1 Measure · 2 Result.
   const mv = (v) => (twoStep ? (v >= 4 ? 2 : 1) : v);
@@ -151,6 +149,7 @@ export default function SizeFinderScreen({ shop }) {
       cardText: !s.cardText || captions.includes(s.cardText) ? nextCaption : s.cardText,
     }));
     setChoosing(false);
+    setOtherOpen(''); // a new store type starts on its own settings
     setLastQuery(query || '');
     setMessage('');
     setPreviewView(meta.measureTypes[id] || id === 'baby' ? 2 : 5);
@@ -161,7 +160,7 @@ export default function SizeFinderScreen({ shop }) {
     setMessage('');
   }
   function setMeasureRows(next) {
-    setChartRows(storeType, next);
+    setChartRows(vt, next);
   }
   function setChartRows(type, next) {
     setSettings((s) => ({ ...s, measureCharts: { ...(s.measureCharts || {}), [type]: next } }));
@@ -397,6 +396,20 @@ export default function SizeFinderScreen({ shop }) {
           <button type="button" style={ui.save} onClick={() => set({ enabled: true })}>Turn on Find my size</button>
         </section>
       ) : (<>
+      {editKind && (
+        <div className="sf-editing" role="status" aria-label="Editing other products">
+          <span className="sf-editingcopy">
+            <span className="sf-editingtitle">Editing Find my size for {kindName(editKind).toLowerCase()} products</span>
+            <span className="sf-help">
+              The size chart and the preview are for {kindName(editKind).toLowerCase()} products. The button, shopper features
+              and words are shared by all products.
+            </span>
+          </span>
+          <button type="button" className="sf-editingback" onClick={() => toggleOther('')}>
+            Back to {(typeInfo && typeInfo.name) || kindName(storeType)}
+          </button>
+        </div>
+      )}
       <nav className="sf-tabs" role="tablist" aria-label="Set up steps">
         {steps.map((st) => (
           <button
@@ -656,7 +669,7 @@ export default function SizeFinderScreen({ shop }) {
       </section>
       )}
 
-      {tab === 'chart' && !baby && (measure ? (
+      {tab === 'chart' && !editKind && !baby && (measure ? (
       <section style={ui.card} aria-label="Size chart" {...focusArea()}>
         <SectionHead icon="chart" title="Size chart" text={`${measure.value} for each size, in ${measure.unit}, smallest first.`} />
         <p style={ui.tip}>
@@ -886,6 +899,13 @@ const LAYOUT_CSS = `
 .sf-featurecopy{display:flex;flex-direction:column;flex:1;min-width:0}
 .sf-featurename{font-size:13px;line-height:20px;font-weight:550;color:#303030}
 .sf-featurecopy .sf-help{margin:0}
+.sf-editing{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:#EAF4FF;border:1px solid #B7D7FF}
+.sf-editingcopy{display:flex;flex-direction:column;flex:1;min-width:0}
+.sf-editingtitle{font-size:13px;line-height:20px;font-weight:650;color:#00274D}
+.sf-editing .sf-help{margin:0;color:#24496E}
+.sf-editingback{height:32px;padding:0 12px;border-radius:8px;border:0;background:#303030;color:#fff;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit;flex-shrink:0;box-shadow:0 1px 0 rgba(0,0,0,.2)}
+.sf-editingback:hover{background:#1A1A1A}
+.sf-editingback:focus-visible{outline:2px solid #005BD3;outline-offset:1px}
 .sf-others{border:1px solid #EBEBEB;border-radius:10px;overflow:hidden}
 .sf-other{border-top:1px solid #EBEBEB;background:#fff}
 .sf-other:first-child{border-top:0}
