@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { apiGet } from '../../../lib/api';
 import DateRangeFilter, { getDateRange, matchDatePreset, DATE_FILTERS } from '../components/DateRangeFilter';
 import { getCustomerEmail } from './customerShared';
+import { money, useMoney } from '../components/money';
 
 const DS = {
   page: {
@@ -137,10 +138,10 @@ function formatMessageTime(date) {
   return `${days[d.getDay()]} ${time}`;
 }
 
-function getStatusConfig(status, outcome, revenue) {
+function getStatusConfig(status, outcome, revenue, fmt = money) {
   if (outcome === 'converted')
     return {
-      label: `converted · ₹${(revenue || 0).toLocaleString('en-IN')}`,
+      label: `converted · ${fmt(revenue || 0)}`,
       bg: '#dcfce7',
       color: '#16a34a',
       bold: true,
@@ -198,7 +199,7 @@ const FILTER_TABS = [
   { key: 'all',       label: 'All' },
   { key: 'push',      label: 'Push' },
   { key: 'email',     label: 'Email' },
-  { key: 'whatsapp',  label: 'WhatsApp' },
+  { key: 'whatsapp',  label: 'WhatsApp (you send)' },
   { key: 'converted', label: 'Led to a sale' },
 ];
 
@@ -241,6 +242,7 @@ function ChannelIcon({ channel }) {
 }
 
 export default function Messages({ shop, initialChannel, initialStatus, initialFrom, initialTo }) {
+  const fmt = useMoney(); // the store's currency
   const [messages, setMessages] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -490,7 +492,8 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
             let statusCfg = getStatusConfig(
               m.status,
               m.outcome,
-              m.recoveredRevenue || 0
+              m.recoveredRevenue || 0,
+              fmt
             );
             if (m.channel === 'whatsapp' && statusCfg.label === 'delivered') {
               statusCfg = { ...statusCfg, label: 'opened in WhatsApp' };
@@ -678,7 +681,7 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
           || p?.identifiers?.phones?.[0]
           || `Anonymous #${preview.cartToken?.slice(-4) || '????'}`;
         const modalSignal = SIGNAL_LABELS[preview.signalType] || preview.reason || '';
-        let modalStatus = getStatusConfig(preview.status, preview.outcome, 0);
+        let modalStatus = getStatusConfig(preview.status, preview.outcome, 0, fmt);
         if (preview.channel === 'whatsapp' && modalStatus.label === 'delivered') {
           modalStatus = { ...modalStatus, label: 'opened in WhatsApp' };
         }

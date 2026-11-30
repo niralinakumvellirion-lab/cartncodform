@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { apiGet } from '../../../lib/api';
+import { useMoney } from '../components/money';
 
 const DS = {
   page: {
@@ -108,6 +109,7 @@ const SORT_TABS = [
 ];
 
 export default function Insights({ shop }) {
+  const fmt = useMoney(); // the store's currency
   const [stats, setStats] = useState(null);
   const [products, setProducts] = useState([]);
   const [insights, setInsights] = useState([]);
@@ -358,7 +360,7 @@ export default function Insights({ shop }) {
                 </div>
                 {p.productPrice && (
                   <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-                    ₹{Number(p.productPrice).toLocaleString('en-IN')}
+                    {fmt(p.productPrice)}
                   </div>
                 )}
               </div>

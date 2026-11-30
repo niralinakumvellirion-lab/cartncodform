@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
+import { useMoney } from '../components/money';
 
 const DS = {
   page: {
@@ -136,6 +137,7 @@ const STATUS_CONFIG = {
 const GRID_COLS = '70px 1fr 1.2fr 120px 100px 160px';
 
 export default function CodOrders({ shop }) {
+  const fmt = useMoney(); // the store's currency
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -315,7 +317,7 @@ export default function CodOrders({ shop }) {
               marginBottom: '6px',
             }}
           >
-            ₹{confirmedRevenue.toLocaleString('en-IN')}
+            {fmt(confirmedRevenue)}
           </div>
           <div style={{ fontSize: '11px', color: '#9ca3af' }}>
             from confirmed orders
@@ -485,10 +487,7 @@ export default function CodOrders({ shop }) {
                 <div
                   style={{ fontSize: '13px', fontWeight: '600', color: '#111827' }}
                 >
-                  ₹
-                  {(
-                    (Number(o.productPrice) || 0) * (Number(o.quantity) || 1)
-                  ).toLocaleString('en-IN')}
+                  {fmt((Number(o.productPrice) || 0) * (Number(o.quantity) || 1))}
                 </div>
               </div>
 
@@ -599,10 +598,7 @@ export default function CodOrders({ shop }) {
                     {o.productName} × {o.quantity}
                   </div>
                   <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-                    ₹
-                    {(
-                      (Number(o.productPrice) || 0) * (Number(o.quantity) || 1)
-                    ).toLocaleString('en-IN')}
+                    {fmt((Number(o.productPrice) || 0) * (Number(o.quantity) || 1))}
                   </div>
                 </div>
 

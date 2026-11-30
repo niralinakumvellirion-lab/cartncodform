@@ -7,6 +7,7 @@ import { ShimmerTable } from '../components/Shimmer';
 import { DS, StageBadge, ReachIcons, useWhatsapp, getCustomerEmail } from './customerShared';
 import DateRangeFilter, { getDateRange, matchDatePreset } from '../components/DateRangeFilter';
 import FilterDropdown from '../components/FilterDropdown';
+import { useMoney, useCurrency, currencySymbol } from '../components/money';
 
 function PageHeader({ title, subtitle, action }) {
   return (
@@ -145,6 +146,7 @@ const SIDEKICK_CLEARANCE = 80;
 
 // ── ExportPanel component ────────────────────────────────────────────────────
 function ExportPanel({ shop, initialSegment, initialSearch, onClose, isMobile }) {
+  const currency = useCurrency();
   const [segment,      setSegment]      = useState(initialSegment || 'everyone');
   const [custType,     setCustType]     = useState('all');
   const [reach,        setReach]        = useState([]); // ['push','email','phone']
@@ -474,7 +476,7 @@ function ExportPanel({ shop, initialSegment, initialSearch, onClose, isMobile })
             </div>
           </div>
           <div style={{ marginBottom: 14 }}>
-            <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>Total spent (₹)</div>
+            <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>Total spent ({currencySymbol(currency)})</div>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
               <NumberInput value={spentMin} onChange={setSpentMin} placeholder="Min" />
               <span style={{ color: '#9ca3af', fontSize: 13 }}>–</span>
@@ -592,6 +594,7 @@ function ExportPanel({ shop, initialSegment, initialSearch, onClose, isMobile })
 }
 
 export default function Customers({ shop, initialFilter, initialSignal, initialFrom, initialTo }) {
+  const fmt = useMoney(); // the store's currency
   const router = useRouter();
   // Carries `shop` forward on client-side nav (every admin/*/page.js
   // wrapper reads it from searchParams.get('shop')).
@@ -999,7 +1002,7 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
                               color: '#111827',
                             }}
                           >
-                            ₹{p.orders.ltv.toLocaleString('en-IN')}
+                            {fmt(p.orders.ltv)}
                           </div>
                         )}
                       </div>
@@ -1144,7 +1147,7 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
                     {/* SPENT column */}
                     <div style={{ fontSize: 13, fontWeight: 600, color: '#111827',
                                   display: 'flex', justifyContent: 'flex-end' }}>
-                      {p.orders?.ltv > 0 ? `₹${p.orders.ltv.toLocaleString('en-IN')}` : '—'}
+                      {p.orders?.ltv > 0 ? fmt(p.orders.ltv) : '—'}
                     </div>
                   </div>
                 );

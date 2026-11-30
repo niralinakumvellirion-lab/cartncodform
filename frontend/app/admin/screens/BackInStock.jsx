@@ -6,6 +6,7 @@ import { apiGet, apiSend } from '../../../lib/api';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
 import BackInStockPreview, { RESTOCK_TEXT_DEFAULTS, RESTOCK_TEXT_MAX, PRICE_TEXT_DEFAULTS, PRICE_TEXT_MAX, EMAIL_DELAYS, whatsappPercent } from './BackInStockPreview';
 import { fitScale } from './SizeFinder';
+import { useCurrency } from '../components/money';
 
 const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 
@@ -14,9 +15,8 @@ export function cornerValue(v) {
   const n = Number(v);
   return v === undefined || v === null || v === '' || !Number.isFinite(n) ? 8 : Math.min(24, Math.max(0, Math.round(n)));
 }
-export function formatMoney(n) {
-  const v = Number(n) || 0;
-  return `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+export function formatMoney(n, code) {
+  return shopMoney(Math.round(Number(n) || 0), code);
 }
 export function shopMoney(n, code) {
   const c = /^[A-Z]{3}$/.test(String(code || '')) ? code : 'INR';
@@ -85,6 +85,7 @@ export const DROP_STEPS = [1, 3, 5, 10, 15, 20, 25, 30, 40, 50];
  * texts, a live preview, the waiting list and last-30-day results.
  */
 export default function BackInStockScreen({ shop, kind = 'restock' }) {
+  const currency = useCurrency(); // the store's currency
   const K = KINDS[kind] || KINDS.restock;
   const isPrice = kind === 'price';
   const TDEF = isPrice ? PRICE_TEXT_DEFAULTS : RESTOCK_TEXT_DEFAULTS;
@@ -307,7 +308,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
               <Stat label="Waiting now" value={ov ? ov.waitingTotal : '—'} />
               <Stat label="Alerts sent" value={ov ? ov.last30.sent : '—'} />
               <Stat label="Clicked" value={ov ? ov.last30.clicked : '—'} />
-              <Stat label="Sales" value={ov ? formatMoney(ov.last30.revenue) : '—'} sub={ov ? `${ov.last30.orders} order${ov.last30.orders === 1 ? '' : 's'}` : ''} />
+              <Stat label="Sales" value={ov ? shopMoney(ov.last30.revenue, currency) : '—'} sub={ov ? `${ov.last30.orders} order${ov.last30.orders === 1 ? '' : 's'}` : ''} />
             </div>
             <p style={{ ...ui.group, marginTop: 16 }}>{K.waitingTitle}</p>
             {overview && overview.failed && <p style={ui.error}>Could not load the waiting list.</p>}

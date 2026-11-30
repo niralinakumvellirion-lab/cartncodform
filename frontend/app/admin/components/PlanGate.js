@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiGet } from '../../../lib/api';
 import PlanChooser from './PlanChooser';
+import { CurrencyContext } from './money';
 
 function currentShop() {
   if (typeof window === 'undefined') return '';
@@ -42,6 +43,8 @@ export default function PlanGate({ children }) {
   // Name of the paid plan just confirmed with Shopify ("Your Starter plan is active."), or ''.
   const [activated, setActivated] = useState('');
   const recheckRef = useRef(null);
+  // The store currency for money on every admin screen (null = not known yet → INR).
+  const [currency, setCurrency] = useState(null);
 
   // While "Choose your plan" shows: ask Shopify again (the merchant may have approved a plan on Shopify's
   // page and come back to this screen). A paid plan closes the chooser and confirms it.
@@ -93,6 +96,7 @@ export default function PlanGate({ children }) {
     apiGet(usageUrl(shop, back))
       .then((u) => {
         if (cancelled || !u) return;
+        if (typeof u.currency === 'string') setCurrency(u.currency);
         if (u.needsPlanChoice === true && Array.isArray(u.plans) && u.plans.length) {
           setChooser({ shop, plans: u.plans, trialDays: u.trialDays, upgradeUrl: u.upgradeUrl });
           return;
@@ -111,7 +115,7 @@ export default function PlanGate({ children }) {
   }
 
   return (
-    <>
+    <CurrencyContext.Provider value={currency}>
       {activated ? (
         <div role="status" style={ui.ok}>
           <span><strong>Your {activated} plan is active.</strong> Thanks! The new limits apply now.</span>
@@ -145,7 +149,7 @@ export default function PlanGate({ children }) {
       <div aria-busy={checking || undefined} style={checking ? { visibility: 'hidden' } : undefined}>
         {children}
       </div>
-    </>
+    </CurrencyContext.Provider>
   );
 }
 
