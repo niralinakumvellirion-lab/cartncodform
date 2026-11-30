@@ -647,17 +647,23 @@
   function circlePath(cx, cy, r) {
     return 'M' + (cx - r) + ' ' + cy + 'a' + r + ' ' + r + ' 0 1 0 ' + (2 * r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + (-2 * r) + ' 0Z';
   }
-  // ring = { kind, metal, image, fit } — fit: −2…2 steps from the recommended size (a size bigger / smaller).
+  // ring = { kind, metal, image, fit, sizeMm, fingerMm, label } — sizeMm: the chosen size's "around" (chart value),
+  // fingerMm: the shopper's finger. With both, the ring and the finger circle are drawn to scale around 52 mm
+  // (1.6 px per mm), so a bigger size is a visibly bigger ring. Without them: a fixed ring, fit = −2…2 steps.
   function ringSvg(ring) {
     var n = Math.floor(Math.random() * 1e6);
     var photo = 'ccfsfrph' + n, metal = 'ccfsfrmt' + n, gem = 'ccfsfrgem' + n, shade = 'ccfsfrsd' + n;
     var m = RING_METALS[ring.metal] || RING_METALS.gold;
     var plain = ring.kind === 'band';
-    var cx = 80, cy = 108, R = plain ? 44 : 40, r = plain ? 31 : 33;
+    var scaled = ring.sizeMm > 0 && ring.fingerMm > 0;
+    var cx = 80, cy = 106;
+    var r = scaled ? Math.max(20, Math.min(plain ? 40 : 46, 33 + (ring.sizeMm - 52) * 1.6)) : (plain ? 31 : 33);
+    var R = r + (plain ? 13 : 7);
     var f = Math.max(-2, Math.min(2, ring.fit || 0));
-    var rf = (r - 1.6) / (1 + 0.08 * f); // the finger: a bigger size → a smaller circle inside the band
+    var rf = scaled ? Math.max(14, Math.min(52, 33 + (ring.fingerMm - 52) * 1.6 - 0.8)) // the shopper's finger
+      : (r - 1.6) / (1 + 0.08 * f); // a bigger size → a smaller circle inside the band
     var band = circlePath(cx, cy, R) + circlePath(cx, cy, r);
-    var out = '<svg class="ccf-sf-ring" data-kind="' + ring.kind + '" data-metal="' + (RING_METALS[ring.metal] ? ring.metal : 'gold') + '" viewBox="0 0 160 170" aria-hidden="true">' +
+    var out = '<svg class="ccf-sf-ring" data-kind="' + ring.kind + '" data-inner="' + r.toFixed(1) + '" data-metal="' + (RING_METALS[ring.metal] ? ring.metal : 'gold') + '" viewBox="0 0 160 170" aria-hidden="true">' +
       '<defs>' +
       '<pattern id="' + photo + '" patternContentUnits="objectBoundingBox" width="1" height="1">' +
         '<rect width="1" height="1" fill="' + (plain ? m[2] : '#E8F0FA') + '"/>' +
@@ -673,7 +679,7 @@
         '<stop offset=".35" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></radialGradient>' +
       '</defs>' +
       // soft shadow under the ring
-      '<ellipse cx="80" cy="160" rx="40" ry="4.5" fill="#000" fill-opacity=".08"/>' +
+      '<ellipse cx="80" cy="' + Math.min(160, cy + R + 7) + '" rx="' + R + '" ry="4" fill="#000" fill-opacity=".08"/>' +
       // the finger (fill under the band, dashed edge over it)
       '<circle class="ccf-sf-rfinger" cx="' + cx + '" cy="' + cy + '" r="' + rf.toFixed(1) + '" fill="#F1E6DA" fill-opacity=".7"/>' +
       // the band
@@ -685,9 +691,9 @@
     if (plain) {
       out += '<circle cx="' + cx + '" cy="' + cy + '" r="' + (R - 3) + '" fill="none" stroke="#000" stroke-opacity=".14" stroke-width=".6"/>' +
         '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r + 3.2) + '" fill="none" stroke="#000" stroke-opacity=".14" stroke-width=".6"/>' +
-        '<path d="M60 70l1.6 3.2 3.2 1.6-3.2 1.6-1.6 3.2-1.6-3.2-3.2-1.6 3.2-1.6z" fill="#fff"/>';
+        '<path d="M' + (cx - R * 0.55).toFixed(1) + ' ' + (cy - R * 0.95).toFixed(1) + 'l1.6 3.2 3.2 1.6-3.2 1.6-1.6 3.2-1.6-3.2-3.2-1.6 3.2-1.6z" fill="#fff"/>';
     } else if (ring.kind === 'cocktail') {
-      var hy = 44;
+      var hy = cy - R - 24; // the setting sits on top of the band
       out += '<path d="M66 ' + (cy - R + 3) + 'L70 ' + (hy + 18) + 'H90L94 ' + (cy - R + 3) + 'Z" fill="url(#' + metal + ')" stroke="#000" stroke-opacity=".25" stroke-width=".7"/>' +
         '<circle cx="80" cy="' + hy + '" r="27" fill="url(#' + metal + ')" stroke="#000" stroke-opacity=".3" stroke-width=".8"/>';
       for (var i = 0; i < 16; i++) {
@@ -699,7 +705,7 @@
         '<circle cx="80" cy="' + hy + '" r="19" fill="url(#' + gem + ')"/>' +
         '<path d="M73 ' + (hy - 11) + 'l1.8 3.6 3.6 1.8-3.6 1.8-1.8 3.6-1.8-3.6-3.6-1.8 3.6-1.8z" fill="#fff"/>';
     } else {
-      var gy = 45;
+      var gy = cy - R - 23;
       out += '<path d="M68 ' + (cy - R + 3) + 'L73 ' + (gy + 14) + 'H87L92 ' + (cy - R + 3) + 'Z" fill="url(#' + metal + ')" stroke="#000" stroke-opacity=".25" stroke-width=".7"/>';
       [[-0.78], [-2.36], [0.78], [2.36]].forEach(function (p) {
         var a = p[0];
@@ -717,7 +723,8 @@
         '<path d="M104 ' + (gy - 14) + 'l1.2 2.4 2.4 1.2-2.4 1.2-1.2 2.4-1.2-2.4-2.4-1.2 2.4-1.2z" fill="' + m[2] + '"/>';
     }
     out += '<circle cx="' + cx + '" cy="' + cy + '" r="' + rf.toFixed(1) + '" fill="none" stroke="#8A7F74" stroke-width=".9" stroke-dasharray="3 2.4"/>' +
-      '<text x="' + cx + '" y="' + (cy + 2.6) + '" text-anchor="middle" font-size="7.6" font-weight="600" fill="#7A6F64" font-family="inherit">Your finger</text>';
+      '<text x="' + cx + '" y="' + (cy + 2.6) + '" text-anchor="middle" font-size="7.6" font-weight="600" fill="#7A6F64" font-family="inherit">Your finger</text>' +
+      (ring.label ? '<text class="ccf-sf-rlabel" x="80" y="168" text-anchor="middle" font-size="8" font-weight="650" fill="#4B5563" font-family="inherit">' + attr(ring.label) + '</text>' : '');
     return out + '</svg>';
   }
   // Room = the ring's size around − the shopper's finger (mm).
@@ -763,16 +770,22 @@
     }
     return 'bangle';
   }
-  // bangle = { kind, metal, image, fit } — fit: −2…2 steps from the recommended size (a size bigger / smaller).
+  // bangle = { kind, metal, image, fit, sizeMm, handMm, label } — sizeMm: the chosen size's inside width (chart value),
+  // handMm: the shopper's hand. With both, the bangle and the hand circle are drawn to scale around 60 mm (1 px per
+  // mm), so a bigger size is a visibly bigger bangle. Without them: a fixed bangle, fit = −2…2 steps.
   function bangleSvg(b) {
     var n = Math.floor(Math.random() * 1e6);
     var photo = 'ccfsfbph' + n, shade = 'ccfsfbsd' + n, metal = 'ccfsfbmt' + n;
     var m = RING_METALS[b.metal] || RING_METALS.gold;
-    var cx = 80, cy = 86;
+    var cx = 80, cy = 84;
     var f = Math.max(-2, Math.min(2, b.fit || 0));
-    var shape = b.kind === 'kada' ? { R: 56, r: 40 } : b.kind === 'set' ? { R: 50, r: 45 } : b.kind === 'bracelet' ? { R: 52, r: 42 } : { R: 54, r: 45 };
-    var rh = (shape.r - 2) / (1 + 0.06 * f); // the hand: a bigger size → a smaller circle inside
-    var box = 64; // photo laid over x 16…144, y 22…150
+    var band = b.kind === 'kada' ? 16 : b.kind === 'set' ? 5 : b.kind === 'bracelet' ? 10 : 9;
+    var scaled = b.sizeMm > 0 && b.handMm > 0;
+    var inner = scaled ? Math.max(28, Math.min(b.kind === 'set' ? 52 : 56 - band / 2, 42 + (b.sizeMm - 60))) : (b.kind === 'kada' ? 40 : b.kind === 'set' ? 45 : b.kind === 'bracelet' ? 42 : 45);
+    var shape = { R: inner + band, r: inner };
+    var rh = scaled ? Math.max(20, Math.min(64, 42 + (b.handMm - 60) - 1.5)) // the shopper's hand
+      : (shape.r - 2) / (1 + 0.06 * f); // a bigger size → a smaller circle inside
+    var box = Math.round(shape.R / 0.84); // the photo laid over the bangle area
     var defs = '<defs>' +
       '<pattern id="' + photo + '" patternUnits="userSpaceOnUse" x="' + (cx - box) + '" y="' + (cy - box) + '" width="' + (2 * box) + '" height="' + (2 * box) + '">' +
         '<rect width="' + (2 * box) + '" height="' + (2 * box) + '" fill="' + m[2] + '"/>' +
@@ -791,8 +804,8 @@
         '<path d="' + d + '" fill-rule="evenodd" fill="url(#' + shade + ')"/>' +
         '<path d="' + d + '" fill-rule="evenodd" fill="none" stroke="#000" stroke-opacity=".3" stroke-width=".8"/>';
     };
-    var out = '<svg class="ccf-sf-bangle" data-kind="' + b.kind + '" viewBox="0 0 160 170" aria-hidden="true">' + defs +
-      '<ellipse cx="80" cy="161" rx="50" ry="4.5" fill="#000" fill-opacity=".08"/>' +
+    var out = '<svg class="ccf-sf-bangle" data-kind="' + b.kind + '" data-inner="' + shape.r.toFixed(1) + '" viewBox="0 0 160 170" aria-hidden="true">' + defs +
+      '<ellipse cx="80" cy="' + Math.min(161, cy + shape.R + 7) + '" rx="' + Math.min(60, shape.R) + '" ry="4" fill="#000" fill-opacity=".08"/>' +
       '<circle class="ccf-sf-bhand" cx="' + cx + '" cy="' + cy + '" r="' + rh.toFixed(1) + '" fill="#F1E6DA" fill-opacity=".7"/>';
     if (b.kind === 'set') {
       [-12, -4, 4, 12].forEach(function (dx) {
@@ -825,13 +838,14 @@
           '<circle cx="' + cx + '" cy="' + cy + '" r="' + (shape.r + 3.5) + '" fill="none" stroke="#000" stroke-opacity=".18" stroke-width=".7"/>';
         for (var s = 0; s < 20; s++) {
           var t = (Math.PI * 2 * s) / 20;
-          out += '<circle cx="' + (cx + 48 * Math.cos(t)).toFixed(1) + '" cy="' + (cy + 48 * Math.sin(t)).toFixed(1) + '" r="2" fill="url(#' + metal + ')" stroke="#000" stroke-opacity=".3" stroke-width=".5"/>';
+          out += '<circle cx="' + (cx + (shape.r + band / 2) * Math.cos(t)).toFixed(1) + '" cy="' + (cy + (shape.r + band / 2) * Math.sin(t)).toFixed(1) + '" r="2" fill="url(#' + metal + ')" stroke="#000" stroke-opacity=".3" stroke-width=".5"/>';
         }
       }
     }
     out += '<path d="M40 34l1.8 3.6 3.6 1.8-3.6 1.8-1.8 3.6-1.8-3.6-3.6-1.8 3.6-1.8z" fill="#fff"/>' +
       '<circle cx="' + cx + '" cy="' + cy + '" r="' + rh.toFixed(1) + '" fill="none" stroke="#5E544B" stroke-width="1.1" stroke-dasharray="3 2.4"/>' +
-      '<text x="' + cx + '" y="' + (cy + 2.8) + '" text-anchor="middle" font-size="8" font-weight="600" fill="#7A6F64" font-family="inherit">Your hand</text>';
+      '<text x="' + cx + '" y="' + (cy + 2.8) + '" text-anchor="middle" font-size="8" font-weight="600" fill="#7A6F64" font-family="inherit">Your hand</text>' +
+      (b.label ? '<text class="ccf-sf-blabel" x="80" y="168" text-anchor="middle" font-size="8" font-weight="650" fill="#4B5563" font-family="inherit">' + attr(b.label) + '</text>' : '');
     return out + '</svg>';
   }
   // Room = the bangle's inside width − the shopper's hand (mm).
@@ -1859,9 +1873,12 @@
           av = el('div', 'ccf-sf-pvis is-ring');
           av.setAttribute('role', 'img');
           av.setAttribute('aria-label', (product.title || 'This ring') + ' in size ' + pick + ', shown with your finger size');
+          var ringPick = M.chart.filter(function (c) { return String(c.size) === String(pick); })[0];
           av.insertAdjacentHTML('beforeend', ringSvg({
             kind: product.ring, metal: product.ringMetal, image: product.image,
             fit: ringAt === -1 ? 0 : ringSizes.indexOf(String(pick)) - ringAt,
+            sizeMm: ringPick ? ringPick.value : 0, fingerMm: measuredValue(),
+            label: ringPick ? 'Size ' + pick + ' · ' + fmt(ringPick.value / Math.PI) + ' mm inside' : '',
           }));
           var rw = el('span', 'ccf-sf-wearing');
           rw.appendChild(el('span', 'ccf-sf-wdot'));
@@ -1879,9 +1896,12 @@
           av = el('div', 'ccf-sf-pvis is-bangle');
           av.setAttribute('role', 'img');
           av.setAttribute('aria-label', (product.title || 'These bangles') + ' in size ' + pick + ', shown with your hand size');
+          var bPick = M.chart.filter(function (c) { return String(c.size) === String(pick); })[0];
           av.insertAdjacentHTML('beforeend', bangleSvg({
             kind: product.bangle, metal: product.ringMetal, image: product.image,
             fit: bAt === -1 ? 0 : bSizes.indexOf(String(pick)) - bAt,
+            sizeMm: bPick ? bPick.value : 0, handMm: measuredValue(),
+            label: bPick ? 'Size ' + pick + ' · ' + fmt(bPick.value) + ' mm inside' : '',
           }));
           var bw = el('span', 'ccf-sf-wearing');
           bw.appendChild(el('span', 'ccf-sf-wdot'));

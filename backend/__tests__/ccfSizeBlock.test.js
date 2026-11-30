@@ -773,7 +773,7 @@ describe('ccf-size.js — rings shown as a ring', () => {
   const settingsForRings = () => ({ ...SETTINGS, storeType: 'rings', genders: [], measure: {
     type: 'rings', value: 'Finger size (around)', unit: 'mm', min: 40, max: 76, step: 0.5, start: 52, title: 'Measure your finger', text: 't', howTo: [], caption: 'c',
     fit: { right: 'A comfortable, snug fit', roomy: 'Slightly loose' },
-    chart: [{ size: '11', value: 51 }, { size: '12', value: 52 }, { size: '13', value: 53 }],
+    chart: Array.from({ length: 19 }, (_, i) => ({ size: String(i + 6), value: 46 + i })), // the starter chart
   } });
   const RING_PAGE = (sold) => '<form action="/cart/add"><fieldset><legend>Size</legend>' + sold.map((v) => '<input type="radio" name="Size" value="' + v + '">').join('') +
     '</fieldset><button type="submit">Add</button></form><div id="ccf-sf-root" data-shop="demo.myshopify.com" data-tags="" data-size-option="Size" data-size-values="' + sold.join('|') +
@@ -797,20 +797,39 @@ describe('ccf-size.js — rings shown as a ring', () => {
     expect(metal('Diamond Ring', 'Rings', '')).toBe('gold');
   });
 
-  test('the finger circle: smaller ring size → bigger finger circle (tight), bigger size → smaller (roomy)', async () => {
-    const fingerFor = async (sold) => {
-      await load({ settings: settingsForRings(), pageHtml: RING_PAGE(sold), recommend: { ok: true, size: '12', outOfRange: false, reasons: [] } });
-      document.querySelector('.ccf-sf-open').click();
-      document.querySelector('.ccf-sf-main').click();
-      await flush(); await flush(); await flush();
-      return Number(document.querySelector('.ccf-sf-rfinger').getAttribute('r'));
-    };
-    const fits = await fingerFor(['12']);
-    const tight = await fingerFor(['11']);
-    const roomy = await fingerFor(['13']);
-    expect(tight).toBeGreaterThan(33); // past the ring's inside edge
-    expect(fits).toBeLessThan(33);
-    expect(roomy).toBeLessThan(fits);
+  // The ring is drawn to scale: the chosen size sets the ring, the shopper's measurement sets the finger circle.
+  const ringFor = async (sold, mval) => {
+    localStorage.clear();
+    if (mval) localStorage.setItem('ccf_size_answers_demo.myshopify.com_rings', JSON.stringify({ mval }));
+    await load({ settings: settingsForRings(), pageHtml: RING_PAGE(sold), keepStorage: true, recommend: { ok: true, size: '12', outOfRange: false, reasons: [] } });
+    document.querySelector('.ccf-sf-open').click();
+    document.querySelector('.ccf-sf-main').click();
+    await flush(); await flush(); await flush();
+    const svg = document.querySelector('.ccf-sf-ring');
+    return { inner: Number(svg.getAttribute('data-inner')), finger: Number(document.querySelector('.ccf-sf-rfinger').getAttribute('r')),
+      label: (document.querySelector('.ccf-sf-rlabel') || {}).textContent };
+  };
+
+  test('fits: the finger sits just inside the ring; tight overlaps the band; loose leaves a gap', async () => {
+    const fits = await ringFor(['12']);
+    const tight = await ringFor(['11']);
+    const roomy = await ringFor(['13']);
+    expect(fits.label).toBe('Size 12 · 16.6 mm inside');
+    expect(fits.finger).toBeLessThan(fits.inner);
+    expect(fits.inner - fits.finger).toBeLessThan(1);
+    expect(tight.finger).toBeGreaterThan(tight.inner); // past the ring's inside edge
+    expect(roomy.inner - roomy.finger).toBeGreaterThan(2); // a visible gap
+    expect(roomy.inner).toBeGreaterThan(fits.inner); // a bigger size is a bigger ring
+    expect(tight.inner).toBeLessThan(fits.inner);
+  });
+
+  test('a bigger chosen size draws a bigger ring and a bigger label (not the old picture)', async () => {
+    const small = await ringFor(['8'], 48);
+    const big = await ringFor(['16'], 56);
+    expect(big.inner - small.inner).toBeGreaterThan(10);
+    expect(big.finger - small.finger).toBeGreaterThan(10);
+    expect(small.label).toBe('Size 8 · 15.3 mm inside');
+    expect(big.label).toBe('Size 16 · 17.8 mm inside');
   });
 
   test('ring room: tight / comfortable / may slip', async () => {
@@ -854,13 +873,16 @@ describe('ccf-size.js — bangles worn on a wrist', () => {
     expect(q('.ccf-sf-bangle text').textContent).toBe('Your hand');
     expect(q('.ccf-sf-bangle').innerHTML).not.toMatch(/sfbskin|C9AE93/); // no hand drawing any more
     const handFits = Number(q('.ccf-sf-bhand').getAttribute('r'));
+    const innerFits = Number(q('.ccf-sf-bangle').getAttribute('data-inner'));
     expect(q('.ccf-sf-pvis .ccf-sf-wearing').textContent).toBe('Wearing 2.6');
     expect(q('.ccf-sf-toetext').textContent).toBe('0.3 mm room — slides on, sits well');
     expect(q('.ccf-sf-pvis').getAttribute('aria-label')).toBe('Glass Bangle Set in size 2.6, shown with your hand size');
     btn('2.8 — Looser').click();
     expect(q('.ccf-sf-toetext').textContent).toBe('3.5 mm extra — loose on the wrist');
     expect(q('.ccf-sf-toe').classList.contains('is-roomy')).toBe(true);
-    expect(Number(q('.ccf-sf-bhand').getAttribute('r'))).toBeLessThan(handFits); // looser → a gap around the hand
+    // looser → a bigger bangle around the same hand (a wider gap)
+    expect(Number(q('.ccf-sf-bangle').getAttribute('data-inner'))).toBeGreaterThan(innerFits);
+    expect(Number(q('.ccf-sf-bhand').getAttribute('r'))).toBe(handFits);
   });
 
   test('bracelet: a chain of 26 links drawn in place (photo lines up) with a clasp; kada: studs', async () => {
@@ -879,6 +901,24 @@ describe('ccf-size.js — bangles worn on a wrist', () => {
     await show('Gold Plated Kada');
     expect(q('.ccf-sf-bangle').getAttribute('data-kind')).toBe('kada');
     expect(q('.ccf-sf-bangle').querySelectorAll('circle[r="2"]')).toHaveLength(20);
+  });
+
+  test('bangles drawn to scale: a bigger size is a bigger bangle; label shows the inside width', async () => {
+    const show = async (sold) => {
+      await load({ settings: { ...SETTINGS, storeType: 'bangles', genders: [], measure: BANGLES }, pageHtml: PAGE.replace(/value="2\.4" checked>|value="2\.6">|value="2\.8">/g, (m) => m)
+        .replace('data-size-values="2.4|2.6|2.8"', 'data-size-values="' + sold.join('|') + '"'),
+        recommend: { ok: true, size: '2.6', outOfRange: false, reasons: [] } });
+      open();
+      q('.ccf-sf-main').click();
+      await flush(); await flush(); await flush();
+      return { inner: Number(q('.ccf-sf-bangle').getAttribute('data-inner')), hand: Number(q('.ccf-sf-bhand').getAttribute('r')),
+        label: q('.ccf-sf-blabel').textContent };
+    };
+    const fits = await show(['2.6']);
+    const big = await show(['2.8']);
+    expect(fits.label).toBe('Size 2.6 · 60.3 mm inside');
+    expect(big.inner).toBeGreaterThan(fits.inner);
+    expect(big.inner - big.hand).toBeGreaterThan(fits.inner - fits.hand);
   });
 
   test('style from title / type / tags; unknown → single bangle; room words', async () => {
