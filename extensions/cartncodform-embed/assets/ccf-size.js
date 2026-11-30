@@ -16,6 +16,9 @@
   'use strict';
 
   var PROXY = '/apps/cartncodform/size-finder';
+  // The product's title · type · tags, sent with every call: the backend picks this product's own finder
+  // (a ring in a clothing store gets the ring finder; a necklace gets none).
+  var PQ = '';
   var CM_PER_IN = 2.54;
   var KG_PER_LB = 0.45359237;
   var SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
@@ -1025,7 +1028,8 @@
     });
 
     injectStyles(accent);
-    var STORE_KEY = 'ccf_size_answers_' + shop;
+    // Remembered answers per kind: a ring size is never reused as a hand width (clothing keeps the old key).
+    var STORE_KEY = 'ccf_size_answers_' + shop + (settings.storeType && settings.storeType !== 'clothing' ? '_' + settings.storeType : '');
     var saved = readJSON(STORE_KEY) || {};
     var state = {
       step: 1, // 1 base · 2 height/weight · 3 build · 4 creating · 5 result
@@ -1306,7 +1310,7 @@
       paintLive();
       liveTimer = setTimeout(function () {
         if (!panel.isConnected || panel.hidden || state.step !== (M ? 1 : 2)) { state.liveBusy = false; return; }
-        fetch(PROXY + '/recommend?shop=' + encodeURIComponent(shop), {
+        fetch(PROXY + '/recommend?shop=' + encodeURIComponent(shop) + PQ, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify(M ? measureBody({ remember: false, sessionId: '' }) : {
@@ -1409,7 +1413,7 @@
         var wait = Math.max(0, CREATING_MS - (Date.now() - started));
         creatingTimers.push(setTimeout(function () { if (state.step === 4) fn(); }, wait));
       }
-      fetch(PROXY + '/recommend?shop=' + encodeURIComponent(shop), {
+      fetch(PROXY + '/recommend?shop=' + encodeURIComponent(shop) + PQ, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify(M ? measureBody({ remember: state.remember, sessionId: state.remember ? sessionId() : '' }) : {
@@ -2073,9 +2077,11 @@
     var design = root.getAttribute('data-design-mode') === 'true' || !!(window.Shopify && window.Shopify.designMode);
     var hasSize = !!root.getAttribute('data-size-option');
     var tags = (root.getAttribute('data-tags') || '').toLowerCase().split('|');
+    PQ = '&p=' + encodeURIComponent([root.getAttribute('data-product-title') || '', root.getAttribute('data-product-type') || '',
+      (root.getAttribute('data-tags') || '').replace(/\|/g, ' ')].join(' · ').slice(0, 300));
 
     function getConfig(tries) {
-      return fetch(PROXY + '/config?shop=' + encodeURIComponent(shop), { headers: { Accept: 'application/json' } })
+      return fetch(PROXY + '/config?shop=' + encodeURIComponent(shop) + PQ, { headers: { Accept: 'application/json' } })
         .then(function (r) { if (!r.ok) throw new Error('config ' + r.status); return r.json(); })
         .catch(function (e) {
           if (tries <= 0) throw e;

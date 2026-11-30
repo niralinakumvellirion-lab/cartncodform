@@ -457,9 +457,47 @@ function cleanRow(r) {
   return { size: String(r.size), chest: Number(r.chest), waist: Number(r.waist), length: Number(r.length) || 0 };
 }
 
-/** What the storefront may see (no internal ids). */
-function publicSettings(doc) {
-  const s = withDefaults(doc);
+/**
+ * The product's own kind from its title, type and tags, so a clothing store's ring page gets the ring finder
+ * and a necklace gets none. Clear words only, checked in this order (a "nose ring" has no size; "baby shoes"
+ * are shoes). Nothing clear → '' (use the store's type).
+ */
+const PRODUCT_KIND_WORDS = Object.freeze([
+  ['none', ['necklace', 'necklaces', 'earring', 'earrings', 'ear ring', 'ear rings', 'jhumka', 'jhumkas', 'pendant', 'pendants', 'mangalsutra',
+    'nose pin', 'nose ring', 'nath', 'anklet', 'anklets', 'payal', 'ring light', 'key ring', 'keyring', 'keychain',
+    'watch', 'watches', 'smartwatch', 'phone', 'mobile', 'charger', 'earphones', 'headphones', 'perfume', 'handbag',
+    'wallet', 'sunglasses']],
+  ['shoes', ['shoe', 'shoes', 'footwear', 'sneaker', 'sneakers', 'sandal', 'sandals', 'slipper', 'slippers', 'chappal',
+    'chappals', 'heels', 'boots', 'loafers', 'flip flops', 'jutti', 'juttis', 'mojari', 'mojaris', 'kolhapuri', 'crocs']],
+  ['bangles', ['bangle', 'bangles', 'bracelet', 'bracelets', 'kada', 'kadas', 'kara', 'kangan', 'chudi', 'churi',
+    'chooda', 'chura']],
+  ['rings', ['ring', 'rings']],
+  ['baby', ['baby', 'babies', 'newborn', 'infant', 'toddler', 'onesie', 'romper', 'rompers', 'bodysuit', 'jhabla',
+    'jabla', 'sleepsuit']],
+  ['clothing', ['kurta', 'kurtas', 'kurti', 'kurtis', 'shirt', 'shirts', 't shirt', 't shirts', 'tshirt', 'tshirts',
+    'tee', 'tees', 'top', 'tops', 'dress', 'dresses', 'jeans', 'trousers', 'pants', 'shorts', 'hoodie', 'hoodies',
+    'sweatshirt', 'jacket', 'blazer', 'sweater', 'blouse', 'skirt', 'jumpsuit', 'leggings', 'co ord', 'salwar',
+    'sherwani', 'lehenga', 'nightsuit', 'pyjama', 'pajama']],
+]);
+function productKind(text) {
+  if (typeof text !== 'string' || !text.trim()) return '';
+  const t = ` ${text.slice(0, 300).toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+  for (const [kind, words] of PRODUCT_KIND_WORDS) {
+    if (words.some((w) => t.includes(` ${w} `))) return kind;
+  }
+  return '';
+}
+/** The finder for this product: its own kind when clear, else the store's. A store that turned it off stays off. */
+function typeForProduct(settings, productText) {
+  if (!settings.enabled) return settings.storeType;
+  return productKind(productText) || settings.storeType;
+}
+
+/** What the storefront may see (no internal ids). productText = the product's title · type · tags. */
+function publicSettings(doc, productText = '') {
+  let s = withDefaults(doc);
+  const kind = typeForProduct(s, productText);
+  if (kind !== s.storeType) s = { ...s, storeType: kind, enabled: kind !== 'none' };
   const m = MEASURE_TYPES[s.storeType] || (s.storeType === 'baby' ? BABY : null);
   return {
     storeType: s.storeType,
@@ -578,6 +616,6 @@ module.exports = {
   GENDERS, SHAPES, FITS, DEFAULT_CHARTS, CARD_DEFAULTS, BUTTON_STYLES, MAX_RADIUS, ADVISOR_TEXTS, ADVISOR_OPTIONS,
   STORE_TYPES, MEASURE_TYPES, DEFAULT_MEASURE_CHARTS, STORE_TYPE_CATALOG, BABY, DEFAULT_BABY_CHART,
   sanitizeBabyChart, sanitizeBabyAnswers, recommendBaby,
-  sanitizeChart, sanitizeMeasureChart, sanitizeSettings, withDefaults, publicSettings, publicMeasure,
+  sanitizeChart, sanitizeMeasureChart, sanitizeSettings, withDefaults, publicSettings, publicMeasure, productKind, typeForProduct,
   sanitizeAnswers, estimateBody, recommendSize, sanitizeMeasure, recommendByMeasure,
 };
