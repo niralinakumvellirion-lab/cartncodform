@@ -53,6 +53,7 @@ export default function SizeFinderScreen({ shop }) {
   const [previewView, setPreviewView] = useState(5);
   // The step open on the left: chart · button · features · words · live.
   const [tab, setTab] = useState('chart');
+  const [otherOpen, setOtherOpen] = useState(''); // the "Other products" chart that is open for editing
   const [highlight, setHighlight] = useState(null); // { key, label } of the field being edited
   const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -95,7 +96,7 @@ export default function SizeFinderScreen({ shop }) {
     apiGet(`/api/size-finder/${shop}/config`)
       .then((d) => {
         setSettings(d.settings);
-        setMeta({ storeTypes: d.storeTypes || [], measureTypes: d.measureTypes || {}, babyType: d.babyType || null });
+        setMeta({ storeTypes: d.storeTypes || [], measureTypes: d.measureTypes || {}, babyType: d.babyType || null, productWords: d.productWords || {}, kindNames: d.kindNames || {} });
       })
       .catch((e) => setLoadError(e.message || 'Could not load the size finder settings'));
   }, [shop]);
@@ -116,6 +117,8 @@ export default function SizeFinderScreen({ shop }) {
   const baby = storeType === 'baby' ? meta.babyType : null;
   const babyRows = (baby && settings.babyChart) || [];
   const twoStep = !!(measure || baby); // Measure → Result, instead of the 4-step avatar flow
+  // Shoes / rings / bangles other than the store's own type: those products still get their own finder.
+  const otherKinds = Object.keys(meta.measureTypes).filter((t) => t !== storeType);
   // Preview screens: clothing 1–5; measure and baby types 1 Measure · 2 Result.
   const mv = (v) => (twoStep ? (v >= 4 ? 2 : 1) : v);
 
@@ -142,8 +145,60 @@ export default function SizeFinderScreen({ shop }) {
     setMessage('');
   }
   function setMeasureRows(next) {
-    setSettings((s) => ({ ...s, measureCharts: { ...(s.measureCharts || {}), [storeType]: next } }));
+    setChartRows(storeType, next);
+  }
+  function setChartRows(type, next) {
+    setSettings((s) => ({ ...s, measureCharts: { ...(s.measureCharts || {}), [type]: next } }));
     setMessage('');
+  }
+
+  // One measure chart (shoes / rings / bangles) as an editable table: the store's own chart, and the charts
+  // used by other products in the store. prefix ('' or e.g. 'Rings') keeps each table's field names apart.
+  function measureTable(m, list, onRows, label, prefix) {
+    const row = (i) => (prefix ? `${prefix} row ${i + 1}` : `Row ${i + 1}`);
+    const hl = prefix ? {} : { 'data-hl': 'chart', 'data-hl-label': 'Size chart' }; // only the own chart drives the preview
+    return (
+      <>
+        <table style={ui.table} aria-label={label} {...hl}>
+          <thead>
+            <tr>
+              <th style={ui.th}>Size</th>
+              <th style={ui.th}>{m.value} ({m.unit})</th>
+              <th style={ui.th} />
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((r, i) => (
+              <tr key={i}>
+                <td style={ui.td}>
+                  <input value={r.size} maxLength={10} onChange={(e) => onRows(list.map((x, idx) => (idx === i ? { ...x, size: e.target.value } : x)))} style={ui.cell} aria-label={`${row(i)} size`} />
+                </td>
+                <td style={ui.td}>
+                  <input
+                    type="number"
+                    step={m.step}
+                    min={m.min}
+                    max={m.max}
+                    value={r.value === '' || r.value == null ? '' : r.value}
+                    onChange={(e) => onRows(list.map((x, idx) => (idx === i ? { ...x, value: e.target.value === '' ? '' : Number(e.target.value) } : x)))}
+                    style={{ ...ui.cell, maxWidth: 150 }}
+                    aria-label={`${row(i)} ${m.value}`}
+                  />
+                </td>
+                <td style={ui.td}>
+                  <button type="button" onClick={() => onRows(list.filter((_, idx) => idx !== i))} style={ui.remove} aria-label={`Remove ${row(i).toLowerCase().replace(/^row/, 'row')}`}>✕</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {list.length < 30 && (
+          <button type="button" style={ui.add} {...hl} onClick={() => onRows([...list, { size: '', value: '' }])}>
+            + Add a size
+          </button>
+        )}
+      </>
+    );
   }
 
   function set(patch) {
@@ -592,44 +647,7 @@ export default function SizeFinderScreen({ shop }) {
           A starter Indian chart is filled in. Size names must match the sizes on your products (for example “7” or “UK 7”).
           Shoppers get the smallest size that fits their {measure.value.toLowerCase()}.
         </p>
-        <table style={ui.table} aria-label="Size chart" data-hl="chart" data-hl-label="Size chart">
-          <thead>
-            <tr>
-              <th style={ui.th}>Size</th>
-              <th style={ui.th}>{measure.value} ({measure.unit})</th>
-              <th style={ui.th} />
-            </tr>
-          </thead>
-          <tbody>
-            {measureRows.map((r, i) => (
-              <tr key={i}>
-                <td style={ui.td}>
-                  <input value={r.size} maxLength={10} onChange={(e) => setMeasureRows(measureRows.map((x, idx) => (idx === i ? { ...x, size: e.target.value } : x)))} style={ui.cell} aria-label={`Row ${i + 1} size`} />
-                </td>
-                <td style={ui.td}>
-                  <input
-                    type="number"
-                    step={measure.step}
-                    min={measure.min}
-                    max={measure.max}
-                    value={r.value === '' || r.value == null ? '' : r.value}
-                    onChange={(e) => setMeasureRows(measureRows.map((x, idx) => (idx === i ? { ...x, value: e.target.value === '' ? '' : Number(e.target.value) } : x)))}
-                    style={{ ...ui.cell, maxWidth: 150 }}
-                    aria-label={`Row ${i + 1} ${measure.value}`}
-                  />
-                </td>
-                <td style={ui.td}>
-                  <button type="button" onClick={() => setMeasureRows(measureRows.filter((_, idx) => idx !== i))} style={ui.remove} aria-label={`Remove row ${i + 1}`}>✕</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {measureRows.length < 30 && (
-          <button type="button" style={ui.add} data-hl="chart" data-hl-label="Size chart" onClick={() => setMeasureRows([...measureRows, { size: '', value: '' }])}>
-            + Add a size
-          </button>
-        )}
+        {measureTable(measure, measureRows, setMeasureRows, 'Size chart', '')}
       </section>
       ) : (
       <section style={ui.card} aria-label="Size charts" {...focusArea()}>
@@ -694,6 +712,42 @@ export default function SizeFinderScreen({ shop }) {
         )}
       </section>
       ))}
+
+      {tab === 'chart' && isOn && otherKinds.length > 0 && (
+      <section style={ui.card} aria-label="Other products">
+        <SectionHead title="Other products in your store" text="Products with these words in their name, type or tags get their own Find my size, using these charts — in any store." />
+        <div className="sf-others">
+          {otherKinds.map((t) => {
+            const m = meta.measureTypes[t];
+            const name = (meta.kindNames && meta.kindNames[t]) || t;
+            const list = (settings.measureCharts && settings.measureCharts[t]) || [];
+            const words = ((meta.productWords && meta.productWords[t]) || []).slice(0, 6);
+            const open = otherOpen === t;
+            return (
+              <div key={t} className={`sf-other${open ? ' is-open' : ''}`}>
+                <button type="button" className="sf-otherhead" aria-expanded={open} aria-label={`${name} chart`} onClick={() => setOtherOpen(open ? '' : t)}>
+                  <span className="sf-othercopy">
+                    <span className="sf-othername">{name}</span>
+                    <span className="sf-help">{m.value} → size · named {words.map((w) => `“${w}”`).join(', ')}…</span>
+                  </span>
+                  <span className={`sf-otherstate${list.length ? '' : ' is-off'}`}>{list.length ? `${list.length} size${list.length === 1 ? '' : 's'}` : 'Hidden'}</span>
+                  <span className="sf-otheraction">{open ? 'Done' : 'Edit chart'}</span>
+                </button>
+                {open && (
+                  <div className="sf-otherbody">
+                    <p style={ui.tip}>
+                      {m.value} for each size, in {m.unit}, smallest first. Size names must match the sizes on those products.
+                      Remove all sizes to hide Find my size on {name.toLowerCase()} products.
+                    </p>
+                    {measureTable(m, list, (next) => setChartRows(t, next), `${name} size chart`, name)}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+      )}
 
       {tab === 'live' && (
       <ThemeBlockSetup
@@ -815,6 +869,20 @@ const LAYOUT_CSS = `
 .sf-featurecopy{display:flex;flex-direction:column;flex:1;min-width:0}
 .sf-featurename{font-size:13px;line-height:20px;font-weight:550;color:#303030}
 .sf-featurecopy .sf-help{margin:0}
+.sf-others{border:1px solid #EBEBEB;border-radius:10px;overflow:hidden}
+.sf-other{border-top:1px solid #EBEBEB;background:#fff}
+.sf-other:first-child{border-top:0}
+.sf-otherhead{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:0;background:transparent;text-align:left;cursor:pointer;font-family:inherit}
+.sf-otherhead:hover{background:#F7F7F7}
+.sf-otherhead:focus-visible{outline:2px solid #005BD3;outline-offset:-2px}
+.sf-othercopy{display:flex;flex-direction:column;flex:1;min-width:0}
+.sf-othername{font-size:13px;line-height:20px;font-weight:550;color:#303030}
+.sf-othercopy .sf-help{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sf-otherstate{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:8px;background:#CDFEE1;color:#0C5132;font-size:12px;font-weight:550;flex-shrink:0}
+.sf-otherstate.is-off{background:#E3E3E3;color:#4A4A4A}
+.sf-otheraction{font-size:13px;font-weight:550;color:#005BD3;flex-shrink:0}
+.sf-other.is-open .sf-otheraction{color:#303030}
+.sf-otherbody{padding:0 14px 14px}
 .sf-stepnav{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .sf-back,.sf-next,.sf-reset{height:32px;border-radius:8px;padding:0 12px;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit}
 .sf-back{background:transparent;border:0;color:#616161}

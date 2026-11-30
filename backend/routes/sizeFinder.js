@@ -13,7 +13,7 @@ const SizeFinderConfig = require('../models/SizeFinderConfig');
 const {
   sanitizeSettings, withDefaults, sanitizeChart, sanitizeAnswers, estimateBody, recommendSize,
   STORE_TYPE_CATALOG, MEASURE_TYPES, publicMeasure, sanitizeMeasureChart, sanitizeMeasure, recommendByMeasure,
-  BABY, sanitizeBabyChart, sanitizeBabyAnswers, recommendBaby,
+  BABY, sanitizeBabyChart, sanitizeBabyAnswers, recommendBaby, PRODUCT_WORDS, KIND_NAMES,
 } = require('../utils/sizeFinder');
 
 // What the admin needs besides the settings: the search words and each measure type's words/ranges.
@@ -21,6 +21,9 @@ const ADMIN_META = {
   storeTypes: STORE_TYPE_CATALOG,
   measureTypes: Object.fromEntries(Object.keys(MEASURE_TYPES).map((t) => [t, publicMeasure(t)])),
   babyType: BABY,
+  // Products whose name / type / tags have these words get that kind's finder in any store (phase 21).
+  productWords: PRODUCT_WORDS,
+  kindNames: KIND_NAMES,
 };
 
 const router = express.Router();

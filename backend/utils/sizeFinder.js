@@ -389,9 +389,15 @@ function sanitizeSettings(raw) {
   if (!STORE_TYPES.includes(storeType)) throw validationError('Choose what your store sells', 'storeType');
   const measureCharts = {};
   Object.keys(MEASURE_TYPES).forEach((t) => {
-    measureCharts[t] = r.measureCharts && r.measureCharts[t] !== undefined
-      ? sanitizeMeasureChart(r.measureCharts[t], t)
-      : DEFAULT_MEASURE_CHARTS[t].map(cleanMeasureRow);
+    try {
+      measureCharts[t] = r.measureCharts && r.measureCharts[t] !== undefined
+        ? sanitizeMeasureChart(r.measureCharts[t], t)
+        : DEFAULT_MEASURE_CHARTS[t].map(cleanMeasureRow);
+    } catch (e) {
+      // A chart for other products (not the store's own type) says which one, e.g. "Rings chart · Row 3: …".
+      if (t !== storeType && e.field) e.message = `${KIND_NAMES[t]} chart · ${e.message}`;
+      throw e;
+    }
   });
   const babyChart = r.babyChart !== undefined ? sanitizeBabyChart(r.babyChart) : DEFAULT_BABY_CHART.map(cleanBabyRow);
   const out = {
@@ -490,8 +496,18 @@ function productKind(text) {
 /** The finder for this product: its own kind when clear, else the store's. A store that turned it off stays off. */
 function typeForProduct(settings, productText) {
   if (!settings.enabled) return settings.storeType;
-  return productKind(productText) || settings.storeType;
+  const kind = productKind(productText);
+  if (!kind || kind === settings.storeType) return settings.storeType;
+  // The seller removed every size from that kind's chart → no button on those products (never the wrong finder).
+  if (MEASURE_TYPES[kind] && !(settings.measureCharts[kind] || []).length) return 'none';
+  if (kind === 'baby' && !(settings.babyChart || []).length) return 'none';
+  if (kind === 'clothing' && !GENDERS.some((g) => (settings.charts[g] || []).length)) return 'none';
+  return kind;
 }
+/** Names for the admin and error messages. */
+const KIND_NAMES = Object.freeze({ shoes: 'Shoes', rings: 'Rings', bangles: 'Bangles', baby: 'Baby clothes', clothing: 'Clothing' });
+/** The words that send a product to each kind, for the admin ("Products named ring, rings …"). */
+const PRODUCT_WORDS = Object.freeze(Object.fromEntries(PRODUCT_KIND_WORDS.filter(([k]) => k !== 'none')));
 
 /** What the storefront may see (no internal ids). productText = the product's title · type · tags. */
 function publicSettings(doc, productText = '') {
@@ -616,6 +632,6 @@ module.exports = {
   GENDERS, SHAPES, FITS, DEFAULT_CHARTS, CARD_DEFAULTS, BUTTON_STYLES, MAX_RADIUS, ADVISOR_TEXTS, ADVISOR_OPTIONS,
   STORE_TYPES, MEASURE_TYPES, DEFAULT_MEASURE_CHARTS, STORE_TYPE_CATALOG, BABY, DEFAULT_BABY_CHART,
   sanitizeBabyChart, sanitizeBabyAnswers, recommendBaby,
-  sanitizeChart, sanitizeMeasureChart, sanitizeSettings, withDefaults, publicSettings, publicMeasure, productKind, typeForProduct,
+  sanitizeChart, sanitizeMeasureChart, sanitizeSettings, withDefaults, publicSettings, publicMeasure, productKind, typeForProduct, PRODUCT_WORDS, KIND_NAMES,
   sanitizeAnswers, estimateBody, recommendSize, sanitizeMeasure, recommendByMeasure,
 };
