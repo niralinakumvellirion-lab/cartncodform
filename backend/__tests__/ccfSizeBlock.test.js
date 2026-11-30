@@ -565,6 +565,31 @@ describe('ccf-size.js — measure stores', () => {
     expect(document.querySelector('input[name="Size"][value="7"]').checked).toBe(true);
   });
 
+  test('shoes drawn to scale: a bigger size is a longer shoe; ruler shows the foot and toe room (green / red); label', async () => {
+    const shoeFor = async (sold, mval) => {
+      localStorage.clear();
+      localStorage.setItem('ccf_size_answers_demo.myshopify.com_shoes', JSON.stringify({ mval }));
+      await load({ settings: settingsFor('shoes'), pageHtml: PAGE(sold), keepStorage: true, recommend: { ok: true, size: '7', outOfRange: false, reasons: [] } });
+      open();
+      q('.ccf-sf-main').click();
+      await flush(); await flush(); await flush();
+      const svg = q('.ccf-sf-pvis.is-shoe .ccf-sf-shoe');
+      return { length: Number(svg.getAttribute('data-length')), room: Number(q('.ccf-sf-ruler').getAttribute('data-room')),
+        gap: q('.ccf-sf-toegap').getAttribute('stroke'), label: q('.ccf-sf-slabel').textContent };
+    };
+    const fits = await shoeFor(['7'], 25);
+    const short = await shoeFor(['6'], 25.4);
+    const long = await shoeFor(['8'], 25);
+    expect(fits.label).toBe('Size 7 · 25.4 cm');
+    expect(fits.room).toBe(0.4);
+    expect(fits.gap).toBe('#22C55E');
+    expect(short.room).toBe(-0.8);
+    expect(short.gap).toBe('#E5484D'); // the foot runs past the toe
+    expect(long.length).toBeGreaterThan(fits.length);
+    expect(short.length).toBeLessThan(fits.length);
+    expect(long.label).toBe('Size 8 · 26.2 cm');
+  });
+
   test('rings: “A ring that fits” sends the inside width as the size around the finger', async () => {
     await load({ settings: settingsFor('rings'), pageHtml: PAGE(['11', '12', '13']), recommend: { ok: true, size: '12', outOfRange: false, reasons: [{ area: 'fit', status: 'right', value: 52 }] } });
     open();

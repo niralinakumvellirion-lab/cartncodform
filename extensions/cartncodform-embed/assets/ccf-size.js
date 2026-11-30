@@ -575,14 +575,23 @@
     }
     return 'sneaker';
   }
-  // shoe = { kind, image, fit } — fit: −2…2 steps from the recommended size (a size longer / shorter).
+  // shoe = { kind, image, fit, sizeCm, footCm, label } — sizeCm: the chosen size's foot length (chart value),
+  // footCm: the shopper's foot. With both, the shoe is drawn heel-fixed to scale (a bigger size is a longer shoe)
+  // with a ruler under it: the foot, and the toe room in green (room) or red (too short). Without: the old
+  // drawing, fit = −2…2 steps.
   function shoeSvg(shoe) {
     var g = SHOES[shoe.kind] || SHOES.sneaker;
     var n = Math.floor(Math.random() * 1e6);
     var fab = 'ccfsfsfab' + n, sh = 'ccfsfssh' + n, gl = 'ccfsfsgl' + n;
     var f = Math.max(-2, Math.min(2, shoe.fit || 0));
-    var sx = (1 + 0.035 * f).toFixed(3);
-    var out = '<svg class="ccf-sf-shoe" data-kind="' + shoe.kind + '" viewBox="0 0 230 124" aria-hidden="true">' +
+    var scaled = shoe.sizeCm > 0 && shoe.footCm > 0;
+    // Heel stays at x 24; 25.4 cm (UK 7) is 0.82 of the drawing, ±0.045 per cm, kept inside the frame.
+    var k = scaled ? Math.max(0.6, Math.min(1.08, 0.82 + (shoe.sizeCm - 25.4) * 0.045)) : 1 + 0.035 * f;
+    var px = scaled ? 24 : 117; // the point the shoe grows from
+    var sx = k.toFixed(3);
+    var at = function (x) { return px + (x - px) * k; }; // a drawing x after scaling
+    var out = '<svg class="ccf-sf-shoe" data-kind="' + shoe.kind + '"' + (scaled ? ' data-length="' + (at(212) - at(24)).toFixed(1) + '"' : '') +
+      ' viewBox="0 0 230 ' + (scaled ? 140 : 124) + '" aria-hidden="true">' +
       '<defs>' +
       '<pattern id="' + fab + '" patternContentUnits="objectBoundingBox" width="1" height="1">' +
         '<rect width="1" height="1" fill="#B9AE9E"/>' +
@@ -594,16 +603,33 @@
       '<radialGradient id="' + gl + '" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".22"/>' +
         '<stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>' +
       '</defs>' +
-      '<ellipse cx="117" cy="110" rx="96" ry="7" fill="url(#' + gl + ')"/>' +
-      '<g transform="translate(117 0) scale(' + sx + ' 1) translate(-117 0)">' +
+      '<ellipse cx="' + at(117).toFixed(1) + '" cy="110" rx="' + (96 * k).toFixed(1) + '" ry="7" fill="url(#' + gl + ')"/>' +
+      '<g transform="translate(' + px + ' 0) scale(' + sx + ' 1) translate(-' + px + ' 0)">' +
       '<path d="' + g.sole + '" fill="' + g.soleFill + '" stroke="#000" stroke-opacity=".22" stroke-width=".8"/>';
     g.upper.forEach(function (d) {
       out += '<path d="' + d + '" fill="url(#' + fab + ')"/><path d="' + d + '" fill="url(#' + sh + ')"/>' +
         '<path d="' + d + '" fill="none" stroke="#000" stroke-opacity=".3" stroke-width=".9" stroke-linejoin="round"/>';
     });
     out += '<path d="' + g.detail + '" fill="none" stroke="#000" stroke-opacity=".24" stroke-width="1" stroke-linecap="round" stroke-dasharray="' + (shoe.kind === 'sneaker' ? '0' : '0') + '"/>' +
-      '</g></svg>';
-    return out;
+      '</g>';
+    if (scaled) {
+      // Ruler: the shoe's inside (heel → toe), the foot (dashed), and the toe room between them (12 px per cm so
+      // a few mm show). Too short → the foot runs past the toe in red.
+      var heel = at(30), toe = at(205);
+      var room = Math.round((shoe.sizeCm - shoe.footCm) * 10) / 10;
+      var footEnd = Math.max(heel + 20, Math.min(226, toe - room * 12));
+      var y = 118;
+      out += '<g class="ccf-sf-ruler" data-room="' + room + '">' +
+        '<path d="M' + heel.toFixed(1) + ' ' + y + 'H' + toe.toFixed(1) + '" stroke="#D6D3CE" stroke-width="5" stroke-linecap="round"/>' +
+        '<path d="M' + heel.toFixed(1) + ' ' + (y - 4) + 'V' + (y + 4) + 'M' + toe.toFixed(1) + ' ' + (y - 4) + 'V' + (y + 4) + '" stroke="#9C968E" stroke-width="1"/>' +
+        '<path class="ccf-sf-toegap" d="M' + Math.min(footEnd, toe).toFixed(1) + ' ' + y + 'H' + Math.max(footEnd, toe).toFixed(1) + '" stroke="' + (room < 0 ? '#E5484D' : '#22C55E') + '" stroke-width="5" stroke-linecap="round"/>' +
+        '<path class="ccf-sf-foot" d="M' + heel.toFixed(1) + ' ' + y + 'H' + footEnd.toFixed(1) + '" stroke="#4B4540" stroke-width="1.4" stroke-dasharray="3 2"/>' +
+        '<circle cx="' + footEnd.toFixed(1) + '" cy="' + y + '" r="2.4" fill="#4B4540"/>' +
+        '<text x="' + (heel + 2).toFixed(1) + '" y="' + (y - 5) + '" font-size="7" font-weight="600" fill="#6B645C" font-family="inherit">Your foot</text>' +
+        '</g>' +
+        (shoe.label ? '<text class="ccf-sf-slabel" x="115" y="136" text-anchor="middle" font-size="8.5" font-weight="650" fill="#4B5563" font-family="inherit">' + attr(shoe.label) + '</text>' : '');
+    }
+    return out + '</svg>';
   }
   // Toe room = the size's foot length − the shopper's foot (cm) → words + a marker on tight / right / roomy.
   function toeRoom(cm) {
@@ -1853,9 +1879,12 @@
           av = el('div', 'ccf-sf-pvis is-shoe');
           av.setAttribute('role', 'img');
           av.setAttribute('aria-label', (product.title || 'This shoe') + ' in size ' + pick);
+          var shoePick = M.chart.filter(function (c) { return String(c.size) === String(pick); })[0];
           av.insertAdjacentHTML('beforeend', shoeSvg({
             kind: product.shoe, image: product.image,
             fit: shoeAt === -1 ? 0 : shoeSizes.indexOf(String(pick)) - shoeAt,
+            sizeCm: shoePick ? shoePick.value : 0, footCm: measuredValue(),
+            label: shoePick ? 'Size ' + pick + ' · ' + fmt(shoePick.value) + ' cm' : '',
           }));
           var sw = el('span', 'ccf-sf-wearing');
           sw.appendChild(el('span', 'ccf-sf-wdot'));
