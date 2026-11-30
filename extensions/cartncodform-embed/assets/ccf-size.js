@@ -281,7 +281,7 @@
       '.ccf-sf-pvis.is-bangle{flex-direction:column;justify-content:center;gap:8px;padding:40px 12px 44px}',
       '.ccf-sf-pvis .ccf-sf-bangle{width:100%;max-width:140px;height:auto;filter:drop-shadow(0 4px 8px rgba(0,0,0,.08))}',
       '.ccf-sf-pvis.is-ring{flex-direction:column;justify-content:center;gap:8px;padding:40px 12px 44px}',
-      '.ccf-sf-pvis .ccf-sf-ring{width:100%;max-width:150px;height:auto;filter:drop-shadow(0 4px 8px rgba(0,0,0,.08))}',
+      '.ccf-sf-pvis .ccf-sf-ring{width:100%;max-width:176px;height:auto;filter:drop-shadow(0 4px 8px rgba(0,0,0,.08))}',
       '.ccf-sf-toebar{position:relative;display:flex;height:6px;border-radius:6px;overflow:visible;gap:2px}',
       '.ccf-sf-toezone{flex:1;border-radius:4px;opacity:.35}',
       '.ccf-sf-toezone.is-tight{background:#F87171}.ccf-sf-toezone.is-right{background:#22C55E}.ccf-sf-toezone.is-roomy{background:#F59E0B}',
@@ -611,9 +611,10 @@
     return { pos: pos, zone: 'roomy', text: v + ' cm toe room — roomy' };
   }
 
-  // ── A ring worn on a finger (ring stores) ──
-  // viewBox 160×170: a finger, the band's back half behind it and front half over it, and the setting on
-  // top. Band and stone are filled with the product photo (centre crop) with a metal shine and sparkle.
+  // ── The ring itself, front view (ring stores) ──
+  // viewBox 160×170: a round band with the setting on top. The stone (or a plain band's metal) is the
+  // product photo, so the shopper sees the selected ring in the ring shape. A dashed circle inside the band
+  // is the shopper's finger: it overlaps the band when tight and leaves a gap when roomy.
   var RING_WORDS = [
     ['cocktail', ['cocktail', 'statement', 'kundan', 'polki', 'halo', 'cluster', 'antique', 'temple']],
     ['band', ['band', 'bands', 'wedding', 'couple', 'plain', 'eternity', 'toe', 'spinner', 'stackable', 'mens', 'men']],
@@ -628,60 +629,92 @@
     }
     return 'solitaire';
   }
-  // ring = { kind, image, fit } — fit: −2…2 steps from the recommended size (a size bigger / smaller).
+  // Metal colour from the words: rose gold, silver / platinum / white gold, else yellow gold.
+  var RING_METALS = {
+    gold: ['#9C6F1C', '#F6DC8E', '#D4AF6A', '#F2D27A', '#A87A22'],
+    rose: ['#94574B', '#F3C3B4', '#D99A8A', '#F0B8A8', '#A8665A'],
+    silver: ['#7E848B', '#F4F6F8', '#C3C8CE', '#EDEFF2', '#8E949B'],
+  };
+  function ringMetal(title, type, tags) {
+    var t = ' ' + [title, type, tags].join(' ').toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+    if (/ rose /.test(t)) return 'rose';
+    if (/ (silver|sterling|925|platinum|white gold|titanium|steel|oxidised|oxidized) /.test(t)) return 'silver';
+    return 'gold';
+  }
+  function circlePath(cx, cy, r) {
+    return 'M' + (cx - r) + ' ' + cy + 'a' + r + ' ' + r + ' 0 1 0 ' + (2 * r) + ' 0a' + r + ' ' + r + ' 0 1 0 ' + (-2 * r) + ' 0Z';
+  }
+  // ring = { kind, metal, image, fit } — fit: −2…2 steps from the recommended size (a size bigger / smaller).
   function ringSvg(ring) {
     var n = Math.floor(Math.random() * 1e6);
-    var fab = 'ccfsfrfab' + n, shine = 'ccfsfrsh' + n, gem = 'ccfsfrgem' + n, skin = 'ccfsfrskin' + n;
+    var photo = 'ccfsfrph' + n, metal = 'ccfsfrmt' + n, gem = 'ccfsfrgem' + n, shade = 'ccfsfrsd' + n;
+    var m = RING_METALS[ring.metal] || RING_METALS.gold;
+    var plain = ring.kind === 'band';
+    var cx = 80, cy = 108, R = plain ? 44 : 40, r = plain ? 31 : 33;
     var f = Math.max(-2, Math.min(2, ring.fit || 0));
-    var k = 1 + 0.04 * f; // ring size relative to the finger
-    var cx = 80, cy = 96, rx = 31 * k, ry = 9 * k, w = 6;
-    var arc = function (top) {
-      var sweepOut = top ? 1 : 0, sweepIn = top ? 0 : 1;
-      return 'M' + (cx - rx) + ' ' + cy + 'A' + rx + ' ' + ry + ' 0 0 ' + sweepOut + ' ' + (cx + rx) + ' ' + cy +
-        'L' + (cx + rx - w) + ' ' + cy + 'A' + (rx - w) + ' ' + (ry - 2.6) + ' 0 0 ' + sweepIn + ' ' + (cx - rx + w) + ' ' + cy + 'Z';
-    };
-    var out = '<svg class="ccf-sf-ring" data-kind="' + ring.kind + '" viewBox="0 0 160 170" aria-hidden="true">' +
+    var rf = (r - 1.6) / (1 + 0.08 * f); // the finger: a bigger size → a smaller circle inside the band
+    var band = circlePath(cx, cy, R) + circlePath(cx, cy, r);
+    var out = '<svg class="ccf-sf-ring" data-kind="' + ring.kind + '" data-metal="' + (RING_METALS[ring.metal] ? ring.metal : 'gold') + '" viewBox="0 0 160 170" aria-hidden="true">' +
       '<defs>' +
-      '<pattern id="' + fab + '" patternContentUnits="objectBoundingBox" width="1" height="1">' +
-        '<rect width="1" height="1" fill="#D4AF6A"/>' +
-        (ring.image ? '<image href="' + attr(ring.image) + '" x="-1" y="-1" width="3" height="3" preserveAspectRatio="xMidYMid slice"/>' : '') +
+      '<pattern id="' + photo + '" patternContentUnits="objectBoundingBox" width="1" height="1">' +
+        '<rect width="1" height="1" fill="' + (plain ? m[2] : '#E8F0FA') + '"/>' +
+        (ring.image ? '<image href="' + attr(ring.image) + '" x="' + (plain ? -1 : -0.2) + '" y="' + (plain ? -1 : -0.2) + '" width="' + (plain ? 3 : 1.4) + '" height="' + (plain ? 3 : 1.4) + '" preserveAspectRatio="xMidYMid slice"/>' : '') +
       '</pattern>' +
-      '<linearGradient id="' + shine + '" x1="0" y1="0" x2="1" y2="0">' +
-        '<stop offset="0" stop-color="#000" stop-opacity=".28"/><stop offset=".3" stop-color="#fff" stop-opacity=".55"/>' +
-        '<stop offset=".45" stop-color="#fff" stop-opacity=".05"/><stop offset=".7" stop-color="#fff" stop-opacity=".35"/>' +
-        '<stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>' +
-      '<radialGradient id="' + gem + '" cx=".38" cy=".32" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".85"/>' +
-        '<stop offset=".35" stop-color="#fff" stop-opacity=".15"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></radialGradient>' +
-      '<linearGradient id="' + skin + '" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E3CBB2"/>' +
-        '<stop offset=".45" stop-color="#F4E6D7"/><stop offset="1" stop-color="#DCC1A6"/></linearGradient>' +
+      '<linearGradient id="' + metal + '" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0" stop-color="' + m[0] + '"/><stop offset=".28" stop-color="' + m[1] + '"/><stop offset=".5" stop-color="' + m[2] + '"/>' +
+        '<stop offset=".72" stop-color="' + m[3] + '"/><stop offset="1" stop-color="' + m[4] + '"/></linearGradient>' +
+      '<linearGradient id="' + shade + '" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".35" stop-color="#fff" stop-opacity=".05"/>' +
+        '<stop offset=".7" stop-color="#000" stop-opacity=".05"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>' +
+      '<radialGradient id="' + gem + '" cx=".36" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".8"/>' +
+        '<stop offset=".35" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></radialGradient>' +
       '</defs>' +
-      // band behind the finger
-      '<path d="' + arc(true) + '" fill="url(#' + fab + ')"/><path d="' + arc(true) + '" fill="#000" fill-opacity=".25"/>' +
-      // finger with nail and knuckle creases
-      '<path d="M58 170V34C58 18 68 8 80 8S102 18 102 34V170Z" fill="url(#' + skin + ')" stroke="#C9AE93" stroke-width="1"/>' +
-      '<path d="M69 30C69 20 74 15 80 15S91 20 91 30V40C91 44 87 46 80 46S69 44 69 40Z" fill="#F7EDE3" stroke="#D9C2AA" stroke-width=".9"/>' +
-      '<path d="M70 64C76 67 84 67 90 64M72 70C77 72 83 72 88 70M70 136C76 139 84 139 90 136" fill="none" stroke="#C9AE93" stroke-width=".9" stroke-linecap="round"/>' +
-      // band over the finger
-      '<path d="' + arc(false) + '" fill="url(#' + fab + ')"/><path d="' + arc(false) + '" fill="url(#' + shine + ')"/>' +
-      '<path d="' + arc(false) + '" fill="none" stroke="#000" stroke-opacity=".3" stroke-width=".8"/>';
-    var gy = cy + ry - 3; // the setting sits on the front of the band
-    if (ring.kind === 'solitaire') {
-      out += '<path d="M73 ' + (gy - 2) + 'L76 ' + (gy - 12) + 'M87 ' + (gy - 2) + 'L84 ' + (gy - 12) + '" stroke="#8C7A5B" stroke-width="1.6" stroke-linecap="round"/>' +
-        '<circle cx="80" cy="' + (gy - 10) + '" r="8.5" fill="url(#' + fab + ')" stroke="#000" stroke-opacity=".3" stroke-width=".8"/>' +
-        '<circle cx="80" cy="' + (gy - 10) + '" r="8.5" fill="url(#' + gem + ')"/>' +
-        '<path d="M80 ' + (gy - 18.5) + 'L80 ' + (gy - 1.5) + 'M71.5 ' + (gy - 10) + 'H88.5M74 ' + (gy - 16) + 'L86 ' + (gy - 4) + 'M86 ' + (gy - 16) + 'L74 ' + (gy - 4) + '" stroke="#fff" stroke-opacity=".45" stroke-width=".6"/>' +
-        '<path d="M77 ' + (gy - 15) + 'l1.2 2.4 2.4 1.2-2.4 1.2-1.2 2.4-1.2-2.4-2.4-1.2 2.4-1.2z" fill="#fff"/>';
+      // soft shadow under the ring
+      '<ellipse cx="80" cy="160" rx="40" ry="4.5" fill="#000" fill-opacity=".08"/>' +
+      // the finger (fill under the band, dashed edge over it)
+      '<circle class="ccf-sf-rfinger" cx="' + cx + '" cy="' + cy + '" r="' + rf.toFixed(1) + '" fill="#F1E6DA" fill-opacity=".7"/>' +
+      // the band
+      '<path d="' + band + '" fill-rule="evenodd" fill="url(#' + (plain ? photo : metal) + ')"/>' +
+      '<path d="' + band + '" fill-rule="evenodd" fill="url(#' + shade + ')"/>' +
+      '<path d="' + band + '" fill-rule="evenodd" fill="none" stroke="#000" stroke-opacity=".28" stroke-width=".8"/>' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r + 1.4) + '" fill="none" stroke="#000" stroke-opacity=".16" stroke-width="1.6"/>' +
+      '<path d="M' + (cx - R + 6) + ' ' + (cy - 14) + 'A' + (R - 4) + ' ' + (R - 4) + ' 0 0 1 ' + (cx - 12) + ' ' + (cy - R + 5) + '" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.6" stroke-linecap="round"/>';
+    if (plain) {
+      out += '<circle cx="' + cx + '" cy="' + cy + '" r="' + (R - 3) + '" fill="none" stroke="#000" stroke-opacity=".14" stroke-width=".6"/>' +
+        '<circle cx="' + cx + '" cy="' + cy + '" r="' + (r + 3.2) + '" fill="none" stroke="#000" stroke-opacity=".14" stroke-width=".6"/>' +
+        '<path d="M60 70l1.6 3.2 3.2 1.6-3.2 1.6-1.6 3.2-1.6-3.2-3.2-1.6 3.2-1.6z" fill="#fff"/>';
     } else if (ring.kind === 'cocktail') {
-      for (var i = 0; i < 12; i++) {
-        var a = (Math.PI * 2 * i) / 12;
-        out += '<circle cx="' + (80 + 15 * Math.cos(a)).toFixed(1) + '" cy="' + (gy - 12 + 11 * Math.sin(a)).toFixed(1) + '" r="2.3" fill="#fff" stroke="#8C7A5B" stroke-width=".6"/>';
+      var hy = 44;
+      out += '<path d="M66 ' + (cy - R + 3) + 'L70 ' + (hy + 18) + 'H90L94 ' + (cy - R + 3) + 'Z" fill="url(#' + metal + ')" stroke="#000" stroke-opacity=".25" stroke-width=".7"/>' +
+        '<circle cx="80" cy="' + hy + '" r="27" fill="url(#' + metal + ')" stroke="#000" stroke-opacity=".3" stroke-width=".8"/>';
+      for (var i = 0; i < 16; i++) {
+        var a = (Math.PI * 2 * i) / 16;
+        out += '<circle cx="' + (80 + 23.4 * Math.cos(a)).toFixed(1) + '" cy="' + (hy + 23.4 * Math.sin(a)).toFixed(1) + '" r="2.9" fill="#fff" stroke="' + m[0] + '" stroke-width=".6"/>' +
+          '<circle cx="' + (79.2 + 23.4 * Math.cos(a)).toFixed(1) + '" cy="' + (hy - 0.8 + 23.4 * Math.sin(a)).toFixed(1) + '" r=".9" fill="#DDE8F5"/>';
       }
-      out += '<ellipse cx="80" cy="' + (gy - 12) + '" rx="12" ry="9" fill="url(#' + fab + ')" stroke="#000" stroke-opacity=".3" stroke-width=".8"/>' +
-        '<ellipse cx="80" cy="' + (gy - 12) + '" rx="12" ry="9" fill="url(#' + gem + ')"/>' +
-        '<path d="M76 ' + (gy - 17) + 'l1.4 2.6 2.6 1.4-2.6 1.4-1.4 2.6-1.4-2.6-2.6-1.4 2.6-1.4z" fill="#fff"/>';
+      out += '<circle class="ccf-sf-rstone" cx="80" cy="' + hy + '" r="19" fill="url(#' + photo + ')" stroke="#000" stroke-opacity=".3" stroke-width=".8"/>' +
+        '<circle cx="80" cy="' + hy + '" r="19" fill="url(#' + gem + ')"/>' +
+        '<path d="M73 ' + (hy - 11) + 'l1.8 3.6 3.6 1.8-3.6 1.8-1.8 3.6-1.8-3.6-3.6-1.8 3.6-1.8z" fill="#fff"/>';
     } else {
-      out += '<path d="M' + (cx - rx + 9) + ' ' + (cy + 4) + 'Q80 ' + (cy + ry + 1) + ' ' + (cx + rx - 9) + ' ' + (cy + 4) + '" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1"/>';
+      var gy = 45;
+      out += '<path d="M68 ' + (cy - R + 3) + 'L73 ' + (gy + 14) + 'H87L92 ' + (cy - R + 3) + 'Z" fill="url(#' + metal + ')" stroke="#000" stroke-opacity=".25" stroke-width=".7"/>';
+      [[-0.78], [-2.36], [0.78], [2.36]].forEach(function (p) {
+        var a = p[0];
+        out += '<path d="M80 ' + (gy + 6) + 'L' + (80 + 21 * Math.cos(a)).toFixed(1) + ' ' + (gy + 21 * Math.sin(a)).toFixed(1) + '" stroke="url(#' + metal + ')" stroke-width="3.2" stroke-linecap="round"/>';
+      });
+      out += '<circle class="ccf-sf-rstone" cx="80" cy="' + gy + '" r="19" fill="url(#' + photo + ')" stroke="#000" stroke-opacity=".3" stroke-width=".8"/>' +
+        '<circle cx="80" cy="' + gy + '" r="19" fill="url(#' + gem + ')"/>' +
+        '<path d="M80 ' + (gy - 19) + 'L80 ' + (gy + 19) + 'M61 ' + gy + 'H99M66.6 ' + (gy - 13.4) + 'L93.4 ' + (gy + 13.4) + 'M93.4 ' + (gy - 13.4) + 'L66.6 ' + (gy + 13.4) + '" stroke="#fff" stroke-opacity=".28" stroke-width=".6"/>' +
+        '<circle cx="80" cy="' + gy + '" r="9" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width=".6"/>';
+      [[-0.78], [-2.36], [0.78], [2.36]].forEach(function (p) {
+        var a = p[0];
+        out += '<circle cx="' + (80 + 19.5 * Math.cos(a)).toFixed(1) + '" cy="' + (gy + 19.5 * Math.sin(a)).toFixed(1) + '" r="2.6" fill="url(#' + metal + ')" stroke="#000" stroke-opacity=".3" stroke-width=".5"/>';
+      });
+      out += '<path d="M72 ' + (gy - 12) + 'l1.8 3.6 3.6 1.8-3.6 1.8-1.8 3.6-1.8-3.6-3.6-1.8 3.6-1.8z" fill="#fff"/>' +
+        '<path d="M104 ' + (gy - 14) + 'l1.2 2.4 2.4 1.2-2.4 1.2-1.2 2.4-1.2-2.4-2.4-1.2 2.4-1.2z" fill="' + m[2] + '"/>';
     }
+    out += '<circle cx="' + cx + '" cy="' + cy + '" r="' + rf.toFixed(1) + '" fill="none" stroke="#8A7F74" stroke-width=".9" stroke-dasharray="3 2.4"/>' +
+      '<text x="' + cx + '" y="' + (cy + 2.6) + '" text-anchor="middle" font-size="7.6" font-weight="600" fill="#7A6F64" font-family="inherit">Your finger</text>';
     return out + '</svg>';
   }
   // Room = the ring's size around − the shopper's finger (mm).
@@ -947,6 +980,7 @@
     product.babyOutfit = babyOutfit(product.title, product.type, (root.getAttribute('data-tags') || '').replace(/\|/g, ' '));
     product.bangle = bangleKind(product.title, product.type, (root.getAttribute('data-tags') || '').replace(/\|/g, ' '));
     product.ring = ringKind(product.title, product.type, (root.getAttribute('data-tags') || '').replace(/\|/g, ' '));
+    product.ringMetal = ringMetal(product.title, product.type, (root.getAttribute('data-tags') || '').replace(/\|/g, ' '));
     product.shoe = shoeKind(product.title, product.type, (root.getAttribute('data-tags') || '').replace(/\|/g, ' '));
     product.garment = garmentKind(product.title, product.type, (root.getAttribute('data-tags') || '').replace(/\|/g, ' '));
     var accent = /^#[0-9A-Fa-f]{6}$/.test(settings.accentColor || '') ? settings.accentColor : '#111827';
@@ -1798,14 +1832,14 @@
           sme.appendChild(el('span', null, shortMeasure()));
           av.appendChild(sme);
         } else if (M && settings.storeType === 'rings') {
-          // The ring worn on a finger, with a "Wearing 12" chip and a fit meter.
+          // The ring itself (product photo in the stone), the finger size inside, a "Wearing 12" chip and a fit meter.
           var ringSizes = chartSizes();
           var ringAt = ringSizes.indexOf(String(r.size));
           av = el('div', 'ccf-sf-pvis is-ring');
           av.setAttribute('role', 'img');
-          av.setAttribute('aria-label', (product.title || 'This ring') + ' in size ' + pick + ' on your finger');
+          av.setAttribute('aria-label', (product.title || 'This ring') + ' in size ' + pick + ', shown with your finger size');
           av.insertAdjacentHTML('beforeend', ringSvg({
-            kind: product.ring, image: product.image,
+            kind: product.ring, metal: product.ringMetal, image: product.image,
             fit: ringAt === -1 ? 0 : ringSizes.indexOf(String(pick)) - ringAt,
           }));
           var rw = el('span', 'ccf-sf-wearing');
@@ -2055,5 +2089,5 @@
   document.addEventListener('shopify:section:load', start);
 
   // Exposed for tests
-  window.__ccfSizeFinder = { selectSizeOnPage: selectSizeOnPage, garmentKind: garmentKind, shoeKind: shoeKind, toeRoom: toeRoom, ringKind: ringKind, ringRoom: ringRoom, bangleKind: bangleKind, bangleRoom: bangleRoom, babyOutfit: babyOutfit, babyRoom: babyRoom };
+  window.__ccfSizeFinder = { selectSizeOnPage: selectSizeOnPage, garmentKind: garmentKind, shoeKind: shoeKind, toeRoom: toeRoom, ringKind: ringKind, ringMetal: ringMetal, ringRoom: ringRoom, bangleKind: bangleKind, bangleRoom: bangleRoom, babyOutfit: babyOutfit, babyRoom: babyRoom };
 })();

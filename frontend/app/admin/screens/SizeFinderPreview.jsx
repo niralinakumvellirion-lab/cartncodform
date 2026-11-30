@@ -84,7 +84,7 @@ const TYPE_ICON = {
   rings: <><circle cx="12" cy="14.5" r="6" /><path d="M9.5 8.8 8 5.5h8l-1.5 3.3" /><path d="M10 5.5 12 3l2 2.5" /></>,
   bangles: <><ellipse cx="12" cy="12" rx="8.5" ry="4.5" /><ellipse cx="12" cy="12" rx="5.5" ry="2.6" /></>,
 };
-const SAMPLE_PRODUCT = { baby: 'Cotton Baby Romper', shoes: 'Canvas Sneakers', rings: 'Solitaire Silver Ring', bangles: 'Glass Bangle Set' };
+const SAMPLE_PRODUCT = { baby: 'Cotton Baby Romper', shoes: 'Canvas Sneakers', rings: 'Diamond Solitaire Ring', bangles: 'Glass Bangle Set' };
 const HANGER = <><path d="M12 6a2 2 0 1 1 2 2c-1 .4-2 1-2 2.2V11" /><path d="M12 11 3.5 17a1.5 1.5 0 0 0 .9 2.7h15.2a1.5 1.5 0 0 0 .9-2.7L12 11z" /></>;
 const CHECK = <path d="M5 12l5 5L20 7" />;
 
@@ -229,27 +229,40 @@ function SampleBangles() {
   );
 }
 
-// Sample solitaire on a finger in the rings preview (on the store the metal and stone are the product photo).
+// Sample diamond solitaire in gold for the rings preview — the same ring shape as ccf-size.js ringSvg (on the
+// store the stone shows the product's own photo). The dashed circle is the shopper's finger at an exact fit.
 function SampleRing() {
-  const front = 'M49 96A31 9 0 0 0 111 96L105 96A25 6.4 0 0 1 55 96Z';
-  const back = 'M49 96A31 9 0 0 1 111 96L105 96A25 6.4 0 0 0 55 96Z';
+  const band = 'M40 108a40 40 0 1 0 80 0a40 40 0 1 0 -80 0ZM47 108a33 33 0 1 0 66 0a33 33 0 1 0 -66 0Z';
+  const prongs = [[94.9, 30.2], [94.9, 59.8], [65.1, 30.2], [65.1, 59.8]];
+  const claws = [[93.9, 31.3], [93.9, 58.7], [66.1, 31.3], [66.1, 58.7]];
   return (
-    <svg className="sfp-ring" data-kind="solitaire" viewBox="0 0 160 170" aria-hidden="true">
+    <svg className="sfp-ring" data-kind="solitaire" data-metal="gold" viewBox="0 0 160 170" aria-hidden="true">
       <defs>
-        <linearGradient id="sfpringm" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#B8892E" /><stop offset=".3" stopColor="#F6DC8E" /><stop offset=".5" stopColor="#D4AF6A" /><stop offset=".75" stopColor="#F2D27A" /><stop offset="1" stopColor="#A87A22" />
+        <linearGradient id="sfpringm" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#9C6F1C" /><stop offset=".28" stopColor="#F6DC8E" /><stop offset=".5" stopColor="#D4AF6A" /><stop offset=".72" stopColor="#F2D27A" /><stop offset="1" stopColor="#A87A22" />
         </linearGradient>
-        <radialGradient id="sfpringg" cx=".38" cy=".32" r=".7"><stop offset="0" stopColor="#fff" /><stop offset=".4" stopColor="#DDEBFA" /><stop offset="1" stopColor="#9DB8D6" /></radialGradient>
-        <linearGradient id="sfpringskin" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#E3CBB2" /><stop offset=".45" stopColor="#F4E6D7" /><stop offset="1" stopColor="#DCC1A6" /></linearGradient>
+        <linearGradient id="sfprings" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity=".5" /><stop offset=".35" stopColor="#fff" stopOpacity=".05" /><stop offset=".7" stopColor="#000" stopOpacity=".05" /><stop offset="1" stopColor="#000" stopOpacity=".3" />
+        </linearGradient>
+        <radialGradient id="sfpringg" cx=".38" cy=".32" r=".75"><stop offset="0" stopColor="#fff" /><stop offset=".4" stopColor="#DDEBFA" /><stop offset="1" stopColor="#8FAED2" /></radialGradient>
       </defs>
-      <path d={back} fill="url(#sfpringm)" /><path d={back} fill="#000" fillOpacity=".25" />
-      <path d="M58 170V34C58 18 68 8 80 8S102 18 102 34V170Z" fill="url(#sfpringskin)" stroke="#C9AE93" />
-      <path d="M69 30C69 20 74 15 80 15S91 20 91 30V40C91 44 87 46 80 46S69 44 69 40Z" fill="#F7EDE3" stroke="#D9C2AA" strokeWidth=".9" />
-      <path d="M70 64C76 67 84 67 90 64M72 70C77 72 83 72 88 70" fill="none" stroke="#C9AE93" strokeWidth=".9" strokeLinecap="round" />
-      <path d={front} fill="url(#sfpringm)" stroke="#000" strokeOpacity=".3" strokeWidth=".8" />
-      <path d="M73 100L76 90M87 100L84 90" stroke="#8C7A5B" strokeWidth="1.6" strokeLinecap="round" />
-      <circle cx="80" cy="92" r="8.5" fill="url(#sfpringg)" stroke="#000" strokeOpacity=".3" strokeWidth=".8" />
-      <path d="M77 87l1.2 2.4 2.4 1.2-2.4 1.2-1.2 2.4-1.2-2.4-2.4-1.2 2.4-1.2z" fill="#fff" />
+      <ellipse cx="80" cy="160" rx="40" ry="4.5" fill="#000" fillOpacity=".08" />
+      <circle cx="80" cy="108" r="31.4" fill="#F1E6DA" fillOpacity=".7" />
+      <path d={band} fillRule="evenodd" fill="url(#sfpringm)" />
+      <path d={band} fillRule="evenodd" fill="url(#sfprings)" />
+      <path d={band} fillRule="evenodd" fill="none" stroke="#000" strokeOpacity=".28" strokeWidth=".8" />
+      <circle cx="80" cy="108" r="34.4" fill="none" stroke="#000" strokeOpacity=".16" strokeWidth="1.6" />
+      <path d="M46 94A36 36 0 0 1 68 73" fill="none" stroke="#fff" strokeOpacity=".75" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M68 71L73 59H87L92 71Z" fill="url(#sfpringm)" stroke="#000" strokeOpacity=".25" strokeWidth=".7" />
+      {prongs.map(([x, y]) => <path key={`p${x}${y}`} d={`M80 51L${x} ${y}`} stroke="url(#sfpringm)" strokeWidth="3.2" strokeLinecap="round" />)}
+      <circle cx="80" cy="45" r="19" fill="url(#sfpringg)" stroke="#000" strokeOpacity=".3" strokeWidth=".8" />
+      <path d="M80 26L80 64M61 45H99M66.6 31.6L93.4 58.4M93.4 31.6L66.6 58.4" stroke="#fff" strokeOpacity=".4" strokeWidth=".6" />
+      <circle cx="80" cy="45" r="9" fill="none" stroke="#fff" strokeOpacity=".45" strokeWidth=".6" />
+      {claws.map(([x, y]) => <circle key={`c${x}${y}`} cx={x} cy={y} r="2.6" fill="url(#sfpringm)" stroke="#000" strokeOpacity=".3" strokeWidth=".5" />)}
+      <path d="M72 33l1.8 3.6 3.6 1.8-3.6 1.8-1.8 3.6-1.8-3.6-3.6-1.8 3.6-1.8z" fill="#fff" />
+      <path d="M104 31l1.2 2.4 2.4 1.2-2.4 1.2-1.2 2.4-1.2-2.4-2.4-1.2 2.4-1.2z" fill="#D4AF6A" />
+      <circle cx="80" cy="108" r="31.4" fill="none" stroke="#8A7F74" strokeWidth=".9" strokeDasharray="3 2.4" />
+      <text x="80" y="110.6" textAnchor="middle" fontSize="7.6" fontWeight="600" fill="#7A6F64">Your finger</text>
     </svg>
   );
 }
@@ -1063,7 +1076,7 @@ const CSS = `
 .sfp-pvis.is-bangle{flex-direction:column;gap:6px;padding:26px 8px 30px}
 .sfp-bangle{width:100%;max-width:100px;height:auto;filter:drop-shadow(0 3px 6px rgba(0,0,0,.08))}
 .sfp-pvis.is-ring{flex-direction:column;gap:6px;padding:26px 8px 30px}
-.sfp-ring{width:100%;max-width:110px;height:auto;filter:drop-shadow(0 3px 6px rgba(0,0,0,.08))}
+.sfp-ring{width:100%;max-width:124px;height:auto;filter:drop-shadow(0 3px 6px rgba(0,0,0,.08))}
 .sfp-shoe{width:100%;max-width:170px;height:auto;filter:drop-shadow(0 3px 6px rgba(0,0,0,.08))}
 .sfp-toe{width:100%;max-width:150px}
 .sfp-toebar{position:relative;display:flex;gap:2px;height:4px}
