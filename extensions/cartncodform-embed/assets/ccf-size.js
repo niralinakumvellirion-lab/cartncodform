@@ -552,6 +552,34 @@
     }
     return out + '</g>';
   }
+  // Rings / shoes / bangles: the part that changes with the size starts at old ÷ new and eases to its real size.
+  function morphScale(el, rx, ry) {
+    if (!el || (Math.abs(rx - 1) < 0.001 && Math.abs(ry - 1) < 0.001)) return;
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce || !window.requestAnimationFrame) return;
+    var cx = Number(el.getAttribute('data-cx')), cy = Number(el.getAttribute('data-cy'));
+    var dur = window.__ccfSizeMorphMs !== undefined && Number(window.__ccfSizeMorphMs) >= 0 ? Number(window.__ccfSizeMorphMs) : 450;
+    var ease = function (t) { var c = 1.4; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+    var start = null;
+    el.setAttribute('transform', garmentTransformAt({ x: rx, y: ry }, cx, cy));
+    el.setAttribute('data-morph', 'running');
+    var step = function (now) {
+      if (start === null) start = now;
+      var t = dur ? Math.min(1, (now - start) / dur) : 1;
+      var k = ease(t);
+      el.setAttribute('transform', garmentTransformAt({ x: rx + (1 - rx) * k, y: ry + (1 - ry) * k }, cx, cy));
+      if (t < 1) window.requestAnimationFrame(step);
+      else { el.removeAttribute('transform'); el.setAttribute('data-morph', 'done'); }
+    };
+    window.requestAnimationFrame(step);
+  }
+  // The fit tag on the picture, from the meter's zone, in each kind's words.
+  var LIVE_WORDS = {
+    rings: { tight: 'Too tight', right: 'Comfortable', roomy: 'May slip' },
+    shoes: { tight: 'Too short', right: 'Just right', roomy: 'Roomy' },
+    bangles: { tight: 'Too small', right: 'Slides on well', roomy: 'Loose' },
+  };
+
   // The garment eases from the size shown before to the one picked now, like fabric settling (≈450 ms).
   function morphGarment(gEl, from) {
     var to = { x: Number(gEl.getAttribute('data-fx')), y: Number(gEl.getAttribute('data-fy')) };
@@ -663,6 +691,7 @@
       '<radialGradient id="' + gl + '" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".22"/>' +
         '<stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>' +
       '</defs>' +
+      '<g class="ccf-sf-morph" data-cx="' + px + '" data-cy="106">' +
       '<ellipse cx="' + at(117).toFixed(1) + '" cy="110" rx="' + (96 * k).toFixed(1) + '" ry="7" fill="url(#' + gl + ')"/>' +
       '<g transform="translate(' + px + ' 0) scale(' + sx + ' 1) translate(-' + px + ' 0)">' +
       '<path d="' + g.sole + '" fill="' + g.soleFill + '" stroke="#000" stroke-opacity=".22" stroke-width=".8"/>';
@@ -671,7 +700,7 @@
         '<path d="' + d + '" fill="none" stroke="#000" stroke-opacity=".3" stroke-width=".9" stroke-linejoin="round"/>';
     });
     out += '<path d="' + g.detail + '" fill="none" stroke="#000" stroke-opacity=".24" stroke-width="1" stroke-linecap="round" stroke-dasharray="' + (shoe.kind === 'sneaker' ? '0' : '0') + '"/>' +
-      '</g>';
+      '</g></g>';
     if (scaled) {
       // Ruler: the shoe's inside (heel → toe), the foot (dashed), and the toe room between them (12 px per cm so
       // a few mm show). Too short → the foot runs past the toe in red.
@@ -768,7 +797,8 @@
       '<ellipse cx="80" cy="' + Math.min(160, cy + R + 7) + '" rx="' + R + '" ry="4" fill="#000" fill-opacity=".08"/>' +
       // the finger (fill under the band, dashed edge over it)
       '<circle class="ccf-sf-rfinger" cx="' + cx + '" cy="' + cy + '" r="' + rf.toFixed(1) + '" fill="#F1E6DA" fill-opacity=".7"/>' +
-      // the band
+      // the band and the setting move together when the size changes; the finger stays
+      '<g class="ccf-sf-morph" data-cx="' + cx + '" data-cy="' + cy + '">' +
       '<path d="' + band + '" fill-rule="evenodd" fill="url(#' + (plain ? photo : metal) + ')"/>' +
       '<path d="' + band + '" fill-rule="evenodd" fill="url(#' + shade + ')"/>' +
       '<path d="' + band + '" fill-rule="evenodd" fill="none" stroke="#000" stroke-opacity=".28" stroke-width=".8"/>' +
@@ -808,7 +838,7 @@
       out += '<path d="M72 ' + (gy - 12) + 'l1.8 3.6 3.6 1.8-3.6 1.8-1.8 3.6-1.8-3.6-3.6-1.8 3.6-1.8z" fill="#fff"/>' +
         '<path d="M104 ' + (gy - 14) + 'l1.2 2.4 2.4 1.2-2.4 1.2-1.2 2.4-1.2-2.4-2.4-1.2 2.4-1.2z" fill="' + m[2] + '"/>';
     }
-    out += '<circle cx="' + cx + '" cy="' + cy + '" r="' + rf.toFixed(1) + '" fill="none" stroke="#8A7F74" stroke-width=".9" stroke-dasharray="3 2.4"/>' +
+    out += '</g><circle cx="' + cx + '" cy="' + cy + '" r="' + rf.toFixed(1) + '" fill="none" stroke="#8A7F74" stroke-width=".9" stroke-dasharray="3 2.4"/>' +
       '<text x="' + cx + '" y="' + (cy + 2.6) + '" text-anchor="middle" font-size="7.6" font-weight="600" fill="#7A6F64" font-family="inherit">Your finger</text>' +
       (ring.label ? '<text class="ccf-sf-rlabel" x="80" y="168" text-anchor="middle" font-size="8" font-weight="650" fill="#4B5563" font-family="inherit">' + attr(ring.label) + '</text>' : '');
     return out + '</svg>';
@@ -892,7 +922,8 @@
     };
     var out = '<svg class="ccf-sf-bangle" data-kind="' + b.kind + '" data-inner="' + shape.r.toFixed(1) + '" viewBox="0 0 160 170" aria-hidden="true">' + defs +
       '<ellipse cx="80" cy="' + Math.min(161, cy + shape.R + 7) + '" rx="' + Math.min(60, shape.R) + '" ry="4" fill="#000" fill-opacity=".08"/>' +
-      '<circle class="ccf-sf-bhand" cx="' + cx + '" cy="' + cy + '" r="' + rh.toFixed(1) + '" fill="#F1E6DA" fill-opacity=".7"/>';
+      '<circle class="ccf-sf-bhand" cx="' + cx + '" cy="' + cy + '" r="' + rh.toFixed(1) + '" fill="#F1E6DA" fill-opacity=".7"/>' +
+      '<g class="ccf-sf-morph" data-cx="' + cx + '" data-cy="' + cy + '">';
     if (b.kind === 'set') {
       [-12, -4, 4, 12].forEach(function (dx) {
         out += solid(ring(cx + dx, shape.R, shape.r)) +
@@ -928,7 +959,7 @@
         }
       }
     }
-    out += '<path d="M40 34l1.8 3.6 3.6 1.8-3.6 1.8-1.8 3.6-1.8-3.6-3.6-1.8 3.6-1.8z" fill="#fff"/>' +
+    out += '</g><path d="M40 34l1.8 3.6 3.6 1.8-3.6 1.8-1.8 3.6-1.8-3.6-3.6-1.8 3.6-1.8z" fill="#fff"/>' +
       '<circle cx="' + cx + '" cy="' + cy + '" r="' + rh.toFixed(1) + '" fill="none" stroke="#5E544B" stroke-width="1.1" stroke-dasharray="3 2.4"/>' +
       '<text x="' + cx + '" y="' + (cy + 2.8) + '" text-anchor="middle" font-size="8" font-weight="600" fill="#7A6F64" font-family="inherit">Your hand</text>' +
       (b.label ? '<text class="ccf-sf-blabel" x="80" y="168" text-anchor="middle" font-size="8" font-weight="650" fill="#4B5563" font-family="inherit">' + attr(b.label) + '</text>' : '');
@@ -1789,6 +1820,25 @@
     }
 
     // ── drawing ──
+    // Rings / shoes / bangles result: the fit tag on the picture and the live size change. value = the size's
+    // drawn measure (ring / bangle inside, shoe length); key = kind + recommended size.
+    function liveMeasure(av, type, zone, value, key) {
+      var tag = null;
+      if (zone && LIVE_WORDS[type] && LIVE_WORDS[type][zone]) {
+        tag = el('span', 'ccf-sf-fittag is-' + (zone === 'roomy' ? 'loose' : zone), LIVE_WORDS[type][zone]);
+        tag.setAttribute('aria-live', 'polite');
+        av.appendChild(tag);
+      }
+      if (!(value > 0)) return;
+      var from = state.lastFit && state.lastFit.key === key ? state.lastFit : null;
+      state.lastFit = { key: key, v: value };
+      if (from && from.v !== value) {
+        var r = from.v / value;
+        morphScale(av.querySelector('.ccf-sf-morph'), r, type === 'shoes' ? 1 : r); // shoes grow in length only
+        if (tag) tag.className += ' is-new';
+      }
+    }
+
     function draw() {
       panel.innerHTML = '';
       liveBox = null;
@@ -1965,6 +2015,8 @@
           sw.appendChild(el('span', 'ccf-sf-wdot'));
           sw.appendChild(document.createTextNode('Wearing ' + pick));
           av.appendChild(sw);
+          liveMeasure(av, 'shoes', shoePick && state.mode !== 'alt' ? toeRoom(shoePick.value - measuredValue()).zone : null,
+            Number(av.querySelector('.ccf-sf-shoe').getAttribute('data-length')), 'shoes|' + r.size);
           var pickRow = M.chart.filter(function (c) { return String(c.size) === String(pick); })[0];
           if (pickRow && state.mode !== 'alt') av.appendChild(fitMeter(toeRoom(pickRow.value - measuredValue())));
           var sme = el('div', 'ccf-sf-me');
@@ -1988,6 +2040,8 @@
           rw.appendChild(el('span', 'ccf-sf-wdot'));
           rw.appendChild(document.createTextNode('Wearing ' + pick));
           av.appendChild(rw);
+          liveMeasure(av, 'rings', ringPick ? ringRoom(ringPick.value - measuredValue()).zone : null,
+            Number(av.querySelector('.ccf-sf-ring').getAttribute('data-inner')), 'rings|' + r.size);
           var ringRow = M.chart.filter(function (c) { return String(c.size) === String(pick); })[0];
           if (ringRow) av.appendChild(fitMeter(ringRoom(ringRow.value - measuredValue())));
           var rme = el('div', 'ccf-sf-me');
@@ -2011,6 +2065,8 @@
           bw.appendChild(el('span', 'ccf-sf-wdot'));
           bw.appendChild(document.createTextNode('Wearing ' + pick));
           av.appendChild(bw);
+          liveMeasure(av, 'bangles', bPick ? bangleRoom(bPick.value - measuredValue()).zone : null,
+            Number(av.querySelector('.ccf-sf-bangle').getAttribute('data-inner')), 'bangles|' + r.size);
           var bRow = M.chart.filter(function (c) { return String(c.size) === String(pick); })[0];
           if (bRow) av.appendChild(fitMeter(bangleRoom(bRow.value - measuredValue())));
           var bme = el('div', 'ccf-sf-me');
