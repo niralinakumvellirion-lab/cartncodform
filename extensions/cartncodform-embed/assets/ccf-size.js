@@ -503,7 +503,12 @@
   function fitScale(f, bottom) {
     return { x: 1 + (f < 0 ? (bottom ? 0.08 : 0.06) : (bottom ? 0.11 : 0.075)) * f, y: 1 + (f < 0 ? 0.02 : 0.03) * f };
   }
-  function garmentTransform(s) { return 'translate(32 64) scale(' + s.x.toFixed(3) + ' ' + s.y.toFixed(3) + ') translate(-32 -64)'; }
+  // Scale around a point: the avatar's garment (32, 64) or the baby's outfit (45, 70).
+  function garmentTransform(s, cx, cy) { return garmentTransformAt(s, cx, cy); }
+  function garmentTransformAt(s, cx, cy) {
+    cx = cx == null ? 32 : cx; cy = cy == null ? 64 : cy;
+    return 'translate(' + cx + ' ' + cy + ') scale(' + s.x.toFixed(3) + ' ' + s.y.toFixed(3) + ') translate(-' + cx + ' -' + cy + ')';
+  }
   // dress = { kind, image, fit } — fit: −2…2 steps from the recommended size (closer / looser).
   function garmentSvg(dress, gender) {
     var g = (gender === 'women' && GARMENTS_WOMEN[dress.kind]) || GARMENTS[dress.kind] || GARMENTS.tshirt;
@@ -551,6 +556,9 @@
   function morphGarment(gEl, from) {
     var to = { x: Number(gEl.getAttribute('data-fx')), y: Number(gEl.getAttribute('data-fy')) };
     if (!from || (from.x === to.x && from.y === to.y)) return;
+    var cx = gEl.hasAttribute('data-cx') ? Number(gEl.getAttribute('data-cx')) : 32;
+    var cy = gEl.hasAttribute('data-cy') ? Number(gEl.getAttribute('data-cy')) : 64;
+    var garmentTransform = function (s) { return garmentTransformAt(s, cx, cy); };
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduce || !window.requestAnimationFrame) return;
     var start = null;
@@ -992,7 +1000,13 @@
     var bmi = baby.weightKg / Math.pow(baby.lengthCm / 100, 2);
     var sx = Math.max(0.85, Math.min(1.25, bmi / 16)), sy = Math.max(0.72, Math.min(1.25, baby.lengthCm / 85));
     var f = Math.max(-2, Math.min(2, baby.fit || 0));
-    var gx = (1 + 0.05 * f).toFixed(3), gy = (1 + 0.025 * f).toFixed(3);
+    // Closer sizes hug; bigger ones are wider and longer (room to grow), easy to see on a small body.
+    var gs = { x: 1 + (f < 0 ? 0.06 : 0.09) * f, y: 1 + (f < 0 ? 0.03 : 0.05) * f };
+    var clip = 'ccfsfbbclip' + n;
+    var lower = baby.outfit === 'pants';
+    var bLines = lower
+      ? { pull: 'M31 80l5 2M59 80l-5 2M32 90l4 1.4M58 90l-4 1.4', fold: 'M35 88Q34 100 35.4 110M55 88Q56 100 54.6 110' }
+      : { pull: 'M31 52l5 2M59 52l-5 2M31 64l5 1.5M59 64l-5 1.5', fold: 'M35 58Q33.6 72 35.5 88M55 58Q56.4 72 54.5 88M45 76Q44.4 84 45.4 94' };
     var limbs = 'M30 46Q22 50 20 62Q19 70 23 72Q27 72 28 66L31 54Z M60 46Q68 50 70 62Q71 70 67 72Q63 72 62 66L59 54Z' +
       'M31 78Q30 98 32 112Q32 120 38 120Q43 119 43 112L44 82Z M59 78Q60 98 58 112Q58 120 52 120Q47 119 47 112L46 82Z';
     var out = '<svg class="ccf-sf-baby" data-outfit="' + baby.outfit + '" viewBox="0 0 90 140" aria-hidden="true">' +
@@ -1006,6 +1020,7 @@
         '<stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient>' +
       '<radialGradient id="' + skin + '" cx=".45" cy=".35" r=".75"><stop offset="0" stop-color="#FBE9DA"/>' +
         '<stop offset="1" stop-color="#EBC9AC"/></radialGradient>' +
+      '<clipPath id="' + clip + '"><path d="' + g.body.join(' ') + '"/></clipPath>' +
       '</defs>' +
       '<ellipse cx="45" cy="131" rx="26" ry="4" fill="#000" fill-opacity=".1"/>' +
       '<g transform="translate(45 124) scale(' + sx.toFixed(3) + ' ' + sy.toFixed(3) + ') translate(-45 -124)">' +
@@ -1014,7 +1029,8 @@
       '<path d="M30 44Q45 40 60 44L62 78Q45 84 28 78Z" fill="url(#' + skin + ')" stroke="#D9B89A" stroke-width=".7"/>' +
       '<ellipse cx="37" cy="121" rx="7" ry="4" fill="url(#' + skin + ')" stroke="#D9B89A" stroke-width=".7"/>' +
       '<ellipse cx="53" cy="121" rx="7" ry="4" fill="url(#' + skin + ')" stroke="#D9B89A" stroke-width=".7"/>' +
-      '<g class="ccf-sf-outfit" transform="translate(45 70) scale(' + gx + ' ' + gy + ') translate(-45 -70)">';
+      '<g class="ccf-sf-outfit" data-fit="' + f + '" data-fx="' + gs.x.toFixed(3) + '" data-fy="' + gs.y.toFixed(3) + '" data-cx="45" data-cy="70"' +
+      ' transform="' + garmentTransform(gs, 45, 70) + '">';
     g.body.forEach(function (d) {
       out += '<path d="' + d + '" fill="url(#' + fab + ')"/><path d="' + d + '" fill="url(#' + sh + ')"/>' +
         '<path d="' + d + '" fill="none" stroke="#000" stroke-opacity=".25" stroke-width=".6" stroke-linejoin="round"/>';
@@ -1023,6 +1039,12 @@
     (g.dots || []).forEach(function (p) {
       out += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="1" fill="#fff" fill-opacity=".9" stroke="#000" stroke-opacity=".25" stroke-width=".3"/>';
     });
+    if (f < 0) {
+      out += '<path class="ccf-sf-pull" clip-path="url(#' + clip + ')" d="' + bLines.pull + '" fill="none" stroke="#000" stroke-opacity="' + (0.24 + 0.14 * -f).toFixed(2) + '" stroke-width=".7" stroke-linecap="round"/>';
+    } else if (f > 0) {
+      out += '<path class="ccf-sf-fold" clip-path="url(#' + clip + ')" d="' + bLines.fold + '" fill="none" stroke="#000" stroke-opacity="' + (0.16 + 0.1 * f).toFixed(2) + '" stroke-width="1.1" stroke-linecap="round"/>' +
+        '<path clip-path="url(#' + clip + ')" d="' + bLines.fold + '" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width=".6" stroke-linecap="round" transform="translate(1 0)"/>';
+    }
     out += '</g>' +
       '<circle cx="27" cy="27" r="4" fill="url(#' + skin + ')" stroke="#D9B89A" stroke-width=".7"/>' +
       '<circle cx="63" cy="27" r="4" fill="url(#' + skin + ')" stroke="#D9B89A" stroke-width=".7"/>' +
@@ -2011,6 +2033,19 @@
           kw.appendChild(el('span', 'ccf-sf-wdot'));
           kw.appendChild(document.createTextNode('Wearing ' + pick));
           av.appendChild(kw);
+          // How this size sits on the baby; changes live with Compare sizes.
+          var kFit = kAt === -1 ? 0 : Math.max(-2, Math.min(2, kSizes.indexOf(String(pick)) - kAt));
+          var kTag = el('span', 'ccf-sf-fittag is-' + (kFit < 0 ? 'tight' : kFit > 0 ? 'loose' : 'right'),
+            kFit < 0 ? 'Too snug' : kFit > 0 ? 'Room to grow' : 'Fits now');
+          kTag.setAttribute('aria-live', 'polite');
+          av.appendChild(kTag);
+          var kOut = av.querySelector('.ccf-sf-outfit');
+          var kKey = 'baby|' + String(r.size);
+          var kFrom = state.lastFit && state.lastFit.key === kKey ? state.lastFit : null;
+          if (kOut) {
+            state.lastFit = { key: kKey, x: Number(kOut.getAttribute('data-fx')), y: Number(kOut.getAttribute('data-fy')) };
+            if (kFrom) { morphGarment(kOut, kFrom); kTag.className += ' is-new'; }
+          }
           var kRow = BB.chart.filter(function (c) { return String(c.size) === String(pick); })[0];
           if (kRow) av.appendChild(fitMeter(byAge ? babyRoom(kRow.maxAge - Math.round(state.bage), true) : babyRoom(kRow.maxLength - state.blen, false)));
           var kme = el('div', 'ccf-sf-me');

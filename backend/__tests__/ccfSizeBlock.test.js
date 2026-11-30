@@ -703,6 +703,34 @@ describe('ccf-size.js — baby clothes', () => {
   const settings = { ...SETTINGS, storeType: 'baby', genders: [], cardText: BABY.caption, measure: null, baby: BABY };
   const ok = (size, status) => ({ ok: true, size, outOfRange: false, reasons: [{ area: 'fit', status, basis: 'measure' }] });
 
+  test('live fit on the baby: smaller → pull lines "Too snug", bigger → longer with folds "Room to grow"; morphs', async () => {
+    window.__ccfSizeMorphMs = 40;
+    await load({ settings, pageHtml: PAGE, recommend: ok('3-6 M', 'right') });
+    open();
+    q('.ccf-sf-main').click();
+    await flush(); await flush(); await flush();
+    const outfit = () => q('.ccf-sf-baby .ccf-sf-outfit');
+    expect(q('.ccf-sf-pvis.is-baby .ccf-sf-fittag').textContent).toBe('Fits now');
+    expect(outfit().getAttribute('data-morph')).toBeNull(); // first result: still
+    expect(outfit().querySelector('.ccf-sf-pull, .ccf-sf-fold')).toBeNull();
+    btn('6-9 M — Looser').click();
+    expect(outfit().getAttribute('data-fx')).toBe('1.090');
+    expect(outfit().getAttribute('data-fy')).toBe('1.050');
+    expect(outfit().querySelector('.ccf-sf-fold')).not.toBeNull();
+    expect(q('.ccf-sf-fittag').textContent).toBe('Room to grow');
+    expect(q('.ccf-sf-fittag').classList.contains('is-loose')).toBe(true);
+    expect(outfit().getAttribute('data-morph')).toBe('running');
+    expect(outfit().getAttribute('transform')).toBe('translate(45 70) scale(1.000 1.000) translate(-45 -70)'); // from 3-6 M
+    await new Promise((r) => setTimeout(r, 200));
+    expect(outfit().getAttribute('transform')).toBe('translate(45 70) scale(1.090 1.050) translate(-45 -70)');
+    btn('0-3 M — Snugger').click();
+    expect(outfit().getAttribute('data-fx')).toBe('0.940');
+    expect(outfit().querySelector('.ccf-sf-pull')).not.toBeNull();
+    expect(q('.ccf-sf-fittag').textContent).toBe('Too snug');
+    expect(outfit().getAttribute('transform')).toContain('scale(1.090 1.050)'); // starts from 6-9 M
+    delete window.__ccfSizeMorphMs;
+  });
+
   test('button with the baby caption; step 1: drawing, Length & weight / Age only, two sliders, fit cards, how-to', async () => {
     await load({ settings, pageHtml: PAGE, recommend: ok('3-6 M', 'right') });
     expect(q('.ccf-sf-caption').textContent).toBe('Baby’s size in 20 seconds');
