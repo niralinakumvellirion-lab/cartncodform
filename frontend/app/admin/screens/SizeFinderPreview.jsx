@@ -181,7 +181,7 @@ function SampleBaby() {
 // The address shown in the preview's browser bar.
 const PRODUCT_PATH = {
   clothing: 'products/cotton-kurta', baby: 'products/cotton-baby-romper', shoes: 'products/canvas-sneakers',
-  rings: 'products/solitaire-silver-ring', bangles: 'products/glass-bangle-set',
+  rings: 'products/diamond-solitaire-ring', bangles: 'products/glass-bangle-set',
 };
 // Browser bar (desktop) or phone status bar (mobile) on top of a preview.
 function DeviceBar({ device, path }) {
