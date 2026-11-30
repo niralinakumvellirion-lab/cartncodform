@@ -203,28 +203,31 @@ function DeviceBar({ device, path }) {
   );
 }
 
-// Sample bangle set on a wrist in the bangles preview (on the store the bangles are the product photo).
+// Sample glass bangle set for the bangles preview — the same fanned set as ccf-size.js bangleSvg (on the store
+// the bangles show the product's own photo). The dashed circle is the shopper's hand at an exact fit.
 function SampleBangles() {
-  const band = (cy, top) => (top
-    ? `M46 ${cy}A34 8.5 0 0 1 114 ${cy}L114 ${cy + 3.2}A34 8.5 0 0 0 46 ${cy + 3.2}Z`
-    : `M46 ${cy}A34 8.5 0 0 0 114 ${cy}L114 ${cy + 3.2}A34 8.5 0 0 1 46 ${cy + 3.2}Z`);
-  const rows = [114, 121, 128, 135];
-  const colors = ['#C2185B', '#D4AF6A', '#C2185B', '#D4AF6A'];
+  const ring = (x) => `M${x - 50} 86a50 50 0 1 0 100 0a50 50 0 1 0 -100 0ZM${x - 45} 86a45 45 0 1 0 90 0a45 45 0 1 0 -90 0Z`;
+  const set = [[-12, '#C2185B'], [-4, '#D4AF6A'], [4, '#C2185B'], [12, '#D4AF6A']];
   return (
-    <svg className="sfp-bangle" data-kind="set" viewBox="0 0 160 190" aria-hidden="true">
+    <svg className="sfp-bangle" data-kind="set" viewBox="0 0 160 170" aria-hidden="true">
       <defs>
-        <linearGradient id="sfpbsh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".6" /><stop offset=".4" stopColor="#fff" stopOpacity=".08" /><stop offset="1" stopColor="#000" stopOpacity=".3" /></linearGradient>
-        <linearGradient id="sfpbskin" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#E3CBB2" /><stop offset=".45" stopColor="#F4E6D7" /><stop offset="1" stopColor="#DCC1A6" /></linearGradient>
+        <linearGradient id="sfpbsh" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity=".55" /><stop offset=".35" stopColor="#fff" stopOpacity=".06" /><stop offset=".7" stopColor="#000" stopOpacity=".05" /><stop offset="1" stopColor="#000" stopOpacity=".32" />
+        </linearGradient>
       </defs>
-      {rows.map((y, i) => <path key={`b${y}`} d={band(y, true)} fill={colors[i]} fillOpacity=".7" />)}
-      <path d="M60 190V112C60 104 58 98 56 92L50 58C48 46 50 36 54 28L57 14C58 9 63 7 66 10L68 22L70 8C71 3 77 3 78 8L79 22L81 6C82 1 88 1 89 6L90 22L92 9C93 4 99 5 99 10L98 30C104 34 108 40 107 48L104 90C102 98 100 104 100 112V190Z" fill="url(#sfpbskin)" stroke="#C9AE93" />
-      <path d="M57 64C66 58 72 58 78 63M66 40H74M77 38H86M88 40H96M60 100C72 103 88 103 100 100" fill="none" stroke="#C9AE93" strokeWidth=".9" strokeLinecap="round" />
-      {rows.map((y, i) => (
-        <g key={`f${y}`}>
-          <path d={band(y, false)} fill={colors[i]} /><path d={band(y, false)} fill="url(#sfpbsh)" />
-          <path d={band(y, false)} fill="none" stroke="#000" strokeOpacity=".3" strokeWidth=".7" />
+      <ellipse cx="80" cy="161" rx="50" ry="4.5" fill="#000" fillOpacity=".08" />
+      <circle cx="80" cy="86" r="43" fill="#F1E6DA" fillOpacity=".7" />
+      {set.map(([dx, color]) => (
+        <g key={dx}>
+          <path d={ring(80 + dx)} fillRule="evenodd" fill={color} />
+          <path d={ring(80 + dx)} fillRule="evenodd" fill="url(#sfpbsh)" />
+          <path d={ring(80 + dx)} fillRule="evenodd" fill="none" stroke="#000" strokeOpacity=".3" strokeWidth=".8" />
+          <path d={`M${80 + dx - 45} 74A47 47 0 0 1 ${80 + dx - 14} 42`} fill="none" stroke="#fff" strokeOpacity=".7" strokeWidth="1.1" strokeLinecap="round" />
         </g>
       ))}
+      <path d="M40 34l1.8 3.6 3.6 1.8-3.6 1.8-1.8 3.6-1.8-3.6-3.6-1.8 3.6-1.8z" fill="#fff" />
+      <circle cx="80" cy="86" r="43" fill="none" stroke="#5E544B" strokeWidth="1.1" strokeDasharray="3 2.4" />
+      <text x="80" y="88.8" textAnchor="middle" fontSize="8" fontWeight="600" fill="#7A6F64">Your hand</text>
     </svg>
   );
 }
@@ -1074,7 +1077,7 @@ const CSS = `
 .sfp-pvis.is-baby{flex-direction:column;gap:6px;padding:26px 8px 30px;justify-content:flex-end}
 .sfp-baby{width:100%;max-width:80px;height:auto}
 .sfp-pvis.is-bangle{flex-direction:column;gap:6px;padding:26px 8px 30px}
-.sfp-bangle{width:100%;max-width:100px;height:auto;filter:drop-shadow(0 3px 6px rgba(0,0,0,.08))}
+.sfp-bangle{width:100%;max-width:124px;height:auto;filter:drop-shadow(0 3px 6px rgba(0,0,0,.08))}
 .sfp-pvis.is-ring{flex-direction:column;gap:6px;padding:26px 8px 30px}
 .sfp-ring{width:100%;max-width:124px;height:auto;filter:drop-shadow(0 3px 6px rgba(0,0,0,.08))}
 .sfp-shoe{width:100%;max-width:170px;height:auto;filter:drop-shadow(0 3px 6px rgba(0,0,0,.08))}

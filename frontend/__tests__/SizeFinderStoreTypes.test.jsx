@@ -193,7 +193,7 @@ describe('rings preview', () => {
 });
 
 describe('bangles preview', () => {
-  it('the result shows the sample bangle set on a wrist with "Wearing" and a fit meter', async () => {
+  it('the result shows the sample bangle set as bangles (no wrist) with the hand size inside, "Wearing" and a fit meter', async () => {
     load({ storeType: 'bangles', enabled: true });
     apiSend.mockImplementation((url, method, body) =>
       Promise.resolve(url.endsWith('/preview') ? { size: '2.6', outOfRange: false, reasons: [{ area: 'fit', status: 'right' }] } : { settings: body.settings }));
@@ -201,6 +201,7 @@ describe('bangles preview', () => {
     const frame = await screen.findByTestId('preview-frame');
     await within(frame).findByText(/Best match/);
     expect(frame.querySelector('.sfp-pvis.is-bangle .sfp-bangle')).toHaveAttribute('data-kind', 'set');
+    expect(frame.querySelector('.sfp-bangle text')).toHaveTextContent('Your hand');
     expect(frame.querySelector('.sfp-wearing')).toHaveTextContent('Wearing 2.6');
     expect(frame.querySelector('.sfp-toe')).toHaveTextContent('0.3 mm room — slides on, sits well');
   });

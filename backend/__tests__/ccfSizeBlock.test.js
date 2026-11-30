@@ -831,7 +831,7 @@ describe('ccf-size.js — bangles worn on a wrist', () => {
            data-product-title="Glass Bangle Set" data-product-image="//cdn.shopify.com/b.jpg" data-design-mode="false"></div>
     </div>`;
 
-  test('result: the set worn on the wrist, product photo, "Wearing 2.6", fit meter; a bigger size → looser', async () => {
+  test('result: the set shown as bangles (no hand drawing), product photo, hand size inside, "Wearing 2.6", fit meter; a bigger size → looser', async () => {
     await load({ settings: { ...SETTINGS, storeType: 'bangles', genders: [], measure: BANGLES }, pageHtml: PAGE,
       recommend: { ok: true, size: '2.6', outOfRange: false, reasons: [{ area: 'fit', status: 'right', value: 60.3 }] } });
     open();
@@ -839,12 +839,34 @@ describe('ccf-size.js — bangles worn on a wrist', () => {
     await flush(); await flush(); await flush();
     expect(q('.ccf-sf-pvis.is-bangle .ccf-sf-bangle').getAttribute('data-kind')).toBe('set');
     expect(q('.ccf-sf-bangle pattern image').getAttribute('href')).toBe('https://cdn.shopify.com/b.jpg');
+    expect(q('.ccf-sf-bangle text').textContent).toBe('Your hand');
+    expect(q('.ccf-sf-bangle').innerHTML).not.toMatch(/sfbskin|C9AE93/); // no hand drawing any more
+    const handFits = Number(q('.ccf-sf-bhand').getAttribute('r'));
     expect(q('.ccf-sf-pvis .ccf-sf-wearing').textContent).toBe('Wearing 2.6');
     expect(q('.ccf-sf-toetext').textContent).toBe('0.3 mm room — slides on, sits well');
-    expect(q('.ccf-sf-pvis').getAttribute('aria-label')).toBe('Glass Bangle Set in size 2.6 on your wrist');
+    expect(q('.ccf-sf-pvis').getAttribute('aria-label')).toBe('Glass Bangle Set in size 2.6, shown with your hand size');
     btn('2.8 — Looser').click();
     expect(q('.ccf-sf-toetext').textContent).toBe('3.5 mm extra — loose on the wrist');
     expect(q('.ccf-sf-toe').classList.contains('is-roomy')).toBe(true);
+    expect(Number(q('.ccf-sf-bhand').getAttribute('r'))).toBeLessThan(handFits); // looser → a gap around the hand
+  });
+
+  test('bracelet: a chain of 26 links drawn in place (photo lines up) with a clasp; kada: studs', async () => {
+    const show = async (title) => {
+      await load({ settings: { ...SETTINGS, storeType: 'bangles', genders: [], measure: BANGLES }, pageHtml: PAGE.replace('Glass Bangle Set', title),
+        recommend: { ok: true, size: '2.6', outOfRange: false, reasons: [] } });
+      open();
+      q('.ccf-sf-main').click();
+      await flush(); await flush(); await flush();
+    };
+    await show('Gold Charm Bracelet');
+    expect(q('.ccf-sf-bangle').getAttribute('data-kind')).toBe('bracelet');
+    expect(document.querySelectorAll('.ccf-sf-blink')).toHaveLength(26);
+    expect(q('.ccf-sf-bangle g[transform]')).toBeNull();
+    expect(q('.ccf-sf-bangle rect[rx="3"]')).not.toBeNull();
+    await show('Gold Plated Kada');
+    expect(q('.ccf-sf-bangle').getAttribute('data-kind')).toBe('kada');
+    expect(q('.ccf-sf-bangle').querySelectorAll('circle[r="2"]')).toHaveLength(20);
   });
 
   test('style from title / type / tags; unknown → single bangle; room words', async () => {

@@ -279,7 +279,7 @@
       '.ccf-sf-pvis.is-baby{flex-direction:column;justify-content:flex-end;gap:8px;padding:40px 12px 44px}',
       '.ccf-sf-pvis .ccf-sf-baby{width:100%;max-width:120px;height:auto;filter:drop-shadow(0 4px 8px rgba(0,0,0,.06))}',
       '.ccf-sf-pvis.is-bangle{flex-direction:column;justify-content:center;gap:8px;padding:40px 12px 44px}',
-      '.ccf-sf-pvis .ccf-sf-bangle{width:100%;max-width:140px;height:auto;filter:drop-shadow(0 4px 8px rgba(0,0,0,.08))}',
+      '.ccf-sf-pvis .ccf-sf-bangle{width:100%;max-width:176px;height:auto;filter:drop-shadow(0 4px 8px rgba(0,0,0,.08))}',
       '.ccf-sf-pvis.is-ring{flex-direction:column;justify-content:center;gap:8px;padding:40px 12px 44px}',
       '.ccf-sf-pvis .ccf-sf-ring{width:100%;max-width:176px;height:auto;filter:drop-shadow(0 4px 8px rgba(0,0,0,.08))}',
       '.ccf-sf-toebar{position:relative;display:flex;height:6px;border-radius:6px;overflow:visible;gap:2px}',
@@ -741,9 +741,10 @@
     return meter;
   }
 
-  // ── Bangles worn on a wrist (bangles & bracelets stores) ──
-  // viewBox 160×190: a hand (fingers together, thumb tucked) and forearm; bangles around the wrist with the
-  // back half behind the arm and the front half over it, filled with the product photo plus a shine.
+  // ── The bangles themselves, front view (bangles & bracelets stores) ──
+  // viewBox 160×170: one bangle, a thick kada, a fanned set of four, or a chain bracelet with a clasp. The
+  // product photo is laid over the whole bangle area, so the band shows the bangle's own part of the photo.
+  // A dashed circle inside is the shopper's hand: it overlaps the band when tight and leaves a gap when roomy.
   var BANGLE_WORDS = [
     ['bracelet', ['bracelet', 'bracelets', 'chain', 'charm', 'tennis', 'link', 'beaded', 'rakhi']],
     ['kada', ['kada', 'kadas', 'kara', 'cuff', 'cuffs', 'kangan', 'broad', 'thick']],
@@ -759,59 +760,75 @@
     }
     return 'bangle';
   }
-  // bangle = { kind, image, fit } — fit: −2…2 steps from the recommended size (a size bigger / smaller).
+  // bangle = { kind, metal, image, fit } — fit: −2…2 steps from the recommended size (a size bigger / smaller).
   function bangleSvg(b) {
     var n = Math.floor(Math.random() * 1e6);
-    var fab = 'ccfsfbfab' + n, shine = 'ccfsfbsh' + n, skin = 'ccfsfbskin' + n;
+    var photo = 'ccfsfbph' + n, shade = 'ccfsfbsd' + n, metal = 'ccfsfbmt' + n;
+    var m = RING_METALS[b.metal] || RING_METALS.gold;
+    var cx = 80, cy = 86;
     var f = Math.max(-2, Math.min(2, b.fit || 0));
-    var k = 1 + 0.04 * f;
-    var cx = 80, rx = 34 * k, ry = 8.5 * k;
-    // One band: back (top) half or front (bottom) half of an elliptical ring, thickness w.
-    var band = function (cy, w, top) {
-      var so = top ? 1 : 0, si = top ? 0 : 1;
-      return 'M' + (cx - rx) + ' ' + cy + 'A' + rx + ' ' + ry + ' 0 0 ' + so + ' ' + (cx + rx) + ' ' + cy +
-        'L' + (cx + rx) + ' ' + (cy + w) + 'A' + rx + ' ' + ry + ' 0 0 ' + si + ' ' + (cx - rx) + ' ' + (cy + w) + 'Z';
-    };
-    var rows = b.kind === 'set' ? [[114, 3.2], [121, 3.2], [128, 3.2], [135, 3.2]]
-      : b.kind === 'kada' ? [[116, 12]]
-      : b.kind === 'bracelet' ? [[122, 3.5]]
-      : [[120, 6]];
+    var shape = b.kind === 'kada' ? { R: 56, r: 40 } : b.kind === 'set' ? { R: 50, r: 45 } : b.kind === 'bracelet' ? { R: 52, r: 42 } : { R: 54, r: 45 };
+    var rh = (shape.r - 2) / (1 + 0.06 * f); // the hand: a bigger size → a smaller circle inside
+    var box = 64; // photo laid over x 16…144, y 22…150
     var defs = '<defs>' +
-      '<pattern id="' + fab + '" patternContentUnits="objectBoundingBox" width="1" height="1">' +
-        '<rect width="1" height="1" fill="#D4AF6A"/>' +
-        (b.image ? '<image href="' + attr(b.image) + '" x="-1" y="-1" width="3" height="3" preserveAspectRatio="xMidYMid slice"/>' : '') +
+      '<pattern id="' + photo + '" patternUnits="userSpaceOnUse" x="' + (cx - box) + '" y="' + (cy - box) + '" width="' + (2 * box) + '" height="' + (2 * box) + '">' +
+        '<rect width="' + (2 * box) + '" height="' + (2 * box) + '" fill="' + m[2] + '"/>' +
+        (b.image ? '<image href="' + attr(b.image) + '" width="' + (2 * box) + '" height="' + (2 * box) + '" preserveAspectRatio="xMidYMid slice"/>' : '') +
       '</pattern>' +
-      '<linearGradient id="' + shine + '" x1="0" y1="0" x2="0" y2="1">' +
-        '<stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset=".4" stop-color="#fff" stop-opacity=".08"/>' +
-        '<stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>' +
-      '<linearGradient id="' + skin + '" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E3CBB2"/>' +
-        '<stop offset=".45" stop-color="#F4E6D7"/><stop offset="1" stop-color="#DCC1A6"/></linearGradient>' +
+      '<linearGradient id="' + shade + '" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="#fff" stop-opacity=".06"/>' +
+        '<stop offset=".7" stop-color="#000" stop-opacity=".05"/><stop offset="1" stop-color="#000" stop-opacity=".32"/></linearGradient>' +
+      '<linearGradient id="' + metal + '" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0" stop-color="' + m[0] + '"/><stop offset=".3" stop-color="' + m[1] + '"/><stop offset=".55" stop-color="' + m[2] + '"/>' +
+        '<stop offset="1" stop-color="' + m[4] + '"/></linearGradient>' +
       '</defs>';
-    var out = '<svg class="ccf-sf-bangle" data-kind="' + b.kind + '" viewBox="0 0 160 190" aria-hidden="true">' + defs;
-    rows.forEach(function (row) { // backs, behind the arm
-      out += '<path d="' + band(row[0], row[1], true) + '" fill="url(#' + fab + ')"/>' +
-        '<path d="' + band(row[0], row[1], true) + '" fill="#000" fill-opacity=".3"/>';
-    });
-    // forearm + hand (fingers together, thumb tucked), knuckle and wrist creases
-    out += '<path d="M60 190V112C60 104 58 98 56 92L50 58C48 46 50 36 54 28L57 14C58 9 63 7 66 10L68 22L70 8C71 3 77 3 78 8L79 22L81 6C82 1 88 1 89 6L90 22L92 9C93 4 99 5 99 10L98 30C104 34 108 40 107 48L104 90C102 98 100 104 100 112V190Z" fill="url(#' + skin + ')" stroke="#C9AE93" stroke-width="1"/>' +
-      '<path d="M57 64C66 58 72 58 78 63M66 40H74M77 38H86M88 40H96M60 100C72 103 88 103 100 100" fill="none" stroke="#C9AE93" stroke-width=".9" stroke-linecap="round"/>';
-    rows.forEach(function (row) { // fronts, over the arm
-      var d = band(row[0], row[1], false);
-      out += '<path d="' + d + '" fill="url(#' + fab + ')"/><path d="' + d + '" fill="url(#' + shine + ')"/>' +
-        '<path d="' + d + '" fill="none" stroke="#000" stroke-opacity=".3" stroke-width=".7"/>';
-    });
-    if (b.kind === 'kada') {
-      for (var i = 1; i < 10; i++) {
-        var a = Math.PI * (i / 10);
-        out += '<circle cx="' + (cx - rx * Math.cos(a)).toFixed(1) + '" cy="' + (116 + 6 + ry * Math.sin(a)).toFixed(1) + '" r="1.3" fill="#fff" fill-opacity=".75"/>';
-      }
+    var ring = function (x, R, r) { return circlePath(x, cy, R) + circlePath(x, cy, r); };
+    var solid = function (d) {
+      return '<path d="' + d + '" fill-rule="evenodd" fill="url(#' + photo + ')"/>' +
+        '<path d="' + d + '" fill-rule="evenodd" fill="url(#' + shade + ')"/>' +
+        '<path d="' + d + '" fill-rule="evenodd" fill="none" stroke="#000" stroke-opacity=".3" stroke-width=".8"/>';
+    };
+    var out = '<svg class="ccf-sf-bangle" data-kind="' + b.kind + '" viewBox="0 0 160 170" aria-hidden="true">' + defs +
+      '<ellipse cx="80" cy="161" rx="50" ry="4.5" fill="#000" fill-opacity=".08"/>' +
+      '<circle class="ccf-sf-bhand" cx="' + cx + '" cy="' + cy + '" r="' + rh.toFixed(1) + '" fill="#F1E6DA" fill-opacity=".7"/>';
+    if (b.kind === 'set') {
+      [-12, -4, 4, 12].forEach(function (dx) {
+        out += solid(ring(cx + dx, shape.R, shape.r)) +
+          '<path d="M' + (cx + dx - shape.R + 5) + ' ' + (cy - 12) + 'A' + (shape.R - 3) + ' ' + (shape.R - 3) + ' 0 0 1 ' + (cx + dx - 14) + ' ' + (cy - shape.R + 6) + '" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.1" stroke-linecap="round"/>';
+      });
     } else if (b.kind === 'bracelet') {
-      for (var j = 1; j < 14; j++) {
-        var t = Math.PI * (j / 14);
-        out += '<ellipse cx="' + (cx - rx * Math.cos(t)).toFixed(1) + '" cy="' + (122 + 1.8 + ry * Math.sin(t)).toFixed(1) + '" rx="2.6" ry="2" fill="none" stroke="#000" stroke-opacity=".35" stroke-width=".7"/>';
+      var lr = (shape.R + shape.r) / 2;
+      for (var i = 0; i < 26; i++) {
+        var a = (Math.PI * 2 * i) / 26 + Math.PI / 26;
+        // Each link is an oval along the circle, drawn in place so the photo lines up with the bracelet.
+        var x = cx + lr * Math.cos(a), y = cy + lr * Math.sin(a), deg = (a * 180 / Math.PI + 90).toFixed(1);
+        var oval = function (rx, ry) {
+          var ux = Math.cos(a + Math.PI / 2) * rx, uy = Math.sin(a + Math.PI / 2) * rx;
+          var p1 = (x - ux).toFixed(2) + ' ' + (y - uy).toFixed(2), p2 = (x + ux).toFixed(2) + ' ' + (y + uy).toFixed(2);
+          return 'M' + p1 + 'A' + rx + ' ' + ry + ' ' + deg + ' 1 0 ' + p2 + 'A' + rx + ' ' + ry + ' ' + deg + ' 1 0 ' + p1 + 'Z';
+        };
+        var link = oval(7, 4.6) + oval(4.2, 1.9);
+        out += '<path class="ccf-sf-blink" d="' + link + '" fill-rule="evenodd" fill="url(#' + photo + ')"/>' +
+          '<path d="' + link + '" fill-rule="evenodd" fill="url(#' + shade + ')" stroke="#000" stroke-opacity=".35" stroke-width=".6"/>';
       }
-      out += '<rect x="' + (cx - 4) + '" y="' + (122 + ry - 1) + '" width="8" height="5" rx="1.5" fill="url(#' + fab + ')" stroke="#000" stroke-opacity=".35" stroke-width=".7"/>';
+      out += '<rect x="' + (cx - 7) + '" y="' + (cy + lr - 5) + '" width="14" height="10" rx="3" fill="url(#' + metal + ')" stroke="#000" stroke-opacity=".35" stroke-width=".7"/>' +
+        '<path d="M' + (cx - 3) + ' ' + (cy + lr) + 'H' + (cx + 3) + '" stroke="#000" stroke-opacity=".35" stroke-width=".8" stroke-linecap="round"/>';
+    } else {
+      out += solid(ring(cx, shape.R, shape.r)) +
+        '<circle cx="' + cx + '" cy="' + cy + '" r="' + (shape.r + 1.4) + '" fill="none" stroke="#000" stroke-opacity=".16" stroke-width="1.6"/>' +
+        '<path d="M' + (cx - shape.R + 6) + ' ' + (cy - 14) + 'A' + (shape.R - 4) + ' ' + (shape.R - 4) + ' 0 0 1 ' + (cx - 14) + ' ' + (cy - shape.R + 6) + '" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.8" stroke-linecap="round"/>';
+      if (b.kind === 'kada') {
+        out += '<circle cx="' + cx + '" cy="' + cy + '" r="' + (shape.R - 3.5) + '" fill="none" stroke="#000" stroke-opacity=".18" stroke-width=".7"/>' +
+          '<circle cx="' + cx + '" cy="' + cy + '" r="' + (shape.r + 3.5) + '" fill="none" stroke="#000" stroke-opacity=".18" stroke-width=".7"/>';
+        for (var s = 0; s < 20; s++) {
+          var t = (Math.PI * 2 * s) / 20;
+          out += '<circle cx="' + (cx + 48 * Math.cos(t)).toFixed(1) + '" cy="' + (cy + 48 * Math.sin(t)).toFixed(1) + '" r="2" fill="url(#' + metal + ')" stroke="#000" stroke-opacity=".3" stroke-width=".5"/>';
+        }
+      }
     }
+    out += '<path d="M40 34l1.8 3.6 3.6 1.8-3.6 1.8-1.8 3.6-1.8-3.6-3.6-1.8 3.6-1.8z" fill="#fff"/>' +
+      '<circle cx="' + cx + '" cy="' + cy + '" r="' + rh.toFixed(1) + '" fill="none" stroke="#5E544B" stroke-width="1.1" stroke-dasharray="3 2.4"/>' +
+      '<text x="' + cx + '" y="' + (cy + 2.8) + '" text-anchor="middle" font-size="8" font-weight="600" fill="#7A6F64" font-family="inherit">Your hand</text>';
     return out + '</svg>';
   }
   // Room = the bangle's inside width − the shopper's hand (mm).
@@ -1852,14 +1869,14 @@
           rme.appendChild(el('span', null, shortMeasure()));
           av.appendChild(rme);
         } else if (M && settings.storeType === 'bangles') {
-          // The bangles worn on a wrist, with a "Wearing 2.6" chip and a fit meter.
+          // The bangles themselves (product photo), the hand size inside, a "Wearing 2.6" chip and a fit meter.
           var bSizes = chartSizes();
           var bAt = bSizes.indexOf(String(r.size));
           av = el('div', 'ccf-sf-pvis is-bangle');
           av.setAttribute('role', 'img');
-          av.setAttribute('aria-label', (product.title || 'These bangles') + ' in size ' + pick + ' on your wrist');
+          av.setAttribute('aria-label', (product.title || 'These bangles') + ' in size ' + pick + ', shown with your hand size');
           av.insertAdjacentHTML('beforeend', bangleSvg({
-            kind: product.bangle, image: product.image,
+            kind: product.bangle, metal: product.ringMetal, image: product.image,
             fit: bAt === -1 ? 0 : bSizes.indexOf(String(pick)) - bAt,
           }));
           var bw = el('span', 'ccf-sf-wearing');
