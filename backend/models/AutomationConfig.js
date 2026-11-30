@@ -41,6 +41,7 @@ const automationConfigSchema = new mongoose.Schema({
   realtimeTriggers: {
     cart_abandon: { type: Boolean, default: false },
     checkout_abandon: { type: Boolean, default: false },
+    browse_abandon: { type: Boolean, default: false }, // routes/events.js schedules browse too
     page_visit: { type: Boolean, default: false },
   },
 

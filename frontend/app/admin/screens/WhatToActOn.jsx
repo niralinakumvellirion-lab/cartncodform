@@ -1,433 +1,135 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { apiGet, apiSend } from '../../../lib/api';
+import { useState, useEffect } from 'react';
+import { apiGet } from '../../../lib/api';
 
-const DS = {
-  page: {
-    maxWidth: 960,
-    margin: '0 auto',
-    padding: '24px 20px',
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-  },
-  card: {
-    background: '#ffffff',
-    border: '1px solid #e5e7eb',
-    borderRadius: 14,
-    padding: '20px 24px',
-    boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
-    marginBottom: 16,
-  },
-  cardFlat: {
-    background: '#ffffff',
-    border: '1px solid #f0f0f0',
-    borderRadius: 14,
-    padding: '20px 24px',
-    marginBottom: 16,
-  },
-  pageTitle: {
-    fontSize: 20,
-    fontWeight: 650,
-    color: '#303030',
-    margin: 0,
-    letterSpacing: '-0.3px',
-  },
-  pageSubtitle: {
-    fontSize: 13,
-    color: '#616161',
-    margin: '4px 0 0',
-    fontWeight: 400,
-  },
-  sectionLabel: {
-    fontSize: 11,
-    fontWeight: 700,
-    color: '#9ca3af',
-    textTransform: 'uppercase',
-    letterSpacing: '0.06em',
-    marginBottom: 10,
-  },
-  primary: '#303030',
-  primaryLight: '#F1F1F1',
-  success: '#16a34a',
-  successLight: '#dcfce7',
-  warning: '#d97706',
-  warningLight: '#fef3c7',
-  danger: '#dc2626',
-  dangerLight: '#fee2e2',
-  gray50: '#f9fafb',
-  gray100: '#f3f4f6',
-  gray200: '#e5e7eb',
-  gray400: '#9ca3af',
-  gray600: '#4b5563',
-  gray900: '#111827',
-  btnPrimary: {
-    background: '#303030',
-    color: '#fff',
-    border: 'none',
-    borderRadius: 9,
-    padding: '10px 20px',
-    fontSize: 13,
-    fontWeight: 700,
-    cursor: 'pointer',
-  },
-  btnSecondary: {
-    background: '#f3f4f6',
-    color: '#374151',
-    border: '1px solid #e5e7eb',
-    borderRadius: 9,
-    padding: '8px 16px',
-    fontSize: 13,
-    fontWeight: 600,
-    cursor: 'pointer',
-  },
-};
+/**
+ * What to Act On — who needs attention now (read-only, Phase 32).
+ * On/off and timing live on the Automation page; each row links there and to the customers waiting.
+ * Data: GET /api/automation/:shop/events (rows + people waiting now) and /api/profiles/:shop/weights (rates).
+ */
 
-function PageHeader({ title, subtitle, action }) {
+const NOT_SELLING = new Set(['post_purchase_d3', 'email_capture']);
+
+export function rateFor(weights, type) {
+  const rates = weights && weights.signalRates;
+  if (!rates) return null;
+  const entry = rates[type];
+  if (!entry || entry.sends < 10) return null;
+  return `${(entry.rate * 100).toFixed(1)}%`;
+}
+
+/** Rows with people waiting first (most first), then the rest in their usual order. */
+export function sortByWaiting(rows) {
+  return rows
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => (b.r.waiting - a.r.waiting) || (a.i - b.i))
+    .map((x) => x.r);
+}
+
+function qs() {
+  return typeof window === 'undefined' ? '' : window.location.search || '';
+}
+function withParam(search, key, value) {
+  const p = new URLSearchParams(search);
+  p.set(key, value);
+  return `?${p.toString()}`;
+}
+
+export default function WhatToActOn({ shop }) {
+  const [data, setData] = useState(null);
+  const [weights, setWeights] = useState(null);
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+
+  useEffect(() => { setSearch(qs()); }, []);
+
+  useEffect(() => {
+    if (!shop) return undefined;
+    let cancelled = false;
+    const s = encodeURIComponent(shop);
+    Promise.all([
+      apiGet(`/api/automation/${s}/events`),
+      apiGet(`/api/profiles/${s}/weights`).catch(() => null),
+    ])
+      .then(([ev, w]) => { if (!cancelled) { setData(ev); setWeights((w && w.weights) || null); } })
+      .catch((e) => { if (!cancelled) setError(e.message || 'Could not load who needs attention'); });
+    return () => { cancelled = true; };
+  }, [shop]);
+
+  const rows = data ? sortByWaiting(data.rows) : [];
+  const total = rows.reduce((n, r) => n + (r.waiting || 0), 0);
+
   return (
-    <div style={{ marginBottom: 24 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between',
-                    alignItems: 'flex-start' }}>
-        <div>
-          <h1 style={DS.pageTitle}>{title}</h1>
-          {subtitle && (
-            <p style={DS.pageSubtitle}>{subtitle}</p>
-          )}
+    <div style={ui.page}>
+      <h1 style={ui.title}>What to Act On</h1>
+      <p style={ui.subtitle}>Customers who need your attention right now. To turn a message on or off, use Automation.</p>
+
+      {error ? <div role="alert" style={ui.error}>{error}</div> : null}
+
+      {data && !data.enabled ? (
+        <div role="status" style={ui.warn}>
+          Automatic messages are paused, so nobody below gets a message.{' '}
+          <a href={`/admin/automation${search}`} style={ui.link}>Turn them on in Automation</a>
         </div>
-        {action && (
-          <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
-        )}
+      ) : null}
+
+      {data ? (
+        <div style={ui.summary} data-testid="waiting-total">
+          {total === 0 ? 'Nobody is waiting right now.' : `${total} ${total === 1 ? 'person is' : 'people are'} waiting right now.`}
+        </div>
+      ) : null}
+
+      <div style={{ ...ui.card, opacity: data ? 1 : 0.6 }}>
+        {!data && !error ? <div style={{ padding: 16, fontSize: 13, color: '#616161' }}>Loading…</div> : null}
+        {rows.map((r) => {
+          const rate = rateFor(weights, r.key);
+          return (
+            <div key={r.key} data-testid="act-row" style={ui.row}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={ui.label}>{r.label}</span>
+                  <span style={r.on && data.enabled ? ui.badgeOn : ui.badgeOff}>{r.on ? 'On' : 'Off'}</span>
+                </div>
+                <div style={ui.desc}>{r.desc}</div>
+                <div style={ui.links}>
+                  <a href={`/admin/automation${withParam(search, 'event', r.key)}`} style={ui.link}>Change in Automation</a>
+                  {r.waiting > 0 ? (
+                    <a href={`/admin/customers${withParam(search, 'signal', r.key)}`} style={ui.link}>See customers</a>
+                  ) : null}
+                </div>
+              </div>
+              <div style={{ textAlign: 'right', flexShrink: 0, minWidth: 110 }}>
+                <div style={ui.big}>{r.waiting}</div>
+                <div style={ui.small}>waiting now</div>
+                <div style={{ ...ui.small, marginTop: 6 }}>
+                  {NOT_SELLING.has(r.key) ? 'Not a selling message' : rate ? `${rate} bought after` : 'Rate shows after 10 sends'}
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-// Signal definitions — hardcoded, these never change.
-const SIGNALS = {
-  right_now: [
-    {
-      type: 'cart_abandon',
-      title: 'Cart left behind',
-      description: 'Added to cart, no checkout within 60 min.',
-      defaultOn: true,
-    },
-    {
-      type: 'checkout_abandon',
-      title: 'Checkout left behind',
-      description: 'Reached checkout, no order within 60 min.',
-      defaultOn: false,
-    },
-    {
-      type: 'price_drop',
-      title: 'Price dropped on a saved item',
-      description: 'A product they viewed got cheaper.',
-      defaultOn: true,
-    },
-    {
-      type: 'back_in_stock',
-      title: 'Back in stock',
-      description: 'A product they viewed is available again.',
-      defaultOn: true,
-    },
-    {
-      type: 'cod_to_prepaid',
-      title: 'Offer prepaid on COD',
-      description: 'COD order from someone who has paid online before.',
-      defaultOn: true,
-    },
-  ],
-  within_the_hour: [
-    {
-      type: 'browse_abandon',
-      title: "Looked, didn't add",
-      description: 'Viewed a product, nothing added within 30 min.',
-      defaultOn: true,
-    },
-    {
-      type: 'high_intent',
-      title: 'Keeps coming back',
-      description: 'Same product viewed 3+ times in 7 days, never carted.',
-      defaultOn: true,
-    },
-    {
-      type: 'price_hesitation',
-      title: 'Stopped at the price',
-      description:
-        '40s+ on page, scroll stalled around the price, no add to cart.',
-      defaultOn: true,
-    },
-  ],
-  over_the_coming_days: [
-    {
-      type: 'post_purchase_d3',
-      title: 'Three days after buying',
-      description: 'Care tips and a thank you, no selling.',
-      defaultOn: true,
-      notSelling: true,
-    },
-    {
-      type: 'lapsing',
-      title: 'Going quiet',
-      description: "A buyer who hasn't visited in 21 days.",
-      defaultOn: true,
-    },
-    {
-      type: 'winback',
-      title: 'Been a while',
-      description: "A buyer who hasn't visited in 60 days.",
-      defaultOn: false,
-    },
-    {
-      type: 'email_capture',
-      title: 'Ask for an email',
-      description: 'Push-only visitor at a high-value moment.',
-      defaultOn: true,
-      notSelling: true,
-    },
-  ],
+const font = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+const ui = {
+  page: { maxWidth: 900, margin: '0 auto', padding: '20px 16px 24px', fontFamily: font },
+  title: { fontSize: 20, fontWeight: 650, color: '#303030', margin: 0 },
+  subtitle: { fontSize: 13, color: '#616161', margin: '4px 0 16px' },
+  summary: { fontSize: 14, fontWeight: 600, color: '#303030', margin: '0 2px 10px' },
+  card: { background: '#fff', border: '1px solid #E3E3E3', borderRadius: 12, overflow: 'hidden' },
+  row: { display: 'flex', gap: 16, padding: '14px 16px', borderBottom: '1px solid #EBEBEB' },
+  label: { fontSize: 14, fontWeight: 600, color: '#303030' },
+  desc: { fontSize: 13, color: '#616161', marginTop: 2 },
+  links: { display: 'flex', gap: 14, marginTop: 6, flexWrap: 'wrap' },
+  link: { color: '#005BD3', fontSize: 13, textDecoration: 'none', fontWeight: 500 },
+  big: { fontSize: 18, fontWeight: 650, color: '#303030' },
+  small: { fontSize: 12, color: '#8A8A8A' },
+  badgeOn: { fontSize: 11, fontWeight: 600, color: '#0C5132', background: '#CDFEE1', borderRadius: 8, padding: '1px 8px' },
+  badgeOff: { fontSize: 11, fontWeight: 600, color: '#616161', background: '#F1F1F1', borderRadius: 8, padding: '1px 8px' },
+  warn: { background: '#FFF5EA', border: '1px solid #FFD79D', color: '#4A2C00', borderRadius: 10, padding: '10px 14px', fontSize: 13, marginBottom: 12 },
+  error: { background: '#FEE9E8', border: '1px solid #FECDC9', color: '#8E1F0B', borderRadius: 10, padding: '10px 14px', fontSize: 13, marginBottom: 12 },
 };
-
-const ALL_SIGNALS = SIGNALS.right_now.concat(
-  SIGNALS.within_the_hour,
-  SIGNALS.over_the_coming_days
-);
-
-const SECTIONS = [
-  { key: 'right_now', label: 'Right now' },
-  { key: 'within_the_hour', label: 'Within the hour' },
-  { key: 'over_the_coming_days', label: 'Over the coming days' },
-];
-
-function getConfig(configs, type) {
-  return (
-    configs.find((c) => c.signalType === type) || {
-      enabled: ALL_SIGNALS.find((s) => s.type === type)?.defaultOn ?? true,
-      signalType: type,
-    }
-  );
-}
-
-function getRate(weights, type) {
-  if (!weights?.signalRates) return null;
-  const rates = weights.signalRates;
-  // signalRates is a Map, serialised to a plain object over JSON
-  const entry = rates[type] || (rates.get && rates.get(type));
-  if (!entry || entry.sends < 10) return null;
-  return (entry.rate * 100).toFixed(1) + '%';
-}
-
-export default function WhatToActOn({ shop }) {
-  const [configs, setConfigs] = useState([]);
-  const [weights, setWeights] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-
-  const loadData = useCallback(async () => {
-    if (!shop) return;
-    setLoading(true);
-    setError('');
-    try {
-      const [cfgRes, wRes] = await Promise.all([
-        apiGet(`/api/profiles/${encodeURIComponent(shop)}/signal-configs`),
-        apiGet(`/api/profiles/${encodeURIComponent(shop)}/weights`),
-      ]);
-      setConfigs(Array.isArray(cfgRes?.configs) ? cfgRes.configs : []);
-      setWeights(wRes?.weights || null);
-    } catch (err) {
-      setError(err.message || 'Failed to load signals');
-    } finally {
-      setLoading(false);
-    }
-  }, [shop]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  async function toggleSignal(type, currentEnabled) {
-    const newEnabled = !currentEnabled;
-    // Optimistic update
-    setConfigs((prev) => {
-      const existing = prev.find((c) => c.signalType === type);
-      if (existing) {
-        return prev.map((c) =>
-          c.signalType === type ? { ...c, enabled: newEnabled } : c
-        );
-      }
-      return [...prev, { signalType: type, enabled: newEnabled }];
-    });
-    // Persist
-    setSaving(true);
-    try {
-      await apiSend(
-        `/api/profiles/${encodeURIComponent(shop)}/signal-configs/${type}`,
-        'PATCH',
-        { enabled: newEnabled }
-      );
-    } catch (err) {
-      // roll back on failure
-      setConfigs((prev) =>
-        prev.map((c) =>
-          c.signalType === type ? { ...c, enabled: currentEnabled } : c
-        )
-      );
-      setError(err.message || 'Could not save that change');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <div style={DS.page}>
-      <PageHeader
-        title="What to Act On"
-        subtitle="Customers who need your attention right now"
-      />
-
-      {error && (
-        <div
-          style={{
-            background: DS.dangerLight,
-            border: '1px solid #fecaca',
-            borderRadius: '10px',
-            padding: '12px 16px',
-            marginBottom: '16px',
-            fontSize: '13px',
-            color: '#b91c1c',
-          }}
-        >
-          {error}
-        </div>
-      )}
-
-      {/* Sections */}
-      {SECTIONS.map((section) => (
-        <div key={section.key} style={{ marginBottom: '28px' }}>
-          <div style={DS.sectionLabel}>
-            {section.label}
-          </div>
-
-          <div
-            style={{
-              ...DS.card,
-              padding: 0,
-              overflow: 'hidden',
-              opacity: loading ? 0.6 : 1,
-            }}
-          >
-            {SIGNALS[section.key].map((sig, i) => {
-              const cfg = getConfig(configs, sig.type);
-              const isEnabled = cfg.enabled ?? sig.defaultOn;
-              const rate = getRate(weights, sig.type);
-
-              return (
-                <div
-                  key={sig.type}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '16px',
-                    padding: '16px 20px',
-                    borderBottom:
-                      i < SIGNALS[section.key].length - 1
-                        ? '1px solid #f3f4f6'
-                        : 'none',
-                  }}
-                >
-                  {/* Toggle */}
-                  <div
-                    onClick={() =>
-                      !saving && toggleSignal(sig.type, isEnabled)
-                    }
-                    style={{
-                      width: '44px',
-                      height: '24px',
-                      borderRadius: '12px',
-                      background: isEnabled ? '#303030' : '#d1d5db',
-                      position: 'relative',
-                      cursor: saving ? 'default' : 'pointer',
-                      flexShrink: 0,
-                      transition: 'background 0.2s',
-                    }}
-                  >
-                    <div
-                      style={{
-                        position: 'absolute',
-                        top: '3px',
-                        left: isEnabled ? '23px' : '3px',
-                        width: '18px',
-                        height: '18px',
-                        borderRadius: '50%',
-                        background: '#fff',
-                        transition: 'left 0.2s',
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                      }}
-                    />
-                  </div>
-
-                  {/* Text */}
-                  <div style={{ flex: 1 }}>
-                    <div
-                      style={{
-                        fontSize: '14px',
-                        fontWeight: '500',
-                        color: '#111827',
-                        marginBottom: '2px',
-                      }}
-                    >
-                      {sig.title}
-                    </div>
-                    <div style={{ fontSize: '12px', color: '#9ca3af' }}>
-                      {sig.description}
-                    </div>
-                  </div>
-
-                  {/* Rate */}
-                  <div
-                    style={{
-                      textAlign: 'right',
-                      flexShrink: 0,
-                      minWidth: '120px',
-                    }}
-                  >
-                    {sig.notSelling ? (
-                      <div style={{ fontSize: '12px', color: '#9ca3af' }}>
-                        Not a selling message
-                      </div>
-                    ) : rate ? (
-                      <>
-                        <div
-                          style={{
-                            fontSize: '14px',
-                            fontWeight: '600',
-                            color: '#111827',
-                          }}
-                        >
-                          {rate}
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-                          bought after, your store
-                        </div>
-                      </>
-                    ) : (
-                      <div style={{ fontSize: '11px', color: '#d1d5db' }}>
-                        bought after, your store
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Arrow */}
-                  <div
-                    style={{ color: '#d1d5db', fontSize: '16px', flexShrink: 0 }}
-                  >
-                    ›
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
