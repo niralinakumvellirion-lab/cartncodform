@@ -88,36 +88,65 @@ const SAMPLE_PRODUCT = { baby: 'Cotton Baby Romper', shoes: 'Canvas Sneakers', r
 const HANGER = <><path d="M12 6a2 2 0 1 1 2 2c-1 .4-2 1-2 2.2V11" /><path d="M12 11 3.5 17a1.5 1.5 0 0 0 .9 2.7h15.2a1.5 1.5 0 0 0 .9-2.7L12 11z" /></>;
 const CHECK = <path d="M5 12l5 5L20 7" />;
 
-// The sample product ("Cotton Kurta") worn on the result avatar — same kurta shape as ccf-size.js, with a
-// sample block-print fabric (on the store the fabric is the product's own photo).
-const KURTA = {
-  body: 'M25 27.5Q32 32.5 39 27.5L46.5 29.5Q50.6 31 51.7 39L52.9 62L48.3 62.6L46.3 47L45.4 74L47.3 100L49.2 121Q32 123.2 14.8 121L16.7 100L18.6 74L17.7 47L15.7 62.6L11.1 62L12.3 39Q13.4 31 17.5 29.5Z',
-  detail: 'M25 27.5Q32 32.5 39 27.5M32 30.6V42M48.3 62.6L52.9 62M15.7 62.6L11.1 62M15.2 117.8Q32 120 48.8 117.8M47.4 104.5L48.5 121M16.6 104.5L15.5 121M26 76L24 118M38 76L40 118',
+// The sample worn on the result avatar — the same cuts as ccf-size.js, with a sample fabric (on the store
+// the fabric is the product's own photo). Woman: a flared kurti in a rose block print; Man: a straight kurta
+// with a mandarin collar in indigo.
+export const SAMPLE_OUTFIT = {
+  women: { name: 'Floral Cotton Kurti', price: '₹1,299', path: 'products/floral-cotton-kurti', thumb: 'linear-gradient(135deg,#F2C9D3,#E0A2B2)' },
+  men: { name: 'Cotton Kurta', price: '₹1,499', path: 'products/cotton-kurta', thumb: 'linear-gradient(135deg,#4A6A92,#2E4A6E)' },
 };
-function Garment({ id }) {
+const KURTA = {
+  men: {
+    body: 'M25 27.5Q32 32.5 39 27.5L46.5 29.5Q50.6 31 51.7 39L52.9 62L48.3 62.6L46.3 47L45.4 74L47.3 100L49.2 121Q32 123.2 14.8 121L16.7 100L18.6 74L17.7 47L15.7 62.6L11.1 62L12.3 39Q13.4 31 17.5 29.5Z',
+    detail: 'M26.6 25.6Q32 28 37.4 25.6L37 28Q32 30.4 27 28ZM32 30V50M48.3 62.6L52.9 62M15.7 62.6L11.1 62M15.2 117.8Q32 120 48.8 117.8M47.4 104.5L48.5 121M16.6 104.5L15.5 121M26 76L24 118M38 76L40 118',
+    dots: [[32, 35], [32, 40], [32, 45]],
+  },
+  women: {
+    body: 'M25.5 28.5Q32 35 38.5 28.5L43.5 30.5Q46.8 32.5 47.6 39L48.9 60L45 60.8L43.2 48Q41.5 56 41.6 63Q44.5 76 47.5 90L50 118Q32 121.5 14 118L16.5 90Q19.5 76 22.4 63Q22.5 56 20.8 48L19 60.8L15.1 60L16.4 39Q17.2 32.5 20.5 30.5Z',
+    detail: 'M24.6 30.4Q32 37.4 39.4 30.4M32 33V41M45 58.6L48.8 57.9M19 58.6L15.2 57.9M14.5 114.6Q32 118.2 49.5 114.6M47.9 97L49.6 118M16.1 97L14.4 118M27.5 66Q26 90 23 114M36.5 66Q38 90 41 114M23 63.5Q32 66 41 63.5',
+    dots: [],
+  },
+};
+function Garment({ id, gender = 'men' }) {
+  const woman = gender === 'women';
+  const k = woman ? KURTA.women : KURTA.men;
   return (
     <>
       <defs>
-        <pattern id={`${id}f`} width="5" height="5" patternUnits="userSpaceOnUse">
-          <rect width="5" height="5" fill="#D9C9AE" />
-          <circle cx="2.5" cy="2.5" r=".9" fill="#B6563F" fillOpacity=".55" />
-          <circle cx="0" cy="0" r=".5" fill="#2F5D62" fillOpacity=".45" /><circle cx="5" cy="5" r=".5" fill="#2F5D62" fillOpacity=".45" />
-        </pattern>
+        {woman ? (
+          <pattern id={`${id}f`} width="6" height="6" patternUnits="userSpaceOnUse">
+            <rect width="6" height="6" fill="#E9B9C5" />
+            <circle cx="3" cy="3" r="1.25" fill="#fff" fillOpacity=".85" />
+            <circle cx="3" cy="3" r=".45" fill="#C2185B" fillOpacity=".7" />
+            <circle cx="0" cy="0" r=".55" fill="#8E244D" fillOpacity=".5" /><circle cx="6" cy="6" r=".55" fill="#8E244D" fillOpacity=".5" />
+          </pattern>
+        ) : (
+          <pattern id={`${id}f`} width="3" height="3" patternUnits="userSpaceOnUse">
+            <rect width="3" height="3" fill="#3D5A80" />
+            <path d="M0 3L3 0" stroke="#fff" strokeOpacity=".08" strokeWidth=".6" />
+          </pattern>
+        )}
         <linearGradient id={`${id}s`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#000" stopOpacity=".26" /><stop offset=".22" stopColor="#fff" stopOpacity=".08" />
+          <stop offset="0" stopColor="#000" stopOpacity=".26" /><stop offset=".22" stopColor="#fff" stopOpacity=".1" />
           <stop offset=".5" stopColor="#000" stopOpacity="0" /><stop offset=".78" stopColor="#000" stopOpacity=".06" />
           <stop offset="1" stopColor="#000" stopOpacity=".28" />
         </linearGradient>
+        <linearGradient id={`${id}l`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity=".16" /><stop offset=".35" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".12" />
+        </linearGradient>
       </defs>
-      <g className="sfp-garment" data-kind="kurta">
-        <path d={KURTA.body} fill={`url(#${id}f)`} />
-        <path d={KURTA.body} fill={`url(#${id}s)`} />
-        <path d={KURTA.body} fill="none" stroke="#000" strokeOpacity=".28" strokeWidth=".45" strokeLinejoin="round" />
-        <path d={KURTA.detail} fill="none" stroke="#000" strokeOpacity=".2" strokeWidth=".5" strokeLinecap="round" />
+      <g className="sfp-garment" data-kind="kurta" data-cut={woman ? 'women' : 'men'}>
+        <path d={k.body} fill={`url(#${id}f)`} />
+        <path d={k.body} fill={`url(#${id}s)`} />
+        <path d={k.body} fill={`url(#${id}l)`} />
+        <path d={k.body} fill="none" stroke="#000" strokeOpacity=".28" strokeWidth=".45" strokeLinejoin="round" />
+        <path d={k.detail} fill="none" stroke={woman ? '#7A1F42' : '#000'} strokeOpacity={woman ? '.45' : '.22'} strokeWidth=".5" strokeLinecap="round" />
+        {k.dots.map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r=".75" fill="#F4E9D8" stroke="#000" strokeOpacity=".3" strokeWidth=".25" />)}
       </g>
     </>
   );
 }
+
 
 // Sample baby in a romper in the baby preview (on the store the outfit is the product photo) — same figure as ccf-size.js.
 function SampleBaby() {
@@ -275,7 +304,7 @@ function Mannequin({ heightCm, weightKg, build = 'average', h = 120, dressed = f
         </>
         )}
       </g>
-      {dressed && <Garment id={`sfpw${h}`} />}
+      {dressed && <Garment id={`sfpw${h}${gender}`} gender={gender} />}
     </svg>
   );
 }
@@ -725,7 +754,7 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
                 <div className="sfp-result">
                   <div className="sfp-avatar"><span className="sfp-floor" /><Mannequin gender={gender} heightCm={sample.heightCm} weightKg={sample.weightKg} h={150} dressed /><span className="sfp-wearing"><i />Wearing {result.size}</span><span className="sfp-me">{heightLabel(sample.heightCm, 'cm')} · {weightLabel(sample.weightKg, 'kg')}</span></div>
                   <div>
-                    <div className="sfp-prod"><span className="sfp-thumb" /><span><b>Cotton Kurta</b><small>₹1,299</small></span></div>
+                    <div className="sfp-prod"><span className="sfp-thumb" style={{ background: SAMPLE_OUTFIT[gender === 'men' ? 'men' : 'women'].thumb }} /><span><b>{SAMPLE_OUTFIT[gender === 'men' ? 'men' : 'women'].name}</b><small>{SAMPLE_OUTFIT[gender === 'men' ? 'men' : 'women'].price}</small></span></div>
                     <div className="sfp-hero">
                       <p className={`sfp-rtitle${hl('resultTitle')}`}>{t('resultTitle')}</p>
                       <div className="sfp-big"><b>{result.size}</b><span className="sfp-pill">✓ Best match</span></div>
@@ -785,7 +814,7 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
           <p className="sfp-blocktitle"><span>1</span>Button on the product page</p>
           {/* Display only: inert = no clicks, no keyboard focus inside the previews. */}
           <div className={`sfp-device is-${device}`} aria-hidden="true">
-            <DeviceBar device={device} path={PRODUCT_PATH[storeType] || PRODUCT_PATH.clothing} />
+            <DeviceBar device={device} path={storeType === 'clothing' || !PRODUCT_PATH[storeType] ? SAMPLE_OUTFIT[gender === 'men' ? 'men' : 'women'].path : PRODUCT_PATH[storeType]} />
             <div className="sfp-devbody is-page">
               <div className="sfp-cardbox sfp-static" data-testid="preview-card" {...{ inert: '' }}>{card}</div>
             </div>
@@ -804,7 +833,7 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
             </div>
           </div>
           <div className={`sfp-device is-${device}`}>
-            <DeviceBar device={device} path={PRODUCT_PATH[storeType] || PRODUCT_PATH.clothing} />
+            <DeviceBar device={device} path={storeType === 'clothing' || !PRODUCT_PATH[storeType] ? SAMPLE_OUTFIT[gender === 'men' ? 'men' : 'women'].path : PRODUCT_PATH[storeType]} />
             <div className="sfp-devbody is-dim">
               <div className="sfp-ghostpage" aria-hidden="true"><i /><span><b /><b /><b /><em /></span></div>
               <div className="sfp-frame sfp-static" data-testid="preview-frame" {...{ inert: '' }}>
