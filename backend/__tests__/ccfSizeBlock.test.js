@@ -598,7 +598,7 @@ describe('ccf-size.js — measure stores', () => {
     q('.ccf-sf-main').click();
     await flush(); await flush(); await flush();
     expect(recommendBodies.at(-1)).toMatchObject({ value: 52.5, remember: true });
-    const stored = JSON.parse(localStorage.getItem('ccf_size_answers_demo.myshopify.com'));
+    const stored = JSON.parse(localStorage.getItem('ccf_size_answers_demo.myshopify.com_rings'));
     expect(stored).toMatchObject({ mval: 52.5, mode: 'self' });
   });
 
@@ -709,7 +709,7 @@ describe('ccf-size.js — baby clothes', () => {
     q('.ccf-sf-main').click();
     await flush(); await flush(); await flush();
     expect(recommendBodies.at(-1)).toMatchObject({ remember: true });
-    const stored = JSON.parse(localStorage.getItem('ccf_size_answers_demo.myshopify.com'));
+    const stored = JSON.parse(localStorage.getItem('ccf_size_answers_demo.myshopify.com_baby'));
     expect(stored).toMatchObject({ blen: 68, bwt: 8, bmode: 'measure', grow: false });
   });
 });
@@ -754,6 +754,18 @@ describe('ccf-size.js — shoes worn in a shoe shape', () => {
     expect(toe(1.6)).toMatchObject({ zone: 'roomy', text: '1.6 cm toe room — roomy' });
     expect(toe(0.5).pos).toBe(50);
     expect(toe(9).pos).toBe(96);
+  });
+});
+
+describe('ccf-size.js — the product decides the finder', () => {
+  test('config and recommend carry the product title · type · tags', async () => {
+    await load({ tags: 'gold|gift', pageHtml: `
+      <form action="/cart/add"><fieldset><legend>Size</legend><input type="radio" name="Size" value="S" checked></fieldset></form>
+      <div id="ccf-sf-root" data-shop="demo.myshopify.com" data-tags="gold|gift" data-size-option="Size" data-size-values="S"
+        data-product-title="Diamond Ring" data-product-type="Rings" data-design-mode="false"></div>` });
+    const url = String(global.fetch.mock.calls[0][0]);
+    expect(url).toContain('/size-finder/config?shop=demo.myshopify.com&p=');
+    expect(decodeURIComponent(url.split('&p=')[1])).toBe('Diamond Ring · Rings · gold gift');
   });
 });
 

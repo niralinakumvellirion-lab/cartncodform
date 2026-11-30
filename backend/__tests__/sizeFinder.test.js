@@ -446,6 +446,63 @@ describe('store types', () => {
 
 // ── Phase 11: baby & kids clothes ─────────────────────────────────────────────
 
+describe('each product gets its own finder', () => {
+  const CLOTHING = { enabled: true, storeType: 'clothing', charts: { women: S.DEFAULT_CHARTS.women, men: S.DEFAULT_CHARTS.men } };
+  const req = (body, p) => ({ query: { shop: 'demo.myshopify.com', signature: 'x', ...(p != null ? { p } : {}) }, body, ip: '7.7.7.7' });
+  beforeEach(() => proxyRouter._limiter.reset());
+
+  test('kind from clear words, in order; nothing clear → store type', () => {
+    expect(S.productKind('Diamond Solitaire Ring · Rings · gold')).toBe('rings');
+    expect(S.productKind('Gold Nose Ring')).toBe('none');
+    expect(S.productKind('LED Ring Light 10 inch')).toBe('none');
+    expect(S.productKind('Kundan Earrings')).toBe('none');
+    expect(S.productKind('Baby Shoes · Footwear')).toBe('shoes');
+    expect(S.productKind('Gold Plated Kada')).toBe('bangles');
+    expect(S.productKind('Charm Bracelet')).toBe('bangles');
+    expect(S.productKind('Cotton Baby Romper')).toBe('baby');
+    expect(S.productKind('Floral Cotton Kurti')).toBe('clothing');
+    expect(S.productKind('Sunrise Wave Cotton T-Shirt')).toBe('clothing');
+    expect(S.productKind('The Complete Snowboard')).toBe('');
+    expect(S.productKind('Ear-ring holder')).toBe('none'); // "ear ring" is not a ring size
+    expect(S.productKind(null)).toBe('');
+  });
+
+  test('config: a ring in a clothing store gets the ring finder; a necklace none; others keep clothing', async () => {
+    SizeFinderConfig.findOne.mockReturnValue(lean(CLOTHING));
+    let res = await run(proxyRouter, '/config', 'get', req(undefined, 'Diamond Solitaire Ring · · '));
+    expect(res.body.settings).toMatchObject({ storeType: 'rings', enabled: true, genders: [] });
+    expect(res.body.settings.measure.type).toBe('rings');
+    expect(res.body.settings.measure.chart).toHaveLength(19); // starter chart until the seller edits it
+    expect(res.body.settings.cardText).toBe(S.MEASURE_TYPES.rings.caption);
+    res = await run(proxyRouter, '/config', 'get', req(undefined, 'Gold Necklace'));
+    expect(res.body.settings.enabled).toBe(false);
+    res = await run(proxyRouter, '/config', 'get', req(undefined, 'The Complete Snowboard'));
+    expect(res.body.settings).toMatchObject({ storeType: 'clothing', enabled: true, genders: ['women', 'men'] });
+    res = await run(proxyRouter, '/config', 'get', req());
+    expect(res.body.settings.storeType).toBe('clothing');
+  });
+
+  test('a store that turned the finder off (or chose "not needed") stays off for every product', async () => {
+    SizeFinderConfig.findOne.mockReturnValue(lean({ ...CLOTHING, enabled: false }));
+    let res = await run(proxyRouter, '/config', 'get', req(undefined, 'Diamond Ring'));
+    expect(res.body.settings.enabled).toBe(false);
+    SizeFinderConfig.findOne.mockReturnValue(lean({ enabled: true, storeType: 'none' }));
+    res = await run(proxyRouter, '/config', 'get', req(undefined, 'Diamond Ring'));
+    expect(res.body.settings.enabled).toBe(false);
+  });
+
+  test('recommend uses the product kind: ring measurement in a clothing store; necklace → off', async () => {
+    SizeFinderConfig.findOne.mockReturnValue(lean(CLOTHING));
+    let res = await run(proxyRouter, '/recommend', 'post', req({ value: 52 }, 'Diamond Solitaire Ring'));
+    expect(res.statusCode).toBe(200);
+    expect(res.body.size).toBe('12');
+    res = await run(proxyRouter, '/recommend', 'post', req({ value: 52 }, 'Gold Necklace'));
+    expect(res.statusCode).toBe(404);
+    res = await run(proxyRouter, '/recommend', 'post', req({ gender: 'women', heightCm: 162, weightKg: 58 }, 'Cotton Kurti'));
+    expect(res.body.size).toBe('M');
+  });
+});
+
 describe('baby clothes', () => {
   const req = (body) => ({ query: { shop: 'demo.myshopify.com', signature: 'x' }, body, ip: '7.7.7.7' });
   beforeEach(() => proxyRouter._limiter.reset());
