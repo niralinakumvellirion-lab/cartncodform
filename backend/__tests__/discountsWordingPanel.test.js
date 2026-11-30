@@ -380,13 +380,13 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
     expect(slice).toContain('#d1d5db');
   });
 
-  test('toggle background is green (#16a34a) when enabled', () => {
+  test('toggle background is dark (#303030, Shopify style) when enabled', () => {
     const html = renderWith({
       config: { birthdayCapture: { postOrder: { enabled: true } } },
     });
     const rowIdx = html.indexOf('After the first COD order');
     const slice  = html.slice(rowIdx, rowIdx + 600);
-    expect(slice).toContain('#16a34a');
+    expect(slice).toContain('#303030');
   });
 
   // ── OFF state panel ──────────────────────────────────────────────────────────
@@ -526,15 +526,15 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       config: { birthdayCapture: { postOrder: { enabled: true } } },
       poView: 1,
     });
-    // PoModeRow marks active with background:#4f46e5. 'Auto' is the default.
+    // PoModeRow marks active with background:#303030. 'Auto' is the default.
     const rowIdx = html.indexOf('After the first COD order');
     const slice  = html.slice(rowIdx, rowIdx + 8000);
     // Find Button text mode row: look for 'Button text' then check Auto is active (indigo bg)
     const btnRowIdx = slice.indexOf('Button text');
     expect(btnRowIdx).toBeGreaterThan(0);
     const btnRowSlice = slice.slice(btnRowIdx, btnRowIdx + 500);
-    // Active button has background:#4f46e5 and colour white
-    expect(btnRowSlice).toContain('background:#4f46e5');
+    // Active button has background:#303030 and colour white
+    expect(btnRowSlice).toContain('background:#303030');
   });
 
   test('ON (poView=1): buttonTextMode=white → White button is highlighted, Auto is not', () => {
@@ -551,7 +551,7 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
     const btnRowIdx = slice.indexOf('Button text');
     const btnRowSlice = slice.slice(btnRowIdx, btnRowIdx + 500);
     // White button is active (one indigo background in the mode row)
-    expect(btnRowSlice).toContain('background:#4f46e5');
+    expect(btnRowSlice).toContain('background:#303030');
   });
 
   test('ON (poView=1): textMode=auto → Auto in text-colour row is highlighted', () => {
@@ -565,7 +565,7 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
     expect(slice).toContain('Text colour');
     const txtRowIdx = slice.indexOf('Text colour');
     const txtRowSlice = slice.slice(txtRowIdx, txtRowIdx + 400);
-    expect(txtRowSlice).toContain('background:#4f46e5');
+    expect(txtRowSlice).toContain('background:#303030');
   });
 
   // ── Colours view: background presets ────────────────────────────────────────
