@@ -347,17 +347,47 @@ describe('ccf-size.js — "Try it on me" steps', () => {
     expect(q('.ccf-sf-avatar').getAttribute('aria-label')).toBe('Your avatar wearing Cotton Kurta in size M');
   });
 
-  test('another size drapes looser or closer on the avatar', async () => {
+  test('another size sits closer or looser on the avatar: pull lines / folds and a fit tag', async () => {
+    window.__ccfSizeMorphMs = 0;
     await load({ pageHtml: ADD_PAGE() });
     await toResult('Woman');
+    expect(q('.ccf-sf-fittag').textContent).toBe('Your fit');
+    expect(q('.ccf-sf-fittag').classList.contains('is-right')).toBe(true);
+    expect(q('.ccf-sf-garment .ccf-sf-pull')).toBeNull();
+    expect(q('.ccf-sf-garment .ccf-sf-fold')).toBeNull();
     btn('S — Fits close').click();
-    expect(q('.ccf-sf-garment').getAttribute('transform')).toContain('scale(0.955 0.985)');
+    expect(q('.ccf-sf-garment').getAttribute('data-fx')).toBe('0.940');
+    expect(q('.ccf-sf-garment').getAttribute('data-fy')).toBe('0.980');
+    expect(q('.ccf-sf-garment .ccf-sf-pull')).not.toBeNull(); // fabric pulls across the body
+    expect(q('.ccf-sf-fittag').textContent).toBe('Tighter fit');
+    expect(q('.ccf-sf-fittag').classList.contains('is-tight')).toBe(true);
     expect(q('.ccf-sf-wearing').textContent).toBe('Wearing S');
     await load({ pageHtml: ADD_PAGE(), recommend: { ok: true, size: 'S', outOfRange: false, reasons: [] } });
     await toResult('Woman');
     btn('M — Roomy fit').click();
-    expect(q('.ccf-sf-garment').getAttribute('transform')).toContain('scale(1.045 1.015)');
+    expect(q('.ccf-sf-garment').getAttribute('data-fx')).toBe('1.075');
+    expect(q('.ccf-sf-garment .ccf-sf-fold')).not.toBeNull(); // extra fabric hangs in folds
+    expect(q('.ccf-sf-fittag').textContent).toBe('Looser fit');
     expect(q('.ccf-sf-wearing').textContent).toBe('Wearing M');
+    delete window.__ccfSizeMorphMs;
+  });
+
+  test('live: the garment morphs from the size shown before to the picked one; a new result starts still', async () => {
+    window.__ccfSizeMorphMs = 40;
+    await load({ pageHtml: ADD_PAGE(), recommend: { ok: true, size: 'S', outOfRange: false, reasons: [] } });
+    await toResult('Woman');
+    expect(q('.ccf-sf-garment').getAttribute('data-morph')).toBeNull(); // first result: no morph
+    btn('M — Roomy fit').click();
+    const g = q('.ccf-sf-garment');
+    expect(g.getAttribute('data-morph')).toBe('running');
+    expect(g.getAttribute('transform')).toContain('scale(1.000 1.000)'); // starts at the S (recommended) fit
+    expect(q('.ccf-sf-fittag').classList.contains('is-new')).toBe(true);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(g.getAttribute('data-morph')).toBe('done');
+    expect(g.getAttribute('transform')).toContain('scale(1.075 1.030)'); // ends at the M fit
+    btn('S — Recommended').click(); // M → S starts from M
+    expect(q('.ccf-sf-garment').getAttribute('transform')).toContain('scale(1.075 1.030)');
+    delete window.__ccfSizeMorphMs;
   });
 
   test('garment from title / type / tags: t-shirt before shirt; unknown → t-shirt', async () => {
