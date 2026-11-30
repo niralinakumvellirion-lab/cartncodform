@@ -503,6 +503,53 @@ describe('each product gets its own finder', () => {
   });
 });
 
+describe('charts for other products (admin)', () => {
+  const req = (body, p) => ({ query: { shop: 'demo.myshopify.com', signature: 'x', ...(p != null ? { p } : {}) }, body, ip: '6.6.6.6' });
+  beforeEach(() => proxyRouter._limiter.reset());
+
+  test('admin config sends the words that match each kind and their names', async () => {
+    SizeFinderConfig.findOne.mockReturnValue(lean(null));
+    const res = await run(adminRouter, '/:shopDomain/config', 'get', { params: { shopDomain: 'demo.myshopify.com' } });
+    expect(res.body.productWords.rings).toEqual(['ring', 'rings']);
+    expect(res.body.productWords.bangles).toContain('kada');
+    expect(res.body.productWords.none).toBeUndefined();
+    expect(res.body.kindNames).toMatchObject({ rings: 'Rings', bangles: 'Bangles', shoes: 'Shoes' });
+  });
+
+  test('a clothing store saves its ring chart; a bad row names the chart', () => {
+    const ok = S.sanitizeSettings({ storeType: 'clothing', enabled: true, charts: { women: S.DEFAULT_CHARTS.women, men: [] },
+      measureCharts: { rings: [{ size: '11', value: 51 }, { size: '12', value: 52 }] } });
+    expect(ok.measureCharts.rings).toEqual([{ size: '11', value: 51 }, { size: '12', value: 52 }]);
+    expect(() => S.sanitizeSettings({ storeType: 'clothing', measureCharts: { rings: [{ size: '11', value: 200 }] } }))
+      .toThrow('Rings chart · Row 1: finger size (around) must be 40–76 mm');
+    // the store's own chart keeps the plain message
+    expect(() => S.sanitizeSettings({ storeType: 'rings', measureCharts: { rings: [{ size: '11', value: 200 }] } }))
+      .toThrow(/^Row 1: finger size/);
+    // an empty chart for other products is allowed (hides the finder on them)
+    expect(S.sanitizeSettings({ storeType: 'clothing', charts: { women: S.DEFAULT_CHARTS.women, men: [] }, measureCharts: { bangles: [] } }).measureCharts.bangles).toEqual([]);
+  });
+
+  test('emptied chart → no button on those products (never the store\'s finder); store\'s own products unchanged', async () => {
+    const doc = { enabled: true, storeType: 'clothing', charts: { women: S.DEFAULT_CHARTS.women, men: [] }, measureCharts: { bangles: [] } };
+    SizeFinderConfig.findOne.mockReturnValue(lean(doc));
+    let res = await run(proxyRouter, '/config', 'get', req(undefined, 'Gold Plated Kada'));
+    expect(res.body.settings.enabled).toBe(false);
+    res = await run(proxyRouter, '/recommend', 'post', req({ value: 60 }, 'Gold Plated Kada'));
+    expect(res.statusCode).toBe(404);
+    res = await run(proxyRouter, '/config', 'get', req(undefined, 'Diamond Ring')); // rings chart untouched → starter chart
+    expect(res.body.settings).toMatchObject({ storeType: 'rings', enabled: true });
+    res = await run(proxyRouter, '/config', 'get', req(undefined, 'Cotton Kurti'));
+    expect(res.body.settings).toMatchObject({ storeType: 'clothing', enabled: true });
+  });
+
+  test('the edited chart is the one used for those products', async () => {
+    SizeFinderConfig.findOne.mockReturnValue(lean({ enabled: true, storeType: 'clothing', charts: { women: S.DEFAULT_CHARTS.women, men: [] },
+      measureCharts: { rings: [{ size: 'S', value: 50 }, { size: 'M', value: 54 }, { size: 'L', value: 58 }] } }));
+    const res = await run(proxyRouter, '/recommend', 'post', req({ value: 52 }, 'Silver Ring'));
+    expect(res.body.size).toBe('M');
+  });
+});
+
 describe('baby clothes', () => {
   const req = (body) => ({ query: { shop: 'demo.myshopify.com', signature: 'x' }, body, ip: '7.7.7.7' });
   beforeEach(() => proxyRouter._limiter.reset());

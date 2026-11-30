@@ -37,7 +37,9 @@ const BASE = {
 };
 
 function load(settings) {
-  apiGet.mockResolvedValue({ settings: JSON.parse(JSON.stringify({ ...BASE, ...settings })), storeTypes: CATALOG, measureTypes: MEASURE_TYPES });
+  apiGet.mockResolvedValue({ settings: JSON.parse(JSON.stringify({ ...BASE, ...settings })), storeTypes: CATALOG, measureTypes: MEASURE_TYPES,
+    productWords: { shoes: ['shoe', 'sneakers'], bangles: ['bangle', 'kada'], rings: ['ring', 'rings'] },
+    kindNames: { shoes: 'Shoes', rings: 'Rings', bangles: 'Bangles' } });
 }
 beforeEach(() => {
   jest.clearAllMocks();
@@ -160,6 +162,51 @@ describe('measure types', () => {
     expect(within(frame).getByText('25 cm')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /^Button/ }));
     expect(screen.getByTestId('preview-card')).toHaveTextContent('Measure your foot · takes 30 seconds');
+  });
+});
+
+describe('other products in the store', () => {
+  it('a clothing store lists shoes, rings and bangles with their words; editing the ring chart saves it', async () => {
+    load({ storeType: 'clothing', enabled: true });
+    render(<SizeFinderScreen shop={SHOP} />);
+    const box = await screen.findByRole('region', { name: 'Other products' });
+    expect(within(box).getByRole('button', { name: 'Shoes chart' })).toHaveTextContent('2 sizes');
+    expect(within(box).getByRole('button', { name: 'Rings chart' })).toHaveTextContent('1 size');
+    expect(within(box).getByRole('button', { name: 'Rings chart' })).toHaveTextContent('named “ring”, “rings”');
+    expect(within(box).queryByLabelText('Rings row 1 size')).toBeNull(); // closed until asked
+    fireEvent.click(within(box).getByRole('button', { name: 'Rings chart' }));
+    expect(within(box).getByRole('button', { name: 'Rings chart' })).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.change(within(box).getByLabelText('Rings row 1 size'), { target: { value: '11' } });
+    fireEvent.click(within(box).getByRole('button', { name: '+ Add a size' }));
+    fireEvent.change(within(box).getByLabelText('Rings row 2 size'), { target: { value: '12' } });
+    fireEvent.change(within(box).getByLabelText('Rings row 2 Finger size (around)'), { target: { value: '53' } });
+    const s = await savedSettings();
+    expect(s.storeType).toBe('clothing');
+    expect(s.measureCharts.rings).toEqual([{ size: '11', value: 52 }, { size: '12', value: 53 }]);
+    expect(s.measureCharts.shoes).toHaveLength(2);
+    expect(s.charts.women).toHaveLength(1);
+  });
+
+  it('a rings store lists only the other kinds; removing every bangle size shows Hidden and saves an empty chart', async () => {
+    load({ storeType: 'rings', enabled: true });
+    render(<SizeFinderScreen shop={SHOP} />);
+    const box = await screen.findByRole('region', { name: 'Other products' });
+    expect(within(box).queryByRole('button', { name: 'Rings chart' })).toBeNull();
+    fireEvent.click(within(box).getByRole('button', { name: 'Bangles chart' }));
+    fireEvent.click(within(box).getByRole('button', { name: 'Remove bangles row 2' }));
+    fireEvent.click(within(box).getByRole('button', { name: 'Remove bangles row 1' }));
+    expect(within(box).getByRole('button', { name: 'Bangles chart' })).toHaveTextContent('Hidden');
+    const s = await savedSettings();
+    expect(s.measureCharts.bangles).toEqual([]);
+    expect(s.measureCharts.rings).toEqual([{ size: '12', value: 52 }]);
+  });
+
+  it('not shown when sizes are not needed', async () => {
+    load({ storeType: 'none', enabled: false });
+    render(<SizeFinderScreen shop={SHOP} />);
+    await waitFor(() => expect(apiGet).toHaveBeenCalled());
+    await screen.findByRole('button', { name: 'Save' });
+    expect(screen.queryByRole('region', { name: 'Other products' })).toBeNull();
   });
 });
 
