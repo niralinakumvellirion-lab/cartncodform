@@ -225,6 +225,37 @@ describe('other products in the store', () => {
     expect(frame.querySelector('.sfp-shoe')).toBeNull();
   });
 
+  it('editing Shoes carries through every step: shoe chart, shoe words and shoe preview; clothing hidden; Back returns', async () => {
+    load({ storeType: 'clothing', enabled: true });
+    render(<SizeFinderScreen shop={SHOP} />);
+    const box = await screen.findByRole('region', { name: 'Other products' });
+    expect(screen.getByRole('region', { name: 'Size charts' })).toBeInTheDocument(); // clothing chart
+    fireEvent.click(within(box).getByRole('button', { name: 'Shoes chart' }));
+    const banner = screen.getByRole('status', { name: 'Editing other products' });
+    expect(banner).toHaveTextContent('Editing Find my size for shoes products');
+    expect(screen.queryByRole('region', { name: 'Size charts' })).toBeNull(); // clothing chart hidden
+    const frame = screen.getByTestId('preview-frame');
+    // Next through every step: the preview stays on shoes and the clothing fields never come back
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Button →' }));
+    expect(screen.getByTestId('preview-subject')).toHaveTextContent('shoes products');
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Shopper features →' }));
+    expect(screen.getByRole('region', { name: 'Shopper features' })).toHaveTextContent('Shows a size while shoppers move the slider.');
+    expect(screen.getByTestId('preview-subject')).toHaveTextContent('shoes products');
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Words →' }));
+    expect(screen.getByRole('region', { name: 'Size helper' })).toBeInTheDocument(); // the 2-screen words
+    expect(screen.queryByRole('region', { name: 'Size advisor' })).toBeNull();
+    expect(screen.queryByText('Step 1 · Avatar base')).toBeNull();
+    await waitFor(() => expect(frame.querySelector('.sfp-garment')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Go live →' }));
+    expect(screen.getByRole('status', { name: 'Editing other products' })).toBeInTheDocument();
+    // Back to Clothing → everything is clothing again
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Clothing' }));
+    expect(screen.queryByRole('status', { name: 'Editing other products' })).toBeNull();
+    expect(screen.queryByTestId('preview-subject')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /Words/ }));
+    expect(screen.getByRole('region', { name: 'Size advisor' })).toBeInTheDocument();
+  });
+
   it('not shown when sizes are not needed', async () => {
     load({ storeType: 'none', enabled: false });
     render(<SizeFinderScreen shop={SHOP} />);
