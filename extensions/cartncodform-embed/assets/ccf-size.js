@@ -448,6 +448,16 @@
       detail: 'M45.2 29.8L34.2 79M38.6 28.4L26.6 76.4M10.6 120.6Q32 124.6 53.4 120.6M10 123Q32 127 54 123M27 80L23 124M33 80V126',
     },
   };
+  // Women's cuts on the woman figure: a fitted, flared kurti and fitted tops and shirts. Men keep the
+  // straight cuts above (the kurta with a mandarin collar).
+  var GARMENTS_WOMEN = {
+    kurta: { body: 'M25.5 28.5Q32 35 38.5 28.5L43.5 30.5Q46.8 32.5 47.6 39L48.9 60L45 60.8L43.2 48Q41.5 56 41.6 63Q44.5 76 47.5 90L50 118Q32 121.5 14 118L16.5 90Q19.5 76 22.4 63Q22.5 56 20.8 48L19 60.8L15.1 60L16.4 39Q17.2 32.5 20.5 30.5Z', detail: 'M24.6 30.4Q32 37.4 39.4 30.4M32 33V41M45 58.6L48.8 57.9M19 58.6L15.2 57.9M14.5 114.6Q32 118.2 49.5 114.6M47.9 97L49.6 118M16.1 97L14.4 118M27.5 66Q26 90 23 114M36.5 66Q38 90 41 114M23 63.5Q32 66 41 63.5' },
+    tshirt: { body: 'M25.5 28.5Q32 32.5 38.5 28.5L43.5 30.5Q47 32 48 38.5L48.8 46L44.4 47.4L43.4 47.8Q41.6 55 41.8 63Q43.6 75 45 88Q32 90.5 19 88Q20.4 75 22.2 63Q22.4 55 20.6 47.8L19.6 47.4L15.2 46L16 38.5Q17 32 20.5 30.5Z', detail: 'M25.5 28.5Q32 32.5 38.5 28.5M26.2 29.6Q32 33.4 37.8 29.6M44.4 47.4L48.8 46M19.6 47.4L15.2 46M19.2 86.6Q32 89 44.8 86.6M23 63Q32 65 41 63' },
+    shirt: { body: 'M25.5 28.5L32 33L38.5 28.5L43.5 30.5Q47 32 48 38.5L50 74L46.2 74.6L43.4 48Q41.6 55 41.8 63Q43.4 76 44.6 92Q32 94.5 19.4 92Q20.6 76 22.2 63Q22.4 55 20.6 48L17.8 74.6L14 74L16 38.5Q17 32 20.5 30.5Z', detail: 'M25.5 28.5L28.6 34L32 33L35.4 34L38.5 28.5M32 33V92M46.4 71.6L49.8 71.1M17.6 71.6L14.2 71.1M19.6 90.6Q32 93 44.4 90.6', dots: [[32, 40], [32, 49], [32, 58], [32, 67], [32, 76], [32, 85]] },
+  };
+  GARMENTS.kurta.detail = 'M26.6 25.6Q32 28 37.4 25.6L37 28Q32 30.4 27 28ZM32 30V50M48.3 62.6L52.9 62M15.7 62.6L11.1 62M15.2 117.8Q32 120 48.8 117.8M47.4 104.5L48.5 121M16.6 104.5L15.5 121M26 76L24 118M38 76L40 118';
+  GARMENTS.kurta.dots = [[32, 35], [32, 40], [32, 45]];
+
   // Words in the product title / type / tags → garment. First match wins (t-shirt before shirt).
   var GARMENT_WORDS = [
     ['saree', ['saree', 'sari', 'sarees']],
@@ -471,8 +481,8 @@
   }
   function attr(v) { return String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
   // dress = { kind, image, fit } — fit: −2…2 steps from the recommended size (looser / closer drape).
-  function garmentSvg(dress) {
-    var g = GARMENTS[dress.kind] || GARMENTS.tshirt;
+  function garmentSvg(dress, gender) {
+    var g = (gender === 'women' && GARMENTS_WOMEN[dress.kind]) || GARMENTS[dress.kind] || GARMENTS.tshirt;
     var n = Math.floor(Math.random() * 1e6);
     var fab = 'ccfsffab' + n, shade = 'ccfsfsh' + n, light = 'ccfsflt' + n;
     var f = Math.max(-2, Math.min(2, dress.fit || 0));
@@ -490,7 +500,7 @@
         '<stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/>' +
         '<stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>' +
       '</defs>' +
-      '<g class="ccf-sf-garment" data-kind="' + dress.kind + '" transform="translate(32 64) scale(' + fx + ' ' + fy + ') translate(-32 -64)">';
+      '<g class="ccf-sf-garment" data-kind="' + dress.kind + '" data-cut="' + (g === GARMENTS_WOMEN[dress.kind] ? 'women' : 'men') + '" transform="translate(32 64) scale(' + fx + ' ' + fy + ') translate(-32 -64)">';
     var shapes = [g.body].concat(g.extra || []);
     shapes.forEach(function (d) {
       out += '<path d="' + d + '" fill="url(#' + fab + ')"/>' +
@@ -920,7 +930,7 @@
         ? '<circle cx="32" cy="2.8" r="4.3"/><ellipse cx="32" cy="13.4" rx="8.4" ry="10"/><path d="M29 23h6v5h-6z"/><path d="' + WOMAN_BODY + '"/>'
         : '<ellipse cx="32" cy="13" rx="9" ry="10.5"/><path d="M28 23h8v5h-8z"/>' +
       '<path d="M18 30c4-3 9-3.5 14-3.5s10 .5 14 3.5c3 2 4 5 4.5 9l2.5 34c.2 3-1.5 5-3.5 5s-3.3-1.6-3.6-4L46 46l-1 30c0 6 .5 10 .5 14l-2 63c-.1 3-2 4.5-4.3 4.5s-4-1.6-4-4.4L33.5 94h-3L29 153c0 2.8-1.8 4.4-4 4.4s-4.2-1.5-4.3-4.5l-2-63c0-4 .5-8 .5-14l-1-30-2.4 28c-.3 2.4-1.6 4-3.6 4s-3.7-2-3.5-5l2.5-34c.5-4 1.5-7 4.5-9z"/>') +
-      '</g>' + (dress ? garmentSvg(dress) : '') + '</svg>';
+      '</g>' + (dress ? garmentSvg(dress, gender) : '') + '</svg>';
   }
 
   function init(root, settings) {

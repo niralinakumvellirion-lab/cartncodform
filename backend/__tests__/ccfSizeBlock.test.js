@@ -340,6 +340,7 @@ describe('ccf-size.js — "Try it on me" steps', () => {
     const g = q('.ccf-sf-avatar .ccf-sf-garment');
     expect(g.getAttribute('data-kind')).toBe('kurta'); // "Cotton Kurta"
     expect(q('.ccf-sf-avatar svg').getAttribute('data-gender')).toBe('women'); // the woman figure
+    expect(g.getAttribute('data-cut')).toBe('women'); // the flared women's kurti, not the men's straight kurta
     expect(q('.ccf-sf-avatar pattern image').getAttribute('href')).toBe('https://cdn.shopify.com/k.jpg');
     expect(g.getAttribute('transform')).toContain('scale(1.000 1.000)');
     expect(q('.ccf-sf-wearing').textContent).toBe('Wearing M');
@@ -845,5 +846,14 @@ describe('ccf-size.js — baby outfit words and grow meter', () => {
     expect(room(1, true)).toMatchObject({ zone: 'right', text: '1 month left in this size — fits now' });
     expect(room(6, true)).toMatchObject({ zone: 'roomy', text: '6 months to grow into' });
     expect(room(-2, true)).toMatchObject({ zone: 'tight', text: 'Outgrown — 2 months past this size' });
+  });
+});
+
+describe('ccf-size.js — men get the straight cut', () => {
+  test('Man → the men kurta with a collar', async () => {
+    await load({ pageHtml: ADD_PAGE() });
+    await toResult('Man');
+    expect(q('.ccf-sf-avatar svg').getAttribute('data-gender')).toBe('men');
+    expect(q('.ccf-sf-garment').getAttribute('data-cut')).toBe('men');
   });
 });

@@ -495,12 +495,17 @@ describe('preview: sample shopper and device frames', () => {
       .toMatchObject({ gender: 'men', heightCm: 175, weightKg: 72 }));
     expect(container.querySelector('.sfp-avatar svg')).toHaveAttribute('data-gender', 'men');
     expect(container.querySelector('.sfp-shopperstats')).toHaveTextContent('175 cm72 kgBalanced');
+    expect(container.querySelector('.sfp-avatar .sfp-garment')).toHaveAttribute('data-cut', 'men');
+    expect(screen.getByTestId('preview-frame')).toHaveTextContent('Cotton Kurta₹1,499');
+    fireEvent.click(within(group).getByRole('button', { name: 'Woman' }));
+    expect(container.querySelector('.sfp-avatar .sfp-garment')).toHaveAttribute('data-cut', 'women');
+    expect(screen.getByTestId('preview-frame')).toHaveTextContent('Floral Cotton Kurti₹1,299');
   });
 
   it('desktop shows a browser window with the store address; mobile a phone', async () => {
     const { container } = render(<SizeFinderScreen shop={SHOP} />);
     await screen.findByLabelText('Recommended size');
-    expect(container.querySelector('.sfp-device.is-desktop .sfp-url')).toHaveTextContent('yourstore.com/products/cotton-kurta');
+    expect(container.querySelector('.sfp-device.is-desktop .sfp-url')).toHaveTextContent('yourstore.com/products/floral-cotton-kurti');
     fireEvent.click(screen.getByRole('button', { name: 'Mobile' }));
     expect(container.querySelector('.sfp-device.is-mobile .sfp-phonebar')).not.toBeNull();
     expect(screen.getByTestId('preview-frame')).toHaveAttribute('inert');
