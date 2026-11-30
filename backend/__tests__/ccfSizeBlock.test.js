@@ -578,12 +578,16 @@ describe('ccf-size.js — measure stores', () => {
     await flush(); await flush(); await flush();
     expect(recommendBodies.at(-1).value).toBe(51.8); // π × 16.5
     expect(q('.ccf-sf-me').textContent).toBe('Ring 16.5 mm');
-    // The ring is worn on a finger, filled with the product photo, with a fit meter (52 − 51.8 = 0.2 mm).
+    // The ring itself with the product photo in the stone, the finger size inside, and a fit meter (52 − 51.8 = 0.2 mm).
     expect(q('.ccf-sf-pvis.is-ring .ccf-sf-ring').getAttribute('data-kind')).toBe('solitaire');
     expect(q('.ccf-sf-ring pattern image').getAttribute('href')).toBe('https://cdn.shopify.com/s.jpg');
+    expect(q('.ccf-sf-ring .ccf-sf-rstone').getAttribute('fill')).toContain('url(#ccfsfrph');
+    expect(q('.ccf-sf-ring').getAttribute('data-metal')).toBe('gold');
+    expect(q('.ccf-sf-ring text').textContent).toBe('Your finger');
+    expect(q('.ccf-sf-ring').innerHTML).not.toMatch(/F7EDE3/); // no finger drawing any more
     expect(q('.ccf-sf-pvis .ccf-sf-wearing').textContent).toBe('Wearing 12');
     expect(q('.ccf-sf-toetext').textContent).toBe('0.2 mm room — comfortable');
-    expect(q('.ccf-sf-pvis').getAttribute('aria-label')).toBe('Canvas Sneakers in size 12 on your finger');
+    expect(q('.ccf-sf-pvis').getAttribute('aria-label')).toBe('Canvas Sneakers in size 12, shown with your finger size');
   });
 
   test('measure + remember: saved on this device for next time (value, way of measuring, unit)', async () => {
@@ -753,7 +757,15 @@ describe('ccf-size.js — shoes worn in a shoe shape', () => {
   });
 });
 
-describe('ccf-size.js — rings worn on a finger', () => {
+describe('ccf-size.js — rings shown as a ring', () => {
+  const settingsForRings = () => ({ ...SETTINGS, storeType: 'rings', genders: [], measure: {
+    type: 'rings', value: 'Finger size (around)', unit: 'mm', min: 40, max: 76, step: 0.5, start: 52, title: 'Measure your finger', text: 't', howTo: [], caption: 'c',
+    fit: { right: 'A comfortable, snug fit', roomy: 'Slightly loose' },
+    chart: [{ size: '11', value: 51 }, { size: '12', value: 52 }, { size: '13', value: 53 }],
+  } });
+  const RING_PAGE = (sold) => '<form action="/cart/add"><fieldset><legend>Size</legend>' + sold.map((v) => '<input type="radio" name="Size" value="' + v + '">').join('') +
+    '</fieldset><button type="submit">Add</button></form><div id="ccf-sf-root" data-shop="demo.myshopify.com" data-tags="" data-size-option="Size" data-size-values="' + sold.join('|') +
+    '" data-product-title="Diamond Ring" data-product-image="//cdn.shopify.com/r.jpg" data-design-mode="false"></div>';
   test('ring style from title / type / tags; unknown → solitaire', async () => {
     await load();
     const kind = window.__ccfSizeFinder.ringKind;
@@ -762,6 +774,31 @@ describe('ccf-size.js — rings worn on a finger', () => {
     expect(kind('Diamond Engagement Ring', '', '')).toBe('solitaire');
     expect(kind('Silver Toe Ring', '', '')).toBe('band');
     expect(kind('Something', '', '')).toBe('solitaire');
+  });
+
+  test('metal from the words: rose gold, silver / platinum, else gold', async () => {
+    await load();
+    const metal = window.__ccfSizeFinder.ringMetal;
+    expect(metal('Rose Gold Halo Ring', '', '')).toBe('rose');
+    expect(metal('925 Sterling Band', '', '')).toBe('silver');
+    expect(metal('Platinum Solitaire', '', '')).toBe('silver');
+    expect(metal('Diamond Ring', 'Rings', '')).toBe('gold');
+  });
+
+  test('the finger circle: smaller ring size → bigger finger circle (tight), bigger size → smaller (roomy)', async () => {
+    const fingerFor = async (sold) => {
+      await load({ settings: settingsForRings(), pageHtml: RING_PAGE(sold), recommend: { ok: true, size: '12', outOfRange: false, reasons: [] } });
+      document.querySelector('.ccf-sf-open').click();
+      document.querySelector('.ccf-sf-main').click();
+      await flush(); await flush(); await flush();
+      return Number(document.querySelector('.ccf-sf-rfinger').getAttribute('r'));
+    };
+    const fits = await fingerFor(['12']);
+    const tight = await fingerFor(['11']);
+    const roomy = await fingerFor(['13']);
+    expect(tight).toBeGreaterThan(33); // past the ring's inside edge
+    expect(fits).toBeLessThan(33);
+    expect(roomy).toBeLessThan(fits);
   });
 
   test('ring room: tight / comfortable / may slip', async () => {
