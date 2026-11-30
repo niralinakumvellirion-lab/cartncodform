@@ -620,6 +620,27 @@ describe('ccf-size.js — measure stores', () => {
     expect(long.label).toBe('Size 8 · 26.2 cm');
   });
 
+  test('live shoes: a bigger size lengthens the shoe from the heel (length only) and the tag says Roomy', async () => {
+    window.__ccfSizeMorphMs = 40;
+    localStorage.clear();
+    await load({ settings: settingsFor('shoes'), pageHtml: PAGE(['6', '7', '8']), recommend: { ok: true, size: '7', outOfRange: false, reasons: [] } });
+    open();
+    q('.ccf-sf-main').click();
+    await flush(); await flush(); await flush();
+    expect(q('.ccf-sf-pvis.is-shoe .ccf-sf-fittag').textContent).toBe('Just right');
+    const before = Number(q('.ccf-sf-shoe').getAttribute('data-length'));
+    btn('8 — Looser').click();
+    const after = Number(q('.ccf-sf-shoe').getAttribute('data-length'));
+    expect(after).toBeGreaterThan(before);
+    const part = q('.ccf-sf-shoe .ccf-sf-morph');
+    expect(part.getAttribute('data-morph')).toBe('running');
+    expect(part.getAttribute('transform')).toContain('scale(' + (before / after).toFixed(3) + ' 1.000)');
+    expect(q('.ccf-sf-ruler').closest('.ccf-sf-morph')).toBeNull(); // the ruler shows the new size
+    expect(q('.ccf-sf-fittag').textContent).toBe('Roomy');
+    expect(q('.ccf-sf-fittag').classList.contains('is-loose')).toBe(true);
+    delete window.__ccfSizeMorphMs;
+  });
+
   test('rings: “A ring that fits” sends the inside width as the size around the finger', async () => {
     await load({ settings: settingsFor('rings'), pageHtml: PAGE(['11', '12', '13']), recommend: { ok: true, size: '12', outOfRange: false, reasons: [{ area: 'fit', status: 'right', value: 52 }] } });
     open();
@@ -915,6 +936,32 @@ describe('ccf-size.js — rings shown as a ring', () => {
     expect(big.label).toBe('Size 16 · 17.8 mm inside');
   });
 
+  test('live: picking another ring size eases the ring from the old size (finger stays) and updates the tag', async () => {
+    window.__ccfSizeMorphMs = 40;
+    localStorage.clear();
+    await load({ settings: settingsForRings(), pageHtml: RING_PAGE(['11', '12', '13']), recommend: { ok: true, size: '12', outOfRange: false, reasons: [] } });
+    document.querySelector('.ccf-sf-open').click();
+    document.querySelector('.ccf-sf-main').click();
+    await flush(); await flush(); await flush();
+    const part = () => document.querySelector('.ccf-sf-ring .ccf-sf-morph');
+    expect(document.querySelector('.ccf-sf-pvis.is-ring .ccf-sf-fittag').textContent).toBe('Comfortable');
+    expect(part().getAttribute('data-morph')).toBeNull(); // first result: still
+    const before = Number(document.querySelector('.ccf-sf-ring').getAttribute('data-inner'));
+    btn('11 — Snugger').click();
+    const after = Number(document.querySelector('.ccf-sf-ring').getAttribute('data-inner'));
+    expect(after).toBeLessThan(before);
+    expect(part().getAttribute('data-morph')).toBe('running');
+    const r = (before / after).toFixed(3);
+    expect(part().getAttribute('transform')).toContain('scale(' + r + ' ' + r + ')'); // starts at the old size
+    expect(document.querySelector('.ccf-sf-rfinger').closest('.ccf-sf-morph')).toBeNull(); // the finger does not move
+    expect(document.querySelector('.ccf-sf-fittag').textContent).toBe('Too tight');
+    expect(document.querySelector('.ccf-sf-fittag').classList.contains('is-tight')).toBe(true);
+    await new Promise((res) => setTimeout(res, 200));
+    expect(part().getAttribute('data-morph')).toBe('done');
+    expect(part().getAttribute('transform')).toBeNull();
+    delete window.__ccfSizeMorphMs;
+  });
+
   test('ring room: tight / comfortable / may slip', async () => {
     await load();
     const room = window.__ccfSizeFinder.ringRoom;
@@ -1002,6 +1049,23 @@ describe('ccf-size.js — bangles worn on a wrist', () => {
     expect(fits.label).toBe('Size 2.6 · 60.3 mm inside');
     expect(big.inner).toBeGreaterThan(fits.inner);
     expect(big.inner - big.hand).toBeGreaterThan(fits.inner - fits.hand);
+  });
+
+  test('live bangles: a looser size grows the bangle around the same hand; tag Slides on well → Loose', async () => {
+    window.__ccfSizeMorphMs = 40;
+    localStorage.clear();
+    await load({ settings: { ...SETTINGS, storeType: 'bangles', genders: [], measure: BANGLES }, pageHtml: PAGE,
+      recommend: { ok: true, size: '2.6', outOfRange: false, reasons: [] } });
+    open();
+    q('.ccf-sf-main').click();
+    await flush(); await flush(); await flush();
+    expect(q('.ccf-sf-pvis.is-bangle .ccf-sf-fittag').textContent).toBe('Slides on well');
+    btn('2.8 — Looser').click();
+    const part = q('.ccf-sf-bangle .ccf-sf-morph');
+    expect(part.getAttribute('data-morph')).toBe('running');
+    expect(q('.ccf-sf-bhand').closest('.ccf-sf-morph')).toBeNull();
+    expect(q('.ccf-sf-fittag').textContent).toBe('Loose');
+    delete window.__ccfSizeMorphMs;
   });
 
   test('style from title / type / tags; unknown → single bangle; room words', async () => {
