@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Reviews from './Reviews';
 import ReviewsManage from './ReviewsManage';
 
-const ACCENT = '#4F46E5';
+const ACCENT = '#303030';
 
 const SECTIONS = [
   { key: 'manage', label: 'Manage reviews' },

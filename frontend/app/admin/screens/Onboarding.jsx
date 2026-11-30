@@ -27,15 +27,15 @@ const DS = {
     marginBottom: 16,
   },
   pageTitle: {
-    fontSize: 22,
-    fontWeight: 800,
-    color: '#0f0f0f',
+    fontSize: 20,
+    fontWeight: 650,
+    color: '#303030',
     margin: 0,
     letterSpacing: '-0.3px',
   },
   pageSubtitle: {
     fontSize: 13,
-    color: '#9ca3af',
+    color: '#616161',
     margin: '4px 0 0',
     fontWeight: 400,
   },
@@ -47,8 +47,8 @@ const DS = {
     letterSpacing: '0.06em',
     marginBottom: 10,
   },
-  primary: '#4f46e5',
-  primaryLight: '#eef2ff',
+  primary: '#303030',
+  primaryLight: '#F1F1F1',
   success: '#16a34a',
   successLight: '#dcfce7',
   warning: '#d97706',
@@ -62,7 +62,7 @@ const DS = {
   gray600: '#4b5563',
   gray900: '#111827',
   btnPrimary: {
-    background: '#4f46e5',
+    background: '#303030',
     color: '#fff',
     border: 'none',
     borderRadius: 9,
@@ -97,9 +97,7 @@ function PageHeader({ title, subtitle, action }) {
         {action && (
           <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
         )}
-      </div>
-      <div style={{ height: 3, background: 'linear-gradient(90deg, #4f46e5, #818cf8)',
-                    borderRadius: 2, marginTop: 12, width: 48 }} />
+      </div>
     </div>
   );
 }

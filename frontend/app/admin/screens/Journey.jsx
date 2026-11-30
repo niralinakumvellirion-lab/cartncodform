@@ -28,15 +28,15 @@ const DS = {
     marginBottom: 16,
   },
   pageTitle: {
-    fontSize: 22,
-    fontWeight: 800,
-    color: '#0f0f0f',
+    fontSize: 20,
+    fontWeight: 650,
+    color: '#303030',
     margin: 0,
     letterSpacing: '-0.3px',
   },
   pageSubtitle: {
     fontSize: 13,
-    color: '#9ca3af',
+    color: '#616161',
     margin: '4px 0 0',
     fontWeight: 400,
   },
@@ -48,8 +48,8 @@ const DS = {
     letterSpacing: '0.06em',
     marginBottom: 10,
   },
-  primary: '#4f46e5',
-  primaryLight: '#eef2ff',
+  primary: '#303030',
+  primaryLight: '#F1F1F1',
   success: '#16a34a',
   successLight: '#dcfce7',
   warning: '#d97706',
@@ -63,7 +63,7 @@ const DS = {
   gray600: '#4b5563',
   gray900: '#111827',
   btnPrimary: {
-    background: '#4f46e5',
+    background: '#303030',
     color: '#fff',
     border: 'none',
     borderRadius: 9,
@@ -98,9 +98,7 @@ function PageHeader({ title, subtitle, action }) {
         {action && (
           <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
         )}
-      </div>
-      <div style={{ height: 3, background: 'linear-gradient(90deg, #4f46e5, #818cf8)',
-                    borderRadius: 2, marginTop: 12, width: 48 }} />
+      </div>
     </div>
   );
 }
@@ -132,7 +130,7 @@ const EVENT_DOT_COLORS = {
   page_view: '#3b82f6',
   push_prompt_shown: '#f59e0b',
   push_prompt_accepted: '#10b981',
-  product_view: '#8b5cf6',
+  product_view: '#4A4A4A',
 };
 
 // Converts a raw storefront path (e.g. /collections/all,
@@ -291,8 +289,8 @@ const NOTIFICATION_SUGGESTIONS = [
   },
   {
     category: 'Post Purchase',
-    color: '#f3e8ff',
-    textColor: '#7c3aed',
+    color: '#F1F1F1',
+    textColor: '#303030',
     icon: '📦',
     suggestions: [
       {
@@ -351,8 +349,8 @@ const EMAIL_SUGGESTIONS = [
   },
   {
     category: 'Re-engagement',
-    color: '#ede9fe',
-    textColor: '#7c3aed',
+    color: '#F1F1F1',
+    textColor: '#303030',
     suggestions: [
       {
         label: 'We miss you',
@@ -494,7 +492,7 @@ function NotificationComposer({ customer, shop, onSent, onError }) {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span style={{ fontSize: '16px' }}>💡</span>
-          <span style={{ fontSize: '13px', fontWeight: '600', color: '#4f46e5' }}>
+          <span style={{ fontSize: '13px', fontWeight: '600', color: '#005BD3' }}>
             Notification ideas
           </span>
           <span style={{ fontSize: '11px', color: '#9ca3af' }}>
@@ -645,7 +643,7 @@ function NotificationComposer({ customer, shop, onSent, onError }) {
         style={{
           padding: '11px', fontSize: '14px', fontWeight: '700',
           color: '#fff',
-          background: sending || !title || !body ? '#9ca3af' : '#4f46e5',
+          background: sending || !title || !body ? '#9ca3af' : '#303030',
           border: 'none', borderRadius: '10px',
           cursor: sending || !title || !body ? 'not-allowed' : 'pointer',
           transition: 'background 0.2s',
@@ -1075,7 +1073,7 @@ export default function JourneyScreen({ shop }) {
                             }}
                             style={{
                               padding: '5px 12px', fontSize: '12px', fontWeight: '600',
-                              color: '#fff', background: '#4f46e5', border: 'none',
+                              color: '#fff', background: '#303030', border: 'none',
                               borderRadius: '6px', cursor: 'pointer',
                             }}
                           >

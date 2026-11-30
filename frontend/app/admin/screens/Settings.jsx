@@ -28,15 +28,15 @@ const DS = {
     marginBottom: 16,
   },
   pageTitle: {
-    fontSize: 22,
-    fontWeight: 800,
-    color: '#0f0f0f',
+    fontSize: 20,
+    fontWeight: 650,
+    color: '#303030',
     margin: 0,
     letterSpacing: '-0.3px',
   },
   pageSubtitle: {
     fontSize: 13,
-    color: '#9ca3af',
+    color: '#616161',
     margin: '4px 0 0',
     fontWeight: 400,
   },
@@ -48,8 +48,8 @@ const DS = {
     letterSpacing: '0.06em',
     marginBottom: 10,
   },
-  primary: '#4f46e5',
-  primaryLight: '#eef2ff',
+  primary: '#303030',
+  primaryLight: '#F1F1F1',
   success: '#16a34a',
   successLight: '#dcfce7',
   warning: '#d97706',
@@ -63,7 +63,7 @@ const DS = {
   gray600: '#4b5563',
   gray900: '#111827',
   btnPrimary: {
-    background: '#4f46e5',
+    background: '#303030',
     color: '#fff',
     border: 'none',
     borderRadius: 9,
@@ -99,8 +99,6 @@ function PageHeader({ title, subtitle, action }) {
           <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
         )}
       </div>
-      <div style={{ height: 3, background: 'linear-gradient(90deg, #4f46e5, #818cf8)',
-                    borderRadius: 2, marginTop: 12, width: 48 }} />
     </div>
   );
 }
@@ -464,7 +462,7 @@ const rowShell = {
 };
 const rowLabelStyle = { width: 108, flexShrink: 0, fontSize: 12, color: '#6b7280' };
 const rowFocusInputStyle = {
-  flex: 1, padding: '5px 8px', fontSize: 13, border: '1px solid #c7d2fe',
+  flex: 1, padding: '5px 8px', fontSize: 13, border: '1px solid #E3E3E3',
   borderRadius: 6, outline: 'none', color: '#111827', minWidth: 0,
 };
 
@@ -735,8 +733,8 @@ function TimezoneCombobox({ value, onChange }) {
                   onMouseEnter={() => setActiveIndex(i)}
                   onClick={() => selectZone(z)}
                   style={{ padding: '6px 8px', borderRadius: 6, fontSize: 13, cursor: 'pointer',
-                    background: active ? '#eef2ff' : 'transparent',
-                    color: selected ? '#4f46e5' : '#374151', fontWeight: selected ? 700 : 400 }}
+                    background: active ? '#F1F1F1' : 'transparent',
+                    color: selected ? '#005BD3' : '#374151', fontWeight: selected ? 700 : 400 }}
                 >
                   {z} ({tzOffsetLabel(z)})
                 </div>
@@ -773,8 +771,8 @@ function PillsRow({ label, value, options, onChange }) {
             <button key={opt.value} type="button" onClick={() => onChange(opt.value)}
               aria-pressed={active} className="ccf-style-focus"
               style={{ padding: '4px 10px', fontSize: 11, fontWeight: active ? 700 : 500,
-                color: active ? '#fff' : '#374151', background: active ? '#4f46e5' : '#f9fafb',
-                border: '1px solid', borderColor: active ? '#4f46e5' : '#e5e7eb',
+                color: active ? '#fff' : '#374151', background: active ? '#303030' : '#f9fafb',
+                border: '1px solid', borderColor: active ? '#303030' : '#e5e7eb',
                 borderRadius: 999, cursor: 'pointer' }}>
               {opt.label}
             </button>
@@ -798,7 +796,7 @@ function ToggleRow({ label, checked, onChange }) {
         <button type="button" role="switch" aria-checked={checked} aria-label={label}
           onClick={() => onChange(!checked)} className="ccf-style-focus"
           style={{ width: 36, height: 20, borderRadius: 10, border: 'none', padding: 0,
-            background: checked ? '#4f46e5' : '#d1d5db', position: 'relative',
+            background: checked ? '#303030' : '#d1d5db', position: 'relative',
             cursor: 'pointer', flexShrink: 0, transition: 'background 0.15s' }}>
           <span aria-hidden="true" style={{ position: 'absolute', top: 2, left: checked ? 18 : 2,
             width: 16, height: 16, borderRadius: '50%', background: '#fff',
@@ -842,9 +840,9 @@ function ImagePositionGrid({ value, onChange }) {
           <button key={pos} type="button" onClick={() => onChange(pos)} aria-label={`Focus ${pos}`}
             aria-pressed={active} className="ccf-style-focus"
             style={{ width: 24, height: 24, fontSize: 11, lineHeight: '24px', textAlign: 'center',
-              padding: 0, border: '1px solid', borderColor: active ? '#4f46e5' : '#e5e7eb',
-              borderRadius: 4, background: active ? '#eef2ff' : '#fff',
-              color: active ? '#4f46e5' : '#9ca3af', cursor: 'pointer' }}>
+              padding: 0, border: '1px solid', borderColor: active ? '#303030' : '#e5e7eb',
+              borderRadius: 4, background: active ? '#F1F1F1' : '#fff',
+              color: active ? '#005BD3' : '#9ca3af', cursor: 'pointer' }}>
             {glyph}
           </button>
         );
@@ -894,7 +892,7 @@ function ImageRow({ label, imageUrl, imagePosition, onUpload, onRemove }) {
           <label className="ccf-style-focus" style={iconBtnStyle}
             aria-label={imageUrl ? 'Change image' : 'Upload image'}
             title={imageUrl ? 'Change image' : 'Upload image'}>
-            <Icon name="pencil" size={14} color="#4f46e5" />
+            <Icon name="pencil" size={14} color="#005BD3" />
             <input type="file" accept="image/*" style={{ display: 'none' }} onChange={onUpload} />
           </label>
           {imageUrl && (
@@ -1102,8 +1100,8 @@ function GalleryCard({ card, selected, mobileOnly, previewNode, onClick }) {
       className="ccf-style-card"
       style={{
         textAlign: 'left', padding: 10, borderRadius: 12,
-        border: selected ? '2px solid #4f46e5' : '1px solid #e5e7eb',
-        background: selected ? '#eef2ff' : '#fff',
+        border: selected ? '2px solid #303030' : '1px solid #e5e7eb',
+        background: selected ? '#F1F1F1' : '#fff',
         cursor: 'pointer',
         display: 'flex', flexDirection: 'column', gap: 8,
       }}
@@ -1117,12 +1115,12 @@ function GalleryCard({ card, selected, mobileOnly, previewNode, onClick }) {
           alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           {card.name}
           {mobileOnly && (
-            <span style={{ fontSize: 9, fontWeight: 700, color: '#6366f1', background: '#eef2ff',
-              border: '1px solid #c7d2fe', borderRadius: 999, padding: '1px 6px', letterSpacing: '0.02em' }}>
+            <span style={{ fontSize: 9, fontWeight: 700, color: '#005BD3', background: '#F1F1F1',
+              border: '1px solid #E3E3E3', borderRadius: 999, padding: '1px 6px', letterSpacing: '0.02em' }}>
               Mobile only
             </span>
           )}
-          {selected && <span style={{ fontSize: 10, fontWeight: 700, color: '#4f46e5' }}>✓ Selected</span>}
+          {selected && <span style={{ fontSize: 10, fontWeight: 700, color: '#005BD3' }}>✓ Selected</span>}
         </div>
         <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2, lineHeight: 1.4 }}>
           {card.desc}
@@ -2871,7 +2869,7 @@ export default function Settings({ shop }) {
           style={{
             flex: 1, padding: '8px', fontSize: '13px',
             fontWeight: popupDevice === tab.key ? '600' : '400',
-            color: popupDevice === tab.key ? '#4f46e5' : '#6b7280',
+            color: popupDevice === tab.key ? '#005BD3' : '#6b7280',
             background: popupDevice === tab.key ? '#fff' : 'transparent',
             border: 'none', borderRadius: '8px', cursor: 'pointer',
             boxShadow: popupDevice === tab.key ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
@@ -3145,7 +3143,7 @@ export default function Settings({ shop }) {
       {deviceToggle}
 
       {popupDevice === 'mobile' && (
-        <div style={{ fontSize: '12px', color: '#6366f1', background: '#eef2ff', borderRadius: '8px',
+        <div style={{ fontSize: '12px', color: '#005BD3', background: '#F1F1F1', borderRadius: '8px',
           padding: '10px 12px', marginBottom: '16px' }}>
           Mobile layout: image stacks above content automatically.
         </div>
@@ -3374,7 +3372,7 @@ export default function Settings({ shop }) {
             aria-label="Change popup style"
             className="ccf-style-focus"
             style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 12px',
-              fontSize: 12, fontWeight: 600, color: '#fff', background: '#4f46e5',
+              fontSize: 12, fontWeight: 600, color: '#fff', background: '#303030',
               border: 'none', borderRadius: 9, cursor: 'pointer', flexShrink: 0 }}
           >
             <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%',
@@ -3428,7 +3426,7 @@ export default function Settings({ shop }) {
                       width: '32px',
                       height: '32px',
                       borderRadius: '8px',
-                      background: '#7c3aed',
+                      background: '#303030',
                       flexShrink: 0,
                     }}
                   />
@@ -3520,7 +3518,7 @@ export default function Settings({ shop }) {
     <div style={DS.page}>
       <style>{
         '.ccf-style-card:focus-visible,.ccf-style-focus:focus-visible{' +
-        'outline:2px solid #4f46e5;outline-offset:2px;}' +
+        'outline:2px solid #303030;outline-offset:2px;}' +
         // Matches ccf-push.js's own @keyframes ccfSpin/.ccf-spin exactly —
         // the preview's loader icon should spin the same way a real
         // customer's does.
@@ -3545,7 +3543,7 @@ export default function Settings({ shop }) {
         // plain stylesheet rule.
         '.ccf-text-row{border-radius:6px;transition:background 0.12s;}' +
         '.ccf-text-row:hover{background:#f9fafb;}' +
-        '.ccf-text-row:hover .ccf-text-row-value{color:#4f46e5 !important;}'
+        '.ccf-text-row:hover .ccf-text-row-value{color:#005BD3 !important;}'
       }</style>
       <PageHeader
         title="Settings"

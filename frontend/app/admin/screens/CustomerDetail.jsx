@@ -46,7 +46,7 @@ const EVENT_DOT_COLORS = {
   page_view: '#3b82f6',
   push_prompt_shown: '#f59e0b',
   push_prompt_accepted: '#10b981',
-  product_view: '#8b5cf6',
+  product_view: '#4A4A4A',
   add_to_cart: '#f97316',
   reached_checkout: '#2563eb',
   purchase: '#16a34a',
@@ -94,7 +94,7 @@ function getFriendlyPath(path) {
 }
 
 const CD_AVATAR_COLORS = [
-  { bg: '#eef2ff', text: '#4f46e5' },
+  { bg: '#F1F1F1', text: '#005BD3' },
   { bg: '#dcfce7', text: '#16a34a' },
   { bg: '#dbeafe', text: '#2563eb' },
   { bg: '#fef3c7', text: '#d97706' },
@@ -239,8 +239,8 @@ const NOTIFICATION_SUGGESTIONS = [
   },
   {
     category: 'Post Purchase',
-    color: '#f3e8ff',
-    textColor: '#7c3aed',
+    color: '#F1F1F1',
+    textColor: '#303030',
     icon: '📦',
     suggestions: [
       {
@@ -299,8 +299,8 @@ const EMAIL_SUGGESTIONS = [
   },
   {
     category: 'Re-engagement',
-    color: '#ede9fe',
-    textColor: '#7c3aed',
+    color: '#F1F1F1',
+    textColor: '#303030',
     suggestions: [
       {
         label: 'We miss you',
@@ -546,7 +546,7 @@ function StatusPill({ outcome, status }) {
     clicked:   { label: 'Clicked',   bg: '#dbeafe', color: '#2563eb' },
     converted: { label: 'Converted', bg: '#dcfce7', color: '#16a34a' },
     failed:    { label: 'Failed',    bg: '#fee2e2', color: '#dc2626' },
-    sent:      { label: 'Sent',      bg: '#eef2ff', color: '#4f46e5' },
+    sent:      { label: 'Sent',      bg: '#F1F1F1', color: '#005BD3' },
     skipped:   { label: 'Skipped',   bg: '#f3f4f6', color: '#6b7280' },
     cancelled: { label: 'Cancelled', bg: '#f3f4f6', color: '#6b7280' },
   };
@@ -627,7 +627,7 @@ function PushDesktopPreview({ title, body, shop, productImage }) {
         <div style={{ padding: '12px 14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
             <div style={{ width: 16, height: 16, borderRadius: 4,
-                          background: '#4f46e5', flexShrink: 0 }} />
+                          background: '#303030', flexShrink: 0 }} />
             <span style={{ fontSize: 11, fontWeight: 700, color: '#374151', flex: 1 }}>
               {storeName}
             </span>
@@ -676,7 +676,7 @@ function PushMobilePreview({ title, body, shop, productImage }) {
         <div style={{ padding: '9px 11px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
             <div style={{ width: 18, height: 18, borderRadius: 4,
-                          background: '#4f46e5', flexShrink: 0 }} />
+                          background: '#303030', flexShrink: 0 }} />
             <span style={{ fontSize: 9, fontWeight: 700, color: 'rgba(255,255,255,0.8)',
                            textTransform: 'uppercase', flex: 1 }}>
               {storeName}
@@ -1338,7 +1338,7 @@ function NotificationComposer({ customer, shop, onSent, onError, onTitleChange, 
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span style={{ fontSize: '16px' }}>💡</span>
-          <span style={{ fontSize: '13px', fontWeight: '600', color: '#4f46e5' }}>
+          <span style={{ fontSize: '13px', fontWeight: '600', color: '#005BD3' }}>
             Notification ideas
           </span>
           <span style={{ fontSize: '11px', color: '#9ca3af' }}>
@@ -1496,7 +1496,7 @@ function NotificationComposer({ customer, shop, onSent, onError, onTitleChange, 
         style={{
           padding: '11px', fontSize: '14px', fontWeight: '700',
           color: '#fff',
-          background: sending || !title || !body ? '#9ca3af' : '#4f46e5',
+          background: sending || !title || !body ? '#9ca3af' : '#303030',
           border: 'none', borderRadius: '10px', minHeight: 44,
           cursor: sending || !title || !body ? 'not-allowed' : 'pointer',
           transition: 'background 0.2s',
@@ -2889,7 +2889,7 @@ export default function CustomerDetail({ shop, profileId, from, fid }) {
                           <span style={{
                             width: 8, height: 8, borderRadius: '50%',
                             flexShrink: 0, marginTop: 4,
-                            background: isWa ? '#25D366' : '#818cf8',
+                            background: isWa ? '#25D366' : '#8A8A8A',
                           }} />
                           <div style={{
                             flex: 1, minWidth: 0,
@@ -2902,7 +2902,7 @@ export default function CustomerDetail({ shop, profileId, from, fid }) {
                             }}>
                               <div style={{
                                 fontSize: 10, fontWeight: 700,
-                                color: isWa ? '#25D366' : '#818cf8',
+                                color: isWa ? '#25D366' : '#8A8A8A',
                                 textTransform: 'uppercase', letterSpacing: '0.06em',
                               }}>
                                 {isWa ? 'Opened in WhatsApp' : 'You sent'}

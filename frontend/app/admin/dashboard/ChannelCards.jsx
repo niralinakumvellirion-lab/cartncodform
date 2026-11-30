@@ -13,7 +13,7 @@ const CARD_STYLE = {
 };
 
 export const CHANNEL_COLORS = {
-  push:      { fg: '#4f46e5', bg: '#eef2ff' },
+  push:      { fg: '#005BD3', bg: '#F1F1F1' },
   email:     { fg: '#d97706', bg: '#fef3c7' },
   whatsapp:  { fg: '#128C7E', bg: '#f0fdf4' },
 };
@@ -199,7 +199,7 @@ function DrawerItem({ item, channel, shop, sendWhatsapp }) {
       {channel === 'push' && item.preview?.title && (
         <div style={{ background: '#f3f4f6', borderRadius: 10, padding: 12 }}>
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-            <div style={{ width: 30, height: 30, background: '#4f46e5', borderRadius: 7,
+            <div style={{ width: 30, height: 30, background: '#303030', borderRadius: 7,
                           display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
                           fontSize: 14 }}>
               🔔
@@ -254,7 +254,7 @@ function DrawerItem({ item, channel, shop, sendWhatsapp }) {
           return (
             <span style={{
               fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em',
-              color: isPositive ? '#16a34a' : isMed ? '#4f46e5' : '#9ca3af',
+              color: isPositive ? '#16a34a' : isMed ? '#005BD3' : '#9ca3af',
             }}>
               {chip}
             </span>

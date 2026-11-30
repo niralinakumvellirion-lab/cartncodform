@@ -139,7 +139,7 @@ export function ProductPicker({ shop, value, onChange }) {
           style={{
             padding: '7px 16px', minHeight: 32, fontSize: 12, fontWeight: 600,
             border: 'none', borderRadius: 7, cursor: 'pointer',
-            background: targetType === 'home' ? '#4f46e5' : 'transparent',
+            background: targetType === 'home' ? '#303030' : 'transparent',
             color: targetType === 'home' ? '#fff' : '#6b7280',
             transition: 'background 0.15s, color 0.15s',
           }}
@@ -152,7 +152,7 @@ export function ProductPicker({ shop, value, onChange }) {
           style={{
             padding: '7px 16px', minHeight: 32, fontSize: 12, fontWeight: 600,
             border: 'none', borderRadius: 7, cursor: 'pointer',
-            background: targetType === 'product' ? '#4f46e5' : 'transparent',
+            background: targetType === 'product' ? '#303030' : 'transparent',
             color: targetType === 'product' ? '#fff' : '#6b7280',
             transition: 'background 0.15s, color 0.15s',
           }}
@@ -172,8 +172,8 @@ export function ProductPicker({ shop, value, onChange }) {
             <div style={{
               display: 'flex', alignItems: 'center', gap: 8,
               padding: '6px 10px', marginBottom: 8,
-              background: '#eef2ff', border: '1px solid #c7d2fe',
-              borderRadius: 8, fontSize: 12, color: '#4338ca', fontWeight: 600,
+              background: '#F1F1F1', border: '1px solid #E3E3E3',
+              borderRadius: 8, fontSize: 12, color: '#004299', fontWeight: 600,
             }}>
               <span style={{
                 flex: 1, minWidth: 0, overflow: 'hidden',
@@ -187,7 +187,7 @@ export function ProductPicker({ shop, value, onChange }) {
                 aria-label="Clear selected product"
                 style={{
                   background: 'none', border: 'none', cursor: 'pointer',
-                  color: '#4338ca', fontSize: 14, lineHeight: 1, padding: 0, flexShrink: 0,
+                  color: '#004299', fontSize: 14, lineHeight: 1, padding: 0, flexShrink: 0,
                 }}
               >
                 ✕
@@ -247,12 +247,12 @@ export function ProductPicker({ shop, value, onChange }) {
                     key={p.id}
                     onClick={() => pickProduct(p)}
                     onMouseEnter={e => { if (!isSelected) e.currentTarget.style.background = '#f9fafb'; }}
-                    onMouseLeave={e => { e.currentTarget.style.background = isSelected ? '#f5f3ff' : '#fff'; }}
+                    onMouseLeave={e => { e.currentTarget.style.background = isSelected ? '#F7F7F7' : '#fff'; }}
                     style={{
                       display: 'flex', alignItems: 'center', gap: 10,
                       padding: '8px 10px', cursor: 'pointer',
                       borderBottom: isLast ? 'none' : '1px solid #f3f4f6',
-                      background: isSelected ? '#f5f3ff' : '#fff',
+                      background: isSelected ? '#F7F7F7' : '#fff',
                       transition: 'background 0.12s',
                     }}
                   >
@@ -276,7 +276,7 @@ export function ProductPicker({ shop, value, onChange }) {
                     <div style={{
                       width: 16, height: 16, borderRadius: '50%', flexShrink: 0,
                       border: isSelected ? 'none' : '1.5px solid #d1d5db',
-                      background: isSelected ? '#4f46e5' : 'transparent',
+                      background: isSelected ? '#303030' : 'transparent',
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
                     }}>
                       {isSelected && (

@@ -60,9 +60,9 @@ export default function SuspendedGate({ children }) {
           fill="none"
           style={{ marginBottom: '1.25rem' }}
         >
-          <circle cx="28" cy="28" r="28" fill="#EEF2FF" />
-          <rect x="18" y="17" width="8" height="22" rx="2.5" fill="#4F46E5" />
-          <rect x="30" y="17" width="8" height="22" rx="2.5" fill="#4F46E5" />
+          <circle cx="28" cy="28" r="28" fill="#F1F1F1" />
+          <rect x="18" y="17" width="8" height="22" rx="2.5" fill="#005BD3" />
+          <rect x="30" y="17" width="8" height="22" rx="2.5" fill="#005BD3" />
         </svg>
 
         <div role="alert">
@@ -105,7 +105,7 @@ export default function SuspendedGate({ children }) {
             href={`mailto:${SUPPORT_EMAIL}`}
             style={{
               display: 'block',
-              backgroundColor: '#4F46E5',
+              backgroundColor: '#303030',
               color: '#ffffff',
               padding: '0.8125rem 1.5rem',
               borderRadius: '8px',
