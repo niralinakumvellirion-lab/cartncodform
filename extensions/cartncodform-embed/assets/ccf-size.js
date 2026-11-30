@@ -197,6 +197,14 @@
       '.ccf-sf-floor{position:absolute;left:50%;bottom:20px;width:62%;height:14px;transform:translateX(-50%);border-radius:50%;background:radial-gradient(ellipse at center,rgba(0,0,0,.16) 0,rgba(0,0,0,0) 70%)}',
       // The product "worn" by the mannequin: no frame; multiply blends the photo's white background away.
       '.ccf-sf-avatar svg{filter:drop-shadow(0 6px 10px rgba(0,0,0,.08))}',
+      '.ccf-sf-fittag{position:absolute;z-index:3;top:40px;left:10px;display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:650;letter-spacing:.01em;box-shadow:0 1px 2px rgba(0,0,0,.08)}',
+      '.ccf-sf-fittag::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}',
+      '.ccf-sf-fittag.is-right{background:#DCFCE7;color:#166534}',
+      '.ccf-sf-fittag.is-tight{background:#FEE2E2;color:#B42318}',
+      '.ccf-sf-fittag.is-loose{background:#FEF3C7;color:#92400E}',
+      '.ccf-sf-fittag.is-new{animation:ccfSfTag .45s cubic-bezier(.34,1.56,.64,1)}',
+      '@keyframes ccfSfTag{0%{transform:scale(.7);opacity:0}100%{transform:scale(1);opacity:1}}',
+      '@media (prefers-reduced-motion:reduce){.ccf-sf-fittag.is-new{animation:none}}',
       '.ccf-sf-wearing{position:absolute;z-index:3;top:10px;left:10px;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(17,17,17,.86);color:#fff;font-size:11px;font-weight:650;letter-spacing:.01em}',
       '.ccf-sf-wdot{width:6px;height:6px;border-radius:50%;background:#4ADE80}',
       '.ccf-sf-me{position:absolute;z-index:3;left:8px;right:8px;bottom:8px;display:flex;justify-content:center}',
@@ -483,14 +491,30 @@
     return 'tshirt';
   }
   function attr(v) { return String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
-  // dress = { kind, image, fit } — fit: −2…2 steps from the recommended size (looser / closer drape).
+  // How a size sits, per step from the recommended size: closer sizes hug (narrower, slightly shorter, pull lines),
+  // bigger sizes widen and lengthen with drape folds. Lines are drawn inside the garment.
+  var FIT_LINES = {
+    top: { pull: 'M21 40l6 2.4M43 40l-6 2.4M22 47l5 1.6M42 47l-5 1.6M23 60l5 1M41 60l-5 1',
+      fold: 'M24 50Q22.6 66 24.5 84M40 50Q41.4 66 39.5 84M32 70Q31.4 78 32.4 88' },
+    bottom: { pull: 'M21 78l6 2M43 78l-6 2M22 86l5 1.5M42 86l-5 1.5',
+      fold: 'M24 90Q22.8 100 24.4 112M40 90Q41.2 100 39.6 112' },
+  };
+  // Bottoms (narrow legs) change a little more so the step is just as easy to see as on a top.
+  function fitScale(f, bottom) {
+    return { x: 1 + (f < 0 ? (bottom ? 0.08 : 0.06) : (bottom ? 0.11 : 0.075)) * f, y: 1 + (f < 0 ? 0.02 : 0.03) * f };
+  }
+  function garmentTransform(s) { return 'translate(32 64) scale(' + s.x.toFixed(3) + ' ' + s.y.toFixed(3) + ') translate(-32 -64)'; }
+  // dress = { kind, image, fit } — fit: −2…2 steps from the recommended size (closer / looser).
   function garmentSvg(dress, gender) {
     var g = (gender === 'women' && GARMENTS_WOMEN[dress.kind]) || GARMENTS[dress.kind] || GARMENTS.tshirt;
     var n = Math.floor(Math.random() * 1e6);
-    var fab = 'ccfsffab' + n, shade = 'ccfsfsh' + n, light = 'ccfsflt' + n;
+    var fab = 'ccfsffab' + n, shade = 'ccfsfsh' + n, light = 'ccfsflt' + n, clip = 'ccfsfclip' + n;
     var f = Math.max(-2, Math.min(2, dress.fit || 0));
-    var fx = (1 + 0.045 * f).toFixed(3), fy = (1 + 0.015 * f).toFixed(3);
+    var bottom = dress.kind === 'pants' || dress.kind === 'shorts' || dress.kind === 'skirt';
+    var s = fitScale(f, bottom);
+    var lines = FIT_LINES[bottom ? 'bottom' : 'top'];
     var out = '<defs>' +
+      '<clipPath id="' + clip + '"><path d="' + g.body + '"/></clipPath>' +
       '<pattern id="' + fab + '" patternContentUnits="objectBoundingBox" width="1" height="1">' +
         '<rect width="1" height="1" fill="#CDBFAA"/>' +
         (dress.image ? '<image href="' + attr(dress.image) + '" x="-0.5" y="-0.25" width="2" height="1.5" preserveAspectRatio="xMidYMid slice"/>' : '') +
@@ -503,7 +527,8 @@
         '<stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/>' +
         '<stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>' +
       '</defs>' +
-      '<g class="ccf-sf-garment" data-kind="' + dress.kind + '" data-cut="' + (g === GARMENTS_WOMEN[dress.kind] ? 'women' : 'men') + '" transform="translate(32 64) scale(' + fx + ' ' + fy + ') translate(-32 -64)">';
+      '<g class="ccf-sf-garment" data-kind="' + dress.kind + '" data-cut="' + (g === GARMENTS_WOMEN[dress.kind] ? 'women' : 'men') + '"' +
+      ' data-fit="' + f + '" data-fx="' + s.x.toFixed(3) + '" data-fy="' + s.y.toFixed(3) + '" transform="' + garmentTransform(s) + '">';
     var shapes = [g.body].concat(g.extra || []);
     shapes.forEach(function (d) {
       out += '<path d="' + d + '" fill="url(#' + fab + ')"/>' +
@@ -514,7 +539,34 @@
     (g.dots || []).forEach(function (p) {
       out += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r=".75" fill="#fff" fill-opacity=".85" stroke="#000" stroke-opacity=".3" stroke-width=".25"/>';
     });
+    if (f < 0) { // too close: fabric pulls across the body
+      out += '<path class="ccf-sf-pull" clip-path="url(#' + clip + ')" d="' + lines.pull + '" fill="none" stroke="#000" stroke-opacity="' + (0.22 + 0.14 * -f).toFixed(2) + '" stroke-width=".55" stroke-linecap="round"/>';
+    } else if (f > 0) { // roomy: soft folds where the extra fabric hangs
+      out += '<path class="ccf-sf-fold" clip-path="url(#' + clip + ')" d="' + lines.fold + '" fill="none" stroke="#000" stroke-opacity="' + (0.16 + 0.1 * f).toFixed(2) + '" stroke-width=".9" stroke-linecap="round"/>' +
+        '<path clip-path="url(#' + clip + ')" d="' + lines.fold + '" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width=".5" stroke-linecap="round" transform="translate(.8 0)"/>';
+    }
     return out + '</g>';
+  }
+  // The garment eases from the size shown before to the one picked now, like fabric settling (≈450 ms).
+  function morphGarment(gEl, from) {
+    var to = { x: Number(gEl.getAttribute('data-fx')), y: Number(gEl.getAttribute('data-fy')) };
+    if (!from || (from.x === to.x && from.y === to.y)) return;
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce || !window.requestAnimationFrame) return;
+    var start = null;
+    var dur = Number(window.__ccfSizeMorphMs) >= 0 && window.__ccfSizeMorphMs !== undefined ? Number(window.__ccfSizeMorphMs) : 450;
+    var ease = function (t) { var c = 1.4; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }; // ease-out-back
+    gEl.setAttribute('transform', garmentTransform(from));
+    gEl.setAttribute('data-morph', 'running');
+    var step = function (now) {
+      if (start === null) start = now;
+      var t = dur ? Math.min(1, (now - start) / dur) : 1;
+      var k = ease(t);
+      gEl.setAttribute('transform', garmentTransform({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k }));
+      if (t < 1) window.requestAnimationFrame(step);
+      else { gEl.setAttribute('transform', garmentTransform(to)); gEl.setAttribute('data-morph', 'done'); }
+    };
+    window.requestAnimationFrame(step);
   }
 
   // ── Shoes "worn" in a shoe shape (shoes & footwear stores) ──
@@ -1471,6 +1523,7 @@
             } else {
               state.result = res.d;
               state.pick = closestSold(res.d.size);
+              state.lastFit = null; // a new result starts still; only Compare sizes morphs
               state.step = 5;
             }
             draw();
@@ -1992,6 +2045,20 @@
         wearing.appendChild(el('span', 'ccf-sf-wdot'));
         wearing.appendChild(document.createTextNode('Wearing ' + pick));
         av.appendChild(wearing);
+        // How this size sits on you; changes live with Compare sizes.
+        var fitNow = sizesNow.indexOf(String(r.size)) === -1 ? 0 : Math.max(-2, Math.min(2, fitStep));
+        var tag = el('span', 'ccf-sf-fittag is-' + (fitNow < 0 ? 'tight' : fitNow > 0 ? 'loose' : 'right'),
+          fitNow < 0 ? 'Tighter fit' : fitNow > 0 ? 'Looser fit' : 'Your fit');
+        tag.setAttribute('aria-live', 'polite');
+        av.appendChild(tag);
+        // Ease the garment from the size shown before (same result) to this one.
+        var gEl = av.querySelector('.ccf-sf-garment');
+        var key = String(r.size) + '|' + state.gender;
+        var from = state.lastFit && state.lastFit.key === key ? state.lastFit : null;
+        if (gEl) {
+          state.lastFit = { key: key, x: Number(gEl.getAttribute('data-fx')), y: Number(gEl.getAttribute('data-fy')) };
+          if (from) { morphGarment(gEl, from); tag.className += ' is-new'; }
+        }
         }
         if (!M) {
           var me = el('div', 'ccf-sf-me');
