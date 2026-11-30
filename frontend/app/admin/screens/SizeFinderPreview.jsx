@@ -389,7 +389,7 @@ export function MeasureArt({ type, h = 78 }) {
   );
 }
 
-export default function SizeFinderPreview({ shop, settings, gender: editorGender, view: viewProp, onViewChange, show = 'both', onShowBoth, highlight = null, storeType = 'clothing', measure: measureProp = null, measureChart = [], baby = null, babyChart = [] }) {
+export default function SizeFinderPreview({ shop, settings, gender: editorGender, view: viewProp, onViewChange, show = 'both', onShowBoth, highlight = null, storeType = 'clothing', measure: measureProp = null, measureChart = [], baby = null, babyChart = [], subject = '' }) {
   // Baby & kids clothes use the same 2-screen layout as shoes / rings / bangles, with two sliders (or age).
   const measure = measureProp || (baby ? { ...baby, value: 'Length', unit: 'cm', start: baby.length.start, min: baby.length.min, max: baby.length.max } : null);
   const isMeasure = !!measure;
@@ -812,7 +812,8 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
           <p className="sfp-muted">
             {highlight && highlight.label ? <span className="sfp-editing" data-testid="preview-editing"><i aria-hidden="true" />Editing: {highlight.label}</span> : null}
             {highlight && highlight.label ? ' · ' : null}
-            {show === 'card' ? 'Showing the button you are editing' : show === 'advisor' ? 'Showing the size preview you are editing' : 'View only · updates as you edit, before you save'}
+            {subject ? <span data-testid="preview-subject">Showing the size preview for {subject}</span>
+              : show === 'card' ? 'Showing the button you are editing' : show === 'advisor' ? 'Showing the size preview you are editing' : 'View only · updates as you edit, before you save'}
             {show !== 'both' && onShowBoth && (
               <> · <button type="button" className="sfp-both" onClick={onShowBoth}>Show both</button></>
             )}
