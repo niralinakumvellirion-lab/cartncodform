@@ -15,11 +15,60 @@ const DEFAULT_HEADING = 'Buy more, save more';
 const DEFAULT_ACCENT = '#4F46E5';
 const ACCENT_RE = /^#[0-9A-Fa-f]{6}$/;
 const EXAMPLE_PRICE = 999;
+const LAYOUTS = [
+  { value: 'rows', label: 'Rows' },
+  { value: 'cards', label: 'Cards' },
+  { value: 'list', label: 'List' },
+];
+
+// One-click looks. They change only the style fields, never the tier numbers or badges.
+export const STYLE_PRESETS = [
+  { id: 'classic', name: 'Classic rows', values: { layout: 'rows', accentColor: '#111827', topLabel: 'Limited time offer', showSingle: true, showCompareAt: true, showTotal: true } },
+  { id: 'bold', name: 'Bold rows', values: { layout: 'rows', accentColor: '#DC2626', topLabel: 'Bundle and save', showSingle: true, showCompareAt: true, showTotal: true } },
+  { id: 'cards', name: 'Soft cards', values: { layout: 'cards', accentColor: '#4F46E5' } },
+  { id: 'list', name: 'Simple list', values: { layout: 'list', accentColor: '#0F766E' } },
+];
 
 function initTiers(raw) {
-  if (Array.isArray(raw) && raw.length) return raw.map((t) => ({ ...t }));
-  return DEFAULT_TIERS.map((t) => ({ ...t }));
+  if (Array.isArray(raw) && raw.length) return raw.map((t) => ({ subtitle: '', amount: 0, ...t }));
+  return DEFAULT_TIERS.map((t) => ({ subtitle: '', amount: 0, ...t }));
 }
+
+/**
+ * Gift perk from a Shopify resource-picker result (product with its variants):
+ * { variantId (gid), title, image }. The first selected variant is the gift; its title is added
+ * when the product has real variants ("Wax – Large"). null when nothing was picked.
+ */
+export function giftFromPick(picked) {
+  const product = Array.isArray(picked) ? picked[0] : null;
+  if (!product) return null;
+  const variant = Array.isArray(product.variants) && product.variants[0];
+  const variantId = (variant && variant.id) || '';
+  if (!/^gid:\/\/shopify\/ProductVariant\/\d+$/.test(variantId)) return null;
+  // Add the variant name only when it says something new ("Tee – Large"); skip Shopify's
+  // "Default Title" and variants named like the product itself.
+  const pTitle = String(product.title || '').trim();
+  const vName = String(variant.title || '').trim();
+  const vTitle = vName && vName !== 'Default Title' && vName.toLowerCase() !== pTitle.toLowerCase() ? ` – ${vName}` : '';
+  const title = `${pTitle || 'Free gift'}${vTitle}`.slice(0, 60);
+  const img = (variant.image && (variant.image.originalSrc || variant.image.url))
+    || (Array.isArray(product.images) && product.images[0] && (product.images[0].originalSrc || product.images[0].url))
+    || '';
+  return { variantId, title, image: /^https:\/\//.test(img) ? img : '' };
+}
+
+// Shopify "Combinations" for the tier discount (default: combine with nothing).
+export const COMBINE_OPTIONS = [
+  { key: 'productDiscounts', label: 'Other product discounts', example: '(e.g. a sale on one product)' },
+  { key: 'orderDiscounts', label: 'Order discounts', example: '(e.g. 10% off the whole order, popup codes)' },
+  { key: 'shippingDiscounts', label: 'Shipping discounts', example: '(e.g. free shipping over ₹999)' },
+];
+
+// How each tier discounts the bundle. 'amount' = a flat amount off the whole bundle.
+export const DISCOUNT_TYPES = [
+  { value: 'percent', label: '% off each item' },
+  { value: 'amount', label: 'Flat amount off the bundle' },
+];
 
 /**
  * QuantityTiers — "Buy more, save more" section inside the Discounts screen.
@@ -33,12 +82,48 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
   const [accentColor, setAccentColor] = useState(
     ACCENT_RE.test(qt.accentColor || '') ? qt.accentColor : DEFAULT_ACCENT
   );
-  const [layout, setLayout] = useState(qt.layout === 'list' ? 'list' : 'cards');
+  const [layout, setLayout] = useState(LAYOUTS.some((l) => l.value === qt.layout) ? qt.layout : 'cards');
+  const [topLabel, setTopLabel] = useState(qt.topLabel || '');
+  const [footerNote, setFooterNote] = useState(qt.footerNote || '');
+  const [showCompareAt, setShowCompareAt] = useState(qt.showCompareAt !== false);
+  const [showTotal, setShowTotal] = useState(qt.showTotal !== false);
+  const [showSingle, setShowSingle] = useState(qt.showSingle === true);
+  const [variantPicker, setVariantPicker] = useState(qt.variantPicker === true);
+  const [combinesWith, setCombinesWith] = useState(() => ({
+    productDiscounts: !!(qt.combinesWith && qt.combinesWith.productDiscounts),
+    orderDiscounts: !!(qt.combinesWith && qt.combinesWith.orderDiscounts),
+    shippingDiscounts: !!(qt.combinesWith && qt.combinesWith.shippingDiscounts),
+  }));
   const [tiers, setTiers] = useState(() => initTiers(qt.tiers));
+  const [discountType, setDiscountType] = useState(qt.discountType === 'amount' ? 'amount' : 'percent');
+
+  // Switching to flat amounts: give empty tiers a starting amount (100, 200, ...) so the
+  // preview shows something sensible; the merchant then types their own.
+  function changeDiscountType(next) {
+    setDiscountType(next);
+    if (next === 'amount') {
+      setTiers((prev) => prev.map((t, i) => (Number(t.amount) > 0 ? t : { ...t, amount: (i + 1) * 100 })));
+    } else {
+      setTiers((prev) => prev.map((t, i) => (Number(t.percent) > 0 ? t : { ...t, percent: (i + 1) * 5 })));
+    }
+    setErrors((e) => ({ ...e, tiers: undefined }));
+  }
+
+  function applyPreset(preset) {
+    const v = preset.values;
+    if (v.layout) setLayout(v.layout);
+    if (v.accentColor) setAccentColor(v.accentColor);
+    if (typeof v.topLabel === 'string') setTopLabel(v.topLabel);
+    if (typeof v.showSingle === 'boolean') setShowSingle(v.showSingle);
+    if (typeof v.showCompareAt === 'boolean') setShowCompareAt(v.showCompareAt);
+    if (typeof v.showTotal === 'boolean') setShowTotal(v.showTotal);
+    setErrors((er) => ({ ...er, accentColor: undefined }));
+  }
   const [saving, setSaving] = useState(false);
   const [syncStatus, setSyncStatus] = useState(null); // null | 'synced' | 'failed'
   const [syncError, setSyncError] = useState('');
   const [errors, setErrors] = useState({});
+  const [giftError, setGiftError] = useState('');
 
   // ── Tier helpers ────────────────────────────────────────────────────────────
 
@@ -55,10 +140,25 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
     setTiers((prev) => {
       if (prev.length >= 4) return prev;
       const lastQty = prev.length ? prev[prev.length - 1].minQty : 1;
-      const lastPct = prev.length ? prev[prev.length - 1].percent : 0;
-      return [...prev, { minQty: lastQty + 1, percent: lastPct + 5, badge: '' }];
+      const lastPct = prev.length ? Number(prev[prev.length - 1].percent) || 0 : 0;
+      const lastAmt = prev.length ? Number(prev[prev.length - 1].amount) || 0 : 0;
+      return [...prev, { minQty: lastQty + 1, percent: lastPct + 5, amount: lastAmt + 100, badge: '', subtitle: '' }];
     });
   }, []);
+
+  // Shopify's own product picker (App Bridge). The first variant of the chosen product is the gift.
+  async function chooseGift(i) {
+    setGiftError('');
+    try {
+      const picker = typeof window !== 'undefined' && window.shopify && window.shopify.resourcePicker;
+      if (!picker) { setGiftError('The product picker opens inside Shopify admin only.'); return; }
+      const picked = await window.shopify.resourcePicker({ type: 'product', action: 'select', multiple: false, filter: { variants: true } });
+      const gift = giftFromPick(picked);
+      if (gift) updateTier(i, 'gift', gift);
+    } catch (e) {
+      setGiftError('Could not open the product picker. Please try again.');
+    }
+  }
 
   const removeTier = useCallback((i) => {
     setTiers((prev) => prev.filter((_, idx) => idx !== i));
@@ -78,15 +178,21 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
       for (let i = 0; i < tiers.length; i++) {
         const qty = Number(tiers[i].minQty);
         const pct = Number(tiers[i].percent);
+        const amt = Number(tiers[i].amount);
         if (!Number.isInteger(qty) || qty < 2 || qty > 99)
           errs.tiers = `Row ${i + 1}: minimum quantity must be an integer between 2 and 99`;
-        if (!Number.isInteger(pct) || pct < 1 || pct > 80)
+        if (discountType === 'percent' && (!Number.isInteger(pct) || pct < 1 || pct > 80))
           errs.tiers = `Row ${i + 1}: discount must be an integer between 1 and 80`;
+        if (discountType === 'amount' && (!Number.isFinite(amt) || amt < 1 || amt > 1000000))
+          errs.tiers = `Row ${i + 1}: amount off must be between 1 and 1,000,000`;
         if (String(tiers[i].badge || '').length > 20)
           errs.tiers = `Row ${i + 1}: badge must be 20 characters or fewer`;
+        if (String(tiers[i].subtitle || '').length > 40)
+          errs.tiers = `Row ${i + 1}: subtitle must be 40 characters or fewer`;
         if (i > 0) {
           if (qty <= Number(tiers[i - 1].minQty)) errs.tiers = 'Minimum quantities must strictly increase row by row';
-          if (pct <= Number(tiers[i - 1].percent)) errs.tiers = 'Discounts must strictly increase row by row';
+          if (discountType === 'percent' && pct <= Number(tiers[i - 1].percent)) errs.tiers = 'Discounts must strictly increase row by row';
+          if (discountType === 'amount' && amt <= Number(tiers[i - 1].amount)) errs.tiers = 'Amounts off must strictly increase row by row';
         }
       }
     }
@@ -109,10 +215,23 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
         heading: heading.trim().slice(0, 60),
         accentColor: ACCENT_RE.test(accentColor) ? accentColor : DEFAULT_ACCENT,
         layout,
+        topLabel: topLabel.trim().slice(0, 40),
+        footerNote: footerNote.trim().slice(0, 40),
+        showCompareAt,
+        showTotal,
+        showSingle,
+        variantPicker,
+        combinesWith,
+        discountType,
         tiers: tiers.map((t) => ({
           minQty: Number(t.minQty),
-          percent: Number(t.percent),
+          ...(discountType === 'amount'
+            ? { amount: Math.round(Number(t.amount) * 100) / 100 }
+            : { percent: Number(t.percent) }),
           badge: String(t.badge || '').slice(0, 20),
+          subtitle: String(t.subtitle || '').trim().slice(0, 40),
+          ...(t.freeShipping ? { freeShipping: true } : {}),
+          ...(t.gift && t.gift.variantId ? { gift: t.gift } : {}),
         })),
       },
     };
@@ -170,6 +289,12 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
       heading,
       accentColor: accent,
       layout,
+      topLabel,
+      footerNote,
+      showCompareAt,
+      showTotal,
+      showSingle,
+      discountType,
       enabled: true,
     },
   };
@@ -193,7 +318,7 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
             aria-checked={enabled}
             aria-label="Enable quantity tiers"
             onClick={() => setEnabled((v) => !v)}
-            style={{ ...styles.toggle, background: enabled ? '#4F46E5' : '#9CA3AF' }}
+            style={{ ...styles.toggle, background: enabled ? '#303030' : '#9CA3AF' }}
           >
             <span style={{ ...styles.toggleKnob, transform: enabled ? 'translateX(20px)' : 'translateX(0)' }} />
           </button>
@@ -213,10 +338,30 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
       {/* ── Tiers table ── */}
       <div style={styles.card}>
         <p style={styles.sectionLabel}>Tiers</p>
+        <fieldset style={styles.fieldset}>
+          <legend style={styles.fieldLabel}>Discount type</legend>
+          {DISCOUNT_TYPES.map((opt) => (
+            <label key={opt.value} style={styles.radioLabel}>
+              <input
+                type="radio"
+                name="qt-discount-type"
+                value={opt.value}
+                checked={discountType === opt.value}
+                onChange={() => changeDiscountType(opt.value)}
+              />
+              {opt.label}
+            </label>
+          ))}
+          {discountType === 'amount' && (
+            <span style={styles.hint}>
+              Example: Buy 2, save 200 off the two items together. Amounts are in your store&apos;s currency.
+            </span>
+          )}
+        </fieldset>
         <table style={styles.table} aria-label="Discount tiers">
           <thead>
             <tr>
-              {['Buy at least', 'Discount (%)', 'Badge', ''].map((h) => (
+              {['Buy at least', discountType === 'amount' ? 'Amount off' : 'Discount (%)', 'Badge', 'Subtitle', ''].map((h) => (
                 <th key={h} style={styles.th}>{h}</th>
               ))}
             </tr>
@@ -236,15 +381,27 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
                   />
                 </td>
                 <td style={styles.td}>
-                  <input
-                    type="number"
-                    min={1}
-                    max={80}
-                    value={tier.percent}
-                    onChange={(e) => updateTier(i, 'percent', Number(e.target.value))}
-                    style={styles.numInput}
-                    aria-label={`Tier ${i + 1} discount percent`}
-                  />
+                  {discountType === 'amount' ? (
+                    <input
+                      type="number"
+                      min={1}
+                      step="0.01"
+                      value={tier.amount}
+                      onChange={(e) => updateTier(i, 'amount', Number(e.target.value))}
+                      style={{ ...styles.numInput, width: 100 }}
+                      aria-label={`Tier ${i + 1} amount off`}
+                    />
+                  ) : (
+                    <input
+                      type="number"
+                      min={1}
+                      max={80}
+                      value={tier.percent}
+                      onChange={(e) => updateTier(i, 'percent', Number(e.target.value))}
+                      style={styles.numInput}
+                      aria-label={`Tier ${i + 1} discount percent`}
+                    />
+                  )}
                 </td>
                 <td style={styles.td}>
                   <input
@@ -255,6 +412,17 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
                     placeholder="e.g. Most popular"
                     style={styles.textInput}
                     aria-label={`Tier ${i + 1} badge`}
+                  />
+                </td>
+                <td style={styles.td}>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={tier.subtitle || ''}
+                    onChange={(e) => updateTier(i, 'subtitle', e.target.value)}
+                    placeholder="e.g. You save the most"
+                    style={styles.textInput}
+                    aria-label={`Tier ${i + 1} subtitle`}
                   />
                 </td>
                 <td style={styles.td}>
@@ -275,7 +443,66 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
         )}
       </div>
 
+      {/* ── Extra rewards per tier ── */}
+      <div style={styles.card} aria-label="Extra rewards">
+        <p style={styles.sectionLabel}>Extra rewards (optional)</p>
+        <p style={styles.hint}>
+          Give free shipping or a free gift when a shopper reaches a tier. The gift is added to the cart
+          automatically and one unit of it is free at checkout.
+        </p>
+        {tiers.map((tier, i) => (
+          <div key={i} style={styles.perkRow}>
+            <span style={styles.perkQty}>Buy {tier.minQty}+</span>
+            <label style={styles.perkCheck}>
+              <input
+                type="checkbox"
+                checked={!!tier.freeShipping}
+                onChange={(e) => updateTier(i, 'freeShipping', e.target.checked)}
+                aria-label={`Tier ${i + 1} free shipping`}
+              />
+              Free shipping
+            </label>
+            {tier.gift && tier.gift.variantId ? (
+              <span style={styles.giftChip}>
+                Free gift: <strong>{tier.gift.title}</strong>
+                <button type="button" onClick={() => chooseGift(i)} style={styles.linkBtn}>Change</button>
+                <button
+                  type="button"
+                  onClick={() => updateTier(i, 'gift', null)}
+                  style={styles.linkBtn}
+                  aria-label={`Remove tier ${i + 1} gift`}
+                >Remove</button>
+              </span>
+            ) : (
+              <button type="button" onClick={() => chooseGift(i)} style={styles.addBtn} aria-label={`Tier ${i + 1} add free gift`}>
+                + Add a free gift
+              </button>
+            )}
+          </div>
+        ))}
+        {giftError && <p style={styles.errorMsg}>{giftError}</p>}
+      </div>
+
       {/* ── Look and wording ── */}
+      <div style={styles.card}>
+        <p style={styles.sectionLabel}>Quick styles</p>
+        <p style={styles.hint}>Pick a look to start from. It changes the style only, not your tiers.</p>
+        <div style={styles.presetRow}>
+          {STYLE_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => applyPreset(p)}
+              style={{ ...styles.presetBtn, borderColor: p.values.accentColor }}
+              aria-label={`Apply style ${p.name}`}
+            >
+              <span style={{ ...styles.presetSwatch, background: p.values.accentColor }} aria-hidden="true" />
+              {p.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div style={styles.card}>
         <p style={styles.sectionLabel}>Look and wording</p>
         <label style={styles.fieldLabel}>Heading
@@ -311,19 +538,99 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
         </label>
         <fieldset style={styles.fieldset}>
           <legend style={styles.fieldLabel}>Layout</legend>
-          {['cards', 'list'].map((opt) => (
-            <label key={opt} style={styles.radioLabel}>
+          {LAYOUTS.map((opt) => (
+            <label key={opt.value} style={styles.radioLabel}>
               <input
                 type="radio"
                 name="qt-layout"
-                value={opt}
-                checked={layout === opt}
-                onChange={() => setLayout(opt)}
+                value={opt.value}
+                checked={layout === opt.value}
+                onChange={() => setLayout(opt.value)}
               />
-              {opt.charAt(0).toUpperCase() + opt.slice(1)}
+              {opt.label}
             </label>
           ))}
         </fieldset>
+
+        {layout === 'rows' && (
+          <div aria-label="Rows options">
+            <label style={styles.fieldLabel}>Label above the rows (optional)
+              <input
+                type="text"
+                maxLength={40}
+                value={topLabel}
+                onChange={(e) => setTopLabel(e.target.value)}
+                placeholder="e.g. Limited time offer"
+                style={styles.textInput}
+                aria-label="Label above the rows"
+              />
+            </label>
+            <label style={styles.fieldLabel}>Note under the rows (optional)
+              <input
+                type="text"
+                maxLength={40}
+                value={footerNote}
+                onChange={(e) => setFooterNote(e.target.value)}
+                placeholder="e.g. Free delivery"
+                style={styles.textInput}
+                aria-label="Note under the rows"
+              />
+              <span style={styles.hint}>Only write what is true for your store.</span>
+            </label>
+            <label style={styles.radioLabel}>
+              <input type="checkbox" checked={showSingle} onChange={(e) => setShowSingle(e.target.checked)} />
+              Show a “1 item, standard price” row first
+            </label>
+            <label style={styles.radioLabel}>
+              <input type="checkbox" checked={showCompareAt} onChange={(e) => setShowCompareAt(e.target.checked)} />
+              Show the original price crossed out
+            </label>
+            <label style={styles.radioLabel}>
+              <input type="checkbox" checked={showTotal} onChange={(e) => setShowTotal(e.target.checked)} />
+              Show the total under the rows
+            </label>
+          </div>
+        )}
+      </div>
+
+      {/* ── Colour / size per item ── */}
+      <div style={styles.card}>
+        <p style={styles.sectionLabel}>Colour and size for each item</p>
+        <label style={styles.radioLabel}>
+          <input
+            type="checkbox"
+            checked={variantPicker}
+            onChange={(e) => setVariantPicker(e.target.checked)}
+            aria-label="Let shoppers choose colour and size for each item"
+          />
+          Let shoppers choose the colour / size for each item when they buy 2 or more
+        </label>
+        <p style={styles.hint}>
+          Example: Buy 2 → item 1 Red / M, item 2 Blue / L. Shown only on products with options
+          (up to 10 items). Each choice goes into the cart as its own line; the tier discount still counts them together.
+        </p>
+      </div>
+
+      {/* ── Combinations with other discounts ── */}
+      <div style={styles.card} aria-label="Combinations">
+        <p style={styles.sectionLabel}>Combine with other discounts</p>
+        <p style={styles.hint}>
+          Off = shoppers get either this discount or your other discount, whichever saves them more.
+          Tick a box to let both apply together. Shopify only combines two discounts when both allow it,
+          so also tick &quot;Combinations&quot; on your other discount in Shopify &gt; Discounts.
+        </p>
+        {COMBINE_OPTIONS.map((opt) => (
+          <label key={opt.key} style={styles.radioLabel}>
+            <input
+              type="checkbox"
+              checked={combinesWith[opt.key]}
+              onChange={(e) => setCombinesWith((c) => ({ ...c, [opt.key]: e.target.checked }))}
+              aria-label={opt.label}
+            />
+            {opt.label}
+            <span style={styles.hint}>&nbsp;{opt.example}</span>
+          </label>
+        ))}
       </div>
 
       {/* ── Where it applies ── */}
@@ -415,7 +722,7 @@ const styles = {
   numInput: { width: 70, padding: '6px 8px', border: '1px solid #D1D5DB', borderRadius: 6, fontSize: 14 },
   textInput: { width: '100%', padding: '6px 8px', border: '1px solid #D1D5DB', borderRadius: 6, fontSize: 14 },
   removeBtn: { background: 'none', border: 'none', color: '#9CA3AF', cursor: 'pointer', fontSize: 14, padding: '4px 8px' },
-  addBtn: { background: 'none', border: 'none', color: '#4F46E5', cursor: 'pointer', fontSize: 13, padding: '4px 0', fontWeight: 500 },
+  addBtn: { background: 'none', border: 'none', color: '#005BD3', cursor: 'pointer', fontSize: 13, padding: '4px 0', fontWeight: 500 },
   fieldLabel: { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: '#374151', fontWeight: 500, marginBottom: 14 },
   colorRow: { display: 'flex', alignItems: 'center', gap: 8 },
   colorPicker: { width: 36, height: 36, border: '1px solid #D1D5DB', borderRadius: 6, cursor: 'pointer', padding: 2 },
@@ -429,7 +736,7 @@ const styles = {
   amberIcon: { flexShrink: 0, fontSize: 16 },
   saveRow: { display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' },
   saveBtn: {
-    background: '#4F46E5', color: '#fff', border: 'none', borderRadius: 6,
+    background: '#303030', color: '#fff', border: 'none', borderRadius: 6,
     padding: '10px 20px', fontWeight: 600, fontSize: 14, cursor: 'pointer',
   },
   syncOk: { fontSize: 13, color: '#059669' },
@@ -439,4 +746,17 @@ const styles = {
     padding: '2px 8px', fontSize: 12, cursor: 'pointer', marginLeft: 4,
   },
   errorMsg: { fontSize: 12, color: '#DC2626', margin: '4px 0 0', display: 'block' },
+  hint: { fontSize: 12, color: '#6B7280', margin: '0 0 10px', fontWeight: 400 },
+  presetRow: { display: 'flex', flexWrap: 'wrap', gap: 8 },
+  presetBtn: {
+    display: 'inline-flex', alignItems: 'center', gap: 8, background: '#fff',
+    border: '1px solid', borderRadius: 8, padding: '8px 12px', fontSize: 13,
+    fontWeight: 600, color: '#171A22', cursor: 'pointer',
+  },
+  presetSwatch: { width: 14, height: 14, borderRadius: 4, flexShrink: 0 },
+  perkRow: { display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', padding: '8px 0', borderTop: '1px solid #F3F4F6' },
+  perkQty: { fontSize: 13, fontWeight: 700, color: '#171A22', minWidth: 64 },
+  perkCheck: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#374151', cursor: 'pointer' },
+  giftChip: { display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#065F46', background: '#ECFDF5', borderRadius: 6, padding: '4px 8px' },
+  linkBtn: { background: 'none', border: 'none', color: '#005BD3', cursor: 'pointer', fontSize: 12, padding: 0, textDecoration: 'underline' },
 };

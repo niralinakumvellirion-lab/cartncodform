@@ -47,7 +47,7 @@ const STATUS_BADGE = {
 
 const CHANNEL_BADGE = {
   push: { bg: '#dbeafe', color: '#1d4ed8', label: 'Push' },
-  email: { bg: '#ede9fe', color: '#6d28d9', label: 'Email' },
+  email: { bg: '#F1F1F1', color: '#303030', label: 'Email' },
 };
 
 const GRID_COLS = '1.8fr 1.4fr 0.9fr 1.5fr 1fr 1.8fr';
@@ -521,13 +521,13 @@ function MonthCalendar({ month, items, festivals, selectedDayStr, selectedDayTyp
               if (onCellDrop) onCellDrop(dateStr);
             }}
             style={{
-              background: isDragOver ? '#eff6ff' : isSelected ? '#F5F8FE' : isToday ? '#eef2ff' : '#fff',
+              background: isDragOver ? '#eff6ff' : isSelected ? '#F5F8FE' : isToday ? '#F1F1F1' : '#fff',
               aspectRatio: '1 / 1',
               padding: cellPad,
               boxShadow: isDragOver
                 ? 'inset 0 0 0 2px #2563eb'
-                : isSelected ? 'inset 0 0 0 2px #4f46e5'
-                : isToday ? 'inset 0 0 0 1.5px #4f46e5' : 'none',
+                : isSelected ? 'inset 0 0 0 2px #303030'
+                : isToday ? 'inset 0 0 0 1.5px #303030' : 'none',
               transition: 'background 0.12s',
               overflow: 'hidden',
               display: 'flex', flexDirection: 'column',
@@ -549,7 +549,7 @@ function MonthCalendar({ month, items, festivals, selectedDayStr, selectedDayTyp
             {/* Day number */}
             <div style={{
               width: dayCirc, height: dayCirc, borderRadius: '50%',
-              background: isToday ? '#4f46e5' : 'transparent',
+              background: isToday ? '#303030' : 'transparent',
               color: isPast ? '#9ca3af' : isToday ? '#fff' : '#111827',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontSize: dayNumSz, fontWeight: isToday ? 700 : 400, flexShrink: 0,
@@ -591,6 +591,11 @@ function MonthCalendar({ month, items, festivals, selectedDayStr, selectedDayTyp
                   >
                     <FestivalIcon size={glyphSz} color="currentColor" />
                   </button>
+                )}
+                {festival && !isNarrow && queued.length === 0 && (
+                  <span data-testid="festival-name" style={{ fontSize: 10, fontWeight: 600, color: '#8A5A00', alignSelf: 'center', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {festival.name}
+                  </span>
                 )}
                 {queued.length > 0 && (
                   <div style={{ position: 'relative', flexShrink: 0, zIndex: 2 }}>
@@ -835,7 +840,7 @@ function DayDetailsPanel({
                           ));
                         }} style={{
                           padding: '5px 10px', borderRadius: 6, border: 'none',
-                          background: '#4f46e5', color: '#fff', fontSize: 11, fontWeight: 600, cursor: 'pointer',
+                          background: '#303030', color: '#fff', fontSize: 11, fontWeight: 600, cursor: 'pointer',
                         }}>Approve</button>
                       )}
                       {(!item.channel || item.channel === 'push') && (
@@ -874,7 +879,7 @@ function DayDetailsPanel({
           <button
             onClick={onAddEngagement}
             style={{ width: '100%', marginTop: 16, padding: '10px 0', borderRadius: 8,
-                     border: 'none', background: '#4f46e5', color: '#fff',
+                     border: 'none', background: '#303030', color: '#fff',
                      fontSize: 14, fontWeight: 700, cursor: 'pointer' }}
           >
             + Add engagement
@@ -954,7 +959,7 @@ function AddEngagementView({
            d.getDate() === Number(parts[2]);
   });
 
-  const CHANNEL_CHIP = { push: { bg: '#dbeafe', color: '#1d4ed8', label: 'Push' }, email: { bg: '#ede9fe', color: '#6d28d9', label: 'Email' }, whatsapp: { bg: '#dcfce7', color: '#15803d', label: 'WhatsApp' } };
+  const CHANNEL_CHIP = { push: { bg: '#dbeafe', color: '#1d4ed8', label: 'Push' }, email: { bg: '#F1F1F1', color: '#303030', label: 'Email' }, whatsapp: { bg: '#dcfce7', color: '#15803d', label: 'WhatsApp' } };
 
   // 1 MB guard for photo uploads — done here, not in ImageUploadPair.jsx
   function handleMobileChange(dataUri) {
@@ -1064,7 +1069,7 @@ function AddEngagementView({
               </div>
             )}
             {!isPast ? (
-              <button onClick={() => onOpenStep('choose', null)} style={{ width: '100%', padding: '10px 0', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
+              <button onClick={() => onOpenStep('choose', null)} style={{ width: '100%', padding: '10px 0', borderRadius: 8, border: 'none', background: '#303030', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
                 + Add engagement
               </button>
             ) : (
@@ -1105,7 +1110,7 @@ function AddEngagementView({
                     dragEndedRef.current = true;
                     if (onCardDragEnd) onCardDragEnd();
                   } : undefined}
-                  style={{ background: isNew ? '#eef2ff' : '#f9fafb', border: isNew ? '1.5px solid #a5b4fc' : '1px solid #e5e7eb', borderRadius: 10, padding: '10px 12px', marginBottom: 8, opacity: isBeingDragged ? 0.4 : 1, cursor: isDraggable ? 'grab' : undefined, transition: 'opacity 0.15s' }}>
+                  style={{ background: isNew ? '#F1F1F1' : '#f9fafb', border: isNew ? '1.5px solid #B5B5B5' : '1px solid #e5e7eb', borderRadius: 10, padding: '10px 12px', marginBottom: 8, opacity: isBeingDragged ? 0.4 : 1, cursor: isDraggable ? 'grab' : undefined, transition: 'opacity 0.15s' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                     {isDraggable && <div aria-label="Drag to move to another date" style={{ color: '#d1d5db', flexShrink: 0, display: 'flex', alignItems: 'center' }}><GripIcon size={14} /></div>}
                     {cc && <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 20, background: cc.bg, color: cc.color }}>{cc.label}</span>}
@@ -1119,7 +1124,7 @@ function AddEngagementView({
             })}
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
               <button onClick={onAddAnother} style={{ flex: 1, padding: '9px 0', borderRadius: 8, border: '1px solid #e5e7eb', background: '#fff', color: '#374151', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Add another</button>
-              <button onClick={onDone} style={{ flex: 1, padding: '9px 0', borderRadius: 8, border: 'none', background: '#4f46e5', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Done</button>
+              <button onClick={onDone} style={{ flex: 1, padding: '9px 0', borderRadius: 8, border: 'none', background: '#303030', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Done</button>
             </div>
           </div>
         )}
@@ -1139,7 +1144,7 @@ function AddEngagementView({
                 padding: '14px 16px', marginBottom: 10, cursor: 'pointer',
                 transition: 'border-color 0.12s',
               }}
-              onMouseEnter={e => e.currentTarget.style.borderColor = '#4f46e5'}
+              onMouseEnter={e => e.currentTarget.style.borderColor = '#303030'}
               onMouseLeave={e => e.currentTarget.style.borderColor = '#e5e7eb'}
               >
                 <span style={{ fontSize: 14, fontWeight: 700, color: '#111827', marginBottom: 3 }}>{opt.label}</span>
@@ -1196,9 +1201,9 @@ function AddEngagementView({
                   {['mobile', 'desktop'].map(d => (
                     <button key={d} onClick={() => setPreviewDevice(d)}
                       style={{ padding: '3px 10px', borderRadius: 6, border: '1.5px solid', fontSize: 11, fontWeight: 600, cursor: 'pointer',
-                        borderColor: previewDevice === d ? '#4f46e5' : '#e5e7eb',
-                        background: previewDevice === d ? '#eef2ff' : '#fff',
-                        color: previewDevice === d ? '#4f46e5' : '#6b7280' }}>
+                        borderColor: previewDevice === d ? '#303030' : '#e5e7eb',
+                        background: previewDevice === d ? '#F1F1F1' : '#fff',
+                        color: previewDevice === d ? '#005BD3' : '#6b7280' }}>
                       {d.charAt(0).toUpperCase() + d.slice(1)}
                     </button>
                   ))}
@@ -1236,9 +1241,9 @@ function AddEngagementView({
               <div role="radiogroup" aria-label="Audience">
                 {/* Enabled: everyone */}
                 <div role="radio" aria-checked={true} onClick={() => {}}
-                  style={{ border: '1.5px solid #4f46e5', borderRadius: 8, padding: '10px 12px', marginBottom: 6,
-                    background: '#eef2ff', cursor: 'default' }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#4f46e5' }}>All push subscribers</div>
+                  style={{ border: '1.5px solid #303030', borderRadius: 8, padding: '10px 12px', marginBottom: 6,
+                    background: '#F1F1F1', cursor: 'default' }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#005BD3' }}>All push subscribers</div>
                   <div style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>Everyone who allowed notifications on your store</div>
                 </div>
               </div>
@@ -1250,7 +1255,7 @@ function AddEngagementView({
             <div style={{ display: 'flex', gap: 8 }}>
               <button onClick={() => onOpenStep('list', null)} style={{ flex: 1, padding: '9px 0', borderRadius: 8, border: '1px solid #e5e7eb', background: '#fff', color: '#374151', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
               <button onClick={onSave} disabled={!canSave || saving}
-                style={{ flex: 2, padding: '9px 0', borderRadius: 8, border: 'none', background: canSave && !saving ? '#4f46e5' : '#e5e7eb', color: canSave && !saving ? '#fff' : '#9ca3af', fontSize: 13, fontWeight: 700, cursor: canSave && !saving ? 'pointer' : 'not-allowed' }}>
+                style={{ flex: 2, padding: '9px 0', borderRadius: 8, border: 'none', background: canSave && !saving ? '#303030' : '#e5e7eb', color: canSave && !saving ? '#fff' : '#9ca3af', fontSize: 13, fontWeight: 700, cursor: canSave && !saving ? 'pointer' : 'not-allowed' }}>
                 {saving ? 'Saving…' : 'Save engagement'}
               </button>
             </div>
@@ -1413,11 +1418,11 @@ function AddEngagementView({
                   return (
                     <div key={opt.value} role="radio" aria-checked={sel}
                       onClick={() => setSegment(opt.value)}
-                      style={{ border: `1.5px solid ${sel ? '#4f46e5' : '#e5e7eb'}`, borderRadius: 8,
+                      style={{ border: `1.5px solid ${sel ? '#303030' : '#e5e7eb'}`, borderRadius: 8,
                         padding: '10px 12px', marginBottom: 6, cursor: 'pointer',
-                        background: sel ? '#eef2ff' : '#fff' }}>
+                        background: sel ? '#F1F1F1' : '#fff' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: 13, fontWeight: 700, color: sel ? '#4f46e5' : '#374151' }}>{opt.label}</span>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: sel ? '#005BD3' : '#374151' }}>{opt.label}</span>
                         <span style={{ fontSize: 11, color: '#6b7280' }}>{countStr} customers</span>
                       </div>
                       <div style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>{opt.desc}</div>
@@ -1438,7 +1443,7 @@ function AddEngagementView({
             <div style={{ display: 'flex', gap: 8 }}>
               <button onClick={() => onOpenStep('list', null)} style={{ flex: 1, padding: '9px 0', borderRadius: 8, border: '1px solid #e5e7eb', background: '#fff', color: '#374151', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
               <button onClick={onSave} disabled={!canSave || saving}
-                style={{ flex: 2, padding: '9px 0', borderRadius: 8, border: 'none', background: canSave && !saving ? '#4f46e5' : '#e5e7eb', color: canSave && !saving ? '#fff' : '#9ca3af', fontSize: 13, fontWeight: 700, cursor: canSave && !saving ? 'pointer' : 'not-allowed' }}>
+                style={{ flex: 2, padding: '9px 0', borderRadius: 8, border: 'none', background: canSave && !saving ? '#303030' : '#e5e7eb', color: canSave && !saving ? '#fff' : '#9ca3af', fontSize: 13, fontWeight: 700, cursor: canSave && !saving ? 'pointer' : 'not-allowed' }}>
                 {saving ? 'Saving…' : 'Save engagement'}
               </button>
             </div>
@@ -1491,7 +1496,7 @@ function AddEngagementView({
             <div style={{ display: 'flex', gap: 8 }}>
               <button onClick={() => onOpenStep('list', null)} style={{ flex: 1, padding: '9px 0', borderRadius: 8, border: '1px solid #e5e7eb', background: '#fff', color: '#374151', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
               <button onClick={onSave} disabled={!canSave || saving}
-                style={{ flex: 2, padding: '9px 0', borderRadius: 8, border: 'none', background: canSave && !saving ? '#4f46e5' : '#e5e7eb', color: canSave && !saving ? '#fff' : '#9ca3af', fontSize: 13, fontWeight: 700, cursor: canSave && !saving ? 'pointer' : 'not-allowed' }}>
+                style={{ flex: 2, padding: '9px 0', borderRadius: 8, border: 'none', background: canSave && !saving ? '#303030' : '#e5e7eb', color: canSave && !saving ? '#fff' : '#9ca3af', fontSize: 13, fontWeight: 700, cursor: canSave && !saving ? 'pointer' : 'not-allowed' }}>
                 {saving ? 'Saving…' : 'Save engagement'}
               </button>
             </div>
@@ -1638,7 +1643,7 @@ export default function QueueScreen({ shop }) {
         .ccf-queue-split { grid-template-columns: 1fr !important; }
       }
       .ccf-icon-btn:focus-visible {
-        outline: 2px solid #4f46e5;
+        outline: 2px solid #303030;
         outline-offset: 2px;
       }
       .ccf-day-cell-btn {
@@ -1646,17 +1651,17 @@ export default function QueueScreen({ shop }) {
         background: transparent; border: none; cursor: pointer; padding: 0;
         border-radius: 0;
       }
-      .ccf-day-cell-btn:focus-visible { outline: 2px solid #4f46e5; outline-offset: -2px; }
+      .ccf-day-cell-btn:focus-visible { outline: 2px solid #303030; outline-offset: -2px; }
       .ccf-tpl-card { cursor: pointer; border-radius: 8px; padding: 10px 12px;
         border: 2px solid #e5e7eb; transition: border-color 0.12s; }
-      .ccf-tpl-card:hover { border-color: #a5b4fc; }
-      .ccf-tpl-card.selected { border-color: #4f46e5; background: #eef2ff; }
+      .ccf-tpl-card:hover { border-color: #B5B5B5; }
+      .ccf-tpl-card.selected { border-color: #303030; background: #F1F1F1; }
       .ccf-chip { display: inline-flex; align-items: center; padding: 4px 10px;
         border-radius: 20px; font-size: 11px; font-weight: 700; cursor: pointer;
         border: 1.5px solid #e5e7eb; background: #f9fafb; color: #374151;
         transition: all 0.1s; }
-      .ccf-chip:hover { background: #4f46e5; color: #fff; border-color: #4f46e5; }
-      .ccf-chip.active { background: #4f46e5; color: #fff; border-color: #4f46e5; }
+      .ccf-chip:hover { background: #303030; color: #fff; border-color: #303030; }
+      .ccf-chip.active { background: #303030; color: #fff; border-color: #303030; }
     `;
     document.head.appendChild(s);
   }
@@ -1702,6 +1707,8 @@ export default function QueueScreen({ shop }) {
   // collapsible 'Sent Notifications' section that defaults to
   // collapsed") — invented, defaulting to false (collapsed).
   const [sentNotifsOpen, setSentNotifsOpen] = useState(false);
+  // Open "Sent notifications" by itself the first time the list has something in it (Phase 34).
+  const sentAutoOpened = useRef(false);
 
   // FETCH LOGIC — job list. Fetch on mount + when statusFilter or page
   // changes; refreshKey also re-triggers this (Refresh button, and after
@@ -1715,6 +1722,10 @@ export default function QueueScreen({ shop }) {
         if (cancelled) return;
         setJobs(data.jobs || []);
         setTotal(data.total || 0);
+        if (!sentAutoOpened.current && (data.total || 0) > 0) {
+          sentAutoOpened.current = true;
+          setSentNotifsOpen(true);
+        }
       })
       .catch(() => {
         if (cancelled) return;
@@ -2552,7 +2563,7 @@ export default function QueueScreen({ shop }) {
                       const isPastDate = group.dateStr < todayStr;
                       const chTile = isSentOrCancelled
                         ? { bg: '#f3f4f6', ic: '#9ca3af' }
-                        : item.channel === 'email' ? { bg: '#f5f3ff', ic: '#7c3aed' }
+                        : item.channel === 'email' ? { bg: '#F7F7F7', ic: '#303030' }
                         : item.channel === 'whatsapp' ? { bg: '#ecfdf5', ic: '#059669' }
                         : { bg: '#eff6ff', ic: '#2563eb' };
                       const statusInfo = ({ draft: { dot: '#d1d5db', label: 'Draft', color: '#4b5563' }, approved: { dot: '#16a34a', label: 'Approved', color: '#15803d' }, sent: { dot: '#9ca3af', label: 'Sent', color: '#6b7280' }, cancelled: { dot: '#dc2626', label: 'Cancelled', color: '#b91c1c' } })[item.status] || { dot: '#d1d5db', label: item.status, color: '#6b7280' };
@@ -2703,7 +2714,7 @@ export default function QueueScreen({ shop }) {
           }}
         >
           <span style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>
-            Sent Notifications
+            Sent notifications{total > 0 ? ` (${total})` : ''}
           </span>
           <span style={{ fontSize: 13, color: '#9ca3af' }}>
             {sentNotifsOpen ? '▲ Hide' : '▼ Show'}
@@ -2852,7 +2863,7 @@ export default function QueueScreen({ shop }) {
                                     display: 'flex', alignItems: 'center', gap: 4 }}>
                         <div style={{
                           width: 6, height: 6, borderRadius: '50%',
-                          background: job.channel === 'push' ? '#3b82f6' : '#8b5cf6',
+                          background: job.channel === 'push' ? '#3b82f6' : '#4A4A4A',
                           flexShrink: 0
                         }} />
                         {job.channel === 'push' ? 'Push subscriber' : 'Email subscriber'}
@@ -2885,7 +2896,7 @@ export default function QueueScreen({ shop }) {
                         disabled={isActing}
                         style={{
                           padding: '5px 10px', fontSize: '11px', fontWeight: '600',
-                          color: '#fff', background: isActing ? '#9ca3af' : '#4f46e5',
+                          color: '#fff', background: isActing ? '#9ca3af' : '#303030',
                           border: 'none', borderRadius: '6px',
                           cursor: isActing ? 'not-allowed' : 'pointer',
                         }}
@@ -3199,7 +3210,7 @@ export default function QueueScreen({ shop }) {
                         <div key={sibling._id} style={{
                           display: 'flex', alignItems: 'center', gap: 8,
                           padding: '8px 10px', fontSize: 12,
-                          background: isCurrent ? '#eef2ff' : '#fff',
+                          background: isCurrent ? '#F1F1F1' : '#fff',
                           borderBottom: i < editGroupSiblings.length - 1 ? '1px solid #f3f4f6' : 'none',
                         }}>
                           <span style={{
@@ -3211,7 +3222,7 @@ export default function QueueScreen({ shop }) {
                             {new Date(sibling.scheduledAt).toLocaleString('en-IN', {
                               day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
                             })}
-                            {isCurrent && <span style={{ color: '#4f46e5', fontWeight: 600 }}> (editing)</span>}
+                            {isCurrent && <span style={{ color: '#005BD3', fontWeight: 600 }}> (editing)</span>}
                           </span>
                           {!isCurrent && !isSent && (
                             <button
@@ -3291,7 +3302,7 @@ export default function QueueScreen({ shop }) {
                 style={{
                   padding: '10px 20px', borderRadius: 8,
                   border: 'none',
-                  background: (editSaving || editMultiDateEmpty) ? '#818cf8' : '#4f46e5',
+                  background: (editSaving || editMultiDateEmpty) ? '#8A8A8A' : '#303030',
                   color: '#fff', fontSize: 13, fontWeight: 700,
                   cursor: (editSaving || editMultiDateEmpty) ? 'not-allowed' : 'pointer',
                   opacity: editMultiDateEmpty ? 0.6 : 1,

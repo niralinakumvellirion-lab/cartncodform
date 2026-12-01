@@ -95,7 +95,7 @@ export default function MultiDateScheduler({
         onClick={() => setMultiDateMode(v => !v)}
         style={{
           background: 'none', border: 'none', padding: 0,
-          color: '#4f46e5', fontSize: 12, fontWeight: 600,
+          color: '#005BD3', fontSize: 12, fontWeight: 600,
           cursor: 'pointer', textDecoration: 'underline',
         }}
       >
@@ -116,7 +116,7 @@ export default function MultiDateScheduler({
                 style={{
                   borderRadius: 7, padding: '6px 12px', fontSize: 12, fontWeight: 600,
                   cursor: 'pointer', border: 'none',
-                  background: multiDateSubMode === key ? '#4f46e5' : '#fff',
+                  background: multiDateSubMode === key ? '#303030' : '#fff',
                   color: multiDateSubMode === key ? '#fff' : '#6b7280',
                 }}
               >{label}</button>
@@ -153,7 +153,7 @@ export default function MultiDateScheduler({
                 onClick={() => setExtraDates(prev => [...prev, ''])}
                 style={{
                   padding: '6px 12px', borderRadius: 7, border: '1px dashed #d1d5db',
-                  background: '#fff', color: '#4f46e5', fontSize: 12, fontWeight: 600, cursor: 'pointer',
+                  background: '#fff', color: '#005BD3', fontSize: 12, fontWeight: 600, cursor: 'pointer',
                 }}
               >+ Add date</button>
             </div>

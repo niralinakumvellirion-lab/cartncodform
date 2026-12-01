@@ -97,9 +97,9 @@ describe('Discounts wording panel — renderToStaticMarkup', () => {
 
   // ── Placement ──────────────────────────────────────────────────────────────
 
-  test('Entry popup OFF: wording panel description absent', () => {
+  test('Entry popup OFF: wording panel is still editable (Phase 33: no cover)', () => {
     const html = renderWith({ config: {} });
-    expect(html).not.toContain('Change the text on each step');
+    expect(html).toContain('Change the text on each step');
   });
 
   test('Entry popup ON: wording panel description present', () => {
@@ -109,24 +109,23 @@ describe('Discounts wording panel — renderToStaticMarkup', () => {
     expect(html).toContain('Change the text on each step');
   });
 
-  test('ON: panel is inside the birthday card and after the Entry popup row', () => {
+  test('Phase 33: popup wording panel is in the Popup offer tab, before the birthday card', () => {
     const html = renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } });
-    const bdCard   = html.indexOf('How do you collect birthdays?');
-    const entryRow = html.indexOf('Shows a birthday step after the subscriber');
+    const popupTab = html.indexOf('id="disc-panel-popup"');
     const panel    = html.indexOf('Change the text on each step');
-    const method3  = html.indexOf('After the first COD order');
-
-    expect(bdCard).toBeGreaterThan(0);
-    expect(entryRow).toBeGreaterThan(bdCard);  // row inside the card
-    expect(panel).toBeGreaterThan(entryRow);   // panel after the row
-    expect(panel).toBeLessThan(method3);       // panel still inside the card
+    const bdTab    = html.indexOf('id="disc-panel-birthday"');
+    const bdCard   = html.indexOf('How do you collect birthdays?');
+    expect(popupTab).toBeGreaterThan(0);
+    expect(panel).toBeGreaterThan(popupTab);
+    expect(panel).toBeLessThan(bdTab);
+    expect(bdCard).toBeGreaterThan(bdTab);
   });
 
   // ── Tab count ──────────────────────────────────────────────────────────────
 
-  test('ON: exactly 4 tabs with role="tab"', () => {
+  test('ON: 4 step tabs plus the 3 page tabs', () => {
     const html = renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } });
-    expect((html.match(/role="tab"/g) || []).length).toBe(4);
+    expect((html.match(/role="tab"/g) || []).length).toBe(7);
   });
 
   test('ON: all four tab labels present', () => {
@@ -248,115 +247,41 @@ describe('Discounts wording panel — renderToStaticMarkup', () => {
 // ── OFF-state panel tests ─────────────────────────────────────────────────────
 // After the "always-visible" change: the panel renders regardless of popup.enabled.
 
-describe('Discounts wording panel — OFF state (popup.enabled false)', () => {
+describe('Discounts wording panel — birthday step off (Phase 33: real look, small chip)', () => {
 
-  test('OFF: panel title is "Entry popup preview"', () => {
-    const html = renderWith({ config: {} });
-    expect(html).toContain('Entry popup preview');
+  test('panel title is "Steps after the first screen" whether on or off', () => {
+    expect(renderWith({ config: {} })).toContain('Steps after the first screen');
+    expect(renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } })).toContain('Steps after the first screen');
   });
 
-  test('OFF: subtitle "Always visible" present', () => {
+  test('off: a small chip says the birthday step is off; no cover note or pill', () => {
     const html = renderWith({ config: {} });
-    expect(html).toContain('Always visible, so you can see how it looks.');
+    expect(html).toContain('Birthday step is off on your store');
+    expect(html).not.toContain('The Entry popup is off');
+    expect(html).not.toContain('Entry popup is off');
+    expect(html).not.toContain('Always visible, so you can see how it looks.');
   });
 
-  test('OFF: note "The Entry popup is off" present', () => {
-    const html = renderWith({ config: {} });
-    expect(html).toContain('The Entry popup is off');
+  test('on: no chip', () => {
+    const html = renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } });
+    expect(html).not.toContain('Birthday step is off on your store');
   });
 
-  test('OFF: note explanation "Visitors do not see" present', () => {
+  test('off: preview is not dimmed', () => {
     const html = renderWith({ config: {} });
-    expect(html).toContain('Visitors do not see this popup step right now.');
-  });
-
-  test('OFF: note "Your saved wording" present', () => {
-    const html = renderWith({ config: {} });
-    expect(html).toContain('Your saved wording and colours are kept while it is off.');
-  });
-
-  test('OFF: pill "Entry popup is off" present in preview area', () => {
-    const html = renderWith({ config: {} });
-    // The pill appears in the right-column preview wrapper
-    const pillCount = (html.match(/Entry popup is off/g) || []).length;
-    // "The Entry popup is off" (note) + "Entry popup is off" (pill) = 2 occurrences
-    expect(pillCount).toBeGreaterThanOrEqual(2);
-  });
-
-  test('OFF: preview card is present (accent gradient bar rendered)', () => {
-    const html = renderWith({ config: {} });
-    // The preview card has the gradient bar using the accent colour
+    expect(html).not.toContain('opacity:0.55');
     expect(html).toContain('linear-gradient(90deg,#4f46e5,#4f46e588,transparent)');
   });
 
-  test('OFF: preview is dimmed (opacity:0.55 wrapper rendered)', () => {
+  test('off: Wording|Colours switch and inputs are available', () => {
     const html = renderWith({ config: {} });
-    expect(html).toContain('opacity:0.55');
-  });
-
-  test('OFF: step mini-tabs rendered (4 role="tab" buttons)', () => {
-    const html = renderWith({ config: {} });
-    expect((html.match(/role="tab"/g) || []).length).toBe(4);
-  });
-
-  test('OFF: Wording|Colours switch absent', () => {
-    const html = renderWith({ config: {} });
-    // The Wording|Colours switch uses background #E8E8F7 pill container
-    const offHtml = html;
-    // Easiest check: the text "Wording" inside a button that is the view switch
-    // is not rendered when OFF. Presence of 'Entry popup preview' as title
-    // and absence of the switch container colour is a clean proxy.
-    expect(html).not.toContain('background:#E8E8F7');
-  });
-
-  test('OFF: no form inputs rendered inside the panel', () => {
-    const html = renderWith({ config: {} });
-    // Find the panel (anchored by 'Entry popup preview' title)
-    const panelStart = html.indexOf('Entry popup preview');
-    const panelEnd   = html.indexOf('After the first order', panelStart);
-    const panelSlice = panelStart > 0 && panelEnd > panelStart
-      ? html.slice(panelStart, panelEnd)
-      : '';
-    // Count <input elements inside the panel — should be zero
-    const inputCount = (panelSlice.match(/<input /g) || []).length;
-    expect(inputCount).toBe(0);
-  });
-
-  test('OFF: popupCopy in config still reaches preview (default copy shown)', () => {
-    const html = renderWith({
-      config: {
-        popupCopy: { captureButton: 'My custom capture text' },
-      },
-    });
-    // Default wording tab (0) shows emailPlaceholder + captureButton copy in the preview
-    expect(html).toContain('My custom capture text');
-  });
-
-  test('OFF panel and ON panel: panel is in the same position relative to method rows', () => {
-    const htmlOff = renderWith({ config: {} });
-    const htmlOn  = renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } });
-
-    const entryRowOff = htmlOff.indexOf('Shows a birthday step after the subscriber');
-    const entryRowOn  = htmlOn.indexOf('Shows a birthday step after the subscriber');
-    // Use 'Entry popup preview' for OFF and 'Change the text on each step' for ON
-    // (the wording description is only present in the ON panel body)
-    const panelOff    = htmlOff.indexOf('Entry popup preview');
-    const panelOn     = htmlOn.indexOf('Change the text on each step');
-    const method3Off  = htmlOff.indexOf('After the first COD order');
-    const method3On   = htmlOn.indexOf('After the first COD order');
-
-    // Panel comes after the Entry popup toggle row and before Method 3 in both states
-    expect(panelOff).toBeGreaterThan(entryRowOff);
-    expect(panelOff).toBeLessThan(method3Off);
-    expect(panelOn).toBeGreaterThan(entryRowOn);
-    expect(panelOn).toBeLessThan(method3On);
-  });
-
-  test('ON: Wording|Colours switch present and panel title is "Entry popup"', () => {
-    const html = renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } });
     expect(html).toContain('background:#E8E8F7');
-    // Title is 'Entry popup' (not 'Entry popup preview') when on
-    expect(html).not.toContain('Entry popup preview');
+    expect(countPanelInputs(html)).toBe(2);
+  });
+
+  test('off: popupCopy in config reaches the inputs', () => {
+    const html = renderWith({ config: { popupCopy: { captureButton: 'My custom capture text' } } });
+    expect(html).toContain('My custom capture text');
   });
 });
 
@@ -380,41 +305,38 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
     expect(slice).toContain('#d1d5db');
   });
 
-  test('toggle background is green (#16a34a) when enabled', () => {
+  test('toggle background is dark (#303030, Shopify style) when enabled', () => {
     const html = renderWith({
       config: { birthdayCapture: { postOrder: { enabled: true } } },
     });
     const rowIdx = html.indexOf('After the first COD order');
     const slice  = html.slice(rowIdx, rowIdx + 600);
-    expect(slice).toContain('#16a34a');
+    expect(slice).toContain('#303030');
   });
 
   // ── OFF state panel ──────────────────────────────────────────────────────────
 
-  test('OFF: panel shows "After the first COD order is off" heading', () => {
+  test('OFF: the row shows an "Off on your store" chip (Phase 33)', () => {
     const html = renderWith({ config: {} });
-    expect(html).toContain('After the first COD order is off');
-  });
-
-  test('OFF: panel shows "Switch it on to activate it." explanation', () => {
-    const html = renderWith({ config: {} });
-    expect(html).toContain('Switch it on to activate it.');
-  });
-
-  test('OFF: preview is dimmed (opacity:0.55 wrapper)', () => {
-    const html = renderWith({ config: {} });
-    // Find the post-order section (after 'After the first COD order')
     const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 3000);
-    expect(slice).toContain('opacity:0.55');
+    expect(html.slice(rowIdx, rowIdx + 600)).toContain('Off on your store');
+    expect(html).not.toContain('After the first COD order is off');
   });
 
-  test('OFF: preview pill "After the first COD order is off" rendered', () => {
-    const html = renderWith({ config: {} });
-    // Appears both as the info heading and as the pill inside the dimmed preview
-    const matches = (html.match(/After the first COD order is off/g) || []).length;
-    expect(matches).toBeGreaterThanOrEqual(2);
+  test('ON: no chip on the row', () => {
+    const html = renderWith({ config: { birthdayCapture: { postOrder: { enabled: true } } } });
+    const rowIdx = html.indexOf('After the first COD order');
+    expect(html.slice(rowIdx, rowIdx + 400)).not.toContain('Off on your store');
   });
+
+  test('OFF: wording stays editable and the preview is not dimmed', () => {
+    const html = renderWith({ config: {} });
+    const rowIdx = html.indexOf('After the first COD order');
+    const slice  = html.slice(rowIdx, rowIdx + 6000);
+    expect(slice).not.toContain('opacity:0.55');
+    expect(slice).toContain('Wording');
+  });
+
 
   // ── ON state — Wording view ──────────────────────────────────────────────────
 
@@ -526,15 +448,15 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       config: { birthdayCapture: { postOrder: { enabled: true } } },
       poView: 1,
     });
-    // PoModeRow marks active with background:#4f46e5. 'Auto' is the default.
+    // PoModeRow marks active with background:#303030. 'Auto' is the default.
     const rowIdx = html.indexOf('After the first COD order');
     const slice  = html.slice(rowIdx, rowIdx + 8000);
     // Find Button text mode row: look for 'Button text' then check Auto is active (indigo bg)
     const btnRowIdx = slice.indexOf('Button text');
     expect(btnRowIdx).toBeGreaterThan(0);
     const btnRowSlice = slice.slice(btnRowIdx, btnRowIdx + 500);
-    // Active button has background:#4f46e5 and colour white
-    expect(btnRowSlice).toContain('background:#4f46e5');
+    // Active button has background:#303030 and colour white
+    expect(btnRowSlice).toContain('background:#303030');
   });
 
   test('ON (poView=1): buttonTextMode=white → White button is highlighted, Auto is not', () => {
@@ -551,7 +473,7 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
     const btnRowIdx = slice.indexOf('Button text');
     const btnRowSlice = slice.slice(btnRowIdx, btnRowIdx + 500);
     // White button is active (one indigo background in the mode row)
-    expect(btnRowSlice).toContain('background:#4f46e5');
+    expect(btnRowSlice).toContain('background:#303030');
   });
 
   test('ON (poView=1): textMode=auto → Auto in text-colour row is highlighted', () => {
@@ -565,7 +487,7 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
     expect(slice).toContain('Text colour');
     const txtRowIdx = slice.indexOf('Text colour');
     const txtRowSlice = slice.slice(txtRowIdx, txtRowIdx + 400);
-    expect(txtRowSlice).toContain('background:#4f46e5');
+    expect(txtRowSlice).toContain('background:#303030');
   });
 
   // ── Colours view: background presets ────────────────────────────────────────
@@ -722,12 +644,13 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
     expect(slice).toContain('NEW');
   });
 
-  test('OFF state: "Product page box is off" info shown', () => {
+  test('OFF state: setup heading "Add the box to your product page" shown', () => {
     const html = renderWith({
       config: { birthdayCapture: { productPage: { enabled: false } } },
     });
     const slice = ppSlice(html);
-    expect(slice).toContain('Product page box is off');
+    expect(slice).toContain('Add the box to your product page');
+    expect(slice).not.toContain('Product page box is off');
   });
 
   test('OFF state: setup steps shown (ol with 3 steps)', () => {

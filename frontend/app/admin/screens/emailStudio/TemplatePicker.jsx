@@ -70,7 +70,7 @@ export default function TemplatePicker({
 
         {/* Row 1: filter chips (left) · + New · Delete (right) */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <div style={{ display: 'flex', gap: 5, flex: 1, overflow: 'hidden', minWidth: 0 }}>
+          <div style={{ display: 'flex', gap: 5, flex: 1, flexWrap: 'wrap', minWidth: 0 }}>
             {FILTER_TABS.map(tab => (
               <button
                 key={tab.key}
@@ -80,7 +80,7 @@ export default function TemplatePicker({
                   flexShrink: 0,
                   padding: '4px 10px', fontSize: 11, fontWeight: 600,
                   borderRadius: 6, cursor: 'pointer',
-                  background: filter === tab.key ? '#4f46e5' : '#f3f4f6',
+                  background: filter === tab.key ? '#303030' : '#f3f4f6',
                   color:      filter === tab.key ? '#fff'    : '#374151',
                   border:     filter === tab.key ? 'none'    : '1px solid #e5e7eb',
                 }}
@@ -132,13 +132,10 @@ export default function TemplatePicker({
           </div>
         )}
 
-        {/* Row 2: horizontally scrollable template card strip */}
-        <div style={{
-          display: 'flex', gap: 6,
-          overflowX: 'auto', overflowY: 'hidden',
+        {/* Row 2: template cards — wrap onto more rows (no sideways scrollbar) */}
+        <div data-testid="template-strip" style={{
+          display: 'grid', gap: 6, gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
           paddingBottom: 4,
-          scrollbarWidth: 'thin',
-          WebkitOverflowScrolling: 'touch',
         }}>
           {/* "New template (unsaved)" card — shown when isNew */}
           {isNew && (
@@ -148,14 +145,14 @@ export default function TemplatePicker({
               aria-pressed={true}
               onClick={onNew}
               style={{
-                flexShrink: 0, minWidth: 140,
+                minWidth: 0,
                 padding: '5px 10px', borderRadius: 8, cursor: 'pointer',
-                border: '2px solid #4f46e5', background: '#eff0fe',
+                border: '2px solid #303030', background: '#F1F1F1',
                 textAlign: 'left',
               }}
             >
               <div style={{
-                fontSize: 12, fontWeight: 700, color: '#4f46e5',
+                fontSize: 12, fontWeight: 700, color: '#303030',
                 whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                 marginBottom: 2,
               }}>
@@ -190,16 +187,16 @@ export default function TemplatePicker({
                 aria-pressed={isSelected}
                 onClick={() => onSelect(t)}
                 style={{
-                  flexShrink: 0, minWidth: 160,
+                  minWidth: 0,
                   padding: '5px 10px', borderRadius: 8, cursor: 'pointer',
-                  border:      isSelected ? '2px solid #4f46e5' : '1.5px solid #e5e7eb',
-                  background:  isSelected ? '#eff0fe'           : '#fff',
+                  border:      isSelected ? '2px solid #303030' : '1.5px solid #e5e7eb',
+                  background:  isSelected ? '#F1F1F1'           : '#fff',
                   textAlign: 'left',
                 }}
               >
                 <div style={{
                   fontSize: 12, fontWeight: 600,
-                  color: isSelected ? '#4f46e5' : '#111827',
+                  color: isSelected ? '#303030' : '#111827',
                   whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
                   marginBottom: 2,
                 }}>
@@ -229,7 +226,7 @@ export default function TemplatePicker({
         {FILTER_TABS.map(tab => (
           <button key={tab.key} onClick={() => onFilterChange(tab.key)} style={{
             padding: '5px 12px', fontSize: 11, fontWeight: 600, borderRadius: 8, cursor: 'pointer',
-            background: filter === tab.key ? '#4f46e5' : '#f3f4f6',
+            background: filter === tab.key ? '#303030' : '#f3f4f6',
             color: filter === tab.key ? '#fff' : '#374151',
             border: filter === tab.key ? 'none' : '1px solid #e5e7eb',
           }}>
@@ -301,7 +298,7 @@ export default function TemplatePicker({
                     onClick={() => setDraftField('type', key)}
                     style={{
                       padding: '6px 14px', fontSize: 12, fontWeight: 700, borderRadius: 8, cursor: 'pointer',
-                      background: draft.type === key ? '#4f46e5' : '#f3f4f6',
+                      background: draft.type === key ? '#303030' : '#f3f4f6',
                       color: draft.type === key ? '#fff' : '#374151',
                       border: draft.type === key ? 'none' : '1px solid #e5e7eb',
                     }}

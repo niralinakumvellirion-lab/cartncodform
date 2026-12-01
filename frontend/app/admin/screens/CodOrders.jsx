@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
+import { useMoney } from '../components/money';
+import EmptyState from '../components/EmptyState';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
 
 const DS = {
@@ -27,15 +29,15 @@ const DS = {
     marginBottom: 16,
   },
   pageTitle: {
-    fontSize: 22,
-    fontWeight: 800,
-    color: '#0f0f0f',
+    fontSize: 20,
+    fontWeight: 650,
+    color: '#303030',
     margin: 0,
     letterSpacing: '-0.3px',
   },
   pageSubtitle: {
     fontSize: 13,
-    color: '#9ca3af',
+    color: '#616161',
     margin: '4px 0 0',
     fontWeight: 400,
   },
@@ -47,8 +49,8 @@ const DS = {
     letterSpacing: '0.06em',
     marginBottom: 10,
   },
-  primary: '#4f46e5',
-  primaryLight: '#eef2ff',
+  primary: '#303030',
+  primaryLight: '#F1F1F1',
   success: '#16a34a',
   successLight: '#dcfce7',
   warning: '#d97706',
@@ -62,7 +64,7 @@ const DS = {
   gray600: '#4b5563',
   gray900: '#111827',
   btnPrimary: {
-    background: '#4f46e5',
+    background: '#303030',
     color: '#fff',
     border: 'none',
     borderRadius: 9,
@@ -98,8 +100,6 @@ function PageHeader({ title, subtitle, action }) {
           <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
         )}
       </div>
-      <div style={{ height: 3, background: 'linear-gradient(90deg, #4f46e5, #818cf8)',
-                    borderRadius: 2, marginTop: 12, width: 48 }} />
     </div>
   );
 }
@@ -139,6 +139,7 @@ const STATUS_CONFIG = {
 const GRID_COLS = '70px 1fr 1.2fr 120px 100px 160px';
 
 export default function CodOrders({ shop }) {
+  const fmt = useMoney(); // the store's currency
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -251,7 +252,7 @@ export default function CodOrders({ shop }) {
           <div
             style={{
               fontSize: '11px',
-              color: '#6366f1',
+              color: '#005BD3',
               fontWeight: '500',
               marginBottom: '8px',
             }}
@@ -327,7 +328,7 @@ export default function CodOrders({ shop }) {
               marginBottom: '6px',
             }}
           >
-            ₹{confirmedRevenue.toLocaleString('en-IN')}
+            {fmt(confirmedRevenue)}
           </div>
           <div style={{ fontSize: '11px', color: '#9ca3af' }}>
             from confirmed orders
@@ -421,16 +422,11 @@ export default function CodOrders({ shop }) {
             </div>
           ))
         ) : orders.length === 0 ? (
-          <div
-            style={{
-              padding: '40px',
-              textAlign: 'center',
-              color: '#9ca3af',
-              fontSize: '14px',
-            }}
-          >
-            No COD orders yet.
-          </div>
+          <EmptyState
+            title="No COD orders yet"
+            text="Orders placed with the cash on delivery form on your store show up here, with their status."
+            action={shop ? { label: 'Open your store', href: `https://${shop}`, external: true } : undefined}
+          />
         ) : isMobileView ? (
           orders.map((o, i) => (
             <div
@@ -497,10 +493,7 @@ export default function CodOrders({ shop }) {
                 <div
                   style={{ fontSize: '13px', fontWeight: '600', color: '#111827' }}
                 >
-                  ₹
-                  {(
-                    (Number(o.productPrice) || 0) * (Number(o.quantity) || 1)
-                  ).toLocaleString('en-IN')}
+                  {fmt((Number(o.productPrice) || 0) * (Number(o.quantity) || 1))}
                 </div>
               </div>
 
@@ -596,7 +589,7 @@ export default function CodOrders({ shop }) {
                     <div
                       style={{
                         fontSize: '11px',
-                        color: '#6366f1',
+                        color: '#005BD3',
                         marginTop: '2px',
                       }}
                     >
@@ -611,10 +604,7 @@ export default function CodOrders({ shop }) {
                     {o.productName} × {o.quantity}
                   </div>
                   <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-                    ₹
-                    {(
-                      (Number(o.productPrice) || 0) * (Number(o.quantity) || 1)
-                    ).toLocaleString('en-IN')}
+                    {fmt((Number(o.productPrice) || 0) * (Number(o.quantity) || 1))}
                   </div>
                 </div>
 

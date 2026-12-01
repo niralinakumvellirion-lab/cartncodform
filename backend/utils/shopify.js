@@ -4,7 +4,12 @@ const Store = require('../models/Store');
 
 const SHOPIFY_API_KEY = process.env.SHOPIFY_API_KEY;
 const SHOPIFY_API_SECRET = process.env.SHOPIFY_API_SECRET;
-const SCOPES = 'read_orders,read_products,write_discounts';
+// Must match [access_scopes] in the app's toml. The dev app (shopify.app.dev.toml) also needs
+// write_app_proxy, so backend/.env.dev sets SHOPIFY_SCOPES; the live app keeps the default.
+const DEFAULT_SCOPES = 'read_orders,read_products,write_discounts';
+const SCOPES = /^[a-z_,]+$/.test(process.env.SHOPIFY_SCOPES || '')
+  ? process.env.SHOPIFY_SCOPES
+  : DEFAULT_SCOPES;
 const API_VERSION = '2026-10';
 
 /**
@@ -224,7 +229,7 @@ async function getOnlineToken(shop, sessionToken) {
 async function fetchShopInfo(shop, accessToken) {
   try {
     const url = `https://${shop}/admin/api/${API_VERSION}/graphql.json`;
-    const query = `{ shop { email ianaTimezone name } }`;
+    const query = `{ shop { email ianaTimezone name currencyCode } }`;
     const { data } = await axios.post(
       url,
       { query },
@@ -235,11 +240,13 @@ async function fetchShopInfo(shop, accessToken) {
       email: (s && s.email) || null,
       ianaTimezone: (s && s.ianaTimezone) || null,
       shopName: (s && s.name) || null,
+      // The store currency (ISO 4217, e.g. INR, USD) for money shown in the admin.
+      currencyCode: (s && /^[A-Z]{3}$/.test(s.currencyCode || '') && s.currencyCode) || null,
     };
   } catch (err) {
     const detail = err.response ? JSON.stringify(err.response.data) : err.message;
     console.error(`[shopify] Failed to fetch shop info for ${shop}: ${detail}`);
-    return { email: null, ianaTimezone: null, shopName: null };
+    return { email: null, ianaTimezone: null, shopName: null, currencyCode: null };
   }
 }
 

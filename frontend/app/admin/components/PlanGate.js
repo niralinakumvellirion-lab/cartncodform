@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import PlanChooser from './PlanChooser';
 import { tierFromHandle } from '../screens/Plans';
+import { CurrencyContext } from './money';
 
 function currentShop() {
   if (typeof window === 'undefined') return '';
@@ -57,6 +58,8 @@ export default function PlanGate({ children }) {
   // The plan just confirmed with Shopify ({ name, detail }: "Your Starter plan is active."), or null.
   const [activated, setActivated] = useState(null);
   const recheckRef = useRef(null);
+  // The store currency for money on every admin screen (null = not known yet → INR).
+  const [currency, setCurrency] = useState(null);
 
   // While "Choose your plan" shows: ask Shopify again (the merchant may have approved a plan on Shopify's
   // page and come back to this screen). Any plan Shopify confirms (Free included) closes the chooser.
@@ -108,6 +111,7 @@ export default function PlanGate({ children }) {
     apiGet(usageUrl(shop, back))
       .then((u) => {
         if (cancelled || !u) return undefined;
+        if (typeof u.currency === 'string') setCurrency(u.currency);
         if (u.needsPlanChoice === true && Array.isArray(u.plans) && u.plans.length) {
           // Back from Shopify after approving its $0 Free plan, which Shopify may not list as a
           // subscription: record Free as the choice (unlocks nothing) instead of asking again.
@@ -134,7 +138,7 @@ export default function PlanGate({ children }) {
   }
 
   return (
-    <>
+    <CurrencyContext.Provider value={currency}>
       {activated ? (
         <div role="status" style={ui.ok}>
           <span><strong>Your {activated.name} plan is active.</strong> {activated.detail}</span>
@@ -160,7 +164,7 @@ export default function PlanGate({ children }) {
           }}
         >
           <span>{notice}</span>
-          <a href={plansHref} style={{ color: '#4F46E5', fontWeight: 700, textDecoration: 'none' }}>
+          <a href={plansHref} style={{ color: '#005BD3', fontWeight: 700, textDecoration: 'none' }}>
             See plans
           </a>
         </div>
@@ -168,7 +172,7 @@ export default function PlanGate({ children }) {
       <div aria-busy={checking || undefined} style={checking ? { visibility: 'hidden' } : undefined}>
         {children}
       </div>
-    </>
+    </CurrencyContext.Provider>
   );
 }
 

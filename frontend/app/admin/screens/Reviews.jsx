@@ -31,7 +31,7 @@ const DEFAULTS = {
   requireApproval: true,
 };
 
-const ACCENT = '#4F46E5';
+const ACCENT = '#303030';
 
 function normalize(raw) {
   const s = raw || {};
@@ -444,7 +444,7 @@ export default function Reviews({ shop }) {
                         style={{
                           ...ui.typeChip,
                           borderColor: on ? ACCENT : '#E5E7EB',
-                          background: on ? '#EEF2FF' : '#fff',
+                          background: on ? '#F1F1F1' : '#fff',
                           cursor: photosOff ? 'not-allowed' : 'pointer',
                         }}
                       >
@@ -515,8 +515,8 @@ export default function Reviews({ shop }) {
 const ui = {
   page: { maxWidth: 1080, margin: '0 auto', padding: '24px 20px 96px', fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', color: '#111827' },
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 12 },
-  title: { fontSize: 24, fontWeight: 800, margin: 0, color: '#111827' },
-  subtitle: { margin: '4px 0 0', fontSize: 13.5, color: '#6B7280' },
+  title: { fontSize: 20, fontWeight: 650, margin: 0, color: '#303030', letterSpacing: '-0.01em' },
+  subtitle: { margin: '4px 0 0', fontSize: 13.5, color: '#616161' },
   layout: { display: 'grid', gap: 20, alignItems: 'start' },
   column: { display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 },
   previewCol: { alignSelf: 'stretch', minWidth: 0 },
@@ -553,7 +553,7 @@ const ui = {
   previewSummary: { display: 'flex', alignItems: 'center', gap: 8 },
   sampleReview: { border: '1px solid #E5E7EB', borderRadius: 10, padding: 12 },
   sampleTop: { display: 'flex', alignItems: 'center', gap: 8 },
-  avatar: { width: 28, height: 28, borderRadius: 999, background: '#EEF2FF', color: ACCENT, fontWeight: 800, fontSize: 13, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 28, height: 28, borderRadius: 999, background: '#F1F1F1', color: ACCENT, fontWeight: 800, fontSize: 13, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' },
   verified: { display: 'inline-block', fontSize: 11, fontWeight: 700, color: '#065F46', background: '#D1FAE5', borderRadius: 999, padding: '1px 8px', marginTop: 2 },
   thumb: { width: 44, height: 44, borderRadius: 8, background: '#F3F4F6', color: '#9CA3AF', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 },
   helpfulBtn: { border: '1px solid #D1D5DB', background: '#fff', borderRadius: 999, padding: '4px 12px', fontSize: 12, fontWeight: 600, color: '#374151' },

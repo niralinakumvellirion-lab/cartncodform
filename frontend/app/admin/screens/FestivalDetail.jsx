@@ -284,8 +284,8 @@ export default function FestivalDetail({ shop, festivalId }) {
                       display: 'flex', alignItems: 'center', gap: 6, width: '100%',
                       padding: '8px 10px', fontSize: 12, textAlign: 'left',
                       border: 'none', borderBottom: i < arr.length - 1 ? '1px solid #f3f4f6' : 'none',
-                      background: isCurrent ? '#eef2ff' : '#fff',
-                      color: isCurrent ? '#4f46e5' : '#374151',
+                      background: isCurrent ? '#F1F1F1' : '#fff',
+                      color: isCurrent ? '#005BD3' : '#374151',
                       fontWeight: isCurrent ? 700 : 500,
                       cursor: isCurrent ? 'default' : 'pointer',
                     }}

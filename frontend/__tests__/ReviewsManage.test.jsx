@@ -70,7 +70,7 @@ describe('ReviewsManage', () => {
   it('shows the counts on each tab and switches the list', async () => {
     apiGet.mockResolvedValue({ ...list([]), counts: { pending: 2, approved: 5, hidden: 1, all: 8 } });
     render(<ReviewsManage shop={SHOP} />);
-    await screen.findByText('No reviews are waiting for you.');
+    await screen.findByText('No reviews are waiting for you');
     expect(screen.getByRole('tab', { name: /Pending\s*2/ })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Approved\s*5/ })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /All\s*8/ })).toBeInTheDocument();
@@ -86,7 +86,7 @@ describe('ReviewsManage', () => {
     render(<ReviewsManage shop={SHOP} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${BASE}/r1`, 'PATCH', { status: 'approved' }));
-    expect(await screen.findByText('No reviews are waiting for you.')).toBeInTheDocument();
+    expect(await screen.findByText('No reviews are waiting for you')).toBeInTheDocument();
   });
 
   it('offers only the actions that make sense for the status', async () => {
@@ -163,7 +163,7 @@ describe('ReviewsHome tabs', () => {
     apiGet.mockImplementation(async (url) => (url.endsWith('/settings') ? { settings: {} } : list([])));
     render(<ReviewsHome shop={SHOP} />);
     expect(screen.getByRole('tab', { name: 'Manage reviews' })).toHaveAttribute('aria-selected', 'true');
-    await screen.findByText('No reviews are waiting for you.');
+    await screen.findByText('No reviews are waiting for you');
     expect(apiGet).not.toHaveBeenCalledWith(`/api/reviews/${SHOP}/settings`);
     fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
     expect(await screen.findByRole('radiogroup', { name: 'Who can leave reviews' })).toBeInTheDocument();
