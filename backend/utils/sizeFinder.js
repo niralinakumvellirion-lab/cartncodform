@@ -400,6 +400,13 @@ function sanitizeSettings(raw) {
     }
   });
   const babyChart = r.babyChart !== undefined ? sanitizeBabyChart(r.babyChart) : DEFAULT_BABY_CHART.map(cleanBabyRow);
+  let lehengaChart;
+  try {
+    lehengaChart = r.lehengaChart !== undefined ? sanitizeLehengaChart(r.lehengaChart) : [];
+  } catch (e) {
+    if (e.field) e.message = `${KIND_NAMES.lehenga} chart · ${e.message}`;
+    throw e;
+  }
   const out = {
     storeType,
     enabled: r.enabled === true && storeType !== 'none',
@@ -419,6 +426,7 @@ function sanitizeSettings(raw) {
     },
     measureCharts,
     babyChart,
+    lehengaChart,
   };
   if (storeType === 'baby' && !babyChart.length) {
     throw validationError('Add at least one size to the size chart', 'babyChart');
@@ -456,6 +464,8 @@ function withDefaults(doc) {
     },
     measureCharts: measureChartsWithDefaults(d.measureCharts),
     babyChart: Array.isArray(d.babyChart) ? d.babyChart.map(cleanBabyRow) : DEFAULT_BABY_CHART.map(cleanBabyRow),
+    // Lehenga / chaniya choli: empty until the seller saves one (lehenga products use the clothing chart till then).
+    lehengaChart: Array.isArray(d.lehengaChart) ? d.lehengaChart.map(cleanLehengaRow) : [],
   };
 }
 
@@ -480,10 +490,11 @@ const PRODUCT_KIND_WORDS = Object.freeze([
   ['rings', ['ring', 'rings']],
   ['baby', ['baby', 'babies', 'newborn', 'infant', 'toddler', 'onesie', 'romper', 'rompers', 'bodysuit', 'jhabla',
     'jabla', 'sleepsuit']],
+  ['lehenga', ['lehenga', 'lehengas', 'lehnga', 'lengha', 'lehanga', 'chaniya', 'chania', 'ghagra', 'ghaghra', 'ghaghara']],
   ['clothing', ['kurta', 'kurtas', 'kurti', 'kurtis', 'shirt', 'shirts', 't shirt', 't shirts', 'tshirt', 'tshirts',
     'tee', 'tees', 'top', 'tops', 'dress', 'dresses', 'jeans', 'trousers', 'pants', 'shorts', 'hoodie', 'hoodies',
     'sweatshirt', 'jacket', 'blazer', 'sweater', 'blouse', 'skirt', 'jumpsuit', 'leggings', 'co ord', 'salwar',
-    'sherwani', 'lehenga', 'nightsuit', 'pyjama', 'pajama']],
+    'sherwani', 'nightsuit', 'pyjama', 'pajama']],
 ]);
 function productKind(text) {
   if (typeof text !== 'string' || !text.trim()) return '';
@@ -496,7 +507,9 @@ function productKind(text) {
 /** The finder for this product: its own kind when clear, else the store's. A store that turned it off stays off. */
 function typeForProduct(settings, productText) {
   if (!settings.enabled) return settings.storeType;
-  const kind = productKind(productText);
+  let kind = productKind(productText);
+  // No lehenga chart yet → lehenga products keep the clothing chart (how they worked before Phase 41).
+  if (kind === 'lehenga' && !(settings.lehengaChart || []).length) kind = 'clothing';
   if (!kind || kind === settings.storeType) return settings.storeType;
   // The seller removed every size from that kind's chart → no button on those products (never the wrong finder).
   if (MEASURE_TYPES[kind] && !(settings.measureCharts[kind] || []).length) return 'none';
@@ -505,7 +518,7 @@ function typeForProduct(settings, productText) {
   return kind;
 }
 /** Names for the admin and error messages. */
-const KIND_NAMES = Object.freeze({ shoes: 'Shoes', rings: 'Rings', bangles: 'Bangles', baby: 'Baby clothes', clothing: 'Clothing' });
+const KIND_NAMES = Object.freeze({ shoes: 'Shoes', rings: 'Rings', bangles: 'Bangles', baby: 'Baby clothes', clothing: 'Clothing', lehenga: 'Lehenga / Chaniya choli' });
 /** The words that send a product to each kind, for the admin ("Products named ring, rings …"). */
 const PRODUCT_WORDS = Object.freeze(Object.fromEntries(PRODUCT_KIND_WORDS.filter(([k]) => k !== 'none')));
 
@@ -533,6 +546,7 @@ function publicSettings(doc, productText = '') {
     charts: s.charts,
     measure: MEASURE_TYPES[s.storeType] ? { type: s.storeType, ...publicMeasure(s.storeType), chart: s.measureCharts[s.storeType] } : null,
     baby: s.storeType === 'baby' ? { ...BABY, chart: s.babyChart } : null,
+    lehenga: s.storeType === 'lehenga' ? { ...LEHENGA, chart: s.lehengaChart } : null,
   };
 }
 
@@ -628,10 +642,133 @@ function recommendSize(chart, body, fit) {
   return { size: pick.size, outOfRange, reasons };
 }
 
+// ── Lehenga / chaniya choli ───────────────────────────────────────────────────
+/**
+ * Chart rows (cm, flare in metres): { size, bust (blouse), waistMin–waistMax (the drawstring range), hips (0 = not
+ * given), length (chaniya length), flare (0 = not given), semiStitched (blouse can be stitched to the shopper's bust) }.
+ * A Free Size product is one row named e.g. "Free Size".
+ * The shopper: height (always — it decides whether the chaniya touches the floor), and bust / waist / hips measured,
+ * or weight + build (estimated like the clothing finder).
+ */
+const LEHENGA = Object.freeze({
+  title: 'Find your lehenga size',
+  text: 'Your height tells us how the chaniya will fall. Bust and waist tell us how the choli and chaniya will fit.',
+  caption: 'Height, bust and waist · takes 20 seconds',
+  fields: Object.freeze({
+    bust: { label: 'Blouse bust', min: 60, max: 160 },
+    waistMin: { label: 'Waist from', min: 50, max: 160 },
+    waistMax: { label: 'Waist to', min: 50, max: 170 },
+    hips: { label: 'Hips', min: 60, max: 200, optional: true },
+    length: { label: 'Chaniya length', min: 60, max: 130 },
+    flare: { label: 'Flare (m)', min: 1, max: 30, optional: true, metres: true },
+  }),
+  // The share of height from the waist to the floor (a chaniya "touches the floor" at this length).
+  waistToFloor: 0.6,
+});
+const LEHENGA_ROW_KEYS = ['bust', 'waistMin', 'waistMax', 'hips', 'length', 'flare'];
+
+function cleanLehengaRow(r) {
+  const out = { size: String(r.size) };
+  LEHENGA_ROW_KEYS.forEach((k) => { out[k] = Number(r[k]) || 0; });
+  out.semiStitched = r.semiStitched === true;
+  return out;
+}
+
+/** 1–12 rows; sizes unique; ranges from LEHENGA.fields; waist "to" ≥ "from". Throws validation errors. */
+function sanitizeLehengaChart(raw) {
+  if (!Array.isArray(raw)) throw validationError('The lehenga chart must be a list of sizes', 'lehengaChart');
+  if (raw.length > 12) throw validationError('The lehenga chart can have at most 12 sizes', 'lehengaChart');
+  const seen = new Set();
+  return raw.map((r, i) => {
+    const where = `lehengaChart.${i}`;
+    const size = String((r && r.size) || '').trim();
+    if (!size || size.length > 12) throw validationError(`Row ${i + 1}: size name must be 1–12 characters`, where);
+    const key = size.toLowerCase();
+    if (seen.has(key)) throw validationError(`Row ${i + 1}: size "${size}" is listed twice`, where);
+    seen.add(key);
+    const row = { size };
+    for (const k of LEHENGA_ROW_KEYS) {
+      const f = LEHENGA.fields[k];
+      const v = r && (r[k] === '' || r[k] == null) ? 0 : num(r[k]);
+      const value = f.metres ? Math.round(v * 10) / 10 : Math.round(v * 10) / 10;
+      if (f.optional && value === 0) { row[k] = 0; continue; }
+      if (!(value >= f.min && value <= f.max)) {
+        throw validationError(`Row ${i + 1}: ${f.label.toLowerCase()} must be ${f.min}–${f.max}${f.metres ? ' m' : ' cm'}`, where);
+      }
+      row[k] = value;
+    }
+    if (row.waistMax < row.waistMin) throw validationError(`Row ${i + 1}: waist "to" must be at least waist "from"`, where);
+    row.semiStitched = !!(r && r.semiStitched === true);
+    return row;
+  });
+}
+
+/**
+ * Shopper answers → { heightCm, bust, waist, hips|null, measured } or null.
+ * Measured: bustCm 60–160, waistCm 50–170, hipsCm optional 60–200. Else weightKg 30–200 + build (estimated).
+ */
+function sanitizeLehengaAnswers(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const heightCm = num(r.heightCm);
+  if (!(heightCm >= 120 && heightCm <= 220)) return null;
+  const bust = num(r.bustCm);
+  const waist = num(r.waistCm);
+  if (bust || waist) {
+    if (!(bust >= 60 && bust <= 160) || !(waist >= 50 && waist <= 170)) return null;
+    const hips = num(r.hipsCm);
+    if (hips && !(hips >= 60 && hips <= 200)) return null;
+    return { heightCm, bust, waist, hips: hips || null, measured: true };
+  }
+  const weightKg = num(r.weightKg);
+  if (!(weightKg >= 30 && weightKg <= 200)) return null;
+  const shape = Object.prototype.hasOwnProperty.call(SHAPES, r.shape) ? r.shape : 'average';
+  const body = estimateBody({ gender: 'women', heightCm, weightKg, shape });
+  return { heightCm, bust: body.chest, waist: body.waist, hips: null, measured: false };
+}
+
+/** Chaniya length vs the shopper's waist-to-floor: floor (±3 cm) · heels (+3…10) · long (>10) · ankle (−3…−8) · short. */
+function lehengaLengthStatus(lengthCm, heightCm) {
+  const floor = Math.round(heightCm * LEHENGA.waistToFloor);
+  const diff = lengthCm - floor;
+  let status = 'floor';
+  if (diff > 10) status = 'long';
+  else if (diff > 3) status = 'heels';
+  else if (diff < -8) status = 'short';
+  else if (diff < -3) status = 'ankle';
+  return { status, floor, diff: Math.round(diff) };
+}
+
+/**
+ * Smallest size whose blouse bust, waist range and hips (when both known) fit. None → the largest, outOfRange.
+ * Reasons: bust (right / roomy / snug, or 'alter' = semi-stitched, stitched to your bust), waist (right / roomy = below
+ * the range / snug = above it), hips (when known), length (floor / heels / long / ankle / short), flare (info).
+ */
+function recommendLehenga(chart, a) {
+  if (!Array.isArray(chart) || !chart.length || !a) return null;
+  const fits = (r) => a.bust <= r.bust + 2 && a.waist <= r.waistMax + 1 && (!r.hips || !a.hips || a.hips <= r.hips + 2);
+  let pick = chart.find(fits);
+  const outOfRange = !pick;
+  if (!pick) pick = chart[chart.length - 1];
+  const reasons = [];
+  const bustOver = a.bust - pick.bust;
+  reasons.push({ area: 'bust', status: bustOver > 2 ? 'snug' : pick.semiStitched ? 'alter' : areaStatus(pick.bust - a.bust), value: pick.bust });
+  reasons.push({
+    area: 'waist',
+    status: a.waist > pick.waistMax + 1 ? 'snug' : a.waist < pick.waistMin - 2 ? 'roomy' : 'right',
+    min: pick.waistMin, max: pick.waistMax,
+  });
+  if (pick.hips && a.hips) reasons.push({ area: 'hips', status: areaStatus(pick.hips - a.hips), value: pick.hips });
+  const len = lehengaLengthStatus(pick.length, a.heightCm);
+  reasons.push({ area: 'length', status: len.status, value: pick.length, floor: len.floor });
+  if (pick.flare) reasons.push({ area: 'flare', status: 'info', value: pick.flare });
+  return { size: pick.size, outOfRange, reasons };
+}
+
 module.exports = {
   GENDERS, SHAPES, FITS, DEFAULT_CHARTS, CARD_DEFAULTS, BUTTON_STYLES, MAX_RADIUS, ADVISOR_TEXTS, ADVISOR_OPTIONS,
   STORE_TYPES, MEASURE_TYPES, DEFAULT_MEASURE_CHARTS, STORE_TYPE_CATALOG, BABY, DEFAULT_BABY_CHART,
   sanitizeBabyChart, sanitizeBabyAnswers, recommendBaby,
   sanitizeChart, sanitizeMeasureChart, sanitizeSettings, withDefaults, publicSettings, publicMeasure, productKind, typeForProduct, PRODUCT_WORDS, KIND_NAMES,
   sanitizeAnswers, estimateBody, recommendSize, sanitizeMeasure, recommendByMeasure,
+  LEHENGA, sanitizeLehengaChart, sanitizeLehengaAnswers, recommendLehenga, lehengaLengthStatus, cleanLehengaRow,
 };

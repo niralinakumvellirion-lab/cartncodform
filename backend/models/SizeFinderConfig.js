@@ -46,6 +46,21 @@ const sizeFinderConfigSchema = new mongoose.Schema({
     }, { _id: false })],
     default: undefined,
   },
+  // Lehenga / chaniya choli (cm; flare in m): bust, waist range (drawstring), hips (0 = not given), chaniya length,
+  // flare (0 = not given), semi-stitched blouse. Empty / missing = lehenga products use the clothing chart.
+  lehengaChart: {
+    type: [new mongoose.Schema({
+      size:         { type: String, required: true },
+      bust:         { type: Number, required: true },
+      waistMin:     { type: Number, required: true },
+      waistMax:     { type: Number, required: true },
+      hips:         { type: Number, default: 0 },
+      length:       { type: Number, required: true },
+      flare:        { type: Number, default: 0 },
+      semiStitched: { type: Boolean, default: false },
+    }, { _id: false })],
+    default: undefined,
+  },
   measureCharts: {
     shoes:   { type: [measureRowSchema], default: undefined },
     rings:   { type: [measureRowSchema], default: undefined },
