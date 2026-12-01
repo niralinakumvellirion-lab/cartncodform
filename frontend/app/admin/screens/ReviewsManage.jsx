@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
+import EmptyState from '../components/EmptyState';
 
 const TABS = [
   { key: 'pending', label: 'Pending' },
@@ -100,7 +101,7 @@ function ReviewCard({ review, busy, onSetStatus, onDelete }) {
   );
 }
 
-export default function ReviewsManage({ shop }) {
+export default function ReviewsManage({ shop, onOpenSettings }) {
   const [tab, setTab] = useState('pending');
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
@@ -188,7 +189,17 @@ export default function ReviewsManage({ shop }) {
       ) : error ? (
         <div style={ui.error} role="alert">{error}</div>
       ) : items.length === 0 ? (
-        <div style={ui.empty}>{EMPTY_TEXT[tab]}</div>
+        tab === 'all' || tab === 'pending' ? (
+          <div style={{ ...ui.empty, padding: 0 }}>
+            <EmptyState
+              title={tab === 'all' ? 'No reviews yet' : 'No reviews are waiting for you'}
+              text="When a customer writes a review on a product page, it shows up here for you to approve or hide."
+              action={onOpenSettings ? { label: 'Review settings', onClick: onOpenSettings } : undefined}
+            />
+          </div>
+        ) : (
+          <div style={ui.empty}>{EMPTY_TEXT[tab]}</div>
+        )
       ) : (
         <div style={{ ...ui.list, opacity: loading ? 0.6 : 1 }}>
           {items.map((r) => (

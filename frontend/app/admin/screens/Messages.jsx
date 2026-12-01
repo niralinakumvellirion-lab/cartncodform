@@ -5,6 +5,7 @@ import { apiGet } from '../../../lib/api';
 import DateRangeFilter, { getDateRange, matchDatePreset, DATE_FILTERS } from '../components/DateRangeFilter';
 import { getCustomerEmail } from './customerShared';
 import { money, useMoney } from '../components/money';
+import EmptyState from '../components/EmptyState';
 
 const DS = {
   page: {
@@ -468,13 +469,19 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
         ) : filteredMessages.length === 0 ? (
           <div
             style={{
-              padding: '40px',
+              padding: filter === 'all' ? 0 : '40px',
               textAlign: 'center',
               color: '#9ca3af',
               fontSize: '14px',
             }}
           >
-            {filter === 'whatsapp' ? 'No WhatsApp messages in this period.' : 'No messages yet.'}
+            {filter === 'all' ? (
+              <EmptyState
+                title="No messages in this period"
+                text="Messages the app sends by itself show up here, with who opened them and who bought after."
+                action={{ label: 'Set up Automation', href: '/admin/automation' }}
+              />
+            ) : filter === 'whatsapp' ? 'No WhatsApp messages in this period.' : 'No messages of this kind in this period.'}
           </div>
         ) : (
           filteredMessages.map((m, i) => {

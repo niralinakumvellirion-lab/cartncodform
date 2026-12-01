@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import FilterDropdown from '../components/FilterDropdown';
 import { getCustomerEmail } from './customerShared';
+import EmptyState from '../components/EmptyState';
 
 const DS = {
   page: {
@@ -992,9 +993,17 @@ export default function JourneyScreen({ shop }) {
               ))
             : filteredCustomers.length === 0
               ? (
-                <div style={{ padding: '40px', textAlign: 'center', color: '#9ca3af', fontSize: '14px' }}>
-                  No customers with active signals.
-                </div>
+                filter === 'all' ? (
+                  <EmptyState
+                    title="Nobody to act on right now"
+                    text="Customers show up here when they do something worth a message, like leaving a cart or coming back to a product."
+                    action={{ label: 'See automatic messages', href: '/admin/automation' }}
+                  />
+                ) : (
+                  <div style={{ padding: '40px', textAlign: 'center', color: '#616161', fontSize: '14px' }}>
+                    No customers with this signal right now.
+                  </div>
+                )
               )
               : filteredCustomers.map((c, i) => {
                   const profile = c.profile;

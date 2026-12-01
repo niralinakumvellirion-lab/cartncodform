@@ -163,6 +163,13 @@ export default function EmailTemplatesScreen() {
 
   useEffect(() => { loadTemplates(); }, []);
 
+  // Nothing chosen (no ?template=): open the first template so the preview is never blank (Phase 34).
+  useEffect(() => {
+    if (templateParam || selectedId || isNew || templates.length === 0 || templateAutoSelected.current) return;
+    templateAutoSelected.current = true;
+    _doSelectTemplate(templates[0]);
+  }, [templates]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Auto-select from URL param
   useEffect(() => {
     if (!templateParam || templateAutoSelected.current || templates.length === 0) return;
@@ -790,6 +797,12 @@ export default function EmailTemplatesScreen() {
       className="es-root"
       style={{ fontFamily: DS.fontFamily }}
     >
+      <div className="es-title">
+        <h1 style={{ fontSize: 20, fontWeight: 650, color: '#303030', margin: 0 }}>Email templates</h1>
+        <p style={{ fontSize: 13, color: '#616161', margin: '4px 0 0' }}>
+          The emails the app sends, and ones you send yourself. Pick a template to change its words, photo, colours and layout.
+        </p>
+      </div>
       {/* head area */}
       <div className="es-head">
         {headerJSX}
@@ -828,8 +841,8 @@ export default function EmailTemplatesScreen() {
           --stage: #e8e8ee;
           display: grid;
           grid-template-columns: minmax(0,430px) minmax(0,1fr);
-          grid-template-areas: "head stage" "panel stage";
-          grid-template-rows: auto 1fr;
+          grid-template-areas: "title title" "head stage" "panel stage";
+          grid-template-rows: auto auto 1fr;
           gap: 16px 22px;
           align-items: start;
           padding: 16px;
@@ -837,6 +850,7 @@ export default function EmailTemplatesScreen() {
           box-sizing: border-box;
           min-height: 520px;
         }
+        .es-title { grid-area: title; }
         .es-head {
           grid-area: head;
           background: var(--card);
@@ -868,7 +882,7 @@ export default function EmailTemplatesScreen() {
         @media (max-width: 980px) {
           .es-root {
             grid-template-columns: minmax(0,1fr);
-            grid-template-areas: "head" "stage" "panel";
+            grid-template-areas: "title" "head" "stage" "panel";
           }
           .es-stage {
             position: static;

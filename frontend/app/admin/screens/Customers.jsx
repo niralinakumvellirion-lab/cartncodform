@@ -8,6 +8,7 @@ import { DS, StageBadge, ReachIcons, useWhatsapp, getCustomerEmail } from './cus
 import DateRangeFilter, { getDateRange, matchDatePreset } from '../components/DateRangeFilter';
 import FilterDropdown from '../components/FilterDropdown';
 import { useMoney, useCurrency, currencySymbol } from '../components/money';
+import EmptyState from '../components/EmptyState';
 
 function PageHeader({ title, subtitle, action }) {
   return (
@@ -705,7 +706,7 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
     <div style={{ ...DS.page, overflowX: 'hidden', width: '100%' }}>
       <PageHeader
         title="Customers"
-        subtitle="All push notification subscribers"
+        subtitle="Everyone who shared a contact or opted in"
         action={
           <button
             ref={exportBtnRef}
@@ -1153,16 +1154,17 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
                 );
               })
             ) : (
-              <div
-                style={{
-                  padding: '32px 16px',
-                  textAlign: 'center',
-                  fontSize: '13px',
-                  color: '#9ca3af',
-                }}
-              >
-                No customers match this view.
-              </div>
+              filter === 'everyone' && !search.trim() && !activeSignalType ? (
+                <EmptyState
+                  title="No customers in this period"
+                  text="People show up here when they allow notifications, leave an email or place a COD order."
+                  action={{ label: 'Set up the popup offer', href: '/admin/discounts?tab=popup' }}
+                />
+              ) : (
+                <div style={{ padding: '32px 16px', textAlign: 'center', fontSize: '13px', color: '#616161' }}>
+                  No customers match this view.
+                </div>
+              )
             )}
           </div>
         </div>
