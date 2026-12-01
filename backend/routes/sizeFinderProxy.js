@@ -17,6 +17,7 @@ const { verifyProxySignature } = require('../utils/shopify');
 const {
   publicSettings, withDefaults, sanitizeAnswers, estimateBody, recommendSize,
   MEASURE_TYPES, sanitizeMeasure, recommendByMeasure, sanitizeBabyAnswers, recommendBaby, typeForProduct,
+  sanitizeLehengaAnswers, recommendLehenga,
 } = require('../utils/sizeFinder');
 
 const router = express.Router();
@@ -77,7 +78,13 @@ router.post('/recommend', guard, async (req, res) => {
     const measured = !!MEASURE_TYPES[kind] || kind === 'baby';
     let answers = null;
     let result;
-    if (kind === 'baby') {
+    if (kind === 'lehenga') {
+      // Height + bust / waist / hips (or weight + build): used for the calculation only.
+      const lh = sanitizeLehengaAnswers(req.body);
+      if (!lh) return res.status(400).json({ ok: false, error: 'Check your height and measurements and try again.' });
+      if (!settings.lehengaChart.length) return res.status(400).json({ ok: false, error: 'No size chart yet' });
+      result = recommendLehenga(settings.lehengaChart, lh);
+    } else if (kind === 'baby') {
       // Baby's length + weight, or age: used for the calculation only.
       const baby = sanitizeBabyAnswers(req.body);
       if (!baby) return res.status(400).json({ ok: false, error: 'Check your baby’s details and try again.' });
@@ -112,7 +119,7 @@ router.post('/recommend', guard, async (req, res) => {
           'sizeProfile.size': result.size,
           'sizeProfile.gender': answers ? answers.gender : null,
           'sizeProfile.fit': answers ? answers.fit : null,
-          'sizeProfile.kind': measured ? kind : 'clothing',
+          'sizeProfile.kind': measured || kind === 'lehenga' ? kind : 'clothing',
           'sizeProfile.updatedAt': new Date(),
         });
         saved = !!profile;

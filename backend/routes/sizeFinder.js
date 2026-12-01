@@ -14,6 +14,7 @@ const {
   sanitizeSettings, withDefaults, sanitizeChart, sanitizeAnswers, estimateBody, recommendSize,
   STORE_TYPE_CATALOG, MEASURE_TYPES, publicMeasure, sanitizeMeasureChart, sanitizeMeasure, recommendByMeasure,
   BABY, sanitizeBabyChart, sanitizeBabyAnswers, recommendBaby, PRODUCT_WORDS, KIND_NAMES,
+  LEHENGA, sanitizeLehengaChart, sanitizeLehengaAnswers, recommendLehenga,
 } = require('../utils/sizeFinder');
 
 // What the admin needs besides the settings: the search words and each measure type's words/ranges.
@@ -21,6 +22,7 @@ const ADMIN_META = {
   storeTypes: STORE_TYPE_CATALOG,
   measureTypes: Object.fromEntries(Object.keys(MEASURE_TYPES).map((t) => [t, publicMeasure(t)])),
   babyType: BABY,
+  lehengaType: LEHENGA, // phase 41: lehenga / chaniya choli chart fields and words
   // Products whose name / type / tags have these words get that kind's finder in any store (phase 21).
   productWords: PRODUCT_WORDS,
   kindNames: KIND_NAMES,
@@ -70,6 +72,21 @@ router.post('/:shopDomain/preview', requireAuth, requireStoreOwner, (req, res) =
   // Shoes / rings / bangles: { storeType, chart: [{ size, value }], value }.
   // Baby: { storeType: 'baby', chart: [{ size, maxLength, maxWeight, maxAge }], answers }.
   const type = req.body && req.body.storeType;
+  // Lehenga: { storeType: 'lehenga', chart: [lehenga rows], answers: { heightCm, bustCm, waistCm, hipsCm | weightKg, shape } }.
+  if (type === 'lehenga') {
+    const answers = sanitizeLehengaAnswers(req.body.answers);
+    if (!answers) return res.status(400).json({ error: 'The height or measurements are out of range' });
+    let rows;
+    try {
+      rows = sanitizeLehengaChart(req.body.chart);
+    } catch (err) {
+      if (err.isValidation) return res.status(400).json({ error: err.message, field: err.field });
+      return res.status(500).json({ error: 'Could not work out a size' });
+    }
+    if (!rows.length) return res.status(400).json({ error: 'This size chart is empty' });
+    const r = recommendLehenga(rows, answers);
+    return res.json({ size: r.size, outOfRange: r.outOfRange, reasons: r.reasons });
+  }
   if (type === 'baby') {
     const answers = sanitizeBabyAnswers(req.body.answers);
     if (!answers) return res.status(400).json({ error: 'The baby’s details are out of range' });

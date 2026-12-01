@@ -16,6 +16,17 @@ export const AREAS = [
 ];
 
 // Show a cm value in the chosen unit (1 decimal for inches), and back.
+// Phase 41 — a Free Size lehenga / chaniya choli as a starting row (cm): 40" bust, 28–42" waist, 42" length, 4 m flare.
+export const LEHENGA_FREE_SIZE = { size: 'Free Size', bust: 101.6, waistMin: 71.1, waistMax: 106.7, hips: 0, length: 106.7, flare: 4, semiStitched: true };
+export const LEHENGA_COLUMNS = [
+  { key: 'bust', label: 'Blouse bust' },
+  { key: 'waistMin', label: 'Waist from' },
+  { key: 'waistMax', label: 'Waist to' },
+  { key: 'hips', label: 'Hips', hint: 'optional' },
+  { key: 'length', label: 'Chaniya length' },
+  { key: 'flare', label: 'Flare', hint: 'm, optional', metres: true },
+];
+
 export function toUnit(cm, unit) {
   const n = Number(cm) || 0;
   if (!n) return '';
@@ -212,6 +223,79 @@ export default function SizeFinderScreen({ shop }) {
             + Add a size
           </button>
         )}
+      </>
+    );
+  }
+
+  // Lehenga / chaniya choli chart (phase 41): bust, waist range (drawstring), hips, chaniya length, flare, semi-stitched.
+  function setLehengaRows(next) {
+    setSettings((s) => ({ ...s, lehengaChart: next }));
+    setMessage('');
+  }
+  function lehengaTable(list) {
+    const edit = (i, patch) => setLehengaRows(list.map((x, idx) => (idx === i ? { ...x, ...patch } : x)));
+    return (
+      <>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={ui.table} aria-label="Lehenga / Chaniya choli size chart">
+            <thead>
+              <tr>
+                <th style={ui.th}>Size</th>
+                {LEHENGA_COLUMNS.map((c) => (
+                  <th key={c.key} style={ui.th}>
+                    {c.label} ({c.metres ? 'm' : unit}){c.hint && !c.metres ? <span style={{ fontWeight: 400, color: '#616161' }}> · optional</span> : null}
+                    {c.metres ? <span style={{ fontWeight: 400, color: '#616161' }}> · optional</span> : null}
+                  </th>
+                ))}
+                <th style={ui.th}>Semi-stitched blouse</th>
+                <th style={ui.th} />
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((r, i) => (
+                <tr key={i}>
+                  <td style={ui.td}>
+                    <input value={r.size} maxLength={12} onChange={(e) => edit(i, { size: e.target.value })} style={ui.cell} aria-label={`Lehenga row ${i + 1} size`} />
+                  </td>
+                  {LEHENGA_COLUMNS.map((c) => (
+                    <td key={c.key} style={ui.td}>
+                      <input
+                        type="number"
+                        step={c.metres ? 0.5 : 0.5}
+                        value={c.metres ? (r[c.key] ? r[c.key] : '') : (r[c.key] ? toUnit(r[c.key], unit) : '')}
+                        placeholder={c.hint ? '—' : ''}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          edit(i, { [c.key]: v === '' ? 0 : c.metres ? Number(v) : fromUnit(v, unit) });
+                        }}
+                        style={{ ...ui.cell, maxWidth: 96 }}
+                        aria-label={`Lehenga row ${i + 1} ${c.label.toLowerCase()}`}
+                      />
+                    </td>
+                  ))}
+                  <td style={{ ...ui.td, textAlign: 'center' }}>
+                    <input type="checkbox" checked={!!r.semiStitched} onChange={(e) => edit(i, { semiStitched: e.target.checked })} aria-label={`Lehenga row ${i + 1} semi-stitched blouse`} />
+                  </td>
+                  <td style={ui.td}>
+                    <button type="button" onClick={() => setLehengaRows(list.filter((_, idx) => idx !== i))} style={ui.remove} aria-label={`Remove lehenga row ${i + 1}`}>✕</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {list.length < 12 && (
+            <button type="button" style={ui.add} onClick={() => setLehengaRows([...list, { size: '', bust: 0, waistMin: 0, waistMax: 0, hips: 0, length: 0, flare: 0, semiStitched: false }])}>
+              + Add a size
+            </button>
+          )}
+          {!list.length && (
+            <button type="button" style={ui.add} onClick={() => setLehengaRows([{ ...LEHENGA_FREE_SIZE }])}>
+              + Add Free Size (semi-stitched)
+            </button>
+          )}
+        </div>
       </>
     );
   }
@@ -742,7 +826,7 @@ export default function SizeFinderScreen({ shop }) {
       </section>
       ))}
 
-      {tab === 'chart' && isOn && otherKinds.length > 0 && (
+      {tab === 'chart' && isOn && (
       <section style={ui.card} aria-label="Other products">
         <SectionHead title="Other products in your store" text="Products with these words in their name, type or tags get their own Find my size, using these charts — in any store." />
         <div className="sf-others">
@@ -774,6 +858,33 @@ export default function SizeFinderScreen({ shop }) {
               </div>
             );
           })}
+          {(() => {
+            const list = settings.lehengaChart || [];
+            const open = otherOpen === 'lehenga';
+            const words = ((meta.productWords && meta.productWords.lehenga) || []).slice(0, 5);
+            return (
+              <div className={`sf-other${open ? ' is-open' : ''}`}>
+                <button type="button" className="sf-otherhead" aria-expanded={open} aria-label="Lehenga / Chaniya choli chart" onClick={() => setOtherOpen(open ? '' : 'lehenga')}>
+                  <span className="sf-othercopy">
+                    <span className="sf-othername">Lehenga / Chaniya choli</span>
+                    <span className="sf-help">Bust, waist range, length → size and floor length · named {words.map((w) => `“${w}”`).join(', ')}…</span>
+                  </span>
+                  <span className={`sf-otherstate${list.length ? '' : ' is-off'}`}>{list.length ? `${list.length} size${list.length === 1 ? '' : 's'}` : 'Uses Clothing chart'}</span>
+                  <span className="sf-otheraction">{open ? 'Done' : 'Edit chart'}</span>
+                </button>
+                {open && (
+                  <div className="sf-otherbody">
+                    <p style={ui.tip}>
+                      Body measurements the lehenga fits, in {unit}. <b>Waist from / to</b> is the drawstring range. <b>Chaniya length</b> tells
+                      shoppers if it will touch the floor at their height. For a Free Size product use one row named like the size on the
+                      product (e.g. “Free Size”). Leave the chart empty to keep using the Clothing chart for lehengas.
+                    </p>
+                    {lehengaTable(list)}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </section>
       )}
