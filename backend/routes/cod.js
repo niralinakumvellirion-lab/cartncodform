@@ -65,8 +65,8 @@ router.post('/order', async (req, res) => {
     const store = await Store.findOne({ shopDomain: order.shopDomain });
     const ownerEmail = (store && store.ownerEmail) || process.env.TEST_OWNER_EMAIL;
     if (ownerEmail) {
-      sendNewCodOrderEmail(order, ownerEmail);
-      console.log(`[cod] New COD order email triggered for owner: ${ownerEmail}`);
+      sendNewCodOrderEmail(order, ownerEmail, { currency: store && store.currencyCode });
+      console.log('[cod] New COD order email triggered for owner'); // never log the address (PII)
     } else {
       console.log('[cod] No owner email available (set TEST_OWNER_EMAIL) — skipping notification');
     }

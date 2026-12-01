@@ -519,6 +519,13 @@ router.get('/cod-form', async (req, res) => {
     }
   } catch (_) { /* keep defaults */ }
 
+  // The store's currency (ISO code) for every amount on the form; INR when not known yet.
+  let currency = 'INR';
+  try {
+    const cs = await Store.findOne({ shopDomain: shop }).select('currencyCode').lean();
+    if (cs && /^[A-Z]{3}$/.test(cs.currencyCode || '')) currency = cs.currencyCode;
+  } catch (_) { /* INR */ }
+
   // "Pay online and save" offer (Starter plan and above, when the merchant turned it on).
   let prepaidBoot = null;
   try {
@@ -545,7 +552,7 @@ router.get('/cod-form', async (req, res) => {
   // Values handed to the inline script — JSON-encoded with "<", U+2028/2029
   // neutralised so the payload can never break out of the <script> element.
   const bootJson = JSON.stringify({
-    shop, productName, price, productId,
+    shop, productName, price, productId, currency,
     variantId: variantParam,
     quantity: quantityParam,
     prepaid: prepaidBoot,
@@ -746,11 +753,36 @@ ${poColors ? `  /* post-order colour overrides */
     }
     return best;
   }
+  // Same rule as backend/utils/quantityTiers.discountedUnitPrice (whole cents, half-up).
   function qtDiscountedUnit(price, pct) {
-    var raw = price * (1 - pct / 100);
-    return Math.round((raw + 1e-10) * 100) / 100;
+    var pc = Math.round(Number(price) * 100);
+    return Math.round((pc * (100 - pct)) / 100) / 100;
   }
-  function qtFmtRs(n) { return '\\u20b9' + n.toFixed(2); }
+  // Money in the store's currency (BOOT.currency, ISO code), e.g. $20.79 or \u20b91,499.00.
+  var CUR = /^[A-Z]{3}$/.test(BOOT.currency || '') ? BOOT.currency : 'INR';
+  function ccfMoney(n, dropZeros) {
+    var v = Number(n) || 0;
+    var whole = dropZeros && Math.round(v) === v;
+    try {
+      return new Intl.NumberFormat(CUR === 'INR' ? 'en-IN' : 'en-US', {
+        style: 'currency', currency: CUR,
+        minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2
+      }).format(v);
+    } catch (e) { return CUR + ' ' + v.toFixed(2); }
+  }
+  function qtFmtRs(n) { return ccfMoney(n); }
+
+  // Phase 36 — the shopper's popup code (saved by ccf-push.js on this store) and ONE discount: whichever
+  // saves more, the quantity tier or the code. The server checks the code with Shopify and decides again.
+  function ccfClaim() {
+    try {
+      var c = JSON.parse(localStorage.getItem('ccf_claimed_discount') || 'null');
+      if (c && c.code && Number(c.exp) > Date.now() && Number(c.pct) > 0) return c;
+    } catch (e) {}
+    return null;
+  }
+  var CLAIM = ccfClaim();
+  var chosenCode = '';
   // Bundle price, same rule as backend/utils/quantityTiers.tierTotal:
   // flat 'amount' off the bundle, or % off each item (rounded per item).
   function qtTotal(price, qty, tier) {
@@ -766,6 +798,27 @@ ${poColors ? `  /* post-order colour overrides */
     var qty = qtyInput ? (Number(qtyInput.value) || 1) : 1;
     var price = Number(BOOT.price) || 0;
     var tier = QT.enabled ? qtPickTier(QT.tiers, qty) : null;
+    var subC = Math.round(price * 100) * qty;
+    var tierOffC = tier ? subC - Math.round(qtTotal(price, qty, tier) * 100) : 0;
+    var codeOffC = CLAIM ? Math.round((subC * Number(CLAIM.pct)) / 100) : 0;
+    chosenCode = '';
+    if (codeOffC > 0 && codeOffC > tierOffC) {
+      chosenCode = CLAIM.code;
+      priceLine.innerHTML = '';
+      priceLine.appendChild(document.createTextNode(
+        qty + ' \u00d7 ' + qtFmtRs(price) + ' = ' + qtFmtRs((subC - codeOffC) / 100) + ' \u2014 ' + CLAIM.pct + '% off'));
+      var cs = document.createElement('span');
+      cs.style.cssText = 'display:block;font-size:12px;color:#16a34a;margin-top:2px;';
+      cs.textContent = 'Your code ' + CLAIM.code + ' applied \u00b7 You save ' + qtFmtRs(codeOffC / 100);
+      priceLine.appendChild(cs);
+      if (tierOffC > 0) {
+        var cn = document.createElement('span');
+        cn.style.cssText = 'display:block;font-size:11px;color:#6b7280;margin-top:2px;';
+        cn.textContent = 'One discount per order \u2014 your code saves more than the quantity discount.';
+        priceLine.appendChild(cn);
+      }
+      return;
+    }
     if (tier) {
       var total = qtTotal(price, qty, tier);
       var orig = Math.round(price * qty * 100) / 100;
@@ -781,6 +834,12 @@ ${poColors ? `  /* post-order colour overrides */
       s.style.cssText = 'display:block;font-size:12px;color:#16a34a;margin-top:2px;';
       s.textContent = 'You save ' + qtFmtRs(saving);
       priceLine.appendChild(s);
+      if (CLAIM) {
+        var tn = document.createElement('span');
+        tn.style.cssText = 'display:block;font-size:11px;color:#6b7280;margin-top:2px;';
+        tn.textContent = 'One discount per order \u2014 this saves more than your code ' + CLAIM.code + '.';
+        priceLine.appendChild(tn);
+      }
       // Tier perks (free shipping / free gift) — carry upward from lower tiers, same rule as
       // backend/utils/quantityTiers.perksFor. The merchant adds them to the COD order.
       var perks = [];
@@ -817,7 +876,7 @@ ${poColors ? `  /* post-order colour overrides */
   var ppBtn = document.getElementById('ccf-pp-btn');
   var ppErr = document.getElementById('ccf-pp-err');
   var PP_UNAVAILABLE = 'Paying online is not available right now. Please use Cash on Delivery.';
-  function ppMoney(n) { return '\\u20b9' + (Math.round(n) === n ? String(n) : n.toFixed(2)); }
+  function ppMoney(n) { return ccfMoney(n, true); }
   function ppQty() {
     var el = form.querySelector('input[name="quantity"]');
     return Math.max(1, Math.floor(el ? (Number(el.value) || 1) : 1));
@@ -922,7 +981,8 @@ ${poColors ? `  /* post-order colour overrides */
         quantity: Number(data.get('quantity')) || 1,
         productName: BOOT.productName,
         productPrice: Number(BOOT.price) || 0,
-        productId: BOOT.productId
+        productId: BOOT.productId,
+        discountCode: chosenCode || null
       })
     })
       .then(function (r) {
@@ -1145,6 +1205,18 @@ router.post('/cod-order', async (req, res) => {
       }
     } catch (_) {}
 
+    // Phase 36 — one discount per order: the tier or the shopper's popup code, whichever saves more.
+    // The code is checked with Shopify here (never trusted from the browser).
+    const { lookupCodePercent, pickBestDiscount, cleanCode } = require('../utils/codDiscount');
+    const askedCode = cleanCode(req.body.discountCode);
+    const codePct = askedCode ? await lookupCodePercent(shop, askedCode) : null;
+    const best = pickBestDiscount(cleanPrice, cleanQty, tierDiscount,
+      codePct ? { code: askedCode, percent: codePct } : null);
+    if (best.source === 'code') {
+      // The code replaces the tier (its perks too: Shopify's checkout gives one or the other).
+      tierDiscount = { percent: 0, amount: 0, freeShipping: false, freeGift: '' };
+    }
+
     const order = await CodOrder.create({
       shopDomain: shop,
       name: String(name).trim(),
@@ -1157,6 +1229,8 @@ router.post('/cod-order', async (req, res) => {
       productPrice: cleanPrice,
       quantity: cleanQty,
       tierDiscount,
+      discount: { source: best.source, code: best.code, percent: best.percent, amount: best.amount },
+      total: best.total,
       status: 'pending',
     });
 
@@ -1180,7 +1254,7 @@ router.post('/cod-order', async (req, res) => {
     const store = await Store.findOne({ shopDomain: order.shopDomain });
     const ownerEmail = (store && store.ownerEmail) || process.env.TEST_OWNER_EMAIL;
     if (ownerEmail) {
-      sendNewCodOrderEmail(order, ownerEmail);
+      sendNewCodOrderEmail(order, ownerEmail, { currency: store && store.currencyCode });
       console.log(`[proxy] New COD order email triggered for owner`);
     } else {
       console.log('[proxy] No owner email available — skipping notification');
@@ -1219,7 +1293,10 @@ router.post('/cod-order', async (req, res) => {
       }
     } catch (_) {}
 
-    return res.status(201).json({ success: true, orderId: order._id, isFirstOrder, hasBirthday });
+    return res.status(201).json({
+      success: true, orderId: order._id, isFirstOrder, hasBirthday,
+      total: best.total, discount: { source: best.source, code: best.code, amount: best.amount },
+    });
   } catch (err) {
     console.error('[proxy] POST /cod-order error:', err.message);
     return res.status(500).json({ success: false, error: 'Failed to save COD order' });
