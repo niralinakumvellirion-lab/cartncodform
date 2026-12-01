@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
+import ThemeBlockSetup from '../components/ThemeBlockSetup';
 
 const DS = {
   page: {
@@ -207,6 +208,15 @@ export default function CodOrders({ shop }) {
       <PageHeader
         title="COD Orders"
         subtitle="Cash on delivery order management"
+      />
+
+      {/* The COD order button is a theme app block: no theme code to edit (App Review 5.1.2). */}
+      <ThemeBlockSetup
+        shop={shop}
+        handle="cod-button"
+        blockName="COD order button"
+        place="under the Add to cart button"
+        whenLive="It opens your COD form with the product, the option the shopper picked and the quantity filled in."
       />
 
       {error && (

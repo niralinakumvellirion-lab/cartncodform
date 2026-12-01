@@ -66,10 +66,34 @@ describe('every linked block exists in the theme extension', () => {
       ...[...src('app/admin/screens/Discounts.jsx').matchAll(/addProductBlockUrl\([^,]+,\s*'([\w-]+)'/g)].map((m) => m[1]),
       ...[...src('app/admin/screens/QuantityTiers.jsx').matchAll(/handle="([\w-]+)"/g)].map((m) => m[1]),
       ...[...src('app/admin/screens/Reviews.jsx').matchAll(/handle="([\w-]+)"/g)].map((m) => m[1]),
+      ...[...src('app/admin/screens/CodOrders.jsx').matchAll(/handle="([\w-]+)"/g)].map((m) => m[1]),
       src('lib/themeEditor.js').match(/activateEmbedUrl\(shop, handle = '([\w-]+)'/)[1],
     ];
-    expect(handles).toEqual(['birthday-product', 'quantity-tiers', 'product-reviews', 'push-notifications']);
+    expect(handles).toEqual(['birthday-product', 'quantity-tiers', 'product-reviews', 'cod-button', 'push-notifications']);
     for (const h of handles) expect(fs.existsSync(path.join(blocks, `${h}.liquid`))).toBe(true);
+  });
+});
+
+describe('no admin text asks merchants to edit theme code (App Review 5.1.2)', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const dir = path.join(__dirname, '../app/admin');
+  const files = [];
+  (function walk(d) {
+    for (const f of fs.readdirSync(d)) {
+      const p = path.join(d, f);
+      if (fs.statSync(p).isDirectory()) walk(p);
+      else if (/\.(jsx?|tsx?)$/.test(f)) files.push(p);
+    }
+  })(dir);
+
+  it('no Liquid snippets or "edit your theme code" instructions in any admin screen', () => {
+    expect(files.length).toBeGreaterThan(20);
+    for (const f of files) {
+      const src = fs.readFileSync(f, 'utf8');
+      expect([path.basename(f), /\{\{\s*product\.|selected_or_first_available_variant|edit (?:your )?theme(?:'s)? code|theme\.liquid/i.test(src)])
+        .toEqual([path.basename(f), false]);
+    }
   });
 });
 
