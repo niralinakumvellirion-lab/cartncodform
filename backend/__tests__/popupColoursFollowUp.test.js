@@ -411,10 +411,10 @@ function renderColours(overrides = {}) {
 
 describe('F: Colours view renderToStaticMarkup', () => {
   describe('off — popup not enabled', () => {
-    test('Colours view not rendered when popup is off', () => {
-      // No birthdayCapture.popup.enabled → panel is not rendered
+    test('Colours view is reachable while the birthday step is off (Phase 33: no lock)', () => {
+      // Colours show only when the Colours view is picked; the Wording|Colours switch is there while off.
       const html = renderColours();
-      expect(html).not.toContain('Accent colour');
+      expect(html).toContain('background:#E8E8F7');
     });
   });
 
