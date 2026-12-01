@@ -216,6 +216,17 @@
       '.ccf-sf-hero{margin:12px 0 0;padding:12px 14px;border-radius:14px;background:#FAFAF9;border:1px solid #EFEEEC}',
       '.ccf-sf-rtitle{margin:0;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6B7280}',
       '.ccf-sf-big{display:flex;align-items:center;gap:10px;margin:4px 0 2px}',
+      // Phase 42 — lehenga: optional measurements and the fit facts under the size.
+      '.ccf-sf-lhm{margin:12px 0 4px;border:1px solid #E5E7EB;border-radius:12px;padding:0 12px}',
+      '.ccf-sf-lhm summary{cursor:pointer;padding:10px 0;font-size:13px;font-weight:650;color:#111}',
+      '.ccf-sf-lhm-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 0 12px}',
+      '.ccf-sf-lhm-grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#4B5563}',
+      '.ccf-sf-lhm-grid input{width:100%;box-sizing:border-box;border:1px solid #D1D5DB;border-radius:8px;padding:8px;font-size:14px}',
+      '.ccf-sf-lhm-note{font-size:11.5px;color:#6B7280;margin:0 0 10px}',
+      '.ccf-sf-lhfacts{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}',
+      '.ccf-sf-lhfacts li{display:flex;gap:7px;align-items:flex-start;font-size:12.5px;line-height:1.35;color:#374151}',
+      '.ccf-sf-lhfacts li::before{content:"";flex:none;width:7px;height:7px;margin-top:5px;border-radius:50%;background:#16A34A}',
+      '.ccf-sf-lhfacts li.is-warn::before{background:#D97706}',
       '.ccf-sf-big{flex-wrap:wrap;row-gap:6px}',
       '.ccf-sf-big b{font-size:34px;line-height:1;font-weight:750;letter-spacing:-.02em;color:#111;white-space:nowrap}',
       '.ccf-sf-big b.is-long{font-size:26px}',
@@ -1247,6 +1258,39 @@
       '</g>' + (dress ? garmentSvg(dress, gender) : '') + '</svg>';
   }
 
+  // Phase 42 — a lehenga result's reasons as short lines (ok = green dot, warn = amber). unit 'in' | 'cm'.
+  function lehengaFacts(reasons, unit) {
+    var fmt = function (cm) {
+      return unit === 'in' ? Math.round(Number(cm) / CM_PER_IN) + '″' : Math.round(Number(cm)) + ' cm';
+    };
+    var out = [];
+    (reasons || []).forEach(function (r) {
+      if (r.area === 'bust') {
+        out.push(r.status === 'alter' ? { ok: true, text: 'Semi-stitched blouse — it can be stitched to your bust' }
+          : r.status === 'snug' ? { ok: false, text: 'Blouse may be tight at the bust (up to ' + fmt(r.value) + ')' }
+          : r.status === 'roomy' ? { ok: true, text: 'Blouse a little roomy at the bust' }
+          : { ok: true, text: 'Blouse fits your bust' });
+      } else if (r.area === 'waist') {
+        var range = fmt(r.min) + '–' + fmt(r.max);
+        out.push(r.status === 'snug' ? { ok: false, text: 'Waist may be too small for you (' + range + ')' }
+          : r.status === 'roomy' ? { ok: false, text: 'Waist may stay loose even when tied (' + range + ')' }
+          : { ok: true, text: 'Waist fits — ' + range + ' with the drawstring' });
+      } else if (r.area === 'hips') {
+        out.push(r.status === 'snug' ? { ok: false, text: 'May be tight at the hips' } : { ok: true, text: 'Fits your hips' });
+      } else if (r.area === 'length') {
+        var L = ' (' + fmt(r.value) + ' long)';
+        out.push(r.status === 'floor' ? { ok: true, text: 'Chaniya touches the floor at your height' + L }
+          : r.status === 'heels' ? { ok: true, text: 'A little long — perfect with heels' + L }
+          : r.status === 'long' ? { ok: false, text: 'Too long for your height — may need shortening' + L }
+          : r.status === 'ankle' ? { ok: true, text: 'Ankle length at your height' + L }
+          : { ok: false, text: 'Short for your height' + L });
+      } else if (r.area === 'flare') {
+        out.push({ ok: true, text: 'Flare ' + r.value + ' m' });
+      }
+    });
+    return out;
+  }
+
   function init(root, settings) {
     var shop = root.getAttribute('data-shop') || '';
     var sizeOption = root.getAttribute('data-size-option') || 'Size';
@@ -1277,6 +1321,13 @@
         value: 'Length', unit: 'cm', min: BB.length.min, max: BB.length.max, step: BB.length.step, start: BB.length.start,
       };
     }
+    // Lehenga / chaniya choli (phase 42): the clothing steps for a woman, with optional bust / waist / hips,
+    // its own chart and a result that says how the blouse, waist and chaniya length fit.
+    var LH = settings.storeType === 'lehenga' && settings.lehenga && Array.isArray(settings.lehenga.chart) && settings.lehenga.chart.length
+      ? settings.lehenga : null;
+    if (LH) genders = ['women'];
+    // A Free Size product has no Size option on the page: nothing to select, the size is just shown.
+    var noSizeOption = !root.getAttribute('data-size-option');
     if (M ? !M.chart.length : !genders.length) { root.remove(); return; }
     var texts = settings.texts || {};
     function T(key, size) {
@@ -1322,6 +1373,10 @@
       bage: BB && Number(saved.bage) >= BB.age.min && Number(saved.bage) <= BB.age.max ? Number(saved.bage) : (BB ? BB.age.start : 0),
       bmode: BB && saved.bmode === 'age' ? 'age' : 'measure',
       grow: !!(BB && saved.grow === true),
+      // lehenga: optional measurements (cm; 0 = not given)
+      lbust: LH && Number(saved.lbust) >= 60 && Number(saved.lbust) <= 160 ? Number(saved.lbust) : 0,
+      lwaist: LH && Number(saved.lwaist) >= 50 && Number(saved.lwaist) <= 170 ? Number(saved.lwaist) : 0,
+      lhips: LH && Number(saved.lhips) >= 60 && Number(saved.lhips) <= 200 ? Number(saved.lhips) : 0,
     };
 
     var design = root.getAttribute('data-design-mode') === 'true' || !!(window.Shopify && window.Shopify.designMode);
@@ -1371,7 +1426,7 @@
     function onKey(e) { if (e.key === 'Escape') close(); }
     function show() {
       lastFocus = document.activeElement;
-      state.step = state.result ? 5 : 1;
+      state.step = state.result ? 5 : (LH ? 2 : 1); // a lehenga skips "Woman / Man"
       state.error = '';
       state.added = false;
       overlay.hidden = false;
@@ -1486,6 +1541,10 @@
         if (at === -1 || chart.indexOf(String(pick)) === -1 || !d) return '';
         var steps = Math.abs(d) === 1 ? 'One size' : Math.abs(d) + ' sizes';
         return d > 0 ? steps + ' up from ' + r.size + ' — expect a roomier fit.' : steps + ' down from ' + r.size + ' — expect a closer fit.';
+      }
+      if (LH) {
+        var lenFact = lehengaFacts((r.reasons || []).filter(function (x) { return x.area === 'length'; }), settings.unit)[0];
+        return lenFact ? lenFact.text : 'Fits your measurements best.';
       }
       var parts = (r.reasons || []).filter(function (x) { return FIT_AREA[x.area] && FIT_WORD[x.status]; })
         .map(function (x) { return FIT_AREA[x.area].charAt(0).toUpperCase() + FIT_AREA[x.area].slice(1) + ' ' + FIT_WORD[x.status]; });
@@ -1643,6 +1702,7 @@
         hUnit: state.hUnit, wUnit: state.wUnit, shape: state.shape,
         mval: state.mval, aval: state.aval, mode: state.mode, mUnit: state.mUnit,
         blen: state.blen, bwt: state.bwt, bage: state.bage, bmode: state.bmode, grow: state.grow,
+        lbust: state.lbust, lwaist: state.lwaist, lhips: state.lhips,
         size: extra && extra.size ? extra.size : prev.size,
       });
     }
@@ -1677,7 +1737,13 @@
       fetch(PROXY + '/recommend?shop=' + encodeURIComponent(shop) + PQ, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(M ? measureBody({ remember: state.remember, sessionId: state.remember ? sessionId() : '' }) : {
+        body: JSON.stringify(LH ? {
+          heightCm: Math.round(state.heightCm), weightKg: Math.round(state.weightKg), shape: state.shape,
+          bustCm: state.lbust && state.lwaist ? state.lbust : undefined,
+          waistCm: state.lbust && state.lwaist ? state.lwaist : undefined,
+          hipsCm: state.lbust && state.lwaist && state.lhips ? state.lhips : undefined,
+          remember: state.remember, sessionId: state.remember ? sessionId() : '',
+        } : M ? measureBody({ remember: state.remember, sessionId: state.remember ? sessionId() : '' }) : {
           gender: state.gender, heightCm: Math.round(state.heightCm), weightKg: Math.round(state.weightKg),
           shape: state.shape, fit: state.fit, remember: state.remember, sessionId: state.remember ? sessionId() : '',
         }),
@@ -1724,7 +1790,7 @@
 
     // Size names of the chart in use, smallest first.
     function chartSizes() {
-      var rows = M ? M.chart : ((settings.charts && settings.charts[state.gender]) || []);
+      var rows = LH ? LH.chart : M ? M.chart : ((settings.charts && settings.charts[state.gender]) || []);
       return rows.map(function (c) { return String(c.size); });
     }
 
@@ -1747,7 +1813,7 @@
     }
 
     function chooseSize(size, addToBag) {
-      var ok = selectSizeOnPage(sizeOption, size);
+      var ok = noSizeOption ? true : selectSizeOnPage(sizeOption, size);
       if (!ok) {
         state.error = 'Choose ' + size + ' from the sizes on the page.';
         draw();
@@ -1773,6 +1839,53 @@
           draw();
         }
       })();
+    }
+
+    // Optional bust / waist / hips for a lehenga, in the store's unit; both bust and waist → used instead of the estimate.
+    function lehengaMeasureBox() {
+      var inch = settings.unit === 'in';
+      var box = el('details', 'ccf-sf-lhm');
+      if (state.lbust || state.lwaist) box.open = true;
+      box.appendChild(el('summary', null, 'I know my measurements (optional)'));
+      var grid = el('div', 'ccf-sf-lhm-grid');
+      [['lbust', 'Bust'], ['lwaist', 'Waist'], ['lhips', 'Hips']].forEach(function (f) {
+        var lab = el('label');
+        lab.appendChild(el('span', null, f[1] + ' (' + (inch ? 'in' : 'cm') + ')'));
+        var inp = el('input');
+        inp.type = 'number';
+        inp.inputMode = 'decimal';
+        inp.step = '0.5';
+        inp.setAttribute('aria-label', f[1] + (inch ? ' in inches' : ' in cm'));
+        inp.value = state[f[0]] ? String(inch ? Math.round(state[f[0]] / CM_PER_IN * 2) / 2 : Math.round(state[f[0]])) : '';
+        inp.addEventListener('input', function () {
+          var v = Number(inp.value);
+          state[f[0]] = v > 0 ? Math.round((inch ? v * CM_PER_IN : v) * 10) / 10 : 0;
+        });
+        lab.appendChild(inp);
+        grid.appendChild(lab);
+      });
+      box.appendChild(grid);
+      box.appendChild(el('p', 'ccf-sf-lhm-note', 'Measure around the fullest part of the bust, and your natural waist. Hips are optional.'));
+      return box;
+    }
+    function lehengaChartTable(highlight) {
+      var inch = settings.unit === 'in';
+      var u = function (cm) { return cm ? (inch ? Math.round(cm / CM_PER_IN) : Math.round(cm)) : '—'; };
+      var t = el('table', 'ccf-sf-table');
+      t.setAttribute('aria-label', 'Lehenga size chart');
+      var head = el('tr');
+      ['Size', 'Bust', 'Waist', 'Length', 'Flare'].forEach(function (h) {
+        head.appendChild(el('th', null, h + (h === 'Size' ? '' : h === 'Flare' ? ' (m)' : inch ? ' (in)' : ' (cm)')));
+      });
+      t.appendChild(head);
+      LH.chart.forEach(function (row) {
+        var tr = el('tr', String(row.size) === String(highlight) ? 'is-you' : null);
+        [row.size, u(row.bust), u(row.waistMin) + '–' + u(row.waistMax), u(row.length), row.flare ? row.flare : '—'].forEach(function (c) {
+          tr.appendChild(el('td', null, String(c)));
+        });
+        t.appendChild(tr);
+      });
+      return t;
     }
 
     function privacy(foot) {
@@ -1962,7 +2075,7 @@
       panel.appendChild(el('div', 'ccf-sf-grab'));
       var head = el('div', 'ccf-sf-head');
       var back = null;
-      if (state.step === 2 || state.step === 3) {
+      if ((state.step === 2 && !LH) || state.step === 3) {
         back = button('ccf-sf-icon-btn ccf-sf-back', null, function () { go(state.step - 1); }, 'Back');
         back.innerHTML = BACK;
       }
@@ -2015,7 +2128,7 @@
         if (err) foot.appendChild(err);
         privacy(foot);
       } else if (state.step === 2) {
-        body.appendChild(stepper(2));
+        body.appendChild(LH ? stepper(1, 3) : stepper(2));
         body.appendChild(el('h2', 'ccf-sf-title', T('step2Title')));
         body.appendChild(el('p', 'ccf-sf-lede', T('step2Text')));
         figureBox = el('div', 'ccf-sf-figure is-small');
@@ -2042,7 +2155,7 @@
         foot.appendChild(button('ccf-sf-main', 'Continue', function () { go(3); }));
         privacy(foot);
       } else if (state.step === 3) {
-        body.appendChild(stepper(3));
+        body.appendChild(LH ? stepper(2, 3) : stepper(3));
         body.appendChild(el('h2', 'ccf-sf-title', T('step3Title')));
         body.appendChild(el('p', 'ccf-sf-lede', T('step3Text')));
         var builds = el('div', 'ccf-sf-builds');
@@ -2064,6 +2177,7 @@
           builds.appendChild(b);
         });
         body.appendChild(builds);
+        if (LH) body.appendChild(lehengaMeasureBox());
         if (opts.rememberSize) {
           var lbl = el('label', 'ccf-sf-check');
           var txt = el('span');
@@ -2106,7 +2220,7 @@
         var r = state.result || {};
         var pick = state.pick || r.size;
         var changeLabel = M ? 'Measure again' : 'Change my avatar';
-        var ch2 = button('ccf-sf-change', null, function () { state.result = null; go(1); if (M) estimateSoon(0); }, changeLabel);
+        var ch2 = button('ccf-sf-change', null, function () { state.result = null; go(LH ? 2 : 1); if (M) estimateSoon(0); }, changeLabel);
         ch2.innerHTML = BACK;
         ch2.appendChild(document.createTextNode(' ' + changeLabel));
         body.appendChild(ch2);
@@ -2310,6 +2424,14 @@
         hero.appendChild(big);
         var fitLine = fitText(r, pick, chart, at);
         if (fitLine) hero.appendChild(el('p', 'ccf-sf-fit', fitLine));
+        if (LH && isBest) {
+          var facts = el('ul', 'ccf-sf-lhfacts');
+          facts.setAttribute('aria-label', 'How it fits');
+          lehengaFacts((r.reasons || []).filter(function (x) { return x.area !== 'length'; }), settings.unit).forEach(function (fct) {
+            facts.appendChild(el('li', fct.ok ? null : 'is-warn', fct.text));
+          });
+          hero.appendChild(facts);
+        }
         info.appendChild(hero);
 
         // The recommended size with its neighbours: fits close · recommended · roomy.
@@ -2366,8 +2488,10 @@
         ed.appendChild(document.createTextNode(edLabel));
         links.appendChild(ed);
         body.appendChild(links);
-        if (opts.sizeChart && state.showChart) body.appendChild(chartTable(state.gender, r.size));
-        body.appendChild(el('p', 'ccf-sf-fine', M
+        if (opts.sizeChart && state.showChart) body.appendChild(LH ? lehengaChartTable(r.size) : chartTable(state.gender, r.size));
+        body.appendChild(el('p', 'ccf-sf-fine', LH
+          ? 'Based on your height and ' + (state.lbust && state.lwaist ? 'measurements' : 'weight and build') + ', compared with this lehenga’s size chart. A guide, not a guarantee.'
+          : M
           ? 'Based on your measurement, compared with this product’s size chart. A guide, not a guarantee.'
           : 'Based on your height, weight and build, compared with this product’s size chart. A guide, not a guarantee.'));
 
@@ -2382,8 +2506,8 @@
             add.textContent = T('addToBagText', pick);
           }
           foot.appendChild(add);
-          foot.appendChild(button('ccf-sf-ghost', 'Just select size ' + pick, function () { chooseSize(pick, false); }));
-        } else if (sells(pick)) {
+          if (!noSizeOption) foot.appendChild(button('ccf-sf-ghost', 'Just select size ' + pick, function () { chooseSize(pick, false); }));
+        } else if (sells(pick) && !noSizeOption) {
           foot.appendChild(button('ccf-sf-main', 'Select size ' + pick, function () { chooseSize(pick, false); }));
         } else {
           foot.appendChild(button('ccf-sf-main', 'Close', close));
@@ -2415,7 +2539,8 @@
       .then(function (d) {
         var s = d && d.settings;
         var tagOk = s && (!s.productTag || tags.indexOf(String(s.productTag).toLowerCase()) !== -1);
-        if (s && s.enabled && hasSize && tagOk) { init(root, s); return; }
+        var freeSizeOk = !!(s && s.storeType === 'lehenga' && s.lehenga && s.lehenga.chart && s.lehenga.chart.length);
+        if (s && s.enabled && (hasSize || freeSizeOk) && tagOk) { init(root, s); return; }
         if (design) {
           var why = !s || !s.enabled ? 'Turn on "Find my size" in the app to show it here.'
             : !hasSize ? 'This product has no Size option, so "Find my size" is hidden here.'
@@ -2435,5 +2560,5 @@
   document.addEventListener('shopify:section:load', start);
 
   // Exposed for tests
-  window.__ccfSizeFinder = { selectSizeOnPage: selectSizeOnPage, garmentKind: garmentKind, figureSvg: figureSvg, isSkin: isSkin, _solidColours: SOLID_COLOURS, shoeKind: shoeKind, toeRoom: toeRoom, ringKind: ringKind, ringMetal: ringMetal, ringRoom: ringRoom, bangleKind: bangleKind, bangleRoom: bangleRoom, babyOutfit: babyOutfit, babyRoom: babyRoom };
+  window.__ccfSizeFinder = { selectSizeOnPage: selectSizeOnPage, garmentKind: garmentKind, lehengaFacts: lehengaFacts, figureSvg: figureSvg, isSkin: isSkin, _solidColours: SOLID_COLOURS, shoeKind: shoeKind, toeRoom: toeRoom, ringKind: ringKind, ringMetal: ringMetal, ringRoom: ringRoom, bangleKind: bangleKind, bangleRoom: bangleRoom, babyOutfit: babyOutfit, babyRoom: babyRoom };
 })();
