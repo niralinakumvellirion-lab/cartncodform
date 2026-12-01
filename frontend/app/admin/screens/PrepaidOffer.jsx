@@ -349,10 +349,9 @@ export default function PrepaidOffer({ shop, initialData = null }) {
         {/* Below the settings, so the sticky preview column stays short enough to stay on screen. */}
           <div style={ui.tips} aria-label="Good to know">
             <div style={ui.tip}>
-              <strong style={ui.tipTitle}>Send customers straight to checkout</strong>
-              Add <code style={ui.code}>&amp;variantId={'{{ product.selected_or_first_available_variant.id }}'}</code> to
-              your COD button link. Without it, customers of products with several options pick theirs on the
-              product page, with the discount already applied.
+              <strong style={ui.tipTitle}>Straight to checkout</strong>
+              The COD order button sends the option your customer picked, so &quot;Pay online&quot; goes straight
+              to checkout with the discount applied. Add the button from Cash on delivery &rarr; COD orders.
             </div>
             <div style={ui.tip}>
               <strong style={ui.tipTitle}>How the code works</strong>
@@ -461,5 +460,4 @@ const ui = {
   tips: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 },
   tip: { fontSize: 12.5, color: '#4B5563', lineHeight: 1.6, background: '#F9FAFB', border: '1px solid #F3F4F6', borderRadius: 10, padding: '10px 12px' },
   tipTitle: { display: 'block', color: '#111827', fontSize: 13, marginBottom: 2 },
-  code: { background: '#EEF2FF', color: '#3730A3', borderRadius: 4, padding: '1px 4px', fontSize: 11.5, wordBreak: 'break-all' },
 };

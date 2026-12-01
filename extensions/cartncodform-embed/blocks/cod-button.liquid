@@ -1,0 +1,59 @@
+{% comment %}
+  COD order button (App Review 5.1.2: no theme code editing). Opens the app's Cash on Delivery form
+  (App Proxy /apps/cartncodform/cod-form) with the product, the selected variant, its price and the
+  quantity filled in. ccf-cod-button.js keeps the link in step when the shopper changes option or
+  quantity. Works the same in the theme editor.
+{% endcomment %}
+{%- liquid
+  assign current = product.selected_or_first_available_variant
+  assign cod_price = current.price | divided_by: 100.0
+-%}
+<div
+  class="ccf-cod"
+  id="ccf-cod-{{ block.id }}"
+  data-ccf-cod
+  data-product-id="{{ product.id }}"
+  data-product-title="{{ product.title | escape }}"
+  data-label="{{ block.settings.label | escape }}"
+  data-sold-out-label="{{ block.settings.sold_out_label | escape }}"
+  style="--ccf-cod-bg: {{ block.settings.button_color | default: '#111827' }}; --ccf-cod-fg: {{ block.settings.text_color | default: '#ffffff' }};"
+  {{ block.shopify_attributes }}
+>
+  <a
+    class="ccf-cod__btn{% if block.settings.full_width %} ccf-cod__btn--full{% endif %}"
+    data-ccf-cod-link
+    href="/apps/cartncodform/cod-form?productName={{ product.title | url_param_escape }}&price={{ cod_price }}&productId={{ product.id }}&variantId={{ current.id }}&quantity=1"
+    {% unless current.available %}aria-disabled="true"{% endunless %}
+  >{% if current.available %}{{ block.settings.label | escape }}{% else %}{{ block.settings.sold_out_label | escape }}{% endif %}</a>
+  <script type="application/json" data-ccf-cod-variants>
+    [{%- for v in product.variants -%}{"id":{{ v.id | json }},"price":{{ v.price | json }},"available":{{ v.available | json }}}{%- unless forloop.last -%},{%- endunless -%}{%- endfor -%}]
+  </script>
+</div>
+<style>
+  .ccf-cod{margin:12px 0}
+  .ccf-cod__btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:12px 24px;
+    border-radius:8px;background:var(--ccf-cod-bg);color:var(--ccf-cod-fg);font:inherit;font-weight:600;
+    text-decoration:none;text-align:center;box-sizing:border-box;cursor:pointer}
+  .ccf-cod__btn--full{display:flex;width:100%}
+  .ccf-cod__btn:hover{opacity:.92}
+  .ccf-cod__btn:focus-visible{outline:2px solid var(--ccf-cod-bg);outline-offset:3px}
+  .ccf-cod__btn[aria-disabled="true"]{opacity:.5;cursor:not-allowed;pointer-events:none}
+</style>
+<script src="{{ 'ccf-cod-button.js' | asset_url }}" defer></script>
+
+{% schema %}
+{
+  "name": "COD order button",
+  "target": "section",
+  "enabled_on": {
+    "templates": ["product"]
+  },
+  "settings": [
+    { "type": "text", "id": "label", "label": "Button text", "default": "Order with Cash on Delivery" },
+    { "type": "text", "id": "sold_out_label", "label": "Text when the option is sold out", "default": "Sold out" },
+    { "type": "color", "id": "button_color", "label": "Button color", "default": "#111827" },
+    { "type": "color", "id": "text_color", "label": "Text color", "default": "#ffffff" },
+    { "type": "checkbox", "id": "full_width", "label": "Full width", "default": true }
+  ]
+}
+{% endschema %}
