@@ -40,7 +40,7 @@ export default function ReviewsHome({ shop }) {
         <div style={ui.page}>
           <h1 style={ui.title}>Product reviews</h1>
           <p style={ui.subtitle}>Approve, hide or delete what customers write on your product pages.</p>
-          <ReviewsManage shop={shop} />
+          <ReviewsManage shop={shop} onOpenSettings={() => setSection('settings')} />
         </div>
       )}
     </div>

@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { apiGet } from '../../../lib/api';
 import { ShimmerRow, ShimmerTable } from '../components/Shimmer';
+import EmptyState from '../components/EmptyState';
 
 // Inline SVG icons for the summary tiles — matching Today.jsx's icon set
 // (same paths/viewBox), replacing the emoji previously used here.
@@ -456,16 +457,17 @@ export default function ActivityScreen({ shop, initialType, initialFrom, initial
             );
           })
         ) : (
-          <div
-            style={{
-              padding: '32px 16px',
-              textAlign: 'center',
-              fontSize: '13px',
-              color: '#9ca3af',
-            }}
-          >
-            No activity found
-          </div>
+          activeType ? (
+            <div style={{ padding: '32px 16px', textAlign: 'center', fontSize: '13px', color: '#616161' }}>
+              No activity of this type in this period.
+            </div>
+          ) : (
+            <EmptyState
+              title="No activity in this period"
+              text="Visits, carts, checkouts and sign-ups from your store show up here as they happen."
+              action={shop ? { label: 'Open your store', href: `https://${shop}`, external: true } : undefined}
+            />
+          )
         )}
       </div>
     </div>

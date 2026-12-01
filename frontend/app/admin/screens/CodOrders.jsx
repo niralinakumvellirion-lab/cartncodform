@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import { useMoney } from '../components/money';
+import EmptyState from '../components/EmptyState';
 
 const DS = {
   page: {
@@ -411,16 +412,11 @@ export default function CodOrders({ shop }) {
             </div>
           ))
         ) : orders.length === 0 ? (
-          <div
-            style={{
-              padding: '40px',
-              textAlign: 'center',
-              color: '#9ca3af',
-              fontSize: '14px',
-            }}
-          >
-            No COD orders yet.
-          </div>
+          <EmptyState
+            title="No COD orders yet"
+            text="Orders placed with the cash on delivery form on your store show up here, with their status."
+            action={shop ? { label: 'Open your store', href: `https://${shop}`, external: true } : undefined}
+          />
         ) : isMobileView ? (
           orders.map((o, i) => (
             <div

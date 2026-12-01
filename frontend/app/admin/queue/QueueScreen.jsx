@@ -592,6 +592,11 @@ function MonthCalendar({ month, items, festivals, selectedDayStr, selectedDayTyp
                     <FestivalIcon size={glyphSz} color="currentColor" />
                   </button>
                 )}
+                {festival && !isNarrow && queued.length === 0 && (
+                  <span data-testid="festival-name" style={{ fontSize: 10, fontWeight: 600, color: '#8A5A00', alignSelf: 'center', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {festival.name}
+                  </span>
+                )}
                 {queued.length > 0 && (
                   <div style={{ position: 'relative', flexShrink: 0, zIndex: 2 }}>
                     <button
@@ -1702,6 +1707,8 @@ export default function QueueScreen({ shop }) {
   // collapsible 'Sent Notifications' section that defaults to
   // collapsed") — invented, defaulting to false (collapsed).
   const [sentNotifsOpen, setSentNotifsOpen] = useState(false);
+  // Open "Sent notifications" by itself the first time the list has something in it (Phase 34).
+  const sentAutoOpened = useRef(false);
 
   // FETCH LOGIC — job list. Fetch on mount + when statusFilter or page
   // changes; refreshKey also re-triggers this (Refresh button, and after
@@ -1715,6 +1722,10 @@ export default function QueueScreen({ shop }) {
         if (cancelled) return;
         setJobs(data.jobs || []);
         setTotal(data.total || 0);
+        if (!sentAutoOpened.current && (data.total || 0) > 0) {
+          sentAutoOpened.current = true;
+          setSentNotifsOpen(true);
+        }
       })
       .catch(() => {
         if (cancelled) return;
@@ -2703,7 +2714,7 @@ export default function QueueScreen({ shop }) {
           }}
         >
           <span style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>
-            Sent Notifications
+            Sent notifications{total > 0 ? ` (${total})` : ''}
           </span>
           <span style={{ fontSize: 13, color: '#9ca3af' }}>
             {sentNotifsOpen ? '▲ Hide' : '▼ Show'}
