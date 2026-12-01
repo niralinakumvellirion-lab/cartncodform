@@ -81,7 +81,9 @@ const cents = (n) => Math.round(Number(n) * 100);
 function pickBestDiscount(price, qty, tier, code) {
   const subtotalC = cents(price) * Math.max(1, Number(qty) || 1);
   const tierC = Math.min(subtotalC, Math.max(0, cents((tier && tier.amount) || 0)));
-  const codeC = code && code.percent > 0 ? Math.round((subtotalC * code.percent) / 100) : 0;
+  // Rounded DOWN to the cent, like Shopify's cart and checkout (15% of 41.58 = 6.237 → 6.23), so the COD
+  // total matches the store's own cart to the cent.
+  const codeC = code && code.percent > 0 ? Math.floor((subtotalC * code.percent) / 100 + 1e-9) : 0;
   let pick = { source: '', code: '', percent: 0, offC: 0 };
   if (tierC > 0) pick = { source: 'tier', code: '', percent: Number(tier.percent) || 0, offC: tierC };
   if (codeC > pick.offC) pick = { source: 'code', code: code.code, percent: code.percent, offC: codeC };

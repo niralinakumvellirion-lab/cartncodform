@@ -800,7 +800,8 @@ ${poColors ? `  /* post-order colour overrides */
     var tier = QT.enabled ? qtPickTier(QT.tiers, qty) : null;
     var subC = Math.round(price * 100) * qty;
     var tierOffC = tier ? subC - Math.round(qtTotal(price, qty, tier) * 100) : 0;
-    var codeOffC = CLAIM ? Math.round((subC * Number(CLAIM.pct)) / 100) : 0;
+    // Rounded down to the cent, like Shopify's cart (same rule as backend/utils/codDiscount).
+    var codeOffC = CLAIM ? Math.floor((subC * Number(CLAIM.pct)) / 100 + 1e-9) : 0;
     chosenCode = '';
     if (codeOffC > 0 && codeOffC > tierOffC) {
       chosenCode = CLAIM.code;

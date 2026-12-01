@@ -79,9 +79,14 @@ beforeEach(async () => {
 afterEach(() => jest.restoreAllMocks());
 
 describe('pickBestDiscount — one discount, the bigger saving', () => {
-  it("the user's case: 2 × 20.79, tier 10% (4.16) vs code 15% (6.24) → the code", () => {
+  it("the user's case: 2 × 20.79, tier 10% (4.16) vs code 15% (6.23) → the code; same as Shopify's cart", () => {
+    // Shopify's cart showed EMAIL_PKKHDN −$6.23, total $35.35 for this order: rounded down.
     expect(pickBestDiscount(20.79, 2, { percent: 10, amount: 4.16 }, { code: 'EMAIL_A', percent: 15 }))
-      .toEqual({ source: 'code', code: 'EMAIL_A', percent: 15, amount: 6.24, total: 35.34 });
+      .toEqual({ source: 'code', code: 'EMAIL_A', percent: 15, amount: 6.23, total: 35.35 });
+  });
+  it('exact cents are not rounded down by float error (15% of 20.00 = 3.00)', () => {
+    expect(pickBestDiscount(20, 1, { percent: 0, amount: 0 }, { code: 'C', percent: 15 }).amount).toBe(3);
+    expect(pickBestDiscount(19.99, 3, { percent: 0, amount: 0 }, { code: 'C', percent: 10 }).amount).toBe(5.99);
   });
   it('tier saves more → the tier', () => {
     expect(pickBestDiscount(20.79, 4, { percent: 25, amount: 20.79 }, { code: 'EMAIL_A', percent: 15 }))
@@ -141,11 +146,11 @@ describe('POST /cod-order', () => {
   it('code saves more → the code is applied, the tier is not', async () => {
     const r = await order({ discountCode: 'EMAIL_A' });
     expect(r.status).toBe(201);
-    expect(r.body.total).toBe(35.34);
+    expect(r.body.total).toBe(35.35);
     const o = await CodOrder.findOne({ shopDomain: SHOP }).lean();
-    expect(o.discount).toMatchObject({ source: 'code', code: 'EMAIL_A', percent: 15, amount: 6.24 });
+    expect(o.discount).toMatchObject({ source: 'code', code: 'EMAIL_A', percent: 15, amount: 6.23 });
     expect(o.tierDiscount.amount).toBe(0);
-    expect(o.total).toBe(35.34);
+    expect(o.total).toBe(35.35);
   });
 
   it('no code → the tier, as before', async () => {
