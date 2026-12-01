@@ -100,9 +100,37 @@
   // case since there's no push permission left to ask for. Reuses
   // promptAlreadyShown() (NOT a raw sessionStorage read) so this stays in
   // sync with the same once-per-session guard every other trigger uses.
+  // Phase 35 — a claimed discount is remembered across tabs and visits (localStorage) until the code
+  // expires, so a shopper who already got a code is never asked for their email again (the product-page
+  // box showed the form in a new tab: sessionStorage is per tab, and was only set just before the redirect).
+  var CCF_CLAIM_KEY = 'ccf_claimed_discount';
+  function ccfSaveClaim(d) {
+    if (!d || !d.code) return;
+    var days = Number(d.expiryDays) > 0 ? Number(d.expiryDays) : 7;
+    try {
+      localStorage.setItem(CCF_CLAIM_KEY, JSON.stringify({
+        code: String(d.code),
+        pct: Number(d.percentage) || 0,
+        exp: Date.now() + days * 24 * 60 * 60 * 1000
+      }));
+    } catch (e) {}
+  }
+  function ccfGetClaim() {
+    try {
+      var c = JSON.parse(localStorage.getItem(CCF_CLAIM_KEY) || 'null');
+      if (c && c.code && Number(c.exp) > Date.now()) return c;
+      if (c) localStorage.removeItem(CCF_CLAIM_KEY);
+    } catch (e) {}
+    return null;
+  }
+  function ccfHasGivenEmail() {
+    try { return !!localStorage.getItem('ccf_known_email'); } catch (e) { return false; }
+  }
+
   function canPromptForDiscount() {
     if (!('Notification' in window)) return false;
     if (Notification.permission === 'denied') return false;
+    if (ccfGetClaim()) return false;
     try {
       if (sessionStorage.getItem('ccf_disc_redirected') === '1') return false;
     } catch (e) {}
@@ -1807,6 +1835,7 @@
   function renderDiscountCode(d, action, productHandle, style) {
     var popup = document.getElementById('ccf-push-prompt');
     if (!popup) return;
+    ccfSaveClaim(d); // remembered now, not only at the redirect 2 s later
     var sId = (style && style.id) || 'classic';
     var sFields = (style && style.fields) || {};
 
@@ -1926,6 +1955,10 @@
       activeCode = sessionStorage.getItem('ccf_active_discount');
       activePct = sessionStorage.getItem('ccf_active_pct');
     } catch (e) { return; }
+    if (!activeCode || !activePct) {
+      var claimed = ccfGetClaim();
+      if (claimed && claimed.pct > 0) { activeCode = claimed.code; activePct = String(claimed.pct); }
+    }
     if (!activeCode || !activePct) return;
 
     var priceEls = document.querySelectorAll(
@@ -3759,6 +3792,41 @@
       .catch(function () { /* keep defaults */ });
   }
 
+  // Phase 35 — the product-page box for a shopper who already has a code: their code and a link that
+  // applies it (Shopify's /discount/<code>), no form.
+  function ccfShowClaimedNudge(claim) {
+    var buyBtn = document.querySelector(
+      '.shopify-payment-button__button, ' +
+      '[data-testid="Checkout-button"], ' +
+      '.product-form__submit, button[name="add"]'
+    );
+    if (!buyBtn) return;
+    var box = document.createElement('div');
+    box.id = 'ccf-product-nudge';
+    box.setAttribute('data-ccf-claimed', '1');
+    box.style.cssText = [
+      'margin-top:12px', 'border-radius:12px', 'border:1.5px dashed #16a34a',
+      'background:#f0fdf4', 'padding:12px 14px', 'display:flex', 'align-items:center',
+      'gap:10px', 'flex-wrap:wrap'
+    ].join(';');
+    var code = ccfEscapeHtml(claim.code);
+    var pctText = claim.pct > 0 ? ccfEscapeHtml(String(claim.pct)) + '% off' : 'Your discount';
+    box.innerHTML =
+      '<div style="color:#16a34a;line-height:1">' + ccfIcon('gift', 22) + '</div>' +
+      '<div style="flex:1;min-width:160px">' +
+        '<div style="font-size:14px;font-weight:700;color:#14532d">' + pctText + ' is ready for you</div>' +
+        '<div style="font-size:12px;color:#166534;margin-top:2px">Code <strong style="font-family:monospace;letter-spacing:1px">' +
+          code + '</strong> · taken off at checkout</div>' +
+      '</div>' +
+      '<a href="/discount/' + encodeURIComponent(claim.code) + '?redirect=' +
+        encodeURIComponent(window.location.pathname) + '" style="font-size:13px;font-weight:700;color:#fff;' +
+        'background:#16a34a;border-radius:8px;padding:8px 12px;text-decoration:none">Apply to my order</a>';
+    var insertTarget = buyBtn.closest('form') || buyBtn.parentNode;
+    if (insertTarget && insertTarget.parentNode) {
+      insertTarget.parentNode.insertBefore(box, insertTarget.nextSibling);
+    }
+  }
+
   // discount-feature: a standalone "unlock discount" component injected
   // right under the Buy It Now button on product pages. No notification
   // permission needed — the customer just enters email/phone to claim it.
@@ -3773,7 +3841,12 @@
     try {
       discAlreadyClaimed = sessionStorage.getItem('ccf_disc_redirected') === '1';
     } catch(e) {}
+    // Already has a code (this tab or any earlier one): show it, never ask again.
+    var claim = ccfGetClaim();
+    if (claim) { ccfShowClaimedNudge(claim); return; }
     if (discAlreadyClaimed) return;
+    // Gave an email before but got no code (e.g. the discount was off then): don't ask again.
+    if (ccfHasGivenEmail()) return;
 
     // Real percentages only: ccfPct() is 0 for a disabled rule, so a number
     // is never invented (no fallback constants). Nothing to honour = no nudge.
@@ -3930,6 +4003,7 @@
             'font-size:14px;text-decoration:none;margin-top:8px">' +
             (d.percentage ? 'Shop now with ' + d.percentage + '% off →' : 'Shop now with your discount →') + '</a>' +
             '</div>';
+          ccfSaveClaim(d);
           try {
             sessionStorage.setItem('ccf_disc_redirected', '1');
             sessionStorage.setItem('ccf_active_discount', d.code);
@@ -4268,7 +4342,7 @@
         // variable in scope; that'd throw a ReferenceError and silently kill
         // this whole discount-capture branch via the outer .catch below).
         var alreadyRedirected = false;
-        try { alreadyRedirected = !!sessionStorage.getItem('ccf_disc_redirected'); } catch(e) {}
+        try { alreadyRedirected = !!sessionStorage.getItem('ccf_disc_redirected') || !!ccfGetClaim(); } catch(e) {}
 
         if (ccfDiscountEnabled() && canPromptForDiscount() && getPageType() !== 'product' &&
             !alreadyRedirected && !promptAlreadyShown()) {
@@ -4822,6 +4896,11 @@
     window.__ccf_test.renderBirthdayForm = ccfRenderBirthdayForm;
     window.__ccf_test.injectBirthdayStyles = ccfInjectBirthdayStyles;
     window.__ccf_test.showSoftPrompt = showSoftPrompt;
+    window.__ccf_test.injectProductNudge = injectProductNudge;
+    window.__ccf_test.saveClaim = ccfSaveClaim;
+    window.__ccf_test.getClaim = ccfGetClaim;
+    window.__ccf_test.canPromptForDiscount = canPromptForDiscount;
+    window.__ccf_test.renderDiscountCode = renderDiscountCode;
     window.__ccf_test.setPopupConfig = function(v) { popupConfig = v; };
     window.__ccf_test.bannerCreate = ccfBannerCreate;
     window.__ccf_test.bannerApplyConfig = ccfBannerApplyConfig;
