@@ -1,5 +1,11 @@
 query CartInput {
+  presentmentCurrencyRate
   cart {
+    cost {
+      subtotalAmount {
+        currencyCode
+      }
+    }
     lines {
       id
       quantity
@@ -7,6 +13,9 @@ query CartInput {
         amountPerQuantity {
           amount
         }
+      }
+      giftAttribute: attribute(key: "_ccf_gift") {
+        value
       }
       merchandise {
         __typename

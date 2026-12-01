@@ -86,7 +86,7 @@ export default function DateRangeFilter({ value, onChange, customLabel, showAllT
             border: 'none',
             borderRadius: 6,
             cursor: 'default',
-            background: '#4f46e5',
+            background: '#303030',
             color: '#fff',
             opacity: 1,
           }}
@@ -106,7 +106,7 @@ export default function DateRangeFilter({ value, onChange, customLabel, showAllT
             border: 'none',
             borderRadius: 6,
             cursor: 'pointer',
-            background: value === f.key ? '#4f46e5' : 'transparent',
+            background: value === f.key ? '#303030' : 'transparent',
             color: value === f.key ? '#fff' : '#6b7280',
           }}
         >

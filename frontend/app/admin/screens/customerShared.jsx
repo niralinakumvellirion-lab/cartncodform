@@ -28,15 +28,15 @@ export const DS = {
     marginBottom: 16,
   },
   pageTitle: {
-    fontSize: 22,
-    fontWeight: 800,
-    color: '#0f0f0f',
+    fontSize: 20,
+    fontWeight: 650,
+    color: '#303030',
     margin: 0,
     letterSpacing: '-0.3px',
   },
   pageSubtitle: {
     fontSize: 13,
-    color: '#9ca3af',
+    color: '#616161',
     margin: '4px 0 0',
     fontWeight: 400,
   },
@@ -48,8 +48,8 @@ export const DS = {
     letterSpacing: '0.06em',
     marginBottom: 10,
   },
-  primary: '#4f46e5',
-  primaryLight: '#eef2ff',
+  primary: '#303030',
+  primaryLight: '#F1F1F1',
   success: '#16a34a',
   successLight: '#dcfce7',
   warning: '#d97706',
@@ -63,7 +63,7 @@ export const DS = {
   gray600: '#4b5563',
   gray900: '#111827',
   btnPrimary: {
-    background: '#4f46e5',
+    background: '#303030',
     color: '#fff',
     border: 'none',
     borderRadius: 9,
@@ -150,7 +150,7 @@ export function ReachIcons({ customer }) {
     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
       {/* Push bell */}
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-        stroke={hasPush ? '#4f46e5' : '#d1d5db'} strokeWidth="2"
+        stroke={hasPush ? '#005BD3' : '#d1d5db'} strokeWidth="2"
         strokeLinecap="round" strokeLinejoin="round"
         title="Push subscriber">
         <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -158,7 +158,7 @@ export function ReachIcons({ customer }) {
       </svg>
       {/* Email */}
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-        stroke={hasEmail ? '#4f46e5' : '#d1d5db'} strokeWidth="2"
+        stroke={hasEmail ? '#005BD3' : '#d1d5db'} strokeWidth="2"
         strokeLinecap="round" strokeLinejoin="round"
         title="Email subscriber">
         <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2
@@ -167,7 +167,7 @@ export function ReachIcons({ customer }) {
       </svg>
       {/* Phone */}
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-        stroke={hasPhone ? '#4f46e5' : '#d1d5db'} strokeWidth="2"
+        stroke={hasPhone ? '#005BD3' : '#d1d5db'} strokeWidth="2"
         strokeLinecap="round" strokeLinejoin="round"
         title="Phone">
         <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0

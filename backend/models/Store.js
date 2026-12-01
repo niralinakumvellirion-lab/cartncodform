@@ -17,6 +17,8 @@ const storeSchema = new mongoose.Schema({
     lowercase: true,
     trim: true,
   },
+  // The store currency (ISO 4217, e.g. INR, USD) for money shown in the admin. Read from Shopify.
+  currencyCode: { type: String, default: null },
   timezone: {
     type: String,
     default: 'Asia/Kolkata',

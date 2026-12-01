@@ -53,9 +53,9 @@ describe('fetchShopInfo — GraphQL', () => {
   const SHOP = 'demo.myshopify.com';
   const TOKEN = 'shpat_test';
 
-  test('A1: success — returns email, ianaTimezone, shopName', async () => {
+  test('A1: success — returns email, ianaTimezone, shopName, currencyCode', async () => {
     axios.post.mockResolvedValueOnce({
-      data: { data: { shop: { email: 'owner@demo.com', ianaTimezone: 'Asia/Kolkata', name: 'Demo Store' } } },
+      data: { data: { shop: { email: 'owner@demo.com', ianaTimezone: 'Asia/Kolkata', name: 'Demo Store', currencyCode: 'INR' } } },
     });
 
     const result = await fetchShopInfo(SHOP, TOKEN);
@@ -64,10 +64,12 @@ describe('fetchShopInfo — GraphQL', () => {
       email: 'owner@demo.com',
       ianaTimezone: 'Asia/Kolkata',
       shopName: 'Demo Store',
+      currencyCode: 'INR',
     });
     const [url, body, opts] = axios.post.mock.calls[0];
     expect(url).toContain(`/admin/api/${API_VERSION}/graphql.json`);
     expect(body.query).toContain('ianaTimezone');
+    expect(body.query).toContain('currencyCode');
     expect(opts.headers['X-Shopify-Access-Token']).toBe(TOKEN);
   });
 
@@ -87,7 +89,7 @@ describe('fetchShopInfo — GraphQL', () => {
       response: { data: { errors: ['Unauthorized'] } },
     }));
     const result = await fetchShopInfo(SHOP, TOKEN);
-    expect(result).toEqual({ email: null, ianaTimezone: null, shopName: null });
+    expect(result).toEqual({ email: null, ianaTimezone: null, shopName: null, currencyCode: null });
   });
 
   test('A4: GraphQL errors array in response — returns null fields', async () => {
@@ -96,13 +98,13 @@ describe('fetchShopInfo — GraphQL', () => {
     });
     // fetchShopInfo reads data.data.shop which is null — returns nulls
     const result = await fetchShopInfo(SHOP, TOKEN);
-    expect(result).toEqual({ email: null, ianaTimezone: null, shopName: null });
+    expect(result).toEqual({ email: null, ianaTimezone: null, shopName: null, currencyCode: null });
   });
 
   test('A5: empty shop object — returns null fields', async () => {
     axios.post.mockResolvedValueOnce({ data: { data: { shop: null } } });
     const result = await fetchShopInfo(SHOP, TOKEN);
-    expect(result).toEqual({ email: null, ianaTimezone: null, shopName: null });
+    expect(result).toEqual({ email: null, ianaTimezone: null, shopName: null, currencyCode: null });
   });
 });
 
@@ -313,7 +315,8 @@ describe('Guard: SCOPES in shopify.js matches shopify.app.toml', () => {
     const jsText   = fs.readFileSync(shopifyJsPath, 'utf8');
     const tomlText = fs.readFileSync(tomlPath, 'utf8');
 
-    const jsMatch   = jsText.match(/const SCOPES\s*=\s*'([^']+)'/);
+    // The live default (SHOPIFY_SCOPES in .env.dev only overrides it for the dev app).
+    const jsMatch   = jsText.match(/const DEFAULT_SCOPES\s*=\s*'([^']+)'/);
     const tomlMatch = tomlText.match(/scopes\s*=\s*"([^"]+)"/);
 
     expect(jsMatch).not.toBeNull();

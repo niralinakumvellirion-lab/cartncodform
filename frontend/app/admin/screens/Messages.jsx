@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { apiGet } from '../../../lib/api';
 import DateRangeFilter, { getDateRange, matchDatePreset, DATE_FILTERS } from '../components/DateRangeFilter';
 import { getCustomerEmail } from './customerShared';
+import { money, useMoney } from '../components/money';
+import EmptyState from '../components/EmptyState';
 
 const DS = {
   page: {
@@ -28,15 +30,15 @@ const DS = {
     marginBottom: 16,
   },
   pageTitle: {
-    fontSize: 22,
-    fontWeight: 800,
-    color: '#0f0f0f',
+    fontSize: 20,
+    fontWeight: 650,
+    color: '#303030',
     margin: 0,
     letterSpacing: '-0.3px',
   },
   pageSubtitle: {
     fontSize: 13,
-    color: '#9ca3af',
+    color: '#616161',
     margin: '4px 0 0',
     fontWeight: 400,
   },
@@ -48,8 +50,8 @@ const DS = {
     letterSpacing: '0.06em',
     marginBottom: 10,
   },
-  primary: '#4f46e5',
-  primaryLight: '#eef2ff',
+  primary: '#303030',
+  primaryLight: '#F1F1F1',
   success: '#16a34a',
   successLight: '#dcfce7',
   warning: '#d97706',
@@ -63,7 +65,7 @@ const DS = {
   gray600: '#4b5563',
   gray900: '#111827',
   btnPrimary: {
-    background: '#4f46e5',
+    background: '#303030',
     color: '#fff',
     border: 'none',
     borderRadius: 9,
@@ -98,9 +100,7 @@ function PageHeader({ title, subtitle, action }) {
         {action && (
           <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
         )}
-      </div>
-      <div style={{ height: 3, background: 'linear-gradient(90deg, #4f46e5, #818cf8)',
-                    borderRadius: 2, marginTop: 12, width: 48 }} />
+      </div>
     </div>
   );
 }
@@ -139,10 +139,10 @@ function formatMessageTime(date) {
   return `${days[d.getDay()]} ${time}`;
 }
 
-function getStatusConfig(status, outcome, revenue) {
+function getStatusConfig(status, outcome, revenue, fmt = money) {
   if (outcome === 'converted')
     return {
-      label: `converted · ₹${(revenue || 0).toLocaleString('en-IN')}`,
+      label: `converted · ${fmt(revenue || 0)}`,
       bg: '#dcfce7',
       color: '#16a34a',
       bold: true,
@@ -200,14 +200,14 @@ const FILTER_TABS = [
   { key: 'all',       label: 'All' },
   { key: 'push',      label: 'Push' },
   { key: 'email',     label: 'Email' },
-  { key: 'whatsapp',  label: 'WhatsApp' },
+  { key: 'whatsapp',  label: 'WhatsApp (you send)' },
   { key: 'converted', label: 'Led to a sale' },
 ];
 
 function BellIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-      stroke="#4f46e5" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+      stroke="#005BD3" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
       aria-hidden="true" style={{ display: 'block', flexShrink: 0 }}>
       <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
       <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
@@ -243,6 +243,7 @@ function ChannelIcon({ channel }) {
 }
 
 export default function Messages({ shop, initialChannel, initialStatus, initialFrom, initialTo }) {
+  const fmt = useMoney(); // the store's currency
   const [messages, setMessages] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -468,13 +469,19 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
         ) : filteredMessages.length === 0 ? (
           <div
             style={{
-              padding: '40px',
+              padding: filter === 'all' ? 0 : '40px',
               textAlign: 'center',
               color: '#9ca3af',
               fontSize: '14px',
             }}
           >
-            {filter === 'whatsapp' ? 'No WhatsApp messages in this period.' : 'No messages yet.'}
+            {filter === 'all' ? (
+              <EmptyState
+                title="No messages in this period"
+                text="Messages the app sends by itself show up here, with who opened them and who bought after."
+                action={{ label: 'Set up Automation', href: '/admin/automation' }}
+              />
+            ) : filter === 'whatsapp' ? 'No WhatsApp messages in this period.' : 'No messages of this kind in this period.'}
           </div>
         ) : (
           filteredMessages.map((m, i) => {
@@ -492,7 +499,8 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
             let statusCfg = getStatusConfig(
               m.status,
               m.outcome,
-              m.recoveredRevenue || 0
+              m.recoveredRevenue || 0,
+              fmt
             );
             if (m.channel === 'whatsapp' && statusCfg.label === 'delivered') {
               statusCfg = { ...statusCfg, label: 'opened in WhatsApp' };
@@ -560,7 +568,7 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
                     <span
                       style={{
                         fontSize: '11px',
-                        color: '#6366f1',
+                        color: '#005BD3',
                         marginLeft: '8px',
                       }}
                     >
@@ -627,7 +635,7 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
                   >
                     {identifier}
                   </div>
-                  <div style={{ fontSize: '11px', color: '#6366f1' }}>
+                  <div style={{ fontSize: '11px', color: '#005BD3' }}>
                     {signalLabel}
                   </div>
                 </div>
@@ -680,7 +688,7 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
           || p?.identifiers?.phones?.[0]
           || `Anonymous #${preview.cartToken?.slice(-4) || '????'}`;
         const modalSignal = SIGNAL_LABELS[preview.signalType] || preview.reason || '';
-        let modalStatus = getStatusConfig(preview.status, preview.outcome, 0);
+        let modalStatus = getStatusConfig(preview.status, preview.outcome, 0, fmt);
         if (preview.channel === 'whatsapp' && modalStatus.label === 'delivered') {
           modalStatus = { ...modalStatus, label: 'opened in WhatsApp' };
         }

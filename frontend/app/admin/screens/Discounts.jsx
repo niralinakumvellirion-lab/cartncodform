@@ -19,7 +19,7 @@ function PoSwatchRow({ label, field, swatches, value, allowEmpty, emptyLabel, on
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
         {allowEmpty && (
           <button type="button" onClick={() => onPatch({ [field]: '' })}
-            style={{ height: 28, padding: '0 10px', fontSize: 11, fontWeight: activeVal === '' ? 700 : 500, borderRadius: 6, border: '1.5px solid ' + (activeVal === '' ? '#4f46e5' : '#D9D8FF'), background: activeVal === '' ? '#4f46e5' : '#fff', color: activeVal === '' ? '#fff' : '#6b7280', cursor: 'pointer' }}>
+            style={{ height: 28, padding: '0 10px', fontSize: 11, fontWeight: activeVal === '' ? 700 : 500, borderRadius: 6, border: '1.5px solid ' + (activeVal === '' ? '#303030' : '#E3E3E3'), background: activeVal === '' ? '#303030' : '#fff', color: activeVal === '' ? '#fff' : '#6b7280', cursor: 'pointer' }}>
             {emptyLabel || 'None'}
           </button>
         )}
@@ -27,12 +27,12 @@ function PoSwatchRow({ label, field, swatches, value, allowEmpty, emptyLabel, on
           const active = activeVal === hex;
           return (
             <button key={hex} type="button" title={name} onClick={() => onPatch({ [field]: hex })}
-              style={{ width: 24, height: 24, borderRadius: '50%', background: hex, border: active ? '3px solid #4f46e5' : '2px solid rgba(0,0,0,0.12)', cursor: 'pointer', flexShrink: 0 }} />
+              style={{ width: 24, height: 24, borderRadius: '50%', background: hex, border: active ? '3px solid #303030' : '2px solid rgba(0,0,0,0.12)', cursor: 'pointer', flexShrink: 0 }} />
           );
         })}
         <input type="text" maxLength={7} placeholder="#4f46e5" value={activeVal}
           onChange={(e) => { const v = e.target.value; if (v === '' || _HEX_RE.test(v)) onPatch({ [field]: v }); }}
-          style={{ width: 80, height: 28, padding: '0 8px', fontSize: 12, border: '1.5px solid #D9D8FF', borderRadius: 6, fontFamily: 'monospace' }} />
+          style={{ width: 80, height: 28, padding: '0 8px', fontSize: 12, border: '1.5px solid #E3E3E3', borderRadius: 6, fontFamily: 'monospace' }} />
       </div>
     </div>
   );
@@ -47,7 +47,7 @@ function PoModeRow({ label, field, options, value, onPatch }) {
           const active = (value || 'auto') === val;
           return (
             <button key={val} type="button" onClick={() => onPatch({ [field]: val })}
-              style={{ height: 28, padding: '0 12px', fontSize: 12, fontWeight: active ? 700 : 500, borderRadius: 6, border: '1.5px solid ' + (active ? '#4f46e5' : '#D9D8FF'), background: active ? '#4f46e5' : '#fff', color: active ? '#fff' : '#6b7280', cursor: 'pointer' }}>
+              style={{ height: 28, padding: '0 12px', fontSize: 12, fontWeight: active ? 700 : 500, borderRadius: 6, border: '1.5px solid ' + (active ? '#303030' : '#E3E3E3'), background: active ? '#303030' : '#fff', color: active ? '#fff' : '#6b7280', cursor: 'pointer' }}>
               {lbl}
             </button>
           );
@@ -99,15 +99,15 @@ const DS = {
     marginBottom: 16,
   },
   pageTitle: {
-    fontSize: 22,
-    fontWeight: 800,
-    color: '#0f0f0f',
+    fontSize: 20,
+    fontWeight: 650,
+    color: '#303030',
     margin: 0,
     letterSpacing: '-0.3px',
   },
   pageSubtitle: {
     fontSize: 13,
-    color: '#9ca3af',
+    color: '#616161',
     margin: '4px 0 0',
     fontWeight: 400,
   },
@@ -119,8 +119,8 @@ const DS = {
     letterSpacing: '0.06em',
     marginBottom: 10,
   },
-  primary: '#4f46e5',
-  primaryLight: '#eef2ff',
+  primary: '#303030',
+  primaryLight: '#F1F1F1',
   success: '#16a34a',
   successLight: '#dcfce7',
   warning: '#d97706',
@@ -134,7 +134,7 @@ const DS = {
   gray600: '#4b5563',
   gray900: '#111827',
   btnPrimary: {
-    background: '#4f46e5',
+    background: '#303030',
     color: '#fff',
     border: 'none',
     borderRadius: 9,
@@ -281,8 +281,6 @@ function PageHeader({ title, subtitle, action }) {
           <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
         )}
       </div>
-      <div style={{ height: 3, background: 'linear-gradient(90deg, #4f46e5, #818cf8)',
-                    borderRadius: 2, marginTop: 12, width: 48 }} />
     </div>
   );
 }
@@ -453,7 +451,7 @@ function buildPayload(config) {
 // Compact, content-sized inputs. Focus ring uses the accent color via CSS
 // (inline styles can't express :focus).
 const FOCUS_CSS =
-  '.disc-input:focus{outline:none;border-color:#4f46e5;box-shadow:0 0 0 3px rgba(79,70,229,0.18);}' +
+  '.disc-input:focus{outline:none;border-color:#303030;box-shadow:0 0 0 3px rgba(0,91,211,0.18);}' +
   '.disc-input::placeholder{color:#6B7280;}';
 
 const fieldStyle = {
@@ -502,6 +500,116 @@ function fgOn(hex) {
 
 
 
+// Phase 33 — which settings each tab saves.
+const TAB_KEYS = {
+  popup: ['offerHeadline', 'pushDiscount', 'emailDiscount', 'whatsappCapture', 'popupCopy'],
+  birthday: ['birthdayCapture', 'birthdayDiscount'],
+};
+const TIERS_KEYS = ['quantityTiers'];
+const TABS = [
+  { key: 'popup', label: 'Popup offer' },
+  { key: 'birthday', label: 'Birthday gift' },
+  { key: 'tiers', label: 'Buy more, save more' },
+];
+
+function initialTab() {
+  if (typeof window === 'undefined') return 'popup';
+  const t = new URLSearchParams(window.location.search).get('tab');
+  return TABS.some((x) => x.key === t) ? t : 'popup';
+}
+
+/** Only the given keys of an object (missing ones as undefined when keepMissing, so Discard clears new values). */
+function pickKeys(obj, keys, keepMissing) {
+  const out = {};
+  for (const k of keys) {
+    if (obj && k in obj) out[k] = obj[k];
+    else if (keepMissing) out[k] = undefined;
+  }
+  return out;
+}
+
+/** The PATCH body for one tab: the same sanitising as buildPayload, limited to that tab's settings. */
+function tabPayload(config, which) {
+  return pickKeys(buildPayload(config), TAB_KEYS[which]);
+}
+
+/** True when the tab has unsaved changes (compared after the same sanitising the save uses). */
+function tabDirty(config, base, which) {
+  if (!base) return false;
+  return JSON.stringify(tabPayload(config, which)) !== JSON.stringify(tabPayload(base, which));
+}
+
+function OffChip({ children = 'Off on your store' }) {
+  return (
+    <span style={{ display: 'inline-block', marginLeft: 6, fontSize: 11, fontWeight: 600, color: '#616161', background: '#F1F1F1', border: '1px solid #E3E3E3', borderRadius: 8, padding: '0 7px', verticalAlign: 'middle', lineHeight: '18px' }}>
+      {children}
+    </span>
+  );
+}
+
+function DiscountTabs({ tab, onChange, dirty }) {
+  return (
+    <div role="tablist" aria-label="Discount types" style={{ display: 'flex', gap: 4, borderBottom: '1px solid #E3E3E3', marginBottom: 16, overflowX: 'auto', overflowY: 'hidden' }}>
+      {TABS.map((t) => {
+        const active = tab === t.key;
+        return (
+          <button
+            key={t.key}
+            id={`disc-tab-${t.key}`}
+            role="tab"
+            type="button"
+            aria-selected={active}
+            aria-controls={`disc-panel-${t.key}`}
+            onClick={() => onChange(t.key)}
+            style={{
+              background: 'none', border: 'none', borderBottom: active ? '2px solid #303030' : '2px solid transparent',
+              padding: '8px 12px', fontSize: 13, fontWeight: active ? 650 : 500, color: active ? '#303030' : '#616161',
+              cursor: 'pointer', whiteSpace: 'nowrap', marginBottom: -1,
+            }}
+          >
+            {t.label}{dirty && dirty[t.key] ? <span aria-label="unsaved changes" style={{ color: '#B98900', marginLeft: 4 }}>•</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Sticky Save / Discard bar for one tab. */
+function SaveBar({ dirty, saving, success, error, onSave, onDiscard }) {
+  return (
+    <div
+      data-testid="disc-savebar"
+      style={{
+        position: 'sticky', bottom: 0, zIndex: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        gap: 12, flexWrap: 'wrap', background: 'rgba(255,255,255,0.97)', borderTop: '1px solid #E3E3E3', padding: '12px 4px',
+      }}
+    >
+      <span role="status" style={{ fontSize: 13, color: error ? '#8E1F0B' : '#616161' }}>
+        {error || (saving ? 'Saving…' : dirty ? 'You have unsaved changes' : success ? 'Saved' : 'All changes saved')}
+      </span>
+      <span style={{ display: 'flex', gap: 8 }}>
+        <button
+          type="button"
+          onClick={onDiscard}
+          disabled={!dirty || saving}
+          style={{ background: '#fff', color: '#303030', border: '1px solid #8A8A8A', borderRadius: 8, padding: '7px 14px', fontSize: 13, fontWeight: 600, cursor: !dirty || saving ? 'default' : 'pointer', opacity: !dirty || saving ? 0.5 : 1 }}
+        >
+          Discard
+        </button>
+        <button
+          type="button"
+          onClick={onSave}
+          disabled={!dirty || saving}
+          style={{ background: '#303030', color: '#fff', border: 'none', borderRadius: 8, padding: '8px 18px', fontSize: 13, fontWeight: 600, cursor: !dirty || saving ? 'default' : 'pointer', opacity: !dirty || saving ? 0.5 : 1 }}
+        >
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </span>
+    </div>
+  );
+}
+
 export default function Discounts({ shop }) {
   const [config, setConfig] = useState({});
   const [loading, setLoading] = useState(true);
@@ -517,6 +625,11 @@ export default function Discounts({ shop }) {
   const [ppView, setPpView] = useState(0);                // 0=Wording, 1=Colours
   const [ppPreviewState, setPpPreviewState] = useState(0); // 0=ask, 1=email-err, 2=date-err, 3=saved
   const [ppColoursPatch, setPpColoursPatch] = useState({});
+  // Phase 33 — tabs. Appended after the older states on purpose (tests mock useState by call order).
+  const [tab, setTab] = useState(initialTab());
+  const [baseCfg, setBaseCfg] = useState(null);       // config as last loaded/saved, for Discard and dirty checks
+  const [basePreview, setBasePreview] = useState(null); // popup colours as last loaded/saved
+  const [savedTab, setSavedTab] = useState('');        // which tab the last save/error belongs to
 
   useEffect(() => {
     if (!shop) return;
@@ -531,7 +644,9 @@ export default function Discounts({ shop }) {
     apiGet(`/api/discounts/${encodeURIComponent(shop)}/config`)
       .then((data) => {
         if (cancelled) return;
-        setConfig(data?.config || data || {});
+        const loaded = data?.config || data || {};
+        setConfig(loaded);
+        setBaseCfg(loaded);
       })
       .catch((e) => {
         if (!cancelled) setError(e.message || 'Failed to load discounts');
@@ -569,6 +684,7 @@ export default function Discounts({ shop }) {
           styleId: p.styleId || 'classic',
           _mobileDiverges: mDiffers,
         });
+        setBasePreview(null); // the loaded colours are the baseline (null = whatever is on screen now)
       })
       .catch(() => {}); // silent — preview uses defaults
     return () => { cancelled = true; };
@@ -578,23 +694,31 @@ export default function Discounts({ shop }) {
     setConfig((c) => ({ ...c, [key]: { ...(c[key] || {}), ...patch } }));
   }
 
-  async function saveConfig() {
+  // Each tab saves only its own settings (the backend leaves keys it is not sent untouched).
+  async function saveTab(which) {
     setSaving(true);
     setError('');
     setSuccess(false);
+    setSavedTab(which);
     try {
       const res = await apiSend(
         `/api/discounts/${encodeURIComponent(shop)}/config`,
         'PATCH',
-        buildPayload(config)
+        tabPayload(config, which)
       );
-      if (res?.config) setConfig(res.config);
-      if (Object.keys(coloursPatch).length > 0) {
+      const fresh = res?.config || null;
+      // Keep the other tab's unsaved edits on screen: take only this tab's keys from the server copy.
+      const keys = TAB_KEYS[which];
+      const mine = pickKeys(fresh || config, keys);
+      setConfig((c) => ({ ...c, ...mine }));
+      setBaseCfg((b) => ({ ...(b || {}), ...mine }));
+      if (which === 'popup' && Object.keys(coloursPatch).length > 0) {
         try {
           await apiSend(`/api/profiles/${encodeURIComponent(shop)}/popup`, 'PATCH', {
             ...coloursPatch, mobilePopup: coloursPatch,
           });
           setColoursPatch({});
+          setBasePreview(null);
         } catch {
           setError('Discount settings saved. Colours failed to save — try again.');
           return;
@@ -608,6 +732,34 @@ export default function Discounts({ shop }) {
     }
   }
 
+  function discardTab(which) {
+    if (!baseCfg) return;
+    setConfig((c) => ({ ...c, ...pickKeys(baseCfg, TAB_KEYS[which], true) }));
+    if (which === 'popup' && Object.keys(coloursPatch).length > 0) {
+      if (basePreview) setPreviewColors(basePreview);
+      setColoursPatch({});
+      setBasePreview(null);
+    }
+    setSuccess(false);
+    setError('');
+  }
+
+  function changeTab(next) {
+    setTab(next);
+    setSuccess(false);
+    if (typeof window !== 'undefined' && window.history && window.history.replaceState) {
+      try {
+        const u = new URL(window.location.href);
+        u.searchParams.set('tab', next);
+        window.history.replaceState(null, '', u.toString());
+      } catch (e) { /* keep the tab even if the URL can't change */ }
+    }
+  }
+
+  const dirtyPopup = tabDirty(config, baseCfg, 'popup') || Object.keys(coloursPatch).length > 0;
+  const dirtyBirthday = tabDirty(config, baseCfg, 'birthday');
+  const TAB_DIRTY = { popup: dirtyPopup, birthday: dirtyBirthday };
+
   const headline = config.offerHeadline || '';
 
   return (
@@ -615,13 +767,15 @@ export default function Discounts({ shop }) {
       <style>{FOCUS_CSS}</style>
       <PageHeader
         title="Discounts"
-        subtitle="Configure discount rules for popup capture"
+        subtitle="Offers that turn visitors into subscribers and buyers"
       />
+      <DiscountTabs tab={tab} onChange={changeTab} dirty={TAB_DIRTY} />
 
       {loading ? (
         <div style={{ fontSize: '13px', color: '#9ca3af' }}>Loading…</div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <>
+        <div role="tabpanel" id="disc-panel-popup" aria-labelledby="disc-tab-popup" style={{ display: tab === 'popup' ? 'flex' : 'none', flexDirection: 'column', gap: 16 }}>
           {/* Popup headline */}
           <div style={{ ...DS.card, marginBottom: 0 }}>
             <div style={{ maxWidth: 560 }}>
@@ -676,7 +830,7 @@ export default function Discounts({ shop }) {
                     marginBottom: d.enabled ? 16 : 0,
                   }}
                 >
-                  <span style={{ display: 'inline-flex', color: '#4f46e5' }}>
+                  <span style={{ display: 'inline-flex', color: '#005BD3' }}>
                     <item.Icon size={20} />
                   </span>
                   <div style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>
@@ -704,7 +858,7 @@ export default function Discounts({ shop }) {
                       height: '20px',
                       borderRadius: '10px',
                       cursor: 'pointer',
-                      background: d.enabled ? '#16a34a' : '#d1d5db',
+                      background: d.enabled ? '#303030' : '#d1d5db',
                       position: 'relative',
                       transition: 'background 0.2s',
                       flexShrink: 0,
@@ -839,7 +993,7 @@ export default function Discounts({ shop }) {
                   Collect WhatsApp number in the popup
                 </div>
                 <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2, lineHeight: 1.5 }}>
-                  Visitors can share their WhatsApp number and consent to messages. You message them yourself from the Profiles dashboard — nothing is sent automatically.
+                  Visitors can share their WhatsApp number and consent to messages. You message them yourself from Customers — nothing is sent automatically.
                 </div>
               </div>
               <div
@@ -859,7 +1013,7 @@ export default function Discounts({ shop }) {
                   cursor: 'pointer',
                   background:
                     config.whatsappCapture && config.whatsappCapture.enabled
-                      ? '#16a34a'
+                      ? '#303030'
                       : '#d1d5db',
                   position: 'relative',
                   transition: 'background 0.2s',
@@ -885,6 +1039,355 @@ export default function Discounts({ shop }) {
             </div>
           </div>
 
+          {/* Popup wording and colours */}
+          <div style={{ ...DS.card, marginBottom: 0 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: DS.gray900, marginBottom: 4 }}>Popup wording and colours</div>
+            <div style={{ fontSize: 12, color: DS.gray400, marginBottom: 12 }}>The text and colours of the popup steps after the first screen.</div>
+          {/* Popup wording and colours (Phase 33: moved here from the birthday card, always editable) */}
+          {(() => {
+            const popupOn = !!(config.birthdayCapture?.popup?.enabled);
+            const pc = config.popupCopy || {};
+            const setPc = (patch) => setConfig((c) => ({ ...c, popupCopy: { ...(c.popupCopy || {}), ...patch } }));
+            const PC_MAX = {
+              emailPlaceholder:40, captureButton:50, subscribedTitle:40, subscribedSub:60,
+              unlockedTitle:40, unlockedSub:60, bdSub:120, bdButton:30, bdSkip:30, bdOkTitle:40, bdOkSub:120,
+            };
+            const STEP_TABS = ['Discount box', 'Subscribed', 'Offer unlocked', 'Birthday step'];
+            const STEP_FIELDS = [
+              ['emailPlaceholder', 'captureButton'],
+              ['subscribedTitle', 'subscribedSub'],
+              ['unlockedTitle', 'unlockedSub'],
+              ['bdSub', 'bdButton', 'bdSkip', 'bdOkTitle', 'bdOkSub'],
+            ];
+            function hasDot(si) {
+              return STEP_FIELDS[si].some((k) => (pc[k] || '').trim().length > 0);
+            }
+            const accent   = previewColors.accentColor;
+            const bg       = previewColors.bgColor;
+            const isBgDef  = /^#fff(fff)?$/i.test(bg);
+            const cardBg   = isBgDef ? 'linear-gradient(145deg,#ffffff,#f8f9ff)' : bg;
+            const cardDark = !isBgDef && fgOn(bg) === '#FFFFFF';
+            const fgText   = cardDark ? '#ffffff' : '#111827';
+            const fgSub    = cardDark ? 'rgba(255,255,255,0.70)' : '#6b7280';
+            const btnFg    = fgOn(accent);
+            const samplePct  = config.emailDiscount?.percentage || config.pushDiscount?.percentage || 15;
+            const sampleDays = config.emailDiscount?.expiryDays || 7;
+            const bdLeadDays = config.birthdayDiscount?.leadDays ?? 3;
+            function copyVal(key, fallback, vars) {
+              const raw = (pc[key] || '').trim();
+              let text = raw || fallback;
+              if (vars && vars.pct !== undefined) text = text.split('{pct}').join(String(vars.pct));
+              if (vars && vars.days !== undefined) text = text.split('{days}').join(String(vars.days));
+              return text;
+            }
+            const fieldInner = { ...fieldStyle, height: 42, borderColor: '#AEB4C2', color: '#171A22', width: '100%' };
+            const lblSt  = { fontSize: 13, fontWeight: 700, color: '#171A22' };
+            const ctrSt  = { fontSize: '11.5px', color: '#9ca3af' };
+            const helpSt = { fontSize: 12, color: '#5A6070', marginTop: 3 };
+            function CopyField({ fieldKey, label, placeholder, helper }) {
+              const val = pc[fieldKey] || '';
+              const max = PC_MAX[fieldKey];
+              return (
+                <div style={{ marginBottom: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 3 }}>
+                    <span style={lblSt}>{label}</span>
+                    <span style={ctrSt}>{val.length} / {max}</span>
+                  </div>
+                  <input className="disc-input" type="text" value={val} maxLength={max} placeholder={placeholder}
+                    onChange={(e) => setPc({ [fieldKey]: e.target.value })}
+                    style={fieldInner} />
+                  {helper && <div style={helpSt}>{helper}</div>}
+                </div>
+              );
+            }
+            const curStepFields = STEP_FIELDS[wordingTab];
+            const canReset = curStepFields.some((k) => (pc[k] || '').trim().length > 0);
+            /* preview content per tab */
+            const previewSteps = [
+              /* 0 -- Discount box */
+              () => (
+                <div>
+                  <div style={{ fontSize: '11.5px', color: fgSub, marginBottom: 8, textAlign: 'center', lineHeight: 1.4 }}>
+                    {config.offerHeadline || 'Get a discount on your first order!'}
+                  </div>
+                  <div style={{ background: cardDark ? 'rgba(255,255,255,0.10)' : '#f9fafb', border: `1px solid ${cardDark ? 'rgba(255,255,255,0.22)' : '#e5e7eb'}`, borderRadius: 8, padding: '7px 10px', fontSize: 12, color: cardDark ? '#ffffff' : '#111827', marginBottom: 8 }}>
+                    {copyVal('emailPlaceholder', 'Your email', {})}
+                    {samplePct ? <span style={{ color: fgSub }}>{' (get ' + samplePct + '% off)'}</span> : null}
+                  </div>
+                  <div style={{ background: accent, borderRadius: 8, padding: '8px 12px', textAlign: 'center', fontSize: '12.5px', fontWeight: 700, color: btnFg, marginBottom: 6 }}>
+                    Allow push notifications
+                  </div>
+                  <div style={{ background: 'transparent', border: '2px solid ' + accent, borderRadius: 8, padding: '7px 12px', textAlign: 'center', fontSize: 12, fontWeight: 600, color: cardDark ? '#F4F4F5' : '#171A22' }}>
+                    {copyVal('captureButton', 'Get my offer without notifications', {})}
+                  </div>
+                </div>
+              ),
+              /* 1 -- Subscribed */
+              () => (
+                <div style={{ textAlign: 'center', padding: '16px 0' }}>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: fgText, marginBottom: 6 }}>
+                    {copyVal('subscribedTitle', 'Subscribed!', {})}
+                  </div>
+                  <div style={{ fontSize: 12, color: fgSub }}>
+                    {copyVal('subscribedSub', 'Getting your discount...', {})}
+                  </div>
+                </div>
+              ),
+              /* 2 -- Offer unlocked */
+              () => (
+                <div style={{ textAlign: 'center', padding: '12px 0' }}>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: fgText, marginBottom: 4 }}>
+                    {copyVal('unlockedTitle', samplePct + '% OFF Unlocked!', { pct: samplePct })}
+                  </div>
+                  <div style={{ fontSize: 12, color: fgSub }}>
+                    {copyVal('unlockedSub', 'Expires in ' + sampleDays + ' days', { days: sampleDays })}
+                  </div>
+                </div>
+              ),
+              /* 3 -- Birthday step */
+              () => {
+                const bdSubFb = bdLeadDays
+                  ? 'Tell us your birthday. We will send your personal code ' + bdLeadDays + ' days before.'
+                  : 'Tell us your birthday. We will send your personal code a few days before.';
+                return (
+                  <div>
+                    <div style={{ fontSize: 12, color: fgSub, marginBottom: 12, lineHeight: 1.5 }}>
+                      {copyVal('bdSub', bdSubFb, bdLeadDays ? { days: bdLeadDays } : {})}
+                    </div>
+                    <div style={{ background: accent, borderRadius: 8, padding: '8px 12px', textAlign: 'center', fontSize: '12.5px', fontWeight: 700, color: btnFg, marginBottom: 6 }}>
+                      {copyVal('bdButton', 'Send me my gift', {})}
+                    </div>
+                    <div style={{ textAlign: 'center', fontSize: '11.5px', color: fgSub }}>
+                      {copyVal('bdSkip', 'No thanks', {})}
+                    </div>
+                  </div>
+                );
+              },
+            ];
+            // Colours panel helpers (admin-side resolver, mirrors ccfResolvePopupColors)
+            function resolveText() {
+              const dark = fgOn(previewColors.bgColor || '#ffffff') === '#FFFFFF';
+              const m = previewColors.textMode || 'custom';
+              if (m === 'white') return '#ffffff';
+              if (m === 'dark') return '#171A22';
+              if (m === 'auto') return fgOn(previewColors.bgColor || '#ffffff') === '#FFFFFF' ? '#F4F4F5' : '#171A22';
+              return /^#[0-9a-fA-F]{6}$/.test(previewColors.textColor || '') ? previewColors.textColor : (dark ? '#ffffff' : '#111827');
+            }
+            function resolveBtnFg() {
+              const m = previewColors.buttonTextColor || 'auto';
+              if (m === 'white') return '#ffffff';
+              if (m === 'dark') return '#171A22';
+              return fgOn(previewColors.accentColor || '#4f46e5');
+            }
+            const NO_COLOUR_STYLES = new Set(['flash_sale', 'story_card']);
+            const NO_BG_STYLES = new Set(['top_bar']);
+            const styleId = previewColors.styleId || 'classic';
+            const coloursDisabled = NO_COLOUR_STYLES.has(styleId);
+            const bgDisabled = coloursDisabled || NO_BG_STYLES.has(styleId);
+            const ACCENT_SWATCHES = ['#4F46E5', '#7A3B74', '#171A22', '#0F5132', '#F5C542'];
+            const BG_SWATCHES = ['#FFFFFF', '#FFF7ED', '#F3F4F6', '#18181B', '#0F172A'];
+            const coloursDirty = Object.keys(coloursPatch).length > 0;
+            function setColour(key, val) {
+              setBasePreview((b) => b || previewColors); // first change: remember the colours for Discard
+              setPreviewColors((p) => ({ ...p, [key]: val }));
+              setColoursPatch((p) => ({ ...p, [key]: val }));
+            }
+            const SwatchRow = ({ label, fieldKey, swatches, value, disabled: dis }) => (
+              <div style={{ marginBottom: 12 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: dis ? '#9ca3af' : '#171A22', marginBottom: 6 }}>{label}</div>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {swatches.map((sw) => (
+                    <button key={sw} type="button" disabled={dis}
+                      onClick={() => setColour(fieldKey, sw)}
+                      style={{ width: 24, height: 24, borderRadius: '50%', background: sw, border: value === sw ? '2.5px solid #171A22' : '1.5px solid rgba(0,0,0,0.12)', cursor: dis ? 'default' : 'pointer', outline: 'none', flexShrink: 0, boxShadow: value === sw ? '0 0 0 2px #ffffff, 0 0 0 4px #171A22' : 'none' }}
+                      aria-label={sw}
+                    />
+                  ))}
+                  <input type="text" disabled={dis} maxLength={7} value={value || ''} placeholder="#hex"
+                    onChange={(e) => { if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) setColour(fieldKey, e.target.value); }}
+                    style={{ width: 72, height: 28, padding: '0 8px', fontSize: 12, border: '1.5px solid #E3E3E3', borderRadius: 6, background: dis ? '#f0f0f0' : '#fff', color: dis ? '#9ca3af' : '#171A22', fontFamily: 'monospace' }}
+                  />
+                </div>
+              </div>
+            );
+            const ModeRow = ({ label, fieldKey, options, value, disabled: dis }) => (
+              <div style={{ marginBottom: 12 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: dis ? '#9ca3af' : '#171A22', marginBottom: 6 }}>{label}</div>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  {options.map(({ val, lbl }) => {
+                    const active = value === val;
+                    return (
+                      <button key={val} type="button" disabled={dis}
+                        onClick={() => setColour(fieldKey, val)}
+                        style={{ fontSize: 12, padding: '4px 12px', borderRadius: 6, border: '1.5px solid ' + (active ? '#303030' : '#E3E3E3'), background: active ? '#303030' : '#ffffff', color: active ? '#ffffff' : (dis ? '#9ca3af' : '#005BD3'), cursor: dis ? 'default' : 'pointer', fontWeight: active ? 700 : 500 }}
+                      >{lbl}</button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+            const resolvedText = resolveText();
+            const resolvedBtnFg = resolveBtnFg();
+            const previewBg = previewColors.bgColor || '#ffffff';
+            const previewIsBgDefault = /^#fff(fff)?$/i.test(previewBg);
+            const previewCardBg = previewIsBgDefault ? 'linear-gradient(145deg,#ffffff,#f8f9ff)' : previewBg;
+            return (
+              <div style={{ background: '#F7F7FF', border: '1px solid #E3E3E3', borderRadius: 12, margin: '0 0 16px', padding: '16px 20px' }}>
+                {/* Panel header */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#171A22' }}>
+                      Steps after the first screen
+                    </div>
+                    {!popupOn && (
+                      <div style={{ marginTop: 4 }}><OffChip>Birthday step is off on your store</OffChip></div>
+                    )}
+                  </div>
+                  {(
+                    <div style={{ display: 'flex', gap: 2, background: '#E8E8F7', borderRadius: 8, padding: 2 }}>
+                      {['Wording', 'Colours'].map((lbl, vi) => (
+                        <button key={lbl} type="button" onClick={() => setPopupPanelView(vi)}
+                          style={{ fontSize: 12, fontWeight: popupPanelView === vi ? 700 : 500, padding: '4px 12px', borderRadius: 6, border: 'none', cursor: 'pointer', background: popupPanelView === vi ? '#ffffff' : 'transparent', color: popupPanelView === vi ? '#171A22' : '#5A6070', boxShadow: popupPanelView === vi ? '0 1px 3px rgba(0,0,0,0.1)' : 'none', transition: 'all 0.15s' }}
+                        >{lbl}</button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* ON state: existing Wording / Colours panel views */}
+                {popupPanelView === 0 && (<>
+                  {/* Wording: description */}
+                  <div style={{ fontSize: 12, color: '#5A6070', marginBottom: 12 }}>
+                    Change the text on each step after the first popup screen. Leave a field empty to use the default.
+                  </div>
+                  {/* Step tabs */}
+                  <div role="tablist" style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
+                    {STEP_TABS.map((label, i) => {
+                      const active = wordingTab === i;
+                      return (
+                        <button key={label} role="tab" type="button" aria-selected={active}
+                          onClick={() => setWordingTab(i)}
+                          style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, padding: '5px 12px', borderRadius: 20, border: '1.5px solid ' + (active ? '#303030' : '#E3E3E3'), background: active ? '#303030' : '#ffffff', color: active ? '#ffffff' : '#005BD3', cursor: 'pointer', fontWeight: active ? 700 : 500 }}
+                        >
+                          {label}
+                          {hasDot(i) && !active && <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#303030', flexShrink: 0 }} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {/* Two-column layout -- fields + preview; stacks below 700px via flexWrap */}
+                  <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                    {/* Fields column */}
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      {wordingTab === 0 && (<>
+                        <CopyField fieldKey="emailPlaceholder" label="Email placeholder" placeholder="Your email" helper='The email input hint. The "(get N% off)" suffix is added automatically.' />
+                        <CopyField fieldKey="captureButton" label='"Get my offer" button' placeholder="Get my offer without notifications" helper="Shown when the visitor skips push but leaves an email." />
+                      </>)}
+                      {wordingTab === 1 && (<>
+                        <CopyField fieldKey="subscribedTitle" label="Title" placeholder="Subscribed!" />
+                        <CopyField fieldKey="subscribedSub" label="Sub-text" placeholder="Getting your discount..." />
+                      </>)}
+                      {wordingTab === 2 && (<>
+                        <CopyField fieldKey="unlockedTitle" label="Title" placeholder="15% OFF Unlocked!" helper="Use {pct} for the discount percentage." />
+                        <CopyField fieldKey="unlockedSub" label="Sub-text" placeholder="Expires in 7 days" helper="Use {days} for the expiry days." />
+                      </>)}
+                      {wordingTab === 3 && (<>
+                        <div style={{ fontSize: '11.5px', color: '#5A6070', background: '#F1F1F1', borderRadius: 6, padding: '6px 10px', marginBottom: 10 }}>
+                          The birthday heading and consent text live in the &quot;The birthday gift&quot; card below.
+                        </div>
+                        <CopyField fieldKey="bdSub" label="Birthday ask sub-text" placeholder="Tell us your birthday. We will send your personal code {days} days before." helper="Use {days} for the number of lead days." />
+                        <CopyField fieldKey="bdButton" label="Submit button" placeholder="Send me my gift" />
+                        <CopyField fieldKey="bdSkip" label="Skip link" placeholder="No thanks" />
+                        <CopyField fieldKey="bdOkTitle" label="Saved title" placeholder="You're all set" />
+                        <CopyField fieldKey="bdOkSub" label="Saved sub-text" placeholder="We'll send your gift code {days} days before your birthday." helper="Use {days} for the number of lead days." />
+                      </>)}
+                      {(wordingTab === 2 || wordingTab === 3) && (
+                        <div style={{ fontSize: '11.5px', color: '#5A6070', marginTop: 4 }}>
+                          Tokens: <code style={{ background: '#F1F1F1', borderRadius: 3, padding: '1px 4px', fontSize: 11 }}>{'{pct}'}</code>{' '}= discount %, <code style={{ background: '#F1F1F1', borderRadius: 3, padding: '1px 4px', fontSize: 11 }}>{'{days}'}</code>{' '}= days.
+                        </div>
+                      )}
+                      <button type="button" disabled={!canReset}
+                        onClick={() => { const p = {}; STEP_FIELDS[wordingTab].forEach((k) => { p[k] = ''; }); setPc(p); }}
+                        style={{ marginTop: 12, fontSize: '11.5px', color: canReset ? '#005BD3' : '#9ca3af', background: 'none', border: 'none', cursor: canReset ? 'pointer' : 'default', padding: 0, textDecoration: canReset ? 'underline' : 'none' }}
+                      >
+                        Reset this step
+                      </button>
+                    </div>
+                    {/* Preview column -- 290px, fills without overflow */}
+                    <div style={{ width: 290, flexShrink: 0, minWidth: 200 }}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>Preview</div>
+                      <div style={{ background: cardBg, borderRadius: 14, padding: '14px 16px', boxShadow: '0 4px 16px rgba(0,0,0,0.10)', width: '100%', boxSizing: 'border-box', overflow: 'hidden' }}>
+                        <div style={{ height: 3, background: 'linear-gradient(90deg,' + accent + ',' + accent + '88,transparent)', borderRadius: 2, marginBottom: 12, marginLeft: -16, marginRight: -16, marginTop: -14 }} />
+                        {previewSteps[wordingTab]?.()}
+                      </div>
+                      <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 6 }}>
+                        Uses your popup accent and background colours.
+                      </div>
+                    </div>
+                  </div>
+                  {/* Footer */}
+                  <div style={{ fontSize: '11.5px', color: '#5A6070', marginTop: 14, borderTop: '1px solid #E3E3E3', paddingTop: 10 }}>
+                    Saved with the Save button at the bottom.
+                  </div>
+                </>)}
+
+                {popupPanelView === 1 && (<>
+                  {coloursDisabled && (
+                    <div style={{ fontSize: 12, color: '#9ca3af', background: '#f0f0f0', borderRadius: 6, padding: '8px 12px', marginBottom: 12 }}>
+                      Colour controls are not available for this popup style.
+                    </div>
+                  )}
+                  {/* Two-column layout: controls + preview */}
+                  <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                    {/* Controls column */}
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <SwatchRow label={styleId === 'top_bar' ? 'Bar colour' : 'Accent colour'} fieldKey="accentColor" swatches={ACCENT_SWATCHES} value={previewColors.accentColor} disabled={coloursDisabled} />
+                      <ModeRow label="Button text" fieldKey="buttonTextColor" options={[{ val: 'auto', lbl: 'Auto' }, { val: 'white', lbl: 'White' }, { val: 'dark', lbl: 'Dark' }]} value={previewColors.buttonTextColor || 'auto'} disabled={coloursDisabled} />
+                      <SwatchRow label="Popup background" fieldKey="bgColor" swatches={BG_SWATCHES} value={previewColors.bgColor} disabled={bgDisabled} />
+                      <ModeRow label="Popup text" fieldKey="textMode" options={[{ val: 'auto', lbl: 'Auto' }, { val: 'white', lbl: 'White' }, { val: 'dark', lbl: 'Dark' }, { val: 'custom', lbl: 'Custom' }]} value={previewColors.textMode || 'custom'} disabled={coloursDisabled} />
+                      {(previewColors.textMode === 'custom' || !previewColors.textMode) && !coloursDisabled && (
+                        <div style={{ marginTop: -6, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{ fontSize: 12, color: '#5A6070' }}>Custom colour:</span>
+                          <input type="text" maxLength={7} value={previewColors.textColor || ''} placeholder="#111827"
+                            onChange={(e) => { if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) setColour('textColor', e.target.value); }}
+                            style={{ width: 80, height: 28, padding: '0 8px', fontSize: 12, border: '1.5px solid #E3E3E3', borderRadius: 6, fontFamily: 'monospace' }}
+                          />
+                          {/^#[0-9a-fA-F]{6}$/.test(previewColors.textColor || '') && (
+                            <div style={{ width: 20, height: 20, borderRadius: 4, background: previewColors.textColor, border: '1px solid rgba(0,0,0,0.15)' }} />
+                          )}
+                        </div>
+                      )}
+                      {previewColors._mobileDiverges && !coloursDisabled && (
+                        <div style={{ fontSize: '11.5px', color: '#5A6070', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '6px 10px', marginBottom: 8 }}>
+                          Phone uses different colours (Settings &rarr; Popup &rarr; Mobile). Changing them here will update both.
+                        </div>
+                      )}
+                      <div style={{ fontSize: '11.5px', color: '#5A6070', marginTop: 4 }}>
+                        Saved with the Save button at the bottom.
+                      </div>
+                    </div>
+                    {/* Preview column */}
+                    <div style={{ width: 220, flexShrink: 0, minWidth: 160 }}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>Preview</div>
+                      <div style={{ background: previewCardBg, borderRadius: 14, padding: '14px 16px', boxShadow: '0 4px 16px rgba(0,0,0,0.10)', width: '100%', boxSizing: 'border-box', overflow: 'hidden' }}>
+                        <div style={{ height: 3, background: 'linear-gradient(90deg,' + (previewColors.accentColor || '#4f46e5') + ',' + (previewColors.accentColor || '#4f46e5') + '88,transparent)', borderRadius: 2, marginBottom: 12, marginLeft: -16, marginRight: -16, marginTop: -14 }} />
+                        <div style={{ fontSize: 14, fontWeight: 700, color: resolvedText, marginBottom: 6 }}>Subscribe for offers</div>
+                        <div style={{ fontSize: 11, color: resolvedText, opacity: 0.65, marginBottom: 10 }}>Get 15% off your first order.</div>
+                        <div style={{ background: 'linear-gradient(135deg,' + (previewColors.accentColor || '#4f46e5') + ',' + (previewColors.accentColor || '#4f46e5') + 'dd)', borderRadius: 8, padding: '8px 12px', textAlign: 'center', fontSize: 12, fontWeight: 700, color: resolvedBtnFg, marginBottom: 6 }}>Allow push notifications</div>
+                        <div style={{ border: '1.5px solid ' + (previewColors.accentColor || '#4f46e5'), borderRadius: 8, padding: '7px 12px', textAlign: 'center', fontSize: 12, fontWeight: 700, color: resolvedText, marginBottom: 4 }}>Get my offer</div>
+                      </div>
+                    </div>
+                  </div>
+                </>)}
+              </div>
+            );
+          })()}
+          </div>
+
+          <SaveBar dirty={dirtyPopup} saving={saving} success={success && savedTab === 'popup'} error={savedTab === 'popup' ? error : ''} onSave={() => saveTab('popup')} onDiscard={() => discardTab('popup')} />
+        </div>
+
+        <div role="tabpanel" id="disc-panel-birthday" aria-labelledby="disc-tab-birthday" style={{ display: tab === 'birthday' ? 'flex' : 'none', flexDirection: 'column', gap: 16 }}>
           {/* Birthday collection methods */}
           <div style={{ ...DS.card, marginBottom: 0 }}>
             <div style={{ fontSize: 14, fontWeight: 700, color: DS.gray900, marginBottom: 4 }}>
@@ -917,8 +1420,8 @@ export default function Discounts({ shop }) {
             <div style={{ borderBottom: `1px solid ${DS.gray200}` }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0' }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Entry popup</div>
-                  <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>Shows a birthday step after the subscriber or email capture step.</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Entry popup {!config.birthdayCapture?.popup?.enabled && <OffChip />}</div>
+                  <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>Shows a birthday step after the subscriber or email capture step. Its wording is under Popup offer.</div>
                 </div>
                 <div
                   role="switch"
@@ -929,398 +1432,18 @@ export default function Discounts({ shop }) {
                     birthdayCapture: { ...(c.birthdayCapture || {}), popup: { enabled: !(c.birthdayCapture?.popup?.enabled) } },
                   }))}
                   onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setConfig((c) => ({ ...c, birthdayCapture: { ...(c.birthdayCapture || {}), popup: { enabled: !(c.birthdayCapture?.popup?.enabled) } } })); } }}
-                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.popup?.enabled ? '#16a34a' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.popup?.enabled ? '#303030' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
                 >
                   <div style={{ position: 'absolute', top: 2, left: config.birthdayCapture?.popup?.enabled ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
                 </div>
               </div>
-              {/* Wording/colours panel — always rendered so merchant sees the preview */}
-              {(() => {
-                const popupOn = !!(config.birthdayCapture?.popup?.enabled);
-                const pc = config.popupCopy || {};
-                const setPc = (patch) => setConfig((c) => ({ ...c, popupCopy: { ...(c.popupCopy || {}), ...patch } }));
-                const PC_MAX = {
-                  emailPlaceholder:40, captureButton:50, subscribedTitle:40, subscribedSub:60,
-                  unlockedTitle:40, unlockedSub:60, bdSub:120, bdButton:30, bdSkip:30, bdOkTitle:40, bdOkSub:120,
-                };
-                const STEP_TABS = ['Discount box', 'Subscribed', 'Offer unlocked', 'Birthday step'];
-                const STEP_FIELDS = [
-                  ['emailPlaceholder', 'captureButton'],
-                  ['subscribedTitle', 'subscribedSub'],
-                  ['unlockedTitle', 'unlockedSub'],
-                  ['bdSub', 'bdButton', 'bdSkip', 'bdOkTitle', 'bdOkSub'],
-                ];
-                function hasDot(si) {
-                  return STEP_FIELDS[si].some((k) => (pc[k] || '').trim().length > 0);
-                }
-                const accent   = previewColors.accentColor;
-                const bg       = previewColors.bgColor;
-                const isBgDef  = /^#fff(fff)?$/i.test(bg);
-                const cardBg   = isBgDef ? 'linear-gradient(145deg,#ffffff,#f8f9ff)' : bg;
-                const cardDark = !isBgDef && fgOn(bg) === '#FFFFFF';
-                const fgText   = cardDark ? '#ffffff' : '#111827';
-                const fgSub    = cardDark ? 'rgba(255,255,255,0.70)' : '#6b7280';
-                const btnFg    = fgOn(accent);
-                const samplePct  = config.emailDiscount?.percentage || config.pushDiscount?.percentage || 15;
-                const sampleDays = config.emailDiscount?.expiryDays || 7;
-                const bdLeadDays = config.birthdayDiscount?.leadDays ?? 3;
-                function copyVal(key, fallback, vars) {
-                  const raw = (pc[key] || '').trim();
-                  let text = raw || fallback;
-                  if (vars && vars.pct !== undefined) text = text.split('{pct}').join(String(vars.pct));
-                  if (vars && vars.days !== undefined) text = text.split('{days}').join(String(vars.days));
-                  return text;
-                }
-                const fieldInner = { ...fieldStyle, height: 42, borderColor: '#AEB4C2', color: '#171A22', width: '100%' };
-                const lblSt  = { fontSize: 13, fontWeight: 700, color: '#171A22' };
-                const ctrSt  = { fontSize: '11.5px', color: '#9ca3af' };
-                const helpSt = { fontSize: 12, color: '#5A6070', marginTop: 3 };
-                function CopyField({ fieldKey, label, placeholder, helper }) {
-                  const val = pc[fieldKey] || '';
-                  const max = PC_MAX[fieldKey];
-                  return (
-                    <div style={{ marginBottom: 10 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 3 }}>
-                        <span style={lblSt}>{label}</span>
-                        <span style={ctrSt}>{val.length} / {max}</span>
-                      </div>
-                      <input className="disc-input" type="text" value={val} maxLength={max} placeholder={placeholder}
-                        onChange={(e) => setPc({ [fieldKey]: e.target.value })}
-                        style={fieldInner} />
-                      {helper && <div style={helpSt}>{helper}</div>}
-                    </div>
-                  );
-                }
-                const curStepFields = STEP_FIELDS[wordingTab];
-                const canReset = curStepFields.some((k) => (pc[k] || '').trim().length > 0);
-                /* preview content per tab */
-                const previewSteps = [
-                  /* 0 -- Discount box */
-                  () => (
-                    <div>
-                      <div style={{ fontSize: '11.5px', color: fgSub, marginBottom: 8, textAlign: 'center', lineHeight: 1.4 }}>
-                        {config.offerHeadline || 'Get a discount on your first order!'}
-                      </div>
-                      <div style={{ background: cardDark ? 'rgba(255,255,255,0.10)' : '#f9fafb', border: `1px solid ${cardDark ? 'rgba(255,255,255,0.22)' : '#e5e7eb'}`, borderRadius: 8, padding: '7px 10px', fontSize: 12, color: cardDark ? '#ffffff' : '#111827', marginBottom: 8 }}>
-                        {copyVal('emailPlaceholder', 'Your email', {})}
-                        {samplePct ? <span style={{ color: fgSub }}>{' (get ' + samplePct + '% off)'}</span> : null}
-                      </div>
-                      <div style={{ background: accent, borderRadius: 8, padding: '8px 12px', textAlign: 'center', fontSize: '12.5px', fontWeight: 700, color: btnFg, marginBottom: 6 }}>
-                        Allow push notifications
-                      </div>
-                      <div style={{ background: 'transparent', border: '2px solid ' + accent, borderRadius: 8, padding: '7px 12px', textAlign: 'center', fontSize: 12, fontWeight: 600, color: cardDark ? '#F4F4F5' : '#171A22' }}>
-                        {copyVal('captureButton', 'Get my offer without notifications', {})}
-                      </div>
-                    </div>
-                  ),
-                  /* 1 -- Subscribed */
-                  () => (
-                    <div style={{ textAlign: 'center', padding: '16px 0' }}>
-                      <div style={{ fontSize: 16, fontWeight: 700, color: fgText, marginBottom: 6 }}>
-                        {copyVal('subscribedTitle', 'Subscribed!', {})}
-                      </div>
-                      <div style={{ fontSize: 12, color: fgSub }}>
-                        {copyVal('subscribedSub', 'Getting your discount...', {})}
-                      </div>
-                    </div>
-                  ),
-                  /* 2 -- Offer unlocked */
-                  () => (
-                    <div style={{ textAlign: 'center', padding: '12px 0' }}>
-                      <div style={{ fontSize: 18, fontWeight: 800, color: fgText, marginBottom: 4 }}>
-                        {copyVal('unlockedTitle', samplePct + '% OFF Unlocked!', { pct: samplePct })}
-                      </div>
-                      <div style={{ fontSize: 12, color: fgSub }}>
-                        {copyVal('unlockedSub', 'Expires in ' + sampleDays + ' days', { days: sampleDays })}
-                      </div>
-                    </div>
-                  ),
-                  /* 3 -- Birthday step */
-                  () => {
-                    const bdSubFb = bdLeadDays
-                      ? 'Tell us your birthday. We will send your personal code ' + bdLeadDays + ' days before.'
-                      : 'Tell us your birthday. We will send your personal code a few days before.';
-                    return (
-                      <div>
-                        <div style={{ fontSize: 12, color: fgSub, marginBottom: 12, lineHeight: 1.5 }}>
-                          {copyVal('bdSub', bdSubFb, bdLeadDays ? { days: bdLeadDays } : {})}
-                        </div>
-                        <div style={{ background: accent, borderRadius: 8, padding: '8px 12px', textAlign: 'center', fontSize: '12.5px', fontWeight: 700, color: btnFg, marginBottom: 6 }}>
-                          {copyVal('bdButton', 'Send me my gift', {})}
-                        </div>
-                        <div style={{ textAlign: 'center', fontSize: '11.5px', color: fgSub }}>
-                          {copyVal('bdSkip', 'No thanks', {})}
-                        </div>
-                      </div>
-                    );
-                  },
-                ];
-                // Colours panel helpers (admin-side resolver, mirrors ccfResolvePopupColors)
-                function resolveText() {
-                  const dark = fgOn(previewColors.bgColor || '#ffffff') === '#FFFFFF';
-                  const m = previewColors.textMode || 'custom';
-                  if (m === 'white') return '#ffffff';
-                  if (m === 'dark') return '#171A22';
-                  if (m === 'auto') return fgOn(previewColors.bgColor || '#ffffff') === '#FFFFFF' ? '#F4F4F5' : '#171A22';
-                  return /^#[0-9a-fA-F]{6}$/.test(previewColors.textColor || '') ? previewColors.textColor : (dark ? '#ffffff' : '#111827');
-                }
-                function resolveBtnFg() {
-                  const m = previewColors.buttonTextColor || 'auto';
-                  if (m === 'white') return '#ffffff';
-                  if (m === 'dark') return '#171A22';
-                  return fgOn(previewColors.accentColor || '#4f46e5');
-                }
-                const NO_COLOUR_STYLES = new Set(['flash_sale', 'story_card']);
-                const NO_BG_STYLES = new Set(['top_bar']);
-                const styleId = previewColors.styleId || 'classic';
-                const coloursDisabled = NO_COLOUR_STYLES.has(styleId);
-                const bgDisabled = coloursDisabled || NO_BG_STYLES.has(styleId);
-                const ACCENT_SWATCHES = ['#4F46E5', '#7A3B74', '#171A22', '#0F5132', '#F5C542'];
-                const BG_SWATCHES = ['#FFFFFF', '#FFF7ED', '#F3F4F6', '#18181B', '#0F172A'];
-                const coloursDirty = Object.keys(coloursPatch).length > 0;
-                function setColour(key, val) {
-                  setPreviewColors((p) => ({ ...p, [key]: val }));
-                  setColoursPatch((p) => ({ ...p, [key]: val }));
-                }
-                const SwatchRow = ({ label, fieldKey, swatches, value, disabled: dis }) => (
-                  <div style={{ marginBottom: 12 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: dis ? '#9ca3af' : '#171A22', marginBottom: 6 }}>{label}</div>
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                      {swatches.map((sw) => (
-                        <button key={sw} type="button" disabled={dis}
-                          onClick={() => setColour(fieldKey, sw)}
-                          style={{ width: 24, height: 24, borderRadius: '50%', background: sw, border: value === sw ? '2.5px solid #171A22' : '1.5px solid rgba(0,0,0,0.12)', cursor: dis ? 'default' : 'pointer', outline: 'none', flexShrink: 0, boxShadow: value === sw ? '0 0 0 2px #ffffff, 0 0 0 4px #171A22' : 'none' }}
-                          aria-label={sw}
-                        />
-                      ))}
-                      <input type="text" disabled={dis} maxLength={7} value={value || ''} placeholder="#hex"
-                        onChange={(e) => { if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) setColour(fieldKey, e.target.value); }}
-                        style={{ width: 72, height: 28, padding: '0 8px', fontSize: 12, border: '1.5px solid #D9D8FF', borderRadius: 6, background: dis ? '#f0f0f0' : '#fff', color: dis ? '#9ca3af' : '#171A22', fontFamily: 'monospace' }}
-                      />
-                    </div>
-                  </div>
-                );
-                const ModeRow = ({ label, fieldKey, options, value, disabled: dis }) => (
-                  <div style={{ marginBottom: 12 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: dis ? '#9ca3af' : '#171A22', marginBottom: 6 }}>{label}</div>
-                    <div style={{ display: 'flex', gap: 4 }}>
-                      {options.map(({ val, lbl }) => {
-                        const active = value === val;
-                        return (
-                          <button key={val} type="button" disabled={dis}
-                            onClick={() => setColour(fieldKey, val)}
-                            style={{ fontSize: 12, padding: '4px 12px', borderRadius: 6, border: '1.5px solid ' + (active ? '#4f46e5' : '#D9D8FF'), background: active ? '#4f46e5' : '#ffffff', color: active ? '#ffffff' : (dis ? '#9ca3af' : '#4f46e5'), cursor: dis ? 'default' : 'pointer', fontWeight: active ? 700 : 500 }}
-                          >{lbl}</button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-                const resolvedText = resolveText();
-                const resolvedBtnFg = resolveBtnFg();
-                const previewBg = previewColors.bgColor || '#ffffff';
-                const previewIsBgDefault = /^#fff(fff)?$/i.test(previewBg);
-                const previewCardBg = previewIsBgDefault ? 'linear-gradient(145deg,#ffffff,#f8f9ff)' : previewBg;
-                return (
-                  <div style={{ background: '#F7F7FF', border: '1px solid #D9D8FF', borderRadius: 12, margin: '0 0 16px', padding: '16px 20px' }}>
-                    {/* Panel header */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: '#171A22' }}>
-                          {popupOn ? 'Entry popup' : 'Entry popup preview'}
-                        </div>
-                        {!popupOn && (
-                          <div style={{ fontSize: 12, color: '#5A6070', marginTop: 2 }}>
-                            Always visible, so you can see how it looks. Switch Entry popup on to show it to visitors and edit it.
-                          </div>
-                        )}
-                      </div>
-                      {popupOn && (
-                        <div style={{ display: 'flex', gap: 2, background: '#E8E8F7', borderRadius: 8, padding: 2 }}>
-                          {['Wording', 'Colours'].map((lbl, vi) => (
-                            <button key={lbl} type="button" onClick={() => setPopupPanelView(vi)}
-                              style={{ fontSize: 12, fontWeight: popupPanelView === vi ? 700 : 500, padding: '4px 12px', borderRadius: 6, border: 'none', cursor: 'pointer', background: popupPanelView === vi ? '#ffffff' : 'transparent', color: popupPanelView === vi ? '#171A22' : '#5A6070', boxShadow: popupPanelView === vi ? '0 1px 3px rgba(0,0,0,0.1)' : 'none', transition: 'all 0.15s' }}
-                            >{lbl}</button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* OFF state: left note + step mini-tabs + dimmed preview with pill */}
-                    {!popupOn && (
-                      <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                        <div style={{ flex: 1, minWidth: 220 }}>
-                          <div style={{ background: '#ffffff', border: '1px solid #D9D8FF', borderRadius: 8, padding: '14px 16px' }}>
-                            <div style={{ fontSize: 13, fontWeight: 700, color: '#171A22', marginBottom: 8 }}>The Entry popup is off</div>
-                            <div style={{ fontSize: 12, color: '#374151', lineHeight: 1.5, marginBottom: 8 }}>
-                              Visitors do not see this popup step right now. Switch Entry popup on to edit the wording and colours. The preview shows how it will look with your current saved settings.
-                            </div>
-                            <div style={{ fontSize: 12, color: '#6b7280' }}>Your saved wording and colours are kept while it is off.</div>
-                          </div>
-                        </div>
-                        <div style={{ width: 290, flexShrink: 0, minWidth: 200 }}>
-                          <div role="tablist" style={{ display: 'flex', gap: 4, marginBottom: 10, flexWrap: 'wrap' }}>
-                            {STEP_TABS.map((label, i) => {
-                              const active = wordingTab === i;
-                              return (
-                                <button key={label} role="tab" type="button" aria-selected={active}
-                                  onClick={() => setWordingTab(i)}
-                                  style={{ fontSize: 11, padding: '3px 8px', borderRadius: 12, border: '1.5px solid ' + (active ? '#374151' : '#D9D8FF'), background: active ? '#374151' : '#ffffff', color: active ? '#ffffff' : '#6b7280', cursor: 'pointer', fontWeight: active ? 700 : 500 }}
-                                >{label}</button>
-                              );
-                            })}
-                          </div>
-                          <div style={{ fontSize: 11, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>Preview</div>
-                          <div style={{ position: 'relative' }}>
-                            <div style={{ position: 'absolute', top: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 2, background: '#111827', color: '#ffffff', fontSize: 10, fontWeight: 700, padding: '3px 10px', borderRadius: 20, whiteSpace: 'nowrap', letterSpacing: '0.02em' }}>
-                              Entry popup is off
-                            </div>
-                            <div style={{ opacity: 0.55 }}>
-                              <div style={{ background: cardBg, borderRadius: 14, padding: '14px 16px', boxShadow: '0 4px 16px rgba(0,0,0,0.10)', width: '100%', boxSizing: 'border-box', overflow: 'hidden' }}>
-                                <div style={{ height: 3, background: 'linear-gradient(90deg,' + accent + ',' + accent + '88,transparent)', borderRadius: 2, marginBottom: 12, marginLeft: -16, marginRight: -16, marginTop: -14 }} />
-                                {previewSteps[wordingTab]?.()}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* ON state: existing Wording / Colours panel views */}
-                    {popupOn && popupPanelView === 0 && (<>
-                      {/* Wording: description */}
-                      <div style={{ fontSize: 12, color: '#5A6070', marginBottom: 12 }}>
-                        Change the text on each step after the first popup screen. Leave a field empty to use the default.
-                      </div>
-                      {/* Step tabs */}
-                      <div role="tablist" style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
-                        {STEP_TABS.map((label, i) => {
-                          const active = wordingTab === i;
-                          return (
-                            <button key={label} role="tab" type="button" aria-selected={active}
-                              onClick={() => setWordingTab(i)}
-                              style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, padding: '5px 12px', borderRadius: 20, border: '1.5px solid ' + (active ? '#4f46e5' : '#D9D8FF'), background: active ? '#4f46e5' : '#ffffff', color: active ? '#ffffff' : '#4f46e5', cursor: 'pointer', fontWeight: active ? 700 : 500 }}
-                            >
-                              {label}
-                              {hasDot(i) && !active && <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#4f46e5', flexShrink: 0 }} />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      {/* Two-column layout -- fields + preview; stacks below 700px via flexWrap */}
-                      <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                        {/* Fields column */}
-                        <div style={{ flex: 1, minWidth: 220 }}>
-                          {wordingTab === 0 && (<>
-                            <CopyField fieldKey="emailPlaceholder" label="Email placeholder" placeholder="Your email" helper='The email input hint. The "(get N% off)" suffix is added automatically.' />
-                            <CopyField fieldKey="captureButton" label='"Get my offer" button' placeholder="Get my offer without notifications" helper="Shown when the visitor skips push but leaves an email." />
-                          </>)}
-                          {wordingTab === 1 && (<>
-                            <CopyField fieldKey="subscribedTitle" label="Title" placeholder="Subscribed!" />
-                            <CopyField fieldKey="subscribedSub" label="Sub-text" placeholder="Getting your discount..." />
-                          </>)}
-                          {wordingTab === 2 && (<>
-                            <CopyField fieldKey="unlockedTitle" label="Title" placeholder="15% OFF Unlocked!" helper="Use {pct} for the discount percentage." />
-                            <CopyField fieldKey="unlockedSub" label="Sub-text" placeholder="Expires in 7 days" helper="Use {days} for the expiry days." />
-                          </>)}
-                          {wordingTab === 3 && (<>
-                            <div style={{ fontSize: '11.5px', color: '#5A6070', background: '#ede9fe', borderRadius: 6, padding: '6px 10px', marginBottom: 10 }}>
-                              The birthday heading and consent text live in the &quot;The birthday gift&quot; card below.
-                            </div>
-                            <CopyField fieldKey="bdSub" label="Birthday ask sub-text" placeholder="Tell us your birthday. We will send your personal code {days} days before." helper="Use {days} for the number of lead days." />
-                            <CopyField fieldKey="bdButton" label="Submit button" placeholder="Send me my gift" />
-                            <CopyField fieldKey="bdSkip" label="Skip link" placeholder="No thanks" />
-                            <CopyField fieldKey="bdOkTitle" label="Saved title" placeholder="You're all set" />
-                            <CopyField fieldKey="bdOkSub" label="Saved sub-text" placeholder="We'll send your gift code {days} days before your birthday." helper="Use {days} for the number of lead days." />
-                          </>)}
-                          {(wordingTab === 2 || wordingTab === 3) && (
-                            <div style={{ fontSize: '11.5px', color: '#5A6070', marginTop: 4 }}>
-                              Tokens: <code style={{ background: '#ede9fe', borderRadius: 3, padding: '1px 4px', fontSize: 11 }}>{'{pct}'}</code>{' '}= discount %, <code style={{ background: '#ede9fe', borderRadius: 3, padding: '1px 4px', fontSize: 11 }}>{'{days}'}</code>{' '}= days.
-                            </div>
-                          )}
-                          <button type="button" disabled={!canReset}
-                            onClick={() => { const p = {}; STEP_FIELDS[wordingTab].forEach((k) => { p[k] = ''; }); setPc(p); }}
-                            style={{ marginTop: 12, fontSize: '11.5px', color: canReset ? '#4f46e5' : '#9ca3af', background: 'none', border: 'none', cursor: canReset ? 'pointer' : 'default', padding: 0, textDecoration: canReset ? 'underline' : 'none' }}
-                          >
-                            Reset this step
-                          </button>
-                        </div>
-                        {/* Preview column -- 290px, fills without overflow */}
-                        <div style={{ width: 290, flexShrink: 0, minWidth: 200 }}>
-                          <div style={{ fontSize: 11, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>Preview</div>
-                          <div style={{ background: cardBg, borderRadius: 14, padding: '14px 16px', boxShadow: '0 4px 16px rgba(0,0,0,0.10)', width: '100%', boxSizing: 'border-box', overflow: 'hidden' }}>
-                            <div style={{ height: 3, background: 'linear-gradient(90deg,' + accent + ',' + accent + '88,transparent)', borderRadius: 2, marginBottom: 12, marginLeft: -16, marginRight: -16, marginTop: -14 }} />
-                            {previewSteps[wordingTab]?.()}
-                          </div>
-                          <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 6 }}>
-                            Uses your popup accent and background colours.
-                          </div>
-                        </div>
-                      </div>
-                      {/* Footer */}
-                      <div style={{ fontSize: '11.5px', color: '#5A6070', marginTop: 14, borderTop: '1px solid #D9D8FF', paddingTop: 10 }}>
-                        Saved with &quot;Save discount settings&quot;.
-                      </div>
-                    </>)}
-
-                    {popupOn && popupPanelView === 1 && (<>
-                      {coloursDisabled && (
-                        <div style={{ fontSize: 12, color: '#9ca3af', background: '#f0f0f0', borderRadius: 6, padding: '8px 12px', marginBottom: 12 }}>
-                          Colour controls are not available for this popup style.
-                        </div>
-                      )}
-                      {/* Two-column layout: controls + preview */}
-                      <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                        {/* Controls column */}
-                        <div style={{ flex: 1, minWidth: 220 }}>
-                          <SwatchRow label={styleId === 'top_bar' ? 'Bar colour' : 'Accent colour'} fieldKey="accentColor" swatches={ACCENT_SWATCHES} value={previewColors.accentColor} disabled={coloursDisabled} />
-                          <ModeRow label="Button text" fieldKey="buttonTextColor" options={[{ val: 'auto', lbl: 'Auto' }, { val: 'white', lbl: 'White' }, { val: 'dark', lbl: 'Dark' }]} value={previewColors.buttonTextColor || 'auto'} disabled={coloursDisabled} />
-                          <SwatchRow label="Popup background" fieldKey="bgColor" swatches={BG_SWATCHES} value={previewColors.bgColor} disabled={bgDisabled} />
-                          <ModeRow label="Popup text" fieldKey="textMode" options={[{ val: 'auto', lbl: 'Auto' }, { val: 'white', lbl: 'White' }, { val: 'dark', lbl: 'Dark' }, { val: 'custom', lbl: 'Custom' }]} value={previewColors.textMode || 'custom'} disabled={coloursDisabled} />
-                          {(previewColors.textMode === 'custom' || !previewColors.textMode) && !coloursDisabled && (
-                            <div style={{ marginTop: -6, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-                              <span style={{ fontSize: 12, color: '#5A6070' }}>Custom colour:</span>
-                              <input type="text" maxLength={7} value={previewColors.textColor || ''} placeholder="#111827"
-                                onChange={(e) => { if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) setColour('textColor', e.target.value); }}
-                                style={{ width: 80, height: 28, padding: '0 8px', fontSize: 12, border: '1.5px solid #D9D8FF', borderRadius: 6, fontFamily: 'monospace' }}
-                              />
-                              {/^#[0-9a-fA-F]{6}$/.test(previewColors.textColor || '') && (
-                                <div style={{ width: 20, height: 20, borderRadius: 4, background: previewColors.textColor, border: '1px solid rgba(0,0,0,0.15)' }} />
-                              )}
-                            </div>
-                          )}
-                          {previewColors._mobileDiverges && !coloursDisabled && (
-                            <div style={{ fontSize: '11.5px', color: '#5A6070', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '6px 10px', marginBottom: 8 }}>
-                              Phone uses different colours (Settings &rarr; Popup &rarr; Mobile). Changing them here will update both.
-                            </div>
-                          )}
-                          <div style={{ fontSize: '11.5px', color: '#5A6070', marginTop: 4 }}>
-                            Saved with &ldquo;Save discount settings&rdquo;.
-                          </div>
-                        </div>
-                        {/* Preview column */}
-                        <div style={{ width: 220, flexShrink: 0, minWidth: 160 }}>
-                          <div style={{ fontSize: 11, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>Preview</div>
-                          <div style={{ background: previewCardBg, borderRadius: 14, padding: '14px 16px', boxShadow: '0 4px 16px rgba(0,0,0,0.10)', width: '100%', boxSizing: 'border-box', overflow: 'hidden' }}>
-                            <div style={{ height: 3, background: 'linear-gradient(90deg,' + (previewColors.accentColor || '#4f46e5') + ',' + (previewColors.accentColor || '#4f46e5') + '88,transparent)', borderRadius: 2, marginBottom: 12, marginLeft: -16, marginRight: -16, marginTop: -14 }} />
-                            <div style={{ fontSize: 14, fontWeight: 700, color: resolvedText, marginBottom: 6 }}>Subscribe for offers</div>
-                            <div style={{ fontSize: 11, color: resolvedText, opacity: 0.65, marginBottom: 10 }}>Get 15% off your first order.</div>
-                            <div style={{ background: 'linear-gradient(135deg,' + (previewColors.accentColor || '#4f46e5') + ',' + (previewColors.accentColor || '#4f46e5') + 'dd)', borderRadius: 8, padding: '8px 12px', textAlign: 'center', fontSize: 12, fontWeight: 700, color: resolvedBtnFg, marginBottom: 6 }}>Allow push notifications</div>
-                            <div style={{ border: '1.5px solid ' + (previewColors.accentColor || '#4f46e5'), borderRadius: 8, padding: '7px 12px', textAlign: 'center', fontSize: 12, fontWeight: 700, color: resolvedText, marginBottom: 4 }}>Get my offer</div>
-                          </div>
-                        </div>
-                      </div>
-                    </>)}
-                  </div>
-                );
-              })()}
             </div>
 
             {/* Method 3: After the first COD order */}
             <div style={{ borderBottom: `1px solid ${DS.gray200}` }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0' }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>After the first COD order</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>After the first COD order {!config.birthdayCapture?.postOrder?.enabled && <OffChip />}</div>
                   <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>Shows a compact birthday ask inline on the COD order success screen.</div>
                 </div>
                 <div
@@ -1332,7 +1455,7 @@ export default function Discounts({ shop }) {
                     birthdayCapture: { ...(c.birthdayCapture || {}), postOrder: { ...(c.birthdayCapture?.postOrder || {}), enabled: !(c.birthdayCapture?.postOrder?.enabled) } },
                   }))}
                   onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setConfig((c) => ({ ...c, birthdayCapture: { ...(c.birthdayCapture || {}), postOrder: { ...(c.birthdayCapture?.postOrder || {}), enabled: !(c.birthdayCapture?.postOrder?.enabled) } } })); } }}
-                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.postOrder?.enabled ? '#16a34a' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.postOrder?.enabled ? '#303030' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
                 >
                   <div style={{ position: 'absolute', top: 2, left: config.birthdayCapture?.postOrder?.enabled ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
                 </div>
@@ -1395,8 +1518,8 @@ export default function Discounts({ shop }) {
 
                 // View-switch tab strip
                 const viewTabStyle = (active) => ({
-                  fontSize: 12, padding: '4px 12px', borderRadius: 20, border: '1.5px solid ' + (active ? '#4f46e5' : '#D9D8FF'),
-                  background: active ? '#4f46e5' : '#ffffff', color: active ? '#ffffff' : '#4f46e5',
+                  fontSize: 12, padding: '4px 12px', borderRadius: 20, border: '1.5px solid ' + (active ? '#303030' : '#E3E3E3'),
+                  background: active ? '#303030' : '#ffffff', color: active ? '#ffffff' : '#005BD3',
                   cursor: 'pointer', fontWeight: active ? 700 : 500,
                 });
 
@@ -1461,43 +1584,8 @@ export default function Discounts({ shop }) {
 
                 return (
                   <div style={{ borderTop: `1px solid ${DS.gray200}`, paddingTop: 14, paddingBottom: 14 }}>
-                    {/* OFF state: dimmed preview + info box */}
-                    {!poOn && (
-                      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                        <div style={{ flex: 1, minWidth: 220 }}>
-                          <div style={{ background: '#ffffff', border: '1px solid #D9D8FF', borderRadius: 8, padding: '14px 16px' }}>
-                            <div style={{ fontSize: 13, fontWeight: 700, color: '#171A22', marginBottom: 8 }}>After the first COD order is off</div>
-                            <div style={{ fontSize: 12, color: '#374151', lineHeight: 1.5, marginBottom: 8 }}>
-                              The birthday ask will not appear after orders. Switch it on to activate it. Your saved wording and colours are kept while it is off.
-                            </div>
-                          </div>
-                        </div>
-                        <div style={{ width: 260, flexShrink: 0, minWidth: 200 }}>
-                          <div style={{ display: 'flex', gap: 4, marginBottom: 8, flexWrap: 'wrap' }}>
-                            {PO_PREVIEW_TABS.map((lbl, i) => (
-                              <button key={lbl} type="button" onClick={() => setPoPreviewState(i)}
-                                style={{ fontSize: 11, padding: '3px 8px', borderRadius: 12, border: '1.5px solid ' + (poPreviewState === i ? '#374151' : '#D9D8FF'), background: poPreviewState === i ? '#374151' : '#fff', color: poPreviewState === i ? '#fff' : '#6b7280', cursor: 'pointer', fontWeight: poPreviewState === i ? 700 : 500 }}
-                              >{lbl}</button>
-                            ))}
-                          </div>
-                          <div style={{ fontSize: 11, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>Preview</div>
-                          <div style={{ position: 'relative' }}>
-                            <div style={{ position: 'absolute', top: 8, left: '50%', transform: 'translateX(-50%)', zIndex: 2, background: '#111827', color: '#fff', fontSize: 10, fontWeight: 700, padding: '3px 10px', borderRadius: 20, whiteSpace: 'nowrap', letterSpacing: '0.02em' }}>
-                              After the first COD order is off
-                            </div>
-                            <div style={{ opacity: 0.55 }}>
-                              <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 10, padding: '14px 16px', overflow: 'hidden' }}>
-                                <div style={{ fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>✓ Order placed!</div>
-                                <PreviewBlock />
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* ON state: view switcher + two-column layout */}
-                    {poOn && (
+                    {/* Wording / Colours (editable while off; the row shows an "off" chip) */}
+                    {(
                       <div>
                         {/* Wording / Colours switcher */}
                         <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
@@ -1510,7 +1598,7 @@ export default function Discounts({ shop }) {
                           <div style={{ flex: 1, minWidth: 220 }}>
                             {poView === 0 && (<>
                               <div style={{ fontSize: 12, color: '#5A6070', marginBottom: 12 }}>
-                                Leave a field empty to use the default. Use <code style={{ background: '#ede9fe', borderRadius: 3, padding: '1px 4px', fontSize: 11 }}>{'{pct}'}</code> for the discount %.
+                                Leave a field empty to use the default. Use <code style={{ background: '#F1F1F1', borderRadius: 3, padding: '1px 4px', fontSize: 11 }}>{'{pct}'}</code> for the discount %.
                               </div>
                               <PoCopyField fieldKey="pitch" label="Pitch" placeholder={'One more thing — Share your birthday for ' + bdPct + '% off on the day.'} helper="Use {pct} for the discount percentage." value={poCopy.pitch || ''} maxLen={PO_COPY_MAX.pitch} onPatch={setPoCopy} />
                               <PoCopyField fieldKey="button" label="Save button" placeholder="Save my birthday" value={poCopy.button || ''} maxLen={PO_COPY_MAX.button} onPatch={setPoCopy} />
@@ -1522,7 +1610,7 @@ export default function Discounts({ shop }) {
                               </div>
                               <button type="button" disabled={!anyCopySet}
                                 onClick={() => setPoCopy({ pitch: '', button: '', skip: '', saved: '', error: '' })}
-                                style={{ fontSize: '11.5px', color: anyCopySet ? '#4f46e5' : '#9ca3af', background: 'none', border: 'none', cursor: anyCopySet ? 'pointer' : 'default', padding: 0, textDecoration: anyCopySet ? 'underline' : 'none' }}
+                                style={{ fontSize: '11.5px', color: anyCopySet ? '#005BD3' : '#9ca3af', background: 'none', border: 'none', cursor: anyCopySet ? 'pointer' : 'default', padding: 0, textDecoration: anyCopySet ? 'underline' : 'none' }}
                               >
                                 Reset all to defaults
                               </button>
@@ -1555,7 +1643,7 @@ export default function Discounts({ shop }) {
                             <div style={{ display: 'flex', gap: 4, marginBottom: 8, flexWrap: 'wrap' }}>
                               {PO_PREVIEW_TABS.map((lbl, i) => (
                                 <button key={lbl} type="button" onClick={() => setPoPreviewState(i)}
-                                  style={{ fontSize: 11, padding: '3px 8px', borderRadius: 12, border: '1.5px solid ' + (poPreviewState === i ? '#4f46e5' : '#D9D8FF'), background: poPreviewState === i ? '#4f46e5' : '#fff', color: poPreviewState === i ? '#fff' : '#6b7280', cursor: 'pointer', fontWeight: poPreviewState === i ? 700 : 500 }}
+                                  style={{ fontSize: 11, padding: '3px 8px', borderRadius: 12, border: '1.5px solid ' + (poPreviewState === i ? '#303030' : '#E3E3E3'), background: poPreviewState === i ? '#303030' : '#fff', color: poPreviewState === i ? '#fff' : '#6b7280', cursor: 'pointer', fontWeight: poPreviewState === i ? 700 : 500 }}
                                 >{lbl}</button>
                               ))}
                             </div>
@@ -1565,7 +1653,7 @@ export default function Discounts({ shop }) {
                               <PreviewBlock />
                             </div>
                             <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 6 }}>
-                              Saved with &ldquo;Save discount settings&rdquo;.
+                              Saved with the Save button at the bottom.
                             </div>
                           </div>
                         </div>
@@ -1581,8 +1669,8 @@ export default function Discounts({ shop }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0' }}>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Product page box</div>
-                    <span style={{ fontSize: 10, fontWeight: 700, background: '#4f46e5', color: '#fff', borderRadius: 4, padding: '1px 6px', letterSpacing: '0.04em' }}>NEW</span>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Product page box {!config.birthdayCapture?.productPage?.enabled && <OffChip />}</div>
+                    <span style={{ fontSize: 10, fontWeight: 700, background: '#303030', color: '#fff', borderRadius: 4, padding: '1px 6px', letterSpacing: '0.04em' }}>NEW</span>
                   </div>
                   <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>A birthday card with email capture under the Buy it now button.</div>
                 </div>
@@ -1595,7 +1683,7 @@ export default function Discounts({ shop }) {
                     birthdayCapture: { ...(c.birthdayCapture || {}), productPage: { ...(c.birthdayCapture?.productPage || {}), enabled: !(c.birthdayCapture?.productPage?.enabled) } },
                   }))}
                   onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setConfig((c) => ({ ...c, birthdayCapture: { ...(c.birthdayCapture || {}), productPage: { ...(c.birthdayCapture?.productPage || {}), enabled: !(c.birthdayCapture?.productPage?.enabled) } } })); } }}
-                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.productPage?.enabled ? '#16a34a' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.productPage?.enabled ? '#303030' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
                 >
                   <div style={{ position: 'absolute', top: 2, left: config.birthdayCapture?.productPage?.enabled ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
                 </div>
@@ -1663,8 +1751,8 @@ export default function Discounts({ shop }) {
                 const pvOpenButton  = (ppCopy.openButton  || '').trim() || 'Open my gift';
 
                 const ppTabStyle = (active) => ({
-                  fontSize: 12, padding: '4px 12px', borderRadius: 20, border: '1.5px solid ' + (active ? '#4f46e5' : '#D9D8FF'),
-                  background: active ? '#4f46e5' : '#ffffff', color: active ? '#ffffff' : '#4f46e5',
+                  fontSize: 12, padding: '4px 12px', borderRadius: 20, border: '1.5px solid ' + (active ? '#303030' : '#E3E3E3'),
+                  background: active ? '#303030' : '#ffffff', color: active ? '#ffffff' : '#005BD3',
                   cursor: 'pointer', fontWeight: active ? 700 : 500,
                 });
 
@@ -1785,12 +1873,12 @@ export default function Discounts({ shop }) {
 
                 return (
                   <div style={{ borderTop: `1px solid ${DS.gray200}`, paddingTop: 14, paddingBottom: 14 }}>
-                    {/* OFF state */}
+                    {/* Off: setup steps first (the wording and preview below stay editable) */}
                     {!ppOn && (
-                      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 14 }}>
                         <div style={{ flex: 1, minWidth: 220 }}>
-                          <div style={{ background: '#ffffff', border: '1px solid #D9D8FF', borderRadius: 8, padding: '14px 16px' }}>
-                            <div style={{ fontSize: 13, fontWeight: 700, color: '#171A22', marginBottom: 8 }}>Product page box is off</div>
+                          <div style={{ background: '#ffffff', border: '1px solid #E3E3E3', borderRadius: 8, padding: '14px 16px' }}>
+                            <div style={{ fontSize: 13, fontWeight: 700, color: '#171A22', marginBottom: 8 }}>Add the box to your product page</div>
                             {/* Setup card */}
                             <div style={{ fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 6 }}>To add the birthday box to your product page:</div>
                             <ol style={{ margin: '0 0 10px', paddingLeft: 18, fontSize: 12, color: '#374151', lineHeight: 1.8 }}>
@@ -1800,7 +1888,7 @@ export default function Discounts({ shop }) {
                             </ol>
                             {themeEditorUrl && (
                               <a href={themeEditorUrl} target="_blank" rel="noreferrer"
-                                style={{ display: 'inline-block', fontSize: 12, fontWeight: 600, color: '#fff', background: '#4f46e5', borderRadius: 6, padding: '6px 14px', textDecoration: 'none' }}>
+                                style={{ display: 'inline-block', fontSize: 12, fontWeight: 600, color: '#fff', background: '#303030', borderRadius: 6, padding: '6px 14px', textDecoration: 'none' }}>
                                 Add to product page ↗
                               </a>
                             )}
@@ -1809,30 +1897,11 @@ export default function Discounts({ shop }) {
                             </div>
                           </div>
                         </div>
-                        <div style={{ width: 260, flexShrink: 0, minWidth: 200 }}>
-                          <div style={{ display: 'flex', gap: 4, marginBottom: 8, flexWrap: 'wrap' }}>
-                            {PP_PREVIEW_TABS.map((lbl, i) => {
-                              const st = PP_PREVIEW_TAB_STATES[i];
-                              return (
-                                <button key={lbl} type="button" onClick={() => setPpPreviewState(st)}
-                                  style={{ fontSize: 11, padding: '3px 8px', borderRadius: 12, border: '1.5px solid ' + (ppPreviewState === st ? '#374151' : '#D9D8FF'), background: ppPreviewState === st ? '#374151' : '#fff', color: ppPreviewState === st ? '#fff' : '#6b7280', cursor: 'pointer', fontWeight: ppPreviewState === st ? 700 : 500 }}
-                                >{lbl}</button>
-                              );
-                            })}
-                          </div>
-                          <div style={{ fontSize: 11, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>Preview</div>
-                          <div style={{ position: 'relative' }}>
-                            <div style={{ position: 'absolute', top: 8, left: '50%', transform: 'translateX(-50%)', zIndex: 2, background: '#111827', color: '#fff', fontSize: 10, fontWeight: 700, padding: '3px 10px', borderRadius: 20, whiteSpace: 'nowrap' }}>
-                              Product page box is off
-                            </div>
-                            <div style={{ opacity: 0.55 }}><PpPreviewBlock /></div>
-                          </div>
-                        </div>
                       </div>
                     )}
 
-                    {/* ON state */}
-                    {ppOn && (
+                    {/* Wording / Colours */}
+                    {(
                       <div>
                         <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
                           <button type="button" onClick={() => setPpView(0)} style={ppTabStyle(ppView === 0)}>Wording</button>
@@ -1844,8 +1913,8 @@ export default function Discounts({ shop }) {
                             {ppView === 0 && (<>
                               <div style={{ fontSize: 12, color: '#5A6070', marginBottom: 12 }}>
                                 Leave a field empty to use the default. Use{' '}
-                                <code style={{ background: '#ede9fe', borderRadius: 3, padding: '1px 4px', fontSize: 11 }}>{'{pct}'}</code>{' '}for the discount %{' '}and{' '}
-                                <code style={{ background: '#ede9fe', borderRadius: 3, padding: '1px 4px', fontSize: 11 }}>{'{days}'}</code>{' '}for lead days.
+                                <code style={{ background: '#F1F1F1', borderRadius: 3, padding: '1px 4px', fontSize: 11 }}>{'{pct}'}</code>{' '}for the discount %{' '}and{' '}
+                                <code style={{ background: '#F1F1F1', borderRadius: 3, padding: '1px 4px', fontSize: 11 }}>{'{days}'}</code>{' '}for lead days.
                               </div>
                               <PoCopyField fieldKey="heading" label="Heading" placeholder="Get {pct}% off on your birthday" value={ppCopy.heading || ''} maxLen={PP_COPY_MAX.heading} onPatch={setPpCopy} />
                               <PoCopyField fieldKey="sub" label="Sub-text" placeholder={'Tell us your birthday and we\'ll email you a gift {days} days before.'} helper="Use {pct} for the discount %." value={ppCopy.sub || ''} maxLen={PP_COPY_MAX.sub} onPatch={setPpCopy} />
@@ -1861,14 +1930,14 @@ export default function Discounts({ shop }) {
                               <div style={{ marginBottom: 10 }}>
                                 <button type="button" disabled={!anyCopySetPp}
                                   onClick={() => setPpCopy({ heading: '', sub: '', emailPlaceholder: '', consent: '', button: '', skip: '', saved: '', error: '', emailError: '', unlockTitle: '', openButton: '' })}
-                                  style={{ fontSize: '11.5px', color: anyCopySetPp ? '#4f46e5' : '#9ca3af', background: 'none', border: 'none', cursor: anyCopySetPp ? 'pointer' : 'default', padding: 0, textDecoration: anyCopySetPp ? 'underline' : 'none' }}
+                                  style={{ fontSize: '11.5px', color: anyCopySetPp ? '#005BD3' : '#9ca3af', background: 'none', border: 'none', cursor: anyCopySetPp ? 'pointer' : 'default', padding: 0, textDecoration: anyCopySetPp ? 'underline' : 'none' }}
                                 >
                                   Reset wording
                                 </button>
                               </div>
                               {themeEditorUrl && (
                                 <a href={themeEditorUrl} target="_blank" rel="noreferrer"
-                                  style={{ display: 'inline-block', fontSize: 12, fontWeight: 600, color: '#fff', background: '#4f46e5', borderRadius: 6, padding: '6px 14px', textDecoration: 'none', marginBottom: 8 }}>
+                                  style={{ display: 'inline-block', fontSize: 12, fontWeight: 600, color: '#fff', background: '#303030', borderRadius: 6, padding: '6px 14px', textDecoration: 'none', marginBottom: 8 }}>
                                   Add to product page ↗
                                 </a>
                               )}
@@ -1911,7 +1980,7 @@ export default function Discounts({ shop }) {
                                 const st = PP_PREVIEW_TAB_STATES[i];
                                 return (
                                   <button key={lbl} type="button" onClick={() => setPpPreviewState(st)}
-                                    style={{ fontSize: 11, padding: '3px 8px', borderRadius: 12, border: '1.5px solid ' + (ppPreviewState === st ? '#4f46e5' : '#D9D8FF'), background: ppPreviewState === st ? '#4f46e5' : '#fff', color: ppPreviewState === st ? '#fff' : '#6b7280', cursor: 'pointer', fontWeight: ppPreviewState === st ? 700 : 500 }}
+                                    style={{ fontSize: 11, padding: '3px 8px', borderRadius: 12, border: '1.5px solid ' + (ppPreviewState === st ? '#303030' : '#E3E3E3'), background: ppPreviewState === st ? '#303030' : '#fff', color: ppPreviewState === st ? '#fff' : '#6b7280', cursor: 'pointer', fontWeight: ppPreviewState === st ? 700 : 500 }}
                                   >{lbl}</button>
                                 );
                               })}
@@ -1919,7 +1988,7 @@ export default function Discounts({ shop }) {
                             <div style={{ fontSize: 11, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>Preview</div>
                             <PpPreviewBlock />
                             <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 6 }}>
-                              Saved with &ldquo;Save discount settings&rdquo;.
+                              Saved with the Save button at the bottom.
                             </div>
                           </div>
                         </div>
@@ -1934,7 +2003,7 @@ export default function Discounts({ shop }) {
             <div style={{ padding: '12px 0' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Top announcement banner</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Top announcement banner {!config.birthdayCapture?.banner?.enabled && <OffChip />}</div>
                   <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>A slim bar at the top of every storefront page. Dismissible.</div>
                 </div>
                 <div
@@ -1946,7 +2015,7 @@ export default function Discounts({ shop }) {
                     birthdayCapture: { ...(c.birthdayCapture || {}), banner: { ...(c.birthdayCapture?.banner || {}), enabled: !(c.birthdayCapture?.banner?.enabled) } },
                   }))}
                   onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setConfig((c) => ({ ...c, birthdayCapture: { ...(c.birthdayCapture || {}), banner: { ...(c.birthdayCapture?.banner || {}), enabled: !(c.birthdayCapture?.banner?.enabled) } } })); } }}
-                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.banner?.enabled ? '#16a34a' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.banner?.enabled ? '#303030' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
                 >
                   <div style={{ position: 'absolute', top: 2, left: config.birthdayCapture?.banner?.enabled ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
                 </div>
@@ -1963,8 +2032,8 @@ export default function Discounts({ shop }) {
                 const hexValid = /^#[0-9a-fA-F]{6}$/.test(rawHex);
                 return (
                   <div>
-                    {/* Controls — only when banner enabled */}
-                    {bannerEnabled && (
+                    {/* Controls */}
+                    {(
                       <div style={{ borderTop: `1px solid ${DS.gray200}`, marginTop: 12, paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 14 }}>
                         {/* Banner text */}
                         <div>
@@ -2094,7 +2163,7 @@ export default function Discounts({ shop }) {
                               tabIndex={0}
                               onClick={() => setBn({ highlight: bn.highlight === false ? true : false })}
                               onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setBn({ highlight: bn.highlight === false ? true : false }); } }}
-                              style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: bn.highlight !== false ? '#16a34a' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+                              style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: bn.highlight !== false ? '#303030' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
                             >
                               <div style={{ position: 'absolute', top: 2, left: bn.highlight !== false ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
                             </div>
@@ -2108,15 +2177,10 @@ export default function Discounts({ shop }) {
                         )}
                       </div>
                     )}
-                    {/* Preview — always visible, reduced opacity when off */}
+                    {/* Preview — the real look */}
                     <div style={{ borderTop: `1px solid ${DS.gray200}`, marginTop: 12, paddingTop: 12 }}>
                       <div style={fieldLabelStyle}>Preview</div>
-                      <div style={{ position: 'relative', opacity: bannerEnabled ? 1 : 0.45 }}>
-                        {!bannerEnabled && (
-                          <div style={{ position: 'absolute', inset: 0, zIndex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
-                            <span style={{ fontSize: 12, color: '#4b5563', fontWeight: 600, background: 'rgba(249,250,251,0.85)', padding: '4px 12px', borderRadius: 6 }}>Banner is off</span>
-                          </div>
-                        )}
+                      <div style={{ position: 'relative' }}>
                         <BannerPreview banner={bn} pct={config.birthdayDiscount?.percentage} />
                       </div>
                     </div>
@@ -2146,7 +2210,7 @@ export default function Discounts({ shop }) {
                 tabIndex={0}
                 onClick={() => setConfig((c) => ({ ...c, birthdayDiscount: { ...(c.birthdayDiscount || {}), enabled: !(c.birthdayDiscount?.enabled) } }))}
                 onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setConfig((c) => ({ ...c, birthdayDiscount: { ...(c.birthdayDiscount || {}), enabled: !(c.birthdayDiscount?.enabled) } })); } }}
-                style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayDiscount?.enabled ? '#16a34a' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0, marginLeft: 12 }}
+                style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayDiscount?.enabled ? '#303030' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0, marginLeft: 12 }}
               >
                 <div style={{ position: 'absolute', top: 2, left: config.birthdayDiscount?.enabled ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
               </div>
@@ -2246,59 +2310,23 @@ export default function Discounts({ shop }) {
           </div>
 
 
-          {/* Save button — right aligned, status text to its left */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              gap: 12,
-              flexWrap: 'wrap',
-            }}
-          >
-            {success && (
-              <span
-                style={{
-                  fontSize: '13px',
-                  color: DS.success,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                }}
-              >
-                <Icons.Check size={16} />
-                Saved
-              </span>
-            )}
-            {error && <span style={{ fontSize: '13px', color: DS.danger }}>{error}</span>}
-            <button
-              onClick={saveConfig}
-              disabled={saving}
-              style={{
-                ...DS.btnPrimary,
-                padding: '12px 32px',
-                fontSize: '14px',
-                background: saving ? DS.gray400 : DS.primary,
-                cursor: saving ? 'not-allowed' : 'pointer',
-              }}
-            >
-              {saving ? 'Saving…' : 'Save discount settings'}
-            </button>
-          </div>
+          <SaveBar dirty={dirtyBirthday} saving={saving} success={success && savedTab === 'birthday'} error={savedTab === 'birthday' ? error : ''} onSave={() => saveTab('birthday')} onDiscard={() => discardTab('birthday')} />
         </div>
+        </>
       )}
 
       {/* ── Quantity tiers section (self-contained, own save+sync) ── */}
       {!loading && (
+        <div role="tabpanel" id="disc-panel-tiers" aria-labelledby="disc-tab-tiers" style={{ display: tab === 'tiers' ? 'block' : 'none' }}>
         <QuantityTiers
           config={config}
           shopDomain={shop}
-          onSaveComplete={(updatedConfig) => setConfig(updatedConfig)}
+          onSaveComplete={(updatedConfig) => { setConfig(updatedConfig); setBaseCfg((b) => ({ ...(b || {}), ...pickKeys(updatedConfig, TIERS_KEYS) })); }}
         />
-
+        </div>
       )}
     </div>
   );
 }
 
-export { buildPayload };
+export { buildPayload, tabPayload, tabDirty, pickKeys, TAB_KEYS };

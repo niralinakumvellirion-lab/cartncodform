@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Reviews from './Reviews';
 import ReviewsManage from './ReviewsManage';
 
-const ACCENT = '#4F46E5';
+const ACCENT = '#303030';
 
 const SECTIONS = [
   { key: 'manage', label: 'Manage reviews' },
@@ -40,7 +40,7 @@ export default function ReviewsHome({ shop }) {
         <div style={ui.page}>
           <h1 style={ui.title}>Product reviews</h1>
           <p style={ui.subtitle}>Approve, hide or delete what customers write on your product pages.</p>
-          <ReviewsManage shop={shop} />
+          <ReviewsManage shop={shop} onOpenSettings={() => setSection('settings')} />
         </div>
       )}
     </div>

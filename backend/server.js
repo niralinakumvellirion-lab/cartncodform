@@ -1,4 +1,16 @@
-require('dotenv').config();
+// `npm run dev:local` (flag --dev-env) loads ONLY backend/.env.dev — the "ShopiReachBoost AI Dev" app
+// and a test database. Nothing falls back to the live .env. Every other start loads .env as before.
+if (process.argv.includes('--dev-env')) {
+  const devEnvPath = require('path').join(__dirname, '.env.dev');
+  if (!require('fs').existsSync(devEnvPath)) {
+    console.error('[env] backend/.env.dev not found. Create it before running npm run dev:local.');
+    process.exit(1);
+  }
+  require('dotenv').config({ path: devEnvPath });
+  console.log('[env] Using backend/.env.dev (dev app)');
+} else {
+  require('dotenv').config();
+}
 
 const path = require('path');
 const express = require('express');
@@ -184,7 +196,14 @@ app.use('/api/dashboard/:shopDomain/channels/push', pushUsersRouter);
 app.use('/api/dashboard/:shopDomain/channels/email', require('./routes/emailUsers'));
 app.use('/api/dashboard/:shopDomain/channels/whatsapp', require('./routes/whatsappUsers'));
 app.use('/apps/cartncodform/reviews', require('./routes/reviewsProxy'));
+app.use('/apps/cartncodform/size-finder', require('./routes/sizeFinderProxy'));
+app.use('/apps/cartncodform/restock', require('./routes/restockProxy'));
+app.use('/apps/cartncodform/price-drop', require('./routes/priceDropProxy'));
 app.use('/apps/cartncodform', proxyRouter);
+app.use('/api/size-finder', require('./routes/sizeFinder'));
+app.use('/api/restock', require('./routes/restock'));
+app.use('/api/price-drop', require('./routes/priceDrop'));
+app.use('/api/money', require('./routes/money'));
 // Public unsubscribe endpoint — no requireAuth, has its own rate limiter.
 const unsubscribeRouter = require('./routes/unsubscribe');
 app.use('/api/unsubscribe', unsubscribeRouter);
@@ -1258,6 +1277,18 @@ async function runPollerTick() {
     await recheckPaidPlans();
   } catch (err) {
     console.error('[billing] daily plan check error (poller tick):', err.message);
+  }
+  try {
+    // Back in stock: check waited-for variants and send alerts (own 5-min gate per shop inside).
+    await require('./services/restock').processRestock();
+  } catch (err) {
+    console.error('[restock] poller tick error:', err.message);
+  }
+  try {
+    // Price drop: check waited-for prices and send alerts (own 5-min gate per shop inside).
+    await require('./services/priceDrop').processPriceDrops();
+  } catch (err) {
+    console.error('[price-drop] poller tick error:', err.message);
   }
   try {
     await cleanupExpiredPrepaidCodes();

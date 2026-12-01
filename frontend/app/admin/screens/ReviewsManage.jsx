@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
+import EmptyState from '../components/EmptyState';
 
 const TABS = [
   { key: 'pending', label: 'Pending' },
@@ -100,7 +101,7 @@ function ReviewCard({ review, busy, onSetStatus, onDelete }) {
   );
 }
 
-export default function ReviewsManage({ shop }) {
+export default function ReviewsManage({ shop, onOpenSettings }) {
   const [tab, setTab] = useState('pending');
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
@@ -188,7 +189,17 @@ export default function ReviewsManage({ shop }) {
       ) : error ? (
         <div style={ui.error} role="alert">{error}</div>
       ) : items.length === 0 ? (
-        <div style={ui.empty}>{EMPTY_TEXT[tab]}</div>
+        tab === 'all' || tab === 'pending' ? (
+          <div style={{ ...ui.empty, padding: 0 }}>
+            <EmptyState
+              title={tab === 'all' ? 'No reviews yet' : 'No reviews are waiting for you'}
+              text="When a customer writes a review on a product page, it shows up here for you to approve or hide."
+              action={onOpenSettings ? { label: 'Review settings', onClick: onOpenSettings } : undefined}
+            />
+          </div>
+        ) : (
+          <div style={ui.empty}>{EMPTY_TEXT[tab]}</div>
+        )
       ) : (
         <div style={{ ...ui.list, opacity: loading ? 0.6 : 1 }}>
           {items.map((r) => (
@@ -208,7 +219,7 @@ export default function ReviewsManage({ shop }) {
   );
 }
 
-const ACCENT = '#4F46E5';
+const ACCENT = '#303030';
 const ui = {
   tabs: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 },
   tab: { display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 14px', borderRadius: 999, border: '1px solid #E5E7EB', background: '#fff', color: '#374151', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' },

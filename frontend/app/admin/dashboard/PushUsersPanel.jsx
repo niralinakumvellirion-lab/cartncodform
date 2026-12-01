@@ -2,8 +2,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { apiGet, BACKEND_URL } from '../../../lib/api';
 
-const FG = '#4f46e5';
-const BG = '#eef2ff';
+const FG = '#303030';
+const BG = '#F1F1F1';
 const LIMIT = 20;
 
 // The same drawer serves push and email; only the endpoint and wording differ.
@@ -885,7 +885,7 @@ export default function PushUsersPanel({ shop, from, to, channel = 'push' }) {
                 style={{
                   height: 32, padding: '0 14px', borderRadius: 999,
                   fontSize: 12, fontWeight: 600, cursor: 'pointer',
-                  border: `1px solid ${active ? '#c7d2fe' : '#e5e7eb'}`,
+                  border: `1px solid ${active ? '#E3E3E3' : '#e5e7eb'}`,
                   background: active ? BG : '#fff',
                   color: active ? FG : '#6b7280',
                 }}
