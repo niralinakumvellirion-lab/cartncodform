@@ -459,6 +459,22 @@
       detail: 'M45.2 29.8L34.2 79M38.6 28.4L26.6 76.4M10.6 120.6Q32 124.6 53.4 120.6M10 123Q32 127 54 123M27 80L23 124M33 80V126',
     },
   };
+  // Lehenga choli: a cropped choli with short sleeves (a little waist shows) and a floor-length, flared skirt
+  // with pleats and a hem border. Each part is filled from its own area of the product photo (crop = x, y,
+  // w, h as fractions of the photo): the blouse from just below where a face sits, the skirt from the lower half, so the
+  // model's face and the background are never painted onto the avatar.
+  GARMENTS.lehenga = {
+    parts: [
+      { d: 'M25.5 28.5Q32 34 38.5 28.5L43.5 30.5Q46.5 32 47.3 37L48.1 42.4L44 43.6L43.3 40.6Q42.8 46 42.6 51.2Q32 53.8 21.4 51.2Q21.2 46 20.7 40.6L20 43.6L15.9 42.4L16.7 37Q17.5 32 20.5 30.5Z',
+        crop: [0.4, 0.4, 0.2, 0.1], solid: [0.38, 0.34, 0.24, 0.16] },
+      { d: 'M21.2 59.5Q32 61.8 42.8 59.5C45 74 51 110 57.5 151.5Q32 157.5 6.5 151.5C13 110 19 74 21.2 59.5Z',
+        crop: [0.2, 0.5, 0.6, 0.42] },
+    ],
+    detail: 'M25.5 28.5Q32 34 38.5 28.5M44 43.6L48.1 42.4M20 43.6L15.9 42.4M21.6 49.4Q32 52 42.4 49.4' +
+      'M21.4 62.4Q32 64.6 42.6 62.4M27 63L18.5 150M32 64V155M37 63L45.5 150M24 63Q17 100 12 148M40 63Q47 100 52 148' +
+      'M8.4 145Q32 151 55.6 145M7.2 148.6Q32 154.6 56.8 148.6',
+  };
+
   // Women's cuts on the woman figure: a fitted, flared kurti and fitted tops and shirts. Men keep the
   // straight cuts above (the kurta with a mandarin collar).
   var GARMENTS_WOMEN = {
@@ -472,14 +488,15 @@
   // Words in the product title / type / tags → garment. First match wins (t-shirt before shirt).
   var GARMENT_WORDS = [
     ['saree', ['saree', 'sari', 'sarees']],
-    ['dress', ['dress', 'dresses', 'gown', 'frock', 'maxi', 'anarkali', 'jumpsuit', 'lehenga', 'playsuit']],
+    ['lehenga', ['lehenga', 'lehengas', 'lehnga', 'chaniya', 'chania', 'ghagra', 'ghaghra', 'lengha']],
+    ['dress', ['dress', 'dresses', 'gown', 'frock', 'maxi', 'anarkali', 'jumpsuit', 'playsuit']],
     ['kurta', ['kurta', 'kurti', 'kurtas', 'kurtis', 'tunic', 'kaftan', 'sherwani', 'pathani']],
     ['hoodie', ['hoodie', 'hoodies', 'sweatshirt', 'jacket', 'jackets', 'sweater', 'blazer', 'coat', 'cardigan', 'pullover', 'windcheater']],
     ['tshirt', ['t shirt', 'tshirt', 'tshirts', 'tee', 'tees', 'polo', 'top', 'tops', 'tank', 'crop', 'camisole', 'vest', 'jersey']],
     ['shirt', ['shirt', 'shirts', 'blouse', 'blouses', 'overshirt']],
     ['pants', ['jeans', 'jean', 'trouser', 'trousers', 'pant', 'pants', 'joggers', 'pyjama', 'pajama', 'leggings', 'palazzo', 'chinos', 'trackpants', 'cargo']],
     ['shorts', ['shorts', 'bermuda', 'boxers']],
-    ['skirt', ['skirt', 'skirts', 'ghagra']],
+    ['skirt', ['skirt', 'skirts']],
   ];
   function garmentKind(title, type, tags) {
     var t = ' ' + [title, type, tags].join(' ').toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
@@ -512,6 +529,7 @@
   // dress = { kind, image, fit } — fit: −2…2 steps from the recommended size (closer / looser).
   function garmentSvg(dress, gender) {
     var g = (gender === 'women' && GARMENTS_WOMEN[dress.kind]) || GARMENTS[dress.kind] || GARMENTS.tshirt;
+    if (g.parts) return partsGarmentSvg(g, dress);
     var n = Math.floor(Math.random() * 1e6);
     var fab = 'ccfsffab' + n, shade = 'ccfsfsh' + n, light = 'ccfsflt' + n, clip = 'ccfsfclip' + n;
     var f = Math.max(-2, Math.min(2, dress.fit || 0));
@@ -552,6 +570,104 @@
     }
     return out + '</g>';
   }
+  // A garment made of parts (the lehenga): each part's fabric is its own crop of the photo, stretched to fit
+  // the part. Same shading, outline, seams, fit lines and fit scale as the one-piece garments.
+  // A part with `solid` (the choli) is painted in ONE colour read from that area of the photo, skin-coloured
+  // pixels left out: a lifestyle photo's blouse area also holds arms and hair, which looked wrong as fabric.
+  // Shopify's CDN allows reading the pixels (Access-Control-Allow-Origin: *). Read once per photo, then
+  // remembered; until it is known (or if it can't be read) the part shows its photo crop.
+  var SOLID_COLOURS = {};
+  function isSkin(r, g, b) {
+    // Skin keeps some blue (b at least half of g); yellow, mustard and orange fabrics have almost none.
+    return r > 95 && g > 40 && b > 20 && r > g && r > b && (r - g) > 15 && b > g * 0.5 &&
+      (Math.max(r, g, b) - Math.min(r, g, b)) > 15 && r < 250;
+  }
+  function photoColour(url, box, done) {
+    var key = url + '|' + box.join(',');
+    if (Object.prototype.hasOwnProperty.call(SOLID_COLOURS, key)) { done(SOLID_COLOURS[key]); return; }
+    try {
+      var img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = function () {
+        var colour = null;
+        try {
+          var W = 48, H = Math.max(1, Math.round(48 * img.naturalHeight / Math.max(1, img.naturalWidth)));
+          var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+          var cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, W, H);
+          var x0 = Math.floor(box[0] * W), y0 = Math.floor(box[1] * H);
+          var d = cx.getImageData(x0, y0, Math.max(1, Math.round(box[2] * W)), Math.max(1, Math.round(box[3] * H))).data;
+          var r = 0, gg = 0, b = 0, n = 0;
+          for (var i = 0; i < d.length; i += 4) {
+            if (isSkin(d[i], d[i + 1], d[i + 2])) continue;
+            if (Math.max(d[i], d[i + 1], d[i + 2]) < 70) continue; // hair and deep shadow, not fabric
+            r += d[i]; gg += d[i + 1]; b += d[i + 2]; n++;
+          }
+          if (n >= 6) colour = 'rgb(' + Math.round(r / n) + ',' + Math.round(gg / n) + ',' + Math.round(b / n) + ')';
+        } catch (e) { colour = null; } // tainted canvas / no canvas: keep the photo crop
+        SOLID_COLOURS[key] = colour;
+        done(colour);
+      };
+      img.onerror = function () { SOLID_COLOURS[key] = null; done(null); };
+      img.src = url + (url.indexOf('?') === -1 ? '?' : '&') + 'width=96';
+    } catch (e) { done(null); }
+  }
+
+  function partsGarmentSvg(g, dress) {
+    var n = Math.floor(Math.random() * 1e6);
+    var shade = 'ccfsfsh' + n, light = 'ccfsflt' + n, clip = 'ccfsfclip' + n;
+    var f = Math.max(-2, Math.min(2, dress.fit || 0));
+    var sc = fitScale(f, false);
+    var lines = FIT_LINES.top;
+    var defs = '<clipPath id="' + clip + '">' + g.parts.map(function (p) { return '<path d="' + p.d + '"/>'; }).join('') + '</clipPath>' +
+      '<linearGradient id="' + shade + '" x1="0" y1="0" x2="1" y2="0">' +
+        '<stop offset="0" stop-color="#000" stop-opacity=".26"/><stop offset=".22" stop-color="#fff" stop-opacity=".08"/>' +
+        '<stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset=".78" stop-color="#000" stop-opacity=".06"/>' +
+        '<stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>' +
+      '<linearGradient id="' + light + '" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/>' +
+        '<stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>';
+    var body = '';
+    g.parts.forEach(function (p, i) {
+      var fab = 'ccfsffab' + n + '_' + i;
+      var c = p.crop;
+      // The crop [x, y, w, h] fills the part: image box = 1/w × 1/h, moved so the crop's corner sits at 0,0.
+      var key = p.solid && dress.image ? dress.image + '|' + p.solid.join(',') : '';
+      var known = key && SOLID_COLOURS[key];
+      defs += '<pattern id="' + fab + '" patternContentUnits="objectBoundingBox" width="1" height="1"' +
+          (key && !known ? ' data-ccf-solid="' + attr(key) + '"' : '') + '>' +
+        '<rect width="1" height="1" fill="' + (known || '#CDBFAA') + '"/>' +
+        (dress.image && !known ? '<image href="' + attr(dress.image) + '" x="' + (-c[0] / c[2]).toFixed(4) + '" y="' + (-c[1] / c[3]).toFixed(4) +
+          '" width="' + (1 / c[2]).toFixed(4) + '" height="' + (1 / c[3]).toFixed(4) + '" preserveAspectRatio="none"/>' : '') +
+        '</pattern>';
+      if (key && !known && SOLID_COLOURS[key] !== null) {
+        photoColour(dress.image, p.solid, function (colour) {
+          if (!colour) return;
+          var pats = document.querySelectorAll('pattern[data-ccf-solid]');
+          for (var k = 0; k < pats.length; k++) {
+            if (pats[k].getAttribute('data-ccf-solid') !== key) continue;
+            var im = pats[k].querySelector('image');
+            if (im) im.parentNode.removeChild(im);
+            var rc = pats[k].querySelector('rect');
+            if (rc) rc.setAttribute('fill', colour);
+            pats[k].removeAttribute('data-ccf-solid');
+          }
+        });
+      }
+      body += '<path d="' + p.d + '" fill="url(#' + fab + ')"/>' +
+        '<path d="' + p.d + '" fill="url(#' + shade + ')"/><path d="' + p.d + '" fill="url(#' + light + ')"/>' +
+        '<path d="' + p.d + '" fill="none" stroke="#000" stroke-opacity=".28" stroke-width=".45" stroke-linejoin="round"/>';
+    });
+    body += '<path d="' + g.detail + '" fill="none" stroke="#000" stroke-opacity=".2" stroke-width=".5" stroke-linecap="round" stroke-linejoin="round"/>';
+    if (f < 0) {
+      body += '<path class="ccf-sf-pull" clip-path="url(#' + clip + ')" d="' + lines.pull + '" fill="none" stroke="#000" stroke-opacity="' + (0.22 + 0.14 * -f).toFixed(2) + '" stroke-width=".55" stroke-linecap="round"/>';
+    } else if (f > 0) {
+      body += '<path class="ccf-sf-fold" clip-path="url(#' + clip + ')" d="' + lines.fold + '" fill="none" stroke="#000" stroke-opacity="' + (0.16 + 0.1 * f).toFixed(2) + '" stroke-width=".9" stroke-linecap="round"/>';
+    }
+    return '<defs>' + defs + '</defs>' +
+      '<g class="ccf-sf-garment" data-kind="' + dress.kind + '" data-cut="women" data-fit="' + f + '" data-fx="' + sc.x.toFixed(3) +
+      '" data-fy="' + sc.y.toFixed(3) + '" transform="' + garmentTransform(sc) + '">' + body + '</g>';
+  }
+
   // Rings / shoes / bangles: the part that changes with the size starts at old ÷ new and eases to its real size.
   function morphScale(el, rx, ry) {
     if (!el || (Math.abs(rx - 1) < 0.001 && Math.abs(ry - 1) < 0.001)) return;
@@ -2319,5 +2435,5 @@
   document.addEventListener('shopify:section:load', start);
 
   // Exposed for tests
-  window.__ccfSizeFinder = { selectSizeOnPage: selectSizeOnPage, garmentKind: garmentKind, shoeKind: shoeKind, toeRoom: toeRoom, ringKind: ringKind, ringMetal: ringMetal, ringRoom: ringRoom, bangleKind: bangleKind, bangleRoom: bangleRoom, babyOutfit: babyOutfit, babyRoom: babyRoom };
+  window.__ccfSizeFinder = { selectSizeOnPage: selectSizeOnPage, garmentKind: garmentKind, figureSvg: figureSvg, isSkin: isSkin, _solidColours: SOLID_COLOURS, shoeKind: shoeKind, toeRoom: toeRoom, ringKind: ringKind, ringMetal: ringMetal, ringRoom: ringRoom, bangleKind: bangleKind, bangleRoom: bangleRoom, babyOutfit: babyOutfit, babyRoom: babyRoom };
 })();
