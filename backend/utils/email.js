@@ -189,7 +189,7 @@ async function sendAbandonedCartEmail(customer, options = {}) {
 // 2. New COD order alert -> the store owner
 // ---------------------------------------------------------------------------
 
-async function sendNewCodOrderEmail(order, ownerEmail) {
+async function sendNewCodOrderEmail(order, ownerEmail, opts = {}) {
   try {
     if (!ownerEmail) {
       return { success: false, error: 'no owner email' };
@@ -200,7 +200,10 @@ async function sendNewCodOrderEmail(order, ownerEmail) {
 
     const qty = Number(order.quantity) || 1;
     const price = Number(order.productPrice) || 0;
-    const total = price * qty;
+    const { codTotal, codDiscountLine, formatMoney } = require('./codMoney');
+    const total = codTotal(order);
+    const fmt = (n) => formatMoney(n, opts && opts.currency);
+    const disc = codDiscountLine(order);
 
     const html = shell(
       `<h1 style="font-size:22px;margin:0 0 12px;">New COD Order!</h1>` +
@@ -215,10 +218,11 @@ async function sendNewCodOrderEmail(order, ownerEmail) {
         `<h2 style="font-size:15px;margin:20px 0 6px;color:#374151;">Product</h2>` +
         `<table style="width:100%;border-collapse:collapse;font-size:14px;">` +
         `<tr><td style="padding:4px 0;color:#6b7280;">Item</td><td style="padding:4px 0;">${escapeHtml(order.productName)}</td></tr>` +
-        `<tr><td style="padding:4px 0;color:#6b7280;">Price</td><td style="padding:4px 0;">₹${money(price)}</td></tr>` +
+        `<tr><td style="padding:4px 0;color:#6b7280;">Price</td><td style="padding:4px 0;">${escapeHtml(fmt(price))}</td></tr>` +
         `<tr><td style="padding:4px 0;color:#6b7280;">Quantity</td><td style="padding:4px 0;">${qty}</td></tr>` +
+        (disc ? `<tr><td style="padding:4px 0;color:#6b7280;">Discount</td><td style="padding:4px 0;color:#16a34a;">${escapeHtml(disc.label)} −${escapeHtml(fmt(disc.amount))}</td></tr>` : '') +
         `<tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-weight:700;">Total</td>` +
-        `<td style="padding:10px 0;border-top:1px solid #e5e7eb;font-weight:700;">₹${money(total)}</td></tr>` +
+        `<td style="padding:10px 0;border-top:1px solid #e5e7eb;font-weight:700;">${escapeHtml(fmt(total))}</td></tr>` +
         `</table>` +
         `<p style="margin:32px 0 0;font-size:12px;color:#9ca3af;">Powered by ShopiReachBoost AI</p>`
     );

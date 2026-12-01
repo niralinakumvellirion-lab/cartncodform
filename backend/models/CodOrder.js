@@ -58,6 +58,15 @@ const codOrderSchema = new mongoose.Schema({
     freeShipping: { type: Boolean, default: false },
     freeGift:     { type: String, default: '' },   // gift title
   },
+  // Phase 36 — the ONE discount applied (the bigger saving): the quantity tier or the shopper's popup code.
+  discount: {
+    source:  { type: String, enum: ['tier', 'code', ''], default: '' },
+    code:    { type: String, default: '' },
+    percent: { type: Number, default: 0 },
+    amount:  { type: Number, default: 0 },
+  },
+  // Amount to collect (price × quantity − discount). null on orders saved before Phase 36.
+  total: { type: Number, default: null },
   createdAt: {
     type: Date,
     default: Date.now,

@@ -138,6 +138,17 @@ const STATUS_CONFIG = {
 
 const GRID_COLS = '70px 1fr 1.2fr 120px 100px 160px';
 
+/**
+ * Amount to collect: the saved total (one discount applied, Phase 36), or price × qty − the tier saving for
+ * older orders. Same rule as backend/utils/codMoney.codTotal.
+ */
+export function orderTotal(o) {
+  if (o && o.total !== null && o.total !== undefined && Number.isFinite(Number(o.total))) return Number(o.total);
+  const sub = (Number(o && o.productPrice) || 0) * (Number(o && o.quantity) || 1);
+  const off = Number(o && o.tierDiscount && o.tierDiscount.amount) || 0;
+  return Math.max(0, Math.round((sub - off) * 100) / 100);
+}
+
 export default function CodOrders({ shop }) {
   const fmt = useMoney(); // the store's currency
   const [orders, setOrders] = useState([]);
@@ -198,7 +209,7 @@ export default function CodOrders({ shop }) {
       confirmedRevenue: orders
         .filter((o) => o.status === 'confirmed')
         .reduce(
-          (s, o) => s + (Number(o.productPrice) || 0) * (Number(o.quantity) || 1),
+          (s, o) => s + orderTotal(o),
           0
         ),
     };
@@ -493,7 +504,7 @@ export default function CodOrders({ shop }) {
                 <div
                   style={{ fontSize: '13px', fontWeight: '600', color: '#111827' }}
                 >
-                  {fmt((Number(o.productPrice) || 0) * (Number(o.quantity) || 1))}
+                  {fmt(orderTotal(o))}
                 </div>
               </div>
 
@@ -604,7 +615,7 @@ export default function CodOrders({ shop }) {
                     {o.productName} × {o.quantity}
                   </div>
                   <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-                    {fmt((Number(o.productPrice) || 0) * (Number(o.quantity) || 1))}
+                    {fmt(orderTotal(o))}
                   </div>
                 </div>
 
