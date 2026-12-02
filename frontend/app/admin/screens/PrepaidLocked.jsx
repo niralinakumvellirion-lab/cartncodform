@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { priceLabel } from './Plans';
 import PrepaidTour from './PrepaidTour';
+import { useMoney } from '../components/money';
 
 /*
  * Free plan: the Prepaid offer in the Shopify admin's own visual language (approved design "Option A"):
@@ -22,7 +23,6 @@ function plansHref() {
   return `/admin/plans${window.location.search || ''}`;
 }
 
-const inr = (n) => `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 
 const MOTION = `
 @keyframes ccfShine { 0% { transform: translateX(-160%) skewX(-20deg); } 60%, 100% { transform: translateX(320%) skewX(-20deg); } }
@@ -54,7 +54,7 @@ const Check = () => (
 const BENEFITS = [
   { title: 'Fewer refused parcels', text: 'Customers who pay first rarely refuse the delivery.' },
   { title: 'Get paid sooner', text: 'Money arrives through Shopify, not later from the courier.' },
-  { title: 'You set the rules', text: 'Choose % or ₹ off, a maximum and a minimum order.' },
+  { title: 'You set the rules', text: 'Choose a percentage or a fixed amount off, a maximum and a minimum order.' },
 ];
 
 const STEPS = [
@@ -73,6 +73,7 @@ function Button({ primary, children, ...rest }) {
 
 /** The Prepaid offer on the Free plan: what it does, a locked preview of it, and the way to unlock it. */
 export default function PrepaidLocked({ data, onBack = null }) {
+  const inr = useMoney(); // the store's currency
   // The animated tour opens first; "See what is included" re-opens it on the plan step.
   const [tour, setTour] = useState({ open: true, start: 0 });
   const plan = data.upgradePlan || null;

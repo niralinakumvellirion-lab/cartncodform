@@ -1,7 +1,11 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { planFeatures, priceLabel } from './Plans';
+import { useCurrency, currencySymbol } from '../components/money';
+
+// The store's currency symbol for the examples (₹ until known).
+const SymCtx = createContext('₹');
 
 /*
  * The animated tour that opens first on the Free plan's Prepaid offer tab (approved preview "Prepaid Offer
@@ -164,6 +168,7 @@ function Text({ n, title, lead, points }) {
 
 /** Step 2: the discount type switches back and forth on its own. */
 function DiscountSwitch({ still }) {
+  const S = useContext(SymCtx);
   const [pct, setPct] = useState(true);
   useEffect(() => {
     if (still) return undefined;
@@ -172,10 +177,10 @@ function DiscountSwitch({ still }) {
   }, [still]);
   return (
     <div className="ccft-in" style={{ ...d(0), textAlign: 'center' }} data-testid="tour-discount" data-mode={pct ? 'pct' : 'fix'}>
-      <div className="ccft-seg2"><span className={pct ? 'on' : ''}>Percentage</span><span className={pct ? '' : 'on'}>Fixed amount (₹)</span></div>
+      <div className="ccft-seg2"><span className={pct ? 'on' : ''}>Percentage</span><span className={pct ? '' : 'on'}>Fixed amount ({S})</span></div>
       <div className="ccft-swap">
-        <div className={pct ? '' : 'off'}><div className="ccft-big">₹49.95</div><div className="ccft-lab">5% of a ₹999 order</div></div>
-        <div className={pct ? 'off' : ''}><div className="ccft-big">₹50</div><div className="ccft-lab">₹50 off every order</div></div>
+        <div className={pct ? '' : 'off'}><div className="ccft-big">{S}49.95</div><div className="ccft-lab">5% of a {S}999 order</div></div>
+        <div className={pct ? 'off' : ''}><div className="ccft-big">{S}50</div><div className="ccft-lab">{S}50 off every order</div></div>
       </div>
     </div>
   );
@@ -183,7 +188,8 @@ function DiscountSwitch({ still }) {
 
 /** Step 6: example numbers count up. */
 function CountUp({ to, money, still }) {
-  const fmt = (n) => `${money ? '₹' : ''}${Math.round(n).toLocaleString('en-IN')}`;
+  const S = useContext(SymCtx);
+  const fmt = (n) => `${money ? S : ''}${Math.round(n).toLocaleString('en-IN')}`;
   const [v, setV] = useState(still ? to : 0);
   useEffect(() => {
     if (still || typeof requestAnimationFrame === 'undefined') { setV(to); return undefined; }
@@ -204,6 +210,7 @@ function CountUp({ to, money, still }) {
 }
 
 function StepBody({ index, plan, still }) {
+  const S = useContext(SymCtx);
   switch (index) {
     case 0:
       return (
@@ -211,11 +218,11 @@ function StepBody({ index, plan, still }) {
           <div className="ccft-vis">
             <div className="ccft-mini ccft-in" style={d(0)}>
               <div className="ccft-mt">Cash on Delivery Order</div>
-              <div className="ccft-ms">Cotton Kurta · ₹999</div>
+              <div className="ccft-ms">Cotton Kurta · {S}999</div>
               <div className="ccft-offer shine ccft-pop" style={d(2)}>
-                <div className="ccft-ot">Pay online and save <span className="ccft-save ccft-pop" style={d(4)}>Save ₹49.95</span></div>
+                <div className="ccft-ot">Pay online and save <span className="ccft-save ccft-pop" style={d(4)}>Save {S}49.95</span></div>
                 <small>Pay now by UPI, card or wallet.</small>
-                <div className="ccft-pay">Pay online · ₹949.05<s>₹999</s></div>
+                <div className="ccft-pay">Pay online · {S}949.05<s>{S}999</s></div>
               </div>
               <div className="ccft-or ccft-in" style={d(5)}>or pay with Cash on Delivery</div>
               <div className="ccft-fld ccft-in" style={d(6)} />
@@ -232,7 +239,7 @@ function StepBody({ index, plan, still }) {
           <div className="ccft-vis"><DiscountSwitch still={still} /></div>
           <Text n={2} title="Choose the discount"
             lead="Give a percentage of the order or a fixed amount in rupees. The exact saving is shown to the customer."
-            points={[<span key="a"><b>Percentage:</b> 1% to 50%, for example 5%</span>, <span key="b"><b>Fixed amount:</b> for example ₹50 off</span>, 'Worked out after your quantity discounts']} />
+            points={[<span key="a"><b>Percentage:</b> 1% to 50%, for example 5%</span>, <span key="b"><b>Fixed amount:</b> for example {S}50 off</span>, 'Worked out after your quantity discounts']} />
         </>
       );
     case 2:
@@ -240,9 +247,9 @@ function StepBody({ index, plan, still }) {
         <>
           <div className="ccft-vis">
             <div className="ccft-lims">
-              <div className="ccft-lim ccft-slide" style={d(0)}><b>₹999 order</b><small>5% of ₹999</small><span className="r ok">Save ₹49.95</span></div>
-              <div className="ccft-lim ccft-slide" style={d(1)}><b>₹3,000 order</b><small>5% is ₹150, maximum is ₹100</small><span className="r cap">Save ₹100</span></div>
-              <div className="ccft-lim ccft-slide" style={d(2)}><b>₹400 order</b><small>Below the ₹499 minimum</small><span className="r no">No offer</span></div>
+              <div className="ccft-lim ccft-slide" style={d(0)}><b>{S}999 order</b><small>5% of {S}999</small><span className="r ok">Save {S}49.95</span></div>
+              <div className="ccft-lim ccft-slide" style={d(1)}><b>{S}3,000 order</b><small>5% is {S}150, maximum is {S}100</small><span className="r cap">Save {S}100</span></div>
+              <div className="ccft-lim ccft-slide" style={d(2)}><b>{S}400 order</b><small>Below the {S}499 minimum</small><span className="r no">No offer</span></div>
             </div>
           </div>
           <Text n={3} title="Set a maximum and a minimum"
@@ -258,16 +265,16 @@ function StepBody({ index, plan, still }) {
               <div className="ccft-mini ccft-in" style={d(0)}>
                 <div className="ccft-mt">COD form</div>
                 <div className="ccft-offer">
-                  <div className="ccft-ot">Pay online and save <span className="ccft-save">Save ₹49.95</span></div>
+                  <div className="ccft-ot">Pay online and save <span className="ccft-save">Save {S}49.95</span></div>
                   <small>UPI, card or wallet</small>
-                  <div className="ccft-pay press">Pay online · ₹949.05</div>
+                  <div className="ccft-pay press">Pay online · {S}949.05</div>
                 </div>
               </div>
               <div className="ccft-co ccft-slide" style={d(8)}>
                 <div className="h">Shopify checkout</div>
-                <div className="r"><span>Cotton Kurta</span><span>₹999.00</span></div>
-                <div className="r"><span className="ccft-code ccft-pop" style={d(10)}>PAYNOW-8KQ2</span><span>−₹49.95</span></div>
-                <div className="t"><span>Total</span><span>₹949.05</span></div>
+                <div className="r"><span>Cotton Kurta</span><span>{S}999.00</span></div>
+                <div className="r"><span className="ccft-code ccft-pop" style={d(10)}>PAYNOW-8KQ2</span><span>−{S}49.95</span></div>
+                <div className="t"><span>Total</span><span>{S}949.05</span></div>
               </div>
             </div>
           </div>
@@ -338,6 +345,7 @@ function StepBody({ index, plan, still }) {
 }
 
 export default function PrepaidTour({ plan, startAt = 0, onUpgrade, onClose }) {
+  const sym = currencySymbol(useCurrency());
   const [step, setStep] = useState(Math.min(TOTAL - 1, Math.max(0, startAt)));
   const [paused, setPaused] = useState(false);
   const [still] = useState(prefersReducedMotion);
@@ -382,6 +390,7 @@ export default function PrepaidTour({ plan, startAt = 0, onUpgrade, onClose }) {
   }, [onClose, move]);
 
   return (
+    <SymCtx.Provider value={sym}>
     <div className="ccft-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <style>{CSS}</style>
       <div
@@ -430,5 +439,6 @@ export default function PrepaidTour({ plan, startAt = 0, onUpgrade, onClose }) {
         </div>
       </div>
     </div>
+    </SymCtx.Provider>
   );
 }
