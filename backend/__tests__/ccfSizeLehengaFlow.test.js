@@ -146,6 +146,35 @@ describe('lehenga flow', () => {
   });
 });
 
+describe('Free Size and One size are the same size', () => {
+  test('page sizes "One size | S | M | L", chart "Free Size": sold, Add to cart, and "One size" gets selected', async () => {
+    await load({ sizeOption: 'Size', sizeValues: 'S|One size|M|L' });
+    open();
+    btn('Continue').click();
+    btn('Continue').click();
+    await flush(); await flush(); await flush();
+    expect(btn('Free Size — Not available')).toBeUndefined();
+    expect(btn('Free Size — Recommended')).toBeTruthy();
+    expect(btn('Just select size Free Size')).toBeTruthy();
+    btn('Just select size Free Size').click();
+    expect(document.querySelector('input[name="Size"][value="One size"]').checked).toBe(true);
+    expect(q('.ccf-sf-trigger').textContent).toContain('Your size: Free Size');
+  });
+
+  test('sameSize: case, spaces and free-size names', async () => {
+    await load();
+    const same = window.__ccfSizeFinder.sameSize;
+    expect(same('Free Size', 'One size')).toBe(true);
+    expect(same('FREESIZE', 'One Size Fits All')).toBe(true);
+    expect(same('free size', 'OS')).toBe(true);
+    expect(same('XL', 'x l')).toBe(true);
+    expect(same('2.4', '2.4')).toBe(true);
+    expect(same('S', 'M')).toBe(false);
+    expect(same('Free Size', 'S')).toBe(false);
+    expect(same('2.4', '24')).toBe(false);
+  });
+});
+
 describe('fit words', () => {
   test('length, waist and bust in words (cm)', async () => {
     await load();
