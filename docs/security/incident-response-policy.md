@@ -15,7 +15,7 @@ Any event that may expose, change or delete merchant or shopper data without per
 | Incident lead | Nirali Nakum (developer) | Runs the response, fixes, writes the report |
 | Backup and merchant contact | Jay Gondaliya (owner) | Takes over if the lead is unavailable; informs merchants and Shopify |
 
-Contact for reporting a security problem: [support email — fill in] · Phone: [fill in, not stored in the repo]
+Contact for reporting a security problem: jaygondaliya147@gmail.com · Phone numbers of the lead and the backup are kept by the team, not in this file.
 
 ## 3. Steps
 1. **Report (anyone, at once).** Message the incident lead and the backup. Note the time and what was seen.
