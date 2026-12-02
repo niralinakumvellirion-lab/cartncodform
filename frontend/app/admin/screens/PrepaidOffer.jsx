@@ -82,10 +82,18 @@ function Preview({ s, price, color }) {
   const amount = previewAmount(s, price);
   return (
     <div style={ui.device} aria-label="Preview of the COD form">
-      <div style={ui.pvTitle}>Cash on Delivery Order</div>
+      <div style={ui.pvHeadRow}>
+        <span style={ui.pvTruck} aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7h11v9H3z" /><path d="M14 10h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></svg>
+        </span>
+        <span>
+          <span style={ui.pvTitle}>Cash on Delivery</span>
+          <span style={ui.pvTagline}>Pay in cash when your order arrives.</span>
+        </span>
+      </div>
       <div style={ui.pvSummary}>
         <div style={{ fontWeight: 600 }}>Cotton Kurta</div>
-        <div style={{ color: '#52525B' }}>Price: <strong>{money(price)}</strong></div>
+        <div style={{ color: '#3F3F46' }}>Price: <strong>{money(price)}</strong></div>
       </div>
       {amount ? (
         <>
@@ -111,10 +119,12 @@ function Preview({ s, price, color }) {
       ) : (
         <div style={ui.pvNone}>No offer is shown for this order.</div>
       )}
-      <div style={ui.pvLabel}>Full Name <span style={{ color: '#DC2626' }}>*</span></div>
+      <div style={ui.pvSec}>Delivery details</div>
+      <div style={ui.pvLabel}>Full name <span style={{ color: '#DC2626' }}>*</span></div>
       <div style={ui.pvField} />
-      <div style={ui.pvLabel}>Phone Number <span style={{ color: '#DC2626' }}>*</span></div>
+      <div style={ui.pvLabel}>Phone number <span style={{ color: '#DC2626' }}>*</span></div>
       <div style={ui.pvField} />
+      <div style={ui.pvPlace}>Place order · Pay on delivery</div>
     </div>
   );
 }
@@ -155,7 +165,7 @@ function AffixInput({ label, prefix, suffix, ...props }) {
 }
 
 /** Settings for the "Pay online and save" offer on the COD form. */
-export default function PrepaidOffer({ shop, initialData = null }) {
+export default function PrepaidOffer({ shop, initialData = null, onBack = null }) {
   const [data, setData] = useState(null);
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
@@ -239,6 +249,7 @@ export default function PrepaidOffer({ shop, initialData = null }) {
 
   return (
     <div style={ui.page}>
+      {onBack ? <button type="button" onClick={onBack} style={ui.back}>← Cash on delivery</button> : null}
       <div style={ui.header}>
         <div>
           <h1 style={ui.title}>Prepaid offer</h1>
@@ -351,7 +362,7 @@ export default function PrepaidOffer({ shop, initialData = null }) {
             <div style={ui.tip}>
               <strong style={ui.tipTitle}>Straight to checkout</strong>
               The COD order button sends the option your customer picked, so &quot;Pay online&quot; goes straight
-              to checkout with the discount applied. Add the button from Cash on delivery &rarr; COD orders.
+              to checkout with the discount applied. Add the button from the Cash on delivery page (step 1).
             </div>
             <div style={ui.tip}>
               <strong style={ui.tipTitle}>How the code works</strong>
@@ -387,8 +398,9 @@ export default function PrepaidOffer({ shop, initialData = null }) {
 const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 const ui = {
   page: { maxWidth: 1080, margin: '0 auto', padding: '20px 20px 64px', fontFamily: FONT, color: '#111827' },
+  back: { background: 'none', border: 'none', padding: '4px 0', marginBottom: 8, color: '#005BD3', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' },
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 16 },
-  title: { fontSize: 24, fontWeight: 800, margin: 0 },
+  title: { fontSize: 20, fontWeight: 650, margin: 0, letterSpacing: '-.01em' },
   sub: { margin: '4px 0 0', fontSize: 13.5, color: '#6B7280', maxWidth: 640, lineHeight: 1.6 },
   pill: { fontSize: 12.5, fontWeight: 700, borderRadius: 999, padding: '5px 12px', background: '#F3F4F6', color: '#4B5563', whiteSpace: 'nowrap' },
   pillOn: { background: '#DCFCE7', color: '#166534' },
@@ -440,8 +452,13 @@ const ui = {
   inputBad: { borderColor: '#D72C0D' },
   hintBad: { fontSize: 12, color: '#D72C0D' },
   device: { background: '#fff', border: '1px solid #E5E7EB', borderRadius: 16, padding: 16, boxShadow: '0 8px 24px rgba(17,24,39,.06)', fontSize: 13 },
-  pvTitle: { fontSize: 16, fontWeight: 800, marginBottom: 10 },
-  pvSummary: { background: '#F4F4F5', borderRadius: 10, padding: '10px 12px', marginBottom: 12, fontSize: 13, lineHeight: 1.5 },
+  pvHeadRow: { display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 },
+  pvTruck: { width: 34, height: 34, borderRadius: 10, background: '#F4F4F5', color: '#18181B', display: 'flex', alignItems: 'center', justifyContent: 'center', flex: '0 0 auto' },
+  pvTitle: { display: 'block', fontSize: 15, fontWeight: 700, lineHeight: 1.25 },
+  pvTagline: { display: 'block', fontSize: 11.5, color: '#71717A' },
+  pvSummary: { border: '1px solid #E4E4E7', borderRadius: 10, padding: '10px 12px', marginBottom: 12, fontSize: 13, lineHeight: 1.5 },
+  pvSec: { fontSize: 12, fontWeight: 700, margin: '14px 0 0' },
+  pvPlace: { marginTop: 12, minHeight: 40, borderRadius: 10, background: '#18181B', color: '#fff', fontWeight: 700, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center' },
   pvBox: { border: '1px solid', borderRadius: 12, padding: 12 },
   pvTop: { display: 'flex', gap: 10, alignItems: 'flex-start' },
   pvIcon: { width: 32, height: 32, borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: '0 0 auto' },
@@ -456,7 +473,7 @@ const ui = {
   pvLine: { flex: 1, height: 1, background: '#E4E4E7' },
   pvNone: { fontSize: 12.5, color: '#6B7280', background: '#F9FAFB', border: '1px dashed #E5E7EB', borderRadius: 10, padding: 12 },
   pvLabel: { fontSize: 12, fontWeight: 600, margin: '10px 0 4px' },
-  pvField: { height: 32, border: '1px solid #E4E4E7', borderRadius: 8 },
+  pvField: { height: 34, border: '1px solid #D4D4D8', borderRadius: 9 },
   tips: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 },
   tip: { fontSize: 12.5, color: '#4B5563', lineHeight: 1.6, background: '#F9FAFB', border: '1px solid #F3F4F6', borderRadius: 10, padding: '10px 12px' },
   tipTitle: { display: 'block', color: '#111827', fontSize: 13, marginBottom: 2 },

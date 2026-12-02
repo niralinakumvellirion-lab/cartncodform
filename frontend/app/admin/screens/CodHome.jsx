@@ -2,64 +2,178 @@
 
 import React, { useEffect, useState } from 'react';
 import { apiGet } from '../../../lib/api';
+import { addProductBlockUrl } from '../../../lib/themeEditor';
+import ThemeBlockSetup from '../components/ThemeBlockSetup';
 import CodOrders from './CodOrders';
 import PrepaidOffer from './PrepaidOffer';
+import { useMoney } from '../components/money';
 
-
-const SECTIONS = [
-  { key: 'orders', label: 'COD orders' },
-  { key: 'prepaid', label: 'Prepaid offer' },
-];
-
-/** The Cash on delivery page: orders first, the prepaid offer one tab over. */
+/**
+ * Phase 52 — the Cash on delivery page, in the same simple style as Find my size: a setup checklist, settings as
+ * rows with a plain summary and Edit, then results and orders. The pay-online offer opens as its own page.
+ */
 export default function CodHome({ shop }) {
-  const [section, setSection] = useState('orders');
-  // Loaded once: tells the tab whether the offer is locked (Free plan), and is handed to the tab itself.
+  const fmt = useMoney(); // the store's currency
+  const [view, setView] = useState('home'); // home · prepaid
+  const [open, setOpen] = useState(''); // the settings row open ('' = none): button
+  const [orderCount, setOrderCount] = useState(null);
+  // Loaded once: tells the row whether the offer is locked (Free plan), and is handed to the offer page itself.
   const [offer, setOffer] = useState(null);
 
-  useEffect(() => {
-    if (!shop) return undefined;
+  function loadOffer() {
+    if (!shop) return () => {};
     let cancelled = false;
     apiGet(`/api/prepaid-offer/${encodeURIComponent(shop)}`)
       .then((d) => { if (!cancelled && d && d.settings) setOffer(d); })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [shop]);
+  }
+  useEffect(loadOffer, [shop]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (view === 'prepaid') {
+    return (
+      <PrepaidOffer
+        shop={shop}
+        initialData={offer}
+        onBack={() => { setView('home'); loadOffer(); }}
+      />
+    );
+  }
 
   const locked = offer && offer.allowed === false;
+  const s = offer && offer.settings;
+  const offerOn = !!(s && s.enabled && !locked);
+  const offerSummary = locked
+    ? `Included in the ${offer.upgradePlan ? offer.upgradePlan.name : 'paid'} plan and above`
+    : !s ? 'Loading…'
+      : !s.enabled ? 'Off · give shoppers a discount for paying online'
+        : `On · ${s.discountType === 'fixed' ? `${fmt(Number(s.value) || 0)} off` : `${s.value}% off`} when they pay online`;
+  const themeHref = addProductBlockUrl(shop, 'cod-button');
+
   return (
-    <div>
-      <div style={ui.barWrap}>
-        <div role="tablist" aria-label="Cash on delivery sections" style={ui.bar}>
-          {SECTIONS.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              role="tab"
-              aria-selected={section === s.key}
-              onClick={() => setSection(s.key)}
-              style={{ ...ui.tab, ...(section === s.key ? ui.tabOn : null) }}
-            >
-              {s.label}
-              {s.key === 'prepaid' && locked ? (
-                <span style={ui.lockTag} aria-label={`Locked: ${offer.upgradePlan ? offer.upgradePlan.name : 'paid'} plan`}>
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10.5" rx="2.5" /><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" /></svg>
-                  {offer.upgradePlan ? offer.upgradePlan.name : 'Paid'}
-                </span>
-              ) : null}
-            </button>
-          ))}
+    <div className="cod-page">
+      <style>{CSS}</style>
+      <header className="cod-head">
+        <h1 className="cod-h1">Cash on delivery</h1>
+        <p className="cod-subtitle">Shoppers tap the COD button on a product, fill in a short form and pay when it arrives.</p>
+      </header>
+
+      <section className="cod-card" aria-label="Setup checklist">
+        <h2 className="cod-title">Set up in 3 steps</h2>
+        <ol className="cod-checks">
+          <li>
+            <span className="cod-mark" aria-hidden="true">1</span>
+            <span className="cod-checklabel">
+              Add the COD button to your product page
+              <span className="cod-help">Do this once in your theme editor, then click Save there.</span>
+            </span>
+            {themeHref && <a href={themeHref} target="_blank" rel="noreferrer" className="cod-checkbtn">Add to product page ↗</a>}
+          </li>
+          <li className={orderCount ? 'is-done' : ''}>
+            <span className="cod-mark" aria-hidden="true">{orderCount ? '✓' : '2'}</span>
+            <span className="cod-checklabel">
+              Get your first COD order{orderCount ? <span className="cod-sr"> (done)</span> : null}
+              <span className="cod-help">{orderCount ? `${orderCount} order${orderCount === 1 ? '' : 's'} so far.` : 'Try it yourself on your store, then cancel it here.'}</span>
+            </span>
+          </li>
+          <li className={offerOn ? 'is-done' : ''}>
+            <span className="cod-mark" aria-hidden="true">{offerOn ? '✓' : '3'}</span>
+            <span className="cod-checklabel">
+              Offer a discount for paying online <span className="cod-opt">optional</span>{offerOn ? <span className="cod-sr"> (done)</span> : null}
+              <span className="cod-help">Prepaid orders are rarely refused at the door, and you are paid sooner.</span>
+            </span>
+            {!offerOn && <button type="button" className="cod-checkbtn is-light" onClick={() => setView('prepaid')}>Set up</button>}
+          </li>
+        </ol>
+      </section>
+
+      <section className="cod-card cod-flush" aria-label="Settings">
+        <div className={`cod-row${open === 'button' ? ' is-open' : ''}`}>
+          <button type="button" className="cod-rowhead" aria-expanded={open === 'button'} aria-label="COD button on your store" onClick={() => setOpen(open === 'button' ? '' : 'button')}>
+            <span className="cod-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="8" width="18" height="8" rx="4" /><path d="M8 12h8" /></svg>
+            </span>
+            <span className="cod-rowcopy">
+              <span className="cod-rowtitle">COD button on your store</span>
+              <span className="cod-rowsummary">Under the Add to cart button · text and colour are set in your theme editor</span>
+            </span>
+            <span className="cod-rowaction">{open === 'button' ? 'Close' : 'Edit'}</span>
+          </button>
+          {open === 'button' && (
+            <div className="cod-rowbody">
+              <ThemeBlockSetup
+                shop={shop}
+                handle="cod-button"
+                blockName="COD order button"
+                place="under the Add to cart button"
+                whenLive="It opens your COD form over the product page, with the option the shopper picked and the quantity filled in."
+              />
+            </div>
+          )}
         </div>
-      </div>
-      {section === 'prepaid' ? <PrepaidOffer shop={shop} initialData={offer} /> : <CodOrders shop={shop} />}
+        <div className="cod-row">
+          <button type="button" className="cod-rowhead" aria-label="Prepaid offer" onClick={() => setView('prepaid')}>
+            <span className="cod-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /><path d="M6 15h4" /></svg>
+            </span>
+            <span className="cod-rowcopy">
+              <span className="cod-rowtitle">
+                Prepaid offer
+                {locked ? <span className="cod-lock">{offer.upgradePlan ? offer.upgradePlan.name : 'Paid'} plan</span>
+                  : offerOn ? <span className="cod-badge">On</span> : null}
+              </span>
+              <span className="cod-rowsummary">{offerSummary}</span>
+            </span>
+            <span className="cod-rowaction">{locked ? 'View' : 'Edit'}</span>
+          </button>
+        </div>
+      </section>
+
+      <CodOrders shop={shop} onOrders={(list) => setOrderCount(list.length)} />
     </div>
   );
 }
 
-const ui = {
-  barWrap: { maxWidth: 1080, margin: '0 auto', padding: '16px 20px 0', fontFamily: "-apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif" },
-  bar: { display: 'flex', gap: 2, borderBottom: '1px solid #E3E3E3' },
-  tab: { display: 'inline-flex', alignItems: 'center', gap: 6, height: 38, padding: '0 12px', background: 'transparent', border: 'none', borderBottom: '2px solid transparent', marginBottom: -1, fontSize: 13, fontWeight: 500, color: '#616161', cursor: 'pointer', fontFamily: 'inherit' },
-  lockTag: { display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 600, color: '#4A4A4A', background: '#EBEBEB', borderRadius: 8, padding: '1px 7px' },
-  tabOn: { color: '#303030', borderBottomColor: '#303030', fontWeight: 600 },
-};
+const CSS = `
+.cod-page{max-width:1000px;margin:0 auto;padding:16px 16px 48px;display:flex;flex-direction:column;gap:16px;font-family:Inter,-apple-system,BlinkMacSystemFont,'San Francisco','Segoe UI',Roboto,'Helvetica Neue',sans-serif;-webkit-font-smoothing:antialiased;color:#303030}
+.cod-head{padding:4px 2px 0}
+.cod-h1{font-size:20px;line-height:28px;font-weight:650;margin:0;letter-spacing:-.01em}
+.cod-subtitle{font-size:13px;line-height:20px;color:#616161;margin:2px 0 0}
+.cod-card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 1px 0 0 rgba(26,26,26,.07),inset 0 -1px 0 0 rgba(0,0,0,.08),inset 1px 0 0 0 rgba(0,0,0,.04),inset -1px 0 0 0 rgba(0,0,0,.04)}
+.cod-flush{padding:0}
+.cod-title{font-size:14px;line-height:20px;font-weight:650;margin:0}
+.cod-help{display:block;font-size:13px;line-height:20px;color:#616161;font-weight:450}
+.cod-opt{font-weight:400;color:#8A8A8A;font-size:12px;margin-left:2px}
+.cod-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.cod-checks{list-style:none;margin:12px 0 0;padding:0}
+.cod-checks li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid #F1F1F1}
+.cod-checks li:first-child{border-top:0}
+.cod-mark{width:24px;height:24px;border-radius:50%;border:1.5px solid #B5B5B5;color:#616161;font-size:12px;font-weight:650;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.cod-checks li.is-done .cod-mark{border-color:#0C5132;background:#CDFEE1;color:#0C5132}
+.cod-checks li.is-done .cod-checklabel{color:#616161}
+.cod-checklabel{flex:1;min-width:0;font-size:13px;line-height:20px;font-weight:550}
+.cod-checkbtn{height:30px;display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;border:0;background:#303030;color:#fff;font-size:13px;font-weight:550;text-decoration:none;white-space:nowrap;cursor:pointer;font-family:inherit}
+.cod-checkbtn:hover{background:#1A1A1A}
+.cod-checkbtn.is-light{background:#fff;color:#303030;box-shadow:0 1px 0 #E3E3E3,inset 0 -1px 0 #B5B5B5,0 0 0 1px #E3E3E3}
+.cod-checkbtn.is-light:hover{background:#F7F7F7}
+.cod-checkbtn:focus-visible,.cod-rowhead:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
+.cod-row{border-top:1px solid #EBEBEB}
+.cod-row:first-child{border-top:0}
+.cod-rowhead{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border:0;background:transparent;text-align:left;cursor:pointer;font-family:inherit;border-radius:12px}
+.cod-rowhead:hover{background:#FAFAFA}
+.cod-icon{width:32px;height:32px;border-radius:8px;background:#F1F1F1;color:#4A4A4A;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.cod-row.is-open .cod-icon{background:#303030;color:#fff}
+.cod-rowcopy{display:flex;flex-direction:column;flex:1;min-width:0}
+.cod-rowtitle{display:flex;align-items:center;gap:8px;font-size:14px;line-height:20px;font-weight:650;color:#303030}
+.cod-rowsummary{font-size:13px;line-height:20px;color:#616161}
+.cod-rowaction{font-size:13px;font-weight:550;color:#303030;flex-shrink:0;height:30px;display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;box-shadow:0 1px 0 #E3E3E3,inset 0 -1px 0 #B5B5B5,0 0 0 1px #E3E3E3;background:#fff}
+.cod-row.is-open .cod-rowaction{box-shadow:none;background:transparent;color:#616161}
+.cod-rowbody{padding:0 16px 4px 60px}
+.cod-rowbody section{margin-top:0!important}
+.cod-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:8px;background:#CDFEE1;color:#0C5132;font-size:12px;font-weight:550}
+.cod-lock{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:8px;background:#EBEBEB;color:#4A4A4A;font-size:12px;font-weight:550}
+@media (max-width:640px){
+  .cod-checks li{flex-wrap:wrap}.cod-checklabel{flex-basis:calc(100% - 40px)}.cod-checks .cod-checkbtn{margin-left:36px}
+  .cod-rowbody{padding:0 12px 4px}.cod-rowhead{padding:12px}
+}
+`;

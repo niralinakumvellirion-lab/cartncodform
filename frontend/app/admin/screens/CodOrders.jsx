@@ -4,105 +4,6 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import { useMoney } from '../components/money';
 import EmptyState from '../components/EmptyState';
-import ThemeBlockSetup from '../components/ThemeBlockSetup';
-
-const DS = {
-  page: {
-    maxWidth: 960,
-    margin: '0 auto',
-    padding: '24px 20px',
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-  },
-  card: {
-    background: '#ffffff',
-    border: '1px solid #e5e7eb',
-    borderRadius: 14,
-    padding: '20px 24px',
-    boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
-    marginBottom: 16,
-  },
-  cardFlat: {
-    background: '#ffffff',
-    border: '1px solid #f0f0f0',
-    borderRadius: 14,
-    padding: '20px 24px',
-    marginBottom: 16,
-  },
-  pageTitle: {
-    fontSize: 20,
-    fontWeight: 650,
-    color: '#303030',
-    margin: 0,
-    letterSpacing: '-0.3px',
-  },
-  pageSubtitle: {
-    fontSize: 13,
-    color: '#616161',
-    margin: '4px 0 0',
-    fontWeight: 400,
-  },
-  sectionLabel: {
-    fontSize: 11,
-    fontWeight: 700,
-    color: '#9ca3af',
-    textTransform: 'uppercase',
-    letterSpacing: '0.06em',
-    marginBottom: 10,
-  },
-  primary: '#303030',
-  primaryLight: '#F1F1F1',
-  success: '#16a34a',
-  successLight: '#dcfce7',
-  warning: '#d97706',
-  warningLight: '#fef3c7',
-  danger: '#dc2626',
-  dangerLight: '#fee2e2',
-  gray50: '#f9fafb',
-  gray100: '#f3f4f6',
-  gray200: '#e5e7eb',
-  gray400: '#9ca3af',
-  gray600: '#4b5563',
-  gray900: '#111827',
-  btnPrimary: {
-    background: '#303030',
-    color: '#fff',
-    border: 'none',
-    borderRadius: 9,
-    padding: '10px 20px',
-    fontSize: 13,
-    fontWeight: 700,
-    cursor: 'pointer',
-  },
-  btnSecondary: {
-    background: '#f3f4f6',
-    color: '#374151',
-    border: '1px solid #e5e7eb',
-    borderRadius: 9,
-    padding: '8px 16px',
-    fontSize: 13,
-    fontWeight: 600,
-    cursor: 'pointer',
-  },
-};
-
-function PageHeader({ title, subtitle, action }) {
-  return (
-    <div style={{ marginBottom: 24 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between',
-                    alignItems: 'flex-start' }}>
-        <div>
-          <h1 style={DS.pageTitle}>{title}</h1>
-          {subtitle && (
-            <p style={DS.pageSubtitle}>{subtitle}</p>
-          )}
-        </div>
-        {action && (
-          <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
-        )}
-      </div>
-    </div>
-  );
-}
 
 function maskPhone(phone) {
   if (!phone) return '—';
@@ -119,24 +20,18 @@ function formatOrderTime(date) {
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
   const isYesterday = d.toDateString() === yesterday.toDateString();
-  const time = d.toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
+  const time = d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
   if (isToday) return `Today ${time}`;
   if (isYesterday) return `Yesterday ${time}`;
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
-const STATUS_CONFIG = {
-  pending: { label: 'pending', bg: '#fef9c3', color: '#ca8a04' },
-  confirmed: { label: 'confirmed', bg: '#dcfce7', color: '#16a34a' },
-  cancelled: { label: 'cancelled', bg: '#f3f4f6', color: '#9ca3af' },
-  delivered: { label: 'delivered', bg: '#dbeafe', color: '#1d4ed8' },
+const STATUS = {
+  pending: { label: 'Needs your call', cls: 'is-pending' },
+  confirmed: { label: 'Confirmed', cls: 'is-confirmed' },
+  cancelled: { label: 'Cancelled', cls: 'is-cancelled' },
+  delivered: { label: 'Delivered', cls: 'is-delivered' },
 };
-
-const GRID_COLS = '70px 1fr 1.2fr 120px 100px 160px';
 
 /**
  * Amount to collect: the saved total (one discount applied, Phase 36), or price × qty − the tier saving for
@@ -149,19 +44,17 @@ export function orderTotal(o) {
   return Math.max(0, Math.round((sub - off) * 100) / 100);
 }
 
-export default function CodOrders({ shop }) {
+/**
+ * Phase 52 — COD results and orders. Orders that need a call come first; filter chips keep the list short.
+ * onOrders(list) tells the page how many orders there are (for its setup checklist).
+ */
+export default function CodOrders({ shop, onOrders }) {
   const fmt = useMoney(); // the store's currency
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-
-  const [isMobileView, setIsMobileView] = useState(false);
-  useEffect(() => {
-    const check = () => setIsMobileView(window.innerWidth <= 768);
-    check();
-    window.addEventListener('resize', check);
-    return () => window.removeEventListener('resize', check);
-  }, []);
+  const [filter, setFilter] = useState(null); // null = picked after loading: "pending" when any need a call
+  const [busy, setBusy] = useState('');
 
   const loadOrders = useCallback(async () => {
     if (!shop) return;
@@ -170,518 +63,176 @@ export default function CodOrders({ shop }) {
     try {
       const data = await apiGet(`/api/stores/${encodeURIComponent(shop)}/orders`);
       // The endpoint returns a bare array; tolerate { orders: [...] } too.
-      setOrders(
-        Array.isArray(data)
-          ? data
-          : Array.isArray(data?.orders)
-          ? data.orders
-          : []
-      );
+      const list = Array.isArray(data) ? data : Array.isArray(data?.orders) ? data.orders : [];
+      setOrders(list);
+      if (onOrders) onOrders(list);
     } catch (err) {
       setError(err.message || 'Failed to load COD orders');
     } finally {
       setLoading(false);
     }
-  }, [shop]);
+  }, [shop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     loadOrders();
   }, [loadOrders]);
 
   async function updateStatus(orderId, status) {
+    setBusy(orderId);
     try {
       await apiSend(`/api/cod/order/${orderId}`, 'PATCH', { status });
-      loadOrders();
+      await loadOrders();
     } catch (err) {
       setError(err.message || 'Failed to update order');
+    } finally {
+      setBusy('');
     }
   }
 
-  const { total, pending, confirmed, confirmRate, confirmedRevenue } = useMemo(() => {
-    const t = orders.length;
-    const p = orders.filter((o) => o.status === 'pending').length;
-    const c = orders.filter((o) => o.status === 'confirmed').length;
+  const stats = useMemo(() => {
+    const total = orders.length;
+    const pending = orders.filter((o) => o.status === 'pending').length;
+    const confirmed = orders.filter((o) => o.status === 'confirmed').length;
+    const cancelled = orders.filter((o) => o.status === 'cancelled').length;
     return {
-      total: t,
-      pending: p,
-      confirmed: c,
-      confirmRate: t > 0 ? ((c / t) * 100).toFixed(0) + '%' : '—',
-      confirmedRevenue: orders
-        .filter((o) => o.status === 'confirmed')
-        .reduce(
-          (s, o) => s + orderTotal(o),
-          0
-        ),
+      total,
+      pending,
+      confirmed,
+      cancelled,
+      confirmRate: total > 0 ? `${Math.round((confirmed / total) * 100)}%` : '—',
+      confirmedRevenue: orders.filter((o) => o.status === 'confirmed').reduce((s, o) => s + orderTotal(o), 0),
     };
   }, [orders]);
 
+  const shown = filter || (stats.pending > 0 ? 'pending' : 'all');
+  const visible = shown === 'all' ? orders : orders.filter((o) => o.status === shown);
+  const FILTERS = [
+    ['pending', 'Needs your call', stats.pending],
+    ['confirmed', 'Confirmed', stats.confirmed],
+    ['cancelled', 'Cancelled', stats.cancelled],
+    ['all', 'All', stats.total],
+  ];
+
   return (
-    <div style={DS.page}>
-      <PageHeader
-        title="COD Orders"
-        subtitle="Cash on delivery order management"
-      />
+    <>
+      <style>{CSS}</style>
+      {error && <div className="co-error" role="alert">{error}</div>}
 
-      {/* The COD order button is a theme app block: no theme code to edit (App Review 5.1.2). */}
-      <ThemeBlockSetup
-        shop={shop}
-        handle="cod-button"
-        blockName="COD order button"
-        place="under the Add to cart button"
-        whenLive="It opens your COD form with the product, the option the shopper picked and the quantity filled in."
-      />
-
-      {error && (
-        <div
-          style={{
-            background: DS.dangerLight,
-            border: '1px solid #fecaca',
-            borderRadius: '10px',
-            padding: '12px 16px',
-            marginBottom: '16px',
-            fontSize: '13px',
-            color: '#b91c1c',
-          }}
-        >
-          {error}
+      <section className="co-card" aria-label="Results">
+        <h2 className="co-title">Results <span className="co-opt">all orders</span></h2>
+        <div className="co-stats">
+          <div className="co-stat"><span className="co-statlabel">COD orders</span><span className="co-statvalue">{stats.total}</span><span className="co-statsub">{stats.confirmed} confirmed</span></div>
+          <div className="co-stat"><span className="co-statlabel">Confirmed</span><span className="co-statvalue">{stats.confirmRate}</span><span className="co-statsub">{stats.confirmed} of {stats.total}</span></div>
+          <div className="co-stat"><span className="co-statlabel">Confirmed sales</span><span className="co-statvalue is-money">{fmt(stats.confirmedRevenue)}</span><span className="co-statsub">from confirmed orders</span></div>
+          <div className="co-stat"><span className="co-statlabel">Needs your call</span><span className={`co-statvalue${stats.pending ? ' is-warn' : ''}`}>{stats.pending}</span><span className="co-statsub">{stats.pending ? 'call to confirm' : 'all done'}</span></div>
         </div>
-      )}
+      </section>
 
-      {/* 4 stat tiles */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: isMobileView ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)',
-          gap: '12px',
-          marginBottom: '20px',
-        }}
-      >
-        {/* COD orders */}
-        <div
-          style={{ ...DS.card, padding: '16px 18px', marginBottom: 0 }}
-        >
-          <div
-            style={{
-              fontSize: '11px',
-              color: '#005BD3',
-              fontWeight: '500',
-              marginBottom: '8px',
-            }}
-          >
-            COD orders (30d)
-          </div>
-          <div
-            style={{
-              fontSize: '28px',
-              fontWeight: '700',
-              color: '#111827',
-              lineHeight: 1,
-              marginBottom: '6px',
-            }}
-          >
-            {total}
-          </div>
-          <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-            {confirmed} confirmed
-          </div>
+      <section className="co-card co-orders" aria-label="Orders">
+        <div className="co-ordershead">
+          <h2 className="co-title">Orders</h2>
+          {orders.length > 0 && (
+            <div className="co-filters" role="group" aria-label="Show orders">
+              {FILTERS.map(([k, l, n]) => (
+                <button key={k} type="button" aria-pressed={shown === k} onClick={() => setFilter(k)}>
+                  {l} <span className="co-count">{n}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-
-        {/* Confirmed % */}
-        <div
-          style={{ ...DS.card, padding: '16px 18px', marginBottom: 0 }}
-        >
-          <div
-            style={{
-              fontSize: '11px',
-              color: '#6b7280',
-              fontWeight: '500',
-              marginBottom: '8px',
-            }}
-          >
-            Confirmed
-          </div>
-          <div
-            style={{
-              fontSize: '28px',
-              fontWeight: '700',
-              color: '#111827',
-              lineHeight: 1,
-              marginBottom: '6px',
-            }}
-          >
-            {confirmRate}
-          </div>
-          <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-            {confirmed} of {total}
-          </div>
-        </div>
-
-        {/* Revenue */}
-        <div
-          style={{ ...DS.card, padding: '16px 18px', marginBottom: 0 }}
-        >
-          <div
-            style={{
-              fontSize: '11px',
-              color: '#6b7280',
-              fontWeight: '500',
-              marginBottom: '8px',
-            }}
-          >
-            Confirmed revenue
-          </div>
-          <div
-            style={{
-              fontSize: '28px',
-              fontWeight: '700',
-              color: '#16a34a',
-              lineHeight: 1,
-              marginBottom: '6px',
-            }}
-          >
-            {fmt(confirmedRevenue)}
-          </div>
-          <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-            from confirmed orders
-          </div>
-        </div>
-
-        {/* Pending */}
-        <div
-          style={{ ...DS.card, padding: '16px 18px', marginBottom: 0 }}
-        >
-          <div
-            style={{
-              fontSize: '11px',
-              color: '#6b7280',
-              fontWeight: '500',
-              marginBottom: '8px',
-            }}
-          >
-            Pending confirmation
-          </div>
-          <div
-            style={{
-              fontSize: '28px',
-              fontWeight: '700',
-              color: pending > 0 ? '#ca8a04' : '#111827',
-              lineHeight: 1,
-              marginBottom: '6px',
-            }}
-          >
-            {pending}
-          </div>
-          <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-            {pending > 0 ? 'needs your call' : 'all confirmed'}
-          </div>
-        </div>
-      </div>
-
-      {/* Orders table */}
-      <div
-        style={{ ...DS.card, padding: 0, overflow: 'hidden' }}
-      >
-        {/* Column headers — desktop table only */}
-        {!isMobileView && (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: GRID_COLS,
-              padding: '10px 20px',
-              background: '#f9fafb',
-              borderBottom: '1px solid #f3f4f6',
-            }}
-          >
-            {['Order', 'Customer', 'Product', 'Placed', 'Status', ''].map((h, idx) => (
-              <div
-                key={h || `col-${idx}`}
-                style={{
-                  fontSize: '11px',
-                  fontWeight: '600',
-                  color: '#9ca3af',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px',
-                }}
-              >
-                {h}
-              </div>
-            ))}
-          </div>
+        {shown === 'pending' && stats.pending > 0 && (
+          <p className="co-help">Call each shopper to check the order, then tap Confirm or Cancel.</p>
         )}
 
-        {/* Rows */}
         {loading ? (
-          [1, 2, 3].map((i) => (
-            <div
-              key={i}
-              style={{
-                height: '60px',
-                borderBottom: '1px solid #f9fafb',
-                display: 'flex',
-                alignItems: 'center',
-                padding: '0 20px',
-              }}
-            >
-              <div
-                style={{
-                  width: '50%',
-                  height: '12px',
-                  background: '#f3f4f6',
-                  borderRadius: '4px',
-                }}
-              />
-            </div>
-          ))
+          <div className="co-loading" role="status">Loading orders…</div>
         ) : orders.length === 0 ? (
           <EmptyState
             title="No COD orders yet"
             text="Orders placed with the cash on delivery form on your store show up here, with their status."
             action={shop ? { label: 'Open your store', href: `https://${shop}`, external: true } : undefined}
           />
-        ) : isMobileView ? (
-          orders.map((o, i) => (
-            <div
-              key={o._id}
-              style={{
-                padding: '16px',
-                borderBottom:
-                  i < orders.length - 1 ? '1px solid #f3f4f6' : 'none',
-              }}
-            >
-              {/* Row 1: Order # + Status */}
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: '8px',
-                }}
-              >
-                <span
-                  style={{ fontSize: '13px', fontWeight: '700', color: '#374151' }}
-                >
-                  #{String(i + 1091).padStart(4, '0')}
-                </span>
-                <span
-                  style={{
-                    padding: '3px 10px',
-                    borderRadius: '20px',
-                    fontSize: '12px',
-                    fontWeight: '500',
-                    background: STATUS_CONFIG[o.status]?.bg || '#f3f4f6',
-                    color: STATUS_CONFIG[o.status]?.color || '#9ca3af',
-                  }}
-                >
-                  {STATUS_CONFIG[o.status]?.label || o.status}
-                </span>
-              </div>
-
-              {/* Row 2: Customer */}
-              <div style={{ marginBottom: '6px' }}>
-                <div
-                  style={{ fontSize: '14px', fontWeight: '600', color: '#111827' }}
-                >
-                  {o.name}
-                </div>
-                <div style={{ fontSize: '12px', color: '#9ca3af' }}>
-                  {maskPhone(o.phone)}
-                  {o.city ? ` · ${o.city}` : ''}
-                </div>
-              </div>
-
-              {/* Row 3: Product + value */}
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: '6px',
-                }}
-              >
-                <div style={{ fontSize: '13px', color: '#374151' }}>
-                  {o.productName} × {o.quantity}
-                </div>
-                <div
-                  style={{ fontSize: '13px', fontWeight: '600', color: '#111827' }}
-                >
-                  {fmt(orderTotal(o))}
-                </div>
-              </div>
-
-              {/* Row 4: Date + Actions */}
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <div style={{ fontSize: '12px', color: '#9ca3af' }}>
-                  {formatOrderTime(o.createdAt)}
-                </div>
-                {o.status === 'pending' && (
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      onClick={() => updateStatus(o._id, 'cancelled')}
-                      style={{
-                        padding: '6px 14px',
-                        fontSize: '12px',
-                        fontWeight: '500',
-                        color: '#374151',
-                        background: '#fff',
-                        border: '1px solid #d1d5db',
-                        borderRadius: '6px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      onClick={() => updateStatus(o._id, 'confirmed')}
-                      style={{
-                        padding: '6px 14px',
-                        fontSize: '12px',
-                        fontWeight: '600',
-                        color: '#fff',
-                        background: '#111827',
-                        border: 'none',
-                        borderRadius: '6px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Confirm
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))
+        ) : visible.length === 0 ? (
+          <p className="co-none">No orders here.</p>
         ) : (
-          orders.map((o, i) => {
-            const statusCfg = STATUS_CONFIG[o.status] || STATUS_CONFIG.pending;
-            const isPrepaidEligible = o.email && o.status === 'pending';
-
-            return (
-              <div
-                key={o._id}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: GRID_COLS,
-                  padding: '14px 20px',
-                  alignItems: 'center',
-                  borderBottom:
-                    i < orders.length - 1 ? '1px solid #f9fafb' : 'none',
-                }}
-              >
-                {/* Order # */}
-                <div
-                  style={{ fontSize: '13px', fontWeight: '600', color: '#374151' }}
-                >
-                  #{String(i + 1091).padStart(4, '0')}
-                </div>
-
-                {/* Customer */}
-                <div>
-                  <div
-                    style={{
-                      fontSize: '13px',
-                      fontWeight: '500',
-                      color: '#111827',
-                      marginBottom: '2px',
-                    }}
-                  >
-                    {o.name}
+          <ul className="co-list" aria-label="COD orders">
+            {visible.map((o) => {
+              const st = STATUS[o.status] || STATUS.pending;
+              return (
+                <li key={o._id} className="co-row">
+                  <div className="co-who">
+                    <span className="co-name">{o.name}</span>
+                    <span className="co-sub">{maskPhone(o.phone)}{o.city ? ` · ${o.city}` : ''}</span>
                   </div>
-                  <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-                    {maskPhone(o.phone)}
-                    {o.city ? ` · ${o.city}` : ''}
+                  <div className="co-what">
+                    <span className="co-prod">{o.productName} × {o.quantity}</span>
+                    <span className="co-sub"><b>{fmt(orderTotal(o))}</b> · {formatOrderTime(o.createdAt)}</span>
                   </div>
-                  {isPrepaidEligible && (
-                    <div
-                      style={{
-                        fontSize: '11px',
-                        color: '#005BD3',
-                        marginTop: '2px',
-                      }}
-                    >
-                      Has paid online before — prepaid offer sent
-                    </div>
-                  )}
-                </div>
-
-                {/* Product */}
-                <div>
-                  <div style={{ fontSize: '13px', color: '#374151' }}>
-                    {o.productName} × {o.quantity}
+                  <span className={`co-status ${st.cls}`}>{st.label}</span>
+                  <div className="co-actions">
+                    {o.status === 'pending' && (
+                      <>
+                        <button type="button" className="co-btn" disabled={busy === o._id} onClick={() => updateStatus(o._id, 'cancelled')} aria-label={`Cancel the order from ${o.name}`}>Cancel</button>
+                        <button type="button" className="co-btn is-primary" disabled={busy === o._id} onClick={() => updateStatus(o._id, 'confirmed')} aria-label={`Confirm the order from ${o.name}`}>Confirm</button>
+                      </>
+                    )}
                   </div>
-                  <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-                    {fmt(orderTotal(o))}
-                  </div>
-                </div>
-
-                {/* Placed */}
-                <div style={{ fontSize: '13px', color: '#374151' }}>
-                  {formatOrderTime(o.createdAt)}
-                </div>
-
-                {/* Status */}
-                <div>
-                  <span
-                    style={{
-                      padding: '3px 10px',
-                      borderRadius: '20px',
-                      fontSize: '12px',
-                      fontWeight: '500',
-                      background: statusCfg.bg,
-                      color: statusCfg.color,
-                    }}
-                  >
-                    {statusCfg.label}
-                  </span>
-                </div>
-
-                {/* Actions */}
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  {o.status === 'pending' && (
-                    <>
-                      <button
-                        onClick={() => updateStatus(o._id, 'cancelled')}
-                        style={{
-                          padding: '6px 14px',
-                          fontSize: '12px',
-                          fontWeight: '500',
-                          color: '#374151',
-                          background: '#fff',
-                          border: '1px solid #d1d5db',
-                          borderRadius: '6px',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        onClick={() => updateStatus(o._id, 'confirmed')}
-                        style={{
-                          padding: '6px 14px',
-                          fontSize: '12px',
-                          fontWeight: '600',
-                          color: '#fff',
-                          background: '#111827',
-                          border: 'none',
-                          borderRadius: '6px',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Confirm
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            );
-          })
+                </li>
+              );
+            })}
+          </ul>
         )}
-      </div>
-    </div>
+      </section>
+    </>
   );
 }
+
+const CSS = `
+.co-card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 1px 0 0 rgba(26,26,26,.07),inset 0 -1px 0 0 rgba(0,0,0,.08),inset 1px 0 0 0 rgba(0,0,0,.04),inset -1px 0 0 0 rgba(0,0,0,.04)}
+.co-title{font-size:14px;line-height:20px;font-weight:650;margin:0;color:#303030}
+.co-opt{font-weight:400;color:#8A8A8A;margin-left:4px;font-size:12px}
+.co-help{font-size:13px;color:#616161;margin:8px 0 0}
+.co-error{background:#FEE9E7;color:#8E1F0B;border-radius:10px;padding:10px 14px;font-size:13px}
+.co-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+.co-stat{display:flex;flex-direction:column;gap:2px;background:#F7F7F7;border-radius:10px;padding:10px 12px;min-width:0}
+.co-statlabel{font-size:12px;color:#616161}
+.co-statvalue{font-size:20px;font-weight:650;color:#303030;overflow:hidden;text-overflow:ellipsis}
+.co-statvalue.is-money{color:#0C5132}
+.co-statvalue.is-warn{color:#8A6116}
+.co-statsub{font-size:12px;color:#8A8A8A}
+.co-ordershead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.co-filters{display:flex;gap:6px;flex-wrap:wrap}
+.co-filters button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:999px;border:1px solid #E3E3E3;background:#fff;color:#4A4A4A;font-size:12.5px;font-weight:550;cursor:pointer;font-family:inherit}
+.co-filters button[aria-pressed=true]{background:#303030;border-color:#303030;color:#fff}
+.co-filters button:focus-visible,.co-btn:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
+.co-count{font-size:11px;font-weight:650;border-radius:999px;padding:0 6px;background:#F1F1F1;color:#4A4A4A}
+.co-filters button[aria-pressed=true] .co-count{background:rgba(255,255,255,.2);color:#fff}
+.co-loading,.co-none{font-size:13px;color:#616161;padding:16px 0 4px}
+.co-list{list-style:none;margin:12px 0 0;padding:0;border:1px solid #EBEBEB;border-radius:10px;overflow:hidden}
+.co-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 130px 170px;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid #EBEBEB}
+.co-row:first-child{border-top:0}
+.co-row:hover{background:#FAFAFA}
+.co-who,.co-what{display:flex;flex-direction:column;min-width:0}
+.co-name{font-size:13.5px;font-weight:600;color:#303030;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.co-prod{font-size:13px;color:#303030;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.co-sub{font-size:12px;color:#616161}
+.co-sub b{font-weight:600;color:#303030}
+.co-status{justify-self:start;font-size:12px;font-weight:550;border-radius:8px;padding:2px 8px;white-space:nowrap}
+.co-status.is-pending{background:#FFEF9D;color:#4F4700}
+.co-status.is-confirmed{background:#CDFEE1;color:#0C5132}
+.co-status.is-cancelled{background:#E3E3E3;color:#4A4A4A}
+.co-status.is-delivered{background:#E0F0FF;color:#00527C}
+.co-actions{display:flex;gap:8px;justify-content:flex-end}
+.co-btn{height:30px;padding:0 12px;border-radius:8px;border:0;background:#fff;color:#303030;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit;box-shadow:0 1px 0 #E3E3E3,inset 0 -1px 0 #B5B5B5,0 0 0 1px #E3E3E3}
+.co-btn:hover{background:#F7F7F7}
+.co-btn.is-primary{background:#303030;color:#fff;box-shadow:none}
+.co-btn.is-primary:hover{background:#1A1A1A}
+.co-btn:disabled{opacity:.5;cursor:default}
+@media (max-width:760px){
+  .co-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .co-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who status" "what what" "act act";gap:6px 10px}
+  .co-who{grid-area:who}.co-what{grid-area:what}.co-status{grid-area:status;justify-self:end}.co-actions{grid-area:act;justify-content:stretch}
+  .co-actions .co-btn{flex:1;height:36px}
+}
+`;
