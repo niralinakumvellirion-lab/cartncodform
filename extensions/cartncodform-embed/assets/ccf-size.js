@@ -217,9 +217,15 @@
       '.ccf-sf-rtitle{margin:0;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6B7280}',
       '.ccf-sf-big{display:flex;align-items:center;gap:10px;margin:4px 0 2px}',
       // Phase 46 — an AI try-on picture (the real product on an avatar like the shopper) instead of the drawing.
-      '.ccf-sf-avatar.ccf-sf-tryon{padding:0;align-items:stretch;background:#EEF0F2}',
-      '.ccf-sf-tryon img.ccf-sf-tryimg{display:block;width:100%;height:100%;min-height:262px;object-fit:cover;object-position:50% 12%}',
-      '.ccf-sf-aibadge{position:absolute;z-index:3;top:70px;left:10px;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.92);color:#374151;font-size:10.5px;font-weight:650;letter-spacing:.02em;box-shadow:0 1px 2px rgba(0,0,0,.1)}',
+      // The picture stays clean: its tags sit in a strip under it, not on the model.
+      '.ccf-sf-avatar.ccf-sf-tryon{padding:0;flex-direction:column;align-items:stretch;justify-content:flex-start;background:#fff}',
+      '.ccf-sf-tryon img.ccf-sf-tryimg{display:block;width:100%;flex:1 1 auto;min-height:220px;height:auto;object-fit:cover;object-position:50% 12%;background:#EEF0F2}',
+      '.ccf-sf-tcap{display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 6px 9px;background:#fff}',
+      '.ccf-sf-trow{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}',
+      '.ccf-sf-tryon .ccf-sf-wearing,.ccf-sf-tryon .ccf-sf-fittag{position:static;padding:3px 8px;font-size:10.5px;box-shadow:none}',
+      '.ccf-sf-tryon .ccf-sf-me{position:static;flex-wrap:wrap;align-items:center;gap:5px}',
+      '.ccf-sf-tryon .ccf-sf-me span{padding:0;background:none;box-shadow:none;color:#6B7280}',
+      '.ccf-sf-tryon .ccf-sf-me .ccf-sf-aibadge{padding:1px 6px;border-radius:999px;background:#F3F4F6;color:#374151;font-weight:650;letter-spacing:.02em}',
       // Phase 42 — lehenga: optional measurements and the fit facts under the size.
       '.ccf-sf-lhm{margin:12px 0 4px;border:1px solid #E5E7EB;border-radius:12px;padding:0 12px}',
       '.ccf-sf-lhm summary{cursor:pointer;padding:10px 0;font-size:13px;font-weight:650;color:#111}',
@@ -2412,15 +2418,18 @@
           timg.src = tPic.url;
           timg.alt = (product.title || 'This product') + ' on a ' + tPic.body + ' avatar, size ' + pick;
           av.appendChild(timg);
-          av.appendChild(el('span', 'ccf-sf-aibadge', 'AI preview'));
+          var tcap = el('div', 'ccf-sf-tcap');
+          var trow = el('div', 'ccf-sf-trow');
           var tw = el('span', 'ccf-sf-wearing');
           tw.appendChild(el('span', 'ccf-sf-wdot'));
           tw.appendChild(document.createTextNode('Wearing ' + pick));
-          av.appendChild(tw);
+          trow.appendChild(tw);
           var ttag = el('span', 'ccf-sf-fittag is-' + (tStep < 0 ? 'tight' : tStep > 0 ? 'loose' : 'right'),
             tStep < 0 ? 'Tighter fit' : tStep > 0 ? 'Looser fit' : 'Your fit');
           ttag.setAttribute('aria-live', 'polite');
-          av.appendChild(ttag);
+          trow.appendChild(ttag);
+          tcap.appendChild(trow);
+          av.appendChild(tcap);
         } else {
         av = el('div', 'ccf-sf-avatar');
         // The avatar wears this product; another size drapes looser or closer.
@@ -2452,7 +2461,9 @@
         if (!M) {
           var me = el('div', 'ccf-sf-me');
           me.appendChild(el('span', null, heightText() + ' · ' + weightText()));
-          av.appendChild(me);
+          var capEl = av.querySelector('.ccf-sf-tcap');
+          if (capEl) { me.insertBefore(el('span', 'ccf-sf-aibadge', 'AI preview'), me.firstChild); capEl.appendChild(me); }
+          else av.appendChild(me);
         }
         grid.appendChild(av);
 
