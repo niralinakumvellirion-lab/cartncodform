@@ -68,7 +68,7 @@ describe('AI try-on in the result', () => {
     const av = q('.ccf-sf-avatar.ccf-sf-tryon');
     expect(av.getAttribute('data-body')).toBe('average');
     expect(av.querySelector('img.ccf-sf-tryimg').getAttribute('src')).toBe(IMAGES[1].url);
-    expect(av.querySelector('.ccf-sf-aibadge').textContent).toBe('AI preview');
+    expect(av.querySelector('.ccf-sf-aibadge').textContent).toBe('Try-on'); // not "AI": sellers upload their own photos (1.1.4)
     expect(av.querySelector('.ccf-sf-wearing').textContent).toBe('Wearing S');
     expect(av.querySelector('.ccf-sf-me').textContent).toMatch(/·/); // the shopper's height · weight
     expect(av.querySelector('svg')).toBeNull(); // no drawn avatar

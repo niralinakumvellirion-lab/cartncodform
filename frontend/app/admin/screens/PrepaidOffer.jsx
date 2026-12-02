@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import PrepaidLocked from './PrepaidLocked';
+import { useCurrency, currencySymbol, money as shopMoney } from '../components/money';
 
 const ACCENT = '#4F46E5';
 const SAMPLE_PRICE = 999;
@@ -17,15 +18,18 @@ export function previewAmount(s, subtotal) {
   return a >= 1 && a < sub ? a : 0;
 }
 
-export function money(n) {
+export function money(n, currency) {
+  if (currency && currency !== 'INR') return shopMoney(n, currency);
   const v = Number(n) || 0;
   return `₹${Math.round(v) === v ? v.toLocaleString('en-IN') : v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
+const moneyIn = (n, currency) => money(n, currency);
 
 /** One plain sentence saying how the saving in the preview was worked out. */
-export function explainSaving(s, price) {
+export function explainSaving(s, price, currency) {
+  const money = (n) => moneyIn(n, currency);
   const p = Number(price);
   const min = Number(s.minOrder) || 0;
   if (p < min) return `A ${money(p)} order is below your minimum of ${money(min)}, so no offer is shown.`;
@@ -78,7 +82,8 @@ const LockIcon = () => (
 );
 
 /** The offer exactly as customers see it above the COD form (same layout as the storefront page). */
-function Preview({ s, price, color }) {
+function Preview({ s, price, color, currency }) {
+  const money = (n) => moneyIn(n, currency);
   const amount = previewAmount(s, price);
   return (
     <div style={ui.device} aria-label="Preview of the COD form">
@@ -150,7 +155,7 @@ function Section({ title, hint, children }) {
   );
 }
 
-/** Text input with a ₹ or % sign inside the box. */
+/** Text input with a money or % sign inside the box. */
 function AffixInput({ label, prefix, suffix, ...props }) {
   return (
     <label style={ui.field}>
@@ -166,6 +171,8 @@ function AffixInput({ label, prefix, suffix, ...props }) {
 
 /** Settings for the "Pay online and save" offer on the COD form. */
 export default function PrepaidOffer({ shop, initialData = null, onBack = null }) {
+  const currency = useCurrency(); // the store's currency (₹ until known)
+  const sym = currencySymbol(currency);
   const [data, setData] = useState(null);
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
@@ -195,7 +202,7 @@ export default function PrepaidOffer({ shop, initialData = null, onBack = null }
     setSaved(false);
   }
 
-  // Switching % <-> ₹ starts from a sensible amount instead of carrying "5" over as ₹5.
+  // Switching % <-> amount starts from a sensible amount instead of carrying "5" over as 5 rupees / dollars.
   function changeType(type) {
     if (type === form.discountType) return;
     setForm((f) => ({ ...f, discountType: type, value: type === 'fixed' ? 50 : 5 }));
@@ -275,8 +282,8 @@ export default function PrepaidOffer({ shop, initialData = null, onBack = null }
       <div style={ui.stats}>
         <Stat label="Chose to pay online" value={st.offersTaken || 0} />
         <Stat label="Prepaid orders" value={st.prepaidOrders || 0} />
-        <Stat label="Prepaid sales" value={money(Math.round(Number(st.prepaidRevenue) || 0))} />
-        <Stat label="Discount given" value={money(Math.round(Number(st.discountGiven) || 0))} />
+        <Stat label="Prepaid sales" value={money(Math.round(Number(st.prepaidRevenue) || 0), currency)} />
+        <Stat label="Discount given" value={money(Math.round(Number(st.discountGiven) || 0), currency)} />
         <Stat label="Used code but paid COD" value={st.usedWithCod || 0} />
       </div>
 
@@ -303,7 +310,7 @@ export default function PrepaidOffer({ shop, initialData = null, onBack = null }
 
           <Section title="Discount" hint="Worked out on the order total after quantity discounts.">
             <div role="radiogroup" aria-label="Discount type" style={ui.segment}>
-              {[['percent', 'Percentage'], ['fixed', 'Fixed amount (₹)']].map(([v, l]) => (
+              {[['percent', 'Percentage'], ['fixed', `Fixed amount (${sym})`]].map(([v, l]) => (
                 <label key={v} style={{ ...ui.segBtn, ...(form.discountType === v ? ui.segOn : null) }}>
                   <input type="radio" name="pp-type" checked={form.discountType === v} onChange={() => changeType(v)} style={ui.srOnly} />
                   {l}
@@ -314,12 +321,12 @@ export default function PrepaidOffer({ shop, initialData = null, onBack = null }
               {pct ? (
                 <>
                   <AffixInput label="Discount (%)" suffix="%" type="number" min="1" max="50" value={form.value} onChange={(e) => set('value', e.target.value)} />
-                  <AffixInput label="Maximum discount (₹, 0 = no limit)" prefix="₹" type="number" min="0" value={form.maxDiscount} onChange={(e) => set('maxDiscount', e.target.value)} />
+                  <AffixInput label={`Maximum discount (${sym}, 0 = no limit)`} prefix={sym} type="number" min="0" value={form.maxDiscount} onChange={(e) => set('maxDiscount', e.target.value)} />
                 </>
               ) : (
-                <AffixInput label="Discount (₹)" prefix="₹" type="number" min="1" value={form.value} onChange={(e) => set('value', e.target.value)} />
+                <AffixInput label={`Discount (${sym})`} prefix={sym} type="number" min="1" value={form.value} onChange={(e) => set('value', e.target.value)} />
               )}
-              <AffixInput label="Minimum order (₹, 0 = every order)" prefix="₹" type="number" min="0" value={form.minOrder} onChange={(e) => set('minOrder', e.target.value)} />
+              <AffixInput label={`Minimum order (${sym}, 0 = every order)`} prefix={sym} type="number" min="0" value={form.minOrder} onChange={(e) => set('minOrder', e.target.value)} />
             </div>
           </Section>
 
@@ -382,13 +389,13 @@ export default function PrepaidOffer({ shop, initialData = null, onBack = null }
               <label style={ui.sampleLabel}>
                 Order amount
                 <span style={ui.sampleBox}>
-                  <span style={ui.affixSign}>₹</span>
+                  <span style={ui.affixSign}>{sym}</span>
                   <input aria-label="Sample order amount" type="number" min="1" value={sample} onChange={(e) => setSample(e.target.value)} style={ui.sampleInput} />
                 </span>
               </label>
             </div>
-            <Preview s={form} price={price} color={color} />
-            <p style={ui.explain} data-testid="preview-explain">{explainSaving(form, price)}</p>
+            <Preview s={form} price={price} color={color} currency={currency} />
+            <p style={ui.explain} data-testid="preview-explain">{explainSaving(form, price, currency)}</p>
           </div>
         </aside>
       </div>

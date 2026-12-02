@@ -2462,7 +2462,7 @@
           var me = el('div', 'ccf-sf-me');
           me.appendChild(el('span', null, heightText() + ' · ' + weightText()));
           var capEl = av.querySelector('.ccf-sf-tcap');
-          if (capEl) { me.insertBefore(el('span', 'ccf-sf-aibadge', 'AI preview'), me.firstChild); capEl.appendChild(me); }
+          if (capEl) { me.insertBefore(el('span', 'ccf-sf-aibadge', 'Try-on'), me.firstChild); capEl.appendChild(me); }
           else av.appendChild(me);
         }
         grid.appendChild(av);

@@ -70,3 +70,29 @@ describe('WhatsApp is labelled as sent by the seller', () => {
     expect(read('app/admin/screens/Messages.jsx')).toMatch(/label: 'WhatsApp \(you send\)'/);
   });
 });
+
+describe('Prepaid offer uses the store currency (phase 53)', () => {
+  const { apiGet } = require('../../../lib/api');
+  const PrepaidOffer = require('../app/admin/screens/PrepaidOffer').default;
+  const { fireEvent } = require('@testing-library/react');
+  const SETTINGS = { enabled: true, discountType: 'percent', value: 5, maxDiscount: 100, minOrder: 0, heading: 'Pay online and save', buttonText: 'Pay online', accentColor: '#4F46E5' };
+  it('a $ store sees $ in the labels, the preview, the numbers and the explanation — no ₹', async () => {
+    apiGet.mockResolvedValue({ settings: SETTINGS, stats: { prepaidRevenue: 120, discountGiven: 6 }, allowed: true, planName: 'Starter' });
+    const { container } = render(<CurrencyContext.Provider value="USD"><PrepaidOffer shop="usd.myshopify.com" /></CurrencyContext.Provider>);
+    await screen.findByText('Prepaid orders');
+    expect(screen.getByLabelText('Maximum discount ($, 0 = no limit)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Minimum order ($, 0 = every order)')).toBeInTheDocument();
+    expect(screen.getByTestId('preview-offer')).toHaveTextContent('Save $49.95');
+    expect(screen.getByTestId('preview-explain')).toHaveTextContent('5% of $999 = $49.95 off.');
+    fireEvent.click(screen.getByText(/Fixed amount \(\$\)/));
+    expect(screen.getByLabelText('Discount ($)')).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/₹/);
+  });
+  it('the prepaid screens have no hard-coded ₹ (only the "not known yet" fallback)', () => {
+    for (const f of ['PrepaidOffer', 'PrepaidLocked', 'PrepaidTour']) {
+      const lines = read(`app/admin/screens/${f}.jsx`).split(/\r?\n/).filter((l) => l.includes('₹') && !/^\s*\/\//.test(l));
+      const allowed = lines.filter((l) => /createContext\('₹'\)|return `₹\$\{Math\.round|until known/.test(l));
+      expect(lines).toEqual(allowed);
+    }
+  });
+});
