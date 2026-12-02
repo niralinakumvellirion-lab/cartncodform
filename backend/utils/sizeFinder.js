@@ -693,6 +693,11 @@ function sanitizeLehengaChart(raw) {
       const value = f.metres ? Math.round(v * 10) / 10 : Math.round(v * 10) / 10;
       if (f.optional && value === 0) { row[k] = 0; continue; }
       if (!(value >= f.min && value <= f.max)) {
+        // e.g. 28 typed while the chart was set to cm: 28 in = 71 cm fits → say so, and how to fix it.
+        const asInches = value * 2.54;
+        if (!f.metres && value > 0 && value < f.min && asInches >= f.min && asInches <= f.max) {
+          throw validationError(`Row ${i + 1}: ${f.label} ${value} cm is too small. Did you enter inches? Switch to inches at the top of the card.`, where);
+        }
         throw validationError(`Row ${i + 1}: ${f.label.toLowerCase()} must be ${f.min}–${f.max}${f.metres ? ' m' : ' cm'}`, where);
       }
       row[k] = value;

@@ -282,7 +282,7 @@ export default function SizeFinderScreen({ shop }) {
                 </div>
                 <div className="sf-lh-grid">
                   {num(r, i, 'bust', 'Blouse bust', { aria: 'blouse bust' })}
-                  <div className="sf-lh-field">
+                  <div className="sf-lh-field sf-lh-wide">
                     <span className="sf-lh-label">Waist (drawstring range)</span>
                     <span className="sf-lh-range">
                       <span className="sf-lh-input">
@@ -1073,6 +1073,10 @@ const LAYOUT_CSS = `
 .sf-lh-input input{border:none;outline:none;width:100%;min-width:0;font-size:14px;color:#303030;background:transparent}
 .sf-lh-unit{font-size:12.5px;color:#616161;flex:none}
 .sf-lh-range{display:flex;align-items:center;gap:6px}
+.sf-lh-wide{grid-column:span 2}
+@media (max-width:520px){.sf-lh-wide{grid-column:auto}}
+.sf-lh-input input::-webkit-outer-spin-button,.sf-lh-input input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.sf-lh-input input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .sf-lh-range .sf-lh-input{flex:1}
 .sf-lh-dash{font-size:12.5px;color:#616161}
 .sf-lh-check{display:flex;align-items:flex-start;gap:8px;margin-top:12px;font-size:13px;color:#303030;cursor:pointer}

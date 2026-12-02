@@ -51,7 +51,7 @@ describe('the seller’s chart', () => {
   });
   test.each([
     [{ ...FREE, size: '' }, /size name/],
-    [{ ...FREE, bust: 30 }, /blouse bust must be 60–160 cm/],
+    [{ ...FREE, bust: 30 }, /Blouse bust 30 cm is too small. Did you enter inches?/],
     [{ ...FREE, waistMin: 90, waistMax: 80 }, /waist "to" must be at least waist "from"/],
     [{ ...FREE, length: 200 }, /chaniya length must be 60–130 cm/],
     [{ ...FREE, flare: 50 }, /flare \(m\) must be 1–30 m/],
@@ -59,6 +59,13 @@ describe('the seller’s chart', () => {
   ])('rejects %p', (row, msg) => {
     expect(() => sf.sanitizeLehengaChart([row])).toThrow(msg);
   });
+  test('inches typed while on cm: says so and how to fix it', () => {
+    expect(() => sf.sanitizeLehengaChart([{ ...FREE, waistMin: 28, waistMax: 42 }]))
+      .toThrow('Row 1: Waist from 28 cm is too small. Did you enter inches? Switch to inches at the top of the card.');
+    expect(() => sf.sanitizeLehengaChart([{ ...FREE, length: 42 }])).toThrow(/Chaniya length 42 cm is too small. Did you enter inches?/);
+    expect(() => sf.sanitizeLehengaChart([{ ...FREE, bust: 10 }])).toThrow(/blouse bust must be 60–160 cm/); // not inches either
+  });
+
   test('duplicate sizes and too many rows', () => {
     expect(() => sf.sanitizeLehengaChart([FREE, { ...FREE }])).toThrow(/listed twice/);
     expect(() => sf.sanitizeLehengaChart(Array.from({ length: 13 }, (_, i) => ({ ...FREE, size: `S${i}` })))).toThrow(/at most 12/);
