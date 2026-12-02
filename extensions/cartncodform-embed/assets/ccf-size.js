@@ -219,7 +219,7 @@
       // Phase 46 — an AI try-on picture (the real product on an avatar like the shopper) instead of the drawing.
       '.ccf-sf-avatar.ccf-sf-tryon{padding:0;align-items:stretch;background:#EEF0F2}',
       '.ccf-sf-tryon img.ccf-sf-tryimg{display:block;width:100%;height:100%;min-height:262px;object-fit:cover;object-position:50% 12%}',
-      '.ccf-sf-aibadge{position:absolute;z-index:3;top:10px;right:10px;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.92);color:#374151;font-size:10.5px;font-weight:650;letter-spacing:.02em;box-shadow:0 1px 2px rgba(0,0,0,.1)}',
+      '.ccf-sf-aibadge{position:absolute;z-index:3;top:70px;left:10px;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.92);color:#374151;font-size:10.5px;font-weight:650;letter-spacing:.02em;box-shadow:0 1px 2px rgba(0,0,0,.1)}',
       // Phase 42 — lehenga: optional measurements and the fit facts under the size.
       '.ccf-sf-lhm{margin:12px 0 4px;border:1px solid #E5E7EB;border-radius:12px;padding:0 12px}',
       '.ccf-sf-lhm summary{cursor:pointer;padding:10px 0;font-size:13px;font-weight:650;color:#111}',
