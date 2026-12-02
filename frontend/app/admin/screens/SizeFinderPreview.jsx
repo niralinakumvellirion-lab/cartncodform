@@ -811,9 +811,10 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
           <p className="sfp-label">{simple ? 'What shoppers see' : 'Live preview'}</p>
           <p className="sfp-muted">
             {highlight && highlight.label ? <span className="sfp-editing" data-testid="preview-editing"><i aria-hidden="true" />Editing: {highlight.label}</span> : null}
-            {highlight && highlight.label ? ' · ' : null}
+            {highlight && highlight.label && !(simple && !subject) ? ' · ' : null}
             {subject ? <span data-testid="preview-subject">Showing the size preview for {subject}</span>
-              : simple ? 'Updates as you edit. Your store changes after you save.'
+              // Simple mode: one short line either way, so the preview never moves when a field is picked.
+              : simple ? (highlight && highlight.label ? null : 'Updates as you edit. Your store changes after you save.')
               : show === 'card' ? 'Showing the button you are editing' : show === 'advisor' ? 'Showing the size preview you are editing' : 'View only · updates as you edit, before you save'}
             {show !== 'both' && onShowBoth && (
               <> · <button type="button" className="sfp-both" onClick={onShowBoth}>Show both</button></>
@@ -853,13 +854,18 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
             </div>
           </div>
           )}
-          {simple && !isMeasure && view >= 1 && view <= 3 && (
+          {/* The row keeps its space on every screen (hidden on the result) so the preview never jumps. */}
+          {simple && !isMeasure && (view >= 1 && view <= 3 ? (
             <div className="sfp-views sfp-qsteps" role="group" aria-label="Question">
               {VIEWS.slice(0, 3).map(([v], i) => (
                 <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>Question {i + 1}</button>
               ))}
             </div>
-          )}
+          ) : (
+            <div className="sfp-views sfp-qsteps" aria-hidden="true" style={{ visibility: 'hidden' }}>
+              <button type="button" tabIndex={-1}>Question 1</button>
+            </div>
+          ))}
           <div className={`sfp-device is-${device}`}>
             <DeviceBar device={device} path={storeType === 'clothing' || !PRODUCT_PATH[storeType] ? SAMPLE_OUTFIT[gender === 'men' ? 'men' : 'women'].path : PRODUCT_PATH[storeType]} />
             <div className="sfp-devbody is-dim">
@@ -941,8 +947,8 @@ const CSS = `
 .sfp-phoneicons b{width:3px;background:#111;border-radius:1px}.sfp-phoneicons b:nth-child(1){height:4px}.sfp-phoneicons b:nth-child(2){height:6px}.sfp-phoneicons b:nth-child(3){height:8px}
 .sfp-devbody{position:relative;background:#fff}
 .sfp-devbody.is-page{padding:12px;background:linear-gradient(180deg,#FAFAF9,#fff)}
-.sfp-devbody.is-dim{padding:18px 14px;background:#F2F1EF;min-height:200px}
-.sfp-device.is-mobile .sfp-devbody.is-dim{padding:60px 0 0;display:flex;flex-direction:column;justify-content:flex-end}
+.sfp-devbody.is-dim{padding:18px 14px;background:#F2F1EF;min-height:500px;display:flex;flex-direction:column;justify-content:center}
+.sfp-device.is-mobile .sfp-devbody.is-dim{padding:60px 0 0;min-height:540px;justify-content:flex-end}
 .sfp-ghostpage{position:absolute;inset:0;display:flex;gap:12px;padding:16px;opacity:.55;filter:blur(1.5px)}
 .sfp-ghostpage i{flex:1;border-radius:10px;background:#E4E2DE}
 .sfp-ghostpage span{flex:1;display:flex;flex-direction:column;gap:8px}

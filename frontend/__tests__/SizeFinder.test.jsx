@@ -237,6 +237,26 @@ describe('live preview (view only)', () => {
     expect(await screen.findByLabelText('Recommended size')).toBeInTheDocument();
   });
 
+  it('steady preview: switching an extra on and off never changes the preview size (no flicker)', async () => {
+    const { container } = render(<SizeFinderScreen shop={SHOP} />);
+    await screen.findByLabelText('Recommended size');
+    const css = Array.from(container.querySelectorAll('style')).map((s) => s.textContent).join('');
+    expect(css).toMatch(/\.sfp-devbody\.is-dim\{[^}]*min-height:500px/);
+    expect(css).toMatch(/\.sfp-device\.is-mobile \.sfp-devbody\.is-dim\{[^}]*min-height:540px/);
+    // The question row keeps its space on the result screen (hidden), so the preview does not jump.
+    const row = () => container.querySelector('.sfp-qsteps');
+    expect(row()).toHaveAttribute('aria-hidden', 'true');
+    expect(row().style.visibility).toBe('hidden');
+    openSection('Shopper extras');
+    fireEvent.mouseDown(screen.getByRole('switch', { name: 'Show Remember my size' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Show Remember my size' }));
+    expect(row()).not.toHaveAttribute('aria-hidden');
+    expect(screen.getByRole('group', { name: 'Question' })).toBeInTheDocument();
+    // One short line above the preview: the "Editing" note replaces the usual line.
+    expect(screen.getByTestId('preview-editing')).toHaveTextContent('Editing: Remember my size');
+    expect(screen.queryByText('Updates as you edit. Your store changes after you save.')).toBeNull();
+  });
+
   it('opening a section shows its part: button section → the button, charts → the result', async () => {
     await renderScreen();
     await screen.findByLabelText('Recommended size');
