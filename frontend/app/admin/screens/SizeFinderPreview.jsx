@@ -389,7 +389,7 @@ export function MeasureArt({ type, h = 78 }) {
   );
 }
 
-export default function SizeFinderPreview({ shop, settings, gender: editorGender, view: viewProp, onViewChange, show = 'both', onShowBoth, highlight = null, storeType = 'clothing', measure: measureProp = null, measureChart = [], baby = null, babyChart = [], subject = '' }) {
+export default function SizeFinderPreview({ shop, settings, gender: editorGender, view: viewProp, onViewChange, show = 'both', onShowBoth, highlight = null, storeType = 'clothing', measure: measureProp = null, measureChart = [], baby = null, babyChart = [], subject = '', simple = false, toolbar = null }) {
   // Baby & kids clothes use the same 2-screen layout as shoes / rings / bangles, with two sliders (or age).
   const measure = measureProp || (baby ? { ...baby, value: 'Length', unit: 'cm', start: baby.length.start, min: baby.length.min, max: baby.length.max } : null);
   const isMeasure = !!measure;
@@ -808,11 +808,12 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
       <style>{CSS}</style>
       <div className="sfp-top">
         <div>
-          <p className="sfp-label">Live preview</p>
+          <p className="sfp-label">{simple ? 'What shoppers see' : 'Live preview'}</p>
           <p className="sfp-muted">
             {highlight && highlight.label ? <span className="sfp-editing" data-testid="preview-editing"><i aria-hidden="true" />Editing: {highlight.label}</span> : null}
             {highlight && highlight.label ? ' · ' : null}
             {subject ? <span data-testid="preview-subject">Showing the size preview for {subject}</span>
+              : simple ? 'Updates as you edit. Your store changes after you save.'
               : show === 'card' ? 'Showing the button you are editing' : show === 'advisor' ? 'Showing the size preview you are editing' : 'View only · updates as you edit, before you save'}
             {show !== 'both' && onShowBoth && (
               <> · <button type="button" className="sfp-both" onClick={onShowBoth}>Show both</button></>
@@ -825,10 +826,11 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
           ))}
         </div>
       </div>
+      {toolbar}
       <div className={`sfp-stage${device === 'mobile' ? ' is-mobile' : ''}`}>
         {show !== 'advisor' && (
         <div className="sfp-block">
-          <p className="sfp-blocktitle"><span>1</span>Button on the product page</p>
+          {!simple && <p className="sfp-blocktitle"><span>1</span>Button on the product page</p>}
           {/* Display only: inert = no clicks, no keyboard focus inside the previews. */}
           <div className={`sfp-device is-${device}`} aria-hidden="true">
             <DeviceBar device={device} path={storeType === 'clothing' || !PRODUCT_PATH[storeType] ? SAMPLE_OUTFIT[gender === 'men' ? 'men' : 'women'].path : PRODUCT_PATH[storeType]} />
@@ -841,6 +843,7 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
 
         {show !== 'card' && (
         <div className="sfp-block">
+          {!simple && (
           <div className="sfp-blockhead">
             <p className="sfp-blocktitle"><span>2</span>Size preview</p>
             <div className="sfp-views" role="group" aria-label="Preview screen">
@@ -849,6 +852,14 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
               ))}
             </div>
           </div>
+          )}
+          {simple && !isMeasure && view >= 1 && view <= 3 && (
+            <div className="sfp-views sfp-qsteps" role="group" aria-label="Question">
+              {VIEWS.slice(0, 3).map(([v], i) => (
+                <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>Question {i + 1}</button>
+              ))}
+            </div>
+          )}
           <div className={`sfp-device is-${device}`}>
             <DeviceBar device={device} path={storeType === 'clothing' || !PRODUCT_PATH[storeType] ? SAMPLE_OUTFIT[gender === 'men' ? 'men' : 'women'].path : PRODUCT_PATH[storeType]} />
             <div className="sfp-devbody is-dim">
@@ -861,7 +872,7 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
         </div>
         )}
       </div>
-      {!isMeasure && genders.length > 0 && (
+      {!simple && !isMeasure && genders.length > 0 && (
         <div className="sfp-shopper">
           <span className="sfp-shopperlabel">Sample shopper</span>
           {genders.length > 1 ? (
@@ -878,7 +889,7 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
           </span>
         </div>
       )}
-      {isMeasure && (
+      {!simple && isMeasure && (
         <p className="sfp-sample">
           {baby
             ? <>Sample baby: {measureLabel(baby.length.start, 'cm')} long, {measureLabel(baby.weight.start, 'kg')}.</>
@@ -900,6 +911,11 @@ const CSS = `
 .sfp-muted{font-size:13px;line-height:20px;color:#616161;font-weight:450}
 .sfp-dev,.sfp-views{display:inline-flex;background:#F1F1F1;border-radius:8px;padding:3px;flex-shrink:0}
 .sfp-views{flex-wrap:wrap}
+.sfp-modes{display:flex;background:#F1F1F1;border-radius:10px;padding:3px;margin:0 0 12px}
+.sfp-modes button{flex:1;border:0;background:transparent;border-radius:8px;height:32px;font-size:13px;font-weight:600;color:#616161;cursor:pointer}
+.sfp-modes button[aria-pressed="true"]{background:#fff;color:#303030;box-shadow:0 1px 0 rgba(26,26,26,.07),0 0 0 1px #E3E3E3}
+.sfp-modes button:focus-visible,.sfp-views button:focus-visible,.sfp-dev button:focus-visible{outline:2px solid #005BD3;outline-offset:1px}
+.sfp-qsteps{display:flex;width:max-content;margin:0 auto 10px}
 .sfp-dev button,.sfp-views button{border:0;background:transparent;border-radius:6px;height:26px;padding:0 10px;font-size:12px;font-weight:550;color:#616161;cursor:pointer}
 .sfp-dev button[aria-pressed="true"],.sfp-views button[aria-pressed="true"]{background:#fff;color:#303030;box-shadow:0 1px 0 rgba(26,26,26,.07),0 0 0 1px #E3E3E3}
 .sfp-both{background:none;border:0;padding:0;font-size:12px;font-weight:600;color:#303030;text-decoration:underline;text-underline-offset:2px;cursor:pointer}

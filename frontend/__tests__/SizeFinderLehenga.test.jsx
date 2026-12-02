@@ -1,5 +1,5 @@
 /**
- * Phase 41 — the seller's Lehenga / Chaniya choli chart in "Other products": Free Size in one click, the
+ * Phase 41 — the seller's Lehenga / Chaniya choli chart under "Your charts" (phase 48): Free Size in one click, the
  * drawstring waist range, hips and flare optional, inches or cm, and it saves with the rest.
  */
 import React from 'react';
@@ -41,10 +41,11 @@ describe('Lehenga / Chaniya choli chart', () => {
   it('empty → "Uses Clothing chart"; one click adds a Free Size row that saves', async () => {
     load();
     render(<SizeFinderScreen shop={SHOP} />);
-    const box = await screen.findByRole('region', { name: 'Other products' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Size charts' }));
+    const box = screen.getByRole('group', { name: 'Size charts' });
     const head = within(box).getByRole('button', { name: 'Lehenga / Chaniya choli chart' });
-    expect(head).toHaveTextContent('Uses Clothing chart');
-    expect(head).toHaveTextContent('named “lehenga”, “lehengas”, “lehnga”, “lengha”, “chaniya”');
+    expect(head).toHaveTextContent('Uses the clothing chart');
+    expect(head).toHaveTextContent('Blouse bust, waist range and chaniya length');
     fireEvent.click(head);
     fireEvent.click(within(box).getByRole('button', { name: '+ Add Free Size (semi-stitched)' }));
     expect(within(box).getByLabelText('Lehenga row 1 size')).toHaveValue('Free Size');
@@ -57,7 +58,8 @@ describe('Lehenga / Chaniya choli chart', () => {
   it('sizes in inches are saved in cm; hips and flare can stay empty; semi-stitched ticks; the line shows inches', async () => {
     load({ unit: 'in' });
     render(<SizeFinderScreen shop={SHOP} />);
-    const box = await screen.findByRole('region', { name: 'Other products' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Size charts' }));
+    const box = screen.getByRole('group', { name: 'Size charts' });
     fireEvent.click(within(box).getByRole('button', { name: 'Lehenga / Chaniya choli chart' }));
     fireEvent.click(within(box).getByRole('button', { name: '+ Add a size' }));
     const set = (label, v) => fireEvent.change(within(box).getByLabelText(`Lehenga row 1 ${label}`), { target: { value: v } });
@@ -76,13 +78,14 @@ describe('Lehenga / Chaniya choli chart', () => {
   it('a saved chart shows its sizes and can be emptied again (back to the clothing chart)', async () => {
     load({ lehengaChart: [LEHENGA_FREE_SIZE] });
     render(<SizeFinderScreen shop={SHOP} />);
-    const box = await screen.findByRole('region', { name: 'Other products' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Size charts' }));
+    const box = screen.getByRole('group', { name: 'Size charts' });
     const head = within(box).getByRole('button', { name: 'Lehenga / Chaniya choli chart' });
     expect(head).toHaveTextContent('1 size');
     fireEvent.click(head);
     expect(within(box).getByLabelText('Lehenga row 1 chaniya length')).toHaveValue(106.7);
     fireEvent.click(within(box).getByRole('button', { name: 'Remove lehenga row 1' }));
-    expect(head).toHaveTextContent('Uses Clothing chart');
+    expect(head).toHaveTextContent('Uses the clothing chart');
     const s = await savedSettings();
     expect(s.lehengaChart).toEqual([]);
   });
