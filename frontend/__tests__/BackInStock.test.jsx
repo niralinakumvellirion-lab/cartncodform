@@ -57,6 +57,17 @@ async function saved() {
   return body.settings;
 }
 const lit = () => Array.from(document.querySelectorAll('.bp .is-hl'));
+// Phase 49: four sections (Notify me button · How shoppers get alerts · Alert messages · Where it shows), one open.
+function openSection(name) {
+  const b = screen.getByRole('button', { name });
+  if (b.getAttribute('aria-expanded') !== 'true') fireEvent.click(b);
+}
+function openPanel() {
+  openSection('Notify me button');
+  const t = screen.getByRole('button', { name: /Panel text/ });
+  if (t.getAttribute('aria-expanded') !== 'true') fireEvent.click(t);
+}
+const previewMode = (name) => fireEvent.click(within(screen.getByRole('group', { name: 'What shoppers see' })).getByRole('button', { name }));
 
 describe('helpers', () => {
   test('corner value, money, waiting since', () => {
@@ -111,11 +122,15 @@ describe('Back in stock screen', () => {
 
   test('edits words, colour, corners and channels, then saves', async () => {
     await renderScreen();
+    openPanel();
     fireEvent.change(screen.getByLabelText('Panel button'), { target: { value: 'Alert me' } });
-    fireEvent.change(screen.getByLabelText('Push title'), { target: { value: '{product} is here!' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Round' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Button corners' })).getByRole('button', { name: 'Pill' }));
     fireEvent.change(screen.getByLabelText('Colour hex'), { target: { value: '#ff0000' } });
+    openSection('Alert messages');
+    fireEvent.change(screen.getByLabelText('Push title'), { target: { value: '{product} is here!' } });
+    openSection('How shoppers get alerts');
     fireEvent.click(screen.getByRole('switch', { name: 'Notify by email' }));
+    openSection('Alert messages');
     const s = await saved();
     expect(s.texts.buttonText).toBe('Alert me');
     expect(s.texts.pushTitle).toBe('{product} is here!');
@@ -127,6 +142,7 @@ describe('Back in stock screen', () => {
 
   test('cannot turn off both channels', async () => {
     await renderScreen();
+    openSection('How shoppers get alerts');
     fireEvent.click(screen.getByRole('switch', { name: 'Notify by email' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Notify by push' }));
     expect(screen.getByRole('switch', { name: 'Notify by push' })).toHaveAttribute('aria-checked', 'true');
@@ -136,28 +152,32 @@ describe('Back in stock screen', () => {
     mockApi({ ...SETTINGS, enabled: false });
     await renderScreen();
     expect(screen.getByText('Back in stock is off')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Panel button')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Settings' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Live preview' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Results' })).toBeInTheDocument(); // results stay visible
     fireEvent.click(screen.getByRole('button', { name: 'Turn on Back in stock' }));
-    expect(screen.getByLabelText('Panel button')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Live preview' })).toBeInTheDocument();
     expect((await saved()).enabled).toBe(true);
   });
 
   test('preview updates as you type', async () => {
     await renderScreen();
+    openPanel();
     fireEvent.change(screen.getByLabelText('Sold-out line'), { target: { value: 'Gone for now' } });
     expect(within(screen.getByTestId('preview-box')).getByText('Gone for now')).toBeInTheDocument();
+    openSection('Alert messages');
     fireEvent.change(screen.getByLabelText('Push text'), { target: { value: 'Size {size} is back!' } });
     expect(within(screen.getByTestId('preview-messages')).getByText('Size M is back!')).toBeInTheDocument();
   });
 
   test('preview follows the section and highlights the field being edited', async () => {
     await renderScreen();
-    expect(screen.getByTestId('preview-box')).toBeInTheDocument();
-    expect(screen.getByTestId('preview-messages')).toBeInTheDocument();
+    expect(screen.getByTestId('preview-box')).toBeInTheDocument(); // one part at a time: the button first
+    expect(screen.queryByTestId('preview-messages')).toBeNull();
     expect(lit()).toHaveLength(0);
 
+    openPanel();
     fireEvent.focus(screen.getByLabelText('Sold-out line'));
     expect(screen.queryByTestId('preview-messages')).toBeNull();
     expect(lit().map((e) => e.className.split(' ')[0])).toEqual(['bp-sold']);
@@ -166,19 +186,25 @@ describe('Back in stock screen', () => {
     fireEvent.focus(screen.getByLabelText('After sign-up')); // switches the box to its "after" state
     expect(lit()[0].className).toContain('bp-done');
 
+    openSection('Alert messages');
+    expect(screen.getByRole('button', { name: 'Messages' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.focus(screen.getByLabelText('Email subject'));
     expect(screen.queryByTestId('preview-box')).toBeNull();
     expect(lit()[0].className).toContain('bp-subject');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    previewMode('Button');
     expect(screen.getByTestId('preview-box')).toBeInTheDocument();
+    expect(screen.queryByTestId('preview-messages')).toBeNull();
   });
 
   test('save error is shown', async () => {
     apiSend.mockRejectedValue(new Error('Use a colour like #111827'));
     await renderScreen();
+    openSection('Notify me button');
+    fireEvent.change(screen.getByLabelText('Colour hex'), { target: { value: '#12' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Use a colour like #111827');
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeInTheDocument(); // changes kept
   });
 });
 
@@ -204,11 +230,15 @@ describe('preview', () => {
 describe('WhatsApp (seller sends by hand) and email wait', () => {
   test('turning WhatsApp on shows its words, message and the email wait; saves them', async () => {
     await renderScreen();
+    openSection('Alert messages');
     expect(screen.queryByLabelText('WhatsApp message')).toBeNull();
+    openSection('How shoppers get alerts');
     fireEvent.click(screen.getByRole('switch', { name: 'Notify by whatsapp' }));
-    fireEvent.change(screen.getByLabelText('WhatsApp box hint'), { target: { value: 'Your WhatsApp' } });
-    fireEvent.change(screen.getByLabelText('WhatsApp message'), { target: { value: 'Hi, {product} is back: {link}' } });
     fireEvent.change(screen.getByLabelText('Send email alerts after'), { target: { value: '120' } });
+    openPanel();
+    fireEvent.change(screen.getByLabelText('WhatsApp box hint'), { target: { value: 'Your WhatsApp' } });
+    openSection('Alert messages');
+    fireEvent.change(screen.getByLabelText('WhatsApp message'), { target: { value: 'Hi, {product} is back: {link}' } });
     const s = await saved();
     expect(s.channels).toEqual({ push: true, email: true, whatsapp: true });
     expect(s.texts.whatsappPlaceholder).toBe('Your WhatsApp');
@@ -230,6 +260,7 @@ describe('WhatsApp (seller sends by hand) and email wait', () => {
     const opts = Array.from(box.querySelectorAll('.bp-opt')).map((e) => e.className);
     expect(opts[0]).toContain('bp-opt-em');
     expect(opts[1]).toContain('bp-opt-wa');
+    previewMode('Messages');
     const msgs = screen.getByTestId('preview-messages');
     expect(within(msgs).getByText(/Cotton Kurta \(M\) is back in stock/)).toBeInTheDocument();
     expect(within(msgs).getByText('WhatsApp · you send it')).toBeInTheDocument();
@@ -283,11 +314,13 @@ describe('priority split (WhatsApp % / email %)', () => {
   test('changing the split: WhatsApp % box and email % box stay at 100 together; saved', async () => {
     mockApi(BOTH);
     await renderScreen();
+    openSection('How shoppers get alerts');
     fireEvent.change(screen.getByLabelText('WhatsApp priority in percent'), { target: { value: '70' } });
     expect(screen.getByLabelText('Email priority in percent')).toHaveValue(30);
     expect(within(screen.getByTestId('preview-box')).getByText('+70%')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Email priority in percent'), { target: { value: '40' } });
     expect(screen.getByLabelText('WhatsApp priority in percent')).toHaveValue(60);
+    openPanel();
     fireEvent.change(screen.getByLabelText('Chance label'), { target: { value: 'Your odds' } });
     fireEvent.click(screen.getByRole('switch', { name: 'Replace Buy it now' }));
     const s = await saved();
@@ -299,12 +332,76 @@ describe('priority split (WhatsApp % / email %)', () => {
   test('editing the split shows the WhatsApp-only state in the preview', async () => {
     mockApi(BOTH);
     await renderScreen();
+    openSection('How shoppers get alerts');
     fireEvent.focus(screen.getByLabelText('WhatsApp priority in percent'));
     expect(within(screen.getByTestId('preview-meter')).getByText('80%')).toBeInTheDocument();
   });
 
   test('split control only when WhatsApp and email are both on', async () => {
     await renderScreen(); // WhatsApp off
+    openSection('How shoppers get alerts');
     expect(screen.queryByLabelText('WhatsApp priority in percent')).toBeNull();
+  });
+});
+
+describe('simple page (phase 49)', () => {
+  test('a setup checklist and four sections with a plain summary, all closed at first', async () => {
+    await renderScreen();
+    const checklist = screen.getByRole('region', { name: 'Setup checklist' });
+    expect(checklist).toHaveTextContent('Turn on Back in stock (done)');
+    expect(checklist).toHaveTextContent('By push and email.');
+    expect(within(checklist).getByText('Add the Notify me button to your product page')).toBeInTheDocument();
+    const heads = ['Notify me button', 'How shoppers get alerts', 'Alert messages', 'Where it shows'].map((n) => screen.getByRole('button', { name: n }));
+    heads.forEach((h) => expect(h).toHaveAttribute('aria-expanded', 'false'));
+    expect(heads[0]).toHaveTextContent('“Notify me when it’s back” · replaces Buy it now · Rounded corners');
+    expect(heads[1]).toHaveTextContent('By push and email · email 1 hour later');
+    expect(heads[2]).toHaveTextContent('Ready-made messages');
+    expect(heads[3]).toHaveTextContent('On sold-out sizes');
+    expect(screen.queryByLabelText('Panel button')).toBeNull();
+  });
+
+  test('one section open at a time; panel text closed until asked for', async () => {
+    await renderScreen();
+    openSection('Notify me button');
+    expect(screen.getByLabelText('Button on the page')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Panel button')).toBeNull();
+    openPanel();
+    expect(screen.getByLabelText('Panel button')).toBeInTheDocument();
+    openSection('Alert messages');
+    expect(screen.queryByLabelText('Button on the page')).toBeNull();
+    expect(screen.getByLabelText('Push title')).toBeInTheDocument();
+  });
+
+  test('unsaved changes bar: appears after a change; Discard puts the saved settings back', async () => {
+    await renderScreen();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    openSection('Notify me button');
+    fireEvent.change(screen.getByLabelText('Button on the page'), { target: { value: 'Ping me' } });
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Notify me button' })).toHaveTextContent('“Ping me”');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.getByLabelText('Button on the page')).toHaveValue('Notify me when it’s back');
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    expect(apiSend).not.toHaveBeenCalled();
+  });
+
+  test('corners: Square / Rounded / Pill; an older custom value is kept and named', async () => {
+    mockApi({ ...SETTINGS, buttonRadius: 12 });
+    await renderScreen();
+    expect(screen.getByRole('button', { name: 'Notify me button' })).toHaveTextContent('12 px corners');
+    openSection('Notify me button');
+    const corners = within(screen.getByRole('group', { name: 'Button corners' }));
+    ['Square', 'Rounded', 'Pill'].forEach((n) => expect(corners.getByRole('button', { name: n })).toHaveAttribute('aria-pressed', 'false'));
+    fireEvent.click(corners.getByRole('button', { name: 'Square' }));
+    expect((await saved()).buttonRadius).toBe(0);
+  });
+
+  test('saved: the bar goes away and a Saved note shows', async () => {
+    await renderScreen();
+    openSection('Notify me button');
+    fireEvent.change(screen.getByLabelText('Button on the page'), { target: { value: 'Ping me' } });
+    await saved();
+    expect(await screen.findByText('✓ Saved')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
   });
 });
