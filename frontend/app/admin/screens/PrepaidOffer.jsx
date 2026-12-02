@@ -227,15 +227,16 @@ export default function PrepaidOffer({ shop, initialData = null, onBack = null }
   if (!data || !form) {
     return (
       <div style={ui.page}>
+        {onBack ? <button type="button" onClick={onBack} style={ui.back}>← Cash on delivery</button> : null}
         <h1 style={ui.title}>Prepaid offer</h1>
-        {error ? <p role="alert" style={ui.error}>{error}</p> : <p style={ui.sub} role="status">Loading…</p>}
+        {error ?<p role="alert" style={ui.error}>{error}</p> : <p style={ui.sub} role="status">Loading…</p>}
       </div>
     );
   }
 
   // Free plan: what the offer does, a locked preview and the way to unlock it.
   if (!data.allowed) {
-    return <PrepaidLocked data={data} />;
+    return <PrepaidLocked data={data} onBack={onBack} />;
   }
 
   const locked = !data.allowed;

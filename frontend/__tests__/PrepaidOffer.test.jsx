@@ -428,6 +428,18 @@ describe('Cash on delivery page (phase 52)', () => {
     expect(screen.getByText('ORDERS LIST')).toBeInTheDocument();
   });
 
+  it('Free plan (locked page): the back link is there too and goes back', async () => {
+    apiGet.mockResolvedValue(reply(FREE));
+    render(<CodHome shop={SHOP} />);
+    const row = screen.getByRole('button', { name: 'Prepaid offer' });
+    await waitFor(() => expect(row).toHaveTextContent('Starter plan'));
+    fireEvent.click(row);
+    await screen.findByRole('dialog', { name: 'How the Prepaid offer works' });
+    fireEvent.click(screen.getByRole('button', { name: 'Skip tour' }));
+    fireEvent.click(screen.getByRole('button', { name: '← Cash on delivery' }));
+    expect(screen.getByText('ORDERS LIST')).toBeInTheDocument();
+  });
+
   it('the preview shows the new COD form', async () => {
     apiGet.mockResolvedValue(reply());
     render(<PrepaidOffer shop={SHOP} />);

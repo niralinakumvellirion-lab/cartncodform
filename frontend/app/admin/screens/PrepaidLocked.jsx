@@ -72,7 +72,7 @@ function Button({ primary, children, ...rest }) {
 }
 
 /** The Prepaid offer on the Free plan: what it does, a locked preview of it, and the way to unlock it. */
-export default function PrepaidLocked({ data }) {
+export default function PrepaidLocked({ data, onBack = null }) {
   // The animated tour opens first; "See what is included" re-opens it on the plan step.
   const [tour, setTour] = useState({ open: true, start: 0 });
   const plan = data.upgradePlan || null;
@@ -86,6 +86,7 @@ export default function PrepaidLocked({ data }) {
   return (
     <div style={ui.page}>
       <style>{MOTION}</style>
+      {onBack ? <button type="button" onClick={onBack} style={ui.back}>← Cash on delivery</button> : null}
 
       <div style={ui.titleBar}>
         <h1 style={ui.pageTitle}>Prepaid offer</h1>
@@ -181,6 +182,7 @@ const FONT = "-apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Ro
 const CARD_SHADOW = `0 1px 0 rgba(26,26,26,.07), inset 0 0 0 1px ${EDGE}`;
 const ui = {
   page: { maxWidth: 1080, margin: '0 auto', padding: '16px 20px 96px', fontFamily: FONT, color: INK, fontSize: 13, lineHeight: 1.5, WebkitFontSmoothing: 'antialiased' },
+  back: { background: 'none', border: 'none', padding: '4px 0', marginBottom: 8, color: '#005BD3', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' },
   titleBar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 16 },
   pageTitle: { fontSize: 20, fontWeight: 650, margin: 0, letterSpacing: '-0.01em', color: INK },
 
