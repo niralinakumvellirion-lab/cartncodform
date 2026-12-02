@@ -437,7 +437,7 @@ function codUnavailablePage() {
 <div class="card" data-ccf-cod-unavailable>
   <h1>Cash on Delivery is unavailable</h1>
   <p>${escapeHtml(COD_UNAVAILABLE_TEXT)}</p>
-  <a href="/cart">Go to cart</a>
+  <a href="/cart" target="_top">Go to cart</a>
 </div>
 </body>
 </html>`;
@@ -456,6 +456,8 @@ router.get('/cod-form', async (req, res) => {
   const quantityParam = Math.max(1, parseInt(req.query.quantity || '1', 10) || 1);
   // Optional: the exact product option, so "Pay online" can go straight to checkout.
   const variantParam = /^\d{1,20}$/.test(String(req.query.variantId || '')) ? String(req.query.variantId) : '';
+  // Phase 50: embed=1 → shown inside the popup on the product page (no page background or outer padding).
+  const embed = String(req.query.embed || '') === '1';
 
   const priceNum = Number(price);
   const priceLabel = price && !Number.isNaN(priceNum) ? priceNum.toFixed(2) : '—';
@@ -562,7 +564,7 @@ router.get('/cod-form', async (req, res) => {
   }).replace(/</g, '\\u003c').replace(new RegExp('\u2028', 'g'), '\\u2028').replace(new RegExp('\u2029', 'g'), '\\u2029');
 
   const html = `<!doctype html>
-<html lang="en">
+<html lang="en"${embed ? ' class="ccf-embed"' : ''}>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -667,6 +669,11 @@ ${poColors ? `  /* post-order colour overrides */
   .ccf-pp-or { display: flex; align-items: center; gap: 10px; color: #71717a; font-size: 12px; margin: 16px 0 0; }
   .ccf-pp-or::before, .ccf-pp-or::after { content: ""; flex: 1; height: 1px; background: #e4e4e7; }
   .ccf-pp-or + form label:first-child { margin-top: 10px; }
+  /* Inside the popup on the product page: the popup is the card. */
+  .ccf-embed body { background: #fff; padding: 18px 18px 22px; }
+  .ccf-embed .wrap { max-width: none; }
+  .ccf-embed .card { border: 0; border-radius: 0; padding: 0; }
+  .ccf-embed h1 { padding-right: 40px; }
 </style>
 </head>
 <body>
@@ -928,7 +935,8 @@ ${poColors ? `  /* post-order colour overrides */
         .then(function (r) { return r.json().catch(function () { return {}; }); })
         .then(function (body) {
           var url = body && body.ok && typeof body.url === 'string' ? body.url : '';
-          if (url.charAt(0) === '/' && url.charAt(1) !== '/') { window.location.href = url; return; }
+          // Checkout opens in the whole window, also when the form is inside the popup.
+          if (url.charAt(0) === '/' && url.charAt(1) !== '/') { (window.top || window).location.href = url; return; }
           throw new Error((body && body.error) || PP_UNAVAILABLE);
         })
         .catch(function (err) {

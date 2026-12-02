@@ -75,12 +75,134 @@
     link.textContent = root.getAttribute('data-label') || 'Order with Cash on Delivery';
   }
 
+  // ── Phase 50: the form opens in a popup over the product page (the product stays visible behind). ──
+  var POPUP_CSS = [
+    '.ccf-codm{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:24px 16px;background:rgba(17,17,17,.4);opacity:0;transition:opacity .18s ease}',
+    '.ccf-codm.is-open{opacity:1}',
+    '.ccf-codm__box{position:relative;width:100%;max-width:480px;max-height:calc(100vh - 48px);display:flex;flex-direction:column;background:#fff;border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.3);overflow:hidden;transform:translateY(12px);transition:transform .2s ease}',
+    '.ccf-codm.is-open .ccf-codm__box{transform:none}',
+    '.ccf-codm__frame{display:block;width:100%;height:560px;max-height:calc(100vh - 48px);border:0;background:#fff}',
+    '.ccf-codm__close{position:absolute;top:10px;right:10px;z-index:2;width:36px;height:36px;border-radius:50%;border:0;background:#f4f4f5;color:#18181b;font:400 22px/1 system-ui,sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center}',
+    '.ccf-codm__close:hover{background:#e4e4e7}',
+    '.ccf-codm__close:focus-visible{outline:2px solid #4f46e5;outline-offset:2px}',
+    '.ccf-codm__load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#fff;color:#71717a;font:500 14px system-ui,sans-serif}',
+    '.ccf-codm__load[hidden]{display:none}',
+    '@media (max-width:600px){.ccf-codm{align-items:flex-end;padding:0}.ccf-codm__box{max-width:none;max-height:92vh;border-radius:18px 18px 0 0;transform:translateY(40px)}.ccf-codm__frame{max-height:92vh}}',
+    '@media (prefers-reduced-motion:reduce){.ccf-codm,.ccf-codm__box{transition:none}}',
+    'html.ccf-codm-lock,html.ccf-codm-lock body{overflow:hidden}'
+  ].join('\n');
+
+  function addPopupCss() {
+    if (document.getElementById('ccf-codm-css')) return;
+    var st = document.createElement('style');
+    st.id = 'ccf-codm-css';
+    st.textContent = POPUP_CSS;
+    document.head.appendChild(st);
+  }
+
+  function embedUrl(href) {
+    return href + (href.indexOf('?') === -1 ? '?' : '&') + 'embed=1';
+  }
+
+  var popup = null;
+  function closePopup() {
+    if (!popup) return;
+    var p = popup;
+    popup = null;
+    document.removeEventListener('keydown', p.onKey, true);
+    if (p.ro) p.ro.disconnect();
+    document.documentElement.classList.remove('ccf-codm-lock');
+    p.el.classList.remove('is-open');
+    setTimeout(function () { if (p.el.parentNode) p.el.parentNode.removeChild(p.el); }, 200);
+    if (p.opener && p.opener.focus) p.opener.focus();
+  }
+
+  function openPopup(link) {
+    var href = link.getAttribute('href');
+    if (!href) return false;
+    addPopupCss();
+    if (popup) closePopup();
+
+    var el = document.createElement('div');
+    el.className = 'ccf-codm';
+    el.setAttribute('data-ccf-cod-popup', '');
+    var box = document.createElement('div');
+    box.className = 'ccf-codm__box';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', 'Cash on Delivery order');
+    box.tabIndex = -1;
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'ccf-codm__close';
+    close.setAttribute('aria-label', 'Close');
+    close.innerHTML = '&times;';
+    var load = document.createElement('div');
+    load.className = 'ccf-codm__load';
+    load.textContent = 'Loading…';
+    var frame = document.createElement('iframe');
+    frame.className = 'ccf-codm__frame';
+    frame.title = 'Cash on Delivery order form';
+    frame.src = embedUrl(href);
+    box.appendChild(close);
+    box.appendChild(load);
+    box.appendChild(frame);
+    el.appendChild(box);
+    document.body.appendChild(el);
+    document.documentElement.classList.add('ccf-codm-lock');
+
+    var p = { el: el, opener: link, ro: null };
+    p.onKey = function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); closePopup(); return; }
+      if (e.key === 'Tab' && document.activeElement === close && e.shiftKey) { e.preventDefault(); frame.focus(); }
+    };
+    popup = p;
+    close.addEventListener('click', closePopup);
+    el.addEventListener('mousedown', function (e) { if (e.target === el) closePopup(); });
+    document.addEventListener('keydown', p.onKey, true);
+
+    // The form is on the store's own address, so its height can be read: the popup fits the form.
+    frame.addEventListener('load', function () {
+      load.hidden = true;
+      var doc = null;
+      try { doc = frame.contentDocument; } catch (e) { doc = null; }
+      if (!doc || !doc.documentElement) return;
+      // The form's own height (body), so the popup also shrinks, e.g. after "Order placed".
+      var fit = function () {
+        var b = doc.body;
+        var h = b ? Math.ceil(b.getBoundingClientRect().height) : 0;
+        if (h > 0) frame.style.height = h + 'px';
+      };
+      fit();
+      if (typeof ResizeObserver !== 'undefined') {
+        if (p.ro) p.ro.disconnect();
+        p.ro = new ResizeObserver(fit);
+        p.ro.observe(doc.body || doc.documentElement);
+      }
+      // Esc inside the form closes the popup too.
+      doc.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePopup(); });
+    });
+
+    requestAnimationFrame(function () { el.classList.add('is-open'); });
+    close.focus();
+    return true;
+  }
+
   function init(root) {
     if (root.getAttribute('data-ccf-ready')) return;
     root.setAttribute('data-ccf-ready', '1');
     var variants = readVariants(root);
     var refresh = function (id) { update(root, variants, id || currentVariantId()); };
     refresh();
+
+    // Click → popup. Ctrl / ⌘ / Shift / middle click still opens the form as its own page.
+    root.addEventListener('click', function (e) {
+      var link = e.target && e.target.closest ? e.target.closest('[data-ccf-cod-link]') : null;
+      if (!link || link.getAttribute('aria-disabled') === 'true') return;
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      refresh(); // the latest option and quantity
+      if (openPopup(link)) e.preventDefault();
+    });
 
     document.addEventListener('change', function (e) {
       var name = e.target && e.target.name;
@@ -115,4 +237,6 @@
   else initAll();
   // Theme editor re-renders sections without a page load.
   document.addEventListener('shopify:section:load', initAll);
+  // Test hooks.
+  window.__ccfCodButton = { openPopup: openPopup, closePopup: closePopup, embedUrl: embedUrl };
 })();
