@@ -38,6 +38,7 @@ const RestockConfig = require('../models/RestockConfig');
 const RestockRequest = require('../models/RestockRequest');
 const PriceDropConfig = require('../models/PriceDropConfig');
 const PriceDropRequest = require('../models/PriceDropRequest');
+const TryOnImage = require('../models/TryOnImage');
 
 // All models that hold shopDomain-scoped data and must be wiped on shop/redact.
 // ALLOWLIST (intentionally excluded): SubscriptionEvent (billing analytics, no shopper PII),
@@ -72,6 +73,7 @@ const SHOP_REDACT_MODELS = [
   SizeFinderConfig,
   Store,
   StorefrontEvent,
+  TryOnImage,
 ];
 
 const router = express.Router();

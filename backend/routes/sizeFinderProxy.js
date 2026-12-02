@@ -55,6 +55,42 @@ function guard(req, res, next) {
   return next();
 }
 
+// ── AI try-on pictures (phase 46) ──
+// GET /apps/cartncodform/size-finder/tryon?product=<id> → { ok, images: [{ body, url }] } (approved only).
+// GET /apps/cartncodform/size-finder/tryon/img/<id> → the picture (this shop's only), cached for a day.
+const TryOnImage = require('../models/TryOnImage');
+const PRODUCT_ID_RE = /^\d{1,20}$/;
+const OBJECT_ID_RE = /^[a-f0-9]{24}$/;
+router.get('/tryon', guard, async (req, res) => {
+  const productId = String(req.query.product || '');
+  if (!PRODUCT_ID_RE.test(productId)) return res.status(400).json({ ok: false, error: 'Bad product' });
+  try {
+    const rows = await TryOnImage.find({ shopDomain: req.shop, productId, status: 'approved' })
+      .select('body updatedAt').lean();
+    const images = rows.map((r) => ({
+      body: r.body,
+      url: `/apps/cartncodform/size-finder/tryon/img/${r._id}?v=${new Date(r.updatedAt).getTime()}`,
+    }));
+    return res.json({ ok: true, images });
+  } catch (err) {
+    console.error('[size-finder-proxy] tryon list error:', err.message);
+    return res.status(500).json({ ok: false, error: 'Could not load' });
+  }
+});
+router.get('/tryon/img/:id', guard, async (req, res) => {
+  if (!OBJECT_ID_RE.test(String(req.params.id))) return res.status(404).end();
+  try {
+    const doc = await TryOnImage.findOne({ _id: req.params.id, shopDomain: req.shop, status: 'approved' }).select('mime data').lean();
+    if (!doc) return res.status(404).end();
+    res.setHeader('Content-Type', doc.mime);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.end(Buffer.from(doc.data.buffer || doc.data));
+  } catch (err) {
+    console.error('[size-finder-proxy] tryon image error:', err.message);
+    return res.status(500).end();
+  }
+});
+
 router.get('/config', guard, async (req, res) => {
   try {
     const doc = await SizeFinderConfig.findOne({ shopDomain: req.shop }).lean();
