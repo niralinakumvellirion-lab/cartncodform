@@ -18,14 +18,6 @@ export const AREAS = [
 // Show a cm value in the chosen unit (1 decimal for inches), and back.
 // Phase 41 — a Free Size lehenga / chaniya choli as a starting row (cm): 40" bust, 28–42" waist, 42" length, 4 m flare.
 export const LEHENGA_FREE_SIZE = { size: 'Free Size', bust: 101.6, waistMin: 71.1, waistMax: 106.7, hips: 0, length: 106.7, flare: 4, semiStitched: true };
-export const LEHENGA_COLUMNS = [
-  { key: 'bust', label: 'Blouse bust' },
-  { key: 'waistMin', label: 'Waist from' },
-  { key: 'waistMax', label: 'Waist to' },
-  { key: 'hips', label: 'Hips', hint: 'optional' },
-  { key: 'length', label: 'Chaniya length' },
-  { key: 'flare', label: 'Flare', hint: 'm, optional', metres: true },
-];
 
 export function toUnit(cm, unit) {
   const n = Number(cm) || 0;
@@ -232,67 +224,103 @@ export default function SizeFinderScreen({ shop }) {
     setSettings((s) => ({ ...s, lehengaChart: next }));
     setMessage('');
   }
+  // One card per size (phase 43): big labelled boxes with their unit, the waist as one "from – to" range, and a
+  // line saying what shoppers will see. Same data as before.
   function lehengaTable(list) {
     const edit = (i, patch) => setLehengaRows(list.map((x, idx) => (idx === i ? { ...x, ...patch } : x)));
+    const shown = (cm) => (cm ? toUnit(cm, unit) : '');
+    const u = unit === 'in' ? '″' : ' cm';
+    const nice = (cm) => (cm ? `${Math.round(Number(toUnit(cm, unit)))}${u}` : '');
+    const num = (r, i, key, label, opts = {}) => (
+      <label className="sf-lh-field">
+        <span className="sf-lh-label">{label}{opts.optional ? <em> optional</em> : null}</span>
+        <span className="sf-lh-input">
+          <input
+            type="number"
+            inputMode="decimal"
+            step="0.5"
+            value={opts.metres ? (r[key] || '') : shown(r[key])}
+            placeholder={opts.placeholder || ''}
+            onChange={(e) => {
+              const v = e.target.value;
+              edit(i, { [key]: v === '' ? 0 : opts.metres ? Number(v) : fromUnit(v, unit) });
+            }}
+            aria-label={`Lehenga row ${i + 1} ${opts.aria || label.toLowerCase()}`}
+          />
+          <span className="sf-lh-unit">{opts.metres ? 'm' : unit}</span>
+        </span>
+      </label>
+    );
     return (
       <>
-        <div style={{ overflowX: 'auto' }}>
-          <table style={ui.table} aria-label="Lehenga / Chaniya choli size chart">
-            <thead>
-              <tr>
-                <th style={ui.th}>Size</th>
-                {LEHENGA_COLUMNS.map((c) => (
-                  <th key={c.key} style={ui.th}>
-                    {c.label} ({c.metres ? 'm' : unit}){c.hint && !c.metres ? <span style={{ fontWeight: 400, color: '#616161' }}> · optional</span> : null}
-                    {c.metres ? <span style={{ fontWeight: 400, color: '#616161' }}> · optional</span> : null}
-                  </th>
-                ))}
-                <th style={ui.th}>Semi-stitched blouse</th>
-                <th style={ui.th} />
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((r, i) => (
-                <tr key={i}>
-                  <td style={ui.td}>
-                    <input value={r.size} maxLength={12} onChange={(e) => edit(i, { size: e.target.value })} style={ui.cell} aria-label={`Lehenga row ${i + 1} size`} />
-                  </td>
-                  {LEHENGA_COLUMNS.map((c) => (
-                    <td key={c.key} style={ui.td}>
-                      <input
-                        type="number"
-                        step={c.metres ? 0.5 : 0.5}
-                        value={c.metres ? (r[c.key] ? r[c.key] : '') : (r[c.key] ? toUnit(r[c.key], unit) : '')}
-                        placeholder={c.hint ? '—' : ''}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          edit(i, { [c.key]: v === '' ? 0 : c.metres ? Number(v) : fromUnit(v, unit) });
-                        }}
-                        style={{ ...ui.cell, maxWidth: 96 }}
-                        aria-label={`Lehenga row ${i + 1} ${c.label.toLowerCase()}`}
-                      />
-                    </td>
-                  ))}
-                  <td style={{ ...ui.td, textAlign: 'center' }}>
-                    <input type="checkbox" checked={!!r.semiStitched} onChange={(e) => edit(i, { semiStitched: e.target.checked })} aria-label={`Lehenga row ${i + 1} semi-stitched blouse`} />
-                  </td>
-                  <td style={ui.td}>
-                    <button type="button" onClick={() => setLehengaRows(list.filter((_, idx) => idx !== i))} style={ui.remove} aria-label={`Remove lehenga row ${i + 1}`}>✕</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="sf-lh-unitrow">
+          <span className="sf-help">Measurements in</span>
+          <span style={ui.seg} role="group" aria-label="Lehenga unit">
+            {['in', 'cm'].map((x) => (
+              <button key={x} type="button" aria-pressed={unit === x} onClick={() => set({ unit: x })} style={unit === x ? ui.segOn : ui.segOff}>
+                {x === 'in' ? 'inches' : 'cm'}
+              </button>
+            ))}
+          </span>
+        </div>
+        <div className="sf-lh-list" aria-label="Lehenga / Chaniya choli size chart">
+          {list.map((r, i) => {
+            const summary = [
+              r.bust ? `bust up to ${nice(r.bust)}` : '',
+              r.waistMin && r.waistMax ? `waist ${nice(r.waistMin)}–${nice(r.waistMax)}` : '',
+              r.length ? `${nice(r.length)} long` : '',
+              r.flare ? `${r.flare} m flare` : '',
+            ].filter(Boolean).join(' · ');
+            return (
+              <div key={i} className="sf-lh-card">
+                <div className="sf-lh-top">
+                  <label className="sf-lh-field sf-lh-size">
+                    <span className="sf-lh-label">Size name</span>
+                    <input value={r.size} maxLength={12} placeholder="Free Size" onChange={(e) => edit(i, { size: e.target.value })} aria-label={`Lehenga row ${i + 1} size`} />
+                  </label>
+                  <button type="button" className="sf-lh-remove" onClick={() => setLehengaRows(list.filter((_, idx) => idx !== i))} aria-label={`Remove lehenga row ${i + 1}`}>Remove</button>
+                </div>
+                <div className="sf-lh-grid">
+                  {num(r, i, 'bust', 'Blouse bust', { aria: 'blouse bust' })}
+                  <div className="sf-lh-field">
+                    <span className="sf-lh-label">Waist (drawstring range)</span>
+                    <span className="sf-lh-range">
+                      <span className="sf-lh-input">
+                        <input type="number" inputMode="decimal" step="0.5" value={shown(r.waistMin)} placeholder="from"
+                          onChange={(e) => edit(i, { waistMin: e.target.value === '' ? 0 : fromUnit(e.target.value, unit) })}
+                          aria-label={`Lehenga row ${i + 1} waist from`} />
+                      </span>
+                      <span className="sf-lh-dash">to</span>
+                      <span className="sf-lh-input">
+                        <input type="number" inputMode="decimal" step="0.5" value={shown(r.waistMax)} placeholder="to"
+                          onChange={(e) => edit(i, { waistMax: e.target.value === '' ? 0 : fromUnit(e.target.value, unit) })}
+                          aria-label={`Lehenga row ${i + 1} waist to`} />
+                        <span className="sf-lh-unit">{unit}</span>
+                      </span>
+                    </span>
+                  </div>
+                  {num(r, i, 'length', 'Chaniya length', { aria: 'chaniya length' })}
+                  {num(r, i, 'hips', 'Hips', { optional: true, placeholder: '—', aria: 'hips' })}
+                  {num(r, i, 'flare', 'Flare', { optional: true, metres: true, placeholder: '—', aria: 'flare' })}
+                </div>
+                <label className="sf-lh-check">
+                  <input type="checkbox" checked={!!r.semiStitched} onChange={(e) => edit(i, { semiStitched: e.target.checked })} aria-label={`Lehenga row ${i + 1} semi-stitched blouse`} />
+                  <span><b>Semi-stitched blouse</b> — the shopper can get it stitched to their bust</span>
+                </label>
+                {summary && <p className="sf-lh-summary"><span>Shoppers will see:</span> {r.size || 'This size'} fits {summary}</p>}
+              </div>
+            );
+          })}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {list.length < 12 && (
-            <button type="button" style={ui.add} onClick={() => setLehengaRows([...list, { size: '', bust: 0, waistMin: 0, waistMax: 0, hips: 0, length: 0, flare: 0, semiStitched: false }])}>
-              + Add a size
-            </button>
-          )}
           {!list.length && (
             <button type="button" style={ui.add} onClick={() => setLehengaRows([{ ...LEHENGA_FREE_SIZE }])}>
               + Add Free Size (semi-stitched)
+            </button>
+          )}
+          {list.length < 12 && (
+            <button type="button" style={ui.add} onClick={() => setLehengaRows([...list, { size: '', bust: 0, waistMin: 0, waistMax: 0, hips: 0, length: 0, flare: 0, semiStitched: false }])}>
+              + Add a size
             </button>
           )}
         </div>
@@ -875,9 +903,7 @@ export default function SizeFinderScreen({ shop }) {
                 {open && (
                   <div className="sf-otherbody">
                     <p style={ui.tip}>
-                      Body measurements the lehenga fits, in {unit}. <b>Waist from / to</b> is the drawstring range. <b>Chaniya length</b> tells
-                      shoppers if it will touch the floor at their height. For a Free Size product use one row named like the size on the
-                      product (e.g. “Free Size”). Leave the chart empty to keep using the Clothing chart for lehengas.
+                      Enter the measurements from your product description. Shoppers then see if it fits and if the chaniya touches the floor.
                     </p>
                     {lehengaTable(list)}
                   </div>
@@ -1031,6 +1057,28 @@ const LAYOUT_CSS = `
 .sf-otheraction{font-size:13px;font-weight:550;color:#005BD3;flex-shrink:0}
 .sf-other.is-open .sf-otheraction{color:#303030}
 .sf-otherbody{padding:0 14px 14px}
+.sf-lh-unitrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+.sf-lh-list{display:flex;flex-direction:column;gap:12px;margin-bottom:12px}
+.sf-lh-card{border:1px solid #E3E3E3;border-radius:12px;padding:14px;background:#fff}
+.sf-lh-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:12px}
+.sf-lh-size{flex:1;max-width:260px}
+.sf-lh-size input{width:100%;box-sizing:border-box;height:36px;border:1px solid #8A8A8A;border-radius:8px;padding:0 10px;font-size:15px;font-weight:600;color:#303030}
+.sf-lh-remove{background:none;border:none;color:#8E1F0B;font-size:13px;font-weight:550;cursor:pointer;padding:6px 4px}
+.sf-lh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px 14px}
+.sf-lh-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.sf-lh-label{font-size:12.5px;font-weight:600;color:#303030}
+.sf-lh-label em{font-style:normal;font-weight:400;color:#8A8A8A;margin-left:4px}
+.sf-lh-input{display:flex;align-items:center;border:1px solid #8A8A8A;border-radius:8px;background:#fff;height:36px;padding:0 10px;gap:6px;min-width:0}
+.sf-lh-input:focus-within{border-color:#005BD3;box-shadow:0 0 0 1px #005BD3}
+.sf-lh-input input{border:none;outline:none;width:100%;min-width:0;font-size:14px;color:#303030;background:transparent}
+.sf-lh-unit{font-size:12.5px;color:#616161;flex:none}
+.sf-lh-range{display:flex;align-items:center;gap:6px}
+.sf-lh-range .sf-lh-input{flex:1}
+.sf-lh-dash{font-size:12.5px;color:#616161}
+.sf-lh-check{display:flex;align-items:flex-start;gap:8px;margin-top:12px;font-size:13px;color:#303030;cursor:pointer}
+.sf-lh-check input{margin-top:2px}
+.sf-lh-summary{margin:12px 0 0;padding:8px 10px;border-radius:8px;background:#F1F1F1;font-size:12.5px;color:#303030}
+.sf-lh-summary span{color:#616161}
 .sf-stepnav{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .sf-back,.sf-next,.sf-reset{height:32px;border-radius:8px;padding:0 12px;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit}
 .sf-back{background:transparent;border:0;color:#616161}
