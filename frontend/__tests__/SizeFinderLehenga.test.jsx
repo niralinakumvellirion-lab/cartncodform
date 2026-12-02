@@ -48,12 +48,13 @@ describe('Lehenga / Chaniya choli chart', () => {
     fireEvent.click(head);
     fireEvent.click(within(box).getByRole('button', { name: '+ Add Free Size (semi-stitched)' }));
     expect(within(box).getByLabelText('Lehenga row 1 size')).toHaveValue('Free Size');
+    expect(within(box).getByText(/Shoppers will see:/).closest('p')).toHaveTextContent('Shoppers will see: Free Size fits bust up to 102 cm · waist 71 cm–107 cm · 107 cm long · 4 m flare');
     expect(head).toHaveTextContent('1 size');
     const s = await savedSettings();
     expect(s.lehengaChart).toEqual([LEHENGA_FREE_SIZE]);
   });
 
-  it('sizes in inches are saved in cm; hips and flare can stay empty; semi-stitched ticks', async () => {
+  it('sizes in inches are saved in cm; hips and flare can stay empty; semi-stitched ticks; the line shows inches', async () => {
     load({ unit: 'in' });
     render(<SizeFinderScreen shop={SHOP} />);
     const box = await screen.findByRole('region', { name: 'Other products' });
@@ -67,6 +68,7 @@ describe('Lehenga / Chaniya choli chart', () => {
     set('chaniya length', '42');
     fireEvent.click(within(box).getByLabelText('Lehenga row 1 semi-stitched blouse'));
     expect(within(box).getByLabelText('Lehenga row 1 hips')).toHaveAttribute('placeholder', '—');
+    expect(within(box).getByText(/Shoppers will see:/).closest('p')).toHaveTextContent('M fits bust up to 36″ · waist 28″–32″ · 42″ long');
     const s = await savedSettings();
     expect(s.lehengaChart).toEqual([{ size: 'M', bust: 91.4, waistMin: 71.1, waistMax: 81.3, hips: 0, length: 106.7, flare: 0, semiStitched: true }]);
   });
