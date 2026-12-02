@@ -319,6 +319,15 @@
   // ── Picking the size on the product page ───────────────────────────────────
   // Themes use radio buttons or a <select> for options. We look for the Size option by name.
 
+  // Phase 45 — size names that mean the same thing match: case and spaces don't matter, and "Free Size",
+  // "One size", "Freesize", "One Size Fits All", "OS" and "FS" are all one size.
+  var FREE_SIZE_NAMES = { freesize: 1, onesize: 1, onesizefitsall: 1, onesizefitall: 1, os: 1, fs: 1, free: 1 };
+  function sizeKey(v) {
+    var k = String(v == null ? '' : v).toLowerCase().replace(/[^a-z0-9.]+/g, '');
+    return FREE_SIZE_NAMES[k] ? 'freesize' : k;
+  }
+  function sameSize(a, b) { return sizeKey(a) === sizeKey(b); }
+
   function selectSizeOnPage(optionName, value) {
     var want = String(value).toLowerCase();
     var name = String(optionName || 'size').toLowerCase();
@@ -327,7 +336,7 @@
     var radios = document.querySelectorAll('input[type="radio"]');
     for (var i = 0; i < radios.length && !done; i++) {
       var r = radios[i];
-      if (String(r.value).toLowerCase() !== want) continue;
+      if (!sameSize(r.value, want)) continue;
       var fs = r.closest('fieldset');
       var legend = fs && fs.querySelector('legend');
       var ctx = (String(r.name) + ' ' + (legend ? legend.textContent : '')).toLowerCase();
@@ -346,7 +355,7 @@
         var sctx = (String(sel.name) + ' ' + (label ? label.textContent : '') + ' ' + (sel.getAttribute('aria-label') || '')).toLowerCase();
         if (sctx.indexOf(name) === -1 && sctx.indexOf('size') === -1) continue;
         for (var k = 0; k < sel.options.length; k++) {
-          if (String(sel.options[k].value).toLowerCase() === want || String(sel.options[k].text).trim().toLowerCase() === want) {
+          if (sameSize(sel.options[k].value, want) || sameSize(String(sel.options[k].text).trim(), want)) {
             sel.value = sel.options[k].value;
             try { sel.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
             done = true;
@@ -1417,7 +1426,7 @@
       caption.hidden = !caption.textContent;
     }
     function sells(size) {
-      return !sizeValues.length || sizeValues.some(function (v) { return v.toLowerCase() === String(size).toLowerCase(); });
+      return !sizeValues.length || sizeValues.some(function (v) { return sameSize(v, size); });
     }
     setOpenLabel(saved.size && sells(saved.size) ? saved.size : '');
 
@@ -2560,5 +2569,5 @@
   document.addEventListener('shopify:section:load', start);
 
   // Exposed for tests
-  window.__ccfSizeFinder = { selectSizeOnPage: selectSizeOnPage, garmentKind: garmentKind, lehengaFacts: lehengaFacts, figureSvg: figureSvg, isSkin: isSkin, _solidColours: SOLID_COLOURS, shoeKind: shoeKind, toeRoom: toeRoom, ringKind: ringKind, ringMetal: ringMetal, ringRoom: ringRoom, bangleKind: bangleKind, bangleRoom: bangleRoom, babyOutfit: babyOutfit, babyRoom: babyRoom };
+  window.__ccfSizeFinder = { selectSizeOnPage: selectSizeOnPage, sameSize: sameSize, garmentKind: garmentKind, lehengaFacts: lehengaFacts, figureSvg: figureSvg, isSkin: isSkin, _solidColours: SOLID_COLOURS, shoeKind: shoeKind, toeRoom: toeRoom, ringKind: ringKind, ringMetal: ringMetal, ringRoom: ringRoom, bangleKind: bangleKind, bangleRoom: bangleRoom, babyOutfit: babyOutfit, babyRoom: babyRoom };
 })();
