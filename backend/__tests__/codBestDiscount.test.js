@@ -186,6 +186,16 @@ describe('COD form page', () => {
     expect(html).toContain("localStorage.getItem('ccf_claimed_discount')");
   });
 
+  it('embed=1 (inside the popup): no page background or outer card; checkout opens in the whole window', async () => {
+    const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Choli', price: '20.79', quantity: '1', embed: '1' });
+    const html = await (await fetch(`${base}/apps/cartncodform/cod-form?${q}`)).text();
+    expect(html).toContain('<html lang="en" class="ccf-embed">');
+    expect(html).toContain('.ccf-embed body { background: #fff;');
+    expect(html).toContain('(window.top || window).location.href = url');
+    const plain = await (await fetch(`${base}/apps/cartncodform/cod-form?${new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Choli', price: '20.79' })}`)).text();
+    expect(plain).toContain('<html lang="en">');
+  });
+
   it("the form's own script is valid JavaScript", async () => {
     const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Choli', price: '20.79', quantity: '2' });
     const html = await (await fetch(`${base}/apps/cartncodform/cod-form?${q}`)).text();
