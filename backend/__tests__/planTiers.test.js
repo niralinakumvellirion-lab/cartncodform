@@ -202,7 +202,7 @@ describe('COD form and order (App Proxy)', () => {
     const r = await fetch(`${base}/apps/cartncodform/cod-form?${q()}`);
     const html = await r.text();
     expect(r.status).toBe(200);
-    expect(html).toContain('Place COD Order');
+    expect(html).toContain('Place order · Pay on delivery');
     expect(html).not.toContain('data-ccf-cod-unavailable');
   });
 
@@ -214,7 +214,7 @@ describe('COD form and order (App Proxy)', () => {
     expect(r.status).toBe(200);
     expect(html).toContain('data-ccf-cod-unavailable');
     expect(html).toContain('href="/cart"');
-    expect(html).not.toContain('Place COD Order');
+    expect(html).not.toContain('Place order · Pay on delivery');
   });
 
   it('limit reached: the order POST is refused and nothing is saved', async () => {
