@@ -216,6 +216,10 @@
       '.ccf-sf-hero{margin:12px 0 0;padding:12px 14px;border-radius:14px;background:#FAFAF9;border:1px solid #EFEEEC}',
       '.ccf-sf-rtitle{margin:0;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6B7280}',
       '.ccf-sf-big{display:flex;align-items:center;gap:10px;margin:4px 0 2px}',
+      // Phase 46 — an AI try-on picture (the real product on an avatar like the shopper) instead of the drawing.
+      '.ccf-sf-avatar.ccf-sf-tryon{padding:0;align-items:stretch;background:#EEF0F2}',
+      '.ccf-sf-tryon img.ccf-sf-tryimg{display:block;width:100%;height:100%;min-height:262px;object-fit:cover;object-position:50% 12%}',
+      '.ccf-sf-aibadge{position:absolute;z-index:3;top:10px;right:10px;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.92);color:#374151;font-size:10.5px;font-weight:650;letter-spacing:.02em;box-shadow:0 1px 2px rgba(0,0,0,.1)}',
       // Phase 42 — lehenga: optional measurements and the fit facts under the size.
       '.ccf-sf-lhm{margin:12px 0 4px;border:1px solid #E5E7EB;border-radius:12px;padding:0 12px}',
       '.ccf-sf-lhm summary{cursor:pointer;padding:10px 0;font-size:13px;font-weight:650;color:#111}',
@@ -1300,6 +1304,22 @@
     return out;
   }
 
+  // Phase 46 — which try-on picture fits the shopper: their build first, then BMI. 'slim' | 'average' | 'curvy'.
+  function tryOnBody(shape, heightCm, weightKg) {
+    var bmi = Number(weightKg) / Math.pow(Number(heightCm) / 100, 2);
+    if (shape === 'slim') return 'slim';
+    if (shape === 'broad') return 'curvy';
+    if (bmi < 18.5) return 'slim';
+    if (bmi >= 27) return 'curvy';
+    return 'average';
+  }
+  // The shopper's body, or the nearest one there is a picture for (average next, then any).
+  function pickTryOn(images, body) {
+    if (!images || !images.length) return null;
+    var by = function (b) { for (var i = 0; i < images.length; i++) if (images[i].body === b) return images[i]; return null; };
+    return by(body) || by('average') || images[0];
+  }
+
   function init(root, settings) {
     var shop = root.getAttribute('data-shop') || '';
     var sizeOption = root.getAttribute('data-size-option') || 'Size';
@@ -1311,6 +1331,7 @@
       image: root.getAttribute('data-product-image') || '',
     };
     if (product.image.indexOf('//') === 0) product.image = 'https:' + product.image;
+    product.id = /^\d{1,20}$/.test(root.getAttribute('data-product-id') || '') ? root.getAttribute('data-product-id') : '';
     product.babyOutfit = babyOutfit(product.title, product.type, (root.getAttribute('data-tags') || '').replace(/\|/g, ' '));
     product.bangle = bangleKind(product.title, product.type, (root.getAttribute('data-tags') || '').replace(/\|/g, ' '));
     product.ring = ringKind(product.title, product.type, (root.getAttribute('data-tags') || '').replace(/\|/g, ' '));
@@ -1382,6 +1403,7 @@
       bage: BB && Number(saved.bage) >= BB.age.min && Number(saved.bage) <= BB.age.max ? Number(saved.bage) : (BB ? BB.age.start : 0),
       bmode: BB && saved.bmode === 'age' ? 'age' : 'measure',
       grow: !!(BB && saved.grow === true),
+      tryon: undefined, // AI try-on pictures for this product (undefined = not asked yet, [] = none)
       // lehenga: optional measurements (cm; 0 = not given)
       lbust: LH && Number(saved.lbust) >= 60 && Number(saved.lbust) <= 160 ? Number(saved.lbust) : 0,
       lwaist: LH && Number(saved.lwaist) >= 50 && Number(saved.lwaist) <= 170 ? Number(saved.lwaist) : 0,
@@ -1446,6 +1468,7 @@
       document.addEventListener('keydown', onKey);
       draw();
       if (M && state.step === 1) estimateSoon(0);
+      if (!M && product.id && state.tryon === undefined) loadTryOn();
       requestAnimationFrame(function () { overlay.classList.add('is-open'); panel.classList.add('is-open'); });
       var x = panel.querySelector('.ccf-sf-close');
       if (x) try { x.focus({ preventScroll: true }); } catch (e) {}
@@ -1895,6 +1918,22 @@
         t.appendChild(tr);
       });
       return t;
+    }
+
+    // The product's approved AI try-on pictures (phase 46); preloaded so the result shows them at once.
+    function loadTryOn() {
+      state.tryon = [];
+      fetch(PROXY + '/tryon?shop=' + encodeURIComponent(shop) + '&product=' + encodeURIComponent(product.id), { headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          var list = d && d.ok && Array.isArray(d.images) ? d.images.filter(function (x) {
+            return x && /^(slim|average|curvy)$/.test(x.body) && typeof x.url === 'string' && x.url.indexOf('/apps/') === 0;
+          }) : [];
+          state.tryon = list;
+          list.forEach(function (x) { var im = new Image(); im.src = x.url; });
+          if (list.length && state.step === 5 && !panel.hidden) draw();
+        })
+        .catch(function () { state.tryon = []; });
     }
 
     function privacy(foot) {
@@ -2362,6 +2401,26 @@
           var mme = el('div', 'ccf-sf-me');
           mme.appendChild(el('span', null, shortMeasure()));
           av.appendChild(mme);
+        } else if (!M && state.tryon && state.tryon.length) {
+          // AI try-on (phase 46): the real product on the avatar closest to the shopper's body.
+          var tSizes = chartSizes();
+          var tStep = tSizes.indexOf(String(r.size)) === -1 ? 0 : Math.max(-2, Math.min(2, tSizes.indexOf(String(pick)) - tSizes.indexOf(String(r.size))));
+          var tPic = pickTryOn(state.tryon, tryOnBody(state.shape, state.heightCm, state.weightKg));
+          av = el('div', 'ccf-sf-avatar ccf-sf-tryon');
+          av.setAttribute('data-body', tPic.body);
+          var timg = el('img', 'ccf-sf-tryimg');
+          timg.src = tPic.url;
+          timg.alt = (product.title || 'This product') + ' on a ' + tPic.body + ' avatar, size ' + pick;
+          av.appendChild(timg);
+          av.appendChild(el('span', 'ccf-sf-aibadge', 'AI preview'));
+          var tw = el('span', 'ccf-sf-wearing');
+          tw.appendChild(el('span', 'ccf-sf-wdot'));
+          tw.appendChild(document.createTextNode('Wearing ' + pick));
+          av.appendChild(tw);
+          var ttag = el('span', 'ccf-sf-fittag is-' + (tStep < 0 ? 'tight' : tStep > 0 ? 'loose' : 'right'),
+            tStep < 0 ? 'Tighter fit' : tStep > 0 ? 'Looser fit' : 'Your fit');
+          ttag.setAttribute('aria-live', 'polite');
+          av.appendChild(ttag);
         } else {
         av = el('div', 'ccf-sf-avatar');
         // The avatar wears this product; another size drapes looser or closer.
@@ -2569,5 +2628,5 @@
   document.addEventListener('shopify:section:load', start);
 
   // Exposed for tests
-  window.__ccfSizeFinder = { selectSizeOnPage: selectSizeOnPage, sameSize: sameSize, garmentKind: garmentKind, lehengaFacts: lehengaFacts, figureSvg: figureSvg, isSkin: isSkin, _solidColours: SOLID_COLOURS, shoeKind: shoeKind, toeRoom: toeRoom, ringKind: ringKind, ringMetal: ringMetal, ringRoom: ringRoom, bangleKind: bangleKind, bangleRoom: bangleRoom, babyOutfit: babyOutfit, babyRoom: babyRoom };
+  window.__ccfSizeFinder = { selectSizeOnPage: selectSizeOnPage, tryOnBody: tryOnBody, pickTryOn: pickTryOn, sameSize: sameSize, garmentKind: garmentKind, lehengaFacts: lehengaFacts, figureSvg: figureSvg, isSkin: isSkin, _solidColours: SOLID_COLOURS, shoeKind: shoeKind, toeRoom: toeRoom, ringKind: ringKind, ringMetal: ringMetal, ringRoom: ringRoom, bangleKind: bangleKind, bangleRoom: bangleRoom, babyOutfit: babyOutfit, babyRoom: babyRoom };
 })();

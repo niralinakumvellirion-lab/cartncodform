@@ -21,6 +21,7 @@
   data-tags="{{ product.tags | join: '|' | escape }}"
   data-size-option="{{ size_name | escape }}"
   data-size-values="{{ size_values | escape }}"
+  data-product-id="{{ product.id }}"
   data-product-title="{{ product.title | escape }}"
   data-product-type="{{ product.type | escape }}"
   data-product-price="{{ product.selected_or_first_available_variant.price | money | strip_html | escape }}"
