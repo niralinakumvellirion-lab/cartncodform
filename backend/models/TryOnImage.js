@@ -8,6 +8,7 @@ const mongoose = require('mongoose');
 const tryOnImageSchema = new mongoose.Schema({
   shopDomain: { type: String, required: true, lowercase: true, trim: true },
   productId:  { type: String, required: true },                 // Shopify product id (numeric string)
+  productTitle: { type: String, default: '', maxlength: 200 },  // phase 47: shown in the admin list
   body:       { type: String, required: true, enum: ['slim', 'average', 'curvy'] },
   mime:       { type: String, required: true, enum: ['image/webp', 'image/jpeg', 'image/png'] },
   data:       { type: Buffer, required: true },

@@ -129,4 +129,95 @@ router.post('/:shopDomain/preview', requireAuth, requireStoreOwner, (req, res) =
   return res.json({ size: result.size, outOfRange: result.outOfRange, reasons: result.reasons });
 });
 
+/**
+ * Try-on pictures the seller uploads (phase 47) — free, no AI.
+ *   GET    /:shopDomain/tryon                    products with pictures: [{ productId, productTitle, bodies }]
+ *   GET    /:shopDomain/tryon/:productId         that product's pictures: [{ body, image (data URL), updatedAt }]
+ *   PUT    /:shopDomain/tryon/:productId/:body   { image: data URL, productTitle } → saved (shown to shoppers)
+ *   DELETE /:shopDomain/tryon/:productId/:body
+ */
+const TryOnImage = require('../models/TryOnImage');
+const T = require('../utils/tryOnImages');
+
+function tryOnParams(req, res) {
+  const { productId, body } = req.params;
+  if (!T.PRODUCT_ID_RE.test(String(productId))) { res.status(400).json({ error: 'Pick a product again.' }); return false; }
+  if (body !== undefined && !T.BODIES.includes(body)) { res.status(400).json({ error: 'Pick Slim, Average or Curvy.' }); return false; }
+  return true;
+}
+
+router.get('/:shopDomain/tryon', requireAuth, requireStoreOwner, async (req, res) => {
+  try {
+    const rows = await TryOnImage.find({ shopDomain: req.store.shopDomain })
+      .select('productId productTitle body updatedAt').sort({ updatedAt: -1 }).lean();
+    const byId = new Map();
+    for (const r of rows) {
+      if (!byId.has(r.productId)) byId.set(r.productId, { productId: r.productId, productTitle: r.productTitle || '', bodies: [] });
+      const p = byId.get(r.productId);
+      p.bodies.push(r.body);
+      if (!p.productTitle && r.productTitle) p.productTitle = r.productTitle;
+    }
+    return res.json({ products: [...byId.values()], maxProducts: T.MAX_PRODUCTS });
+  } catch (err) {
+    console.error('[size-finder] tryon list error:', err.message);
+    return res.status(500).json({ error: 'Could not load the try-on pictures' });
+  }
+});
+
+router.get('/:shopDomain/tryon/:productId', requireAuth, requireStoreOwner, async (req, res) => {
+  if (!tryOnParams(req, res)) return undefined;
+  try {
+    const rows = await TryOnImage.find({ shopDomain: req.store.shopDomain, productId: String(req.params.productId) })
+      .select('body mime data updatedAt').lean();
+    const images = rows.map((r) => ({
+      body: r.body,
+      image: `data:${r.mime};base64,${Buffer.from(r.data.buffer || r.data).toString('base64')}`,
+      updatedAt: r.updatedAt,
+    }));
+    return res.json({ images });
+  } catch (err) {
+    console.error('[size-finder] tryon get error:', err.message);
+    return res.status(500).json({ error: 'Could not load the try-on pictures' });
+  }
+});
+
+router.put('/:shopDomain/tryon/:productId/:body', requireAuth, requireStoreOwner, async (req, res) => {
+  if (!tryOnParams(req, res)) return undefined;
+  const pic = T.parseImage(req.body && req.body.image);
+  if (pic.error) return res.status(400).json({ error: pic.error });
+  const shop = req.store.shopDomain;
+  const productId = String(req.params.productId);
+  try {
+    const known = await TryOnImage.exists({ shopDomain: shop, productId });
+    if (!known) {
+      const count = (await TryOnImage.distinct('productId', { shopDomain: shop })).length;
+      if (count >= T.MAX_PRODUCTS) {
+        return res.status(400).json({ error: `You can add pictures to ${T.MAX_PRODUCTS} products. Delete some first.` });
+      }
+    }
+    const productTitle = T.cleanTitle(req.body && req.body.productTitle);
+    await TryOnImage.updateOne(
+      { shopDomain: shop, productId, body: req.params.body },
+      { $set: { mime: pic.mime, data: pic.data, bytes: pic.data.length, status: 'approved', updatedAt: new Date(), ...(productTitle ? { productTitle } : {}) } },
+      { upsert: true }
+    );
+    if (productTitle) await TryOnImage.updateMany({ shopDomain: shop, productId }, { $set: { productTitle } });
+    return res.json({ ok: true, body: req.params.body, bytes: pic.data.length });
+  } catch (err) {
+    console.error('[size-finder] tryon save error:', err.message);
+    return res.status(500).json({ error: 'Could not save the picture. Try again.' });
+  }
+});
+
+router.delete('/:shopDomain/tryon/:productId/:body', requireAuth, requireStoreOwner, async (req, res) => {
+  if (!tryOnParams(req, res)) return undefined;
+  try {
+    await TryOnImage.deleteOne({ shopDomain: req.store.shopDomain, productId: String(req.params.productId), body: req.params.body });
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('[size-finder] tryon delete error:', err.message);
+    return res.status(500).json({ error: 'Could not delete the picture. Try again.' });
+  }
+});
+
 module.exports = router;
