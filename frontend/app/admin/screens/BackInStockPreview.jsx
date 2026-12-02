@@ -135,7 +135,7 @@ function Bell() {
  * email. `show` = 'box' | 'messages' | 'both' (follows the section being edited); `highlight.key`
  * outlines the part the field being edited changes.
  */
-export default function BackInStockPreview({ kind = 'restock', settings, show = 'both', onShowBoth, highlight = null, boxView: boxViewProp, onBoxViewChange }) {
+export default function BackInStockPreview({ kind = 'restock', settings, show = 'both', onShowBoth, highlight = null, boxView: boxViewProp, onBoxViewChange, simple = false, toolbar = null }) {
   const [ownView, setOwnView] = useState('form');
   const boxView = boxViewProp || ownView;
   const setBoxView = onBoxViewChange || setOwnView;
@@ -233,15 +233,16 @@ export default function BackInStockPreview({ kind = 'restock', settings, show = 
   );
 
   return (
-    <section className="bp" style={{ '--bp-accent': accent }} aria-label="Live preview">
+    <section className={`bp${simple ? ' is-simple' : ''}`} style={{ '--bp-accent': accent }} aria-label="Live preview">
       <style>{CSS}</style>
       <div className="bp-top">
         <div>
-          <p className="bp-label">Live preview</p>
+          <p className="bp-label">{simple ? 'What shoppers see' : 'Live preview'}</p>
           <p className="bp-muted">
             {highlight && highlight.label ? <span className="bp-editing" data-testid="preview-editing"><i aria-hidden="true" />Editing: {highlight.label}</span> : null}
-            {highlight && highlight.label ? ' · ' : null}
-            {show === 'box' ? 'Showing the box you are editing' : show === 'messages' ? 'Showing the messages you are editing' : 'View only · updates as you edit, before you save'}
+            {highlight && highlight.label && !simple ? ' · ' : null}
+            {simple ? (highlight && highlight.label ? null : 'Updates as you edit. Your store changes after you save.')
+              : show === 'box' ? 'Showing the box you are editing' : show === 'messages' ? 'Showing the messages you are editing' : 'View only · updates as you edit, before you save'}
             {show !== 'both' && onShowBoth && <> · <button type="button" className="bp-both" onClick={onShowBoth}>Show all</button></>}
           </p>
         </div>
@@ -251,12 +252,13 @@ export default function BackInStockPreview({ kind = 'restock', settings, show = 
           ))}
         </div>
       </div>
+      {toolbar}
 
       <div className={`bp-stage${device === 'mobile' ? ' is-mobile' : ''}`}>
         {show !== 'messages' && (
           <div className="bp-block">
             <div className="bp-blockhead">
-              <p className="bp-blocktitle"><span>1</span>Box on the product page</p>
+              {!simple && <p className="bp-blocktitle"><span>1</span>Box on the product page</p>}
               <div className="bp-seg" role="group" aria-label="Box state">
                 {views.map(([v, l]) => (
                   <button key={v} type="button" aria-pressed={view === v} onClick={() => setBoxView(v)}>{l}</button>
@@ -285,7 +287,7 @@ export default function BackInStockPreview({ kind = 'restock', settings, show = 
 
         {show !== 'box' && (
           <div className="bp-block">
-            <p className="bp-blocktitle"><span>2</span>{isPrice ? 'Message when the price drops' : 'Message when it’s back'}</p>
+            {!simple && <p className="bp-blocktitle"><span>2</span>{isPrice ? 'Message when the price drops' : 'Message when it’s back'}</p>}
             <div className="bp-static" data-testid="preview-messages" {...{ inert: '' }}>
               {ch.push && (
                 <div className="bp-push">
@@ -346,6 +348,11 @@ const CSS = `
 .bp-editing{display:inline-flex;align-items:center;gap:5px;color:#4338CA;font-weight:600}
 .bp-editing i{width:7px;height:7px;border-radius:50%;background:#4F46E5;box-shadow:0 0 0 3px rgba(79,70,229,.2)}
 .bp-seg{display:inline-flex;background:#F1F1F1;border-radius:8px;padding:2px}
+.bp-modes{display:flex;background:#F1F1F1;border-radius:10px;padding:3px;margin:0 0 12px}
+.bp-modes button{flex:1;border:0;background:transparent;border-radius:8px;height:32px;font-size:13px;font-weight:600;color:#616161;cursor:pointer;font-family:inherit}
+.bp-modes button[aria-pressed="true"]{background:#fff;color:#303030;box-shadow:0 1px 0 rgba(26,26,26,.07),0 0 0 1px #E3E3E3}
+.bp-modes button:focus-visible,.bp-seg button:focus-visible{outline:2px solid #005BD3;outline-offset:1px}
+.bp.is-simple .bp-blockhead{justify-content:center}
 .bp-seg button{border:none;background:none;padding:5px 10px;font-size:12px;border-radius:6px;cursor:pointer;color:#4A4A4A}
 .bp-seg button[aria-pressed=true]{background:#fff;color:#1A1A1A;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.1)}
 .bp-stage{display:flex;flex-direction:column;gap:14px}

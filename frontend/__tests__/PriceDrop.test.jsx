@@ -53,10 +53,15 @@ test('loads from /api/price-drop; title, waiting list with the price at sign-up'
 
 test('price-drop settings: minimum drop, no Replace Buy it now, no email wait; saved to /api/price-drop', async () => {
   await renderScreen();
+  expect(screen.getByRole('button', { name: 'How shoppers get alerts' })).toHaveTextContent('when the price drops 5% or more');
+  fireEvent.click(screen.getByRole('button', { name: 'Notify me button' }));
   expect(screen.queryByRole('switch', { name: 'Replace Buy it now' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /Panel text/ }));
+  fireEvent.change(screen.getByLabelText('Price line'), { target: { value: 'Today {price}' } });
+  fireEvent.click(screen.getByRole('button', { name: 'How shoppers get alerts' }));
   expect(screen.queryByLabelText('Send email alerts after')).toBeNull();
   fireEvent.change(screen.getByLabelText('Minimum price drop'), { target: { value: '10' } });
-  fireEvent.change(screen.getByLabelText('Price line'), { target: { value: 'Today {price}' } });
+  expect(screen.getByRole('button', { name: 'How shoppers get alerts' })).toHaveTextContent('when the price drops 10% or more');
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(apiSend).toHaveBeenCalled());
   const [url, method, body] = apiSend.mock.calls[0];
@@ -73,10 +78,11 @@ test('preview: in-stock product with Add to cart + Buy it now, "Now ₹1,499", m
   expect(within(box).getByText('Buy it now')).toBeInTheDocument();
   expect(within(box).getByText('Now ₹1,499')).toBeInTheDocument();
   expect(within(box).getByText('Notify me if the price drops')).toBeInTheDocument();
+  fireEvent.click(within(screen.getByRole('group', { name: 'What shoppers see' })).getByRole('button', { name: 'Messages' }));
   const msgs = screen.getByTestId('preview-messages');
   expect(within(msgs).getByText('Price drop! Cotton Kurta is now ₹1,199')).toBeInTheDocument();
   expect(within(msgs).getByText(/Cotton Kurta is now ₹1,199 \(was ₹1,499\)/)).toBeInTheDocument();
-  expect(screen.getAllByText('Message when the price drops').length).toBeGreaterThanOrEqual(2); // section + preview
+  expect(screen.getByRole('button', { name: 'Where it shows' })).toHaveTextContent('Under the buy buttons on in-stock products');
 });
 
 test('off state uses the Price drop words', async () => {
