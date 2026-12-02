@@ -5,6 +5,7 @@ import { apiGet, apiSend } from '../../../lib/api';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
 import SizeFinderPreview, { ADVISOR_TEXT_DEFAULTS, ADVISOR_TEXT_MAX, ADVISOR_OPTION_DEFAULTS } from './SizeFinderPreview';
 import StoreTypePicker, { StoreTypeCard, NotNeededCard } from './StoreTypePicker';
+import TryOnPictures from './TryOnPictures';
 
 const CM_PER_IN = 2.54;
 const CLOTHING_CAPTION = '3 quick questions · takes 20 seconds';
@@ -675,6 +676,8 @@ export default function SizeFinderScreen({ shop }) {
         </div>
       </section>
       )}
+      {/* Phase 47 — the seller's own try-on photos (clothing and lehenga only). */}
+      {tab === 'features' && !measure && !baby && <TryOnPictures shop={shop} cardStyle={ui.card} />}
 
       {tab === 'words' && (twoStep ? (
       <section style={ui.card} aria-label="Size helper" {...focusArea()}>
