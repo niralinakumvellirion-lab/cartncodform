@@ -42,6 +42,11 @@ async function savedSettings() {
   return apiSend.mock.calls.find(([, m]) => m === 'PUT')[2].settings;
 }
 
+function openBabyChart() {
+  fireEvent.click(screen.getByRole('button', { name: 'Size charts' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Baby & kids clothes chart' }));
+}
+
 describe('baby & kids clothes', () => {
   it('“onesie” finds Baby; picking it shows the baby chart (length, weight, age) and the baby caption', async () => {
     load({ storeType: '' });
@@ -49,12 +54,13 @@ describe('baby & kids clothes', () => {
     fireEvent.change(await screen.findByRole('combobox', { name: 'Search what your store sells' }), { target: { value: 'onesie' } });
     fireEvent.click(within(screen.getByRole('listbox', { name: 'Matches' })).getByRole('option'));
     expect(await screen.findByRole('region', { name: 'Your store type' })).toHaveTextContent('Baby & kids clothes');
+    expect(screen.getByRole('button', { name: 'Size charts' })).toHaveTextContent('Baby & kids clothes · 2 sizes');
+    openBabyChart();
     const table = screen.getByRole('table', { name: 'Size chart' });
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent))
       .toEqual(['Size', 'Up to length (cm)', 'Up to weight (kg)', 'Up to age (months)', '']);
     expect(screen.getByLabelText('Row 2 Up to weight (kg)')).toHaveValue(8);
-    expect(screen.getByRole('tab', { name: /^Size chart/ })).toHaveTextContent('2');
-    fireEvent.click(screen.getByRole('tab', { name: /^Button/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Button and text' }));
     expect(screen.getByLabelText('Caption under the button')).toHaveValue('Baby’s size in 20 seconds');
     expect(await savedSettings()).toMatchObject({ storeType: 'baby', enabled: true, cardText: 'Baby’s size in 20 seconds' });
   });
@@ -62,7 +68,8 @@ describe('baby & kids clothes', () => {
   it('edit, add and remove sizes; saved as babyChart', async () => {
     load({ storeType: 'baby', enabled: true });
     render(<SizeFinderScreen shop={SHOP} />);
-    await screen.findByRole('table', { name: 'Size chart' });
+    await screen.findByRole('button', { name: 'Size charts' });
+    openBabyChart();
     fireEvent.click(screen.getByRole('button', { name: '+ Add a size' }));
     fireEvent.change(screen.getByLabelText('Row 3 size'), { target: { value: '6-9 M' } });
     fireEvent.change(screen.getByLabelText('Row 3 Up to length (cm)'), { target: { value: '74' } });
@@ -86,11 +93,10 @@ describe('baby & kids clothes', () => {
     expect(frame.querySelector('.sfp-wearing')).toHaveTextContent('Wearing 3-6 M');
     expect(frame.querySelector('.sfp-toe')).toHaveTextContent('0 cm room — fits now');
     expect(within(frame).getByText('Cotton Baby Romper')).toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole('group', { name: 'Preview screen' })).getByRole('button', { name: 'Measure' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'What shoppers see' })).getByRole('button', { name: 'Questions' }));
     expect(within(frame).getByText('Tell us about your baby')).toBeInTheDocument();
     expect(within(frame).getByText('Age only')).toBeInTheDocument();
     expect(within(frame).getByText('Length (head to heel)')).toBeInTheDocument();
     expect(within(frame).getByText('Room to grow')).toBeInTheDocument();
-    expect(screen.getByText(/Sample baby: 68 cm long, 8 kg/)).toBeInTheDocument();
   });
 });

@@ -52,6 +52,12 @@ async function savedSettings() {
   return apiSend.mock.calls.find(([, m]) => m === 'PUT')[2].settings;
 }
 
+// Phase 48: open "Size charts", then the store's own chart (the first row under "Your charts").
+function openOwnChart() {
+  if (!screen.queryByRole('group', { name: 'Size charts' })) fireEvent.click(screen.getByRole('button', { name: 'Size charts' }));
+  fireEvent.click(within(screen.getByRole('group', { name: 'Size charts' })).getAllByRole('button', { expanded: false })[0]);
+}
+
 describe('searchStoreTypes', () => {
   it('finds by word, best match first, each type once; jewellery → rings and bangles', () => {
     expect(searchStoreTypes(CATALOG, 'sneak').map((m) => m.type.id)).toEqual(['shoes']);
@@ -79,9 +85,10 @@ describe('first visit: search what the store sells', () => {
 
     expect(await screen.findByRole('region', { name: 'Your store type' })).toHaveTextContent('Shoes & footwear');
     expect(screen.getByRole('switch', { name: 'Turn on Find my size' })).toHaveAttribute('aria-checked', 'true');
+    openOwnChart();
     expect(screen.getByLabelText('Row 1 Foot length')).toHaveValue(25.4);
-    expect(screen.getByRole('region', { name: 'Size chart' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: /^Button/ }));
+    expect(screen.getByRole('table', { name: 'Size chart' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Button and text' }));
     expect(screen.getByLabelText('Caption under the button')).toHaveValue('Measure your foot · takes 30 seconds');
     const s = await savedSettings();
     expect(s).toMatchObject({ storeType: 'shoes', enabled: true });
@@ -121,6 +128,7 @@ describe('change the store type', () => {
     expect(screen.getByRole('button', { name: /Clothing/, pressed: true })).toHaveTextContent('Current');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('region', { name: 'Your store type' })).toHaveTextContent('Clothing');
+    openOwnChart();
     expect(screen.getByLabelText('Row 1 Chest')).toHaveValue(91);
   });
 
@@ -135,7 +143,8 @@ describe('measure types', () => {
   it('rings: edit the chart (mm), add and remove sizes, saved under measureCharts.rings', async () => {
     load({ storeType: 'rings', enabled: true });
     render(<SizeFinderScreen shop={SHOP} />);
-    await screen.findByRole('region', { name: 'Size chart' });
+    await screen.findByRole('button', { name: 'Size charts' });
+    openOwnChart();
     expect(screen.getByText('Finger size (around) (mm)')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '+ Add a size' }));
     fireEvent.change(screen.getByLabelText('Row 2 size'), { target: { value: '13' } });
@@ -152,15 +161,15 @@ describe('measure types', () => {
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/size-finder/${SHOP}/preview`, 'POST', {
       storeType: 'shoes', chart: BASE.measureCharts.shoes, value: 25,
     }));
-    const views = screen.getByRole('group', { name: 'Preview screen' });
-    expect(within(views).getAllByRole('button').map((b) => b.textContent)).toEqual(['Measure', 'Result']);
+    const views = screen.getByRole('group', { name: 'What shoppers see' });
+    expect(within(views).getAllByRole('button').map((b) => b.textContent)).toEqual(['Button', 'Questions', 'Result']);
     expect(await within(frame).findByText(/Best match/)).toBeInTheDocument();
     expect(within(frame).getByText('True to size')).toBeInTheDocument();
-    fireEvent.click(within(views).getByRole('button', { name: 'Measure' }));
+    fireEvent.click(within(views).getByRole('button', { name: 'Questions' }));
     expect(within(frame).getByText('Measure your foot')).toBeInTheDocument();
     expect(within(frame).getByText('How to measure')).toBeInTheDocument();
     expect(within(frame).getByText('25 cm')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: /^Button/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Button and text' }));
     expect(screen.getByTestId('preview-card')).toHaveTextContent('Measure your foot · takes 30 seconds');
   });
 });
@@ -169,10 +178,11 @@ describe('other products in the store', () => {
   it('a clothing store lists shoes, rings and bangles with their words; editing the ring chart saves it', async () => {
     load({ storeType: 'clothing', enabled: true });
     render(<SizeFinderScreen shop={SHOP} />);
-    const box = await screen.findByRole('region', { name: 'Other products' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Size charts' }));
+    const box = screen.getByRole('group', { name: 'Other products' });
     expect(within(box).getByRole('button', { name: 'Shoes chart' })).toHaveTextContent('2 sizes');
     expect(within(box).getByRole('button', { name: 'Rings chart' })).toHaveTextContent('1 size');
-    expect(within(box).getByRole('button', { name: 'Rings chart' })).toHaveTextContent('named “ring”, “rings”');
+    expect(within(box).getByRole('button', { name: 'Rings chart' })).toHaveTextContent('For products with “ring”, “rings” in the name');
     expect(within(box).queryByLabelText('Rings row 1 size')).toBeNull(); // closed until asked
     fireEvent.click(within(box).getByRole('button', { name: 'Rings chart' }));
     expect(within(box).getByRole('button', { name: 'Rings chart' })).toHaveAttribute('aria-expanded', 'true');
@@ -190,12 +200,13 @@ describe('other products in the store', () => {
   it('a rings store lists only the other kinds; removing every bangle size shows Hidden and saves an empty chart', async () => {
     load({ storeType: 'rings', enabled: true });
     render(<SizeFinderScreen shop={SHOP} />);
-    const box = await screen.findByRole('region', { name: 'Other products' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Size charts' }));
+    const box = screen.getByRole('group', { name: 'Other products' });
     expect(within(box).queryByRole('button', { name: 'Rings chart' })).toBeNull();
     fireEvent.click(within(box).getByRole('button', { name: 'Bangles chart' }));
     fireEvent.click(within(box).getByRole('button', { name: 'Remove bangles row 2' }));
     fireEvent.click(within(box).getByRole('button', { name: 'Remove bangles row 1' }));
-    expect(within(box).getByRole('button', { name: 'Bangles chart' })).toHaveTextContent('Hidden');
+    expect(within(box).getByRole('button', { name: 'Bangles chart' })).toHaveTextContent('Off');
     const s = await savedSettings();
     expect(s.measureCharts.bangles).toEqual([]);
     expect(s.measureCharts.rings).toEqual([{ size: '12', value: 52 }]);
@@ -204,7 +215,8 @@ describe('other products in the store', () => {
   it('the live preview follows the open chart: Shoes → the shoe with that chart; Done → back to clothing', async () => {
     load({ storeType: 'clothing', enabled: true });
     render(<SizeFinderScreen shop={SHOP} />);
-    const box = await screen.findByRole('region', { name: 'Other products' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Size charts' }));
+    const box = screen.getByRole('group', { name: 'Other products' });
     const frame = await screen.findByTestId('preview-frame');
     expect(frame.querySelector('.sfp-shoe')).toBeNull();
     fireEvent.click(within(box).getByRole('button', { name: 'Shoes chart' }));
@@ -225,43 +237,40 @@ describe('other products in the store', () => {
     expect(frame.querySelector('.sfp-shoe')).toBeNull();
   });
 
-  it('editing Shoes carries through every step: shoe chart, shoe words and shoe preview; clothing hidden; Back returns', async () => {
+  it('editing Shoes carries through every section: shoe chart, shoe words and shoe preview; Done returns', async () => {
     load({ storeType: 'clothing', enabled: true });
     render(<SizeFinderScreen shop={SHOP} />);
-    const box = await screen.findByRole('region', { name: 'Other products' });
-    expect(screen.getByRole('region', { name: 'Size charts' })).toBeInTheDocument(); // clothing chart
+    fireEvent.click(await screen.findByRole('button', { name: 'Size charts' }));
+    const box = screen.getByRole('group', { name: 'Other products' });
+    expect(screen.getByRole('button', { name: 'Clothing chart' })).toBeInTheDocument();
     fireEvent.click(within(box).getByRole('button', { name: 'Shoes chart' }));
     const banner = screen.getByRole('status', { name: 'Editing other products' });
-    expect(banner).toHaveTextContent('Editing Find my size for shoes products');
-    expect(screen.queryByRole('region', { name: 'Size charts' })).toBeNull(); // clothing chart hidden
+    expect(banner).toHaveTextContent('Editing the shoes chart');
     const frame = screen.getByTestId('preview-frame');
-    // Next through every step: the preview stays on shoes and the clothing fields never come back
-    fireEvent.click(screen.getByRole('button', { name: 'Next: Button →' }));
+    // Other sections keep the shoe preview and the shoe words
+    fireEvent.click(screen.getByRole('button', { name: 'Shopper extras' }));
+    expect(screen.getByRole('group', { name: 'Shopper features' })).toHaveTextContent('Shows a size while shoppers move the slider.');
     expect(screen.getByTestId('preview-subject')).toHaveTextContent('shoes products');
-    fireEvent.click(screen.getByRole('button', { name: 'Next: Shopper features →' }));
-    expect(screen.getByRole('region', { name: 'Shopper features' })).toHaveTextContent('Shows a size while shoppers move the slider.');
-    expect(screen.getByTestId('preview-subject')).toHaveTextContent('shoes products');
-    fireEvent.click(screen.getByRole('button', { name: 'Next: Words →' }));
-    expect(screen.getByRole('region', { name: 'Size helper' })).toBeInTheDocument(); // the 2-screen words
-    expect(screen.queryByRole('region', { name: 'Size advisor' })).toBeNull();
-    expect(screen.queryByText('Step 1 · Avatar base')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Button and text' }));
+    fireEvent.click(screen.getByRole('button', { name: /Shopper text/ }));
+    expect(screen.getByRole('group', { name: 'Size helper' })).toBeInTheDocument(); // the 2-screen words
+    expect(screen.queryByRole('group', { name: 'Size advisor' })).toBeNull();
     await waitFor(() => expect(frame.querySelector('.sfp-garment')).toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: 'Next: Go live →' }));
     expect(screen.getByRole('status', { name: 'Editing other products' })).toBeInTheDocument();
-    // Back to Clothing → everything is clothing again
-    fireEvent.click(screen.getByRole('button', { name: 'Back to Clothing' }));
+    // Done → everything is clothing again
+    fireEvent.click(within(banner).getByRole('button', { name: 'Done' }));
     expect(screen.queryByRole('status', { name: 'Editing other products' })).toBeNull();
     expect(screen.queryByTestId('preview-subject')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: /Words/ }));
-    expect(screen.getByRole('region', { name: 'Size advisor' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Size advisor' })).toBeInTheDocument();
   });
 
   it('not shown when sizes are not needed', async () => {
     load({ storeType: 'none', enabled: false });
     render(<SizeFinderScreen shop={SHOP} />);
     await waitFor(() => expect(apiGet).toHaveBeenCalled());
-    await screen.findByRole('button', { name: 'Save' });
-    expect(screen.queryByRole('region', { name: 'Other products' })).toBeNull();
+    await screen.findByRole('region', { name: 'Your store type' });
+    expect(screen.queryByRole('button', { name: 'Size charts' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Other products' })).toBeNull();
   });
 });
 
