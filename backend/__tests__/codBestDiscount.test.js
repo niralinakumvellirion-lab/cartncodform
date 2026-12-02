@@ -196,6 +196,45 @@ describe('COD form page', () => {
     expect(plain).toContain('<html lang="en">');
   });
 
+  it('phase 51 design: − / + quantity updates the total and the order; labelled fields; new button and thank-you', async () => {
+    const { JSDOM } = require('jsdom');
+    const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Choli', price: '20', quantity: '1' });
+    const html = await (await fetch(`${base}/apps/cartncodform/cod-form?${q}`)).text();
+    expect(html).toContain('<h1>Cash on Delivery</h1>');
+    expect(html).not.toContain('class="shop"');
+    const sent = [];
+    const dom = new JSDOM(html, {
+      runScripts: 'dangerously',
+      url: 'https://store.example/apps/cartncodform/cod-form',
+      beforeParse(w) {
+        w.fetch = (url, opts) => { sent.push({ url, body: JSON.parse(opts.body) }); return Promise.resolve({ ok: true, json: () => Promise.resolve({ success: true }) }); };
+      },
+    });
+    const d = dom.window.document;
+    const qty = d.getElementById('ccf-qty');
+    expect(d.getElementById('qty-minus').disabled).toBe(true); // can't go below 1
+    d.getElementById('qty-plus').click();
+    d.getElementById('qty-plus').click();
+    expect(qty.value).toBe('3');
+    expect(d.getElementById('qty-minus').disabled).toBe(false);
+    expect(d.getElementById('ccf-price-line').textContent).toMatch(/3 × |× 3/); // the total follows the stepper
+    // every field has a label
+    for (const id of ['ccf-name', 'ccf-phone', 'ccf-email', 'ccf-address', 'ccf-city', 'ccf-pincode']) {
+      expect(d.querySelector(`label[for="${id}"]`)).not.toBeNull();
+    }
+    expect(d.getElementById('submit-btn').textContent).toBe('Place order · Pay on delivery');
+    d.getElementById('ccf-name').value = 'Asha';
+    d.getElementById('ccf-phone').value = '9999999999';
+    d.getElementById('ccf-address').value = 'Street 1';
+    d.getElementById('cod-form').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent[0].url).toBe('/apps/cartncodform/cod-order');
+    expect(sent[0].body.quantity).toBe(3);
+    expect(d.querySelector('.ok h2').textContent).toBe('Order placed!');
+    expect(d.querySelector('.ok .tick svg')).not.toBeNull();
+    dom.window.close();
+  });
+
   it("the form's own script is valid JavaScript", async () => {
     const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Choli', price: '20.79', quantity: '2' });
     const html = await (await fetch(`${base}/apps/cartncodform/cod-form?${q}`)).text();

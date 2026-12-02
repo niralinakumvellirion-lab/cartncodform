@@ -575,6 +575,7 @@ router.get('/cod-form', async (req, res) => {
   body {
     margin: 0;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
     background: #f4f4f5;
     color: #18181b;
     padding: 24px 16px;
@@ -583,53 +584,86 @@ router.get('/cod-form', async (req, res) => {
   .card {
     background: #fff;
     border: 1px solid #e4e4e7;
-    border-radius: 14px;
+    border-radius: 16px;
     padding: 22px;
   }
-  h1 { font-size: 19px; margin: 0 0 4px; }
-  .shop { font-size: 12px; color: #a1a1aa; margin: 0 0 16px; }
+  /* Phase 51: a calm, store-like form — header, order summary, delivery details, one dark button. */
+  .cod-head { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; }
+  .cod-icon { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 12px; background: #f4f4f5; color: #18181b;
+    display: flex; align-items: center; justify-content: center; }
+  h1 { font-size: 19px; line-height: 1.25; margin: 0; letter-spacing: -.01em; }
+  .cod-sub { font-size: 13px; color: #71717a; margin: 2px 0 0; }
   .summary {
-    background: #f4f4f5;
-    border-radius: 10px;
-    padding: 12px 14px;
+    border: 1px solid #e4e4e7;
+    border-radius: 12px;
+    padding: 14px;
     margin-bottom: 18px;
   }
-  .summary .p-name { font-weight: 600; font-size: 14px; }
-  .summary .p-price { font-size: 14px; color: #52525b; margin-top: 3px; }
-  label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
+  .sum-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .summary .p-name { font-weight: 600; font-size: 14.5px; line-height: 1.35; }
+  .summary .p-price { font-size: 13.5px; color: #3f3f46; margin-top: 4px; line-height: 1.45; }
+  .qty { flex: 0 0 auto; display: inline-flex; align-items: center; border: 1px solid #d4d4d8; border-radius: 10px; overflow: hidden; }
+  .qty button { width: 36px; height: 36px; min-height: 0; margin: 0; border: 0; border-radius: 0; background: #fff; color: #18181b;
+    font-size: 18px; font-weight: 500; line-height: 1; padding: 0; cursor: pointer; }
+  .qty button:hover { background: #f4f4f5; }
+  .qty button:disabled { color: #d4d4d8; cursor: default; background: #fff; }
+  .qty input { width: 40px; height: 36px; min-height: 0; border: 0; border-radius: 0; padding: 0; text-align: center; font-weight: 600;
+    -moz-appearance: textfield; appearance: textfield; }
+  .qty input::-webkit-outer-spin-button, .qty input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .qty input:focus { box-shadow: none; }
+  .qty:focus-within { border-color: #18181b; box-shadow: 0 0 0 1px #18181b; }
+  .sec { font-size: 13px; font-weight: 700; color: #18181b; margin: 4px 0 2px; }
+  label { display: block; font-size: 13px; font-weight: 600; color: #27272a; margin: 12px 0 6px; }
   label .req { color: #dc2626; }
+  label .opt { font-weight: 400; color: #a1a1aa; }
   input, textarea {
     width: 100%;
+    min-height: 46px;
     border: 1px solid #d4d4d8;
-    border-radius: 8px;
-    padding: 9px 11px;
-    font-size: 14px;
+    border-radius: 10px;
+    padding: 11px 12px;
+    font-size: 15px;
     font-family: inherit;
+    color: #18181b;
+    background: #fff;
+    transition: border-color .15s, box-shadow .15s;
   }
-  input:focus, textarea:focus { outline: none; border-color: #4f46e5; box-shadow: 0 0 0 1px #4f46e5; }
+  textarea { min-height: 84px; resize: vertical; }
+  input::placeholder, textarea::placeholder { color: #a1a1aa; }
+  input:focus, textarea:focus { outline: none; border-color: #18181b; box-shadow: 0 0 0 1px #18181b; }
   .row { display: flex; gap: 12px; }
-  .row > div { flex: 1; }
+  .row > div { flex: 1; min-width: 0; }
   button {
     width: 100%;
-    margin-top: 18px;
+    margin-top: 20px;
     border: 0;
-    border-radius: 9px;
-    background: #4f46e5;
+    border-radius: 12px;
+    background: #18181b;
     color: #fff;
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 700;
-    padding: 11px 16px;
+    min-height: 52px;
+    padding: 12px 16px;
+    cursor: pointer;
+    font-family: inherit;
   }
-  button:disabled { opacity: .6; }
+  button:hover:not(:disabled) { background: #27272a; }
+  button:focus-visible { outline: 2px solid #18181b; outline-offset: 2px; }
+  button:disabled { opacity: .6; cursor: default; }
+  .trust { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin: 12px 0 0; padding: 0; list-style: none;
+    font-size: 12px; color: #52525b; }
+  .trust li { display: inline-flex; align-items: center; gap: 5px; }
+  .trust svg { color: #16a34a; }
   .msg { margin-top: 14px; font-size: 13px; }
-  .msg.err { color: #dc2626; }
+  .msg.err { color: #b91c1c; background: #fef2f2; border-radius: 10px; padding: 10px 12px; }
   .ok {
     text-align: center;
-    padding: 12px 0;
+    padding: 18px 0 8px;
   }
-  .ok .tick { font-size: 40px; }
-  .ok h2 { font-size: 17px; margin: 10px 0 6px; }
-  .ok p { font-size: 13px; color: #52525b; margin: 0; }
+  .ok .tick { width: 56px; height: 56px; margin: 0 auto; border-radius: 50%; background: #dcfce7; color: #16a34a;
+    display: flex; align-items: center; justify-content: center; }
+  .ok h2 { font-size: 19px; margin: 14px 0 6px; }
+  .ok p { font-size: 14px; color: #52525b; margin: 0; line-height: 1.5; }
   .bday-ask { border-top: 1px solid #e4e4e7; margin-top: 16px; padding-top: 16px; }
   .bday-ask p { font-size: 13px; font-weight: 600; color: #18181b; margin: 0 0 12px; }
   .bday-consent { font-size: 11px; color: #71717a; margin-bottom: 12px; line-height: 1.4; }
@@ -679,11 +713,23 @@ ${poColors ? `  /* post-order colour overrides */
 <body>
 <div class="wrap">
   <div class="card" id="card">
-    <h1>Cash on Delivery Order</h1>
-    <p class="shop">${escapeHtml(shop)}</p>
+    <div class="cod-head">
+      <span class="cod-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg></span>
+      <div>
+        <h1>Cash on Delivery</h1>
+        <p class="cod-sub">Pay in cash when your order arrives.</p>
+      </div>
+    </div>
 
     <div class="summary" id="ccf-summary">
-      <div class="p-name">${escapeHtml(productName || 'Product')}</div>
+      <div class="sum-top">
+        <div class="p-name">${escapeHtml(productName || 'Product')}</div>
+        <div class="qty" role="group" aria-label="Quantity">
+          <button type="button" id="qty-minus" aria-label="One less">&minus;</button>
+          <input type="number" form="cod-form" name="quantity" id="ccf-qty" min="1" value="${escapeHtml(String(quantityParam))}" inputmode="numeric" aria-label="Quantity" />
+          <button type="button" id="qty-plus" aria-label="One more">+</button>
+        </div>
+      </div>
       <div class="p-price" id="ccf-price-line">Price: <strong>${escapeHtml(priceLabel)}</strong></div>
     </div>
 
@@ -702,35 +748,37 @@ ${poColors ? `  /* post-order colour overrides */
     <div class="ccf-pp-or" id="ccf-pp-or" hidden>or pay with Cash on Delivery</div>
 
     <form id="cod-form" novalidate>
-      <label>Full Name <span class="req">*</span></label>
-      <input type="text" name="name" autocomplete="name" />
+      <p class="sec">Delivery details</p>
+      <label for="ccf-name">Full name <span class="req">*</span></label>
+      <input type="text" id="ccf-name" name="name" autocomplete="name" placeholder="Your full name" />
 
-      <label>Phone Number <span class="req">*</span></label>
-      <input type="tel" name="phone" autocomplete="tel" />
+      <label for="ccf-phone">Phone number <span class="req">*</span></label>
+      <input type="tel" id="ccf-phone" name="phone" autocomplete="tel" inputmode="tel" placeholder="We call to confirm your order" />
 
-      <label for="ccf-email">Email (optional — for order updates)</label>
+      <label for="ccf-email">Email <span class="opt">(optional, for order updates)</span></label>
       <input type="email" id="ccf-email" name="email" placeholder="you@example.com" autocomplete="email" />
 
-      <label>Full Address <span class="req">*</span></label>
-      <textarea name="address" rows="3" autocomplete="street-address"></textarea>
+      <label for="ccf-address">Full address <span class="req">*</span></label>
+      <textarea id="ccf-address" name="address" rows="3" autocomplete="street-address" placeholder="House no., street, area, landmark"></textarea>
 
       <div class="row">
         <div>
-          <label>City</label>
-          <input type="text" name="city" autocomplete="address-level2" />
+          <label for="ccf-city">City</label>
+          <input type="text" id="ccf-city" name="city" autocomplete="address-level2" />
         </div>
         <div>
-          <label>Pincode</label>
-          <input type="text" name="pincode" autocomplete="postal-code" inputmode="numeric" />
+          <label for="ccf-pincode">Pincode</label>
+          <input type="text" id="ccf-pincode" name="pincode" autocomplete="postal-code" inputmode="numeric" />
         </div>
       </div>
 
-      <label>Quantity</label>
-      <input type="number" name="quantity" min="1" value="${escapeHtml(String(quantityParam))}" inputmode="numeric" />
+      <div class="msg err" id="err" role="alert" style="display:none"></div>
 
-      <div class="msg err" id="err" style="display:none"></div>
-
-      <button type="submit" id="submit-btn">Place COD Order</button>
+      <button type="submit" id="submit-btn">Place order · Pay on delivery</button>
+      <ul class="trust">
+        <li><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>No advance payment</li>
+        <li><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Pay when it arrives</li>
+      </ul>
     </form>
   </div>
 </div>
@@ -801,7 +849,7 @@ ${poColors ? `  /* post-order colour overrides */
 
   function updateSummary() {
     if (!priceLine) return;
-    var qtyInput = form.querySelector('input[name="quantity"]');
+    var qtyInput = document.getElementById('ccf-qty');
     var qty = qtyInput ? (Number(qtyInput.value) || 1) : 1;
     var price = Number(BOOT.price) || 0;
     var tier = QT.enabled ? qtPickTier(QT.tiers, qty) : null;
@@ -886,7 +934,7 @@ ${poColors ? `  /* post-order colour overrides */
   var PP_UNAVAILABLE = 'Paying online is not available right now. Please use Cash on Delivery.';
   function ppMoney(n) { return ccfMoney(n, true); }
   function ppQty() {
-    var el = form.querySelector('input[name="quantity"]');
+    var el = document.getElementById('ccf-qty');
     return Math.max(1, Math.floor(el ? (Number(el.value) || 1) : 1));
   }
   function ppSubtotal(qty) {
@@ -949,13 +997,26 @@ ${poColors ? `  /* post-order colour overrides */
   }
 
   // Update summary on quantity change
-  var qtyInputEl = form.querySelector('input[name="quantity"]');
+  var qtyInputEl = document.getElementById('ccf-qty');
   if (qtyInputEl) {
     qtyInputEl.addEventListener('input', updateSummary);
     qtyInputEl.addEventListener('change', updateSummary);
     qtyInputEl.addEventListener('input', updatePrepaid);
     qtyInputEl.addEventListener('change', updatePrepaid);
   }
+  // − / + next to the quantity (same input, so the totals and the pay-online price follow).
+  var qtyMinus = document.getElementById('qty-minus');
+  var qtyPlus = document.getElementById('qty-plus');
+  function syncQtyButtons() { if (qtyMinus && qtyInputEl) qtyMinus.disabled = (parseInt(qtyInputEl.value, 10) || 1) <= 1; }
+  function stepQty(d) {
+    if (!qtyInputEl) return;
+    qtyInputEl.value = String(Math.max(1, (parseInt(qtyInputEl.value, 10) || 1) + d));
+    qtyInputEl.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  if (qtyMinus) qtyMinus.addEventListener('click', function () { stepQty(-1); });
+  if (qtyPlus) qtyPlus.addEventListener('click', function () { stepQty(1); });
+  if (qtyInputEl) qtyInputEl.addEventListener('input', syncQtyButtons);
+  syncQtyButtons();
   updateSummary();
   updatePrepaid();
 
@@ -974,7 +1035,7 @@ ${poColors ? `  /* post-order colour overrides */
     }
 
     btn.disabled = true;
-    btn.textContent = 'Submitting…';
+    btn.textContent = 'Placing your order…';
 
     fetch('/apps/cartncodform/cod-order', {
       method: 'POST',
@@ -987,7 +1048,7 @@ ${poColors ? `  /* post-order colour overrides */
         email: (data.get('email') || '').trim(),
         city: (data.get('city') || '').trim(),
         pincode: (data.get('pincode') || '').trim(),
-        quantity: Number(data.get('quantity')) || 1,
+        quantity: Math.max(1, parseInt(qtyInputEl ? qtyInputEl.value : data.get('quantity'), 10) || 1),
         productName: BOOT.productName,
         productPrice: Number(BOOT.price) || 0,
         productId: BOOT.productId,
@@ -1008,11 +1069,11 @@ ${poColors ? `  /* post-order colour overrides */
         ok.className = 'ok';
         var tick = document.createElement('div');
         tick.className = 'tick';
-        tick.textContent = '✅';
+        tick.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
         var h2 = document.createElement('h2');
         h2.textContent = 'Order placed!';
         var p = document.createElement('p');
-        p.textContent = 'We’ll confirm via WhatsApp/call soon.';
+        p.textContent = 'Thank you! We will call or WhatsApp you soon to confirm. Pay in cash when it arrives.';
         ok.appendChild(tick);
         ok.appendChild(h2);
         ok.appendChild(p);
@@ -1114,7 +1175,7 @@ ${poColors ? `  /* post-order colour overrides */
       })
       .catch(function (err) {
         btn.disabled = false;
-        btn.textContent = 'Place COD Order';
+        btn.textContent = 'Place order \\u00b7 Pay on delivery';
         showError(err.message || 'Something went wrong. Please try again.');
       });
   });
