@@ -379,34 +379,63 @@ describe('every change shows in the preview before saving', () => {
   });
 });
 
-describe('Cash on delivery page tabs: lock badge', () => {
-  it('Free plan: the Prepaid offer tab carries a lock badge naming the plan; the data is loaded once', async () => {
+describe('Cash on delivery page (phase 52): Prepaid offer row', () => {
+  it('Free plan: the row names the plan; opening it shows what is included; the data is loaded once', async () => {
     apiGet.mockResolvedValue(reply(FREE));
     render(<CodHome shop={SHOP} />);
-    expect(await screen.findByLabelText('Locked: Starter plan')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: /Prepaid offer/ }));
+    const row = screen.getByRole('button', { name: 'Prepaid offer' });
+    await waitFor(() => expect(row).toHaveTextContent('Starter plan'));
+    expect(row).toHaveTextContent('Included in the Starter plan and above');
+    fireEvent.click(row);
     expect(await screen.findByRole('dialog', { name: 'How the Prepaid offer works' })).toBeInTheDocument();
     expect(apiGet).toHaveBeenCalledTimes(1);
   });
 
-  it('paid plan: no badge', async () => {
+  it('paid plan, offer off: the row says Off; the checklist offers Set up', async () => {
     apiGet.mockResolvedValue(reply());
     render(<CodHome shop={SHOP} />);
-    await screen.findByText('ORDERS LIST');
-    await waitFor(() => expect(apiGet).toHaveBeenCalled());
-    expect(screen.queryByLabelText(/Locked:/)).not.toBeInTheDocument();
+    const row = screen.getByRole('button', { name: 'Prepaid offer' });
+    await waitFor(() => expect(row).toHaveTextContent('Off · give shoppers a discount for paying online'));
+    expect(within(screen.getByRole('region', { name: 'Setup checklist' })).getByRole('button', { name: 'Set up' })).toBeInTheDocument();
+  });
+
+  it('offer on: the row says On with the discount; the checklist step is done', async () => {
+    apiGet.mockResolvedValue(reply({ settings: { ...SETTINGS, enabled: true } }));
+    render(<CodHome shop={SHOP} />);
+    const row = screen.getByRole('button', { name: 'Prepaid offer' });
+    await waitFor(() => expect(row).toHaveTextContent('On · 5% off when they pay online'));
+    expect(screen.getByRole('region', { name: 'Setup checklist' })).toHaveTextContent('Offer a discount for paying online optional (done)');
   });
 });
 
-describe('Cash on delivery page tabs', () => {
-  it('orders first; the Prepaid offer tab opens the settings', async () => {
+describe('Cash on delivery page (phase 52)', () => {
+  it('checklist, settings rows and the orders; the offer opens as its own page with a way back', async () => {
     apiGet.mockResolvedValue(reply());
     render(<CodHome shop={SHOP} />);
+    expect(screen.getByRole('heading', { name: 'Cash on delivery' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Setup checklist' })).toHaveTextContent('Add the COD button to your product page');
     expect(screen.getByText('ORDERS LIST')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Prepaid offer' }));
+    expect(screen.queryByRole('tab')).toBeNull();
+    // the COD button row opens the theme steps
+    fireEvent.click(screen.getByRole('button', { name: 'COD button on your store' }));
+    expect(screen.getByRole('heading', { name: 'Show it on your store' })).toBeInTheDocument();
+    // the offer opens as its own page
+    fireEvent.click(screen.getByRole('button', { name: 'Prepaid offer' }));
     expect(await screen.findByText('Prepaid orders')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Prepaid offer' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Prepaid offer' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText('ORDERS LIST')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '← Cash on delivery' }));
+    expect(screen.getByText('ORDERS LIST')).toBeInTheDocument();
+  });
+
+  it('the preview shows the new COD form', async () => {
+    apiGet.mockResolvedValue(reply());
+    render(<PrepaidOffer shop={SHOP} />);
+    const pv = await screen.findByLabelText('Preview of the COD form');
+    expect(pv).toHaveTextContent('Cash on Delivery');
+    expect(pv).toHaveTextContent('Pay in cash when your order arrives.');
+    expect(pv).toHaveTextContent('Place order · Pay on delivery');
+    expect(pv).not.toHaveTextContent('Cash on Delivery Order');
   });
 });
 

@@ -66,7 +66,7 @@ describe('every linked block exists in the theme extension', () => {
       ...[...src('app/admin/screens/Discounts.jsx').matchAll(/addProductBlockUrl\([^,]+,\s*'([\w-]+)'/g)].map((m) => m[1]),
       ...[...src('app/admin/screens/QuantityTiers.jsx').matchAll(/handle="([\w-]+)"/g)].map((m) => m[1]),
       ...[...src('app/admin/screens/Reviews.jsx').matchAll(/handle="([\w-]+)"/g)].map((m) => m[1]),
-      ...[...src('app/admin/screens/CodOrders.jsx').matchAll(/handle="([\w-]+)"/g)].map((m) => m[1]),
+      ...[...src('app/admin/screens/CodHome.jsx').matchAll(/handle="([\w-]+)"/g)].map((m) => m[1]),
       src('lib/themeEditor.js').match(/activateEmbedUrl\(shop, handle = '([\w-]+)'/)[1],
     ];
     expect(handles).toEqual(['birthday-product', 'quantity-tiers', 'product-reviews', 'cod-button', 'push-notifications']);
