@@ -20,7 +20,7 @@ function ToggleSwitch({ checked, onChange, label, disabled }) {
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      style={{ ...ui.toggle, background: checked ? '#303030' : '#B5B5B5', opacity: disabled ? 0.45 : 1, cursor: disabled ? 'not-allowed' : 'pointer' }}
+      style={{ ...ui.toggle, background: checked ? '#29845A' : '#B5B5B5', opacity: disabled ? 0.45 : 1, cursor: disabled ? 'not-allowed' : 'pointer' }}
     >
       <span style={{ ...ui.knob, transform: checked ? 'translateX(14px)' : 'translateX(0)' }} />
     </button>
@@ -77,9 +77,9 @@ function EventRow({ row, onChange, disabled, highlight, open, onToggleOpen }) {
     <div id={`event-${row.key}`} data-testid="event-row" className={`au-row${highlight ? ' is-hl' : ''}${open ? ' is-open' : ''}`}>
       <div className="au-rowhead">
         <span className="au-rowcopy">
-          <span className="au-rowtitle">
+          <span className="au-rowtitle" style={row.on ? undefined : { color: '#616161' }}>
             {row.label}
-            <span className={`au-badge${row.on ? ' is-on' : ''}`}>{row.on ? 'On' : 'Off'}</span>
+            {!row.on && <span className="au-sr"> (off)</span>}
           </span>
           <span className="au-help">{row.desc}</span>
           <span className="au-summary">{rowSummary(row)}</span>
@@ -284,7 +284,8 @@ const CSS = `
 .au-row.is-hl{background:#F7F7F7}
 .au-rowhead{display:flex;align-items:center;gap:12px;padding:14px 16px}
 .au-rowcopy{display:flex;flex-direction:column;flex:1;min-width:0}
-.au-rowtitle{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;line-height:20px;font-weight:650;color:#303030}
+.au-rowtitle{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;line-height:20px;font-weight:600;color:#303030}
+.au-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .au-summary{font-size:12.5px;line-height:18px;color:#8A8A8A;margin-top:2px}
 .au-rowctrl{display:flex;align-items:center;gap:12px;flex-shrink:0}
 .au-timing{height:30px;padding:0 12px;border-radius:8px;border:0;background:#fff;color:#303030;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit;box-shadow:0 1px 0 #E3E3E3,inset 0 -1px 0 #B5B5B5,0 0 0 1px #E3E3E3}
