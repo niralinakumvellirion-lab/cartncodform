@@ -31,3 +31,14 @@ describe('wiring', () => {
     expect(stage).not.toContain('scrollIntoView(');
   });
 });
+
+describe('phase 72 — no scrollbar', () => {
+  const stage = fs.readFileSync(path.join(__dirname, '..', 'app/admin/screens/emailStudio/PreviewStage.jsx'), 'utf8');
+  it('hides the scrollbar but keeps scrolling, with a fade while more is below', () => {
+    expect(stage).toContain('className="es-mailbox"');
+    expect(stage).toContain('scrollbar-width:none');
+    expect(stage).toContain('.es-mailbox::-webkit-scrollbar{display:none');
+    expect(stage).toContain('data-testid="more-fade"');
+    expect(stage).toContain('onScroll={checkMore}');
+  });
+});
