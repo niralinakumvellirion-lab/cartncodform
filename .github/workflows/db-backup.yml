@@ -1,0 +1,49 @@
+# Nightly encrypted database backup (free: GitHub Actions + artifact storage).
+# Needs repo secrets MONGODB_URI and BACKUP_KEY. The file is AES-256 encrypted
+# because this repo is public. Each copy is kept 30 days, then deleted by GitHub.
+name: Database backup
+
+on:
+  schedule:
+    - cron: '30 20 * * *' # 20:30 UTC = 02:00 IST, every night
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend packages
+        working-directory: backend
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Back up and encrypt
+        working-directory: backend
+        env:
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+        run: node scripts/dbBackup.js --out ../backup-out
+
+      - name: Keep the encrypted copy for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ github.run_id }}
+          path: backup-out/*.ccfbk
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
