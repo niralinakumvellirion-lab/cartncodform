@@ -84,25 +84,6 @@ const DS = {
   },
 };
 
-function PageHeader({ title, subtitle, action }) {
-  return (
-    <div style={{ marginBottom: 24 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between',
-                    alignItems: 'flex-start' }}>
-        <div>
-          <h1 style={DS.pageTitle}>{title}</h1>
-          {subtitle && (
-            <p style={DS.pageSubtitle}>{subtitle}</p>
-          )}
-        </div>
-        {action && (
-          <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 const TONES = ['friendly', 'direct', 'playful'];
 const LANGS = [
   { value: 'en', label: 'English' },
@@ -2100,6 +2081,10 @@ function ClassicPreview({
 }
 
 export default function Settings({ shop }) {
+  // Phase 59: unsaved-changes tracking + one section open at a time.
+  const needBaseline = useRef(false);
+  const [baseline, setBaseline] = useState(null);
+  const [section, setSection] = useState('');
   const [voice, setVoice] = useState({});
   const [caps, setCaps] = useState({});
   const [quietHours, setQuietHours] = useState({});
@@ -2230,11 +2215,34 @@ export default function Settings({ shop }) {
       if (prof.status === 'fulfilled') {
         setEmailCount(prof.value?.total || 0);
       }
+      needBaseline.current = true;
     });
     return () => {
       cancelled = true;
     };
   }, [shop]);
+
+  // What Save sends; compared with the copy last loaded or saved to show the Unsaved changes bar.
+  const snapshot = JSON.stringify({ voice, caps, quietHours, timezone, popup, mobilePopup });
+  useEffect(() => {
+    if (needBaseline.current) { needBaseline.current = false; setBaseline(snapshot); }
+  });
+  const dirty = baseline !== null && snapshot !== baseline;
+
+  function discardSettings() {
+    if (baseline === null) return;
+    const b = JSON.parse(baseline);
+    setVoice(b.voice || {});
+    setCaps(b.caps || {});
+    setQuietHours(b.quietHours || {});
+    setTimezone(b.timezone || 'Asia/Kolkata');
+    setPopup(b.popup || {});
+    setMobilePopup(b.mobilePopup || {});
+    setPopupImageChanged(false);
+    setMobileImageChanged(false);
+    setError('');
+    setSuccess(false);
+  }
 
   async function saveSettings() {
     setSaving(true);
@@ -2279,6 +2287,7 @@ export default function Settings({ shop }) {
       setSuccess(true);
       setPopupImageChanged(false);
       setMobileImageChanged(false);
+      needBaseline.current = true;
     } catch (e) {
       setError(e.message || 'Save failed');
     } finally {
@@ -2438,16 +2447,6 @@ export default function Settings({ shop }) {
       status: 'working',
       detail: `Working — ${emailCount || 0} addresses`,
     },
-    {
-      name: 'WhatsApp',
-      status: 'coming',
-      detail: 'Coming later. Connect your existing Business number.',
-    },
-    {
-      name: 'SMS',
-      status: 'coming',
-      detail: 'Coming later.',
-    },
   ];
 
   const rowLabel = {
@@ -2487,24 +2486,7 @@ export default function Settings({ shop }) {
   // popup-responsive: each card is a variable so the mobile (single-column)
   // and desktop (2-column) layouts can arrange them without duplicating JSX.
   const voiceCard = (
-    <div style={card}>
-            <div
-              style={{
-                fontSize: '16px',
-                fontWeight: '600',
-                color: '#111827',
-                marginBottom: '4px',
-              }}
-            >
-              Your voice
-            </div>
-            <div
-              style={{ fontSize: '13px', color: '#9ca3af', marginBottom: '20px' }}
-            >
-              I write every message in this voice. Change it and everything
-              changes.
-            </div>
-
+    <div>
             {/* Tone */}
             <div
               style={{
@@ -2625,24 +2607,7 @@ export default function Settings({ shop }) {
   );
 
   const howOftenCard = (
-    <div style={card}>
-            <div
-              style={{
-                fontSize: '16px',
-                fontWeight: '600',
-                color: '#111827',
-                marginBottom: '4px',
-              }}
-            >
-              How often
-            </div>
-            <div
-              style={{ fontSize: '13px', color: '#9ca3af', marginBottom: '20px' }}
-            >
-              Most customers hear from you far less than this. These are ceilings,
-              not targets.
-            </div>
-
+    <div>
             {/* Per day */}
             <div
               style={{
@@ -2660,6 +2625,8 @@ export default function Settings({ shop }) {
                   <button
                     key={n}
                     onClick={() => setCaps((c) => ({ ...c, perDay: n }))}
+                    aria-label={`${n} per day`}
+                    aria-pressed={caps.perDay === n}
                     style={numBtn(caps.perDay === n)}
                   >
                     {n}
@@ -2685,6 +2652,8 @@ export default function Settings({ shop }) {
                   <button
                     key={n}
                     onClick={() => setCaps((c) => ({ ...c, perWeek: n }))}
+                    aria-label={`${n} per week`}
+                    aria-pressed={caps.perWeek === n}
                     style={numBtn(caps.perWeek === n)}
                   >
                     {n}
@@ -2783,36 +2752,6 @@ export default function Settings({ shop }) {
       ) : error}
     </div>
   ) : null;
-
-  // Standalone Save card — always the last thing in the right column (or
-  // straight after the popup preview while the customizer is open).
-  const saveCard = (
-    <div
-      style={{
-        ...DS.card,
-        padding: '16px 20px',
-        marginBottom: 0,
-      }}
-    >
-      {saveStatusBanner}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <button
-          onClick={saveSettings}
-          disabled={saving}
-          style={{
-            ...DS.btnPrimary,
-            padding: '10px 24px',
-            fontSize: '14px',
-            background: saving ? DS.gray400 : DS.primary,
-            cursor: saving ? 'not-allowed' : 'pointer',
-            flex: 1,
-          }}
-        >
-          {saving ? 'Saving…' : 'Save settings'}
-        </button>
-      </div>
-    </div>
-  );
 
   // The popup card is either the compact "Customize popup" trigger or the
   // full customizer panel, depending on showPopupCustomizer.
@@ -3134,7 +3073,7 @@ export default function Settings({ shop }) {
                     cursor: saving ? 'not-allowed' : 'pointer',
                   }}
                 >
-                  {saving ? 'Saving…' : 'Save settings'}
+                  {saving ? 'Saving…' : 'Save'}
                 </button>
               </div>
             </div>
@@ -3359,7 +3298,7 @@ export default function Settings({ shop }) {
               Popup customization
             </div>
             <div style={{ fontSize: '12px', color: '#9ca3af' }}>
-              Changes save with the main Save settings button
+              Changes save with the Save button at the top
             </div>
           </div>
         </div>
@@ -3467,18 +3406,7 @@ export default function Settings({ shop }) {
   );
 
   const channelsCard = (
-    <div style={card}>
-            <div
-              style={{
-                fontSize: '14px',
-                fontWeight: '600',
-                color: '#111827',
-                marginBottom: '16px',
-              }}
-            >
-              Channels
-            </div>
-
+    <div>
             {channels.map((ch) => (
               <div
                 key={ch.name}
@@ -3524,6 +3452,14 @@ export default function Settings({ shop }) {
     </div>
   );
 
+  const sum = settingsSummaries({ voice, caps, quietHours, timezone, popup, pushCount, emailCount });
+  const sections = [
+    { id: 'popup', icon: 'popup', title: 'Sign-up popup', summary: sum.popup, action: 'Customize', opens: () => { setShowPopupCustomizer(true); setPopupEditorOpen(false); } },
+    { id: 'voice', icon: 'voice', title: 'Your voice', summary: sum.voice, action: 'Edit', help: 'Every message is written in this voice. Change it and everything changes.', body: voiceCard },
+    { id: 'often', icon: 'clock', title: 'How often', summary: sum.often, action: 'Edit', help: 'Most customers hear from you far less than this. These are ceilings, not targets.', body: howOftenCard },
+    { id: 'channels', icon: 'send', title: 'Channels', summary: sum.channels, action: 'View', body: channelsCard },
+  ];
+
   return (
     <div style={DS.page}>
       <style>{
@@ -3553,12 +3489,26 @@ export default function Settings({ shop }) {
         // plain stylesheet rule.
         '.ccf-text-row{border-radius:6px;transition:background 0.12s;}' +
         '.ccf-text-row:hover{background:#f9fafb;}' +
-        '.ccf-text-row:hover .ccf-text-row-value{color:#005BD3 !important;}'
+        '.ccf-text-row:hover .ccf-text-row-value{color:#005BD3 !important;}' + ST_CSS
       }</style>
-      <PageHeader
-        title="Settings"
-        subtitle="Configure your automation preferences"
-      />
+      {dirty && (
+        <div className="st-unsaved" role="region" aria-label="Unsaved changes">
+          <span className="st-unsavedtext">{saving ? 'Saving…' : 'Unsaved changes'}</span>
+          {error ? <span className="st-unsavederr" role="alert">{error}</span> : null}
+          <span style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="st-discard" onClick={discardSettings} disabled={saving}>Discard</button>
+            <button type="button" className="st-save" onClick={saveSettings} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+          </span>
+        </div>
+      )}
+      <header className="st-head">
+        <div className="st-titlerow">
+          <h1 className="st-h1">Settings</h1>
+          {!dirty && success && <span className="st-ok" role="status">✓ Saved</span>}
+        </div>
+        <p className="st-help">Your sign-up popup, how messages sound and how often customers hear from you.</p>
+        {!dirty && error ? <p className="st-err" role="alert">{error}</p> : null}
+      </header>
 
       {needsReauth && (
         <div style={{ marginBottom: '16px' }}>
@@ -3592,46 +3542,99 @@ export default function Settings({ shop }) {
         // squeezed into the narrow left column while the right column
         // sits unused.
         <div style={{ maxWidth: '960px', margin: '0 auto' }}>{popupCard}</div>
-      ) : isMobileView ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {popupCard}
-          {voiceCard}
-          {howOftenCard}
-          {saveCard}
-          {channelsCard}
-        </div>
       ) : (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1fr) 380px',
-            gap: '16px',
-            alignItems: 'start',
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {popupCard}
-            {voiceCard}
-            {howOftenCard}
-          </div>
-          <div
-            style={{
-              position: 'sticky',
-              top: '16px',
-              alignSelf: 'flex-start',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '16px',
-              maxHeight: 'calc(100vh - 32px)',
-              overflowY: 'auto',
-            }}
-          >
-            {pushPreviewCard}
-            {channelsCard}
-            {saveCard}
-          </div>
+        <div className={isMobileView ? 'st-layout is-narrow' : 'st-layout'}>
+          <section className="st-card" aria-label="Settings sections">
+            {sections.map((sct) => {
+              const open = section === sct.id;
+              return (
+                <div key={sct.id} className={`st-section${open ? ' is-open' : ''}`}>
+                  <button
+                    type="button"
+                    className="st-sectionhead"
+                    aria-expanded={sct.opens ? undefined : open}
+                    aria-label={sct.title}
+                    onClick={() => (sct.opens ? sct.opens() : setSection(open ? '' : sct.id))}
+                  >
+                    <span className="st-sectionicon" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ST_ICONS[sct.icon]}</svg>
+                    </span>
+                    <span className="st-sectioncopy">
+                      <span className="st-sectiontitle">{sct.title}</span>
+                      <span className="st-sectionsummary">{sct.summary}</span>
+                    </span>
+                    <span className="st-sectionaction">{sct.opens ? sct.action : open ? 'Close' : sct.action}</span>
+                  </button>
+                  {open && sct.body ? (
+                    <div className="st-sectionbody">
+                      {sct.help ? <p className="st-help" style={{ margin: '0 0 14px' }}>{sct.help}</p> : null}
+                      {sct.body}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </section>
+          <aside className="st-side">{pushPreviewCard}</aside>
         </div>
       )}
     </div>
   );
 }
+
+/** Plain one-line summaries for the Settings sections (phase 59). */
+export function settingsSummaries({ voice = {}, caps = {}, quietHours = {}, timezone, popup = {}, pushCount = 0, emailCount = 0 }) {
+  const tone = voice.tone === 'direct' ? 'Direct' : voice.tone === 'playful' ? 'Playful' : 'Warm';
+  const lang = (LANGS.find((l) => l.value === voice.lang) || LANGS[0]).label;
+  const hh = (h) => `${String(h).padStart(2, '0')}:00`;
+  const styleId = popup.styleId || 'classic';
+  const styleName = styleId === 'classic'
+    ? `Classic — ${popup.layout === 'card' ? 'Card' : 'Split'}`
+    : ((POPUP_STYLES[styleId] && POPUP_STYLES[styleId].name) || 'Classic — Split');
+  return {
+    popup: `${styleName} · asks to allow notifications and offers your discount`,
+    voice: `${tone} · ${lang} · emoji ${voice.emoji ? 'on' : 'off'}${voice.signOff ? ` · signs off as “${voice.signOff}”` : ''}`,
+    often: `Up to ${caps.perDay || 1} a day and ${caps.perWeek || 3} a week · quiet ${hh(quietHours.start ?? 22)}–${hh(quietHours.end ?? 8)} · ${timezone || 'Asia/Kolkata'}`,
+    channels: `Push: ${pushCount || 0} reachable browsers · Email: ${emailCount || 0} addresses`,
+  };
+}
+
+const ST_ICONS = {
+  popup: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 9h10M7 13h6" /></>,
+  voice: <path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5z" />,
+  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  send: <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />,
+};
+
+const ST_CSS =
+  '.st-head{padding:4px 2px 0;margin-bottom:16px}' +
+  '.st-titlerow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}' +
+  '.st-h1{font-size:20px;line-height:28px;font-weight:650;margin:0;color:#303030;letter-spacing:-.01em}' +
+  '.st-help{display:block;font-size:13px;line-height:20px;color:#616161;margin:2px 0 0;font-weight:450}' +
+  '.st-ok{font-size:13px;color:#0C5132}' +
+  '.st-err{font-size:13px;color:#8E1F0B;background:#FEE9E8;border-radius:8px;padding:8px 12px;margin:10px 0 0;overflow-wrap:anywhere}' +
+  '.st-unsaved{position:sticky;top:8px;z-index:20;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px 10px 16px;margin-bottom:16px;border-radius:12px;background:#1A1A1A;color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.18)}' +
+  '.st-unsavedtext{font-size:13px;font-weight:600;flex:1}' +
+  '.st-unsavederr{font-size:13px;color:#FEC1B5;flex-basis:100%;order:3;overflow-wrap:anywhere}' +
+  '.st-discard{height:32px;padding:0 12px;border-radius:8px;border:1px solid #4A4A4A;background:transparent;color:#fff;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit}' +
+  '.st-save{height:32px;padding:0 16px;border-radius:8px;border:0;background:#fff;color:#1A1A1A;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}' +
+  '.st-unsaved button:focus-visible{outline:2px solid #8CC4FF;outline-offset:2px}' +
+  '.st-layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}' +
+  '.st-layout.is-narrow{grid-template-columns:minmax(0,1fr)}' +
+  '.st-side{position:sticky;top:16px;min-width:0}' +
+  '.st-layout.is-narrow .st-side{position:static}' +
+  '.st-card{background:#fff;border-radius:12px;box-shadow:0 1px 0 0 rgba(26,26,26,.07),inset 0 -1px 0 0 rgba(0,0,0,.08),inset 1px 0 0 0 rgba(0,0,0,.04),inset -1px 0 0 0 rgba(0,0,0,.04);min-width:0}' +
+  '.st-section{border-top:1px solid #EBEBEB}' +
+  '.st-section:first-child{border-top:0}' +
+  '.st-sectionhead{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border:0;background:transparent;text-align:left;cursor:pointer;font-family:inherit;border-radius:12px}' +
+  '.st-sectionhead:hover{background:#FAFAFA}' +
+  '.st-sectionhead:focus-visible{outline:2px solid #005BD3;outline-offset:-2px}' +
+  '.st-sectionicon{width:32px;height:32px;border-radius:8px;background:#F1F1F1;color:#4A4A4A;display:flex;align-items:center;justify-content:center;flex-shrink:0}' +
+  '.st-section.is-open .st-sectionicon{background:#303030;color:#fff}' +
+  '.st-sectioncopy{display:flex;flex-direction:column;flex:1;min-width:0}' +
+  '.st-sectiontitle{font-size:14px;line-height:20px;font-weight:650;color:#303030}' +
+  '.st-sectionsummary{font-size:13px;line-height:20px;color:#616161}' +
+  '.st-sectionaction{font-size:13px;font-weight:550;color:#303030;flex-shrink:0;height:30px;display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;box-shadow:0 1px 0 #E3E3E3,inset 0 -1px 0 #B5B5B5,0 0 0 1px #E3E3E3;background:#fff}' +
+  '.st-section.is-open .st-sectionaction{box-shadow:none;background:transparent;color:#616161}' +
+  '.st-sectionbody{padding:0 16px 18px 60px}' +
+  '@media (max-width:640px){.st-sectionbody{padding:0 12px 16px}.st-sectionhead{padding:12px}}';
