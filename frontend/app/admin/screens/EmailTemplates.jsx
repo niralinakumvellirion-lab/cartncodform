@@ -36,30 +36,37 @@ const DS = {
   },
 };
 
-// ── Numbered card wrapper ──────────────────────────────────────────────────────
-function NumberedCard({ n, title, children }) {
+// ── Section (phase 60): numbered, one open at a time, plain summary when closed ──
+function NumberedCard({ n, id, title, label, summary, open, onToggle, children }) {
   return (
-    <div style={{
-      background: 'var(--card, #fff)',
-      border: '1px solid var(--line, #e5e5ea)',
-      borderRadius: 14,
-      padding: '16px 20px',
-    }}>
-      <p style={{
-        display: 'flex', alignItems: 'center', gap: 9,
-        fontSize: 13, fontWeight: 700, color: 'var(--ink, #16161a)', margin: '0 0 14px',
-      }}>
-        <span style={{
-          width: 24, height: 24, borderRadius: '50%',
-          background: 'var(--acc, #303030)', color: '#fff',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 11, fontWeight: 800, flexShrink: 0,
-        }}>{n}</span>
-        {title}
-      </p>
-      {children}
+    <div className={`es-sec${open ? ' is-open' : ''}`}>
+      <button type="button" className="es-sechead" aria-expanded={open} aria-label={label || (typeof title === 'string' ? title : id)} onClick={() => onToggle(id)}>
+        <span className="es-secnum" aria-hidden="true">{n}</span>
+        <span className="es-seccopy">
+          <span className="es-sectitle">{title}</span>
+          {!open && summary ? <span className="es-secsum">{summary}</span> : null}
+        </span>
+        <span className="es-secaction">{open ? 'Close' : 'Edit'}</span>
+      </button>
+      {open && <div className="es-secbody">{children}</div>}
     </div>
   );
+}
+
+/** Plain one-line summaries for the closed sections. */
+export function sectionSummaries({ draft, store, layoutInfo = [], fonts = {}, defaultLayoutByType = {}, selectedId, dirty }) {
+  const d = draft || {};
+  const layoutKey = d.layout || defaultLayoutByType[d.type] || (layoutInfo[0] && layoutInfo[0].k);
+  const layout = layoutInfo.find((l) => l.k === layoutKey);
+  const font = fonts[d.hFont] || null;
+  return {
+    photo: d.imageUrl ? 'Photo added' : 'No photo yet',
+    layout: layout ? `${layout.n} · ${layout.d}` : 'Default layout',
+    colours: d.color || (store && store.primaryColor) || 'Your store colour',
+    fonts: font ? font.n : 'Default font',
+    words: d.subject ? `Subject: “${d.subject}”` : 'Add a subject and a message',
+    send: !selectedId ? 'Save the template first' : dirty ? 'Save your changes first' : 'Send a test, or send to your customers',
+  };
 }
 
 // ── Main screen ───────────────────────────────────────────────────────────────
@@ -135,6 +142,7 @@ export default function EmailTemplatesScreen() {
   // Preview controls
   const [deviceView, setDeviceView] = useState('desktop'); // 'desktop' | 'mobile'
   const [viewMode, setViewMode]     = useState('fit');      // 'fit' | 'actual'
+  const [openCard, setOpenCard]     = useState('words');    // the section open ('' = none)
 
   // ── Effects ──────────────────────────────────────────────────────────────────
 
@@ -479,36 +487,6 @@ export default function EmailTemplatesScreen() {
             compact={true}
           />
         </div>
-        {dirty && (
-          <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 999, background: '#fffbeb', color: '#b45309', border: '1.5px solid #fde68a', flexShrink: 0 }}>
-            Unsaved changes
-          </span>
-        )}
-        {saveOk && (
-          <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 999, background: '#f0fdf4', color: '#166534', border: '1.5px solid #bbf7d0', flexShrink: 0 }}>
-            Saved
-          </span>
-        )}
-        {showEditor && (
-          <button
-            style={{ ...DS.btnPrimary, opacity: saving || uploading ? 0.7 : 1, flexShrink: 0 }}
-            onClick={saveTemplate}
-            disabled={saving || uploading}
-          >
-            {saving ? 'Saving…' : isNew ? 'Create' : 'Save'}
-          </button>
-        )}
-        {dirty && (
-          <button
-            style={{ ...DS.btnSecondary, flexShrink: 0 }}
-            onClick={() => {
-              if (savedDraft) { setDraft(savedDraft); setSaveError(null); setSaveOk(false); }
-              else _doStartNew();
-            }}
-          >
-            Discard
-          </button>
-        )}
       </div>
       {pendingNav && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', flexWrap: 'wrap' }}>
@@ -516,11 +494,6 @@ export default function EmailTemplatesScreen() {
           <button style={{ ...DS.btnDanger, fontSize: 12, padding: '4px 10px' }} onClick={executeNav}>Discard</button>
           <button style={{ ...DS.btnSecondary, fontSize: 12, padding: '4px 10px' }} onClick={() => setPendingNav(null)}>Keep editing</button>
         </div>
-      )}
-      {saveError && (
-        <p style={{ fontSize: 12, color: '#dc2626', margin: '4px 0 0' }}>
-          {typeof saveError === 'string' ? saveError : saveError.error}
-        </p>
       )}
       {(loading || seeding) && (
         <p style={{ fontSize: 12, color: '#9ca3af', margin: '4px 0 0' }}>
@@ -579,6 +552,8 @@ export default function EmailTemplatesScreen() {
 
   // ── Panel: 6 numbered cards ───────────────────────────────────────────────────
 
+  const sums = sectionSummaries({ draft, store, layoutInfo: LAYOUT_INFO, fonts: FONTS || {}, defaultLayoutByType: DEFAULT_LAYOUT_BY_TYPE || {}, selectedId, dirty });
+  const toggleCard = (id) => setOpenCard((cur) => (cur === id ? '' : id));
   const panelJSX = !showEditor ? (
     <div style={{ textAlign: 'center', padding: '40px 16px', color: '#9ca3af' }}>
       <p style={{ fontSize: 22, margin: '0 0 10px', lineHeight: 1 }}>✉</p>
@@ -587,8 +562,9 @@ export default function EmailTemplatesScreen() {
     </div>
   ) : (
     <>
+      <div className="es-secs" role="region" aria-label="Template sections">
       {/* Card 1 — Offer photo */}
-      <NumberedCard n="1" title="Offer photo">
+      <NumberedCard n="1" id="photo" open={openCard === 'photo'} onToggle={toggleCard} summary={sums.photo} title="Offer photo">
         <div ref={photoCardRef}>
           <PhotoCard
             key={photoCardKey}
@@ -604,7 +580,7 @@ export default function EmailTemplatesScreen() {
       </NumberedCard>
 
       {/* Card 2 — Layout */}
-      <NumberedCard n="2" title={
+      <NumberedCard n="2" id="layout" open={openCard === 'layout'} onToggle={toggleCard} summary={sums.layout} label="Layout" title={
         <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           Layout
           {LAYOUT_INFO && LAYOUT_INFO.length > 0 && (
@@ -622,12 +598,12 @@ export default function EmailTemplatesScreen() {
       </NumberedCard>
 
       {/* Card 3 — Colours */}
-      <NumberedCard n="3" title="Colours">
+      <NumberedCard n="3" id="colours" open={openCard === 'colours'} onToggle={toggleCard} summary={sums.colours} title="Colours">
         <ColourCard draft={draft} setDraftField={setDraftField} store={store} saveError={saveError} bare />
       </NumberedCard>
 
       {/* Card 4 — Fonts */}
-      <NumberedCard n="4" title={
+      <NumberedCard n="4" id="fonts" open={openCard === 'fonts'} onToggle={toggleCard} summary={sums.fonts} label="Fonts" title={
         <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           Fonts
           {FONT_ORDER && FONT_ORDER.length > 0 && (
@@ -645,7 +621,7 @@ export default function EmailTemplatesScreen() {
       </NumberedCard>
 
       {/* Card 5 — Words (includes Write with AI) */}
-      <NumberedCard n="5" title="Words">
+      <NumberedCard n="5" id="words" open={openCard === 'words'} onToggle={toggleCard} summary={sums.words} title="Words">
         {isNew && (
           <div style={{ marginBottom: 14 }}>
             <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4, display: 'block' }}>Type</label>
@@ -700,7 +676,7 @@ export default function EmailTemplatesScreen() {
       </NumberedCard>
 
       {/* Card 6 — Send */}
-      <NumberedCard n="6" title="Send">
+      <NumberedCard n="6" id="send" open={openCard === 'send'} onToggle={toggleCard} summary={sums.send} title="Send">
         {selectedId && (
           <div style={{ marginBottom: 14, background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 12, padding: '14px 16px' }}>
             <p style={{ fontSize: 11, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 10px' }}>Send test</p>
@@ -787,6 +763,7 @@ export default function EmailTemplatesScreen() {
           <p style={{ fontSize: 12, color: '#9ca3af', margin: 0 }}>Save your template first to send a test or broadcast.</p>
         )}
       </NumberedCard>
+      </div>
     </>
   );
 
@@ -798,7 +775,25 @@ export default function EmailTemplatesScreen() {
       style={{ fontFamily: DS.fontFamily }}
     >
       <div className="es-title">
+        {showEditor && (dirty || isNew) && (
+          <div className="es-unsaved" role="region" aria-label="Unsaved changes">
+            <span className="es-unsavedtext">{saving ? 'Saving…' : isNew && !dirty ? 'New template — not saved yet' : 'Unsaved changes'}</span>
+            {saveError ? <span className="es-unsavederr" role="alert">{typeof saveError === 'string' ? saveError : saveError.error}</span> : null}
+            <span style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="es-discard" disabled={saving} onClick={() => {
+                if (savedDraft) { setDraft(savedDraft); setSaveError(null); setSaveOk(false); }
+                else _doStartNew();
+              }}>Discard</button>
+              <button type="button" className="es-save" onClick={saveTemplate} disabled={saving || uploading}>{saving ? 'Saving…' : isNew ? 'Create' : 'Save'}</button>
+            </span>
+          </div>
+        )}
+        <div className="es-titlerow">
         <h1 style={{ fontSize: 20, fontWeight: 650, color: '#303030', margin: 0 }}>Email templates</h1>
+          {templates.length > 0 && <span className="es-badge">{templates.length} template{templates.length === 1 ? '' : 's'}</span>}
+          {saveOk && !dirty && <span className="es-ok" role="status">✓ Saved</span>}
+        </div>
+        {!(showEditor && (dirty || isNew)) && saveError ? <p className="es-err" role="alert">{typeof saveError === 'string' ? saveError : saveError.error}</p> : null}
         <p style={{ fontSize: 13, color: '#616161', margin: '4px 0 0' }}>
           The emails the app sends, and ones you send yourself. Pick a template to change its words, photo, colours and layout.
         </p>
@@ -890,6 +885,33 @@ export default function EmailTemplatesScreen() {
           }
         }
         .etpl-words-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
+        .es-root { background: #F1F1F1; }
+        .es-titlerow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .es-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 8px; background: #E3E3E3; color: #303030; font-size: 12px; font-weight: 550; }
+        .es-ok { font-size: 13px; color: #0C5132; }
+        .es-err { font-size: 13px; color: #8E1F0B; background: #FEE9E8; border-radius: 8px; padding: 8px 12px; margin: 10px 0 0; }
+        .es-unsaved { position: sticky; top: 8px; z-index: 20; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px 10px 16px; margin-bottom: 12px; border-radius: 12px; background: #1A1A1A; color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.18); }
+        .es-unsavedtext { font-size: 13px; font-weight: 600; flex: 1; }
+        .es-unsavederr { font-size: 13px; color: #FEC1B5; flex-basis: 100%; order: 3; }
+        .es-discard { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #4A4A4A; background: transparent; color: #fff; font-size: 13px; font-weight: 550; cursor: pointer; font-family: inherit; }
+        .es-save { height: 32px; padding: 0 16px; border-radius: 8px; border: 0; background: #fff; color: #1A1A1A; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; }
+        .es-unsaved button:focus-visible { outline: 2px solid #8CC4FF; outline-offset: 2px; }
+        .es-head { border: 0; box-shadow: 0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04); }
+        .es-secs { background: #fff; border-radius: 12px; box-shadow: 0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04); }
+        .es-sec { border-top: 1px solid #EBEBEB; }
+        .es-sec:first-child { border-top: 0; }
+        .es-sechead { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; background: transparent; text-align: left; cursor: pointer; font-family: inherit; border-radius: 12px; }
+        .es-sechead:hover { background: #FAFAFA; }
+        .es-sechead:focus-visible { outline: 2px solid #005BD3; outline-offset: -2px; }
+        .es-secnum { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid #B5B5B5; color: #616161; font-size: 12px; font-weight: 650; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .es-sec.is-open .es-secnum { border-color: #303030; background: #303030; color: #fff; }
+        .es-seccopy { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+        .es-sectitle { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; font-weight: 650; color: #303030; }
+        .es-secsum { font-size: 13px; line-height: 20px; color: #616161; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .es-secaction { font-size: 13px; font-weight: 550; color: #303030; flex-shrink: 0; height: 30px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 8px; box-shadow: 0 1px 0 #E3E3E3, inset 0 -1px 0 #B5B5B5, 0 0 0 1px #E3E3E3; background: #fff; }
+        .es-sec.is-open .es-secaction { box-shadow: none; background: transparent; color: #616161; }
+        .es-secbody { padding: 0 16px 18px 52px; }
+        @media (max-width: 640px) { .es-secbody { padding: 0 12px 16px; } .es-sechead { padding: 12px; } }
       ` }} />
     </div>
   );
