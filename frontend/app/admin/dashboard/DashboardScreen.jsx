@@ -20,18 +20,18 @@ const DS = {
     padding: '24px 20px',
     fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   },
+  // Phase 61: the same card as the other simple pages (no grey border, Polaris shadow).
   card: {
     background: '#ffffff',
-    border: '1px solid #e5e7eb',
     borderRadius: 12,
-    padding: '20px 24px',
-    boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
+    padding: 16,
+    boxShadow: '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)',
     marginBottom: 16,
   },
   cardFlat: {
     background: '#ffffff',
-    border: '1px solid #f0f0f0',
-    borderRadius: 14,
+    boxShadow: '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)',
+    borderRadius: 12,
     padding: '20px 24px',
     marginBottom: 16,
   },
@@ -49,11 +49,10 @@ const DS = {
     fontWeight: 400,
   },
   sectionLabel: {
-    fontSize: 11,
-    fontWeight: 700,
-    color: '#9ca3af',
-    textTransform: 'uppercase',
-    letterSpacing: '0.06em',
+    fontSize: 14,
+    lineHeight: '20px',
+    fontWeight: 650,
+    color: '#303030',
     marginBottom: 10,
   },
   primary: '#303030',
@@ -74,20 +73,21 @@ const DS = {
     background: '#303030',
     color: '#fff',
     border: 'none',
-    borderRadius: 9,
-    padding: '10px 20px',
+    borderRadius: 8,
+    padding: '8px 16px',
     fontSize: 13,
-    fontWeight: 700,
+    fontWeight: 550,
     cursor: 'pointer',
   },
   btnSecondary: {
-    background: '#f3f4f6',
-    color: '#374151',
-    border: '1px solid #e5e7eb',
-    borderRadius: 9,
-    padding: '8px 16px',
+    background: '#fff',
+    color: '#303030',
+    border: 'none',
+    boxShadow: '0 1px 0 #E3E3E3, inset 0 -1px 0 #B5B5B5, 0 0 0 1px #E3E3E3',
+    borderRadius: 8,
+    padding: '7px 14px',
     fontSize: 13,
-    fontWeight: 600,
+    fontWeight: 550,
     cursor: 'pointer',
   },
 };
@@ -1192,18 +1192,17 @@ export default function DashboardScreen({ shop }) {
     <div style={{
       display: 'flex',
       flexDirection: 'column',
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-      background: '#f9fafb',
+      fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif",
+      WebkitFontSmoothing: 'antialiased',
+      color: '#303030',
+      background: '#F1F1F1',
+      minHeight: '100vh',
     }}>
 
       {/* HEADER */}
       <div style={{
-        position: isMobileView ? 'relative' : 'sticky',
-        top: 0,
-        zIndex: 10,
-        background: '#fff',
-        borderBottom: '1px solid #e5e7eb',
-        padding: '12px 24px',
+        position: 'relative',
+        padding: '20px 20px 4px',
         display: 'flex',
         flexDirection: isMobileView ? 'column' : 'row',
         justifyContent: 'space-between',
@@ -1211,8 +1210,8 @@ export default function DashboardScreen({ shop }) {
         gap: isMobileView ? 10 : 0,
       }}>
         <div>
-          <h1 style={{ ...DS.pageTitle, fontSize: 18, fontWeight: 700 }}>Dashboard</h1>
-          <p style={{ ...DS.pageSubtitle, marginTop: 2 }}>Showing {showingLabel}</p>
+          <h1 style={{ ...DS.pageTitle, lineHeight: '28px', letterSpacing: '-0.01em' }}>Dashboard</h1>
+          <p style={{ ...DS.pageSubtitle, marginTop: 2 }}>Money your messages brought back, what was sent, and what to do next · {showingLabel}</p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <DateRangeFilter

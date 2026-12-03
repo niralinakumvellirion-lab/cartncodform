@@ -7,9 +7,8 @@ import { useWhatsapp } from '../screens/customerShared';
 
 const CARD_STYLE = {
   background: '#ffffff',
-  border: '1px solid #e5e7eb',
   borderRadius: 12,
-  boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
+  boxShadow: '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)',
 };
 
 export const CHANNEL_COLORS = {
