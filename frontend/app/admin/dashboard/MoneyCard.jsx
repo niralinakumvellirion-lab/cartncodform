@@ -110,11 +110,11 @@ export default function MoneyCard({ shop }) {
 }
 
 const ui = {
-  card: { background: 'linear-gradient(180deg,#F0FDF4 0%,#FFFFFF 70%)', border: '1px solid #BBF7D0', borderRadius: 12, padding: '16px 18px', fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' },
+  card: { background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)', fontFamily: 'inherit' },
   head: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 },
   icon: { width: 34, height: 34, borderRadius: 10, background: '#DCFCE7', color: '#15803D', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  title: { margin: 0, fontSize: 15, fontWeight: 700, color: '#111827' },
-  sub: { margin: '2px 0 0', fontSize: 12, color: '#6B7280' },
+  title: { margin: 0, fontSize: 14, lineHeight: '20px', fontWeight: 650, color: '#303030' },
+  sub: { margin: '2px 0 0', fontSize: 13, color: '#616161' },
   seg: { display: 'inline-flex', background: '#F3F4F6', borderRadius: 8, padding: 2 },
   segOn: { border: 'none', background: '#fff', color: '#111827', fontWeight: 600, fontSize: 12, padding: '5px 10px', borderRadius: 6, cursor: 'pointer', boxShadow: '0 1px 2px rgba(0,0,0,.1)' },
   segOff: { border: 'none', background: 'none', color: '#4B5563', fontSize: 12, padding: '5px 10px', borderRadius: 6, cursor: 'pointer' },
