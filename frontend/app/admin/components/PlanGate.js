@@ -160,7 +160,7 @@ export default function PlanGate({ children }) {
             padding: '10px 20px',
             fontSize: '14px',
             lineHeight: 1.5,
-            fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+            fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
           }}
         >
           <span>{notice}</span>
@@ -180,7 +180,7 @@ const ui = {
   ok: {
     display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
     background: '#ECFDF3', borderBottom: '1px solid #ABEFC6', color: '#054F31', padding: '10px 20px',
-    fontSize: '14px', lineHeight: 1.5, fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    fontSize: '14px', lineHeight: 1.5, fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   },
   close: { background: 'none', border: 'none', color: '#054F31', fontSize: '18px', lineHeight: 1, cursor: 'pointer', padding: '0 4px' },
 };
