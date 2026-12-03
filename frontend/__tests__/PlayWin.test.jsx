@@ -1,0 +1,137 @@
+/**
+ * Admin "Play & win" screen + preview (phase 55c).
+ */
+import React from 'react';
+import fs from 'fs';
+import path from 'path';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { apiGet, apiSend } from '../../../lib/api';
+import PlayWinScreen, { prizeProblem, prizeSummary } from '../app/admin/screens/PlayWin';
+import PlayWinPreview, { stripTitle, topPercent } from '../app/admin/screens/PlayWinPreview';
+
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+
+const SHOP = 'test.myshopify.com';
+const SETTINGS = {
+  enabled: true, item: 'saree', title: 'Play & win extra off', buttonText: 'Play', accentColor: '#F5C518',
+  prizes: [{ minScore: 150, percent: 5 }, { minScore: 250, percent: 7 }, { minScore: 350, percent: 10 }],
+  codeDays: 7, playsPerDay: 3,
+};
+const STATS = { plays: 12, players: 9, wins: 6, codesGiven: 5, ordersWithCode: 3, paidOnline: 2, usedWithCod: 1, revenue: 2400 };
+
+function payload(over = {}, settings = SETTINGS) {
+  return { settings: JSON.parse(JSON.stringify(settings)), stats: STATS, allowed: true, planName: 'Starter', limits: { maxScore: 600, maxPercent: 30 }, ...over };
+}
+function mockApi(p = payload()) {
+  apiGet.mockImplementation(() => Promise.resolve(JSON.parse(JSON.stringify(p))));
+  apiSend.mockImplementation((url, method, body) => Promise.resolve(payload({}, body)));
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockApi();
+});
+
+async function renderScreen() {
+  render(<PlayWinScreen shop={SHOP} />);
+  await screen.findByRole('heading', { name: 'Play & win' });
+}
+
+test('helpers: strip title, top prize, summary, checks', () => {
+  expect(stripTitle('Play & win extra off', 10)).toBe('Play & win extra 10% off');
+  expect(stripTitle('Win 15% today', 10)).toBe('Win 15% today');
+  expect(stripTitle('Play a game', 10)).toBe('Play a game · up to 10% off');
+  expect(topPercent(SETTINGS.prizes)).toBe(10);
+  expect(prizeSummary(SETTINGS.prizes)).toBe('150 pts → 5% · 250 pts → 7% · 350 pts → 10%');
+  expect(prizeProblem(SETTINGS.prizes)).toBe('');
+  expect(prizeProblem([])).toMatch(/1 to 3/);
+  expect(prizeProblem([{ minScore: 100, percent: 9 }, { minScore: 200, percent: 7 }])).toMatch(/bigger discount/);
+  expect(prizeProblem([{ minScore: 100, percent: 31 }])).toMatch(/1 to 30%/);
+});
+
+test('on: badge, checklist with theme link, sections, results and preview', async () => {
+  await renderScreen();
+  expect(screen.getByText('On')).toBeTruthy();
+  const checklist = screen.getByRole('region', { name: 'Setup checklist' });
+  expect(within(checklist).getByText('Add to product page ↗').getAttribute('href')).toContain('template=product');
+  expect(screen.getByRole('button', { name: 'Game look' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Prizes' })).toBeTruthy();
+  const results = screen.getByRole('region', { name: 'Results' });
+  expect(results.textContent).toContain('12');
+  expect(results.textContent).toContain('2 paid online · 1 COD');
+  expect(screen.getByTestId('pwp-strip').textContent).toContain('Play & win extra 10% off');
+});
+
+test('edit look: item and colour update the preview; save sends the settings', async () => {
+  await renderScreen();
+  fireEvent.click(screen.getByRole('button', { name: 'Game look' }));
+  fireEvent.click(screen.getByRole('radio', { name: /Shoe/ }));
+  expect(screen.getByTestId('pwp-strip').textContent).toContain('👟');
+  fireEvent.change(screen.getByLabelText('Colour hex'), { target: { value: '#22AA66' } });
+  expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(apiSend).toHaveBeenCalled());
+  const [url, method, body] = apiSend.mock.calls[0];
+  expect(url).toBe(`/api/play-win/${SHOP}`);
+  expect(method).toBe('PUT');
+  expect(body).toMatchObject({ item: 'shoe', accentColor: '#22AA66' });
+  await screen.findByRole('status');
+});
+
+test('prizes: edit, add, remove, bad levels block saving; preview shows the prize card', async () => {
+  await renderScreen();
+  fireEvent.click(screen.getByRole('button', { name: 'Prizes' }));
+  expect(screen.getByTestId('pwp-prize').textContent).toContain('Extra 10% off');
+  fireEvent.click(screen.getByRole('button', { name: 'Remove level 3' }));
+  expect(screen.getByTestId('pwp-prize').textContent).toContain('Extra 7% off');
+  fireEvent.click(screen.getByRole('button', { name: '+ Add a level' }));
+  expect(screen.getByLabelText('Level 3 score').value).toBe('350');
+  fireEvent.change(screen.getByLabelText('Level 3 discount'), { target: { value: '6' } });
+  expect(screen.getAllByRole('alert')[0].textContent).toMatch(/bigger discount/);
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(apiSend).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Level 3 discount'), { target: { value: '12' } });
+  fireEvent.change(screen.getByLabelText('Code works for'), { target: { value: '14' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(apiSend).toHaveBeenCalled());
+  expect(apiSend.mock.calls[0][2]).toMatchObject({ codeDays: 14, prizes: [{ minScore: 150, percent: 5 }, { minScore: 250, percent: 7 }, { minScore: 350, percent: 12 }] });
+});
+
+test('off: turn-on card; discard brings back the saved settings', async () => {
+  mockApi(payload({}, { ...SETTINGS, enabled: false }));
+  await renderScreen();
+  expect(screen.getByText('Play & win is off')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Turn on Play & win' }));
+  expect(screen.getByText('On')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+  expect(screen.getByText('Play & win is off')).toBeTruthy();
+});
+
+test('Free plan: locked card with a link to plans, no switch', async () => {
+  mockApi(payload({ allowed: false, planName: 'Free' }, { ...SETTINGS, enabled: false }));
+  await renderScreen();
+  expect(screen.getByText('Play & win is in the Starter plan and above')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'See plans' }).getAttribute('href')).toBe(`/admin/plans?shop=${encodeURIComponent(SHOP)}`);
+  expect(screen.queryByRole('switch')).toBeNull();
+});
+
+test('preview modes and honest copy', () => {
+  render(<PlayWinPreview settings={SETTINGS} mode="game" shopName="demo" />);
+  expect(screen.getByTestId('pwp-intro').textContent).toContain('Catch the saree');
+  const src = fs.readFileSync(path.join(__dirname, '../app/admin/screens/PlayWin.jsx'), 'utf8');
+  expect(src).toMatch(/Shopify also accepts it if a shopper picks Cash on Delivery/);
+});
+
+test('every admin page links Play & win in the nav', () => {
+  const root = path.join(__dirname, '../app/admin');
+  const pages = [];
+  (function walk(d) {
+    for (const f of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, f.name);
+      if (f.isDirectory()) walk(p); else if (f.name === 'page.js') pages.push(p);
+    }
+  })(root);
+  const withNav = pages.filter((p) => fs.readFileSync(p, 'utf8').includes('rel="price-drop"'));
+  expect(withNav.length).toBeGreaterThan(10);
+  withNav.forEach((p) => expect(fs.readFileSync(p, 'utf8')).toContain('<a href="/admin/play-win" rel="play-win">Play &amp; win</a>'));
+});

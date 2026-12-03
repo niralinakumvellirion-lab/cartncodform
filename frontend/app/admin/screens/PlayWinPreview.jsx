@@ -1,0 +1,160 @@
+'use client';
+
+import React from 'react';
+
+/** Falling item per choice — same emoji as the storefront game (ccf-game.js). */
+export const ITEMS = [
+  ['tee', '👕', 'T-shirt'],
+  ['saree', '🥻', 'Saree'],
+  ['kurti', '👗', 'Kurti / dress'],
+  ['shoe', '👟', 'Shoe'],
+  ['bag', '👜', 'Bag'],
+  ['jewel', '💍', 'Jewellery'],
+  ['gift', '🎁', 'Gift'],
+];
+const ICON = Object.fromEntries(ITEMS.map(([k, e]) => [k, e]));
+const NAME = { tee: 'tee', saree: 'saree', kurti: 'kurti', shoe: 'shoe', bag: 'bag', jewel: 'jewel', gift: 'gift' };
+
+/** Same rule as the storefront strip: "Play & win extra off" -> "Play & win extra 10% off". */
+export function stripTitle(title, top) {
+  const t = String(title || 'Play & win extra off').trim();
+  if (/%/.test(t)) return t;
+  if (/\boff$/i.test(t)) return t.replace(/\s*off$/i, ` ${top}% off`);
+  return `${t} · up to ${top}% off`;
+}
+
+export function topPercent(prizes) {
+  return Math.max(0, ...(prizes || []).map((p) => Number(p.percent) || 0));
+}
+
+function inkOn(hex) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return '#111';
+  const n = parseInt(m[1], 16);
+  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 150 ? '#111' : '#fff';
+}
+function rgba(hex, a) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+  const n = m ? parseInt(m[1], 16) : 0xF5C518;
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+/**
+ * "What shoppers see": the strip on the product page, the game's start card, or the prize card.
+ * Props: settings, mode ('strip' | 'game' | 'prize'), toolbar (mode chips), shopName.
+ */
+export default function PlayWinPreview({ settings, mode = 'strip', toolbar = null, shopName = 'Your store' }) {
+  const s = settings || {};
+  const accent = /^#[0-9A-Fa-f]{6}$/.test(s.accentColor || '') ? s.accentColor : '#F5C518';
+  const ink = inkOn(accent);
+  const top = topPercent(s.prizes);
+  const icon = ICON[s.item] || ICON.tee;
+  const prizes = s.prizes || [];
+
+  const strip = (
+    <div className="pwp-strip" style={{ borderColor: rgba(accent, 0.65), background: rgba(accent, 0.14) }} data-testid="pwp-strip">
+      <span className="pwp-ico" style={{ background: rgba(accent, 0.35) }} aria-hidden="true">{icon}</span>
+      <span className="pwp-txt">
+        <span className="pwp-t1">{stripTitle(s.title, top)}</span>
+        <span className="pwp-t2">30-second game · when you pay online</span>
+      </span>
+      <span className="pwp-play">{s.buttonText || 'Play'}</span>
+    </div>
+  );
+
+  return (
+    <section className="pwp" aria-label="Preview">
+      <style>{CSS}</style>
+      <div className="pwp-head">
+        <span className="pwp-title">What shoppers see</span>
+        {toolbar}
+      </div>
+      <div className="pwp-device">
+        {mode === 'strip' && (
+          <div className="pwp-page">
+            <div className="pwp-img" aria-hidden="true" />
+            <p className="pwp-name">Your product</p>
+            <p className="pwp-price">₹999</p>
+            {strip}
+            <div className="pwp-cart" aria-hidden="true">Add to cart</div>
+          </div>
+        )}
+        {mode !== 'strip' && (
+          <div className="pwp-game">
+            <div className="pwp-hud"><span><small>SCORE</small><b>{mode === 'prize' ? prizes.length ? prizes[prizes.length - 1].minScore : 0 : 0}</b></span><span><small>TIME</small><b>{mode === 'prize' ? 0 : 30}</b></span></div>
+            <div className="pwp-stage">
+              {mode === 'game' ? (
+                <div className="pwp-card" data-testid="pwp-intro">
+                  <h3>Catch the <span style={{ background: accent, color: ink }}>{NAME[s.item] || 'tee'}</span></h3>
+                  <ul>
+                    <li><span>{icon}</span>Catch {NAME[s.item] || 'tee'}s for 10 points</li>
+                    <li><span>⭐</span>Gold stars are worth 30</li>
+                    <li><span>💣</span>Dodge bombs: they take 20 away</li>
+                    <li><span>⏱</span>You have 30 seconds</li>
+                  </ul>
+                  <div className="pwp-chips">{prizes.map((p) => <span key={p.minScore}>{p.minScore} pts → {p.percent}% off</span>)}</div>
+                  <span className="pwp-btn">Play</span>
+                </div>
+              ) : (
+                <div className="pwp-card" data-testid="pwp-prize">
+                  <div className="pwp-win" style={{ background: accent, color: ink }}>
+                    <small>Reward unlocked</small>
+                    <b>Extra {top}% off</b>
+                    <small>when you pay online</small>
+                  </div>
+                  <div className="pwp-code"><code>PLAY-7KQ2M9XA</code><span>Copy</span></div>
+                  <p>Use it at checkout when you pay online. One use, valid for {s.codeDays || 7} day{Number(s.codeDays) === 1 ? '' : 's'}.</p>
+                  <span className="pwp-btn">Apply to my cart</span>
+                </div>
+              )}
+              <div className="pwp-basket" style={{ background: accent, color: ink }}>{String(shopName).trim().split(/[\s-]+/)[0].slice(0, 7).toUpperCase()}</div>
+            </div>
+          </div>
+        )}
+      </div>
+      <p className="pwp-foot">A preview. Shoppers enter an email and tick a consent box before they see the code.</p>
+    </section>
+  );
+}
+
+const CSS = `
+.pwp{background:#fff;border-radius:12px;padding:16px;box-shadow:0 1px 0 0 rgba(26,26,26,.07),inset 0 -1px 0 0 rgba(0,0,0,.08),inset 1px 0 0 0 rgba(0,0,0,.04),inset -1px 0 0 0 rgba(0,0,0,.04)}
+.pwp-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.pwp-title{font-size:14px;font-weight:650;color:#303030}
+.pwp-device{max-width:380px;margin:0 auto;border:1px solid #E3E3E3;border-radius:16px;overflow:hidden;background:#fff}
+.pwp-page{padding:16px;font-family:inherit;color:#111}
+.pwp-img{height:150px;border-radius:10px;background:linear-gradient(135deg,#F1F1F1,#E3E3E3)}
+.pwp-name{margin:12px 0 2px;font-size:16px;font-weight:650}
+.pwp-price{margin:0;font-size:15px}
+.pwp-strip{display:flex;align-items:center;gap:10px;margin:12px 0;padding:10px 12px;border:1px solid;border-radius:12px}
+.pwp-ico{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.pwp-txt{display:flex;flex-direction:column;flex:1;min-width:0}
+.pwp-t1{font-weight:700;font-size:14px;line-height:1.3}
+.pwp-t2{font-size:12px;opacity:.75}
+.pwp-play{background:#111;color:#fff;border-radius:8px;padding:8px 14px;font-weight:700;font-size:12.5px;flex-shrink:0}
+.pwp-cart{border:1px solid #111;border-radius:6px;padding:11px;text-align:center;font-size:13px}
+.pwp-game{background:#2347D6;background-image:radial-gradient(rgba(255,255,255,.12) 1.5px,transparent 1.5px);background-size:16px 16px;padding:12px}
+.pwp-hud{display:flex;gap:8px}
+.pwp-hud span{flex:1;background:#111;color:#fff;border-radius:8px;padding:5px;text-align:center}
+.pwp-hud small{display:block;font-size:9.5px;letter-spacing:.08em;opacity:.7}
+.pwp-hud b{font-size:16px}
+.pwp-stage{position:relative;height:400px;margin-top:10px;border-radius:12px;background:rgba(255,255,255,.06)}
+.pwp-card{position:absolute;left:18px;right:18px;top:24px;background:#FFFBEA;border:2px solid #111;border-radius:14px;padding:14px;box-shadow:5px 5px 0 #111;color:#111}
+.pwp-card h3{margin:0 0 8px;font-size:19px;font-weight:800;text-transform:uppercase}
+.pwp-card h3 span{padding:0 6px;border-radius:4px}
+.pwp-card ul{list-style:none;margin:0 0 10px;padding:0}
+.pwp-card li{display:flex;gap:8px;font-size:12.5px;margin:4px 0}
+.pwp-card li span{width:20px;text-align:center}
+.pwp-card p{font-size:12.5px;margin:0 0 8px}
+.pwp-chips{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px}
+.pwp-chips span{font-size:11px;border:1px solid #111;border-radius:999px;padding:2px 7px;background:#fff}
+.pwp-btn{display:block;background:#111;color:#fff;border-radius:10px;padding:10px;text-align:center;font-weight:800;font-size:13px;letter-spacing:.05em;text-transform:uppercase}
+.pwp-win{border-radius:10px;padding:8px 10px;margin-bottom:10px}
+.pwp-win small{display:block;font-size:11.5px}
+.pwp-win b{display:block;font-size:21px;font-weight:900;text-transform:uppercase}
+.pwp-code{display:flex;gap:6px;margin-bottom:8px}
+.pwp-code code{flex:1;border:2px dashed #111;border-radius:8px;padding:7px;text-align:center;font-weight:800;letter-spacing:.06em;background:#fff;font-family:inherit;font-size:14px}
+.pwp-code span{border:2px solid #111;border-radius:8px;padding:7px 9px;font-weight:700;font-size:12px;background:#fff}
+.pwp-basket{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);width:66px;height:34px;border:3px solid #111;border-radius:4px 4px 10px 10px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800}
+.pwp-foot{font-size:12px;color:#616161;margin:10px 0 0;text-align:center}
+`;
