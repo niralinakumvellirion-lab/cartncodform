@@ -9,7 +9,7 @@ import EmptyState from '../components/EmptyState';
 // (same paths/viewBox), replacing the emoji previously used here.
 const CartIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-    stroke="#005BD3" strokeWidth="2" strokeLinecap="round"
+    stroke="#4A4A4A" strokeWidth="2" strokeLinecap="round"
     strokeLinejoin="round">
     <circle cx="9" cy="21" r="1"/>
     <circle cx="20" cy="21" r="1"/>
@@ -19,7 +19,7 @@ const CartIcon = () => (
 
 const CreditCardIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-    stroke="#005BD3" strokeWidth="2" strokeLinecap="round"
+    stroke="#4A4A4A" strokeWidth="2" strokeLinecap="round"
     strokeLinejoin="round">
     <rect x="1" y="4" width="22" height="16" rx="2" ry="2"/>
     <line x1="1" y1="10" x2="23" y2="10"/>
@@ -28,7 +28,7 @@ const CreditCardIcon = () => (
 
 const CheckCircleIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-    stroke="#005BD3" strokeWidth="2" strokeLinecap="round"
+    stroke="#4A4A4A" strokeWidth="2" strokeLinecap="round"
     strokeLinejoin="round">
     <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
     <polyline points="22 4 12 14.01 9 11.01"/>
@@ -37,7 +37,7 @@ const CheckCircleIcon = () => (
 
 const RepeatIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
-    stroke="#005BD3" strokeWidth="2" strokeLinecap="round"
+    stroke="#4A4A4A" strokeWidth="2" strokeLinecap="round"
     strokeLinejoin="round">
     <polyline points="17 1 21 5 17 9"/>
     <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
@@ -69,10 +69,10 @@ const ACTIVITY_TYPES = [
 // task specified slightly different label wording for this badge
 // ("Checkout started" vs. the tile's "Started checkout"), used verbatim.
 const BADGE_CONFIG = {
-  add_to_cart: { icon: '🛒', label: 'Added to cart', color: '#f59e0b' },
-  checkout_start: { icon: '💳', label: 'Checkout started', color: '#616161' },
-  purchase: { icon: '✅', label: 'Purchased', color: '#10b981' },
-  revisit: { icon: '🔁', label: 'Revisited', color: '#3b82f6' },
+  add_to_cart: { label: 'Added to cart', bg: '#FFF1E3', fg: '#5E4200' },
+  checkout_start: { label: 'Checkout started', bg: '#EAF4FF', fg: '#00527C' },
+  purchase: { label: 'Purchased', bg: '#CDFEE1', fg: '#0C5132' },
+  revisit: { label: 'Revisited', bg: '#E3E3E3', fg: '#303030' },
 };
 
 const GRID_COLS = '2fr 1.5fr 1.3fr 1.5fr';
@@ -166,270 +166,88 @@ export default function ActivityScreen({ shop, initialType, initialFrom, initial
   const summary = activity?.summary || {};
 
   return (
-    <div
-      style={{
-        padding: isMobileView ? '0 12px 24px' : '0 24px 24px',
-        maxWidth: '1200px',
-        margin: '0 auto',
-      }}
-    >
+    <div style={ui.page}>
+      <style>{CSS}</style>
       {/* 1. HEADER */}
-      <div style={{ marginBottom: '16px' }}>
-        <h1
-          style={{
-            fontSize: '24px',
-            fontWeight: '700',
-            color: '#111827',
-            margin: '0 0 4px',
-          }}
-        >
-          Activity
-        </h1>
-        <p style={{ fontSize: '13px', color: '#9ca3af', margin: 0 }}>
-          Users who engaged after receiving a notification
-        </p>
-      </div>
+      <header style={{ padding: '4px 2px 0', marginBottom: 16 }}>
+        <h1 style={ui.h1}>Activity</h1>
+        <p style={ui.sub}>Shoppers who came back after a message: added to cart, started checkout, bought or visited again.</p>
+      </header>
 
       {/* 2. DATE FILTER BAR */}
-      <div
-        style={{
-          display: 'flex',
-          gap: '12px',
-          marginBottom: '16px',
-          alignItems: isMobileView ? 'flex-start' : 'center',
-          flexDirection: isMobileView ? 'column' : 'row',
-          flexWrap: 'wrap',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            gap: '8px',
-            alignItems: 'center',
-            width: isMobileView ? '100%' : 'auto',
-            overflowX: 'auto',
-            paddingBottom: '4px',
-            WebkitOverflowScrolling: 'touch',
-            msOverflowStyle: 'none',
-            scrollbarWidth: 'none',
-          }}
-        >
+      <div style={{ display: 'flex', gap: 12, marginBottom: 16, alignItems: isMobileView ? 'flex-start' : 'center', flexDirection: isMobileView ? 'column' : 'row', flexWrap: 'wrap' }}>
+        <div className="ac-seg" role="group" aria-label="Period">
           {FILTER_TABS.map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => setFilter(tab.key)}
-              style={{
-                padding: '7px 14px',
-                fontSize: '13px',
-                fontWeight: filter === tab.key ? '600' : '400',
-                color: filter === tab.key ? '#111827' : '#6b7280',
-                background: filter === tab.key ? '#fff' : 'transparent',
-                border:
-                  filter === tab.key
-                    ? '1px solid #d1d5db'
-                    : '1px solid transparent',
-                borderRadius: '8px',
-                cursor: 'pointer',
-                flexShrink: 0,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {tab.label}
-            </button>
+            <button key={tab.key} type="button" aria-pressed={filter === tab.key} onClick={() => setFilter(tab.key)}>{tab.label}</button>
           ))}
         </div>
-
         {filter === 'custom' && (
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-            <input
-              type="date"
-              value={customFrom}
-              onChange={(e) => setCustomFrom(e.target.value)}
-              style={{
-                padding: '7px 10px',
-                fontSize: '13px',
-                border: '1px solid #d1d5db',
-                borderRadius: '8px',
-                outline: 'none',
-                background: '#fff',
-                color: '#374151',
-              }}
-            />
-            <span style={{ fontSize: '13px', color: '#9ca3af' }}>to</span>
-            <input
-              type="date"
-              value={customTo}
-              onChange={(e) => setCustomTo(e.target.value)}
-              style={{
-                padding: '7px 10px',
-                fontSize: '13px',
-                border: '1px solid #d1d5db',
-                borderRadius: '8px',
-                outline: 'none',
-                background: '#fff',
-                color: '#374151',
-              }}
-            />
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input type="date" aria-label="From" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} style={ui.date} />
+            <span style={{ fontSize: 13, color: '#616161' }}>to</span>
+            <input type="date" aria-label="To" value={customTo} onChange={(e) => setCustomTo(e.target.value)} style={ui.date} />
           </div>
         )}
       </div>
 
       {/* 3. SUMMARY TILES */}
       {loading ? (
-        <div style={{ marginBottom: '20px' }}>
+        <div style={{ marginBottom: 16 }}>
           <ShimmerRow cols={isMobileView ? 2 : 4} />
         </div>
       ) : (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: isMobileView ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)',
-            gap: '12px',
-            marginBottom: '20px',
-          }}
-        >
-          {ACTIVITY_TYPES.map(({ key, label, Icon, color }) => {
+        <div style={{ display: 'grid', gridTemplateColumns: isMobileView ? 'repeat(2, minmax(0,1fr))' : 'repeat(4, minmax(0,1fr))', gap: 12, marginBottom: 16 }}>
+          {ACTIVITY_TYPES.map(({ key, label, Icon }) => {
             const active = activeType === key;
             return (
-              <div
+              <button
                 key={key}
+                type="button"
+                className={`ac-tile${active ? ' is-on' : ''}`}
+                aria-pressed={active}
+                aria-label={`${label}: ${summary?.[key] ?? 0}${active ? ' (showing only these)' : ''}`}
                 onClick={() => setActiveType(active ? null : key)}
-                style={{
-                  background: '#fff',
-                  border: active ? `2px solid ${color}` : '1px solid #e5e7eb',
-                  borderRadius: '12px',
-                  padding: '16px 20px',
-                  cursor: 'pointer',
-                  transition: 'box-shadow 0.15s',
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,0.08)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.boxShadow = 'none';
-                }}
               >
-                <div style={{ marginBottom: '6px' }}><Icon /></div>
-                <div
-                  style={{
-                    fontSize: '28px',
-                    fontWeight: '800',
-                    color: '#111827',
-                    lineHeight: 1,
-                  }}
-                >
-                  {summary?.[key] ?? 0}
-                </div>
-                <div style={{ fontSize: '13px', color: '#6b7280', marginTop: '4px' }}>
-                  {label}
-                </div>
-              </div>
+                <span className="ac-tileicon" aria-hidden="true"><Icon /></span>
+                <span className="ac-tilenum">{summary?.[key] ?? 0}</span>
+                <span className="ac-tilelabel">{label}</span>
+              </button>
             );
           })}
         </div>
       )}
 
       {/* 4. TABLE / CARD LIST */}
-      <div
-        style={{
-          background: '#fff',
-          border: '1px solid #e5e7eb',
-          borderRadius: '10px',
-          overflow: 'hidden',
-        }}
-      >
-        {/* Table header — desktop only */}
+      <section style={ui.card} aria-label="Activity list">
         {!isMobileView && (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: GRID_COLS,
-              padding: '10px 16px',
-              borderBottom: '1px solid #f3f4f6',
-              background: '#f9fafb',
-            }}
-          >
-            {['Email', 'Activity', 'Notification sent', 'Date & Time'].map((h) => (
-              <div
-                key={h}
-                style={{
-                  fontSize: '11px',
-                  fontWeight: '600',
-                  color: '#9ca3af',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px',
-                }}
-              >
-                {h}
-              </div>
+          <div style={{ display: 'grid', gridTemplateColumns: GRID_COLS, padding: '8px 16px', borderBottom: '1px solid #E3E3E3', background: '#F7F7F7' }}>
+            {['Email', 'Activity', 'Message', 'Date & time'].map((h) => (
+              <div key={h} style={ui.th}>{h}</div>
             ))}
           </div>
         )}
 
-        {/* Rows */}
         {loading ? (
           <ShimmerTable rows={6} />
         ) : users.length ? (
           users.map((u, i) => {
-            const badge = BADGE_CONFIG[u.eventType] || {
-              icon: '•',
-              label: u.eventType,
-              color: '#6b7280',
-            };
+            const badge = BADGE_CONFIG[u.eventType] || { label: u.eventType, bg: '#E3E3E3', fg: '#303030' };
             const jobIdShort = u.jobId ? String(u.jobId).slice(0, 8) : 'Unknown';
             const emailDisplay = u.email || 'Anonymous';
             const when = formatDateTime(u.ts);
-
-            const badgeEl = (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  padding: '3px 10px',
-                  borderRadius: '20px',
-                  fontSize: '12px',
-                  fontWeight: '500',
-                  background: badge.color + '22',
-                  color: badge.color,
-                }}
-              >
-                {badge.icon} {badge.label}
-              </span>
-            );
+            const badgeEl = <span style={{ ...ui.badge, background: badge.bg, color: badge.fg }}>{badge.label}</span>;
+            const key = `${u.jobId || 'nojob'}-${u.sessionId || 'nosession'}-${i}`;
+            const line = i < users.length - 1 ? '1px solid #F1F1F1' : 'none';
 
             if (isMobileView) {
               return (
-                <div
-                  key={`${u.jobId || 'nojob'}-${u.sessionId || 'nosession'}-${i}`}
-                  style={{
-                    padding: '14px 16px',
-                    borderBottom: i < users.length - 1 ? '1px solid #f9fafb' : 'none',
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      marginBottom: '6px',
-                    }}
-                  >
-                    <div style={{ fontSize: '14px', fontWeight: '600', color: '#111827' }}>
-                      {emailDisplay}
-                    </div>
+                <div key={key} style={{ padding: '12px 16px', borderBottom: line }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 600, color: '#303030', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{emailDisplay}</div>
                     {badgeEl}
                   </div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      fontSize: '12px',
-                      color: '#9ca3af',
-                    }}
-                  >
-                    <span>Notification: {jobIdShort}</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#616161' }}>
+                    <span>Message: {jobIdShort}</span>
                     <span>{when}</span>
                   </div>
                 </div>
@@ -437,28 +255,17 @@ export default function ActivityScreen({ shop, initialType, initialFrom, initial
             }
 
             return (
-              <div
-                key={`${u.jobId || 'nojob'}-${u.sessionId || 'nosession'}-${i}`}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: GRID_COLS,
-                  padding: '12px 16px',
-                  borderBottom: i < users.length - 1 ? '1px solid #f9fafb' : 'none',
-                  alignItems: 'center',
-                }}
-              >
-                <div style={{ fontSize: '14px', color: '#111827' }}>{emailDisplay}</div>
+              <div key={key} className="ac-row" style={{ display: 'grid', gridTemplateColumns: GRID_COLS, padding: '10px 16px', borderBottom: line, alignItems: 'center' }}>
+                <div style={{ fontSize: 13.5, color: '#303030', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{emailDisplay}</div>
                 <div>{badgeEl}</div>
-                <div style={{ fontSize: '13px', color: '#6b7280', fontFamily: 'monospace' }}>
-                  {jobIdShort}
-                </div>
-                <div style={{ fontSize: '13px', color: '#374151' }}>{when}</div>
+                <div style={{ fontSize: 13, color: '#616161', fontFamily: 'monospace' }}>{jobIdShort}</div>
+                <div style={{ fontSize: 13, color: '#303030' }}>{when}</div>
               </div>
             );
           })
         ) : (
           activeType ? (
-            <div style={{ padding: '32px 16px', textAlign: 'center', fontSize: '13px', color: '#616161' }}>
+            <div style={{ padding: '32px 16px', textAlign: 'center', fontSize: 13, color: '#616161' }}>
               No activity of this type in this period.
             </div>
           ) : (
@@ -469,7 +276,33 @@ export default function ActivityScreen({ shop, initialType, initialFrom, initial
             />
           )
         )}
-      </div>
+      </section>
     </div>
   );
 }
+
+const SHADOW = '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)';
+
+const CSS = `
+.ac-seg{display:inline-flex;flex-wrap:wrap;background:#E3E3E3;border-radius:8px;padding:2px;gap:2px}
+.ac-seg button{background:transparent;color:#616161;border:0;border-radius:6px;padding:0 12px;height:28px;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit;white-space:nowrap}
+.ac-seg button[aria-pressed=true]{background:#fff;color:#303030;box-shadow:0 1px 0 rgba(26,26,26,.07),0 0 0 1px #E3E3E3}
+.ac-seg button:focus-visible,.ac-tile:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
+.ac-tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:#fff;border:0;border-radius:12px;padding:14px 16px;cursor:pointer;font-family:inherit;box-shadow:${SHADOW};transition:box-shadow .15s}
+.ac-tile:hover{background:#FAFAFA}
+.ac-tile.is-on{box-shadow:inset 0 0 0 2px #303030}
+.ac-tileicon{margin-bottom:4px;display:flex}
+.ac-tilenum{font-size:24px;line-height:28px;font-weight:650;color:#303030}
+.ac-tilelabel{font-size:13px;color:#616161}
+.ac-row:hover{background:#FAFAFA}
+`;
+
+const ui = {
+  page: { padding: '20px 16px 32px', maxWidth: 1200, margin: '0 auto', fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif", WebkitFontSmoothing: 'antialiased', color: '#303030' },
+  h1: { fontSize: 20, lineHeight: '28px', fontWeight: 650, color: '#303030', margin: 0, letterSpacing: '-0.01em' },
+  sub: { fontSize: 13, lineHeight: '20px', color: '#616161', margin: '2px 0 0' },
+  date: { height: 32, padding: '0 10px', fontSize: 13, border: '1px solid #D4D4D4', borderRadius: 8, outline: 'none', background: '#fff', color: '#303030', fontFamily: 'inherit' },
+  card: { background: '#fff', borderRadius: 12, overflow: 'hidden', boxShadow: SHADOW },
+  th: { fontSize: 11, fontWeight: 600, color: '#616161', textTransform: 'uppercase', letterSpacing: '.06em' },
+  badge: { display: 'inline-flex', alignItems: 'center', padding: '1px 8px', borderRadius: 8, fontSize: 12, fontWeight: 550, whiteSpace: 'nowrap' },
+};
