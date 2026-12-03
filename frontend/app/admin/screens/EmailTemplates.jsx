@@ -22,7 +22,7 @@ const STARTER_TYPES = ['special_offer', 'festival', 'normal'];
 
 // ── Design tokens ─────────────────────────────────────────────────────────────
 const DS = {
-  fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+  fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   btnPrimary: {
     background: '#303030', color: '#fff', border: 'none', borderRadius: 9,
     padding: '7px 18px', fontSize: 13, fontWeight: 700, cursor: 'pointer',

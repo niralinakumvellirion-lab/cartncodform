@@ -18,7 +18,7 @@ const DS = {
     maxWidth: 1100,
     margin: '0 auto',
     padding: '24px 20px',
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   },
   // Phase 61: the same card as the other simple pages (no grey border, Polaris shadow).
   card: {

@@ -26,7 +26,7 @@ function prefersReducedMotion() {
 }
 
 const CSS = `
-.ccft-scrim { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.5); display: flex; align-items: flex-start; justify-content: center; padding: 24px 16px 88px; overflow-y: auto; animation: ccftFade .2s ease-out both; font-family: -apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif; font-size: 13px; line-height: 1.5; color: #303030; -webkit-font-smoothing: antialiased; }
+.ccft-scrim { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.5); display: flex; align-items: flex-start; justify-content: center; padding: 24px 16px 88px; overflow-y: auto; animation: ccftFade .2s ease-out both; font-family: Inter, -apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif; font-size: 13px; line-height: 1.5; color: #303030; -webkit-font-smoothing: antialiased; }
 .ccft-dialog { width: 100%; max-width: 760px; margin: auto 0; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.28), 0 0 0 1px rgba(0,0,0,.06); display: flex; flex-direction: column; animation: ccftPop .35s cubic-bezier(.2,.8,.2,1) both; }
 .ccft-dh { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 18px; background: #F3F3F3; border-bottom: 1px solid #E3E3E3; }
 .ccft-ey { font-size: 11.5px; color: #616161; font-weight: 550; display: flex; align-items: center; gap: 6px; }
