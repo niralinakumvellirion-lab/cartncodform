@@ -45,6 +45,7 @@ const { isAtLimit } = require('./utils/planUsage');
 const { recheckPaidPlans } = require('./utils/subscriptionSync');
 const { isPartnerApiConfigured } = require('./utils/partnerApi');
 const { cleanupExpiredPrepaidCodes } = require('./utils/prepaidOffer');
+const { cleanupExpiredGameCodes } = require('./utils/playWin');
 const { fetchProductImage, productRefFromUrl } = require('./utils/productImage');
 const { logBroadcastSend } = require('./services/sendLogService');
 
@@ -170,6 +171,7 @@ const profilesRouter = require('./routes/profiles');
 app.use('/api/profiles', profilesRouter);
 app.use('/api/discounts', discountRouter);
 app.use('/api/prepaid-offer', require('./routes/prepaidOffer'));
+app.use('/api/play-win', require('./routes/playWin'));
 // requireAuth-protected admin endpoint (Phase 2 attribution activity) — no
 // rate limiter, matching /api/profiles and /api/discounts above: those
 // limiters are reserved for the public, unauthenticated storefront routes.
@@ -199,6 +201,7 @@ app.use('/apps/cartncodform/reviews', require('./routes/reviewsProxy'));
 app.use('/apps/cartncodform/size-finder', require('./routes/sizeFinderProxy'));
 app.use('/apps/cartncodform/restock', require('./routes/restockProxy'));
 app.use('/apps/cartncodform/price-drop', require('./routes/priceDropProxy'));
+app.use('/apps/cartncodform/game', require('./routes/playWinProxy'));
 app.use('/apps/cartncodform', proxyRouter);
 app.use('/api/size-finder', require('./routes/sizeFinder'));
 app.use('/api/restock', require('./routes/restock'));
@@ -1294,6 +1297,11 @@ async function runPollerTick() {
     await cleanupExpiredPrepaidCodes();
   } catch (err) {
     console.error('[prepaid] code clean-up error (poller tick):', err.message);
+  }
+  try {
+    await cleanupExpiredGameCodes();
+  } catch (err) {
+    console.error('[game] code clean-up error (poller tick):', err.message);
   }
 }
 setInterval(runPollerTick, 30 * 1000);

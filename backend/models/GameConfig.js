@@ -1,0 +1,17 @@
+const mongoose = require('mongoose');
+
+/** "Play & win" game settings, one per shop. Defaults live in utils/playWin.js. */
+const gameConfigSchema = new mongoose.Schema({
+  shopDomain: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  enabled: { type: Boolean, default: false },
+  item: { type: String, default: 'tee' },
+  title: { type: String, default: '' },
+  buttonText: { type: String, default: '' },
+  accentColor: { type: String, default: '' },
+  prizes: [{ _id: false, minScore: Number, percent: Number }],
+  codeDays: { type: Number, default: 7 },
+  playsPerDay: { type: Number, default: 3 },
+  updatedAt: { type: Date, default: Date.now },
+});
+
+module.exports = mongoose.model('GameConfig', gameConfigSchema);

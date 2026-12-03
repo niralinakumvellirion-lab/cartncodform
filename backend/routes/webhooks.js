@@ -16,6 +16,10 @@ const { recordSubscriptionEvent } = require('../utils/subscriptionEvents');
 const { tierFromSubscriptionName } = require('../utils/plans');
 const { recordPrepaidUse } = require('../utils/prepaidOffer');
 const PrepaidCode = require('../models/PrepaidCode');
+const { recordGameCodeUse } = require('../utils/playWin');
+const GameConfig = require('../models/GameConfig');
+const GameRound = require('../models/GameRound');
+const GameCode = require('../models/GameCode');
 const PrepaidOffer = require('../models/PrepaidOffer');
 const AttributedEvent = require('../models/AttributedEvent');
 const AutomationConfig = require('../models/AutomationConfig');
@@ -53,6 +57,9 @@ const SHOP_REDACT_MODELS = [
   DiscountConfig,
   EmailTemplate,
   FestivalQueue,
+  GameCode,
+  GameConfig,
+  GameRound,
   Profile,
   PushClick,
   PushSubscription,
@@ -288,6 +295,8 @@ async function handleOrderWebhook(req, res) {
 
     // "Pay online and save" codes from the COD form: count the order as prepaid (or as used with COD).
     await recordPrepaidUse(shopDomain, order);
+    // "Play & win" game codes: same counting.
+    await recordGameCodeUse(shopDomain, order);
 
     // A converted shopper should stop getting reminders — cancel any pending
     // job tied to this cart or customer. (Inlined here after the legacy
@@ -830,6 +839,8 @@ async function runCustomersRedact(cr) {
       await PurchaseRecord.deleteMany({ shopDomain, $or: reviewOr });
     }
     if (customerId) await ReviewVote.deleteMany({ shopDomain, customerId });
+    // "Play & win" codes won with this email (stored as a hash only).
+    if (emailHash) await GameCode.deleteMany({ shopDomain, emailHash });
 
     // Back in stock requests (email / push token of this shopper).
     const restockOr = [];
