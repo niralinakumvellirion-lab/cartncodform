@@ -78,7 +78,7 @@ function Switch({ checked, onChange, label, disabled }) {
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      style={{ ...ui.toggle, background: checked ? '#303030' : '#B5B5B5', opacity: disabled ? 0.45 : 1, cursor: disabled ? 'not-allowed' : 'pointer' }}
+      style={{ ...ui.toggle, background: checked ? '#29845A' : '#B5B5B5', opacity: disabled ? 0.45 : 1, cursor: disabled ? 'not-allowed' : 'pointer' }}
     >
       <span style={{ ...ui.knob, transform: checked ? 'translateX(14px)' : 'translateX(0)' }} />
     </button>

@@ -318,7 +318,7 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
             aria-checked={enabled}
             aria-label="Enable quantity tiers"
             onClick={() => setEnabled((v) => !v)}
-            style={{ ...styles.toggle, background: enabled ? '#303030' : '#9CA3AF' }}
+            style={{ ...styles.toggle, background: enabled ? '#29845A' : '#9CA3AF' }}
           >
             <span style={{ ...styles.toggleKnob, transform: enabled ? 'translateX(20px)' : 'translateX(0)' }} />
           </button>
