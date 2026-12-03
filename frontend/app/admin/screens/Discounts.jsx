@@ -266,25 +266,6 @@ function BannerPreview({ banner, pct }) {
   );
 }
 
-function PageHeader({ title, subtitle, action }) {
-  return (
-    <div style={{ marginBottom: 24 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between',
-                    alignItems: 'flex-start' }}>
-        <div>
-          <h1 style={DS.pageTitle}>{title}</h1>
-          {subtitle && (
-            <p style={DS.pageSubtitle}>{subtitle}</p>
-          )}
-        </div>
-        {action && (
-          <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 // Inline SVG icons (Lucide-style paths, ISC licence; no dependency).
 function Svg({ size = 20, children }) {
   return (
@@ -512,10 +493,50 @@ const TABS = [
   { key: 'tiers', label: 'Buy more, save more' },
 ];
 
+/** 'home' unless the link names a part (?tab=popup|birthday|tiers opens that editor directly). */
 function initialTab() {
-  if (typeof window === 'undefined') return 'popup';
+  if (typeof window === 'undefined') return 'home';
   const t = new URLSearchParams(window.location.search).get('tab');
-  return TABS.some((x) => x.key === t) ? t : 'popup';
+  return TABS.some((x) => x.key === t) ? t : 'home';
+}
+
+/** On/off and a plain one-line summary for each discount row on the home view. */
+export function discountSummaries(config) {
+  const c = config || {};
+  const push = c.pushDiscount || {};
+  const email = c.emailDiscount || {};
+  const popupParts = [];
+  if (push.enabled) popupParts.push(`Push ${clampPct(push.percentage ?? 10, 10)}% off`);
+  if (email.enabled) popupParts.push(`Email ${clampPct(email.percentage ?? 15, 15)}% off`);
+  const bd = c.birthdayDiscount || {};
+  const cap = c.birthdayCapture || {};
+  const ways = [
+    cap.popup && cap.popup.enabled ? 'in the entry popup' : '',
+    cap.postOrder && cap.postOrder.enabled ? 'after the order' : '',
+    cap.productPage && cap.productPage.enabled ? 'on the product page' : '',
+    cap.banner && cap.banner.enabled ? 'in a top banner' : '',
+  ].filter(Boolean);
+  const qt = c.quantityTiers || {};
+  const tiers = Array.isArray(qt.tiers) ? qt.tiers : [];
+  const best = tiers.reduce((m, t) => Math.max(m, Number(t.percent) || 0), 0);
+  return {
+    popup: {
+      on: !!(push.enabled || email.enabled),
+      summary: popupParts.length ? `${popupParts.join(' · ')} · shown in your sign-up popup` : 'Off · give a discount when shoppers subscribe',
+    },
+    birthday: {
+      on: !!bd.enabled,
+      summary: bd.enabled
+        ? `${bd.percentage ?? 15}% off, sent ${bd.leadDays ?? 3} day${(bd.leadDays ?? 3) === 1 ? '' : 's'} before · asked ${ways.length ? ways.join(', ') : 'nowhere yet'}`
+        : 'Off · send a gift code before each shopper’s birthday',
+    },
+    tiers: {
+      on: !!qt.enabled,
+      summary: qt.enabled
+        ? `${tiers.length} level${tiers.length === 1 ? '' : 's'}${qt.discountType !== 'amount' && best ? ` · up to ${best}% off` : ''} · on product pages and at checkout`
+        : 'Off · bigger discount when shoppers buy more',
+    },
+  };
 }
 
 /** Only the given keys of an object (missing ones as undefined when keepMissing, so Discard clears new values). */
@@ -547,68 +568,144 @@ function OffChip({ children = 'Off on your store' }) {
   );
 }
 
-function DiscountTabs({ tab, onChange, dirty }) {
+/** The dark "Unsaved changes · Discard · Save" bar at the top of an editor (same as the other simple pages). */
+function SaveBar({ dirty, saving, success, error, onSave, onDiscard }) {
+  if (!dirty && !error && !success && !saving) return null;
+  if (!dirty && !saving) {
+    return (
+      <div data-testid="disc-savebar" role="status" className="disc-saved" style={error ? { color: '#8E1F0B' } : undefined}>
+        {error || '✓ Saved'}
+      </div>
+    );
+  }
   return (
-    <div role="tablist" aria-label="Discount types" style={{ display: 'flex', gap: 4, borderBottom: '1px solid #E3E3E3', marginBottom: 16, overflowX: 'auto', overflowY: 'hidden' }}>
-      {TABS.map((t) => {
-        const active = tab === t.key;
-        return (
-          <button
-            key={t.key}
-            id={`disc-tab-${t.key}`}
-            role="tab"
-            type="button"
-            aria-selected={active}
-            aria-controls={`disc-panel-${t.key}`}
-            onClick={() => onChange(t.key)}
-            style={{
-              background: 'none', border: 'none', borderBottom: active ? '2px solid #303030' : '2px solid transparent',
-              padding: '8px 12px', fontSize: 13, fontWeight: active ? 650 : 500, color: active ? '#303030' : '#616161',
-              cursor: 'pointer', whiteSpace: 'nowrap', marginBottom: -1,
-            }}
-          >
-            {t.label}{dirty && dirty[t.key] ? <span aria-label="unsaved changes" style={{ color: '#B98900', marginLeft: 4 }}>•</span> : null}
-          </button>
-        );
-      })}
+    <div data-testid="disc-savebar" className="disc-unsaved" role="region" aria-label="Unsaved changes">
+      <span className="disc-unsavedtext">{saving ? 'Saving…' : 'Unsaved changes'}</span>
+      {error ? <span className="disc-unsavederr" role="alert">{error}</span> : null}
+      <span style={{ display: 'flex', gap: 8 }}>
+        <button type="button" className="disc-discard" onClick={onDiscard} disabled={saving}>Discard</button>
+        <button type="button" className="disc-save" onClick={onSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+      </span>
     </div>
   );
 }
 
-/** Sticky Save / Discard bar for one tab. */
-function SaveBar({ dirty, saving, success, error, onSave, onDiscard }) {
+const HOME_ROWS = [
+  { key: 'popup', title: 'Popup offer', icon: 'bell', text: 'A discount for shoppers who subscribe in your sign-up popup.' },
+  { key: 'birthday', title: 'Birthday gift', icon: 'gift', text: 'Ask for birthdays, then send a gift code before the day.' },
+  { key: 'tiers', title: 'Buy more, save more', icon: 'stack', text: 'A bigger discount when shoppers buy more of a product.' },
+];
+const HOME_ICONS = {
+  bell: <><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></>,
+  gift: <><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13M19 12v9H5v-9M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5" /></>,
+  stack: <><path d="m12 3 9 5-9 5-9-5z" /><path d="m3 13 9 5 9-5" /></>,
+};
+
+/**
+ * Phase 57 — the Discounts home in the simple design: a header with how many are on, a setup checklist and one row
+ * per discount (On badge, plain summary, Edit). Edit opens that discount's editor.
+ */
+function DiscountsHome({ config, loading, error, dirty, onOpen }) {
+  const sum = discountSummaries(config);
+  const onCount = HOME_ROWS.filter((r) => sum[r.key].on).length;
   return (
-    <div
-      data-testid="disc-savebar"
-      style={{
-        position: 'sticky', bottom: 0, zIndex: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        gap: 12, flexWrap: 'wrap', background: 'rgba(255,255,255,0.97)', borderTop: '1px solid #E3E3E3', padding: '12px 4px',
-      }}
-    >
-      <span role="status" style={{ fontSize: 13, color: error ? '#8E1F0B' : '#616161' }}>
-        {error || (saving ? 'Saving…' : dirty ? 'You have unsaved changes' : success ? 'Saved' : 'All changes saved')}
-      </span>
-      <span style={{ display: 'flex', gap: 8 }}>
-        <button
-          type="button"
-          onClick={onDiscard}
-          disabled={!dirty || saving}
-          style={{ background: '#fff', color: '#303030', border: '1px solid #8A8A8A', borderRadius: 8, padding: '7px 14px', fontSize: 13, fontWeight: 600, cursor: !dirty || saving ? 'default' : 'pointer', opacity: !dirty || saving ? 0.5 : 1 }}
-        >
-          Discard
-        </button>
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={!dirty || saving}
-          style={{ background: '#303030', color: '#fff', border: 'none', borderRadius: 8, padding: '8px 18px', fontSize: 13, fontWeight: 600, cursor: !dirty || saving ? 'default' : 'pointer', opacity: !dirty || saving ? 0.5 : 1 }}
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </button>
-      </span>
-    </div>
+    <>
+      <header className="disc-head">
+        <div className="disc-titlerow">
+          <h1 className="disc-h1">Discounts</h1>
+          {!loading && <span className={`disc-badge${onCount ? ' is-on' : ''}`}>{onCount} of 3 on</span>}
+        </div>
+        <p className="disc-help">Offers that turn visitors into subscribers and buyers. Codes are made in Shopify for you.</p>
+      </header>
+      {loading ? <p className="disc-help">Loading…</p> : error ? <p className="disc-err" role="alert">{error}</p> : (
+        <>
+          <section className="disc-card" aria-label="Setup checklist">
+            <h2 className="disc-title">Set up in 3 steps</h2>
+            <ol className="disc-checks">
+              {[
+                ['popup', 'Give a discount for subscribing', 'Shoppers who allow push or leave an email get a code.'],
+                ['tiers', 'Reward bigger orders', 'Shoppers see the savings on the product page.'],
+                ['birthday', 'Send a birthday gift', 'Optional. A personal touch that brings shoppers back.'],
+              ].map(([key, label, help], i) => {
+                const done = sum[key].on;
+                return (
+                  <li key={key} className={done ? 'is-done' : ''}>
+                    <span className="disc-mark" aria-hidden="true">{done ? '✓' : i + 1}</span>
+                    <span className="disc-checklabel">{label}{done ? <span className="disc-sr"> (done)</span> : null}<span className="disc-help">{help}</span></span>
+                    {!done && <button type="button" className="disc-checkbtn" onClick={() => onOpen(key)}>Set up</button>}
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+          <section className="disc-card disc-flush" aria-label="Your discounts">
+            {HOME_ROWS.map((r) => (
+              <div key={r.key} className="disc-row">
+                <button type="button" className="disc-rowhead" aria-label={r.title} onClick={() => onOpen(r.key)}>
+                  <span className="disc-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{HOME_ICONS[r.icon]}</svg>
+                  </span>
+                  <span className="disc-rowcopy">
+                    <span className="disc-rowtitle">
+                      {r.title}
+                      {sum[r.key].on ? <span className="disc-badge is-on">On</span> : <span className="disc-badge">Off</span>}
+                      {dirty && dirty[r.key] ? <span className="disc-badge is-warn">Unsaved</span> : null}
+                    </span>
+                    <span className="disc-rowsummary">{sum[r.key].summary}</span>
+                  </span>
+                  <span className="disc-rowaction">Edit</span>
+                </button>
+              </div>
+            ))}
+          </section>
+        </>
+      )}
+    </>
   );
 }
+
+const HOME_CSS = `
+.disc-head,.disc-edithead{padding:4px 2px 0;margin-bottom:16px}
+.disc-titlerow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.disc-h1{font-size:20px;line-height:28px;font-weight:650;margin:0;color:#303030;letter-spacing:-.01em}
+.disc-help{display:block;font-size:13px;line-height:20px;color:#616161;margin:2px 0 0;font-weight:450}
+.disc-err{font-size:13px;color:#8E1F0B;background:#FEE9E8;border-radius:8px;padding:10px 12px}
+.disc-back{background:none;border:0;padding:0;margin:0 0 6px;color:#005BD3;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit}
+.disc-back:hover{text-decoration:underline}
+.disc-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:8px;background:#E3E3E3;color:#303030;font-size:12px;font-weight:550}
+.disc-badge.is-on{background:#CDFEE1;color:#0C5132}
+.disc-badge.is-warn{background:#FFD6A4;color:#5E4200}
+.disc-card{background:#fff;border-radius:12px;padding:16px;margin-bottom:16px;box-shadow:0 1px 0 0 rgba(26,26,26,.07),inset 0 -1px 0 0 rgba(0,0,0,.08),inset 1px 0 0 0 rgba(0,0,0,.04),inset -1px 0 0 0 rgba(0,0,0,.04)}
+.disc-flush{padding:0}
+.disc-title{font-size:14px;line-height:20px;font-weight:650;margin:0;color:#303030}
+.disc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.disc-checks{list-style:none;margin:12px 0 0;padding:0}
+.disc-checks li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid #F1F1F1}
+.disc-checks li:first-child{border-top:0}
+.disc-mark{width:24px;height:24px;border-radius:50%;border:1.5px solid #B5B5B5;color:#616161;font-size:12px;font-weight:650;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.disc-checks li.is-done .disc-mark{border-color:#0C5132;background:#CDFEE1;color:#0C5132}
+.disc-checks li.is-done .disc-checklabel{color:#616161}
+.disc-checklabel{flex:1;min-width:0;font-size:13px;line-height:20px;font-weight:550;color:#303030}
+.disc-checkbtn{height:30px;display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;border:0;background:#303030;color:#fff;font-size:13px;font-weight:550;white-space:nowrap;cursor:pointer;font-family:inherit}
+.disc-row{border-top:1px solid #EBEBEB}
+.disc-row:first-child{border-top:0}
+.disc-rowhead{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border:0;background:transparent;text-align:left;cursor:pointer;font-family:inherit;border-radius:12px}
+.disc-rowhead:hover{background:#FAFAFA}
+.disc-rowhead:focus-visible,.disc-checkbtn:focus-visible,.disc-back:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
+.disc-icon{width:32px;height:32px;border-radius:8px;background:#F1F1F1;color:#4A4A4A;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.disc-rowcopy{display:flex;flex-direction:column;flex:1;min-width:0}
+.disc-rowtitle{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;line-height:20px;font-weight:650;color:#303030}
+.disc-rowsummary{font-size:13px;line-height:20px;color:#616161}
+.disc-rowaction{font-size:13px;font-weight:550;color:#303030;flex-shrink:0;height:30px;display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;box-shadow:0 1px 0 #E3E3E3,inset 0 -1px 0 #B5B5B5,0 0 0 1px #E3E3E3;background:#fff}
+.disc-unsaved{position:sticky;top:8px;z-index:5;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px 10px 16px;border-radius:12px;background:#1A1A1A;color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.disc-unsavedtext{font-size:13px;font-weight:600;flex:1}
+.disc-unsavederr{font-size:13px;color:#FEC1B5;flex-basis:100%;order:3}
+.disc-discard{height:32px;padding:0 12px;border-radius:8px;border:1px solid #4A4A4A;background:transparent;color:#fff;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit}
+.disc-save{height:32px;padding:0 16px;border-radius:8px;border:0;background:#fff;color:#1A1A1A;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.disc-unsaved button:focus-visible{outline:2px solid #8CC4FF;outline-offset:2px}
+.disc-saved{font-size:13px;color:#0C5132;padding:2px}
+@media (max-width:640px){.disc-checks li{flex-wrap:wrap}.disc-checklabel{flex-basis:calc(100% - 40px)}.disc-checks .disc-checkbtn{margin-left:36px}.disc-rowhead{padding:12px}}
+`;
 
 export default function Discounts({ shop }) {
   const [config, setConfig] = useState({});
@@ -750,7 +847,7 @@ export default function Discounts({ shop }) {
     if (typeof window !== 'undefined' && window.history && window.history.replaceState) {
       try {
         const u = new URL(window.location.href);
-        u.searchParams.set('tab', next);
+        if (next === 'home') u.searchParams.delete('tab'); else u.searchParams.set('tab', next);
         window.history.replaceState(null, '', u.toString());
       } catch (e) { /* keep the tab even if the URL can't change */ }
     }
@@ -763,19 +860,23 @@ export default function Discounts({ shop }) {
   const headline = config.offerHeadline || '';
 
   return (
-    <div style={{ ...DS.page, maxWidth: 720 }}>
-      <style>{FOCUS_CSS}</style>
-      <PageHeader
-        title="Discounts"
-        subtitle="Offers that turn visitors into subscribers and buyers"
-      />
-      <DiscountTabs tab={tab} onChange={changeTab} dirty={TAB_DIRTY} />
+    <div style={{ ...DS.page, maxWidth: tab === 'home' ? 1000 : 760 }}>
+      <style>{FOCUS_CSS + HOME_CSS}</style>
+      {tab === 'home' ? (
+        <DiscountsHome config={config} loading={loading} error={error} shop={shop} dirty={TAB_DIRTY} onOpen={changeTab} />
+      ) : (
+        <div className="disc-edithead">
+          <button type="button" className="disc-back" onClick={() => changeTab('home')}>← Discounts</button>
+          <h1 className="disc-h1">{(TABS.find((t) => t.key === tab) || {}).label}</h1>
+        </div>
+      )}
 
       {loading ? (
-        <div style={{ fontSize: '13px', color: '#9ca3af' }}>Loading…</div>
+        tab === 'home' ? null : <div style={{ fontSize: '13px', color: '#616161' }}>Loading…</div>
       ) : (
         <>
         <div role="tabpanel" id="disc-panel-popup" aria-labelledby="disc-tab-popup" style={{ display: tab === 'popup' ? 'flex' : 'none', flexDirection: 'column', gap: 16 }}>
+          <SaveBar dirty={dirtyPopup} saving={saving} success={success && savedTab === 'popup'} error={savedTab === 'popup' ? error : ''} onSave={() => saveTab('popup')} onDiscard={() => discardTab('popup')} />
           {/* Popup headline */}
           <div style={{ ...DS.card, marginBottom: 0 }}>
             <div style={{ maxWidth: 560 }}>
@@ -1384,10 +1485,10 @@ export default function Discounts({ shop }) {
           })()}
           </div>
 
-          <SaveBar dirty={dirtyPopup} saving={saving} success={success && savedTab === 'popup'} error={savedTab === 'popup' ? error : ''} onSave={() => saveTab('popup')} onDiscard={() => discardTab('popup')} />
         </div>
 
         <div role="tabpanel" id="disc-panel-birthday" aria-labelledby="disc-tab-birthday" style={{ display: tab === 'birthday' ? 'flex' : 'none', flexDirection: 'column', gap: 16 }}>
+          <SaveBar dirty={dirtyBirthday} saving={saving} success={success && savedTab === 'birthday'} error={savedTab === 'birthday' ? error : ''} onSave={() => saveTab('birthday')} onDiscard={() => discardTab('birthday')} />
           {/* Birthday collection methods */}
           <div style={{ ...DS.card, marginBottom: 0 }}>
             <div style={{ fontSize: 14, fontWeight: 700, color: DS.gray900, marginBottom: 4 }}>
@@ -2310,7 +2411,6 @@ export default function Discounts({ shop }) {
           </div>
 
 
-          <SaveBar dirty={dirtyBirthday} saving={saving} success={success && savedTab === 'birthday'} error={savedTab === 'birthday' ? error : ''} onSave={() => saveTab('birthday')} onDiscard={() => discardTab('birthday')} />
         </div>
         </>
       )}
@@ -2329,4 +2429,4 @@ export default function Discounts({ shop }) {
   );
 }
 
-export { buildPayload, tabPayload, tabDirty, pickKeys, TAB_KEYS };
+export { buildPayload, tabPayload, tabDirty, pickKeys, TAB_KEYS, TABS };

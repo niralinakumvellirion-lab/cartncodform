@@ -1,13 +1,13 @@
 /**
- * Phase 33 — Discounts split into tabs: Popup offer · Birthday gift · Buy more, save more.
- * Each tab saves only its own settings; a Save / Discard bar shows unsaved changes.
+ * Discounts (phase 33 parts, phase 57 simple design): a home with one row per discount; Edit opens that editor.
+ * Each editor saves only its own settings; a dark Unsaved changes bar sits at the top.
  */
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
-import Discounts, { tabPayload, tabDirty, pickKeys, TAB_KEYS } from '../app/admin/screens/Discounts';
+import Discounts, { tabPayload, tabDirty, pickKeys, TAB_KEYS, discountSummaries } from '../app/admin/screens/Discounts';
 
 const SHOP = 'test.myshopify.com';
 const CONFIG = {
@@ -55,55 +55,67 @@ describe('helpers', () => {
   });
 });
 
-describe('Discounts tabs', () => {
-  it('three tabs; Popup offer open first, the others hidden', async () => {
+describe('Discounts home and editors', () => {
+  const openEditor = async (name) => {
+    fireEvent.click(await screen.findByRole('button', { name }));
+  };
+
+  it('home: "2 of 3 on", checklist and three rows with plain summaries; editors hidden', async () => {
     render(<Discounts shop={SHOP} />);
-    await screen.findByDisplayValue('Hello');
-    const tabs = within(screen.getByRole('tablist', { name: 'Discount types' })).getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Popup offer', 'Birthday gift', 'Buy more, save more']);
-    expect(panel('popup').style.display).toBe('flex');
-    expect(panel('birthday').style.display).toBe('none');
-    expect(panel('tiers').style.display).toBe('none');
-    fireEvent.click(screen.getByRole('tab', { name: 'Birthday gift' }));
-    expect(panel('birthday').style.display).toBe('flex');
+    expect(await screen.findByText('2 of 3 on')).toBeInTheDocument();
+    const rows = screen.getByRole('region', { name: 'Your discounts' });
+    expect(within(rows).getByRole('button', { name: 'Popup offer' })).toHaveTextContent('Push 10% off · shown in your sign-up popup');
+    expect(within(rows).getByRole('button', { name: 'Birthday gift' })).toHaveTextContent('15% off, sent 3 days before · asked nowhere yet');
+    expect(within(rows).getByRole('button', { name: 'Buy more, save more' })).toHaveTextContent('Off · bigger discount when shoppers buy more');
+    const checklist = screen.getByRole('region', { name: 'Setup checklist' });
+    expect(within(checklist).getAllByRole('button', { name: 'Set up' })).toHaveLength(1);
     expect(panel('popup').style.display).toBe('none');
-    expect(window.location.search).toContain('tab=birthday');
+    expect(panel('tiers').style.display).toBe('none');
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
   });
 
-  it('opens the tab named in the link (?tab=tiers)', async () => {
+  it('Edit opens the editor with a back button; back returns home and clears the link', async () => {
+    render(<Discounts shop={SHOP} />);
+    await openEditor('Birthday gift');
+    expect(panel('birthday').style.display).toBe('flex');
+    expect(screen.getByRole('heading', { name: 'Birthday gift' })).toBeInTheDocument();
+    expect(window.location.search).toContain('tab=birthday');
+    fireEvent.click(screen.getByRole('button', { name: '← Discounts' }));
+    expect(screen.getByRole('region', { name: 'Your discounts' })).toBeInTheDocument();
+    expect(window.location.search).not.toContain('tab=');
+  });
+
+  it('opens the editor named in the link (?tab=tiers)', async () => {
     window.history.replaceState(null, '', `/admin/discounts?shop=${SHOP}&tab=tiers`);
     render(<Discounts shop={SHOP} />);
     await waitFor(() => expect(panel('tiers')).not.toBeNull());
     expect(panel('tiers').style.display).toBe('block');
   });
 
-  it('Save is off until something changes; Popup offer saves only popup settings', async () => {
+  it('Popup offer: the bar appears after a change and saves only popup settings', async () => {
     render(<Discounts shop={SHOP} />);
+    await openEditor('Popup offer');
     const input = await screen.findByDisplayValue('Hello');
-    const bar = within(panel('popup')).getByTestId('disc-savebar');
-    const save = within(bar).getByRole('button', { name: 'Save' });
-    expect(save).toBeDisabled();
-    expect(bar).toHaveTextContent('All changes saved');
-
+    expect(within(panel('popup')).queryByTestId('disc-savebar')).toBeNull();
     fireEvent.change(input, { target: { value: 'Welcome' } });
-    expect(bar).toHaveTextContent('You have unsaved changes');
-    expect(screen.getByRole('tab', { name: /Popup offer/ })).toHaveTextContent('•');
-    fireEvent.click(save);
+    const bar = within(panel('popup')).getByTestId('disc-savebar');
+    expect(bar).toHaveTextContent('Unsaved changes');
+    fireEvent.click(within(bar).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(discountPatches()).toHaveLength(1));
     const body = discountPatches()[0][2];
     expect(body.offerHeadline).toBe('Welcome');
     expect(body.birthdayCapture).toBeUndefined();
     expect(body.birthdayDiscount).toBeUndefined();
-    await waitFor(() => expect(bar).toHaveTextContent('Saved'));
-    expect(save).toBeDisabled();
+    await waitFor(() => expect(within(panel('popup')).getByTestId('disc-savebar')).toHaveTextContent('✓ Saved'));
   });
 
-  it('Birthday gift saves only birthday settings and keeps unsaved popup edits on screen', async () => {
+  it('Birthday gift saves only birthday settings and keeps unsaved popup edits (shown on the home row)', async () => {
     render(<Discounts shop={SHOP} />);
-    const input = await screen.findByDisplayValue('Hello');
-    fireEvent.change(input, { target: { value: 'Not saved yet' } });
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Birthday gift' }));
+    await openEditor('Popup offer');
+    fireEvent.change(await screen.findByDisplayValue('Hello'), { target: { value: 'Not saved yet' } });
+    fireEvent.click(screen.getByRole('button', { name: '← Discounts' }));
+    expect(within(screen.getByRole('button', { name: 'Popup offer' })).getByText('Unsaved')).toBeInTheDocument();
+    await openEditor('Birthday gift');
     const entryRow = within(panel('birthday')).getAllByRole('switch')
       .find((el) => el.closest('div').parentElement.textContent.includes('Entry popup'));
     fireEvent.click(entryRow);
@@ -115,18 +127,29 @@ describe('Discounts tabs', () => {
     expect(body.offerHeadline).toBeUndefined();
     expect(body.pushDiscount).toBeUndefined();
     expect(screen.getByDisplayValue('Not saved yet')).toBeInTheDocument();
-    expect(within(panel('popup')).getByTestId('disc-savebar')).toHaveTextContent('You have unsaved changes');
+    expect(within(panel('popup')).getByTestId('disc-savebar')).toHaveTextContent('Unsaved changes');
   });
 
-  it('Discard puts the tab back as it was saved', async () => {
+  it('Discard puts the editor back as it was saved', async () => {
     render(<Discounts shop={SHOP} />);
-    const input = await screen.findByDisplayValue('Hello');
-    fireEvent.change(input, { target: { value: 'Oops' } });
-    const bar = within(panel('popup')).getByTestId('disc-savebar');
-    fireEvent.click(within(bar).getByRole('button', { name: 'Discard' }));
+    await openEditor('Popup offer');
+    fireEvent.change(await screen.findByDisplayValue('Hello'), { target: { value: 'Oops' } });
+    fireEvent.click(within(within(panel('popup')).getByTestId('disc-savebar')).getByRole('button', { name: 'Discard' }));
     expect(screen.getByDisplayValue('Hello')).toBeInTheDocument();
-    expect(bar).toHaveTextContent('All changes saved');
+    expect(within(panel('popup')).queryByTestId('disc-savebar')).toBeNull();
     expect(apiSend.mock.calls.filter(([, m]) => m === 'PATCH')).toHaveLength(0);
+  });
+
+  it('summaries: both popup discounts, birthday ways, tiers best percent', () => {
+    const s = discountSummaries({
+      pushDiscount: { enabled: true, percentage: 10 }, emailDiscount: { enabled: true, percentage: 20 },
+      birthdayDiscount: { enabled: true, percentage: 25, leadDays: 1 },
+      birthdayCapture: { postOrder: { enabled: true }, banner: { enabled: true } },
+      quantityTiers: { enabled: true, tiers: [{ minQty: 2, percent: 10 }, { minQty: 3, percent: 18 }] },
+    });
+    expect(s.popup.summary).toBe('Push 10% off · Email 20% off · shown in your sign-up popup');
+    expect(s.birthday.summary).toBe('25% off, sent 1 day before · asked after the order, in a top banner');
+    expect(s.tiers.summary).toBe('2 levels · up to 18% off · on product pages and at checkout');
   });
 });
 
