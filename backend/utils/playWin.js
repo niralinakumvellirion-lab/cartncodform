@@ -407,7 +407,87 @@ async function gameStats(shopDomain, now = new Date()) {
   };
 }
 
+const REPORT_DAYS = Object.freeze([7, 14, 30]);
+
+function dayKey(date, timezone) {
+  try {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: timezone || 'Asia/Kolkata' }).format(date);
+  } catch (e) {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(date);
+  }
+}
+
+/**
+ * Results for the admin: day by day (newest first) and per prize level, for the last `days` days in the
+ * store's time zone. Orders count on the day they were placed.
+ */
+async function gameReport(shopDomain, { days = 14, timezone = 'Asia/Kolkata', now = new Date() } = {}) {
+  const n = REPORT_DAYS.includes(Number(days)) ? Number(days) : 14;
+  const keys = [];
+  for (let i = 0; i < n; i++) keys.push(dayKey(new Date(now.getTime() - i * DAY_MS), timezone));
+  const inRange = new Set(keys);
+  // One extra day so the first local day is complete whatever the time zone.
+  const since = new Date(now.getTime() - (n + 1) * DAY_MS);
+  const [rounds, codes] = await Promise.all([
+    GameRound.find({ shopDomain, startedAt: { $gte: since } }).select('sessionId startedAt finishedAt percent').lean(),
+    GameCode.find({ shopDomain, $or: [{ createdAt: { $gte: since } }, { usedAt: { $gte: since } }] })
+      .select('percent createdAt usedAt paidOnline orderTotal').lean(),
+  ]);
+
+  const day = new Map(keys.map((k) => [k, { date: k, plays: 0, players: new Set(), wins: 0, codesGiven: 0, orders: 0, revenue: 0 }]));
+  for (const r of rounds) {
+    const d = day.get(dayKey(r.startedAt, timezone));
+    if (!d) continue;
+    d.players.add(r.sessionId);
+    if (r.finishedAt) d.plays += 1;
+    if (r.percent > 0) d.wins += 1;
+  }
+  const prize = new Map();
+  const level = (p) => {
+    if (!prize.has(p)) prize.set(p, { percent: p, codesGiven: 0, used: 0, paidOnline: 0, usedWithCod: 0, revenue: 0 });
+    return prize.get(p);
+  };
+  for (const c of codes) {
+    if (inRange.has(dayKey(c.createdAt, timezone))) {
+      day.get(dayKey(c.createdAt, timezone)).codesGiven += 1;
+      level(c.percent).codesGiven += 1;
+    }
+    if (c.usedAt && inRange.has(dayKey(c.usedAt, timezone))) {
+      const total = Number(c.orderTotal) || 0;
+      const d = day.get(dayKey(c.usedAt, timezone));
+      d.orders += 1;
+      d.revenue += total;
+      const l = level(c.percent);
+      l.used += 1;
+      l.revenue += total;
+      if (c.paidOnline === true) l.paidOnline += 1; else l.usedWithCod += 1;
+    }
+  }
+  const money = (v) => Math.round(v * 100) / 100;
+  const byDay = keys.map((k) => {
+    const d = day.get(k);
+    return { ...d, players: d.players.size, revenue: money(d.revenue) };
+  });
+  const byPrize = [...prize.values()].sort((a, b) => a.percent - b.percent).map((l) => ({ ...l, revenue: money(l.revenue) }));
+  const sum = (f) => byDay.reduce((t, d) => t + d[f], 0);
+  return {
+    days: n,
+    timezone,
+    byDay,
+    byPrize,
+    totals: {
+      plays: sum('plays'),
+      players: new Set(rounds.filter((r) => inRange.has(dayKey(r.startedAt, timezone))).map((r) => r.sessionId)).size,
+      wins: sum('wins'),
+      codesGiven: sum('codesGiven'),
+      orders: sum('orders'),
+      revenue: money(sum('revenue')),
+    },
+  };
+}
+
 module.exports = {
+  REPORT_DAYS, gameReport,
   DEFAULTS, ITEMS, DURATION_S, MAX_SCORE, PERCENT_MAX, CODE_PREFIX,
   sanitizeSettings, publicSettings, getSettings, saveSettings, gameAllowed, prizeFor,
   storefrontConfig, startRound, finishRound, claimCode,

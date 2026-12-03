@@ -22,13 +22,31 @@ const STATS = { plays: 12, players: 9, wins: 6, codesGiven: 5, ordersWithCode: 3
 function payload(over = {}, settings = SETTINGS) {
   return { settings: JSON.parse(JSON.stringify(settings)), stats: STATS, allowed: true, planName: 'Starter', limits: { maxScore: 600, maxPercent: 30 }, ...over };
 }
+const REPORT = {
+  days: 14,
+  byDay: [
+    { date: '2026-12-03', plays: 7, players: 5, wins: 4, codesGiven: 3, orders: 2, revenue: 1800 },
+    { date: '2026-12-02', plays: 0, players: 0, wins: 0, codesGiven: 0, orders: 0, revenue: 0 },
+    { date: '2026-12-01', plays: 5, players: 4, wins: 2, codesGiven: 2, orders: 1, revenue: 600 },
+  ],
+  byPrize: [
+    { percent: 5, codesGiven: 2, used: 1, paidOnline: 1, usedWithCod: 0, revenue: 600 },
+    { percent: 10, codesGiven: 3, used: 2, paidOnline: 1, usedWithCod: 1, revenue: 1800 },
+  ],
+  totals: { plays: 12, players: 9, wins: 6, codesGiven: 5, orders: 3, revenue: 2400 },
+};
+let reportFor = () => REPORT;
+
 function mockApi(p = payload()) {
-  apiGet.mockImplementation(() => Promise.resolve(JSON.parse(JSON.stringify(p))));
+  apiGet.mockImplementation((url) => Promise.resolve(JSON.parse(JSON.stringify(
+    url.includes('/report') ? reportFor(url) : p,
+  ))));
   apiSend.mockImplementation((url, method, body) => Promise.resolve(payload({}, body)));
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
+  reportFor = () => REPORT;
   mockApi();
 });
 
@@ -57,6 +75,7 @@ test('on: badge, checklist with theme link, sections, results and preview', asyn
   expect(screen.getByRole('button', { name: 'Game look' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Prizes' })).toBeTruthy();
   const results = screen.getByRole('region', { name: 'Results' });
+  await within(results).findByRole('table', { name: 'Results by prize' });
   expect(results.textContent).toContain('12');
   expect(results.textContent).toContain('2 paid online · 1 COD');
   expect(screen.getByTestId('pwp-strip').textContent).toContain('Play & win extra 10% off');
@@ -113,6 +132,29 @@ test('Free plan: locked card with a link to plans, no switch', async () => {
   expect(screen.getByText('Play & win is in the Starter plan and above')).toBeTruthy();
   expect(screen.getByRole('link', { name: 'See plans' }).getAttribute('href')).toBe(`/admin/plans?shop=${encodeURIComponent(SHOP)}`);
   expect(screen.queryByRole('switch')).toBeNull();
+});
+
+test('results (55d): by prize, day by day (active days only, newest first), period switch, empty and error', async () => {
+  await renderScreen();
+  const results = screen.getByRole('region', { name: 'Results' });
+  const prize = await within(results).findByRole('table', { name: 'Results by prize' });
+  const prizeRows = within(prize).getAllByRole('row').slice(1).map((r) => r.textContent);
+  expect(prizeRows[0]).toMatch(/^5% off2150%10/);
+  expect(prizeRows[1]).toMatch(/^10% off3267%11/);
+  const days = within(results).getByRole('table', { name: 'Results day by day' });
+  const dayRows = within(days).getAllByRole('row').slice(1).map((r) => r.firstChild.textContent);
+  expect(dayRows).toEqual(['3 Dec', '1 Dec']);
+  expect(apiGet).toHaveBeenCalledWith(`/api/play-win/${SHOP}/report?days=14`);
+
+  reportFor = () => ({ ...REPORT, days: 7, byDay: REPORT.byDay.map((d) => ({ ...d, plays: 0, codesGiven: 0, orders: 0 })), byPrize: [], totals: { plays: 0, players: 0, wins: 0, codesGiven: 0, orders: 0, revenue: 0 } });
+  fireEvent.click(within(results).getByRole('button', { name: '7 days' }));
+  await within(results).findByText('No plays in the last 7 days yet. Once shoppers play, each day shows here.');
+  expect(within(results).getByText('No codes given in the last 7 days yet.')).toBeTruthy();
+  expect(apiGet).toHaveBeenCalledWith(`/api/play-win/${SHOP}/report?days=7`);
+
+  apiGet.mockImplementation((url) => (url.includes('/report') ? Promise.reject(new Error('x')) : Promise.resolve(payload())));
+  fireEvent.click(within(results).getByRole('button', { name: '30 days' }));
+  await within(results).findByText('Could not load the results.');
 });
 
 test('preview modes and honest copy', () => {
