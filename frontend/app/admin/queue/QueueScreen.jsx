@@ -664,7 +664,7 @@ function DayDetailsPanel({
 
   return (
     <div style={{
-      background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14,
+      background: '#fff', borderRadius: 12, boxShadow: '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)',
       overflow: 'hidden', display: 'flex', flexDirection: 'column',
     }}>
       {/* Panel header */}
@@ -1005,7 +1005,7 @@ function AddEngagementView({
   const canSave = pushValid || emailValid || waValid;
 
   return (
-    <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, overflow: 'hidden' }}>
+    <div style={{ background: '#fff', borderRadius: 12, boxShadow: '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)', overflow: 'hidden' }}>
       {/* Header */}
       <div style={{ padding: '12px 16px', borderBottom: '1px solid #f3f4f6' }}>
         <button
@@ -2293,17 +2293,23 @@ export default function QueueScreen({ shop }) {
   return (
     <div
       style={{
-        padding: isMobileView ? '20px 12px 32px' : '24px 20px 32px',
+        padding: isMobileView ? '16px 12px 32px' : '20px 20px 32px',
         maxWidth: '1400px',
         margin: '0 auto',
+        // Phase 62: same page look as the other simple pages.
+        fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif",
+        WebkitFontSmoothing: 'antialiased',
+        color: '#303030',
+        background: '#F1F1F1',
+        minHeight: '100vh',
       }}
     >
       {/* PAGE HEADER */}
-      <div style={{ marginBottom: 28 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 800, color: '#0f0f0f', margin: '0 0 4px', letterSpacing: '-0.3px' }}>
+      <div style={{ marginBottom: 20, padding: '4px 2px 0' }}>
+        <h1 style={{ fontSize: 20, lineHeight: '28px', fontWeight: 650, color: '#303030', margin: 0, letterSpacing: '-0.01em' }}>
           Queue
         </h1>
-        <p style={{ fontSize: 13, color: '#9ca3af', margin: 0 }}>
+        <p style={{ fontSize: 13, lineHeight: '20px', color: '#616161', margin: '2px 0 0' }}>
           Plan, schedule, and track your festival notifications before they go out.
         </p>
       </div>
@@ -2325,7 +2331,7 @@ export default function QueueScreen({ shop }) {
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
             marginBottom: 16, flexWrap: 'wrap', gap: 12,
           }}>
-            <div style={{ fontSize: 19, fontWeight: 600, color: '#111827' }}>
+            <div style={{ fontSize: 16, lineHeight: '24px', fontWeight: 650, color: '#303030' }}>
               {currentMonth.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -2498,7 +2504,7 @@ export default function QueueScreen({ shop }) {
             <div>
               {/* Planning header */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-                <div style={{ fontSize: 18, fontWeight: 650, color: '#111827' }}>Planning</div>
+                <div style={{ fontSize: 16, lineHeight: '24px', fontWeight: 650, color: '#303030' }}>Planning</div>
                 <div style={{ display: 'flex', border: '1px solid #e5e7eb', borderRadius: 8, background: '#f9fafb', padding: 2, gap: 2 }}>
                   {[
                     { key: 'scheduled', label: 'Scheduled', count: festivalItems.filter(i => i.status === 'draft' || i.status === 'approved').length },
@@ -2551,7 +2557,7 @@ export default function QueueScreen({ shop }) {
                     <span style={{ fontSize: 11, color: '#9ca3af' }}>{subLabel}</span>
                   </div>
                   <div style={{
-                    background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12,
+                    background: '#fff', borderRadius: 12, boxShadow: '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)',
                     overflow: 'hidden',
                   }}>
                     {group.items.map((item, ii) => {
@@ -2701,23 +2707,27 @@ export default function QueueScreen({ shop }) {
           list (filter tabs, stats row, table/card list, pagination),
           preserved exactly as it was, now wrapped in a collapsible
           section that defaults to collapsed. */}
-      <div style={{ marginTop: 32 }}>
+      <div style={{ marginTop: 24 }}>
         <button
           onClick={() => setSentNotifsOpen(o => !o)}
-          onMouseEnter={e => e.currentTarget.style.background = '#f9fafb'}
+          aria-expanded={sentNotifsOpen}
+          onMouseEnter={e => e.currentTarget.style.background = '#FAFAFA'}
           onMouseLeave={e => e.currentTarget.style.background = '#fff'}
           style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            width: '100%', padding: '12px 16px', borderRadius: 10,
-            border: '1px solid #e5e7eb', background: '#fff', cursor: 'pointer',
-            transition: 'background 0.15s',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+            width: '100%', padding: '14px 16px', borderRadius: 12,
+            border: 'none', boxShadow: '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)', background: '#fff', cursor: 'pointer',
+            transition: 'background 0.15s', fontFamily: 'inherit', textAlign: 'left',
           }}
         >
-          <span style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>
-            Sent notifications{total > 0 ? ` (${total})` : ''}
+          <span style={{ display: 'flex', flexDirection: 'column' }}>
+            <span style={{ fontSize: 14, lineHeight: '20px', fontWeight: 650, color: '#303030' }}>
+              Sent notifications{total > 0 ? ` (${total})` : ''}
+            </span>
+            <span style={{ fontSize: 13, lineHeight: '20px', color: '#616161' }}>Messages already sent, still waiting or failed</span>
           </span>
-          <span style={{ fontSize: 13, color: '#9ca3af' }}>
-            {sentNotifsOpen ? '▲ Hide' : '▼ Show'}
+          <span style={{ fontSize: 13, fontWeight: 550, color: '#303030', height: 30, display: 'inline-flex', alignItems: 'center', padding: '0 12px', borderRadius: 8, boxShadow: '0 1px 0 #E3E3E3, inset 0 -1px 0 #B5B5B5, 0 0 0 1px #E3E3E3', background: '#fff', flexShrink: 0 }}>
+            {sentNotifsOpen ? 'Hide' : 'Show'}
           </span>
         </button>
 
