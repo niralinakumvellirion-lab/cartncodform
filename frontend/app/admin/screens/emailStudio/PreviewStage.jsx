@@ -50,12 +50,27 @@ function measureNatH(iframe) {
 }
 
 /**
- * Phase 71 — "Fit" fits the email's WIDTH only, so the text stays readable and the preview scrolls.
- * (Fitting the height too shrank a full email to ~45 %.) Never above 100 %, never below 50 %.
+ * Phase 73 — "Fit" shows the WHOLE email with no scrolling: as big as both the width and the height of the box allow,
+ * never above 100 %. Unknown sizes are ignored.
  */
-export function fitScale(containerW, emailW) {
-  if (!containerW || !emailW) return 1;
-  return Math.max(0.5, Math.min(1, containerW / emailW));
+export function fitScale(boxW, emailW, boxH, emailH) {
+  let k = 1;
+  if (boxW > 0 && emailW > 0) k = Math.min(k, boxW / emailW);
+  if (boxH > 0 && emailH > 0) k = Math.min(k, boxH / emailH);
+  return k;
+}
+
+/** Height the email may use: the stage's max height minus its padding/border and the bars above the email. */
+function usableHeight(container, box) {
+  if (!container || !box || typeof window === 'undefined') return 0;
+  const stage = container.parentElement || container;
+  const cs = window.getComputedStyle(stage);
+  let maxH = parseFloat(cs.maxHeight);
+  if (!isFinite(maxH) || maxH <= 0) maxH = window.innerHeight - 24;
+  const chrome = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
+    + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+  const above = box.getBoundingClientRect().top - container.getBoundingClientRect().top;
+  return Math.max(1, maxH - chrome - above - 16); // 16 = mailbox padding 8 + 8
 }
 
 export default function PreviewStage({
@@ -96,7 +111,8 @@ export default function PreviewStage({
       // Bring the changed part into view by scrolling the mailbox box (not scrollIntoView, which would move the admin page).
       const box = boxRef.current;
       const el = n && doc && doc.querySelector('.ccf-hl');
-      if (box && el && el !== doc.body) {
+      // Only "Actual size" scrolls; in Fit the whole email is already on screen.
+      if (box && el && el !== doc.body && viewModeRef.current === 'actual') {
         const k = scaleRef.current || 1;
         const top = el.getBoundingClientRect().top * k;
         const bottom = el.getBoundingClientRect().bottom * k;
@@ -117,6 +133,8 @@ export default function PreviewStage({
   useEffect(() => { paintHighlight(); }, [hlKey, paintHighlight]);
   const [scale, setScale] = useState(1);
   scaleRef.current = viewMode === 'actual' ? 1 : scale;
+  const viewModeRef = useRef(viewMode);
+  viewModeRef.current = viewMode;
 
   const fit = useCallback(() => {
     const iW = deviceView === 'desktop' ? DESKTOP_W : MOBILE_W;
@@ -131,11 +149,10 @@ export default function PreviewStage({
     if (!c) return;
     const cW = c.clientWidth;
     if (!cW) return;
-    const PAD = 16; // mailbox padding 8 + 8
     const h = measureNatH(iframeRef.current);
     setNatH(h);
-    setScale(fitScale(Math.max(cW - PAD, 1), iW));
-    requestAnimationFrame(checkMore);
+    setScale(fitScale(Math.max(cW - 16, 1), iW, usableHeight(c, boxRef.current), h));
+    setMore(false);
   }, [deviceView, viewMode, checkMore]);
 
   // Re-init iframe on mount and when deviceView changes.
@@ -287,8 +304,8 @@ export default function PreviewStage({
       <div ref={boxRef} data-testid="mailbox" className="es-mailbox" onScroll={checkMore} style={{
         flex: 1,
         minHeight: 0,
-        overflowY: 'auto',
-        overflowX: viewMode === 'actual' ? 'auto'   : 'hidden',
+        overflowY: viewMode === 'actual' ? 'auto' : 'hidden',
+        overflowX: viewMode === 'actual' ? 'auto' : 'hidden',
         display: 'flex',
         justifyContent: 'center',
         alignItems: 'flex-start',
@@ -328,7 +345,7 @@ export default function PreviewStage({
         position: 'absolute', left: 0, right: 0, bottom: 0, height: 56, pointerEvents: 'none',
         borderRadius: '0 0 10px 10px',
         background: 'linear-gradient(to bottom, rgba(232,232,238,0), rgba(232,232,238,.95))',
-        opacity: more ? 1 : 0, transition: 'opacity .2s',
+        opacity: more && viewMode === 'actual' ? 1 : 0, transition: 'opacity .2s',
       }} />
       </div>
     </div>
