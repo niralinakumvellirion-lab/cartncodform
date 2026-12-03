@@ -1,0 +1,415 @@
+'use strict';
+
+/**
+ * "Play & win" game (phase 55).
+ * A shopper plays a 30-second catch game on the product page. The score picks a prize (e.g. 5 / 7 / 10 %
+ * off); after entering an email with consent they get a one-time Shopify discount code meant for online
+ * payment. Orders that use a code are counted from orders/create; unused codes are deleted from Shopify
+ * by the poller after they expire.
+ *
+ * The score is reported by the browser, so it can be faked. The server limits the damage: a round must
+ * be started here, must last the full game, the score is capped, plays per visitor per day are limited,
+ * one code per email per 30 days, and every code is single use. Worst case a cheater gets the top prize
+ * once.
+ */
+const crypto = require('crypto');
+const Store = require('../models/Store');
+const GameConfig = require('../models/GameConfig');
+const GameRound = require('../models/GameRound');
+const GameCode = require('../models/GameCode');
+const { PLANS, tierOf, monthStart } = require('./plans');
+const { shopifyGraphQL } = require('./shopifyGraphQL');
+const { hashEmail } = require('./reviewsCore');
+const { paidByCod } = require('./prepaidOffer');
+
+const DURATION_S = 30;
+const MIN_ROUND_MS = (DURATION_S - 3) * 1000;
+const MAX_ROUND_MS = 10 * 60 * 1000;
+const MAX_SCORE = 600;
+const PERCENT_MAX = 30;
+const EMAIL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const CLEANUP_GRACE_MS = 60 * 60 * 1000;
+const CODE_PREFIX = 'PLAY-';
+
+const ITEMS = Object.freeze(['tee', 'saree', 'kurti', 'shoe', 'bag', 'jewel', 'gift']);
+
+const DEFAULTS = Object.freeze({
+  enabled: false,
+  item: 'tee',
+  title: 'Play & win extra off',
+  buttonText: 'Play',
+  accentColor: '#F5C518',
+  prizes: Object.freeze([
+    Object.freeze({ minScore: 150, percent: 5 }),
+    Object.freeze({ minScore: 250, percent: 7 }),
+    Object.freeze({ minScore: 350, percent: 10 }),
+  ]),
+  codeDays: 7,
+  playsPerDay: 3,
+});
+const TEXT_MAX = { title: 50, buttonText: 20 };
+
+const SESSION_RE = /^[A-Za-z0-9-]{8,64}$/;
+const ROUND_RE = /^[a-f0-9]{32}$/;
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[A-Za-z]{2,24}$/;
+
+const fail = (status, error) => ({ status, body: { ok: false, error } });
+const UNAVAILABLE = 'The game is not available right now.';
+
+// ---------------------------------------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------------------------------------
+
+function cleanText(v, max) {
+  return String(v == null ? '' : v).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+function intIn(v, min, max) {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= min && n <= max ? n : null;
+}
+
+/** -> { ok: true, settings } | { ok: false, error } */
+function sanitizeSettings(input) {
+  const src = input && typeof input === 'object' ? input : {};
+  const s = {};
+  s.enabled = src.enabled === true;
+  s.item = ITEMS.includes(src.item) ? src.item : DEFAULTS.item;
+  s.title = cleanText(src.title, TEXT_MAX.title) || DEFAULTS.title;
+  s.buttonText = cleanText(src.buttonText, TEXT_MAX.buttonText) || DEFAULTS.buttonText;
+  s.accentColor = /^#[0-9a-fA-F]{6}$/.test(String(src.accentColor || '')) ? String(src.accentColor) : DEFAULTS.accentColor;
+
+  const codeDays = intIn(src.codeDays, 1, 30);
+  if (codeDays == null) return { ok: false, error: 'Code valid for must be 1 to 30 days.' };
+  s.codeDays = codeDays;
+  const plays = intIn(src.playsPerDay, 1, 10);
+  if (plays == null) return { ok: false, error: 'Plays per day must be 1 to 10.' };
+  s.playsPerDay = plays;
+
+  const prizes = Array.isArray(src.prizes) ? src.prizes : [];
+  if (prizes.length < 1 || prizes.length > 3) return { ok: false, error: 'Add 1 to 3 prize levels.' };
+  const clean = [];
+  for (const p of prizes) {
+    const minScore = intIn(p && p.minScore, 1, MAX_SCORE);
+    const percent = intIn(p && p.percent, 1, PERCENT_MAX);
+    if (minScore == null) return { ok: false, error: `Scores must be 1 to ${MAX_SCORE}.` };
+    if (percent == null) return { ok: false, error: `Discounts must be 1 to ${PERCENT_MAX}%.` };
+    clean.push({ minScore, percent });
+  }
+  clean.sort((a, b) => a.minScore - b.minScore);
+  for (let i = 1; i < clean.length; i++) {
+    if (clean[i].minScore === clean[i - 1].minScore) return { ok: false, error: 'Each prize level needs a different score.' };
+    if (clean[i].percent <= clean[i - 1].percent) return { ok: false, error: 'A higher score must give a bigger discount.' };
+  }
+  s.prizes = clean;
+  return { ok: true, settings: s };
+}
+
+function publicSettings(doc) {
+  const d = doc || {};
+  const out = {};
+  for (const k of Object.keys(DEFAULTS)) {
+    const v = d[k];
+    out[k] = v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)
+      ? (k === 'prizes' ? DEFAULTS.prizes.map((p) => ({ ...p })) : DEFAULTS[k])
+      : (k === 'prizes' ? v.map((p) => ({ minScore: p.minScore, percent: p.percent })) : v);
+  }
+  return out;
+}
+
+async function getSettings(shopDomain) {
+  return publicSettings(await GameConfig.findOne({ shopDomain }).lean());
+}
+
+async function saveSettings(shopDomain, settings) {
+  await GameConfig.updateOne({ shopDomain }, { $set: { ...settings, updatedAt: new Date() } }, { upsert: true });
+  return getSettings(shopDomain);
+}
+
+/** Same plans as the Prepaid offer (Starter and above): the prize is a discount for paying online. */
+function gameAllowed(store) {
+  return PLANS[tierOf(store)].prepaidOffer === true;
+}
+
+/** Highest prize level reached by the score; 0 = no prize. */
+function prizeFor(score, prizes) {
+  let percent = 0;
+  for (const p of prizes || []) if (score >= p.minScore) percent = Math.max(percent, p.percent);
+  return percent;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Rate limits (in memory, per server)
+// ---------------------------------------------------------------------------------------------------------
+
+const hits = new Map();
+function allow(key, limit, windowMs, now) {
+  if (hits.size > 5000) hits.clear();
+  const recent = (hits.get(key) || []).filter((t) => now - t < windowMs);
+  if (recent.length >= limit) { hits.set(key, recent); return false; }
+  recent.push(now);
+  hits.set(key, recent);
+  return true;
+}
+function _resetRateLimits() { hits.clear(); }
+
+// ---------------------------------------------------------------------------------------------------------
+// Storefront
+// ---------------------------------------------------------------------------------------------------------
+
+async function liveStore(shopDomain) {
+  const store = await Store.findOne({ shopDomain });
+  if (!store || store.subscriptionStatus === 'uninstalled' || store.suspended) return null;
+  return store;
+}
+
+/** Settings the storefront needs; { enabled: false } when the game is off or not in the plan. */
+async function storefrontConfig(shopDomain) {
+  const store = await liveStore(shopDomain);
+  if (!store || !gameAllowed(store)) return { enabled: false };
+  const s = await getSettings(shopDomain);
+  if (!s.enabled) return { enabled: false };
+  return {
+    enabled: true,
+    item: s.item,
+    title: s.title,
+    buttonText: s.buttonText,
+    accentColor: s.accentColor,
+    prizes: s.prizes,
+    topPercent: Math.max(...s.prizes.map((p) => p.percent)),
+    duration: DURATION_S,
+    codeDays: s.codeDays,
+  };
+}
+
+/** POST start -> { roundId, duration, playsLeft } */
+async function startRound({ shop, sessionId, now = new Date() }) {
+  if (!SESSION_RE.test(String(sessionId || ''))) return fail(400, 'Missing visitor');
+  const store = await liveStore(shop);
+  if (!store || !gameAllowed(store)) return fail(403, UNAVAILABLE);
+  const s = await getSettings(shop);
+  if (!s.enabled) return fail(403, UNAVAILABLE);
+  const t = now.getTime();
+  if (!allow(`s|${shop}`, 600, 60 * 60 * 1000, t) || !allow(`v|${shop}|${sessionId}`, 6, 60 * 1000, t)) {
+    return fail(429, 'Too many tries. Please wait a little.');
+  }
+  const today = await GameRound.countDocuments({ shopDomain: shop, sessionId, startedAt: { $gte: new Date(t - DAY_MS) } });
+  if (today >= s.playsPerDay) return fail(429, 'You have used all your plays for today. Come back tomorrow!');
+  const roundId = crypto.randomBytes(16).toString('hex');
+  await GameRound.create({ shopDomain: shop, roundId, sessionId, startedAt: now });
+  return { status: 200, body: { ok: true, roundId, duration: DURATION_S, playsLeft: s.playsPerDay - today - 1 } };
+}
+
+/** POST finish { roundId, score } -> { score, percent } */
+async function finishRound({ shop, sessionId, roundId, score, now = new Date() }) {
+  if (!SESSION_RE.test(String(sessionId || '')) || !ROUND_RE.test(String(roundId || ''))) return fail(400, 'Unknown round');
+  const raw = Number(score);
+  if (!Number.isFinite(raw) || raw < 0) return fail(400, 'Bad score');
+  const round = await GameRound.findOne({ shopDomain: shop, roundId, sessionId });
+  if (!round) return fail(404, 'Unknown round');
+  if (round.finishedAt) return { status: 200, body: { ok: true, score: round.score, percent: round.percent } };
+  const elapsed = now.getTime() - round.startedAt.getTime();
+  if (elapsed < MIN_ROUND_MS) return fail(400, 'The round is not over yet.');
+  if (elapsed > MAX_ROUND_MS) return fail(400, 'This round has expired. Play again!');
+  const s = await getSettings(shop);
+  const finalScore = Math.min(Math.floor(raw), MAX_SCORE);
+  const percent = s.enabled ? prizeFor(finalScore, s.prizes) : 0;
+  await GameRound.updateOne({ _id: round._id, finishedAt: null }, { $set: { finishedAt: now, score: finalScore, percent } });
+  return { status: 200, body: { ok: true, score: finalScore, percent } };
+}
+
+const CREATE_MUTATION = `mutation GameCode($basicCodeDiscount: DiscountCodeBasicInput!) {
+  discountCodeBasicCreate(basicCodeDiscount: $basicCodeDiscount) {
+    codeDiscountNode { id }
+    userErrors { field message }
+  }
+}`;
+const DELETE_MUTATION = `mutation GameCodeDelete($id: ID!) {
+  discountCodeDelete(id: $id) { deletedCodeDiscountId userErrors { field message } }
+}`;
+
+function newCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.randomBytes(8);
+  let out = '';
+  for (let i = 0; i < 8; i++) out += alphabet[bytes[i] % alphabet.length];
+  return `${CODE_PREFIX}${out}`;
+}
+
+function codeInput(code, percent, expiresAt, now) {
+  return {
+    title: `Play & win ${percent}% ${code}`,
+    code,
+    startsAt: new Date(now.getTime() - 60 * 1000).toISOString(),
+    endsAt: expiresAt.toISOString(),
+    usageLimit: 1,
+    appliesOncePerCustomer: true,
+    context: { all: 'ALL' },
+    combinesWith: { orderDiscounts: false, productDiscounts: true, shippingDiscounts: true },
+    customerGets: { value: { percentage: percent / 100 }, items: { all: true } },
+  };
+}
+
+/**
+ * POST claim { roundId, email, consent } -> { code, percent, expiresAt, reused }
+ * One code per email per 30 days: an unused code from that window is returned again instead of a new one.
+ */
+async function claimCode({ shop, sessionId, roundId, email, consent, now = new Date() }) {
+  if (!SESSION_RE.test(String(sessionId || '')) || !ROUND_RE.test(String(roundId || ''))) return fail(400, 'Unknown round');
+  const address = String(email || '').trim().toLowerCase();
+  if (address.length > 254 || !EMAIL_RE.test(address)) return fail(400, 'Please enter a valid email.');
+  if (consent !== true) return fail(400, 'Please tick the box to get your code by email and offers.');
+
+  const store = await liveStore(shop);
+  if (!store || !gameAllowed(store)) return fail(403, UNAVAILABLE);
+  const s = await getSettings(shop);
+  if (!s.enabled) return fail(403, UNAVAILABLE);
+  if (!allow(`c|${shop}`, 120, 60 * 60 * 1000, now.getTime())) return fail(429, 'Too many tries. Please wait a few minutes.');
+
+  const round = await GameRound.findOne({ shopDomain: shop, roundId, sessionId });
+  if (!round || !round.finishedAt) return fail(404, 'Unknown round');
+  if (!(round.percent > 0)) return fail(400, 'This score did not win a prize. Play again!');
+  if (round.claimedAt && round.code) {
+    const prev = await GameCode.findOne({ shopDomain: shop, code: round.code }).lean();
+    if (prev) return { status: 200, body: { ok: true, code: prev.code, percent: prev.percent, expiresAt: prev.expiresAt, reused: true } };
+  }
+
+  const emailHash = hashEmail(address);
+  const recent = await GameCode.findOne({
+    shopDomain: shop, emailHash, createdAt: { $gte: new Date(now.getTime() - EMAIL_WINDOW_MS) },
+  }).sort({ createdAt: -1 }).lean();
+  if (recent) {
+    if (recent.usedAt) return fail(409, 'This email already used a game prize this month.');
+    if (recent.expiresAt > now) {
+      await GameRound.updateOne({ _id: round._id }, { $set: { claimedAt: now, code: recent.code } });
+      return { status: 200, body: { ok: true, code: recent.code, percent: recent.percent, expiresAt: recent.expiresAt, reused: true } };
+    }
+  }
+
+  // Take the round so two clicks cannot mint two codes.
+  const taken = await GameRound.findOneAndUpdate({ _id: round._id, claimedAt: null }, { $set: { claimedAt: now } });
+  if (!taken) return fail(409, 'This prize was already claimed.');
+
+  const code = newCode();
+  const expiresAt = new Date(now.getTime() + s.codeDays * DAY_MS);
+  let discountId;
+  try {
+    const { refreshAccessTokenIfNeeded } = require('./shopify');
+    const token = await refreshAccessTokenIfNeeded(store);
+    if (!token) throw new Error('no usable access token');
+    const data = await shopifyGraphQL(shop, token, CREATE_MUTATION, { basicCodeDiscount: codeInput(code, round.percent, expiresAt, now) });
+    const result = data && data.discountCodeBasicCreate;
+    const errs = (result && result.userErrors) || [];
+    if (errs.length) throw new Error(errs.map((e) => e.message).join('; ').slice(0, 300));
+    discountId = result && result.codeDiscountNode && result.codeDiscountNode.id;
+    if (!discountId) throw new Error('no discount id returned');
+  } catch (err) {
+    console.error('[game] discount code not created:', err.message);
+    await GameRound.updateOne({ _id: round._id }, { $set: { claimedAt: null } });
+    return fail(502, 'Could not make your code right now. Please try again.');
+  }
+
+  await GameCode.create({ shopDomain: shop, code, discountId, percent: round.percent, emailHash, roundId, createdAt: now, expiresAt });
+  await GameRound.updateOne({ _id: round._id }, { $set: { code } });
+
+  const { upsertProfile } = require('../services/profileService');
+  upsertProfile(shop, { email: address, sessionId }, {
+    'channels.email.address': address,
+    'channels.email.source': 'game',
+    'channels.email.capturedAt': now,
+    'channels.email.consentedAt': now,
+    lastSeenAt: now,
+  }).catch((err) => console.error('[profile] game upsert error:', err.message));
+
+  return { status: 200, body: { ok: true, code, percent: round.percent, expiresAt, reused: false } };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Orders, clean-up, numbers
+// ---------------------------------------------------------------------------------------------------------
+
+/** orders/create: mark game codes used in this order. Never throws. -> number of codes marked */
+async function recordGameCodeUse(shopDomain, order) {
+  try {
+    const codes = (Array.isArray(order && order.discount_codes) ? order.discount_codes : [])
+      .map((d) => String((d && d.code) || '').trim().toUpperCase())
+      .filter((c) => c.startsWith(CODE_PREFIX));
+    if (!shopDomain || !codes.length) return 0;
+    const total = Number(order.current_total_price || order.total_price);
+    const res = await GameCode.updateMany(
+      { shopDomain, code: { $in: codes }, usedAt: null },
+      { $set: {
+        usedAt: new Date(),
+        orderId: order.id != null ? String(order.id) : null,
+        orderTotal: Number.isFinite(total) ? total : null,
+        paidOnline: !paidByCod(order),
+      } }
+    );
+    return res.modifiedCount || 0;
+  } catch (err) {
+    console.error('[game] order record error:', err.message);
+    return 0;
+  }
+}
+
+/** Poller: delete unused codes from Shopify after they expire. */
+async function cleanupExpiredGameCodes({ limit = 10, now = new Date() } = {}) {
+  const due = await GameCode.find({
+    usedAt: null, deletedAt: null, expiresAt: { $lt: new Date(now.getTime() - CLEANUP_GRACE_MS) },
+  }).limit(limit).lean();
+  if (!due.length) return { deleted: 0, failed: 0 };
+  const { refreshAccessTokenIfNeeded } = require('./shopify');
+  const tokens = new Map();
+  let deleted = 0;
+  let failed = 0;
+  for (const c of due) {
+    try {
+      if (!tokens.has(c.shopDomain)) {
+        const store = await Store.findOne({ shopDomain: c.shopDomain });
+        tokens.set(c.shopDomain, store && store.subscriptionStatus !== 'uninstalled' ? await refreshAccessTokenIfNeeded(store) : null);
+      }
+      const token = tokens.get(c.shopDomain);
+      if (token) {
+        const data = await shopifyGraphQL(c.shopDomain, token, DELETE_MUTATION, { id: c.discountId });
+        const errs = (data && data.discountCodeDelete && data.discountCodeDelete.userErrors) || [];
+        if (errs.length) console.warn('[game] code delete:', errs[0].message);
+      }
+      deleted++;
+    } catch (err) {
+      failed++;
+      console.warn('[game] code delete failed:', err.message);
+    }
+    await GameCode.updateOne({ _id: c._id }, { deletedAt: now });
+  }
+  return { deleted, failed };
+}
+
+/** This month's numbers for the admin. */
+async function gameStats(shopDomain, now = new Date()) {
+  const since = monthStart(now);
+  const [rounds, codes] = await Promise.all([
+    GameRound.find({ shopDomain, startedAt: { $gte: since } }).select('sessionId finishedAt percent').lean(),
+    GameCode.find({ shopDomain, createdAt: { $gte: since } }).select('percent usedAt paidOnline orderTotal').lean(),
+  ]);
+  const used = codes.filter((c) => c.usedAt);
+  const online = used.filter((c) => c.paidOnline === true);
+  const sum = (list, f) => Math.round(list.reduce((t, r) => t + (Number(r[f]) || 0), 0) * 100) / 100;
+  return {
+    plays: rounds.filter((r) => r.finishedAt).length,
+    players: new Set(rounds.map((r) => r.sessionId)).size,
+    wins: rounds.filter((r) => r.percent > 0).length,
+    codesGiven: codes.length,
+    ordersWithCode: used.length,
+    paidOnline: online.length,
+    usedWithCod: used.length - online.length,
+    revenue: sum(used, 'orderTotal'),
+  };
+}
+
+module.exports = {
+  DEFAULTS, ITEMS, DURATION_S, MAX_SCORE, PERCENT_MAX, CODE_PREFIX,
+  sanitizeSettings, publicSettings, getSettings, saveSettings, gameAllowed, prizeFor,
+  storefrontConfig, startRound, finishRound, claimCode,
+  recordGameCodeUse, cleanupExpiredGameCodes, gameStats, _resetRateLimits,
+};

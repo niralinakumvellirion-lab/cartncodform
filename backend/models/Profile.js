@@ -25,7 +25,7 @@ const profileSchema = new Schema({
     push: { subscribed: Boolean, lastToken: String, subscribedAt: Date },
     email: {
       address: String,
-      source: { type: String, enum: ['cod', 'form', 'checkout', 'popup'] },
+      source: { type: String, enum: ['cod', 'form', 'checkout', 'popup', 'game'] },
       capturedAt: { type: Date },
       consentedAt: { type: Date, default: null },
     },
