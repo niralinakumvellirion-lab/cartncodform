@@ -80,6 +80,11 @@ export default function PreviewStage({
   hlRef.current = hlKey;
   const boxRef = useRef(null);
   const scaleRef = useRef(1);
+  const [more, setMore] = useState(false);
+  const checkMore = useCallback(() => {
+    const b = boxRef.current;
+    if (b) setMore(b.scrollTop + b.clientHeight < b.scrollHeight - 4);
+  }, []);
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
@@ -119,6 +124,7 @@ export default function PreviewStage({
       const h = measureNatH(iframeRef.current);
       setNatH(h);
       setScale(1);
+      requestAnimationFrame(checkMore);
       return;
     }
     const c = containerRef.current;
@@ -129,7 +135,8 @@ export default function PreviewStage({
     const h = measureNatH(iframeRef.current);
     setNatH(h);
     setScale(fitScale(Math.max(cW - PAD, 1), iW));
-  }, [deviceView, viewMode]);
+    requestAnimationFrame(checkMore);
+  }, [deviceView, viewMode, checkMore]);
 
   // Re-init iframe on mount and when deviceView changes.
   // Bug A (additional case): mobile iframe was never initialized when deviceView starts
@@ -274,8 +281,10 @@ export default function PreviewStage({
         </div>
       )}
 
-      {/* Mailbox area */}
-      <div ref={boxRef} data-testid="mailbox" style={{
+      {/* Mailbox area — scrolls with wheel/trackpad, scrollbar hidden (phase 72) */}
+      <style>{'.es-mailbox{scrollbar-width:none;-ms-overflow-style:none}.es-mailbox::-webkit-scrollbar{display:none;width:0;height:0}'}</style>
+      <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      <div ref={boxRef} data-testid="mailbox" className="es-mailbox" onScroll={checkMore} style={{
         flex: 1,
         minHeight: 0,
         overflowY: 'auto',
@@ -313,6 +322,14 @@ export default function PreviewStage({
             />
           </div>
         </div>
+      </div>
+      {/* Soft fade while more of the email is below */}
+      <div data-testid="more-fade" aria-hidden="true" style={{
+        position: 'absolute', left: 0, right: 0, bottom: 0, height: 56, pointerEvents: 'none',
+        borderRadius: '0 0 10px 10px',
+        background: 'linear-gradient(to bottom, rgba(232,232,238,0), rgba(232,232,238,.95))',
+        opacity: more ? 1 : 0, transition: 'opacity .2s',
+      }} />
       </div>
     </div>
   );
