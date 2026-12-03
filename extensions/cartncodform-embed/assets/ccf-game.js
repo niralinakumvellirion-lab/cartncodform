@@ -1,0 +1,580 @@
+/* ccf-game.js — "Play & win", CartnCodForm (phase 55b).
+   A strip on the product page ("Play & win extra 10% off") opens a popup with a 30-second catch game:
+   move the basket, catch the falling items (+10), stars (+30), dodge bombs (-20). The score picks a prize
+   from the seller's levels; after an email with consent the shopper gets a one-time code to use when
+   paying online. Rounds are started, finished and claimed on the server (App Proxy
+   /apps/cartncodform/game/...), which checks the timing and caps the score. Classes .ccf-pw-*. */
+(function () {
+  'use strict';
+
+  var PROXY = '/apps/cartncodform/game';
+  var W = 360;
+  var H = 480;
+  var BASKET_W = 74;
+  var BASKET_Y = 430;
+  var EMAIL_RE = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[A-Za-z]{2,24}$/;
+  var ITEMS = { tee: '👕', saree: '🥻', kurti: '👗', shoe: '👟', bag: '👜', jewel: '💍', gift: '🎁' };
+  var NAMES = { tee: 'tee', saree: 'saree', kurti: 'kurti', shoe: 'shoe', bag: 'bag', jewel: 'jewel', gift: 'gift' };
+
+  var root = document.getElementById('ccf-pw-root');
+  if (!root || root.getAttribute('data-ccf-pw') === '1') return;
+  root.setAttribute('data-ccf-pw', '1');
+
+  var shop = root.getAttribute('data-shop') || '';
+  var shopName = root.getAttribute('data-shop-name') || 'this store';
+  var design = root.getAttribute('data-design-mode') === 'true';
+  var cfg = null;
+  var ui = {};
+  var round = null;
+  var lastFocus = null;
+
+  // ── helpers ──
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function q() { return '?shop=' + encodeURIComponent(shop); }
+  function post(path, body) {
+    return fetch(PROXY + path + q(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok || !j || j.ok === false) throw new Error((j && j.error) || 'Something went wrong. Please try again.');
+        return j;
+      });
+    });
+  }
+  function sessionId() {
+    var key = 'ccf_analytics_session_' + shop;
+    try {
+      var v = localStorage.getItem(key);
+      if (v && /^[A-Za-z0-9-]{8,64}$/.test(v)) return v;
+      v = 'pw-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem(key, v);
+      return v;
+    } catch (e) {
+      return 'pw-' + Date.now().toString(36) + '-tmp';
+    }
+  }
+  function hexToRgb(hex) {
+    var m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+    if (!m) return [245, 197, 24];
+    var n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function inkOn(hex) {
+    var c = hexToRgb(hex);
+    return (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) > 150 ? '#111' : '#fff';
+  }
+  /** "Play & win extra off" -> "Play & win extra 10% off"; a title with its own % stays; else "… · up to 10% off". */
+  function stripTitle(title, top) {
+    var t = String(title || 'Play & win extra off').trim();
+    if (/%/.test(t)) return t;
+    if (/\boff$/i.test(t)) return t.replace(/\s*off$/i, ' ' + top + '% off');
+    return t + ' · up to ' + top + '% off';
+  }
+  function itemIcon() { return ITEMS[cfg && cfg.item] || ITEMS.tee; }
+  function itemName() { return NAMES[cfg && cfg.item] || 'tee'; }
+
+  // ── styles ──
+  function css(accent) {
+    var rgb = hexToRgb(accent).join(',');
+    var ink = inkOn(accent);
+    return '' +
+      '.ccf-pw-strip{display:flex;align-items:center;gap:12px;margin:12px 0;padding:12px 14px;border:1px solid rgba(' + rgb + ',.65);border-radius:12px;background:rgba(' + rgb + ',.14);font-family:inherit;color:inherit}' +
+      '.ccf-pw-ico{flex:0 0 auto;width:40px;height:40px;border-radius:10px;background:rgba(' + rgb + ',.35);display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1}' +
+      '.ccf-pw-txt{flex:1 1 auto;min-width:0}' +
+      '.ccf-pw-t1{font-weight:700;font-size:15px;line-height:1.3}' +
+      '.ccf-pw-t2{font-size:12.5px;opacity:.75;margin-top:2px}' +
+      '.ccf-pw-play{flex:0 0 auto;border:0;border-radius:8px;background:#111;color:#fff;font:inherit;font-weight:700;font-size:13px;letter-spacing:.04em;padding:10px 16px;cursor:pointer;min-height:40px}' +
+      '.ccf-pw-play:focus-visible,.ccf-pw-btn:focus-visible,.ccf-pw-x:focus-visible{outline:2px solid ' + accent + ';outline-offset:2px}' +
+      '.ccf-pw-note{font-size:12px;opacity:.7;margin:6px 0 0}' +
+      '.ccf-pw-back{position:fixed;inset:0;z-index:2147483000;background:rgba(17,17,17,.55);display:flex;align-items:center;justify-content:center;padding:16px}' +
+      '.ccf-pw-box{position:relative;width:100%;max-width:400px;max-height:calc(100vh - 32px);overflow-x:hidden;overflow-y:auto;border-radius:18px;background:#2347D6;background-image:radial-gradient(rgba(255,255,255,.12) 1.5px,transparent 1.5px);background-size:16px 16px;color:#111;font-family:inherit;box-shadow:0 20px 60px rgba(0,0,0,.35)}' +
+      '.ccf-pw-x{position:absolute;top:10px;right:10px;z-index:2;width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.9);font-size:18px;line-height:1;cursor:pointer;color:#111}' +
+      '.ccf-pw-hud{display:flex;gap:8px;padding:14px 54px 0 14px}' +
+      '.ccf-pw-hud div{flex:1;background:#111;color:#fff;border-radius:8px;padding:6px 8px;text-align:center}' +
+      '.ccf-pw-hud small{display:block;font-size:10px;letter-spacing:.08em;opacity:.7}' +
+      '.ccf-pw-hud b{font-size:18px}' +
+      '.ccf-pw-stage{position:relative;padding:10px 14px 12px}' +
+      '.ccf-pw-canvas{display:block;margin:0 auto;width:auto;max-width:100%;height:min(480px,calc(100vh - 136px));aspect-ratio:3/4;border-radius:12px;touch-action:none;cursor:none}' +
+      '.ccf-pw-card{position:absolute;left:28px;right:28px;top:50%;transform:translateY(-50%);background:#FFFBEA;border:2px solid #111;border-radius:14px;padding:18px;box-shadow:5px 5px 0 #111;text-align:left}' +
+      '.ccf-pw-card h3{margin:0 0 10px;font-size:22px;font-weight:800;letter-spacing:.01em;text-transform:uppercase;color:#111}' +
+      '.ccf-pw-card h3 span{background:' + accent + ';color:' + ink + ';padding:0 6px;border-radius:4px}' +
+      '.ccf-pw-card p{margin:0 0 8px;font-size:14px;line-height:1.4;color:#111}' +
+      '.ccf-pw-rules{list-style:none;margin:0 0 12px;padding:0}' +
+      '.ccf-pw-rules li{display:flex;gap:8px;align-items:center;font-size:13.5px;margin:6px 0;color:#111}' +
+      '.ccf-pw-rules li span{width:22px;text-align:center}' +
+      '.ccf-pw-prizes{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}' +
+      '.ccf-pw-prizes span{font-size:12px;border:1px solid #111;border-radius:999px;padding:3px 8px;background:#fff;color:#111}' +
+      '.ccf-pw-btn{display:block;width:100%;border:2px solid #111;border-radius:10px;background:#111;color:#fff;font:inherit;font-weight:800;font-size:15px;letter-spacing:.05em;padding:12px;cursor:pointer;margin-top:8px;text-transform:uppercase}' +
+      '.ccf-pw-btn.alt{background:#fff;color:#111}' +
+      '.ccf-pw-btn[disabled]{opacity:.6;cursor:default}' +
+      '.ccf-pw-win{background:' + accent + ';color:' + ink + ';border-radius:10px;padding:10px 12px;margin:0 0 12px}' +
+      '.ccf-pw-win b{display:block;font-size:24px;font-weight:900;text-transform:uppercase}' +
+      '.ccf-pw-win small{font-size:12.5px}' +
+      '.ccf-pw-field{display:block;width:100%;box-sizing:border-box;border:1.5px solid #111;border-radius:8px;padding:11px 12px;font:inherit;font-size:15px;background:#fff;color:#111}' +
+      '.ccf-pw-consent{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.35;margin:10px 0 0;color:#111;cursor:pointer}' +
+      '.ccf-pw-consent input{margin:2px 0 0;width:16px;height:16px;flex:0 0 auto}' +
+      '.ccf-pw-err{color:#B42318;font-size:13px;margin:8px 0 0;min-height:1em}' +
+      '.ccf-pw-code{display:flex;gap:8px;align-items:center;margin:0 0 10px}' +
+      '.ccf-pw-code code{flex:1;border:2px dashed #111;border-radius:8px;padding:10px;font-size:18px;font-weight:800;letter-spacing:.06em;text-align:center;background:#fff;color:#111;font-family:inherit}' +
+      '.ccf-pw-code button{border:2px solid #111;border-radius:8px;background:#fff;color:#111;font:inherit;font-weight:700;padding:10px 12px;cursor:pointer}' +
+      '.ccf-pw-big{font-size:46px;font-weight:900;text-align:center;margin:6px 0;color:#111}' +
+      '.ccf-pw-count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:84px;font-weight:900;color:#fff;text-shadow:0 4px 0 #111;pointer-events:none}' +
+      '.ccf-pw-sr{position:absolute;top:0;left:0;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}' +
+      '@media (max-width:480px){.ccf-pw-back{align-items:flex-end;padding:0}.ccf-pw-box{max-width:none;border-radius:18px 18px 0 0;max-height:100vh}.ccf-pw-card{left:16px;right:16px;padding:14px}.ccf-pw-card h3{font-size:19px}}';
+  }
+
+  // ── strip ──
+  function renderStrip() {
+    var style = document.getElementById('ccf-pw-css');
+    if (!style) {
+      style = el('style');
+      style.id = 'ccf-pw-css';
+      document.head.appendChild(style);
+    }
+    style.textContent = css(cfg.accentColor || '#F5C518');
+    root.innerHTML = '';
+    var strip = el('div', 'ccf-pw-strip');
+    var ico = el('div', 'ccf-pw-ico', itemIcon());
+    ico.setAttribute('aria-hidden', 'true');
+    var txt = el('div', 'ccf-pw-txt');
+    txt.appendChild(el('div', 'ccf-pw-t1', stripTitle(cfg.title, cfg.topPercent)));
+    txt.appendChild(el('div', 'ccf-pw-t2', cfg.duration + '-second game · when you pay online'));
+    var btn = el('button', 'ccf-pw-play', cfg.buttonText || 'Play');
+    btn.type = 'button';
+    btn.addEventListener('click', open);
+    strip.appendChild(ico);
+    strip.appendChild(txt);
+    strip.appendChild(btn);
+    root.appendChild(strip);
+    if (design && !cfg.enabled) root.appendChild(el('p', 'ccf-pw-note', 'Preview only — turn on Play & win in the ShopiReachBoost AI app to show it to shoppers.'));
+  }
+
+  // ── popup ──
+  function open() {
+    if (ui.back) return;
+    lastFocus = document.activeElement;
+    ui.back = el('div', 'ccf-pw-back');
+    ui.box = el('div', 'ccf-pw-box');
+    ui.box.setAttribute('role', 'dialog');
+    ui.box.setAttribute('aria-modal', 'true');
+    ui.box.setAttribute('aria-label', 'Play & win');
+    var x = el('button', 'ccf-pw-x', '✕');
+    x.type = 'button';
+    x.setAttribute('aria-label', 'Close');
+    x.addEventListener('click', close);
+    ui.hud = el('div', 'ccf-pw-hud');
+    ui.score = el('b', '', '0');
+    ui.time = el('b', '', String(cfg.duration));
+    var s1 = el('div'); s1.appendChild(el('small', '', 'SCORE')); s1.appendChild(ui.score);
+    var s2 = el('div'); s2.appendChild(el('small', '', 'TIME')); s2.appendChild(ui.time);
+    ui.hud.appendChild(s1);
+    ui.hud.appendChild(s2);
+    ui.stage = el('div', 'ccf-pw-stage');
+    ui.canvas = el('canvas', 'ccf-pw-canvas');
+    ui.canvas.width = W;
+    ui.canvas.height = H;
+    ui.canvas.setAttribute('aria-label', 'Game area. Move the basket with the mouse, your finger or the arrow keys.');
+    ui.canvas.tabIndex = 0;
+    ui.stage.appendChild(ui.canvas);
+    ui.live = el('div', 'ccf-pw-sr');
+    ui.live.setAttribute('aria-live', 'polite');
+    ui.box.appendChild(x);
+    ui.box.appendChild(ui.hud);
+    ui.box.appendChild(ui.stage);
+    ui.box.appendChild(ui.live);
+    ui.back.appendChild(ui.box);
+    ui.back.addEventListener('click', function (e) { if (e.target === ui.back) close(); });
+    document.body.appendChild(ui.back);
+    ui.prevOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKey, true);
+    bindPointer();
+    game.reset();
+    draw();
+    showIntro();
+    x.focus();
+  }
+
+  function close() {
+    stopLoop();
+    clearInterval(ui.countTimer);
+    document.removeEventListener('keydown', onKey, true);
+    if (ui.back && ui.back.parentNode) ui.back.parentNode.removeChild(ui.back);
+    document.documentElement.style.overflow = ui.prevOverflow || '';
+    ui = {};
+    round = null;
+    if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
+  }
+
+  function card() {
+    if (ui.card && ui.card.parentNode) ui.card.parentNode.removeChild(ui.card);
+    ui.card = el('div', 'ccf-pw-card');
+    ui.stage.appendChild(ui.card);
+    return ui.card;
+  }
+  function hideCard() {
+    if (ui.card && ui.card.parentNode) ui.card.parentNode.removeChild(ui.card);
+    ui.card = null;
+  }
+  function heading(c, a, b) {
+    var h = el('h3');
+    h.appendChild(document.createTextNode(a + ' '));
+    h.appendChild(el('span', '', b));
+    c.appendChild(h);
+  }
+  function button(c, label, onClick, alt) {
+    var b = el('button', 'ccf-pw-btn' + (alt ? ' alt' : ''), label);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    c.appendChild(b);
+    return b;
+  }
+  function prizeChips(c) {
+    var wrap = el('div', 'ccf-pw-prizes');
+    (cfg.prizes || []).forEach(function (p) { wrap.appendChild(el('span', '', p.minScore + ' pts → ' + p.percent + '% off')); });
+    c.appendChild(wrap);
+  }
+
+  function showIntro(errorText) {
+    var c = card();
+    heading(c, 'Catch the', itemName());
+    var ul = el('ul', 'ccf-pw-rules');
+    [[itemIcon(), 'Catch ' + itemName() + 's for 10 points'], ['⭐', 'Gold stars are worth 30'], ['💣', 'Dodge bombs: they take 20 away'], ['⏱', 'You have ' + cfg.duration + ' seconds']].forEach(function (r) {
+      var li = el('li');
+      li.appendChild(el('span', '', r[0]));
+      li.appendChild(document.createTextNode(r[1]));
+      ul.appendChild(li);
+    });
+    c.appendChild(ul);
+    prizeChips(c);
+    var err = el('p', 'ccf-pw-err', errorText || '');
+    var b = button(c, 'Play', function () {
+      b.disabled = true;
+      err.textContent = '';
+      post('/start', { sessionId: sessionId() }).then(function (j) {
+        round = { id: j.roundId, playsLeft: j.playsLeft };
+        countdown();
+      }).catch(function (e) {
+        b.disabled = false;
+        err.textContent = e.message;
+      });
+    });
+    c.appendChild(err);
+    if (design) c.appendChild(el('p', '', 'In the theme editor the game runs as a preview.'));
+  }
+
+  function countdown() {
+    hideCard();
+    var n = 3;
+    var box = el('div', 'ccf-pw-count', String(n));
+    ui.stage.appendChild(box);
+    ui.countTimer = setInterval(function () {
+      n -= 1;
+      if (n <= 0) {
+        clearInterval(ui.countTimer);
+        if (box.parentNode) box.parentNode.removeChild(box);
+        start();
+      } else {
+        box.textContent = String(n);
+      }
+    }, 800);
+  }
+
+  // ── game ──
+  var game = {
+    reset: function () {
+      this.items = [];
+      this.score = 0;
+      this.x = W / 2;
+      this.left = cfg ? cfg.duration * 1000 : 30000;
+      this.spawnIn = 0;
+      this.elapsed = 0;
+      this.running = false;
+      this.flash = [];
+    },
+    spawn: function () {
+      var r = Math.random();
+      var kind = r < 0.1 ? 'star' : r < 0.32 ? 'bomb' : 'item';
+      var speed = 150 + Math.min(1, this.elapsed / 30000) * 130 + Math.random() * 40;
+      this.items.push({ kind: kind, x: 24 + Math.random() * (W - 48), y: -30, v: speed });
+    },
+    step: function (dt) {
+      if (!this.running) return;
+      this.elapsed += dt;
+      this.left = Math.max(0, this.left - dt);
+      this.spawnIn -= dt;
+      if (this.spawnIn <= 0) {
+        this.spawn();
+        this.spawnIn = 620 - Math.min(1, this.elapsed / 30000) * 240;
+      }
+      var keep = [];
+      for (var i = 0; i < this.items.length; i++) {
+        var it = this.items[i];
+        it.y += (it.v * dt) / 1000;
+        if (it.y >= BASKET_Y - 14 && it.y <= BASKET_Y + 18 && Math.abs(it.x - this.x) <= BASKET_W / 2 + 6) {
+          var pts = it.kind === 'star' ? 30 : it.kind === 'bomb' ? -20 : 10;
+          this.score = Math.max(0, this.score + pts);
+          this.flash.push({ x: it.x, y: BASKET_Y - 30, t: 600, text: (pts > 0 ? '+' : '') + pts });
+          continue;
+        }
+        if (it.y < H + 30) keep.push(it);
+      }
+      this.items = keep;
+      this.flash = this.flash.filter(function (f) { f.t -= dt; f.y -= dt * 0.04; return f.t > 0; });
+      if (ui.score) ui.score.textContent = String(this.score);
+      if (ui.time) ui.time.textContent = String(Math.ceil(this.left / 1000));
+      if (this.left <= 0) end(this.score);
+    },
+  };
+
+  var raf = null;
+  var lastT = 0;
+  function frame(t) {
+    if (!game.running) return;
+    var dt = lastT ? Math.min(50, t - lastT) : 16;
+    lastT = t;
+    game.step(dt);
+    draw();
+    if (game.running) raf = schedule(frame);
+  }
+  function schedule(fn) {
+    return window.requestAnimationFrame ? window.requestAnimationFrame(fn) : setTimeout(function () { fn(Date.now()); }, 16);
+  }
+  function stopLoop() {
+    game.running = false;
+    if (raf != null) {
+      if (window.cancelAnimationFrame) window.cancelAnimationFrame(raf); else clearTimeout(raf);
+    }
+    raf = null;
+    lastT = 0;
+  }
+  function start() {
+    game.reset();
+    game.running = true;
+    if (ui.canvas && ui.canvas.focus) { try { ui.canvas.focus(); } catch (e) {} }
+    raf = schedule(frame);
+  }
+
+  function draw() {
+    var ctx = ui.canvas && ui.canvas.getContext ? safeCtx(ui.canvas) : null;
+    if (!ctx) return;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // Solid fill: colour emoji take the fill's transparency in some browsers.
+    ctx.fillStyle = '#000';
+    ctx.font = '34px system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    for (var i = 0; i < game.items.length; i++) {
+      var it = game.items[i];
+      ctx.fillText(it.kind === 'star' ? '⭐' : it.kind === 'bomb' ? '💣' : itemIcon(), it.x, it.y);
+    }
+    // basket
+    var accent = (cfg && cfg.accentColor) || '#F5C518';
+    var bx = game.x - BASKET_W / 2;
+    ctx.fillStyle = accent;
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(bx, BASKET_Y);
+    ctx.lineTo(bx + BASKET_W, BASKET_Y);
+    ctx.lineTo(bx + BASKET_W - 10, BASKET_Y + 40);
+    ctx.lineTo(bx + 10, BASKET_Y + 40);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(game.x, BASKET_Y, 22, Math.PI, 0);
+    ctx.stroke();
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.fillStyle = inkOn(accent);
+    var label = String(shopName).trim().split(/\s+/)[0].slice(0, 7).toUpperCase();
+    ctx.fillText(label, game.x, BASKET_Y + 21);
+    ctx.font = 'bold 18px system-ui, sans-serif';
+    for (var j = 0; j < game.flash.length; j++) {
+      var f = game.flash[j];
+      ctx.fillStyle = f.text.charAt(0) === '-' ? '#FFB4AB' : '#FFFFFF';
+      ctx.fillText(f.text, f.x, f.y);
+    }
+  }
+  function safeCtx(c) {
+    try { return c.getContext('2d'); } catch (e) { return null; }
+  }
+
+  // ── controls ──
+  function bindPointer() {
+    function move(clientX) {
+      var r = ui.canvas.getBoundingClientRect();
+      if (!r.width) return;
+      var x = ((clientX - r.left) / r.width) * W;
+      game.x = Math.max(BASKET_W / 2, Math.min(W - BASKET_W / 2, x));
+      if (!game.running) draw();
+    }
+    ui.canvas.addEventListener('pointermove', function (e) { move(e.clientX); });
+    ui.canvas.addEventListener('pointerdown', function (e) { move(e.clientX); });
+    ui.canvas.addEventListener('touchmove', function (e) {
+      if (e.touches && e.touches[0]) { move(e.touches[0].clientX); e.preventDefault(); }
+    }, { passive: false });
+  }
+  function onKey(e) {
+    if (!ui.back) return;
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (game.running && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      game.x = Math.max(BASKET_W / 2, Math.min(W - BASKET_W / 2, game.x + (e.key === 'ArrowLeft' ? -28 : 28)));
+    }
+    if (e.key === 'Tab' && ui.box) {
+      var f = ui.box.querySelectorAll('button:not([disabled]),input,[tabindex="0"]');
+      if (!f.length) return;
+      var first = f[0];
+      var last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  }
+
+  // ── end of round ──
+  function end(score) {
+    clearInterval(ui.countTimer);
+    stopLoop();
+    draw();
+    var c = card();
+    c.appendChild(el('p', '', 'Checking your score…'));
+    if (!round) { showIntro('Something went wrong. Please try again.'); return; }
+    post('/finish', { sessionId: sessionId(), roundId: round.id, score: score }).then(function (j) {
+      round.score = j.score;
+      round.percent = j.percent;
+      if (ui.live) ui.live.textContent = 'You scored ' + j.score + ' points.';
+      if (j.percent > 0) showWin(); else showLose();
+    }).catch(function (e) {
+      showIntro(e.message);
+    });
+  }
+
+  function nextLevel(percent) {
+    var next = null;
+    (cfg.prizes || []).forEach(function (p) { if (p.percent > percent && (!next || p.minScore < next.minScore)) next = p; });
+    return next;
+  }
+
+  function showLose() {
+    var c = card();
+    c.appendChild(el('p', '', 'You scored'));
+    c.appendChild(el('div', 'ccf-pw-big', String(round.score)));
+    var first = (cfg.prizes || [])[0];
+    c.appendChild(el('p', '', first ? 'So close! Score ' + first.minScore + ' to win ' + first.percent + '% off.' : 'Nice try!'));
+    if (round.playsLeft > 0) button(c, 'Play again (' + round.playsLeft + ' left)', function () { showIntro(); });
+    else c.appendChild(el('p', '', 'That was your last play for today. Come back tomorrow!'));
+    button(c, 'Continue shopping', close, true);
+  }
+
+  function showWin() {
+    var c = card();
+    c.appendChild(el('p', '', 'You scored ' + round.score + '!'));
+    var win = el('div', 'ccf-pw-win');
+    win.appendChild(el('small', '', 'You won'));
+    win.appendChild(el('b', '', 'Extra ' + round.percent + '% off'));
+    win.appendChild(el('small', '', 'when you pay online'));
+    c.appendChild(win);
+    var label = el('label', '', 'Your email to get the code');
+    label.style.cssText = 'display:block;font-size:13px;margin:0 0 6px;color:#111';
+    var input = el('input', 'ccf-pw-field');
+    input.type = 'email';
+    input.autocomplete = 'email';
+    input.placeholder = 'you@example.com';
+    input.id = 'ccf-pw-email';
+    label.htmlFor = 'ccf-pw-email';
+    var consent = el('label', 'ccf-pw-consent');
+    var tick = el('input');
+    tick.type = 'checkbox';
+    consent.appendChild(tick);
+    consent.appendChild(el('span', '', 'Email me this code and offers from ' + shopName + '. I can unsubscribe anytime.'));
+    var err = el('p', 'ccf-pw-err', '');
+    err.setAttribute('role', 'alert');
+    c.appendChild(label);
+    c.appendChild(input);
+    c.appendChild(consent);
+    var b = button(c, 'Get my code', function () {
+      var email = String(input.value || '').trim();
+      if (!EMAIL_RE.test(email)) { err.textContent = 'Please enter a valid email.'; input.focus(); return; }
+      if (!tick.checked) { err.textContent = 'Please tick the box to get your code.'; return; }
+      b.disabled = true;
+      err.textContent = '';
+      post('/claim', { sessionId: sessionId(), roundId: round.id, email: email, consent: true }).then(function (j) {
+        showCode(j);
+      }).catch(function (e2) {
+        b.disabled = false;
+        err.textContent = e2.message;
+      });
+    });
+    c.appendChild(err);
+    setTimeout(function () { try { input.focus(); } catch (e) {} }, 0);
+  }
+
+  function showCode(j) {
+    var c = card();
+    var win = el('div', 'ccf-pw-win');
+    win.appendChild(el('small', '', 'Reward unlocked'));
+    win.appendChild(el('b', '', 'Extra ' + j.percent + '% off'));
+    win.appendChild(el('small', '', 'when you pay online'));
+    c.appendChild(win);
+    var row = el('div', 'ccf-pw-code');
+    var code = el('code', '', j.code);
+    var copy = el('button', '', 'Copy');
+    copy.type = 'button';
+    copy.addEventListener('click', function () {
+      var done = function () { copy.textContent = 'Copied'; };
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(j.code).then(done, done);
+        else done();
+      } catch (e) { done(); }
+    });
+    row.appendChild(code);
+    row.appendChild(copy);
+    c.appendChild(row);
+    var days = cfg.codeDays || 7;
+    c.appendChild(el('p', '', 'Use it at checkout when you pay online. One use, valid for ' + days + ' day' + (days === 1 ? '' : 's') + '.' + (j.reused ? ' This is the code we already sent to this email.' : '')));
+    button(c, 'Apply to my cart', function () {
+      var back = window.location.pathname + window.location.search;
+      window.location.href = '/discount/' + encodeURIComponent(j.code) + '?redirect=' + encodeURIComponent(back);
+    });
+    var next = nextLevel(j.percent);
+    if (next && round && round.playsLeft > 0) button(c, 'Play again for ' + next.percent + '% off', function () { showIntro(); }, true);
+    else button(c, 'Continue shopping', close, true);
+  }
+
+  // ── boot ──
+  function boot() {
+    fetch(PROXY + '/config' + q(), { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j.enabled) {
+          cfg = j;
+        } else if (design) {
+          cfg = { enabled: false, item: 'tee', title: 'Play & win extra off', buttonText: 'Play', accentColor: '#F5C518', prizes: [{ minScore: 150, percent: 5 }, { minScore: 250, percent: 7 }, { minScore: 350, percent: 10 }], topPercent: 10, duration: 30, codeDays: 7 };
+        } else {
+          return;
+        }
+        renderStrip();
+      })
+      .catch(function () { /* the strip simply does not show */ });
+  }
+
+  window.__ccfGame = {
+    open: function () { open(); },
+    close: function () { close(); },
+    end: function (score) { end(score); },
+    game: game,
+    state: function () { return { cfg: cfg, round: round, open: !!ui.back }; },
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();

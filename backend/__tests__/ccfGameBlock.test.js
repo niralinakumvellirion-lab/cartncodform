@@ -1,0 +1,159 @@
+/**
+ * @jest-environment jsdom
+ *
+ * Storefront "Play & win" (extensions/cartncodform-embed/assets/ccf-game.js + blocks/play-win.liquid).
+ */
+
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const EXT = path.resolve(__dirname, '../../extensions/cartncodform-embed');
+const SCRIPT = fs.readFileSync(path.join(EXT, 'assets/ccf-game.js'), 'utf8');
+const flush = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0)); };
+
+const CFG = {
+  ok: true, enabled: true, item: 'saree', title: 'Play & win extra off', buttonText: 'Play', accentColor: '#F5C518',
+  prizes: [{ minScore: 150, percent: 5 }, { minScore: 250, percent: 7 }, { minScore: 350, percent: 10 }],
+  topPercent: 10, duration: 30, codeDays: 7,
+};
+
+let calls;
+let replies;
+
+async function load({ config = CFG, design = 'false', reply = {} } = {}) {
+  if (window.__ccfGame) window.__ccfGame.close();
+  document.head.innerHTML = '';
+  localStorage.clear();
+  document.body.innerHTML = `<div id="ccf-pw-root" data-shop="demo.myshopify.com" data-shop-name="Demo Sarees" data-product-id="1" data-design-mode="${design}"></div>`;
+  calls = [];
+  replies = {
+    '/start': { ok: true, roundId: 'a'.repeat(32), duration: 30, playsLeft: 2 },
+    '/finish': { ok: true, score: 260, percent: 7 },
+    '/claim': { ok: true, code: 'PLAY-ABCD2345', percent: 7, expiresAt: '2026-12-10', reused: false },
+    ...reply,
+  };
+  global.fetch = jest.fn((url, opts) => {
+    const u = String(url);
+    if (u.includes('/game/config')) return Promise.resolve({ ok: true, json: () => Promise.resolve(config) });
+    const key = Object.keys(replies).find((k) => u.includes(`/game${k}?`));
+    calls.push({ path: key, body: JSON.parse(opts.body), url: u });
+    const r = replies[key];
+    return Promise.resolve({ ok: r.ok !== false, json: () => Promise.resolve(r) });
+  });
+  window.eval(SCRIPT);
+  await flush();
+}
+
+const strip = () => document.querySelector('.ccf-pw-strip');
+const card = () => document.querySelector('.ccf-pw-card');
+// Buttons in the popup first, then the strip's PLAY.
+const btn = (text) => [...document.querySelectorAll('.ccf-pw-card button'), ...document.querySelectorAll('.ccf-pw-strip button')]
+  .find((b) => b.textContent.includes(text));
+
+afterEach(() => { jest.useRealTimers(); });
+
+test('shows the strip with the top prize; nothing when off', async () => {
+  await load();
+  expect(strip().textContent).toContain('Play & win extra 10% off');
+  expect(strip().textContent).toContain('30-second game · when you pay online');
+  expect(document.getElementById('ccf-pw-css').textContent).toContain('#F5C518');
+
+  await load({ config: { ok: true, enabled: false } });
+  expect(strip()).toBeNull();
+});
+
+test('theme editor shows a preview note when the game is off', async () => {
+  await load({ config: { ok: true, enabled: false }, design: 'true' });
+  expect(strip()).not.toBeNull();
+  expect(document.querySelector('.ccf-pw-note').textContent).toMatch(/turn on Play & win/);
+});
+
+test('popup: intro with rules and prize levels; Esc closes and unlocks scroll', async () => {
+  await load();
+  btn('Play').click();
+  const dialog = document.querySelector('[role="dialog"]');
+  expect(dialog.getAttribute('aria-modal')).toBe('true');
+  expect(card().textContent).toContain('Catch the saree');
+  expect(card().textContent).toContain('150 pts → 5% off');
+  expect(document.documentElement.style.overflow).toBe('hidden');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(document.querySelector('.ccf-pw-back')).toBeNull();
+  expect(document.documentElement.style.overflow).toBe('');
+});
+
+test('full play: start on the server, countdown, finish, claim with email + consent, code screen', async () => {
+  await load();
+  btn('Play').click();
+  btn('Play').click();
+  await flush();
+  expect(calls[0].path).toBe('/start');
+  expect(calls[0].body.sessionId).toMatch(/^[A-Za-z0-9-]{8,64}$/);
+  expect(window.__ccfGame.state().round.id).toBe('a'.repeat(32));
+
+  window.__ccfGame.end(260);
+  await flush();
+  expect(calls[1]).toMatchObject({ path: '/finish', body: { roundId: 'a'.repeat(32), score: 260 } });
+  expect(card().textContent).toContain('Extra 7% off');
+
+  const email = document.getElementById('ccf-pw-email');
+  btn('Get my code').click();
+  expect(card().querySelector('.ccf-pw-err').textContent).toMatch(/valid email/);
+  email.value = 'me@example.com';
+  btn('Get my code').click();
+  expect(card().querySelector('.ccf-pw-err').textContent).toMatch(/tick the box/);
+  expect(calls).toHaveLength(2);
+  card().querySelector('input[type="checkbox"]').checked = true;
+  btn('Get my code').click();
+  await flush();
+  expect(calls[2]).toMatchObject({ path: '/claim', body: { email: 'me@example.com', consent: true } });
+  expect(card().querySelector('code').textContent).toBe('PLAY-ABCD2345');
+  expect(card().textContent).toContain('valid for 7 days');
+  expect(btn('Play again for 10% off')).toBeTruthy();
+});
+
+test('no prize: "so close" and play again; server errors are shown', async () => {
+  await load({ reply: { '/finish': { ok: true, score: 90, percent: 0 } } });
+  btn('Play').click();
+  btn('Play').click();
+  await flush();
+  window.__ccfGame.end(90);
+  await flush();
+  expect(card().textContent).toContain('Score 150 to win 5% off');
+  expect(btn('Play again (2 left)')).toBeTruthy();
+
+  await load({ reply: { '/start': { ok: false, error: 'You have used all your plays for today. Come back tomorrow!' } } });
+  btn('Play').click();
+  btn('Play').click();
+  await flush();
+  expect(card().querySelector('.ccf-pw-err').textContent).toMatch(/Come back tomorrow/);
+});
+
+test('game step: catching scores, bombs subtract, score never below 0, time runs out', async () => {
+  await load();
+  const g = window.__ccfGame.game;
+  g.reset();
+  g.running = true;
+  g.spawnIn = 1e9;
+  g.x = 180;
+  g.items = [{ kind: 'item', x: 180, y: 420, v: 0 }, { kind: 'star', x: 185, y: 425, v: 0 }, { kind: 'bomb', x: 20, y: 420, v: 0 }];
+  g.step(16);
+  expect(g.score).toBe(40);
+  g.items = [{ kind: 'bomb', x: 180, y: 420, v: 0 }, { kind: 'bomb', x: 180, y: 420, v: 0 }, { kind: 'bomb', x: 180, y: 420, v: 0 }];
+  g.step(16);
+  expect(g.score).toBe(0);
+});
+
+test('liquid block: product pages only, no theme code edits', () => {
+  const liquid = fs.readFileSync(path.join(EXT, 'blocks/play-win.liquid'), 'utf8');
+  expect(liquid).toContain("{{ 'ccf-game.js' | asset_url }}");
+  expect(liquid).toMatch(/"templates": \["product"\]/);
+  expect(liquid).toContain('id="ccf-pw-root"');
+});
+
+test('honest shopper copy', () => {
+  // The app's own name appears only in the theme-editor note for the seller.
+  expect(SCRIPT.replace(/ShopiReachBoost AI/g, '')).not.toMatch(/guarantee|selling fast|only today|\bAI\b/i);
+  expect(SCRIPT).toMatch(/unsubscribe anytime/i);
+});
