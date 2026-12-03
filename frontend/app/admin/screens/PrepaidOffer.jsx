@@ -301,7 +301,7 @@ export default function PrepaidOffer({ shop, initialData = null, onBack = null }
                 onChange={(e) => set('enabled', e.target.checked)}
                 style={ui.srOnly}
               />
-              <span aria-hidden="true" style={{ ...ui.switchTrack, ...(form.enabled ? { background: ACCENT } : null) }}>
+              <span aria-hidden="true" style={{ ...ui.switchTrack, ...(form.enabled ? { background: '#29845A' } : null) }}>
                 <span style={{ ...ui.switchKnob, ...(form.enabled ? { transform: 'translateX(18px)' } : null) }} />
               </span>
               <span style={ui.switchText}>Show the offer on the COD form</span>

@@ -259,7 +259,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
           aria-checked={on}
           aria-label={`Notify by ${k}`}
           onClick={() => setChannel(k, !on)}
-          style={{ ...ui.toggle, background: on ? '#303030' : '#B5B5B5', flexShrink: 0 }}
+          style={{ ...ui.toggle, background: on ? '#29845A' : '#B5B5B5', flexShrink: 0 }}
         >
           <span style={{ ...ui.knob, transform: on ? 'translateX(14px)' : 'translateX(0)' }} />
         </button>
@@ -314,7 +314,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
             aria-checked={settings.replaceBuyNow !== false}
             aria-label="Replace Buy it now"
             onClick={() => set({ replaceBuyNow: settings.replaceBuyNow === false })}
-            style={{ ...ui.toggle, background: settings.replaceBuyNow !== false ? '#303030' : '#B5B5B5', flexShrink: 0 }}
+            style={{ ...ui.toggle, background: settings.replaceBuyNow !== false ? '#29845A' : '#B5B5B5', flexShrink: 0 }}
           >
             <span style={{ ...ui.knob, transform: settings.replaceBuyNow !== false ? 'translateX(14px)' : 'translateX(0)' }} />
           </button>
@@ -547,7 +547,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
                 aria-checked={enabled}
                 aria-label={`Turn on ${K.title}`}
                 onClick={() => set({ enabled: !enabled })}
-                style={{ ...ui.toggle, background: enabled ? '#303030' : '#B5B5B5' }}
+                style={{ ...ui.toggle, background: enabled ? '#29845A' : '#B5B5B5' }}
               >
                 <span style={{ ...ui.knob, transform: enabled ? 'translateX(14px)' : 'translateX(0)' }} />
               </button>

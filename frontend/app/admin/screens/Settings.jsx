@@ -777,7 +777,7 @@ function ToggleRow({ label, checked, onChange }) {
         <button type="button" role="switch" aria-checked={checked} aria-label={label}
           onClick={() => onChange(!checked)} className="ccf-style-focus"
           style={{ width: 36, height: 20, borderRadius: 10, border: 'none', padding: 0,
-            background: checked ? '#303030' : '#d1d5db', position: 'relative',
+            background: checked ? '#29845A' : '#d1d5db', position: 'relative',
             cursor: 'pointer', flexShrink: 0, transition: 'background 0.15s' }}>
           <span aria-hidden="true" style={{ position: 'absolute', top: 2, left: checked ? 18 : 2,
             width: 16, height: 16, borderRadius: '50%', background: '#fff',
@@ -2557,7 +2557,7 @@ export default function Settings({ shop }) {
                     width: '44px',
                     height: '24px',
                     borderRadius: '12px',
-                    background: voice.emoji ? '#111827' : '#d1d5db',
+                    background: voice.emoji ? '#29845A' : '#d1d5db',
                     position: 'relative',
                     cursor: 'pointer',
                     transition: 'background 0.2s',
