@@ -1617,6 +1617,59 @@ function ResendDialog({ item, targetDateStr, newScheduledAt, tz, confirming, onC
   );
 }
 
+/** The first festival on or after today (calendar dates are YYYY-MM-DD…); null when none. */
+export function nextFestival(festivals, todayStr) {
+  return (festivals || [])
+    .filter((f) => f && f.name && typeof f.date === 'string' && f.date.slice(0, 10) >= todayStr)
+    .sort((a, b) => a.date.localeCompare(b.date))[0] || null;
+}
+
+/** 'YYYY-MM-DD' plus n days (calendar maths in UTC, so time zones cannot shift the day). */
+export function addDaysStr(dateStr, n) {
+  const [y, m, d] = String(dateStr).split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + n));
+  return t.toISOString().slice(0, 10);
+}
+
+/** Empty Planning list: a small picture, a title, one line of help and (for planned) one action. */
+export function PlanEmpty({ kind, action }) {
+  const sent = kind === 'sent';
+  return (
+    <div data-testid="plan-empty" role="status" style={{ textAlign: 'center', padding: '36px 20px 40px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      <svg width="132" height="104" viewBox="0 0 132 104" fill="none" aria-hidden="true" style={{ marginBottom: 14 }}>
+        <ellipse cx="66" cy="96" rx="46" ry="5" fill="#EBEBEB" />
+        <rect x="22" y="14" width="80" height="74" rx="10" fill="#fff" stroke="#E3E3E3" strokeWidth="2" />
+        <path d="M22 24a10 10 0 0 1 10-10h60a10 10 0 0 1 10 10v8H22z" fill="#F1F1F1" />
+        <rect x="38" y="8" width="5" height="14" rx="2.5" fill="#B5B5B5" />
+        <rect x="81" y="8" width="5" height="14" rx="2.5" fill="#B5B5B5" />
+        {[0, 1, 2, 3].map((r) => [0, 1, 2, 3].map((c) => (
+          <rect key={`${r}-${c}`} x={32 + c * 16} y={40 + r * 11} width="10" height="6" rx="2"
+            fill={r === 2 && c === 2 ? (sent ? '#B5B5B5' : '#FFD79D') : '#F1F1F1'} />
+        )))}
+        <circle cx="102" cy="22" r="13" fill={sent ? '#CDFEE1' : '#303030'} />
+        {sent
+          ? <path d="m96 22 4 4 8-8" stroke="#0C5132" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+          : <path d="M97.5 25.5h9M98.5 25.5v-4a3.5 3.5 0 0 1 7 0v4M100.8 28h2.4" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}
+        {!sent && <path d="m26 76 1.8 3.7 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.6z" fill="#FFB800" />}
+      </svg>
+      <div style={{ fontSize: 15, lineHeight: '22px', fontWeight: 650, color: '#303030' }}>
+        {sent ? 'Nothing sent yet' : 'Nothing planned yet'}
+      </div>
+      <div style={{ fontSize: 13, lineHeight: '20px', color: '#616161', maxWidth: 340, marginTop: 4 }}>
+        {sent
+          ? 'Push and email notifications you send from this calendar show up here, with the day they went out.'
+          : 'Pick a date on the calendar to plan a push or email. Festivals are marked with a ★.'}
+      </div>
+      {action ? (
+        <button type="button" onClick={action.onClick}
+          style={{ marginTop: 16, height: 32, padding: '0 16px', borderRadius: 8, border: 0, background: '#303030', color: '#fff', fontSize: 13, fontWeight: 550, cursor: 'pointer', fontFamily: 'inherit', boxShadow: '0 1px 0 rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.12)' }}>
+          {action.label}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export default function QueueScreen({ shop }) {
   const router = useRouter();
   const goToFestivalDetail = (id) => {
@@ -2535,17 +2588,13 @@ export default function QueueScreen({ shop }) {
                 return true;
               });
               if (filtered.length === 0) {
-                return planTab === 'all' ? (
-                  <div style={{ textAlign: 'center', padding: '48px 20px' }}>
-                    <div style={{ fontSize: 32, opacity: 0.4, marginBottom: 8 }}>📋</div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>Nothing queued yet</div>
-                    <div style={{ fontSize: 13, color: '#9ca3af', marginTop: 4 }}>Head to the Dashboard's Notification Suggestions to plan your first festival notification.</div>
-                  </div>
-                ) : (
-                  <div style={{ textAlign: 'center', padding: '40px 20px', color: '#9ca3af', fontSize: 13 }}>
-                    {planTab === 'sent' ? 'Nothing sent yet.' : 'No scheduled notifications.'}
-                  </div>
-                );
+                // Phase 67: a proper empty state (picture, title, help, one action) instead of a grey line.
+                const next = nextFestival(festivalCalendar, todayStr);
+                const tomorrow = addDaysStr(todayStr, 1);
+                const action = planTab === 'sent' ? null
+                  : next ? { label: `Plan for ${next.name}`, onClick: () => handleFestivalClick(next.date.slice(0, 10)) }
+                    : { label: 'Plan for tomorrow', onClick: () => handleDayCellClick(tomorrow) };
+                return <PlanEmpty kind={planTab === 'sent' ? 'sent' : 'planned'} action={action} />;
               }
               return groupByDayTz(filtered, tz).map((group) => {
                 const { mainLabel, subLabel } = getPlanGroupHeading(group.dateStr, todayStr, planTab);
