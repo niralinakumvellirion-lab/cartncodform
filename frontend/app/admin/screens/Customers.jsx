@@ -12,9 +12,9 @@ import EmptyState from '../components/EmptyState';
 
 function PageHeader({ title, subtitle, action }) {
   return (
-    <div style={{ marginBottom: 24 }}>
+    <div style={{ marginBottom: 20, padding: '4px 2px 0' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between',
-                    alignItems: 'flex-start' }}>
+                    alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <h1 style={DS.pageTitle}>{title}</h1>
           {subtitle && (
@@ -92,7 +92,7 @@ const PANEL_SEGMENTS = [
 ];
 
 function SectionLabel({ children }) {
-  return <div style={{ fontSize: 10, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>{children}</div>;
+  return <div style={{ fontSize: 14, lineHeight: '20px', fontWeight: 650, color: '#303030', marginBottom: 10 }}>{children}</div>;
 }
 
 function Divider() {
@@ -851,7 +851,7 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
         <div style={{ minWidth: 0, overflow: 'hidden' }}>
           <div
             style={{ ...DS.card, padding: 0, overflow: 'hidden',
-                     overflowX: 'auto', minWidth: 600 }}
+                     overflowX: 'auto', minWidth: isMobileView ? 0 : 600 }}
           >
             {/* Table header — desktop only */}
             {!isMobileView && (
@@ -860,8 +860,8 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
                   display: 'grid',
                   gridTemplateColumns: GRID_COLS,
                   padding: '8px 16px',
-                  borderBottom: '1px solid #e5e7eb',
-                  background: '#f9fafb',
+                  borderBottom: '1px solid #E3E3E3',
+                  background: '#F7F7F7',
                 }}
               >
                 {['Customer', 'Stage', 'Most interested in', 'Reach', 'Last messaged', 'Spent'].map(
@@ -869,9 +869,9 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
                     <div
                       key={h}
                       style={{
-                        fontSize: 10,
-                        fontWeight: 700,
-                        color: '#9ca3af',
+                        fontSize: 11,
+                        fontWeight: 600,
+                        color: '#616161',
                         textTransform: 'uppercase',
                         letterSpacing: '0.06em',
                       }}
