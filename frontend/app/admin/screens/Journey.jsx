@@ -3,93 +3,16 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import FilterDropdown from '../components/FilterDropdown';
-import { getCustomerEmail } from './customerShared';
+import { DS, getCustomerEmail } from './customerShared';
 import EmptyState from '../components/EmptyState';
 
-const DS = {
-  page: {
-    maxWidth: 960,
-    margin: '0 auto',
-    padding: '24px 20px',
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-  },
-  card: {
-    background: '#ffffff',
-    border: '1px solid #e5e7eb',
-    borderRadius: 14,
-    padding: '20px 24px',
-    boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
-    marginBottom: 16,
-  },
-  cardFlat: {
-    background: '#ffffff',
-    border: '1px solid #f0f0f0',
-    borderRadius: 14,
-    padding: '20px 24px',
-    marginBottom: 16,
-  },
-  pageTitle: {
-    fontSize: 20,
-    fontWeight: 650,
-    color: '#303030',
-    margin: 0,
-    letterSpacing: '-0.3px',
-  },
-  pageSubtitle: {
-    fontSize: 13,
-    color: '#616161',
-    margin: '4px 0 0',
-    fontWeight: 400,
-  },
-  sectionLabel: {
-    fontSize: 11,
-    fontWeight: 700,
-    color: '#9ca3af',
-    textTransform: 'uppercase',
-    letterSpacing: '0.06em',
-    marginBottom: 10,
-  },
-  primary: '#303030',
-  primaryLight: '#F1F1F1',
-  success: '#16a34a',
-  successLight: '#dcfce7',
-  warning: '#d97706',
-  warningLight: '#fef3c7',
-  danger: '#dc2626',
-  dangerLight: '#fee2e2',
-  gray50: '#f9fafb',
-  gray100: '#f3f4f6',
-  gray200: '#e5e7eb',
-  gray400: '#9ca3af',
-  gray600: '#4b5563',
-  gray900: '#111827',
-  btnPrimary: {
-    background: '#303030',
-    color: '#fff',
-    border: 'none',
-    borderRadius: 9,
-    padding: '10px 20px',
-    fontSize: 13,
-    fontWeight: 700,
-    cursor: 'pointer',
-  },
-  btnSecondary: {
-    background: '#f3f4f6',
-    color: '#374151',
-    border: '1px solid #e5e7eb',
-    borderRadius: 9,
-    padding: '8px 16px',
-    fontSize: 13,
-    fontWeight: 600,
-    cursor: 'pointer',
-  },
-};
+// Phase 66: the shared simple-design tokens (same as Customers).
 
 function PageHeader({ title, subtitle, action }) {
   return (
-    <div style={{ marginBottom: 24 }}>
+    <div style={{ marginBottom: 20, padding: '4px 2px 0' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between',
-                    alignItems: 'flex-start' }}>
+                    alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <h1 style={DS.pageTitle}>{title}</h1>
           {subtitle && (
@@ -975,7 +898,7 @@ export default function JourneyScreen({ shop }) {
               <div key={col.label} style={{
                 flex: col.flex, flexShrink: col.flexShrink ?? 1,
                 minWidth: col.minWidth,
-                fontSize: '11px', fontWeight: '600', color: '#9ca3af',
+                fontSize: '11px', fontWeight: '600', color: '#616161',
                 textTransform: 'uppercase', letterSpacing: '0.5px',
               }}>{col.label}</div>
             ))}
@@ -1123,7 +1046,7 @@ export default function JourneyScreen({ shop }) {
               {selectedCustomer.topProducts?.length > 0 && (
                 <div style={{ marginBottom: '12px' }}>
                   <div style={{
-                    fontSize: '11px', color: '#9ca3af', fontWeight: '600',
+                    fontSize: '11px', color: '#616161', fontWeight: '600',
                     textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px',
                   }}>
                     Most interested in
@@ -1149,7 +1072,7 @@ export default function JourneyScreen({ shop }) {
 
               {/* Recent events */}
               <div style={{
-                fontSize: '11px', color: '#9ca3af', fontWeight: '600',
+                fontSize: '11px', color: '#616161', fontWeight: '600',
                 textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px',
               }}>
                 Recent activity
