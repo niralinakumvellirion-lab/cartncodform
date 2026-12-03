@@ -13,6 +13,7 @@ import ColourCard from './emailStudio/ColourCard';
 import FontCard from './emailStudio/FontCard';
 import WordsCard from './emailStudio/WordsCard';
 import PreviewStage from './emailStudio/PreviewStage';
+import { SECTION_HL } from './emailStudio/previewHighlight';
 import _eng from '../lib/emailEngine';
 
 const { PRESETS: ENGINE_PRESETS, DEFAULT_LAYOUT_BY_TYPE, renderEmail, designFromTemplate, FONT_ORDER, FONTS } = _eng || {};
@@ -143,6 +144,9 @@ export default function EmailTemplatesScreen() {
   const [deviceView, setDeviceView] = useState('desktop'); // 'desktop' | 'mobile'
   const [viewMode, setViewMode]     = useState('fit');      // 'fit' | 'actual'
   const [openCard, setOpenCard]     = useState('words');    // the section open ('' = none)
+  const [highlight, setHighlight]   = useState(null);       // { key, n } — outlined in the preview (phase 70)
+  const hlN = useRef(0);
+  const markChanged = (key) => { hlN.current += 1; setHighlight({ key, n: hlN.current }); };
 
   // ── Effects ──────────────────────────────────────────────────────────────────
 
@@ -256,6 +260,7 @@ export default function EmailTemplatesScreen() {
 
   function setDraftField(field, value) {
     setDraft(d => ({ ...d, [field]: value }));
+    markChanged(field);
     setSaveOk(false);
     setSaveError(null);
   }
@@ -343,6 +348,7 @@ export default function EmailTemplatesScreen() {
       const data = await apiSend('/api/email-templates/photo', 'POST', { dataUrl });
       setDraft(d => ({ ...d, imageUrl: data.url, imgW: data.width, imgH: data.height }));
       setSavedDraft(sd => sd ? { ...sd, imageUrl: data.url, imgW: data.width, imgH: data.height } : sd);
+      markChanged('imageUrl');
     } catch (e) {
       setPhotoError(e.message);
     } finally {
@@ -353,6 +359,7 @@ export default function EmailTemplatesScreen() {
   function handlePhotoRemove() {
     setDraft(d => ({ ...d, imageUrl: null, imgW: null, imgH: null }));
     setSaveOk(false);
+    markChanged('imageUrl');
   }
 
   function handleGenerateClick() {
@@ -553,7 +560,11 @@ export default function EmailTemplatesScreen() {
   // ── Panel: 6 numbered cards ───────────────────────────────────────────────────
 
   const sums = sectionSummaries({ draft, store, layoutInfo: LAYOUT_INFO, fonts: FONTS || {}, defaultLayoutByType: DEFAULT_LAYOUT_BY_TYPE || {}, selectedId, dirty });
-  const toggleCard = (id) => setOpenCard((cur) => (cur === id ? '' : id));
+  const toggleCard = (id) => {
+    const opening = openCard !== id;
+    setOpenCard((cur) => (cur === id ? '' : id));
+    if (opening && SECTION_HL[id]) markChanged(SECTION_HL[id]);
+  };
   const panelJSX = !showEditor ? (
     <div style={{ textAlign: 'center', padding: '40px 16px', color: '#9ca3af' }}>
       <p style={{ fontSize: 22, margin: '0 0 10px', lineHeight: 1 }}>✉</p>
@@ -814,6 +825,7 @@ export default function EmailTemplatesScreen() {
           viewMode={viewMode}
           onViewModeChange={setViewMode}
           noPhoto={noPhoto}
+          highlight={highlight}
         />
       </div>
 

@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { GOOGLE_FONTS_HREF } from './lib';
 import _eng from '../../lib/emailEngine';
+import { applyHighlight, HL_LABELS, HL_MISSING } from './previewHighlight';
 
 const { renderEmail, designFromTemplate } = _eng || {};
 
@@ -56,6 +57,7 @@ export default function PreviewStage({
   viewMode = 'fit',          // 'fit' | 'actual'
   onViewModeChange,
   noPhoto = false,
+  highlight = null,          // { key, n } — the field just changed (phase 70)
 }) {
   const containerRef = useRef(null);
   const iframeRef    = useRef(null);
@@ -63,6 +65,28 @@ export default function PreviewStage({
   const lastOut      = useRef(null);
 
   const [natH, setNatH]   = useState(600);
+  const [hlKey, setHlKey] = useState(null);
+  const [hlCount, setHlCount] = useState(1);
+  const hlRef = useRef(null);
+  hlRef.current = hlKey;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+
+  const paintHighlight = useCallback(() => {
+    try {
+      const n = applyHighlight(iframeRef.current && iframeRef.current.contentDocument, hlRef.current, draftRef.current);
+      if (hlRef.current && hlRef.current !== 'subject') setHlCount(n);
+    } catch (e) { /* preview not ready */ }
+  }, []);
+
+  // Show the highlight for ~2.5 s after each change.
+  useEffect(() => {
+    if (!highlight || !highlight.key) return undefined;
+    setHlKey(highlight.key);
+    const t = setTimeout(() => setHlKey(null), 2500);
+    return () => clearTimeout(t);
+  }, [highlight]);
+  useEffect(() => { paintHighlight(); }, [hlKey, paintHighlight]);
   const [scale, setScale] = useState(1);
 
   const fit = useCallback(() => {
@@ -105,6 +129,7 @@ export default function PreviewStage({
           if (s) { s.textContent = lastOut.current.css; doc.body.innerHTML = lastOut.current.body; }
         } catch {}
       }
+      paintHighlight();
       // Bug A2 fix: fit() after iframe load
       requestAnimationFrame(() => { setTimeout(fit, 50); });
     }
@@ -135,6 +160,7 @@ export default function PreviewStage({
       const out = renderEmail(design);
       lastOut.current = out;
       pushToIframe(iframeRef.current, readyRef, out);
+      paintHighlight();
       // Bug A2 fix: fit() after every pushToIframe
       requestAnimationFrame(() => { setTimeout(fit, 50); });
     }, 120);
@@ -190,6 +216,17 @@ export default function PreviewStage({
           </button>
         </div>
 
+        {/* What just changed (phase 70) */}
+        <span role="status" aria-live="polite" style={{
+          fontSize: 11, fontWeight: 600, padding: '2px 9px', borderRadius: 20, flexShrink: 0,
+          background: '#EAF4FF', color: '#00527C', border: '1px solid #A6D4FF',
+          visibility: hlKey && HL_LABELS[hlKey] ? 'visible' : 'hidden',
+        }}>
+          {hlKey && hlKey !== 'subject' && hlCount === 0 && HL_MISSING[hlKey]
+            ? `${HL_LABELS[hlKey]}: ${HL_MISSING[hlKey]}`
+            : `Showing: ${hlKey ? HL_LABELS[hlKey] : ''}`}
+        </span>
+
         {/* Photo status pill */}
         {draft && (
           <span style={{
@@ -202,6 +239,21 @@ export default function PreviewStage({
           </span>
         )}
       </div>
+
+      {/* Inbox line: the subject is not inside the email, so show it here (phase 70) */}
+      {draft && (
+        <div data-testid="inbox-line" style={{
+          display: 'flex', gap: 8, alignItems: 'baseline', margin: '0 8px 6px', padding: '7px 10px', borderRadius: 8,
+          background: '#fff', fontSize: 12.5, color: '#303030', minWidth: 0,
+          boxShadow: hlKey === 'subject' ? '0 0 0 2px #005BD3, 0 0 0 6px rgba(0,91,211,.14)' : '0 0 0 1px #E3E3E3',
+          transition: 'box-shadow .2s',
+        }}>
+          <span style={{ fontWeight: 650, flexShrink: 0 }}>{(store && store.shopName) || 'Your store'}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: draft.subject ? '#303030' : '#8A8A8A' }}>
+            {draft.subject || 'Add a subject in Words'}
+          </span>
+        </div>
+      )}
 
       {/* Mailbox area */}
       <div style={{
