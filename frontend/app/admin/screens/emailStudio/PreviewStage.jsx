@@ -49,6 +49,15 @@ function measureNatH(iframe) {
   }
 }
 
+/**
+ * Phase 71 — "Fit" fits the email's WIDTH only, so the text stays readable and the preview scrolls.
+ * (Fitting the height too shrank a full email to ~45 %.) Never above 100 %, never below 50 %.
+ */
+export function fitScale(containerW, emailW) {
+  if (!containerW || !emailW) return 1;
+  return Math.max(0.5, Math.min(1, containerW / emailW));
+}
+
 export default function PreviewStage({
   draft,
   store,
@@ -69,13 +78,27 @@ export default function PreviewStage({
   const [hlCount, setHlCount] = useState(1);
   const hlRef = useRef(null);
   hlRef.current = hlKey;
+  const boxRef = useRef(null);
+  const scaleRef = useRef(1);
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
   const paintHighlight = useCallback(() => {
     try {
-      const n = applyHighlight(iframeRef.current && iframeRef.current.contentDocument, hlRef.current, draftRef.current);
+      const doc = iframeRef.current && iframeRef.current.contentDocument;
+      const n = applyHighlight(doc, hlRef.current, draftRef.current);
       if (hlRef.current && hlRef.current !== 'subject') setHlCount(n);
+      // Bring the changed part into view by scrolling the mailbox box (not scrollIntoView, which would move the admin page).
+      const box = boxRef.current;
+      const el = n && doc && doc.querySelector('.ccf-hl');
+      if (box && el && el !== doc.body) {
+        const k = scaleRef.current || 1;
+        const top = el.getBoundingClientRect().top * k;
+        const bottom = el.getBoundingClientRect().bottom * k;
+        if (top < box.scrollTop || bottom > box.scrollTop + box.clientHeight) {
+          box.scrollTo({ top: Math.max(0, top - 40), behavior: 'smooth' });
+        }
+      }
     } catch (e) { /* preview not ready */ }
   }, []);
 
@@ -88,6 +111,7 @@ export default function PreviewStage({
   }, [highlight]);
   useEffect(() => { paintHighlight(); }, [hlKey, paintHighlight]);
   const [scale, setScale] = useState(1);
+  scaleRef.current = viewMode === 'actual' ? 1 : scale;
 
   const fit = useCallback(() => {
     const iW = deviceView === 'desktop' ? DESKTOP_W : MOBILE_W;
@@ -101,15 +125,10 @@ export default function PreviewStage({
     if (!c) return;
     const cW = c.clientWidth;
     if (!cW) return;
-    const BAR_H    = 50;
-    const PAD      = 16;
-    const STAGE_PAD = 28; // .es-stage padding: 14px top + 14px bottom
+    const PAD = 16; // mailbox padding 8 + 8
     const h = measureNatH(iframeRef.current);
     setNatH(h);
-    const usableH = Math.max(window.innerHeight - 24 - STAGE_PAD - BAR_H, 1);
-    const usableW = Math.max(cW - PAD * 2, 1);
-    const k = Math.min(1, usableH / h, usableW / iW);
-    setScale(k);
+    setScale(fitScale(Math.max(cW - PAD, 1), iW));
   }, [deviceView, viewMode]);
 
   // Re-init iframe on mount and when deviceView changes.
@@ -205,7 +224,7 @@ export default function PreviewStage({
             onClick={() => onViewModeChange && onViewModeChange('fit')}
             style={SEG_BTN(viewMode === 'fit')}
           >
-            {viewMode === 'fit' ? `Fit · ${pct}%` : 'Fit to screen'}
+            {viewMode === 'fit' ? `Fit · ${pct}%` : 'Fit to width'}
           </button>
           <button
             type="button"
@@ -256,14 +275,14 @@ export default function PreviewStage({
       )}
 
       {/* Mailbox area */}
-      <div style={{
+      <div ref={boxRef} data-testid="mailbox" style={{
         flex: 1,
         minHeight: 0,
-        overflowY: viewMode === 'actual' ? 'auto'   : 'hidden',
+        overflowY: 'auto',
         overflowX: viewMode === 'actual' ? 'auto'   : 'hidden',
         display: 'flex',
         justifyContent: 'center',
-        alignItems: viewMode === 'actual' ? 'flex-start' : 'center',
+        alignItems: 'flex-start',
         padding: 8,
       }}>
         <div style={{

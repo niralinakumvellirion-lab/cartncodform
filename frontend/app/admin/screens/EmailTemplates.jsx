@@ -893,7 +893,7 @@ export default function EmailTemplatesScreen() {
           }
           .es-stage {
             position: static;
-            max-height: 400px;
+            max-height: 70vh;
           }
         }
         .etpl-words-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
