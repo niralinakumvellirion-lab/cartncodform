@@ -1646,10 +1646,10 @@ export function PlanEmpty({ kind, action }) {
           <rect key={`${r}-${c}`} x={32 + c * 16} y={40 + r * 11} width="10" height="6" rx="2"
             fill={r === 2 && c === 2 ? (sent ? '#B5B5B5' : '#FFD79D') : '#F1F1F1'} />
         )))}
-        <circle cx="102" cy="22" r="13" fill={sent ? '#CDFEE1' : '#303030'} />
+        <circle cx="102" cy="22" r="13" fill={sent ? '#CDFEE1' : '#E3E3E3'} stroke="#fff" strokeWidth="2" />
         {sent
           ? <path d="m96 22 4 4 8-8" stroke="#0C5132" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          : <path d="M97.5 25.5h9M98.5 25.5v-4a3.5 3.5 0 0 1 7 0v4M100.8 28h2.4" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}
+          : <path d="M97.5 25.5h9M98.5 25.5v-4a3.5 3.5 0 0 1 7 0v4M100.8 28h2.4" stroke="#616161" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />}
         {!sent && <path d="m26 76 1.8 3.7 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.6z" fill="#FFB800" />}
       </svg>
       <div style={{ fontSize: 15, lineHeight: '22px', fontWeight: 650, color: '#303030' }}>
