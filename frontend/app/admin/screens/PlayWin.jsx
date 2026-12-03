@@ -51,6 +51,8 @@ export default function PlayWinScreen({ shop }) {
   const [message, setMessage] = useState('');
   const [section, setSection] = useState('');
   const [mode, setMode] = useState('strip');
+  const [days, setDays] = useState(14);
+  const [report, setReport] = useState(null); // null = loading · { failed } · the report
 
   useEffect(() => {
     if (!shop) return;
@@ -58,6 +60,14 @@ export default function PlayWinScreen({ shop }) {
       .then((d) => { setData(d); setSettings(d.settings); setSavedJson(JSON.stringify(d.settings)); })
       .catch((e) => setLoadError(e.message || 'Could not load Play & win'));
   }, [shop]);
+
+  useEffect(() => {
+    if (!shop) return;
+    setReport(null);
+    apiGet(`/api/play-win/${shop}/report?days=${days}`)
+      .then((r) => setReport(r))
+      .catch(() => setReport({ failed: true }));
+  }, [shop, days]);
 
   if (loadError) return <p style={ui.error} role="alert">{loadError}</p>;
   if (!settings) return <p style={ui.muted}>Loading…</p>;
@@ -67,7 +77,6 @@ export default function PlayWinScreen({ shop }) {
   const allowed = data.allowed !== false;
   const dirty = savedJson !== '' && JSON.stringify(settings) !== savedJson;
   const problem = prizeProblem(settings.prizes, limits.maxScore, limits.maxPercent);
-  const stats = data.stats || {};
   const top = topPercent(settings.prizes);
   const themeHref = addProductBlockUrl(shop, 'play-win');
   const itemName = (ITEMS.find(([k]) => k === settings.item) || ITEMS[0])[2];
@@ -193,15 +202,7 @@ export default function PlayWinScreen({ shop }) {
   };
 
   const results = (
-    <section style={ui.card} aria-label="Results">
-      <h2 className="pw-cardtitle">Results <span className="pw-opt">this month</span></h2>
-      <div className="pw-stats">
-        <Stat label="Plays" value={stats.plays ?? 0} sub={`${stats.players ?? 0} player${stats.players === 1 ? '' : 's'}`} />
-        <Stat label="Codes given" value={stats.codesGiven ?? 0} sub={`${stats.wins ?? 0} winning round${stats.wins === 1 ? '' : 's'}`} />
-        <Stat label="Orders with a code" value={stats.ordersWithCode ?? 0} sub={`${stats.paidOnline ?? 0} paid online · ${stats.usedWithCod ?? 0} COD`} />
-        <Stat label="Sales" value={shopMoney(stats.revenue || 0, currency)} />
-      </div>
-    </section>
+    <ResultsCard report={report} days={days} onDays={setDays} currency={currency} />
   );
 
   return (
@@ -310,6 +311,93 @@ export default function PlayWinScreen({ shop }) {
   );
 }
 
+/** "3 Dec" from "2026-12-03" (the store's day), without time-zone shifts. */
+export function dayLabel(ymd) {
+  const [y, m, d] = String(ymd).split('-').map(Number);
+  if (!y || !m || !d) return String(ymd);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+
+/** Results: period chips, totals, per prize level and day by day (days with activity, newest first). */
+export function ResultsCard({ report, days, onDays, currency }) {
+  const ready = report && !report.failed;
+  const t = ready ? report.totals : {};
+  const byPrize = ready ? report.byPrize : [];
+  const online = byPrize.reduce((s, l) => s + l.paidOnline, 0);
+  const cod = byPrize.reduce((s, l) => s + l.usedWithCod, 0);
+  const active = ready ? report.byDay.filter((d) => d.plays || d.codesGiven || d.orders) : [];
+  const dash = (v) => (ready ? v : '—');
+  return (
+    <section style={ui.card} aria-label="Results">
+      <div className="pw-resultshead">
+        <h2 className="pw-cardtitle">Results</h2>
+        <div className="pw-modes" role="group" aria-label="Period">
+          {[7, 14, 30].map((d) => (
+            <button key={d} type="button" aria-pressed={days === d} onClick={() => onDays(d)}>{d} days</button>
+          ))}
+        </div>
+      </div>
+      {report && report.failed && <p style={{ ...ui.error, margin: '10px 0 0' }} role="alert">Could not load the results.</p>}
+      <div className="pw-stats">
+        <Stat label="Plays" value={dash(t.plays)} sub={ready ? `${t.players} player${t.players === 1 ? '' : 's'}` : ''} />
+        <Stat label="Codes given" value={dash(t.codesGiven)} sub={ready ? `${t.wins} winning round${t.wins === 1 ? '' : 's'}` : ''} />
+        <Stat label="Orders with a code" value={dash(t.orders)} sub={ready ? `${online} paid online · ${cod} COD` : ''} />
+        <Stat label="Sales" value={ready ? shopMoney(t.revenue || 0, currency) : '—'} />
+      </div>
+      {ready && (
+        <>
+          <p className="pw-sublabel">By prize</p>
+          {byPrize.length === 0 ? (
+            <p style={ui.tip}>No codes given in the last {days} days yet.</p>
+          ) : (
+            <div className="pw-tablewrap">
+              <table className="pw-table" aria-label="Results by prize">
+                <thead><tr><th>Prize</th><th>Codes given</th><th>Used</th><th>Paid online</th><th>COD</th><th>Sales</th></tr></thead>
+                <tbody>
+                  {byPrize.map((l) => (
+                    <tr key={l.percent}>
+                      <td>{l.percent}% off</td>
+                      <td>{l.codesGiven}</td>
+                      <td>{l.used}{l.codesGiven ? <span className="pw-opt">{Math.round((l.used / l.codesGiven) * 100)}%</span> : null}</td>
+                      <td>{l.paidOnline}</td>
+                      <td>{l.usedWithCod}</td>
+                      <td>{shopMoney(l.revenue, currency)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="pw-sublabel">Day by day</p>
+          {active.length === 0 ? (
+            <p style={ui.tip}>No plays in the last {days} days yet. Once shoppers play, each day shows here.</p>
+          ) : (
+            <div className="pw-tablewrap">
+              <table className="pw-table" aria-label="Results day by day">
+                <thead><tr><th>Day</th><th>Plays</th><th>Players</th><th>Wins</th><th>Codes</th><th>Orders</th><th>Sales</th></tr></thead>
+                <tbody>
+                  {active.map((d) => (
+                    <tr key={d.date}>
+                      <td>{dayLabel(d.date)}</td>
+                      <td>{d.plays}</td>
+                      <td>{d.players}</td>
+                      <td>{d.wins}</td>
+                      <td>{d.codesGiven}</td>
+                      <td>{d.orders}</td>
+                      <td>{shopMoney(d.revenue, currency)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="pw-help" style={{ marginTop: 8 }}>Days are in your store’s time zone. Orders count on the day they were placed.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Stat({ label, value, sub }) {
   return (
     <div style={ui.stat}>
@@ -378,6 +466,13 @@ const CSS = `
 .pw-link{margin-top:10px}
 .pw-row{display:flex;gap:16px 24px;flex-wrap:wrap;margin-top:16px}
 .pw-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
+.pw-resultshead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pw-sublabel{font-size:12px;font-weight:650;color:#616161;margin:18px 0 8px}
+.pw-tablewrap{overflow-x:auto}
+.pw-table{width:100%;border-collapse:collapse;font-size:13px}
+.pw-table th{text-align:left;padding:8px 6px;font-size:11px;color:#616161;font-weight:600;letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid #E3E3E3;white-space:nowrap}
+.pw-table td{padding:8px 6px;border-bottom:1px solid #F1F1F1;white-space:nowrap}
+.pw-table tbody tr:hover td{background:#FAFAFA}
 .pw-modes{display:inline-flex;background:#F1F1F1;border-radius:8px;padding:2px}
 .pw-modes button{background:transparent;color:#616161;border:0;border-radius:6px;padding:0 12px;height:28px;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit}
 .pw-modes button[aria-pressed=true]{background:#fff;color:#303030;box-shadow:0 1px 0 rgba(26,26,26,.07),0 0 0 1px #E3E3E3}

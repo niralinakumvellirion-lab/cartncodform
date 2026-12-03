@@ -2,7 +2,7 @@ const express = require('express');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
 const { PLANS, tierOf } = require('../utils/plans');
 const { managedPricingUrl } = require('../utils/billing');
-const { getSettings, saveSettings, sanitizeSettings, gameAllowed, gameStats, ITEMS, MAX_SCORE, PERCENT_MAX } = require('../utils/playWin');
+const { getSettings, saveSettings, sanitizeSettings, gameAllowed, gameStats, gameReport, ITEMS, MAX_SCORE, PERCENT_MAX } = require('../utils/playWin');
 
 const router = express.Router();
 
@@ -25,6 +25,16 @@ router.get('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
   } catch (err) {
     console.error('[game] settings load error:', err.message);
     return res.status(500).json({ error: 'Could not load the game settings' });
+  }
+});
+
+/** GET /api/play-win/:shopDomain/report?days=7|14|30 -> { days, byDay, byPrize, totals } (store time zone) */
+router.get('/:shopDomain/report', requireAuth, requireStoreOwner, async (req, res) => {
+  try {
+    return res.json(await gameReport(req.store.shopDomain, { days: req.query.days, timezone: req.store.timezone }));
+  } catch (err) {
+    console.error('[game] report error:', err.message);
+    return res.status(500).json({ error: 'Could not load the results' });
   }
 });
 

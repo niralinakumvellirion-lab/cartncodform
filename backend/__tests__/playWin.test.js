@@ -271,6 +271,48 @@ describe('orders, clean-up, stats', () => {
   });
 });
 
+describe('report (phase 55d)', () => {
+  const NOW = new Date('2026-12-03T06:30:00Z'); // 12:00 in India
+  const ago = (h) => new Date(NOW.getTime() - h * 3600000);
+  const round = (o) => GameRound.create({ shopDomain: SHOP, roundId: Math.random().toString(16).slice(2).padEnd(32, '0'), sessionId: 's-aaaaaaaa', ...o });
+  const code = (o) => GameCode.create({ shopDomain: SHOP, code: `PLAY-${Math.random().toString(36).slice(2, 10).toUpperCase()}`, discountId: 'd', emailHash: 'h'.repeat(64), expiresAt: later(86400000), ...o });
+
+  test('day by day in the store time zone, newest first; per prize level', async () => {
+    // Today (India): two players, one win, one code used online.
+    await round({ sessionId: 's-aaaaaaaa', startedAt: ago(1), finishedAt: ago(1), percent: 7 });
+    await round({ sessionId: 's-bbbbbbbb', startedAt: ago(2), finishedAt: ago(2), percent: 0 });
+    await code({ percent: 7, createdAt: ago(1), usedAt: ago(0.5), paidOnline: true, orderTotal: 1000 });
+    // 01:00 IST yesterday = 19:30 UTC two days ago: still "yesterday" in India.
+    await round({ startedAt: new Date('2026-12-01T19:30:00Z'), finishedAt: new Date('2026-12-01T19:31:00Z'), percent: 10 });
+    await code({ percent: 10, createdAt: new Date('2026-12-01T19:31:00Z'), usedAt: ago(3), paidOnline: false, orderTotal: 500.5 });
+    // Too old for 7 days.
+    await round({ startedAt: ago(24 * 20), finishedAt: ago(24 * 20), percent: 5 });
+
+    const r = await g.gameReport(SHOP, { days: 7, timezone: 'Asia/Kolkata', now: NOW });
+    expect(r.days).toBe(7);
+    expect(r.byDay).toHaveLength(7);
+    expect(r.byDay[0]).toMatchObject({ date: '2026-12-03', plays: 2, players: 2, wins: 1, codesGiven: 1, orders: 2, revenue: 1500.5 });
+    expect(r.byDay[1]).toMatchObject({ date: '2026-12-02', plays: 1, wins: 1, codesGiven: 1, orders: 0 });
+    expect(r.byPrize).toEqual([
+      { percent: 7, codesGiven: 1, used: 1, paidOnline: 1, usedWithCod: 0, revenue: 1000 },
+      { percent: 10, codesGiven: 1, used: 1, paidOnline: 0, usedWithCod: 1, revenue: 500.5 },
+    ]);
+    expect(r.totals).toMatchObject({ plays: 3, players: 2, wins: 2, codesGiven: 2, orders: 2, revenue: 1500.5 });
+
+    const utc = await g.gameReport(SHOP, { days: 7, timezone: 'UTC', now: NOW });
+    expect(utc.byDay[2]).toMatchObject({ date: '2026-12-01', wins: 1 });
+  });
+
+  test('only 7 / 14 / 30 days; bad time zone falls back; route works', async () => {
+    expect((await g.gameReport(SHOP, { days: 999 })).days).toBe(14);
+    expect((await g.gameReport(SHOP, { days: 30, timezone: 'Not/AZone' })).byDay).toHaveLength(30);
+    await store();
+    const r = await call('GET', `/api/play-win/${SHOP}/report?days=7`);
+    expect(r.status).toBe(200);
+    expect(r.body.byDay).toHaveLength(7);
+  });
+});
+
 describe('routes', () => {
   test('proxy needs a valid signature; full play through the proxy', async () => {
     await store();
@@ -321,7 +363,7 @@ describe('privacy and wiring', () => {
   test('admin routes use requireAuth + requireStoreOwner; no email in logs', () => {
     const admin = src('routes/playWin.js');
     const routes = admin.match(/router\.(get|put|post|delete)\([^\n]*/g) || [];
-    expect(routes).toHaveLength(2);
+    expect(routes).toHaveLength(3);
     routes.forEach((r) => expect(r).toMatch(/requireAuth, requireStoreOwner/));
     for (const f of ['utils/playWin.js', 'routes/playWinProxy.js']) {
       (src(f).match(/console\.(log|warn|error)\([^;]*\);/g) || []).forEach((l) => expect(l).not.toMatch(/email|address/i));
