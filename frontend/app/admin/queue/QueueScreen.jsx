@@ -2451,9 +2451,7 @@ export default function QueueScreen({ shop }) {
             }}>{dragConfirm}</div>
           )}
           {festivalLoading ? (
-            <div style={{ color: '#9ca3af', fontSize: 13, textAlign: 'center', padding: 40 }}>
-              Loading...
-            </div>
+            <div aria-busy="true" aria-label="Loading calendar"><ShimmerCard rows={6} style={{ minHeight: 260 }} /></div>
           ) : (
             <MonthCalendar
               month={currentMonth}
@@ -2577,7 +2575,7 @@ export default function QueueScreen({ shop }) {
               </div>
           <div style={{ overflowY: 'auto', maxHeight: '70vh' }}>
             {festivalLoading ? (
-              <div style={{ color: '#9ca3af', fontSize: 13, textAlign: 'center', padding: 40 }}>Loading...</div>
+              <div aria-busy="true" aria-label="Loading plans"><ShimmerCard rows={3} /><ShimmerCard rows={3} /></div>
             ) : (() => {
               const tz = quietSettings.timezone || 'Asia/Kolkata';
               const { y: ty2, mo: tmo2, d: td2 } = getDatePartsInTz(new Date(), tz);

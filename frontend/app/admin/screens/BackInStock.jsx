@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { ShimmerCard } from '../components/Shimmer';
 import { useRouter } from 'next/navigation';
 import { apiGet, apiSend } from '../../../lib/api';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
@@ -156,7 +157,12 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
   }, [shop]);
 
   if (loadError) return <p style={ui.error} role="alert">{loadError}</p>;
-  if (!settings) return <p style={ui.muted}>Loading…</p>;
+  // Loading skeleton instead of plain "Loading…" text (phase 76)
+  if (!settings) return (
+    <div aria-busy="true" aria-label="Loading" style={{ maxWidth: 760, margin: '0 auto', padding: '20px 16px' }}>
+      <ShimmerCard rows={2} /><ShimmerCard rows={4} /><ShimmerCard rows={3} />
+    </div>
+  );
 
   const texts = settings.texts || {};
   const channels = settings.channels || { push: true, email: true };

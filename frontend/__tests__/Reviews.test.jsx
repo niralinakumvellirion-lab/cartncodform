@@ -81,10 +81,16 @@ describe('page layout', () => {
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
   });
 
-  it('"All checked" and the first-review hint when nothing is waiting', async () => {
+  it('"No reviews yet" and the first-review hint when there are none (phase 76)', async () => {
     await renderScreen(settings(), { pending: 0, approved: 0, hidden: 0, all: 0 });
-    expect(await screen.findByText('All checked')).toBeInTheDocument();
+    expect(await screen.findByText('No reviews yet')).toBeInTheDocument();
+    expect(screen.queryByText('All checked')).not.toBeInTheDocument();
     expect(screen.getByText('Ask a happy customer to review what they bought.')).toBeInTheDocument();
+  });
+
+  it('"All checked" when there are reviews and none waiting', async () => {
+    await renderScreen(settings(), { pending: 0, approved: 3, hidden: 0, all: 3 });
+    expect(await screen.findByText('All checked')).toBeInTheDocument();
   });
 
   it('only one section is open at a time', async () => {

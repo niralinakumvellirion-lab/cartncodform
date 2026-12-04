@@ -96,17 +96,12 @@ describe('Plans screen', () => {
 });
 
 describe('design', () => {
-  it('uses Poppins: the font is loaded once and set on the page', async () => {
+  it('uses the admin font (Inter), not Poppins (phase 76)', async () => {
     apiGet.mockResolvedValue(reply());
-    const { unmount } = render(<Plans shop={SHOP} />);
-    const heading = await screen.findByRole('heading', { name: 'Plans and usage' });
-    expect(heading.closest('div[style*="font-family"]')).toHaveStyle({ fontFamily: "'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" });
-    unmount();
     render(<Plans shop={SHOP} />);
-    await screen.findByRole('heading', { name: 'Plans and usage' });
-    const links = document.querySelectorAll('link[data-ccf-poppins]');
-    expect(links).toHaveLength(1);
-    expect(links[0]).toHaveAttribute('href', POPPINS_HREF);
+    const heading = await screen.findByRole('heading', { name: 'Plans and usage' });
+    expect(heading.closest('div[style*="font-family"]').style.fontFamily).toMatch(/^Inter/);
+    expect(document.querySelectorAll('link[data-ccf-poppins]')).toHaveLength(0);
   });
 
   it('Change plan opens Shopify plan page; cards show who each plan is for; usage shows % used', async () => {

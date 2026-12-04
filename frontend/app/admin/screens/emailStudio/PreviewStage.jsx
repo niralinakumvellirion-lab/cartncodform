@@ -25,7 +25,7 @@ function pushToIframe(iframe, readyRef, out) {
     try {
       const doc = iframe.contentDocument;
       const s = doc && doc.getElementById('s');
-      if (s) { s.textContent = out.css; doc.body.innerHTML = out.body; return; }
+      if (s) { s.textContent = out.css; doc.body.innerHTML = out.body; compactPhotoBox(doc); return; }
     } catch {}
   }
   readyRef.current = false;
@@ -58,6 +58,23 @@ export function fitScale(boxW, emailW, boxH, emailH) {
   if (boxW > 0 && emailW > 0) k = Math.min(k, boxW / emailW);
   if (boxH > 0 && emailH > 0) k = Math.min(k, boxH / emailH);
   return k;
+}
+
+/** Never shrink the preview below this; on short screens it scrolls quietly instead (phase 76). */
+export const MIN_FIT = 0.6;
+
+/**
+ * Preview only: the empty "Your offer photo appears here" box keeps the photo's full shape (~470 px tall) and pushed
+ * the whole email down to ~40 % in the Shopify admin. Make it a short banner here; sent emails never have it.
+ */
+export function compactPhotoBox(doc) {
+  if (!doc || !doc.body) return false;
+  const label = [...doc.body.querySelectorAll('div')].find((d) => d.children.length === 0 && /Your offer photo appears here/.test(d.textContent || ''));
+  const box = label && label.parentElement;
+  if (!box || !box.style || !box.style.aspectRatio) return false;
+  box.style.aspectRatio = 'auto';
+  box.style.height = '150px';
+  return true;
 }
 
 /** Height the email may use: the stage's max height minus its padding/border and the bars above the email. */
@@ -111,8 +128,8 @@ export default function PreviewStage({
       // Bring the changed part into view by scrolling the mailbox box (not scrollIntoView, which would move the admin page).
       const box = boxRef.current;
       const el = n && doc && doc.querySelector('.ccf-hl');
-      // Only "Actual size" scrolls; in Fit the whole email is already on screen.
-      if (box && el && el !== doc.body && viewModeRef.current === 'actual') {
+      // Scroll only when the preview can scroll: Actual size, or Fit on a short screen (MIN_FIT reached).
+      if (box && el && el !== doc.body && (viewModeRef.current === 'actual' || scrollsRef.current)) {
         const k = scaleRef.current || 1;
         const top = el.getBoundingClientRect().top * k;
         const bottom = el.getBoundingClientRect().bottom * k;
@@ -135,6 +152,9 @@ export default function PreviewStage({
   scaleRef.current = viewMode === 'actual' ? 1 : scale;
   const viewModeRef = useRef(viewMode);
   viewModeRef.current = viewMode;
+  const [scrolls, setScrolls] = useState(false); // Fit hit MIN_FIT: the preview scrolls (hidden bar)
+  const scrollsRef = useRef(false);
+  scrollsRef.current = scrolls;
 
   const fit = useCallback(() => {
     const iW = deviceView === 'desktop' ? DESKTOP_W : MOBILE_W;
@@ -151,8 +171,12 @@ export default function PreviewStage({
     if (!cW) return;
     const h = measureNatH(iframeRef.current);
     setNatH(h);
-    setScale(fitScale(Math.max(cW - 16, 1), iW, usableHeight(c, boxRef.current), h));
-    setMore(false);
+    const whole = fitScale(Math.max(cW - 16, 1), iW, usableHeight(c, boxRef.current), h);
+    const byWidth = fitScale(Math.max(cW - 16, 1), iW);
+    const tooSmall = whole < MIN_FIT;
+    setScale(tooSmall ? Math.min(byWidth, MIN_FIT) : whole);
+    setScrolls(tooSmall);
+    requestAnimationFrame(checkMore);
   }, [deviceView, viewMode, checkMore]);
 
   // Re-init iframe on mount and when deviceView changes.
@@ -169,7 +193,7 @@ export default function PreviewStage({
         try {
           const doc = iframe.contentDocument;
           const s = doc && doc.getElementById('s');
-          if (s) { s.textContent = lastOut.current.css; doc.body.innerHTML = lastOut.current.body; }
+          if (s) { s.textContent = lastOut.current.css; doc.body.innerHTML = lastOut.current.body; compactPhotoBox(doc); }
         } catch {}
       }
       paintHighlight();
@@ -304,7 +328,7 @@ export default function PreviewStage({
       <div ref={boxRef} data-testid="mailbox" className="es-mailbox" onScroll={checkMore} style={{
         flex: 1,
         minHeight: 0,
-        overflowY: viewMode === 'actual' ? 'auto' : 'hidden',
+        overflowY: viewMode === 'actual' || scrolls ? 'auto' : 'hidden',
         overflowX: viewMode === 'actual' ? 'auto' : 'hidden',
         display: 'flex',
         justifyContent: 'center',
@@ -345,7 +369,7 @@ export default function PreviewStage({
         position: 'absolute', left: 0, right: 0, bottom: 0, height: 56, pointerEvents: 'none',
         borderRadius: '0 0 10px 10px',
         background: 'linear-gradient(to bottom, rgba(232,232,238,0), rgba(232,232,238,.95))',
-        opacity: more && viewMode === 'actual' ? 1 : 0, transition: 'opacity .2s',
+        opacity: more && (viewMode === 'actual' || scrolls) ? 1 : 0, transition: 'opacity .2s',
       }} />
       </div>
     </div>
