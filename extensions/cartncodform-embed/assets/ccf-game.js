@@ -325,7 +325,7 @@
     var c = card();
     heading(c, 'Catch the', itemName());
     var ul = el('ul', 'ccf-pw-rules');
-    [[null, photoUrl ? 'Catch this ' + itemName() + ' for 10 points' : 'Catch ' + itemName() + 's for 10 points'], ['⭐', 'Gold stars are worth 30'], ['💣', 'Dodge bombs: they take 20 away'], ['⏱', 'You have ' + cfg.duration + ' seconds']].forEach(function (r) {
+    [[null, 'Catch it: +10'], ['⭐', 'Star: +30'], ['💣', 'Bomb: −20'], ['⏱', cfg.duration + ' seconds']].forEach(function (r) {
       var li = el('li');
       var mark = el('span', '');
       mark.appendChild(r[0] == null ? iconNode() : document.createTextNode(r[0]));
@@ -348,7 +348,7 @@
       });
     });
     c.appendChild(err);
-    if (design) c.appendChild(el('p', '', 'In the theme editor the game runs as a preview.'));
+    if (design) c.appendChild(el('p', '', 'Preview in the theme editor.'));
   }
 
   function countdown() {
@@ -424,7 +424,7 @@
   function showWheel(errorText) {
     var c = card();
     heading(c, 'Spin the', 'wheel');
-    c.appendChild(el('p', '', 'One spin. Every spin wins an extra discount when you pay online.'));
+    c.appendChild(el('p', '', 'Every spin wins.'));
     var holder = el('div', 'ccf-pw-wheel');
     var w = wheelSvg();
     holder.appendChild(w.svg);
@@ -442,7 +442,7 @@
       });
     });
     c.appendChild(err);
-    if (design) c.appendChild(el('p', '', 'In the theme editor the game runs as a preview.'));
+    if (design) c.appendChild(el('p', '', 'Preview in the theme editor.'));
   }
   /** Spin until the server answers (after the minimum time), then ease onto a slice with the server's prize. */
   function spinWheel(w) {
@@ -496,7 +496,7 @@
   function showScratch(errorText) {
     var c = card();
     heading(c, 'Scratch', 'to win');
-    c.appendChild(el('p', '', 'Scratch the silver foil to see your prize. Every card wins an extra discount when you pay online.'));
+    c.appendChild(el('p', '', 'Every card wins.'));
     var err = el('p', 'ccf-pw-err', errorText || '');
     var b = button(c, 'Get my card', function () {
       b.disabled = true;
@@ -510,7 +510,7 @@
       });
     });
     c.appendChild(err);
-    if (design) c.appendChild(el('p', '', 'In the theme editor the game runs as a preview.'));
+    if (design) c.appendChild(el('p', '', 'Preview in the theme editor.'));
   }
   function playScratch() {
     var c = card();
@@ -530,7 +530,7 @@
     foil.setAttribute('aria-hidden', 'true');
     box.appendChild(foil);
     c.appendChild(box);
-    var hint = el('p', '', 'Scratch with your finger or the mouse.');
+    var hint = el('p', '', 'Scratch it!');
     hint.style.textAlign = 'center';
     c.appendChild(hint);
     var result = null;
@@ -597,7 +597,7 @@
   function showGift(errorText) {
     var c = card();
     heading(c, 'Pick a', 'gift box');
-    c.appendChild(el('p', '', 'Choose one box. Every box has an extra discount when you pay online.'));
+    c.appendChild(el('p', '', 'Every box wins.'));
     var accent = cfg.accentColor || '#F5C518';
     var row = el('div', 'ccf-pw-boxes');
     row.setAttribute('role', 'group');
@@ -615,7 +615,7 @@
     });
     c.appendChild(row);
     c.appendChild(err);
-    if (design) c.appendChild(el('p', '', 'In the theme editor the game runs as a preview.'));
+    if (design) c.appendChild(el('p', '', 'Preview in the theme editor.'));
   }
   function pickGift(boxes, i, err) {
     var accent = cfg.accentColor || '#F5C518';
@@ -653,7 +653,7 @@
   function showCards(errorText) {
     var c = card();
     heading(c, 'Find the', 'product');
-    c.appendChild(el('p', '', 'One card hides this product with an extra discount. Pick a level: the harder it is, the bigger the discount.'));
+    c.appendChild(el('p', '', 'Harder level, bigger discount.'));
     var lv = el('div', 'ccf-pw-lvls');
     lv.setAttribute('role', 'radiogroup');
     lv.setAttribute('aria-label', 'Choose a level');
@@ -670,14 +670,7 @@
       lv.appendChild(b);
     });
     c.appendChild(lv);
-    var ul = el('ul', 'ccf-pw-rules');
-    [['🎯', 'Find the product card: extra ' + levelInfo(cardLevel).percent + '% off'], ['🏷️', 'Small card: ' + (cfg.cardSmall || 0) + '% off'], ['🙈', 'Empty card: nothing this time']].forEach(function (r) {
-      var li = el('li');
-      li.appendChild(el('span', '', r[0]));
-      li.appendChild(document.createTextNode(r[1]));
-      ul.appendChild(li);
-    });
-    c.appendChild(ul);
+    c.appendChild(el('p', '', '🏷️ Small card ' + (cfg.cardSmall || 0) + '% · 🙈 empty card'));
     var err = el('p', 'ccf-pw-err', errorText || '');
     var b = button(c, 'Play ' + CARD_NAMES[cardLevel], function () {
       b.disabled = true;
@@ -691,7 +684,7 @@
       });
     });
     c.appendChild(err);
-    if (design) c.appendChild(el('p', '', 'In the theme editor the game runs as a preview.'));
+    if (design) c.appendChild(el('p', '', 'Preview in the theme editor.'));
   }
   function cardFace(id) {
     var f = el('div', 'ccf-pw-cf');
@@ -704,7 +697,7 @@
     } else if (id === 'small') {
       f.appendChild(el('div', 'ccf-pw-cemo', '🏷️'));
       f.appendChild(el('div', 'ccf-pw-clab', (cfg.cardSmall || 0) + '% off'));
-      f.appendChild(el('div', '', 'a small treat'));
+      f.appendChild(el('div', '', 'small treat'));
     } else {
       f.appendChild(el('div', 'ccf-pw-cemo', '🙈'));
       f.appendChild(el('div', 'ccf-pw-clab', 'Nothing'));
@@ -722,7 +715,7 @@
     var wrap = el('div', 'ccf-pw-cplay');
     ui.card = wrap;
     ui.stage.appendChild(wrap);
-    var msg = el('p', 'ccf-pw-cmsg', 'Remember the product card…');
+    var msg = el('p', 'ccf-pw-cmsg', 'Remember it…');
     msg.setAttribute('aria-live', 'polite');
     var table = el('div', 'ccf-pw-table');
     wrap.appendChild(msg);
@@ -750,14 +743,14 @@
     var swaps = Array.isArray(j.swaps) ? j.swaps : [];
     var ms = Number(j.ms) || 400;
     ui.spinTimer = setTimeout(function () {
-      msg.textContent = 'Watch the product card!';
+      msg.textContent = 'Watch it!';
       els.forEach(function (e) { turnCard(e, true); });
       var n = 0;
       var step = function () {
         if (!ui.back) return;
         if (n >= swaps.length) {
           picking = true;
-          msg.textContent = 'Where is the product? Pick a card.';
+          msg.textContent = 'Pick a card!';
           els.forEach(function (e, i) { e.classList.add('is-pick'); e.setAttribute('aria-label', 'Card ' + (pos[i] + 1)); });
           return;
         }
@@ -1029,9 +1022,9 @@
     if (isCards()) {
       var cc = card();
       heading(cc, 'So', 'close');
-      cc.appendChild(el('p', '', 'The product card was in another spot.'));
+      cc.appendChild(el('p', '', 'The product was elsewhere.'));
       if (round.playsLeft > 0) button(cc, 'Play again (' + round.playsLeft + ' left)', function () { showIntro(); });
-      else cc.appendChild(el('p', '', 'That was your last play for today. Come back tomorrow!'));
+      else cc.appendChild(el('p', '', 'No plays left today. Come back tomorrow!'));
       button(cc, 'Continue shopping', close, true);
       return;
     }
@@ -1039,9 +1032,9 @@
     c.appendChild(el('p', '', 'You scored'));
     c.appendChild(el('div', 'ccf-pw-big', String(round.score)));
     var first = (cfg.prizes || [])[0];
-    c.appendChild(el('p', '', first ? 'So close! Score ' + first.minScore + ' to win ' + first.percent + '% off.' : 'Nice try!'));
+    c.appendChild(el('p', '', first ? 'So close! Score ' + first.minScore + ' for ' + first.percent + '% off.' : 'Nice try!'));
     if (round.playsLeft > 0) button(c, 'Play again (' + round.playsLeft + ' left)', function () { showIntro(); });
-    else c.appendChild(el('p', '', 'That was your last play for today. Come back tomorrow!'));
+    else c.appendChild(el('p', '', 'No plays left today. Come back tomorrow!'));
     button(c, 'Continue shopping', close, true);
   }
 
@@ -1053,7 +1046,7 @@
     win.appendChild(el('b', '', 'Extra ' + round.percent + '% off'));
     win.appendChild(el('small', '', 'when you pay online'));
     c.appendChild(win);
-    var label = el('label', '', 'Your email to get the code');
+    var label = el('label', '', 'Your email');
     label.style.cssText = 'display:block;font-size:13px;margin:0 0 6px;color:#111';
     var input = el('input', 'ccf-pw-field');
     input.type = 'email';
@@ -1065,7 +1058,7 @@
     var tick = el('input');
     tick.type = 'checkbox';
     consent.appendChild(tick);
-    consent.appendChild(el('span', '', 'Email me this code and offers from ' + shopName + '. I can unsubscribe anytime.'));
+    consent.appendChild(el('span', '', 'Email me this code and offers from ' + shopName + '. Unsubscribe anytime.'));
     var err = el('p', 'ccf-pw-err', '');
     err.setAttribute('role', 'alert');
     c.appendChild(label);
@@ -1110,8 +1103,8 @@
     row.appendChild(copy);
     c.appendChild(row);
     var days = cfg.codeDays || 7;
-    c.appendChild(el('p', '', 'Use it at checkout when you pay online. One use, valid for ' + days + ' day' + (days === 1 ? '' : 's') + '.' + (j.reused ? ' This is the code we already sent to this email.' : '')));
-    if (demo) c.appendChild(el('p', 'ccf-pw-err', 'Preview: this is a sample code. Real codes are made only on your store.'));
+    c.appendChild(el('p', '', 'Pay online to use it · ' + days + ' day' + (days === 1 ? '' : 's') + ', one use.' + (j.reused ? ' Already sent to this email.' : '')));
+    if (demo) c.appendChild(el('p', 'ccf-pw-err', 'Sample code (preview only).'));
     button(c, 'Apply to my cart', function () {
       if (demo) return; // preview: nowhere to apply it
       var back = window.location.pathname + window.location.search;

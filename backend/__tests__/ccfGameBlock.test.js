@@ -109,7 +109,7 @@ test('full play: start on the server, countdown, finish, claim with email + cons
   await flush();
   expect(calls[2]).toMatchObject({ path: '/claim', body: { email: 'me@example.com', consent: true } });
   expect(card().querySelector('code').textContent).toBe('PLAY-ABCD2345');
-  expect(card().textContent).toContain('valid for 7 days');
+  expect(card().textContent).toContain('7 days, one use');
   expect(btn('Play again for 10% off')).toBeTruthy();
 });
 
@@ -120,7 +120,7 @@ test('no prize: "so close" and play again; server errors are shown', async () =>
   await flush();
   window.__ccfGame.end(90);
   await flush();
-  expect(card().textContent).toContain('Score 150 to win 5% off');
+  expect(card().textContent).toContain('Score 150 for 5% off');
   expect(btn('Play again (2 left)')).toBeTruthy();
 
   await load({ reply: { '/start': { ok: false, error: 'You have used all your plays for today. Come back tomorrow!' } } });
@@ -152,7 +152,7 @@ test('the product photo is used in the strip and the rules (55e); emoji only wit
   expect(document.querySelector('.ccf-pw-ico').textContent).toBe('');
   btn('Play').click();
   expect(card().querySelector('.ccf-pw-rules .ccf-pw-photo')).not.toBeNull();
-  expect(card().textContent).toContain('Catch this saree for 10 points');
+  expect(card().textContent).toContain('Catch it: +10');
 
   await load();
   expect(document.querySelector('.ccf-pw-strip .ccf-pw-photo')).toBeNull();
@@ -228,7 +228,7 @@ describe('Scratch card (phase 83b)', () => {
     btn('Play').click();
     await flush();
     expect(document.querySelector('.ccf-pw-hud').style.display).toBe('none');
-    expect(card().textContent).toContain('Scratch the silver foil');
+    expect(card().textContent).toContain('Every card wins.');
     expect(btn('Get my card')).toBeTruthy();
   });
 
@@ -281,7 +281,7 @@ describe('preview mode (admin)', () => {
     btn('Get my code').click();
     for (let i = 0; i < 12; i++) await Promise.resolve();
     expect(card().querySelector('code').textContent).toMatch(/^DEMO-[0-9A-F]{8}$/);
-    expect(card().textContent).toContain('Preview: this is a sample code');
+    expect(card().textContent).toContain('Sample code (preview only).');
     const before = window.location.href;
     btn('Apply to my cart').click();
     expect(window.location.href).toBe(before);
@@ -374,7 +374,7 @@ describe('Find the product (phase 83d)', () => {
     document.querySelectorAll('.ccf-pw-cc')[2].click();
     for (let i = 0; i < 12; i++) await Promise.resolve();
     jest.advanceTimersByTime(3000);
-    expect(card().textContent).toContain('The product card was in another spot.');
+    expect(card().textContent).toContain('The product was elsewhere.');
     expect(btn('Play again (1 left)')).toBeTruthy();
   });
 });
