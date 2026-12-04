@@ -44,8 +44,39 @@ const GAMES = Object.freeze({
   wheel: Object.freeze({ kind: 'luck', durationS: 0, minMs: 2500 }),
   scratch: Object.freeze({ kind: 'luck', durationS: 0, minMs: 2500 }), // phase 83b
   gift: Object.freeze({ kind: 'luck', durationS: 0, minMs: 2500 }), // phase 83c
+  cards: Object.freeze({ kind: 'cards', durationS: 0, minMs: 2500 }), // phase 83d: "Find the product"
 });
 const GAME_KEYS = Object.freeze(Object.keys(GAMES));
+
+/**
+ * Phase 83d — "Find the product": three cards (product / small / none) are shown, turned over and shuffled. The
+ * server plans the shuffle at /start and keeps where each card ends up, so the pick is checked here: following the
+ * product card really wins, and the browser can't claim a better card. Harder levels = more, faster swaps = a bigger
+ * discount (the seller sets each level's discount and the small card's).
+ */
+const CARD_LEVELS = Object.freeze({
+  easy: Object.freeze({ swaps: 5, ms: 520 }),
+  normal: Object.freeze({ swaps: 7, ms: 400 }),
+  hard: Object.freeze({ swaps: 10, ms: 290 }),
+});
+const CARD_SHOW_MS = 1800; // cards face up before they turn over
+const CARD_FLIP_MS = 700;
+const CARD_IDS = Object.freeze(['product', 'small', 'none']);
+/** Earliest a pick can arrive: the cards must have been shown, turned and shuffled (with some slack). */
+const cardMinMs = (level) => CARD_SHOW_MS + CARD_FLIP_MS + CARD_LEVELS[level].swaps * CARD_LEVELS[level].ms - 800;
+/** -> { swaps: [[a, b], ...], layout: ['none', 'product', 'small'] } — layout[slot] = card after the swaps. */
+function planShuffle(level, rand = Math.random) {
+  const L = CARD_LEVELS[level] || CARD_LEVELS.normal;
+  const layout = CARD_IDS.slice();
+  const swaps = [];
+  for (let i = 0; i < L.swaps; i++) {
+    const a = Math.min(2, Math.floor(rand() * 3));
+    const b = (a + 1 + Math.min(1, Math.floor(rand() * 2))) % 3;
+    swaps.push([a, b]);
+    const t = layout[a]; layout[a] = layout[b]; layout[b] = t;
+  }
+  return { swaps, layout };
+}
 const gameOf = (key) => GAMES[key] || GAMES.catch;
 
 /**
@@ -77,6 +108,8 @@ const DEFAULTS = Object.freeze({
   ]),
   codeDays: 7,
   playsPerDay: 3,
+  cardLevels: Object.freeze({ easy: 5, normal: 10, hard: 15 }),
+  cardSmall: 3,
 });
 const TEXT_MAX = { title: 50, buttonText: 20 };
 
@@ -134,6 +167,18 @@ function sanitizeSettings(input) {
     if (clean[i].percent <= clean[i - 1].percent) return { ok: false, error: 'A higher score must give a bigger discount.' };
   }
   s.prizes = clean;
+
+  // Phase 83d: the card game's discounts (easy < normal < hard; the small card below easy).
+  const cl = src.cardLevels && typeof src.cardLevels === 'object' ? src.cardLevels : DEFAULTS.cardLevels;
+  const easy = intIn(cl.easy, 1, PERCENT_MAX);
+  const normal = intIn(cl.normal, 1, PERCENT_MAX);
+  const hard = intIn(cl.hard, 1, PERCENT_MAX);
+  const small = intIn(src.cardSmall == null ? DEFAULTS.cardSmall : src.cardSmall, 1, PERCENT_MAX);
+  if (easy == null || normal == null || hard == null || small == null) return { ok: false, error: `Card discounts must be 1 to ${PERCENT_MAX}%.` };
+  if (!(easy < normal && normal < hard)) return { ok: false, error: 'Harder levels need a bigger discount: Easy < Normal < Hard.' };
+  if (!(small < easy)) return { ok: false, error: 'The small card must be less than the Easy discount.' };
+  s.cardLevels = { easy, normal, hard };
+  s.cardSmall = small;
   return { ok: true, settings: s };
 }
 
@@ -143,8 +188,8 @@ function publicSettings(doc) {
   for (const k of Object.keys(DEFAULTS)) {
     const v = d[k];
     out[k] = v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)
-      ? (k === 'prizes' ? DEFAULTS.prizes.map((p) => ({ ...p })) : DEFAULTS[k])
-      : (k === 'prizes' ? v.map((p) => ({ minScore: p.minScore, percent: p.percent })) : v);
+      ? (k === 'prizes' ? DEFAULTS.prizes.map((p) => ({ ...p })) : k === 'cardLevels' ? { ...DEFAULTS.cardLevels } : DEFAULTS[k])
+      : (k === 'prizes' ? v.map((p) => ({ minScore: p.minScore, percent: p.percent })) : k === 'cardLevels' ? { easy: v.easy, normal: v.normal, hard: v.hard } : v);
   }
   return out;
 }
@@ -209,14 +254,17 @@ async function storefrontConfig(shopDomain) {
     buttonText: s.buttonText,
     accentColor: s.accentColor,
     prizes: s.prizes,
-    topPercent: Math.max(...s.prizes.map((p) => p.percent)),
+    topPercent: s.game === 'cards' ? s.cardLevels.hard : Math.max(...s.prizes.map((p) => p.percent)),
+    // Phase 83d: each level's discount and number of swaps, and the small card.
+    levels: Object.fromEntries(Object.keys(CARD_LEVELS).map((k) => [k, { percent: s.cardLevels[k], swaps: CARD_LEVELS[k].swaps }])),
+    cardSmall: s.cardSmall,
     duration: gameOf(s.game).durationS,
     codeDays: s.codeDays,
   };
 }
 
 /** POST start -> { roundId, duration, playsLeft } */
-async function startRound({ shop, sessionId, now = new Date() }) {
+async function startRound({ shop, sessionId, level, now = new Date(), rand = Math.random }) {
   if (!SESSION_RE.test(String(sessionId || ''))) return fail(400, 'Missing visitor');
   const store = await liveStore(shop);
   if (!store || !gameAllowed(store)) return fail(403, UNAVAILABLE);
@@ -230,16 +278,39 @@ async function startRound({ shop, sessionId, now = new Date() }) {
   if (today >= s.playsPerDay) return fail(429, 'You have used all your plays for today. Come back tomorrow!');
   const roundId = crypto.randomBytes(16).toString('hex');
   const game = GAME_KEYS.includes(s.game) ? s.game : 'catch';
+  if (game === 'cards') {
+    const lvl = CARD_LEVELS[level] ? level : 'normal';
+    const plan = planShuffle(lvl, rand);
+    await GameRound.create({ shopDomain: shop, roundId, sessionId, startedAt: now, game, level: lvl, cards: plan.layout });
+    return { status: 200, body: { ok: true, roundId, game, level: lvl, swaps: plan.swaps, ms: CARD_LEVELS[lvl].ms, showMs: CARD_SHOW_MS, duration: 0, playsLeft: s.playsPerDay - today - 1 } };
+  }
   await GameRound.create({ shopDomain: shop, roundId, sessionId, startedAt: now, game });
   return { status: 200, body: { ok: true, roundId, game, duration: gameOf(game).durationS, playsLeft: s.playsPerDay - today - 1 } };
 }
 
 /** POST finish { roundId, score } -> { score, percent } */
-async function finishRound({ shop, sessionId, roundId, score, now = new Date(), rand = Math.random }) {
+async function finishRound({ shop, sessionId, roundId, score, pick, now = new Date(), rand = Math.random }) {
   if (!SESSION_RE.test(String(sessionId || '')) || !ROUND_RE.test(String(roundId || ''))) return fail(400, 'Unknown round');
   const round = await GameRound.findOne({ shopDomain: shop, roundId, sessionId });
   if (!round) return fail(404, 'Unknown round');
-  if (round.finishedAt) return { status: 200, body: { ok: true, score: round.score, percent: round.percent } };
+  if (round.finishedAt) {
+    if (round.game === 'cards') return { status: 200, body: { ok: true, score: 0, percent: round.percent, card: round.cards[round.pick], layout: round.cards } };
+    return { status: 200, body: { ok: true, score: round.score, percent: round.percent } };
+  }
+  if (round.game === 'cards') {
+    // Phase 83d: the pick is checked against where the cards really are after the planned shuffle.
+    const slot = Number(pick);
+    if (!Number.isInteger(slot) || slot < 0 || slot > 2) return fail(400, 'Pick a card.');
+    const lvl = CARD_LEVELS[round.level] ? round.level : 'normal';
+    const waited = now.getTime() - round.startedAt.getTime();
+    if (waited < cardMinMs(lvl)) return fail(400, 'The round is not over yet.');
+    if (waited > MAX_ROUND_MS) return fail(400, 'This round has expired. Play again!');
+    const st = await getSettings(shop);
+    const card = round.cards[slot];
+    const pct = !st.enabled ? 0 : card === 'product' ? st.cardLevels[lvl] : card === 'small' ? st.cardSmall : 0;
+    await GameRound.updateOne({ _id: round._id, finishedAt: null }, { $set: { finishedAt: now, score: 0, percent: pct, pick: slot } });
+    return { status: 200, body: { ok: true, score: 0, percent: pct, card, layout: round.cards } };
+  }
   const g = gameOf(round.game);
   const elapsed = now.getTime() - round.startedAt.getTime();
   if (elapsed < g.minMs) return fail(400, 'The round is not over yet.');
@@ -531,6 +602,6 @@ module.exports = {
   REPORT_DAYS, gameReport,
   DEFAULTS, ITEMS, DURATION_S, MAX_SCORE, PERCENT_MAX, CODE_PREFIX,
   sanitizeSettings, publicSettings, getSettings, saveSettings, gameAllowed, prizeFor,
-  storefrontConfig, startRound, finishRound, claimCode, GAMES, GAME_KEYS, pickLuckPrize,
+  storefrontConfig, startRound, finishRound, claimCode, GAMES, GAME_KEYS, pickLuckPrize, CARD_LEVELS, planShuffle, cardMinMs,
   recordGameCodeUse, cleanupExpiredGameCodes, gameStats, _resetRateLimits,
 };

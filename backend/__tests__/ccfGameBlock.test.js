@@ -315,3 +315,66 @@ describe('Pick a gift box (phase 83c)', () => {
     expect(card().textContent).toContain('Your box had 10% off!');
   });
 });
+
+// ── Phase 83d: Find the product (cards) ────────────────────────────────────────────────────────────────────────
+describe('Find the product (phase 83d)', () => {
+  const CARDS = { ...CFG, game: 'cards', duration: 0, topPercent: 15, cardSmall: 3,
+    levels: { easy: { percent: 5, swaps: 5 }, normal: { percent: 10, swaps: 7 }, hard: { percent: 15, swaps: 10 } } };
+
+  test('intro: three levels with the seller\'s discounts; Play sends the chosen level', async () => {
+    await load({ config: CARDS, reply: { '/start': { ok: true, roundId: 'a'.repeat(32), game: 'cards', level: 'hard', swaps: [[0, 1]], ms: 10, showMs: 10, playsLeft: 2 } } });
+    expect(strip().textContent).toContain('Find the product · when you pay online');
+    expect(strip().textContent).toContain('extra 15% off');
+    btn('Play').click();
+    await flush();
+    const lv = [...document.querySelectorAll('.ccf-pw-lvl')];
+    expect(lv.map((b) => b.textContent)).toEqual(['Easy5% off5 shuffles, slow', 'Normal10% off7 shuffles', 'Hard15% off10 shuffles, fast']);
+    expect(lv[1].getAttribute('aria-checked')).toBe('true');
+    lv[2].click();
+    expect(btn('Play Hard')).toBeTruthy();
+    btn('Play Hard').click();
+    await flush();
+    expect(calls[0]).toMatchObject({ path: '/start', body: { level: 'hard' } });
+  });
+
+  test('cards shuffle as the server planned; the pick (slot) is sent; the server\'s answer shows', async () => {
+    await load({ config: CARDS, reply: {
+      '/start': { ok: true, roundId: 'a'.repeat(32), game: 'cards', level: 'normal', swaps: [[0, 2]], ms: 10, showMs: 10, playsLeft: 2 },
+      '/finish': { ok: true, score: 0, percent: 10, card: 'product', layout: ['none', 'small', 'product'] },
+    } });
+    jest.useFakeTimers();
+    btn('Play').click();
+    btn('Play Normal').click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    jest.advanceTimersByTime(10); // shown
+    jest.advanceTimersByTime(700); // turned over
+    jest.advanceTimersByTime(30); // one swap + done
+    const cards = [...document.querySelectorAll('.ccf-pw-cc')];
+    expect(cards.every((c) => c.classList.contains('is-pick'))).toBe(true);
+    // swap [0,2]: the product card (element 0) is now in slot 2
+    cards[0].click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(calls[1]).toMatchObject({ path: '/finish', body: { pick: 2 } });
+    jest.advanceTimersByTime(3000);
+    expect(card().textContent).toContain('You found the product card!');
+    expect(card().textContent).toContain('Extra 10% off');
+  });
+
+  test('empty card: "So close" and Play again', async () => {
+    await load({ config: CARDS, reply: {
+      '/start': { ok: true, roundId: 'a'.repeat(32), game: 'cards', level: 'easy', swaps: [], ms: 10, showMs: 10, playsLeft: 1 },
+      '/finish': { ok: true, score: 0, percent: 0, card: 'none', layout: ['product', 'small', 'none'] },
+    } });
+    jest.useFakeTimers();
+    btn('Play').click();
+    document.querySelectorAll('.ccf-pw-lvl')[0].click();
+    btn('Play Easy').click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    jest.advanceTimersByTime(800);
+    document.querySelectorAll('.ccf-pw-cc')[2].click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    jest.advanceTimersByTime(3000);
+    expect(card().textContent).toContain('The product card was in another spot.');
+    expect(btn('Play again (1 left)')).toBeTruthy();
+  });
+});

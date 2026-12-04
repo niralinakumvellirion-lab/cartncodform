@@ -219,6 +219,26 @@ test('Pick a gift box: in the picker; texts say "box"; preview runs it', async (
   expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;gift&quot;');
 });
 
+test('Find the product: seller sets Easy / Normal / Hard and the small card; checks; Save sends them', async () => {
+  await renderScreen();
+  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-cards'));
+  fireEvent.click(screen.getByRole('button', { name: 'Prizes' }));
+  expect(screen.getByLabelText('Easy discount')).toHaveValue(5);
+  expect(screen.getByLabelText('Hard discount')).toHaveValue(15);
+  expect(screen.getByLabelText('Small card discount')).toHaveValue(3);
+  expect(screen.queryByLabelText('Level 1 discount')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Normal discount'), { target: { value: '20' } });
+  expect(screen.getByRole('alert')).toHaveTextContent('Easy < Normal < Hard');
+  fireEvent.change(screen.getByLabelText('Normal discount'), { target: { value: '12' } });
+  fireEvent.change(screen.getByLabelText('Hard discount'), { target: { value: '18' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Game' })); // the preview's Game tab
+  expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;cardLevels&quot;:{&quot;easy&quot;:5,&quot;normal&quot;:12,&quot;hard&quot;:18}');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(apiSend).toHaveBeenCalled());
+  expect(apiSend.mock.calls[0][2]).toMatchObject({ game: 'cards', cardLevels: { easy: 5, normal: 12, hard: 18 }, cardSmall: 3 });
+});
+
 test('wheelSlices: smallest prize on more slices', () => {
   const { wheelSlices } = require('../app/admin/screens/PlayWinPreview');
   expect(wheelSlices(SETTINGS.prizes)).toEqual([5, 7, 5, 10, 5, 7]);
