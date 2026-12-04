@@ -732,6 +732,14 @@ export default function Discounts({ shop }) {
   const bdWays = config.birthdayCapture || {};
   const bdAnyWay = !!(bdWays.popup?.enabled || bdWays.postOrder?.enabled || bdWays.productPage?.enabled || bdWays.banner?.enabled);
   const bdCollectOn = !!config.birthdayDiscount?.enabled;
+  // Phase 82: Popup offer main switch = any popup discount on (the same rule as the Discounts home row).
+  const popOn = !!(config.pushDiscount?.enabled || config.emailDiscount?.enabled);
+  function togglePopOffer() {
+    setConfig((c) => {
+      const on = !(c.pushDiscount?.enabled || c.emailDiscount?.enabled);
+      return { ...c, pushDiscount: { ...(c.pushDiscount || {}), enabled: on }, emailDiscount: { ...(c.emailDiscount || {}), enabled: on } };
+    });
+  }
   function toggleBdCollect() {
     setConfig((c) => {
       const on = !c.birthdayDiscount?.enabled;
@@ -894,42 +902,29 @@ export default function Discounts({ shop }) {
         <>
         <div role="tabpanel" id="disc-panel-popup" aria-labelledby="disc-tab-popup" style={{ display: tab === 'popup' ? 'flex' : 'none', flexDirection: 'column', gap: 16 }}>
           <SaveBar dirty={dirtyPopup} saving={saving} success={success && savedTab === 'popup'} error={savedTab === 'popup' ? error : ''} onSave={() => saveTab('popup')} onDiscard={() => discardTab('popup')} />
-          {/* Popup headline */}
+          {/* Phase 82: one main switch, like Birthday gift and Buy more, save more */}
           <div style={{ ...DS.card, marginBottom: 0 }}>
-            <div style={{ maxWidth: 560 }}>
-              <div style={labelRowStyle}>
-                <span
-                  style={{
-                    fontSize: '14px',
-                    fontWeight: 600,
-                    color: '#111827',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 8,
-                  }}
-                >
-                  <Icons.Type size={20} />
-                  Discount box heading (inside the popup)
-                </span>
-                <span style={counterStyle}>{headline.length} / {HEADLINE_MAX}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: popOn ? 8 : 0 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div id="pop-offer-title" style={{ fontSize: 14, fontWeight: 650, color: '#303030', marginBottom: 2 }}>Popup offer</div>
+                <div style={{ fontSize: 13, color: '#616161' }}>
+                  {popOn ? 'Turn on the discounts you want to give. Each shopper gets a code in your sign-up popup.' : 'Turn on to give a discount code to shoppers who subscribe in your sign-up popup.'}
+                </div>
               </div>
-              <input
-                className="disc-input"
-                value={headline}
-                maxLength={HEADLINE_MAX}
-                onChange={(e) => setConfig((c) => ({ ...c, offerHeadline: e.target.value }))}
-                placeholder="Get a discount on your first order!"
-                style={{ ...fieldStyle, height: 36, width: '100%' }}
-              />
-              <div style={helperStyle}>
-                The main heading shown at the top of the discount box. The popup headline and Allow / No thanks buttons are in Settings &rarr; Popup.
-              </div>
-              <div style={{ ...helperStyle, marginTop: 4 }}>
-                Shown on the desktop popup (Classic, split layout). Phones and other styles use the fields below.
+              <div
+                role="switch"
+                aria-checked={popOn}
+                aria-labelledby="pop-offer-title"
+                data-testid="pop-switch"
+                tabIndex={0}
+                onClick={togglePopOffer}
+                onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); togglePopOffer(); } }}
+                style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: popOn ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+              >
+                <div style={{ position: 'absolute', top: 2, left: popOn ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
               </div>
             </div>
-          </div>
-
+            {popOn && (<div data-testid="pop-ways">
           {DISCOUNT_ITEMS.map((item) => {
             const d = config[item.key] || {};
             const pctValue = d.percentage ?? item.defaults.percentage;
@@ -938,38 +933,30 @@ export default function Discounts({ shop }) {
             const offerText = d.offerText || '';
 
             return (
-              <div key={item.key} style={{ ...DS.card, marginBottom: 0 }}>
+              <div key={item.key} data-testid={`pop-way-${item.key}`} style={{ borderTop: `1px solid ${DS.gray200}`, padding: '12px 0' }}>
                 {/* Header row */}
                 <div
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: 10,
-                    marginBottom: d.enabled ? 16 : 0,
+                    marginBottom: d.enabled ? 14 : 0,
                   }}
                 >
                   <span style={{ display: 'inline-flex', color: '#005BD3' }}>
                     <item.Icon size={20} />
                   </span>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>
-                    {item.label}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>{item.label}</div>
+                    <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>{item.desc} · a discount code in the popup</div>
                   </div>
-                  <div style={{ flex: 1 }} />
-                  <span
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      padding: '3px 10px',
-                      borderRadius: 999,
-                      whiteSpace: 'nowrap',
-                      background: d.enabled ? DS.successLight : DS.gray100,
-                      color: d.enabled ? DS.success : DS.gray400,
-                    }}
-                  >
-                    {d.enabled ? `${effectivePct}% · ${expiryShown} days` : 'Off'}
-                  </span>
                   {/* Toggle */}
                   <div
+                    role="switch"
+                    aria-checked={!!d.enabled}
+                    aria-label={item.label}
+                    tabIndex={0}
+                    onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); updateRule(item.key, { enabled: !d.enabled }); } }}
                     onClick={() => updateRule(item.key, { enabled: !d.enabled })}
                     style={{
                       width: '36px',
@@ -1100,8 +1087,50 @@ export default function Discounts({ shop }) {
             );
           })}
 
+            </div>)}
+          </div>
+
+          {popOn && (<>
+          {/* Popup headline */}
+          <div style={{ ...DS.card, marginBottom: 0 }}>
+            <div style={{ maxWidth: 560 }}>
+              <div style={labelRowStyle}>
+                <span
+                  style={{
+                    fontSize: '14px',
+                    fontWeight: 600,
+                    color: '#111827',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <Icons.Type size={20} />
+                  Discount box heading (inside the popup)
+                </span>
+                <span style={counterStyle}>{headline.length} / {HEADLINE_MAX}</span>
+              </div>
+              <input
+                className="disc-input"
+                value={headline}
+                maxLength={HEADLINE_MAX}
+                onChange={(e) => setConfig((c) => ({ ...c, offerHeadline: e.target.value }))}
+                placeholder="Get a discount on your first order!"
+                style={{ ...fieldStyle, height: 36, width: '100%' }}
+              />
+              <div style={helperStyle}>
+                The main heading shown at the top of the discount box. The popup headline and Allow / No thanks buttons are in Settings &rarr; Popup.
+              </div>
+              <div style={{ ...helperStyle, marginTop: 4 }}>
+                Shown on the desktop popup (Classic, split layout). Phones and other styles use the fields below.
+              </div>
+            </div>
+          </div>
+
+          </>)}
+
           {/* WhatsApp number capture toggle */}
-          <div style={{ ...DS.card, marginBottom: 16 }}>
+          <div style={{ ...DS.card, marginBottom: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <Svg size={20} style={{ color: '#16a34a', flexShrink: 0 }}>
                 <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
@@ -1115,6 +1144,11 @@ export default function Discounts({ shop }) {
                 </div>
               </div>
               <div
+                role="switch"
+                aria-checked={!!(config.whatsappCapture && config.whatsappCapture.enabled)}
+                aria-label="Collect WhatsApp number in the popup"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setConfig((c) => ({ ...c, whatsappCapture: { ...(c.whatsappCapture || {}), enabled: !(c.whatsappCapture && c.whatsappCapture.enabled) } })); } }}
                 onClick={() =>
                   setConfig((c) => ({
                     ...c,
@@ -1131,7 +1165,7 @@ export default function Discounts({ shop }) {
                   cursor: 'pointer',
                   background:
                     config.whatsappCapture && config.whatsappCapture.enabled
-                      ? '#303030'
+                      ? '#29845A'
                       : '#d1d5db',
                   position: 'relative',
                   transition: 'background 0.2s',
@@ -1157,6 +1191,7 @@ export default function Discounts({ shop }) {
             </div>
           </div>
 
+          {popOn && (<>
           {/* Popup wording and colours */}
           <div style={{ ...DS.card, marginBottom: 0 }}>
             <div style={{ fontSize: 14, fontWeight: 700, color: DS.gray900, marginBottom: 4 }}>Popup wording and colours</div>
@@ -1501,6 +1536,7 @@ export default function Discounts({ shop }) {
             );
           })()}
           </div>
+          </>)}
 
         </div>
 

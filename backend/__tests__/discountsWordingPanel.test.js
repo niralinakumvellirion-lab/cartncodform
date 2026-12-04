@@ -65,6 +65,8 @@ const DEFAULT_COLORS = { accentColor: '#4f46e5', bgColor: '#ffffff', textColor: 
 function makeStates({ config = {}, loading = false, previewColors = DEFAULT_COLORS, wordingTab = 0, popupPanelView = 0, poView = 0, poPreviewState = 0, ppView = 0, ppPreviewState = 0 } = {}) {
   // Phase 80: the birthday main switch is birthdayDiscount.enabled — on unless a test turns it off.
   config = { ...config, birthdayDiscount: { enabled: true, ...(config.birthdayDiscount || {}) } };
+  // Phase 82: the Popup offer settings show when a popup discount is on — push on unless a test sets it.
+  if (config.pushDiscount === undefined && config.emailDiscount === undefined) config = { ...config, pushDiscount: { enabled: true } };
   return [config, loading, false, false, '', previewColors, wordingTab, popupPanelView, poView, poPreviewState, {}, ppView, ppPreviewState, {}];
 }
 
@@ -121,6 +123,21 @@ describe('Discounts wording panel — renderToStaticMarkup', () => {
     expect(panel).toBeGreaterThan(popupTab);
     expect(panel).toBeLessThan(bdTab);
     expect(bdCard).toBeGreaterThan(bdTab);
+  });
+
+  // Phase 82: Popup offer has one main switch (any popup discount on); its settings show only when on.
+  test('Popup offer off: only the main row; on: both discounts, the heading box and the wording panel', () => {
+    const off = renderWith({ config: { pushDiscount: { enabled: false }, emailDiscount: { enabled: false } } });
+    expect(off).toMatch(/role="switch" aria-checked="false" aria-labelledby="pop-offer-title"/);
+    expect(off).not.toContain('data-testid="pop-ways"');
+    expect(off).not.toContain('Change the text on each step');
+    expect(off).not.toContain('Discount box heading');
+    const on = renderWith({ config: { pushDiscount: { enabled: true }, emailDiscount: { enabled: false } } });
+    expect(on).toMatch(/role="switch" aria-checked="true" aria-labelledby="pop-offer-title"/);
+    expect(on).toContain('data-testid="pop-way-pushDiscount"');
+    expect(on).toContain('data-testid="pop-way-emailDiscount"');
+    expect(on).toContain('Change the text on each step');
+    expect(on).toContain('Discount box heading');
   });
 
   // ── Tab count ──────────────────────────────────────────────────────────────

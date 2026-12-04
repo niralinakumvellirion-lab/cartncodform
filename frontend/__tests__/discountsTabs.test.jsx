@@ -163,6 +163,28 @@ describe('Discounts home and editors', () => {
     expect([bc.popup.enabled, bc.postOrder.enabled, bc.productPage.enabled, bc.banner.enabled]).toEqual([false, false, false, false]);
   });
 
+  // Phase 82: Popup offer — one main switch (any popup discount on); off turns both discounts off.
+  it('Popup offer: main switch on shows both discounts; off turns both off and the home row says Off', async () => {
+    render(<Discounts shop={SHOP} />);
+    await openEditor('Popup offer');
+    const p = panel('popup');
+    const main = within(p).getByTestId('pop-switch');
+    expect(main).toHaveAttribute('aria-checked', 'true'); // push is on in CONFIG
+    expect(within(p).getByTestId('pop-way-pushDiscount')).toBeInTheDocument();
+    expect(within(p).getByTestId('pop-way-emailDiscount')).toBeInTheDocument();
+    expect(within(p).getByRole('switch', { name: 'Email address' })).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(main);
+    expect(main).toHaveAttribute('aria-checked', 'false');
+    expect(within(p).queryByTestId('pop-ways')).toBeNull();
+    expect(within(p).queryByDisplayValue('Hello')).toBeNull(); // heading box hidden while off
+    fireEvent.click(within(within(p).getByTestId('disc-savebar')).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(discountPatches()).toHaveLength(1));
+    const body = discountPatches()[0][2];
+    expect([body.pushDiscount.enabled, body.emailDiscount.enabled]).toEqual([false, false]);
+    fireEvent.click(screen.getByRole('button', { name: '← Discounts' }));
+    expect(screen.getByRole('button', { name: 'Popup offer' })).toHaveTextContent('Off');
+  });
+
   it('Discard puts the editor back as it was saved', async () => {
     render(<Discounts shop={SHOP} />);
     await openEditor('Popup offer');
