@@ -1,0 +1,952 @@
+/* ccf-game.js — "Play & win", CartnCodForm (phase 55b).
+   A strip on the product page ("Play & win extra 10% off") opens a popup with a 30-second catch game:
+   move the basket, catch the falling items (+10), stars (+30), dodge bombs (-20). The score picks a prize
+   from the seller's levels; after an email with consent the shopper gets a one-time code to use when
+   paying online. Rounds are started, finished and claimed on the server (App Proxy
+   /apps/cartncodform/game/...), which checks the timing and caps the score. Classes .ccf-pw-*. */
+(function () {
+  'use strict';
+
+  var PROXY = '/apps/cartncodform/game';
+  // The free ngrok tunnel used for the Dev app answers a warning page unless this header is sent; the app ignores it.
+  var TUNNEL_HDR = { 'ngrok-skip-browser-warning': '1' };
+  var W = 360;
+  var H = 480;
+  var BASKET_W = 74;
+  var BASKET_Y = 430;
+  var EMAIL_RE = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[A-Za-z]{2,24}$/;
+  var ITEMS = { tee: '👕', saree: '🥻', kurti: '👗', shoe: '👟', bag: '👜', jewel: '💍', gift: '🎁' };
+  var NAMES = { tee: 'tee', saree: 'saree', kurti: 'kurti', shoe: 'shoe', bag: 'bag', jewel: 'jewel', gift: 'gift' };
+
+  var root = document.getElementById('ccf-pw-root');
+  if (!root || root.getAttribute('data-ccf-pw') === '1') return;
+  root.setAttribute('data-ccf-pw', '1');
+
+  var shop = root.getAttribute('data-shop') || '';
+  var shopName = root.getAttribute('data-shop-name') || 'this store';
+  var design = root.getAttribute('data-design-mode') === 'true';
+  // Admin preview (phase 83 preview): the real game, played locally — no server, no real code, no storage.
+  var demo = root.getAttribute('data-demo') === '1';
+  var demoStart = 0;
+  // The product on this page: its photo is what falls in the game (the seller's item emoji is only the
+  // fallback while it loads or when the product has no photo).
+  var photoUrl = root.getAttribute('data-product-image') || '';
+  if (photoUrl.indexOf('//') === 0) photoUrl = 'https:' + photoUrl;
+  var photo = null;
+  function loadPhoto() {
+    if (!photoUrl || photo || typeof Image === 'undefined') return;
+    var im = new Image();
+    im.onload = function () { photo = im; if (ui.canvas && !game.running) draw(); };
+    im.src = photoUrl;
+  }
+  /** Product photo (or the item emoji) for the strip and the rules. */
+  function iconNode() {
+    if (!photoUrl) return document.createTextNode(itemIcon());
+    var img = el('img', 'ccf-pw-photo');
+    img.src = photoUrl;
+    img.alt = '';
+    img.width = 40;
+    img.height = 40;
+    return img;
+  }
+  var cfg = null;
+  var ui = {};
+  var round = null;
+  var lastFocus = null;
+
+  // ── helpers ──
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function q() { return '?shop=' + encodeURIComponent(shop); }
+  function post(path, body) {
+    if (demo) return demoReply(path, body);
+    return fetch(PROXY + path + q(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'ngrok-skip-browser-warning': TUNNEL_HDR['ngrok-skip-browser-warning'] },
+      body: JSON.stringify(body),
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok || !j || j.ok === false) throw new Error((j && j.error) || 'Something went wrong. Please try again.');
+        return j;
+      });
+    });
+  }
+  function sessionId() {
+    if (demo) return 'pw-demo-preview';
+    var key = 'ccf_analytics_session_' + shop;
+    try {
+      var v = localStorage.getItem(key);
+      if (v && /^[A-Za-z0-9-]{8,64}$/.test(v)) return v;
+      v = 'pw-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem(key, v);
+      return v;
+    } catch (e) {
+      return 'pw-' + Date.now().toString(36) + '-tmp';
+    }
+  }
+  function hexToRgb(hex) {
+    var m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+    if (!m) return [245, 197, 24];
+    var n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function inkOn(hex) {
+    var c = hexToRgb(hex);
+    return (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) > 150 ? '#111' : '#fff';
+  }
+  /** "Play & win extra off" -> "Play & win extra 10% off"; a title with its own % stays; else "… · up to 10% off". */
+  function stripTitle(title, top) {
+    var t = String(title || 'Play & win extra off').trim();
+    if (/%/.test(t)) return t;
+    if (/\boff$/i.test(t)) return t.replace(/\s*off$/i, ' ' + top + '% off');
+    return t + ' · up to ' + top + '% off';
+  }
+  function isWheel() { return !!(cfg && cfg.game === 'wheel'); } // phase 83a
+  function isScratch() { return !!(cfg && cfg.game === 'scratch'); } // phase 83b
+  function isLuck() { return isWheel() || isScratch(); }
+  function itemIcon() { return ITEMS[cfg && cfg.item] || ITEMS.tee; }
+  function itemName() { return NAMES[cfg && cfg.item] || 'tee'; }
+
+  // ── styles ──
+  function css(accent) {
+    var rgb = hexToRgb(accent).join(',');
+    var ink = inkOn(accent);
+    return '' +
+      '.ccf-pw-strip{display:flex;align-items:center;gap:12px;margin:12px 0;padding:12px 14px;border:1px solid rgba(' + rgb + ',.65);border-radius:12px;background:rgba(' + rgb + ',.14);font-family:inherit;color:inherit}' +
+      '.ccf-pw-ico{flex:0 0 auto;width:40px;height:40px;border-radius:10px;background:rgba(' + rgb + ',.35);display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1}' +
+      '.ccf-pw-ico{overflow:hidden}' +
+      '.ccf-pw-photo{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 15%}' +
+      '.ccf-pw-rules li span .ccf-pw-photo{width:22px;height:22px;border-radius:5px;border:1px solid #111}' +
+      '.ccf-pw-txt{flex:1 1 auto;min-width:0}' +
+      '.ccf-pw-t1{font-weight:700;font-size:15px;line-height:1.3}' +
+      '.ccf-pw-t2{font-size:12.5px;opacity:.75;margin-top:2px}' +
+      '.ccf-pw-play{flex:0 0 auto;border:0;border-radius:8px;background:#111;color:#fff;font:inherit;font-weight:700;font-size:13px;letter-spacing:.04em;padding:10px 16px;cursor:pointer;min-height:40px}' +
+      '.ccf-pw-play:focus-visible,.ccf-pw-btn:focus-visible,.ccf-pw-x:focus-visible{outline:2px solid ' + accent + ';outline-offset:2px}' +
+      '.ccf-pw-note{font-size:12px;opacity:.7;margin:6px 0 0}' +
+      '.ccf-pw-back{position:fixed;inset:0;z-index:2147483000;background:rgba(17,17,17,.55);display:flex;align-items:center;justify-content:center;padding:16px}' +
+      '.ccf-pw-box{position:relative;width:100%;max-width:400px;max-height:calc(100vh - 32px);overflow-x:hidden;overflow-y:auto;border-radius:18px;background:#2347D6;background-image:radial-gradient(rgba(255,255,255,.12) 1.5px,transparent 1.5px);background-size:16px 16px;color:#111;font-family:inherit;box-shadow:0 20px 60px rgba(0,0,0,.35)}' +
+      '.ccf-pw-x{position:absolute;top:10px;right:10px;z-index:2;width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.9);font-size:18px;line-height:1;cursor:pointer;color:#111}' +
+      '.ccf-pw-hud{display:flex;gap:8px;padding:14px 54px 0 14px}' +
+      '.ccf-pw-hud div{flex:1;background:#111;color:#fff;border-radius:8px;padding:6px 8px;text-align:center}' +
+      '.ccf-pw-hud small{display:block;font-size:10px;letter-spacing:.08em;opacity:.7}' +
+      '.ccf-pw-hud b{font-size:18px}' +
+      '.ccf-pw-stage{position:relative;padding:10px 14px 12px}' +
+      '.ccf-pw-spacer{display:block;margin:0 auto;max-width:100%;height:min(480px,calc(100vh - 136px));aspect-ratio:3/4}' +
+      '.ccf-pw-wheel{display:flex;justify-content:center;margin:4px 0 2px}.ccf-pw-wheel svg{width:min(230px,62vw);height:auto;display:block}' +
+      '.ccf-pw-scard{position:relative;width:min(260px,70vw);aspect-ratio:26/15;margin:6px auto 4px;border:3px solid #111;border-radius:14px;overflow:hidden;box-shadow:4px 4px 0 #111;background:#fff}' +
+      '.ccf-pw-sprize{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.ccf-pw-sprize small{font-size:12px}.ccf-pw-sprize b{font-size:30px;font-weight:900;text-transform:uppercase}' +
+      '.ccf-pw-foil{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}' +
+      '.ccf-pw-canvas{display:block;margin:0 auto;width:auto;max-width:100%;height:min(480px,calc(100vh - 136px));aspect-ratio:3/4;border-radius:12px;touch-action:none;cursor:none}' +
+      '.ccf-pw-card{position:absolute;left:28px;right:28px;top:50%;transform:translateY(-50%);background:#FFFBEA;border:2px solid #111;border-radius:14px;padding:18px;box-shadow:5px 5px 0 #111;text-align:left}' +
+      '.ccf-pw-card h3{margin:0 0 10px;font-size:22px;font-weight:800;letter-spacing:.01em;text-transform:uppercase;color:#111}' +
+      '.ccf-pw-card h3 span{background:' + accent + ';color:' + ink + ';padding:0 6px;border-radius:4px}' +
+      '.ccf-pw-card p{margin:0 0 8px;font-size:14px;line-height:1.4;color:#111}' +
+      '.ccf-pw-rules{list-style:none;margin:0 0 12px;padding:0}' +
+      '.ccf-pw-rules li{display:flex;gap:8px;align-items:center;font-size:13.5px;margin:6px 0;color:#111}' +
+      '.ccf-pw-rules li span{width:22px;text-align:center}' +
+      '.ccf-pw-prizes{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}' +
+      '.ccf-pw-prizes span{font-size:12px;border:1px solid #111;border-radius:999px;padding:3px 8px;background:#fff;color:#111}' +
+      '.ccf-pw-btn{display:block;width:100%;border:2px solid #111;border-radius:10px;background:#111;color:#fff;font:inherit;font-weight:800;font-size:15px;letter-spacing:.05em;padding:12px;cursor:pointer;margin-top:8px;text-transform:uppercase}' +
+      '.ccf-pw-btn.alt{background:#fff;color:#111}' +
+      '.ccf-pw-btn[disabled]{opacity:.6;cursor:default}' +
+      '.ccf-pw-win{background:' + accent + ';color:' + ink + ';border-radius:10px;padding:10px 12px;margin:0 0 12px}' +
+      '.ccf-pw-win b{display:block;font-size:24px;font-weight:900;text-transform:uppercase}' +
+      '.ccf-pw-win small{font-size:12.5px}' +
+      '.ccf-pw-field{display:block;width:100%;box-sizing:border-box;border:1.5px solid #111;border-radius:8px;padding:11px 12px;font:inherit;font-size:15px;background:#fff;color:#111}' +
+      '.ccf-pw-consent{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.35;margin:10px 0 0;color:#111;cursor:pointer}' +
+      '.ccf-pw-consent input{margin:2px 0 0;width:16px;height:16px;flex:0 0 auto}' +
+      '.ccf-pw-err{color:#B42318;font-size:13px;margin:8px 0 0;min-height:1em}' +
+      '.ccf-pw-code{display:flex;gap:8px;align-items:center;margin:0 0 10px}' +
+      '.ccf-pw-code code{flex:1;border:2px dashed #111;border-radius:8px;padding:10px;font-size:18px;font-weight:800;letter-spacing:.06em;text-align:center;background:#fff;color:#111;font-family:inherit}' +
+      '.ccf-pw-code button{border:2px solid #111;border-radius:8px;background:#fff;color:#111;font:inherit;font-weight:700;padding:10px 12px;cursor:pointer}' +
+      '.ccf-pw-big{font-size:46px;font-weight:900;text-align:center;margin:6px 0;color:#111}' +
+      '.ccf-pw-count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:84px;font-weight:900;color:#fff;text-shadow:0 4px 0 #111;pointer-events:none}' +
+      '.ccf-pw-sr{position:absolute;top:0;left:0;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}' +
+      '@media (max-width:480px){.ccf-pw-back{align-items:flex-end;padding:0}.ccf-pw-box{max-width:none;border-radius:18px 18px 0 0;max-height:100vh}.ccf-pw-card{left:16px;right:16px;padding:14px}.ccf-pw-card h3{font-size:19px}}';
+  }
+
+  // ── strip ──
+  function renderStrip() {
+    var style = document.getElementById('ccf-pw-css');
+    if (!style) {
+      style = el('style');
+      style.id = 'ccf-pw-css';
+      document.head.appendChild(style);
+    }
+    style.textContent = css(cfg.accentColor || '#F5C518');
+    root.innerHTML = '';
+    var strip = el('div', 'ccf-pw-strip');
+    var ico = el('div', 'ccf-pw-ico');
+    ico.appendChild(iconNode());
+    ico.setAttribute('aria-hidden', 'true');
+    var txt = el('div', 'ccf-pw-txt');
+    txt.appendChild(el('div', 'ccf-pw-t1', stripTitle(cfg.title, cfg.topPercent)));
+    txt.appendChild(el('div', 'ccf-pw-t2', isLuck() ? (isScratch() ? 'Scratch' : 'Spin') + ' to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
+    var btn = el('button', 'ccf-pw-play', cfg.buttonText || 'Play');
+    btn.type = 'button';
+    btn.addEventListener('click', open);
+    strip.appendChild(ico);
+    strip.appendChild(txt);
+    strip.appendChild(btn);
+    root.appendChild(strip);
+    if (design && !cfg.enabled) root.appendChild(el('p', 'ccf-pw-note', 'Preview only — turn on Play & win in the ShopiReachBoost AI app to show it to shoppers.'));
+  }
+
+  // ── popup ──
+  function open() {
+    if (ui.back) return;
+    lastFocus = document.activeElement;
+    ui.back = el('div', 'ccf-pw-back');
+    ui.box = el('div', 'ccf-pw-box');
+    ui.box.setAttribute('role', 'dialog');
+    ui.box.setAttribute('aria-modal', 'true');
+    ui.box.setAttribute('aria-label', 'Play & win');
+    var x = el('button', 'ccf-pw-x', '✕');
+    x.type = 'button';
+    x.setAttribute('aria-label', 'Close');
+    x.addEventListener('click', close);
+    ui.hud = el('div', 'ccf-pw-hud');
+    ui.score = el('b', '', '0');
+    ui.time = el('b', '', String(cfg.duration));
+    var s1 = el('div'); s1.appendChild(el('small', '', 'SCORE')); s1.appendChild(ui.score);
+    var s2 = el('div'); s2.appendChild(el('small', '', 'TIME')); s2.appendChild(ui.time);
+    ui.hud.appendChild(s1);
+    ui.hud.appendChild(s2);
+    ui.stage = el('div', 'ccf-pw-stage');
+    if (isLuck()) {
+      // Phase 83a/b: the wheel / scratch card lives in the card; an empty board of the same size keeps the popup the same.
+      ui.hud.style.display = 'none';
+      ui.stage.appendChild(el('div', 'ccf-pw-spacer'));
+    } else {
+      ui.canvas = el('canvas', 'ccf-pw-canvas');
+      ui.canvas.width = W;
+      ui.canvas.height = H;
+      ui.canvas.setAttribute('aria-label', 'Game area. Move the basket with the mouse, your finger or the arrow keys.');
+      ui.canvas.tabIndex = 0;
+      ui.stage.appendChild(ui.canvas);
+    }
+    ui.live = el('div', 'ccf-pw-sr');
+    ui.live.setAttribute('aria-live', 'polite');
+    ui.box.appendChild(x);
+    ui.box.appendChild(ui.hud);
+    ui.box.appendChild(ui.stage);
+    ui.box.appendChild(ui.live);
+    ui.back.appendChild(ui.box);
+    ui.back.addEventListener('click', function (e) { if (e.target === ui.back) close(); });
+    document.body.appendChild(ui.back);
+    ui.prevOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKey, true);
+    if (!isLuck()) {
+      bindPointer();
+      game.reset();
+      draw();
+    }
+    showIntro();
+    x.focus();
+  }
+
+  function close() {
+    stopLoop();
+    clearInterval(ui.countTimer);
+    clearTimeout(ui.spinTimer);
+    document.removeEventListener('keydown', onKey, true);
+    if (ui.back && ui.back.parentNode) ui.back.parentNode.removeChild(ui.back);
+    document.documentElement.style.overflow = ui.prevOverflow || '';
+    ui = {};
+    round = null;
+    if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
+  }
+
+  function card() {
+    if (ui.card && ui.card.parentNode) ui.card.parentNode.removeChild(ui.card);
+    ui.card = el('div', 'ccf-pw-card');
+    ui.stage.appendChild(ui.card);
+    return ui.card;
+  }
+  function hideCard() {
+    if (ui.card && ui.card.parentNode) ui.card.parentNode.removeChild(ui.card);
+    ui.card = null;
+  }
+  function heading(c, a, b) {
+    var h = el('h3');
+    h.appendChild(document.createTextNode(a + ' '));
+    h.appendChild(el('span', '', b));
+    c.appendChild(h);
+  }
+  function button(c, label, onClick, alt) {
+    var b = el('button', 'ccf-pw-btn' + (alt ? ' alt' : ''), label);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    c.appendChild(b);
+    return b;
+  }
+  function prizeChips(c) {
+    var wrap = el('div', 'ccf-pw-prizes');
+    (cfg.prizes || []).forEach(function (p) { wrap.appendChild(el('span', '', p.minScore + ' pts → ' + p.percent + '% off')); });
+    c.appendChild(wrap);
+  }
+
+  function showIntro(errorText) {
+    if (isWheel()) { showWheel(errorText); return; }
+    if (isScratch()) { showScratch(errorText); return; }
+    var c = card();
+    heading(c, 'Catch the', itemName());
+    var ul = el('ul', 'ccf-pw-rules');
+    [[null, photoUrl ? 'Catch this ' + itemName() + ' for 10 points' : 'Catch ' + itemName() + 's for 10 points'], ['⭐', 'Gold stars are worth 30'], ['💣', 'Dodge bombs: they take 20 away'], ['⏱', 'You have ' + cfg.duration + ' seconds']].forEach(function (r) {
+      var li = el('li');
+      var mark = el('span', '');
+      mark.appendChild(r[0] == null ? iconNode() : document.createTextNode(r[0]));
+      li.appendChild(mark);
+      li.appendChild(document.createTextNode(r[1]));
+      ul.appendChild(li);
+    });
+    c.appendChild(ul);
+    prizeChips(c);
+    var err = el('p', 'ccf-pw-err', errorText || '');
+    var b = button(c, 'Play', function () {
+      b.disabled = true;
+      err.textContent = '';
+      post('/start', { sessionId: sessionId() }).then(function (j) {
+        round = { id: j.roundId, playsLeft: j.playsLeft };
+        countdown();
+      }).catch(function (e) {
+        b.disabled = false;
+        err.textContent = e.message;
+      });
+    });
+    c.appendChild(err);
+    if (design) c.appendChild(el('p', '', 'In the theme editor the game runs as a preview.'));
+  }
+
+  function countdown() {
+    hideCard();
+    var n = 3;
+    var box = el('div', 'ccf-pw-count', String(n));
+    ui.stage.appendChild(box);
+    ui.countTimer = setInterval(function () {
+      n -= 1;
+      if (n <= 0) {
+        clearInterval(ui.countTimer);
+        if (box.parentNode) box.parentNode.removeChild(box);
+        start();
+      } else {
+        box.textContent = String(n);
+      }
+    }, 800);
+  }
+
+  // ── Spin the wheel (phase 83a) ── a luck game: the server picks the prize; the wheel lands on it.
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs) {
+    var n = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) n.setAttribute(k, attrs[k]);
+    return n;
+  }
+  /** 6 slices, low → high prize, the smallest on more slices (same as the admin preview, PlayWinPreview.wheelSlices). */
+  function wheelSlices(prizes) {
+    var p = (prizes || []).map(function (x) { return Number(x.percent); }).filter(function (n) { return n > 0; }).sort(function (a, b) { return a - b; });
+    if (!p.length) return [];
+    if (p.length === 1) return [p[0], p[0], p[0], p[0], p[0], p[0]];
+    if (p.length === 2) return [p[0], p[1], p[0], p[0], p[1], p[0]];
+    return [p[0], p[1], p[0], p[2], p[0], p[1]];
+  }
+  function wheelSvg() {
+    var size = 240;
+    var c = size / 2;
+    var r = c - 6;
+    var slices = wheelSlices(cfg.prizes);
+    var n = slices.length || 6;
+    var accent = cfg.accentColor || '#F5C518';
+    var svg = svgEl('svg', { viewBox: '0 0 ' + size + ' ' + size, role: 'img', 'aria-label': 'Prize wheel: ' + slices.filter(function (v, i, a) { return a.indexOf(v) === i; }).join('%, ') + '% off' });
+    svg.appendChild(svgEl('circle', { cx: c, cy: c, r: c - 2, fill: '#111' }));
+    var rotor = svgEl('g', {});
+    slices.forEach(function (pct, i) {
+      var a0 = (i / n) * 2 * Math.PI - Math.PI / 2;
+      var a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2;
+      var pt = function (a) { return (c + r * Math.cos(a)).toFixed(2) + ',' + (c + r * Math.sin(a)).toFixed(2); };
+      rotor.appendChild(svgEl('path', { d: 'M' + c + ',' + c + ' L' + pt(a0) + ' A' + r + ',' + r + ' 0 0 1 ' + pt(a1) + ' Z', fill: i % 2 ? '#FFFBEA' : accent, stroke: '#111', 'stroke-width': 2 }));
+      var mid = (a0 + a1) / 2;
+      var t = svgEl('text', { x: (c + r * 0.64 * Math.cos(mid)).toFixed(1), y: (c + r * 0.64 * Math.sin(mid) + 6).toFixed(1), 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 800, fill: i % 2 ? '#111' : inkOn(accent) });
+      t.textContent = pct + '%';
+      rotor.appendChild(t);
+    });
+    svg.appendChild(rotor);
+    // Hub: the photo of the product the shopper is viewing (else the item icon).
+    var hubR = 30;
+    svg.appendChild(svgEl('circle', { cx: c, cy: c, r: hubR + 3, fill: '#fff', stroke: '#111', 'stroke-width': 3 }));
+    if (photoUrl) {
+      var clip = svgEl('clipPath', { id: 'ccf-pw-hubclip' });
+      clip.appendChild(svgEl('circle', { cx: c, cy: c, r: hubR }));
+      svg.appendChild(clip);
+      var img = svgEl('image', { x: c - hubR, y: c - hubR, width: hubR * 2, height: hubR * 2, href: photoUrl, preserveAspectRatio: 'xMidYMid slice', 'clip-path': 'url(#ccf-pw-hubclip)' });
+      svg.appendChild(img);
+    } else {
+      var e = svgEl('text', { x: c, y: c + 10, 'text-anchor': 'middle', 'font-size': 28 });
+      e.textContent = itemIcon();
+      svg.appendChild(e);
+    }
+    svg.appendChild(svgEl('path', { d: 'M' + (c - 11) + ',1 L' + (c + 11) + ',1 L' + c + ',26 Z', fill: '#E11D48', stroke: '#111', 'stroke-width': 2 }));
+    return { svg: svg, rotor: rotor, slices: slices, c: c };
+  }
+  function showWheel(errorText) {
+    var c = card();
+    heading(c, 'Spin the', 'wheel');
+    c.appendChild(el('p', '', 'One spin. Every spin wins an extra discount when you pay online.'));
+    var holder = el('div', 'ccf-pw-wheel');
+    var w = wheelSvg();
+    holder.appendChild(w.svg);
+    c.appendChild(holder);
+    var err = el('p', 'ccf-pw-err', errorText || '');
+    var b = button(c, 'Spin', function () {
+      b.disabled = true;
+      err.textContent = '';
+      post('/start', { sessionId: sessionId() }).then(function (j) {
+        round = { id: j.roundId, playsLeft: j.playsLeft };
+        spinWheel(w);
+      }).catch(function (e) {
+        b.disabled = false;
+        err.textContent = e.message;
+      });
+    });
+    c.appendChild(err);
+    if (design) c.appendChild(el('p', '', 'In the theme editor the game runs as a preview.'));
+  }
+  /** Spin until the server answers (after the minimum time), then ease onto a slice with the server's prize. */
+  function spinWheel(w) {
+    var reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    var angle = 0;
+    var speed = reduce ? 200 : 720; // degrees per second
+    var last = null;
+    var result = null;
+    var landing = null;
+    if (ui.live) ui.live.textContent = 'Spinning…';
+    ui.spinTimer = setTimeout(function () {
+      if (!round) return;
+      post('/finish', { sessionId: sessionId(), roundId: round.id, score: 0 }).then(function (j) { result = j; }).catch(function (e) { result = { error: e.message }; });
+    }, 2700);
+    function step(now) {
+      if (!ui.back) return;
+      if (last == null) last = now;
+      var dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (!landing) {
+        angle += speed * dt;
+        if (result) {
+          if (result.error) { showWheel(result.error); return; }
+          var n = w.slices.length || 6;
+          var hits = [];
+          w.slices.forEach(function (p, i) { if (p === result.percent) hits.push(i); });
+          var i = hits.length ? hits[Math.floor(Math.random() * hits.length)] : 0;
+          var target = 360 - (i + 0.5) * (360 / n); // slice centre under the pointer at the top
+          var delta = (((target - (angle % 360)) % 360) + 360) % 360 + (reduce ? 0 : 720);
+          landing = { from: angle, to: angle + delta, start: now, dur: reduce ? 500 : 1800 };
+        }
+      } else {
+        var p = Math.min(1, (now - landing.start) / landing.dur);
+        angle = landing.from + (landing.to - landing.from) * (1 - Math.pow(1 - p, 3));
+        if (p >= 1) {
+          w.rotor.setAttribute('transform', 'rotate(' + angle.toFixed(2) + ' ' + w.c + ' ' + w.c + ')');
+          round.score = 0;
+          round.percent = result.percent;
+          if (ui.live) ui.live.textContent = 'The wheel stopped on ' + result.percent + '% off.';
+          ui.spinTimer = setTimeout(function () { if (ui.back) { if (result.percent > 0) showWin(); else showLose(); } }, 600);
+          return;
+        }
+      }
+      w.rotor.setAttribute('transform', 'rotate(' + angle.toFixed(2) + ' ' + w.c + ' ' + w.c + ')');
+      raf = schedule(step);
+    }
+    raf = schedule(step);
+  }
+
+  // ── Scratch card (phase 83b) ── a luck game: the server picks the prize before it can be seen.
+  function showScratch(errorText) {
+    var c = card();
+    heading(c, 'Scratch', 'to win');
+    c.appendChild(el('p', '', 'Scratch the silver foil to see your prize. Every card wins an extra discount when you pay online.'));
+    var err = el('p', 'ccf-pw-err', errorText || '');
+    var b = button(c, 'Get my card', function () {
+      b.disabled = true;
+      err.textContent = '';
+      post('/start', { sessionId: sessionId() }).then(function (j) {
+        round = { id: j.roundId, playsLeft: j.playsLeft };
+        playScratch();
+      }).catch(function (e) {
+        b.disabled = false;
+        err.textContent = e.message;
+      });
+    });
+    c.appendChild(err);
+    if (design) c.appendChild(el('p', '', 'In the theme editor the game runs as a preview.'));
+  }
+  function playScratch() {
+    var c = card();
+    heading(c, 'Scratch', 'to win');
+    var box = el('div', 'ccf-pw-scard');
+    var prize = el('div', 'ccf-pw-sprize');
+    prize.style.background = cfg.accentColor || '#F5C518';
+    prize.style.color = inkOn(cfg.accentColor || '#F5C518');
+    var small = el('small', '', 'You won');
+    var big = el('b', '', '…');
+    prize.appendChild(small);
+    prize.appendChild(big);
+    box.appendChild(prize);
+    var foil = el('canvas', 'ccf-pw-foil');
+    foil.width = 260;
+    foil.height = 150;
+    foil.setAttribute('aria-hidden', 'true');
+    box.appendChild(foil);
+    c.appendChild(box);
+    var hint = el('p', '', 'Scratch with your finger or the mouse.');
+    hint.style.textAlign = 'center';
+    c.appendChild(hint);
+    var result = null;
+    var revealed = false;
+    var wantReveal = false;
+    var reveal = button(c, 'Reveal', function () { wantReveal = true; finishReveal(); }, true);
+    if (ui.live) ui.live.textContent = 'Your scratch card is ready. Scratch it or press Reveal.';
+    // The prize comes from the server once the minimum time has passed (the card can't be read before that).
+    ui.spinTimer = setTimeout(function () {
+      if (!round) return;
+      post('/finish', { sessionId: sessionId(), roundId: round.id, score: 0 }).then(function (j) {
+        result = j;
+        big.textContent = j.percent + '% off';
+        if (wantReveal) finishReveal();
+      }).catch(function (e) { result = { error: e.message }; if (wantReveal || revealed) showScratch(e.message); });
+    }, 2700);
+    var ctx = safeCtx(foil);
+    if (ctx) {
+      var g = ctx.createLinearGradient(0, 0, 260, 150);
+      g.addColorStop(0, '#C9CED6'); g.addColorStop(0.4, '#EEF0F3'); g.addColorStop(0.6, '#B8BEC8'); g.addColorStop(1, '#E3E6EA');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 260, 150);
+      ctx.fillStyle = '#5B6472';
+      ctx.font = '900 17px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('SCRATCH HERE', 130, 82);
+      ctx.globalCompositeOperation = 'destination-out';
+      var down = false;
+      var moves = 0;
+      var at = function (e) {
+        var r = foil.getBoundingClientRect();
+        var p = e.touches ? e.touches[0] : e;
+        return { x: (p.clientX - r.left) * (260 / (r.width || 260)), y: (p.clientY - r.top) * (150 / (r.height || 150)) };
+      };
+      var rub = function (e) {
+        if (!down || revealed) return;
+        if (e.cancelable) e.preventDefault();
+        var p = at(e);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 20, 0, Math.PI * 2);
+        ctx.fill();
+        moves += 1;
+        if (moves % 8 === 0 && cleared(ctx) > 0.5) { wantReveal = true; finishReveal(); }
+      };
+      foil.addEventListener('pointerdown', function (e) { down = true; rub(e); });
+      foil.addEventListener('pointermove', rub);
+      window.addEventListener('pointerup', function () { down = false; });
+      foil.addEventListener('touchstart', function (e) { down = true; rub(e); }, { passive: false });
+      foil.addEventListener('touchmove', rub, { passive: false });
+    }
+    function finishReveal() {
+      if (revealed || !result || result.error) return; // waits for the server's prize
+      revealed = true;
+      if (foil.parentNode) foil.parentNode.removeChild(foil);
+      hint.textContent = '';
+      if (reveal.parentNode) reveal.parentNode.removeChild(reveal);
+      round.score = 0;
+      round.percent = result.percent;
+      if (ui.live) ui.live.textContent = 'You won ' + result.percent + '% off.';
+      ui.spinTimer = setTimeout(function () { if (ui.back) { if (result.percent > 0) showWin(); else showLose(); } }, 900);
+    }
+  }
+  /** Share of the foil scratched away (0..1), sampled on a grid. */
+  function cleared(ctx) {
+    try {
+      var d = ctx.getImageData(0, 0, 260, 150).data;
+      var seen = 0;
+      var clear = 0;
+      for (var i = 3; i < d.length; i += 4 * 37) { seen += 1; if (d[i] < 40) clear += 1; }
+      return seen ? clear / seen : 0;
+    } catch (e) { return 0; }
+  }
+
+  // ── game ──
+  var game = {
+    reset: function () {
+      this.items = [];
+      this.score = 0;
+      this.x = W / 2;
+      this.left = cfg ? cfg.duration * 1000 : 30000;
+      this.spawnIn = 0;
+      this.elapsed = 0;
+      this.running = false;
+      this.flash = [];
+    },
+    spawn: function () {
+      var r = Math.random();
+      var kind = r < 0.1 ? 'star' : r < 0.32 ? 'bomb' : 'item';
+      var speed = 150 + Math.min(1, this.elapsed / 30000) * 130 + Math.random() * 40;
+      // Keep big product photos fully inside the play area.
+      var pad = kind === 'item' && photo ? 40 : 24;
+      this.items.push({ kind: kind, x: pad + Math.random() * (W - pad * 2), y: -40, v: speed });
+    },
+    step: function (dt) {
+      if (!this.running) return;
+      this.elapsed += dt;
+      this.left = Math.max(0, this.left - dt);
+      this.spawnIn -= dt;
+      if (this.spawnIn <= 0) {
+        this.spawn();
+        this.spawnIn = 620 - Math.min(1, this.elapsed / 30000) * 240;
+      }
+      var keep = [];
+      for (var i = 0; i < this.items.length; i++) {
+        var it = this.items[i];
+        it.y += (it.v * dt) / 1000;
+        if (it.y >= BASKET_Y - 14 && it.y <= BASKET_Y + 18 && Math.abs(it.x - this.x) <= BASKET_W / 2 + 6) {
+          var pts = it.kind === 'star' ? 30 : it.kind === 'bomb' ? -20 : 10;
+          this.score = Math.max(0, this.score + pts);
+          this.flash.push({ x: it.x, y: BASKET_Y - 30, t: 600, text: (pts > 0 ? '+' : '') + pts });
+          continue;
+        }
+        if (it.y < H + 30) keep.push(it);
+      }
+      this.items = keep;
+      this.flash = this.flash.filter(function (f) { f.t -= dt; f.y -= dt * 0.04; return f.t > 0; });
+      if (ui.score) ui.score.textContent = String(this.score);
+      if (ui.time) ui.time.textContent = String(Math.ceil(this.left / 1000));
+      if (this.left <= 0) end(this.score);
+    },
+  };
+
+  var raf = null;
+  var lastT = 0;
+  function frame(t) {
+    if (!game.running) return;
+    var dt = lastT ? Math.min(50, t - lastT) : 16;
+    lastT = t;
+    game.step(dt);
+    draw();
+    if (game.running) raf = schedule(frame);
+  }
+  function schedule(fn) {
+    return window.requestAnimationFrame ? window.requestAnimationFrame(fn) : setTimeout(function () { fn(Date.now()); }, 16);
+  }
+  function stopLoop() {
+    game.running = false;
+    if (raf != null) {
+      if (window.cancelAnimationFrame) window.cancelAnimationFrame(raf); else clearTimeout(raf);
+    }
+    raf = null;
+    lastT = 0;
+  }
+  function start() {
+    game.reset();
+    game.running = true;
+    if (ui.canvas && ui.canvas.focus) { try { ui.canvas.focus(); } catch (e) {} }
+    raf = schedule(frame);
+  }
+
+  function draw() {
+    var ctx = ui.canvas && ui.canvas.getContext ? safeCtx(ui.canvas) : null;
+    if (!ctx) return;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // Solid fill: colour emoji take the fill's transparency in some browsers.
+    ctx.fillStyle = '#000';
+    ctx.font = '34px system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    for (var i = 0; i < game.items.length; i++) {
+      var it = game.items[i];
+      if (it.kind === 'item' && photo) drawPhoto(ctx, it.x, it.y, 66);
+      else ctx.fillText(it.kind === 'star' ? '⭐' : it.kind === 'bomb' ? '💣' : itemIcon(), it.x, it.y);
+    }
+    // basket
+    var accent = (cfg && cfg.accentColor) || '#F5C518';
+    var bx = game.x - BASKET_W / 2;
+    ctx.fillStyle = accent;
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(bx, BASKET_Y);
+    ctx.lineTo(bx + BASKET_W, BASKET_Y);
+    ctx.lineTo(bx + BASKET_W - 10, BASKET_Y + 40);
+    ctx.lineTo(bx + 10, BASKET_Y + 40);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(game.x, BASKET_Y, 22, Math.PI, 0);
+    ctx.stroke();
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.fillStyle = inkOn(accent);
+    var label = String(shopName).trim().split(/\s+/)[0].slice(0, 7).toUpperCase();
+    ctx.fillText(label, game.x, BASKET_Y + 21);
+    ctx.font = 'bold 18px system-ui, sans-serif';
+    for (var j = 0; j < game.flash.length; j++) {
+      var f = game.flash[j];
+      ctx.fillStyle = f.text.charAt(0) === '-' ? '#FFB4AB' : '#FFFFFF';
+      ctx.fillText(f.text, f.x, f.y);
+    }
+  }
+  /** The product photo as a rounded tile with a white frame, centred on (x, y). */
+  function drawPhoto(ctx, x, y, size) {
+    var h = size / 2;
+    var r = 10;
+    function path(l, t, w, ht) {
+      ctx.beginPath();
+      ctx.moveTo(l + r, t);
+      ctx.lineTo(l + w - r, t);
+      ctx.arcTo(l + w, t, l + w, t + r, r);
+      ctx.lineTo(l + w, t + ht - r);
+      ctx.arcTo(l + w, t + ht, l + w - r, t + ht, r);
+      ctx.lineTo(l + r, t + ht);
+      ctx.arcTo(l, t + ht, l, t + ht - r, r);
+      ctx.lineTo(l, t + r);
+      ctx.arcTo(l, t, l + r, t, r);
+      ctx.closePath();
+    }
+    ctx.save();
+    path(x - h - 3, y - h - 3, size + 6, size + 6);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#111';
+    ctx.stroke();
+    path(x - h, y - h, size, size);
+    ctx.clip();
+    // Square crop from the top centre (clothing photos are usually tall; faces/necklines sit at the top).
+    var iw = photo.naturalWidth || photo.width;
+    var ih = photo.naturalHeight || photo.height;
+    var s = Math.min(iw, ih);
+    ctx.drawImage(photo, (iw - s) / 2, Math.max(0, (ih - s) * 0.15), s, s, x - h, y - h, size, size);
+    ctx.restore();
+  }
+  function safeCtx(c) {
+    try { return c.getContext('2d'); } catch (e) { return null; }
+  }
+
+  // ── controls ──
+  function bindPointer() {
+    function move(clientX) {
+      var r = ui.canvas.getBoundingClientRect();
+      if (!r.width) return;
+      var x = ((clientX - r.left) / r.width) * W;
+      game.x = Math.max(BASKET_W / 2, Math.min(W - BASKET_W / 2, x));
+      if (!game.running) draw();
+    }
+    ui.canvas.addEventListener('pointermove', function (e) { move(e.clientX); });
+    ui.canvas.addEventListener('pointerdown', function (e) { move(e.clientX); });
+    ui.canvas.addEventListener('touchmove', function (e) {
+      if (e.touches && e.touches[0]) { move(e.touches[0].clientX); e.preventDefault(); }
+    }, { passive: false });
+  }
+  function onKey(e) {
+    if (!ui.back) return;
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (game.running && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      game.x = Math.max(BASKET_W / 2, Math.min(W - BASKET_W / 2, game.x + (e.key === 'ArrowLeft' ? -28 : 28)));
+    }
+    if (e.key === 'Tab' && ui.box) {
+      var f = ui.box.querySelectorAll('button:not([disabled]),input,[tabindex="0"]');
+      if (!f.length) return;
+      var first = f[0];
+      var last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  }
+
+  // ── end of round ──
+  function end(score) {
+    clearInterval(ui.countTimer);
+    stopLoop();
+    draw();
+    var c = card();
+    c.appendChild(el('p', '', 'Checking your score…'));
+    if (!round) { showIntro('Something went wrong. Please try again.'); return; }
+    post('/finish', { sessionId: sessionId(), roundId: round.id, score: score }).then(function (j) {
+      round.score = j.score;
+      round.percent = j.percent;
+      if (ui.live) ui.live.textContent = 'You scored ' + j.score + ' points.';
+      if (j.percent > 0) showWin(); else showLose();
+    }).catch(function (e) {
+      showIntro(e.message);
+    });
+  }
+
+  function nextLevel(percent) {
+    var next = null;
+    (cfg.prizes || []).forEach(function (p) { if (p.percent > percent && (!next || p.minScore < next.minScore)) next = p; });
+    return next;
+  }
+
+  function showLose() {
+    var c = card();
+    c.appendChild(el('p', '', 'You scored'));
+    c.appendChild(el('div', 'ccf-pw-big', String(round.score)));
+    var first = (cfg.prizes || [])[0];
+    c.appendChild(el('p', '', first ? 'So close! Score ' + first.minScore + ' to win ' + first.percent + '% off.' : 'Nice try!'));
+    if (round.playsLeft > 0) button(c, 'Play again (' + round.playsLeft + ' left)', function () { showIntro(); });
+    else c.appendChild(el('p', '', 'That was your last play for today. Come back tomorrow!'));
+    button(c, 'Continue shopping', close, true);
+  }
+
+  function showWin() {
+    var c = card();
+    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : isScratch() ? 'You scratched ' + round.percent + '% off!' : 'You scored ' + round.score + '!'));
+    var win = el('div', 'ccf-pw-win');
+    win.appendChild(el('small', '', 'You won'));
+    win.appendChild(el('b', '', 'Extra ' + round.percent + '% off'));
+    win.appendChild(el('small', '', 'when you pay online'));
+    c.appendChild(win);
+    var label = el('label', '', 'Your email to get the code');
+    label.style.cssText = 'display:block;font-size:13px;margin:0 0 6px;color:#111';
+    var input = el('input', 'ccf-pw-field');
+    input.type = 'email';
+    input.autocomplete = 'email';
+    input.placeholder = 'you@example.com';
+    input.id = 'ccf-pw-email';
+    label.htmlFor = 'ccf-pw-email';
+    var consent = el('label', 'ccf-pw-consent');
+    var tick = el('input');
+    tick.type = 'checkbox';
+    consent.appendChild(tick);
+    consent.appendChild(el('span', '', 'Email me this code and offers from ' + shopName + '. I can unsubscribe anytime.'));
+    var err = el('p', 'ccf-pw-err', '');
+    err.setAttribute('role', 'alert');
+    c.appendChild(label);
+    c.appendChild(input);
+    c.appendChild(consent);
+    var b = button(c, 'Get my code', function () {
+      var email = String(input.value || '').trim();
+      if (!EMAIL_RE.test(email)) { err.textContent = 'Please enter a valid email.'; input.focus(); return; }
+      if (!tick.checked) { err.textContent = 'Please tick the box to get your code.'; return; }
+      b.disabled = true;
+      err.textContent = '';
+      post('/claim', { sessionId: sessionId(), roundId: round.id, email: email, consent: true }).then(function (j) {
+        showCode(j);
+      }).catch(function (e2) {
+        b.disabled = false;
+        err.textContent = e2.message;
+      });
+    });
+    c.appendChild(err);
+    setTimeout(function () { try { input.focus(); } catch (e) {} }, 0);
+  }
+
+  function showCode(j) {
+    var c = card();
+    var win = el('div', 'ccf-pw-win');
+    win.appendChild(el('small', '', 'Reward unlocked'));
+    win.appendChild(el('b', '', 'Extra ' + j.percent + '% off'));
+    win.appendChild(el('small', '', 'when you pay online'));
+    c.appendChild(win);
+    var row = el('div', 'ccf-pw-code');
+    var code = el('code', '', j.code);
+    var copy = el('button', '', 'Copy');
+    copy.type = 'button';
+    copy.addEventListener('click', function () {
+      var done = function () { copy.textContent = 'Copied'; };
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(j.code).then(done, done);
+        else done();
+      } catch (e) { done(); }
+    });
+    row.appendChild(code);
+    row.appendChild(copy);
+    c.appendChild(row);
+    var days = cfg.codeDays || 7;
+    c.appendChild(el('p', '', 'Use it at checkout when you pay online. One use, valid for ' + days + ' day' + (days === 1 ? '' : 's') + '.' + (j.reused ? ' This is the code we already sent to this email.' : '')));
+    if (demo) c.appendChild(el('p', 'ccf-pw-err', 'Preview: this is a sample code. Real codes are made only on your store.'));
+    button(c, 'Apply to my cart', function () {
+      if (demo) return; // preview: nowhere to apply it
+      var back = window.location.pathname + window.location.search;
+      window.location.href = '/discount/' + encodeURIComponent(j.code) + '?redirect=' + encodeURIComponent(back);
+    });
+    var next = nextLevel(j.percent);
+    if (next && round && round.playsLeft > 0) button(c, 'Play again for ' + next.percent + '% off', function () { showIntro(); }, true);
+    else button(c, 'Continue shopping', close, true);
+  }
+
+  // ── Admin preview: answers the server would give, made up locally (same prize rules) ──
+  function demoLevel(score) {
+    var pct = 0;
+    (cfg.prizes || []).forEach(function (p) { if (score >= p.minScore && p.percent > pct) pct = p.percent; });
+    return pct;
+  }
+  function demoLuck() {
+    var list = (cfg.prizes || []).map(function (p) { return p.percent; }).sort(function (a, b) { return a - b; });
+    if (!list.length) return 0;
+    var w = list.length === 1 ? [100] : list.length === 2 ? [70, 30] : [60, 30, 10];
+    var r = Math.random() * w.reduce(function (a, b) { return a + b; }, 0);
+    for (var i = 0; i < list.length; i++) { r -= w[i] || 0; if (r < 0) return list[i]; }
+    return list[list.length - 1];
+  }
+  function demoReply(path, body) {
+    var hex = '';
+    for (var i = 0; i < 32; i++) hex += Math.floor(Math.random() * 16).toString(16);
+    if (path === '/start') {
+      demoStart = Date.now();
+      return Promise.resolve({ ok: true, roundId: hex, game: cfg.game || 'catch', duration: cfg.duration, playsLeft: 9 });
+    }
+    if (path === '/finish') {
+      var luck = cfg.game === 'wheel' || cfg.game === 'scratch';
+      var score = luck ? 0 : Math.min(600, Math.max(0, Math.floor(Number(body && body.score) || 0)));
+      return Promise.resolve({ ok: true, score: score, percent: luck ? demoLuck() : demoLevel(score) });
+    }
+    if (path === '/claim') {
+      return Promise.resolve({ ok: true, code: 'DEMO-' + hex.slice(0, 8).toUpperCase(), percent: round ? round.percent : 0, reused: false, demo: true });
+    }
+    return Promise.reject(new Error('Not in the preview'));
+  }
+
+  // ── boot ──
+  function boot() {
+    if (demo) {
+      try { cfg = JSON.parse(root.getAttribute('data-demo-config') || '{}'); } catch (e) { cfg = {}; }
+      cfg.enabled = true;
+      cfg.prizes = cfg.prizes && cfg.prizes.length ? cfg.prizes : [{ minScore: 150, percent: 5 }];
+      cfg.topPercent = Math.max.apply(null, cfg.prizes.map(function (p) { return p.percent; }));
+      cfg.duration = cfg.game === 'wheel' || cfg.game === 'scratch' ? 0 : 30;
+      cfg.codeDays = cfg.codeDays || 7;
+      renderStrip();
+      loadPhoto();
+      if (root.getAttribute('data-demo-open') === '1') open();
+      return;
+    }
+    fetch(PROXY + '/config' + q(), { headers: { Accept: 'application/json', 'ngrok-skip-browser-warning': TUNNEL_HDR['ngrok-skip-browser-warning'] } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j.enabled) {
+          cfg = j;
+        } else if (design) {
+          cfg = { enabled: false, item: 'tee', title: 'Play & win extra off', buttonText: 'Play', accentColor: '#F5C518', prizes: [{ minScore: 150, percent: 5 }, { minScore: 250, percent: 7 }, { minScore: 350, percent: 10 }], topPercent: 10, duration: 30, codeDays: 7 };
+        } else {
+          return;
+        }
+        renderStrip();
+        loadPhoto();
+      })
+      .catch(function () { /* the strip simply does not show */ });
+  }
+
+  window.__ccfGame = {
+    open: function () { open(); },
+    close: function () { close(); },
+    end: function (score) { end(score); },
+    game: game,
+    state: function () { return { cfg: cfg, round: round, open: !!ui.back }; },
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();

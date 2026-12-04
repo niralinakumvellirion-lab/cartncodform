@@ -158,8 +158,14 @@ test('results (55d): by prize, day by day (active days only, newest first), peri
 });
 
 test('preview modes and honest copy', () => {
+  // Phase 83: the Game tab runs the real game in preview mode (no server, no real codes).
   render(<PlayWinPreview settings={SETTINGS} mode="game" shopName="demo" />);
-  expect(screen.getByTestId('pwp-intro').textContent).toContain('Catch the saree');
+  const doc = screen.getByTestId('pwp-play').getAttribute('srcdoc');
+  expect(doc).toContain('data-demo="1"');
+  expect(doc).toContain('data-demo-open="1"');
+  expect(doc).toContain('&quot;item&quot;:&quot;saree&quot;');
+  expect(doc).toContain('<script src="/ccf-game.js"></script>');
+  expect(screen.getByText(/no real codes are made/)).toBeInTheDocument();
   const src = fs.readFileSync(path.join(__dirname, '../app/admin/screens/PlayWin.jsx'), 'utf8');
   expect(src).toMatch(/Shopify also accepts it if a shopper picks Cash on Delivery/);
 });
@@ -186,7 +192,7 @@ test('Game section: pick Spin the wheel; prizes drop the score; preview shows th
   expect(within(group).getByTestId('pw-game-catch')).toHaveAttribute('aria-checked', 'true');
   fireEvent.click(within(group).getByTestId('pw-game-wheel'));
   expect(within(group).getByTestId('pw-game-wheel')).toHaveAttribute('aria-checked', 'true');
-  expect(screen.getByTestId('pwp-wheel')).toBeInTheDocument();
+  expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;wheel&quot;');
   fireEvent.click(screen.getByRole('button', { name: 'Prizes' }));
   expect(screen.queryByLabelText('Level 1 score')).toBeNull();
   expect(screen.getByText(/Every spin wins one of these/)).toBeInTheDocument();
@@ -196,9 +202,24 @@ test('Game section: pick Spin the wheel; prizes drop the score; preview shows th
   expect(apiSend.mock.calls[0][2].game).toBe('wheel');
 });
 
+test('Scratch card: in the picker; preview shows the card; strip says Scratch to win', async () => {
+  await renderScreen();
+  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-scratch'));
+  expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;scratch&quot;');
+  render(<PlayWinPreview settings={{ ...SETTINGS, game: 'scratch' }} mode="strip" />);
+  expect(screen.getAllByTestId('pwp-strip').pop()).toHaveTextContent('Scratch to win · when you pay online');
+});
+
 test('wheelSlices: smallest prize on more slices', () => {
   const { wheelSlices } = require('../app/admin/screens/PlayWinPreview');
   expect(wheelSlices(SETTINGS.prizes)).toEqual([5, 7, 5, 10, 5, 7]);
   expect(wheelSlices([{ minScore: 1, percent: 8 }, { minScore: 2, percent: 4 }])).toEqual([4, 8, 4, 4, 8, 4]);
   expect(wheelSlices([{ minScore: 1, percent: 6 }])).toEqual([6, 6, 6, 6, 6, 6]);
+});
+
+test('the admin copy of the game is the storefront game (run npm run sync:game after changing it)', () => {
+  const norm = (p) => fs.readFileSync(p, 'utf8').split('\r\n').join('\n');
+  expect(norm(path.join(__dirname, '../public/ccf-game.js')))
+    .toBe(norm(path.join(__dirname, '../../extensions/cartncodform-embed/assets/ccf-game.js')));
 });

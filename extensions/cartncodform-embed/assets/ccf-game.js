@@ -25,6 +25,9 @@
   var shop = root.getAttribute('data-shop') || '';
   var shopName = root.getAttribute('data-shop-name') || 'this store';
   var design = root.getAttribute('data-design-mode') === 'true';
+  // Admin preview (phase 83 preview): the real game, played locally — no server, no real code, no storage.
+  var demo = root.getAttribute('data-demo') === '1';
+  var demoStart = 0;
   // The product on this page: its photo is what falls in the game (the seller's item emoji is only the
   // fallback while it loads or when the product has no photo).
   var photoUrl = root.getAttribute('data-product-image') || '';
@@ -60,6 +63,7 @@
   }
   function q() { return '?shop=' + encodeURIComponent(shop); }
   function post(path, body) {
+    if (demo) return demoReply(path, body);
     return fetch(PROXY + path + q(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'ngrok-skip-browser-warning': TUNNEL_HDR['ngrok-skip-browser-warning'] },
@@ -72,6 +76,7 @@
     });
   }
   function sessionId() {
+    if (demo) return 'pw-demo-preview';
     var key = 'ccf_analytics_session_' + shop;
     try {
       var v = localStorage.getItem(key);
@@ -101,6 +106,8 @@
     return t + ' · up to ' + top + '% off';
   }
   function isWheel() { return !!(cfg && cfg.game === 'wheel'); } // phase 83a
+  function isScratch() { return !!(cfg && cfg.game === 'scratch'); } // phase 83b
+  function isLuck() { return isWheel() || isScratch(); }
   function itemIcon() { return ITEMS[cfg && cfg.item] || ITEMS.tee; }
   function itemName() { return NAMES[cfg && cfg.item] || 'tee'; }
 
@@ -130,6 +137,9 @@
       '.ccf-pw-stage{position:relative;padding:10px 14px 12px}' +
       '.ccf-pw-spacer{display:block;margin:0 auto;max-width:100%;height:min(480px,calc(100vh - 136px));aspect-ratio:3/4}' +
       '.ccf-pw-wheel{display:flex;justify-content:center;margin:4px 0 2px}.ccf-pw-wheel svg{width:min(230px,62vw);height:auto;display:block}' +
+      '.ccf-pw-scard{position:relative;width:min(260px,70vw);aspect-ratio:26/15;margin:6px auto 4px;border:3px solid #111;border-radius:14px;overflow:hidden;box-shadow:4px 4px 0 #111;background:#fff}' +
+      '.ccf-pw-sprize{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.ccf-pw-sprize small{font-size:12px}.ccf-pw-sprize b{font-size:30px;font-weight:900;text-transform:uppercase}' +
+      '.ccf-pw-foil{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}' +
       '.ccf-pw-canvas{display:block;margin:0 auto;width:auto;max-width:100%;height:min(480px,calc(100vh - 136px));aspect-ratio:3/4;border-radius:12px;touch-action:none;cursor:none}' +
       '.ccf-pw-card{position:absolute;left:28px;right:28px;top:50%;transform:translateY(-50%);background:#FFFBEA;border:2px solid #111;border-radius:14px;padding:18px;box-shadow:5px 5px 0 #111;text-align:left}' +
       '.ccf-pw-card h3{margin:0 0 10px;font-size:22px;font-weight:800;letter-spacing:.01em;text-transform:uppercase;color:#111}' +
@@ -175,7 +185,7 @@
     ico.setAttribute('aria-hidden', 'true');
     var txt = el('div', 'ccf-pw-txt');
     txt.appendChild(el('div', 'ccf-pw-t1', stripTitle(cfg.title, cfg.topPercent)));
-    txt.appendChild(el('div', 'ccf-pw-t2', isWheel() ? 'Spin to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
+    txt.appendChild(el('div', 'ccf-pw-t2', isLuck() ? (isScratch() ? 'Scratch' : 'Spin') + ' to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
     var btn = el('button', 'ccf-pw-play', cfg.buttonText || 'Play');
     btn.type = 'button';
     btn.addEventListener('click', open);
@@ -207,8 +217,8 @@
     ui.hud.appendChild(s1);
     ui.hud.appendChild(s2);
     ui.stage = el('div', 'ccf-pw-stage');
-    if (isWheel()) {
-      // Phase 83a: the wheel lives in the card; an empty board of the same size keeps the popup the same.
+    if (isLuck()) {
+      // Phase 83a/b: the wheel / scratch card lives in the card; an empty board of the same size keeps the popup the same.
       ui.hud.style.display = 'none';
       ui.stage.appendChild(el('div', 'ccf-pw-spacer'));
     } else {
@@ -231,7 +241,7 @@
     ui.prevOverflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
     document.addEventListener('keydown', onKey, true);
-    if (!isWheel()) {
+    if (!isLuck()) {
       bindPointer();
       game.reset();
       draw();
@@ -283,6 +293,7 @@
 
   function showIntro(errorText) {
     if (isWheel()) { showWheel(errorText); return; }
+    if (isScratch()) { showScratch(errorText); return; }
     var c = card();
     heading(c, 'Catch the', itemName());
     var ul = el('ul', 'ccf-pw-rules');
@@ -451,6 +462,118 @@
       raf = schedule(step);
     }
     raf = schedule(step);
+  }
+
+  // ── Scratch card (phase 83b) ── a luck game: the server picks the prize before it can be seen.
+  function showScratch(errorText) {
+    var c = card();
+    heading(c, 'Scratch', 'to win');
+    c.appendChild(el('p', '', 'Scratch the silver foil to see your prize. Every card wins an extra discount when you pay online.'));
+    var err = el('p', 'ccf-pw-err', errorText || '');
+    var b = button(c, 'Get my card', function () {
+      b.disabled = true;
+      err.textContent = '';
+      post('/start', { sessionId: sessionId() }).then(function (j) {
+        round = { id: j.roundId, playsLeft: j.playsLeft };
+        playScratch();
+      }).catch(function (e) {
+        b.disabled = false;
+        err.textContent = e.message;
+      });
+    });
+    c.appendChild(err);
+    if (design) c.appendChild(el('p', '', 'In the theme editor the game runs as a preview.'));
+  }
+  function playScratch() {
+    var c = card();
+    heading(c, 'Scratch', 'to win');
+    var box = el('div', 'ccf-pw-scard');
+    var prize = el('div', 'ccf-pw-sprize');
+    prize.style.background = cfg.accentColor || '#F5C518';
+    prize.style.color = inkOn(cfg.accentColor || '#F5C518');
+    var small = el('small', '', 'You won');
+    var big = el('b', '', '…');
+    prize.appendChild(small);
+    prize.appendChild(big);
+    box.appendChild(prize);
+    var foil = el('canvas', 'ccf-pw-foil');
+    foil.width = 260;
+    foil.height = 150;
+    foil.setAttribute('aria-hidden', 'true');
+    box.appendChild(foil);
+    c.appendChild(box);
+    var hint = el('p', '', 'Scratch with your finger or the mouse.');
+    hint.style.textAlign = 'center';
+    c.appendChild(hint);
+    var result = null;
+    var revealed = false;
+    var wantReveal = false;
+    var reveal = button(c, 'Reveal', function () { wantReveal = true; finishReveal(); }, true);
+    if (ui.live) ui.live.textContent = 'Your scratch card is ready. Scratch it or press Reveal.';
+    // The prize comes from the server once the minimum time has passed (the card can't be read before that).
+    ui.spinTimer = setTimeout(function () {
+      if (!round) return;
+      post('/finish', { sessionId: sessionId(), roundId: round.id, score: 0 }).then(function (j) {
+        result = j;
+        big.textContent = j.percent + '% off';
+        if (wantReveal) finishReveal();
+      }).catch(function (e) { result = { error: e.message }; if (wantReveal || revealed) showScratch(e.message); });
+    }, 2700);
+    var ctx = safeCtx(foil);
+    if (ctx) {
+      var g = ctx.createLinearGradient(0, 0, 260, 150);
+      g.addColorStop(0, '#C9CED6'); g.addColorStop(0.4, '#EEF0F3'); g.addColorStop(0.6, '#B8BEC8'); g.addColorStop(1, '#E3E6EA');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 260, 150);
+      ctx.fillStyle = '#5B6472';
+      ctx.font = '900 17px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('SCRATCH HERE', 130, 82);
+      ctx.globalCompositeOperation = 'destination-out';
+      var down = false;
+      var moves = 0;
+      var at = function (e) {
+        var r = foil.getBoundingClientRect();
+        var p = e.touches ? e.touches[0] : e;
+        return { x: (p.clientX - r.left) * (260 / (r.width || 260)), y: (p.clientY - r.top) * (150 / (r.height || 150)) };
+      };
+      var rub = function (e) {
+        if (!down || revealed) return;
+        if (e.cancelable) e.preventDefault();
+        var p = at(e);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 20, 0, Math.PI * 2);
+        ctx.fill();
+        moves += 1;
+        if (moves % 8 === 0 && cleared(ctx) > 0.5) { wantReveal = true; finishReveal(); }
+      };
+      foil.addEventListener('pointerdown', function (e) { down = true; rub(e); });
+      foil.addEventListener('pointermove', rub);
+      window.addEventListener('pointerup', function () { down = false; });
+      foil.addEventListener('touchstart', function (e) { down = true; rub(e); }, { passive: false });
+      foil.addEventListener('touchmove', rub, { passive: false });
+    }
+    function finishReveal() {
+      if (revealed || !result || result.error) return; // waits for the server's prize
+      revealed = true;
+      if (foil.parentNode) foil.parentNode.removeChild(foil);
+      hint.textContent = '';
+      if (reveal.parentNode) reveal.parentNode.removeChild(reveal);
+      round.score = 0;
+      round.percent = result.percent;
+      if (ui.live) ui.live.textContent = 'You won ' + result.percent + '% off.';
+      ui.spinTimer = setTimeout(function () { if (ui.back) { if (result.percent > 0) showWin(); else showLose(); } }, 900);
+    }
+  }
+  /** Share of the foil scratched away (0..1), sampled on a grid. */
+  function cleared(ctx) {
+    try {
+      var d = ctx.getImageData(0, 0, 260, 150).data;
+      var seen = 0;
+      var clear = 0;
+      for (var i = 3; i < d.length; i += 4 * 37) { seen += 1; if (d[i] < 40) clear += 1; }
+      return seen ? clear / seen : 0;
+    } catch (e) { return 0; }
   }
 
   // ── game ──
@@ -680,7 +803,7 @@
 
   function showWin() {
     var c = card();
-    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : 'You scored ' + round.score + '!'));
+    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : isScratch() ? 'You scratched ' + round.percent + '% off!' : 'You scored ' + round.score + '!'));
     var win = el('div', 'ccf-pw-win');
     win.appendChild(el('small', '', 'You won'));
     win.appendChild(el('b', '', 'Extra ' + round.percent + '% off'));
@@ -744,7 +867,9 @@
     c.appendChild(row);
     var days = cfg.codeDays || 7;
     c.appendChild(el('p', '', 'Use it at checkout when you pay online. One use, valid for ' + days + ' day' + (days === 1 ? '' : 's') + '.' + (j.reused ? ' This is the code we already sent to this email.' : '')));
+    if (demo) c.appendChild(el('p', 'ccf-pw-err', 'Preview: this is a sample code. Real codes are made only on your store.'));
     button(c, 'Apply to my cart', function () {
+      if (demo) return; // preview: nowhere to apply it
       var back = window.location.pathname + window.location.search;
       window.location.href = '/discount/' + encodeURIComponent(j.code) + '?redirect=' + encodeURIComponent(back);
     });
@@ -753,8 +878,52 @@
     else button(c, 'Continue shopping', close, true);
   }
 
+  // ── Admin preview: answers the server would give, made up locally (same prize rules) ──
+  function demoLevel(score) {
+    var pct = 0;
+    (cfg.prizes || []).forEach(function (p) { if (score >= p.minScore && p.percent > pct) pct = p.percent; });
+    return pct;
+  }
+  function demoLuck() {
+    var list = (cfg.prizes || []).map(function (p) { return p.percent; }).sort(function (a, b) { return a - b; });
+    if (!list.length) return 0;
+    var w = list.length === 1 ? [100] : list.length === 2 ? [70, 30] : [60, 30, 10];
+    var r = Math.random() * w.reduce(function (a, b) { return a + b; }, 0);
+    for (var i = 0; i < list.length; i++) { r -= w[i] || 0; if (r < 0) return list[i]; }
+    return list[list.length - 1];
+  }
+  function demoReply(path, body) {
+    var hex = '';
+    for (var i = 0; i < 32; i++) hex += Math.floor(Math.random() * 16).toString(16);
+    if (path === '/start') {
+      demoStart = Date.now();
+      return Promise.resolve({ ok: true, roundId: hex, game: cfg.game || 'catch', duration: cfg.duration, playsLeft: 9 });
+    }
+    if (path === '/finish') {
+      var luck = cfg.game === 'wheel' || cfg.game === 'scratch';
+      var score = luck ? 0 : Math.min(600, Math.max(0, Math.floor(Number(body && body.score) || 0)));
+      return Promise.resolve({ ok: true, score: score, percent: luck ? demoLuck() : demoLevel(score) });
+    }
+    if (path === '/claim') {
+      return Promise.resolve({ ok: true, code: 'DEMO-' + hex.slice(0, 8).toUpperCase(), percent: round ? round.percent : 0, reused: false, demo: true });
+    }
+    return Promise.reject(new Error('Not in the preview'));
+  }
+
   // ── boot ──
   function boot() {
+    if (demo) {
+      try { cfg = JSON.parse(root.getAttribute('data-demo-config') || '{}'); } catch (e) { cfg = {}; }
+      cfg.enabled = true;
+      cfg.prizes = cfg.prizes && cfg.prizes.length ? cfg.prizes : [{ minScore: 150, percent: 5 }];
+      cfg.topPercent = Math.max.apply(null, cfg.prizes.map(function (p) { return p.percent; }));
+      cfg.duration = cfg.game === 'wheel' || cfg.game === 'scratch' ? 0 : 30;
+      cfg.codeDays = cfg.codeDays || 7;
+      renderStrip();
+      loadPhoto();
+      if (root.getAttribute('data-demo-open') === '1') open();
+      return;
+    }
     fetch(PROXY + '/config' + q(), { headers: { Accept: 'application/json', 'ngrok-skip-browser-warning': TUNNEL_HDR['ngrok-skip-browser-warning'] } })
       .then(function (r) { return r.json(); })
       .then(function (j) {

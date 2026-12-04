@@ -127,7 +127,7 @@ export default function PlayWinScreen({ shop }) {
   }
 
   const sections = [
-    { id: 'game', icon: 'game', title: 'Choose a game', summary: `${gInfo[2]} · ${luck ? 'every spin wins' : '30-second skill game'}` },
+    { id: 'game', icon: 'game', title: 'Choose a game', summary: `${gInfo[2]} · ${luck ? `every ${settings.game === 'scratch' ? 'card' : 'spin'} wins` : '30-second skill game'}` },
     { id: 'look', icon: 'game', title: 'Game look', summary: `${itemName} · ${settings.accentColor} · “${settings.buttonText}” button` },
     { id: 'prizes', icon: 'gift', title: 'Prizes', summary: `${prizeSummary(settings.prizes, luck)} · code works ${settings.codeDays} day${settings.codeDays === 1 ? '' : 's'}` },
     { id: 'live', icon: 'pin', title: 'Where it shows', summary: 'Product page, under the price' },
@@ -179,7 +179,7 @@ export default function PlayWinScreen({ shop }) {
     prizes: (
       <div role="group" aria-label="Prizes">
         <p className="pw-help" style={{ margin: '0 0 10px' }}>{luck
-          ? 'Every spin wins one of these. The smallest discount comes up most often, the biggest rarely (with 3 levels: about 6 in 10, 3 in 10 and 1 in 10).'
+          ? `Every ${settings.game === 'scratch' ? 'card' : 'spin'} wins one of these. The smallest discount comes up most often, the biggest rarely (with 3 levels: about 6 in 10, 3 in 10 and 1 in 10).`
           : `Shoppers score 10 per item, 30 per star, and lose 20 per bomb in 30 seconds (up to ${limits.maxScore}). The highest level they reach wins.`}</p>
         <div className="pw-levels">
           {settings.prizes.map((p, i) => (
@@ -249,7 +249,7 @@ export default function PlayWinScreen({ shop }) {
                 <span className={`pw-badge${enabled ? ' is-on' : ''}`}>{enabled ? 'On' : 'Off'}</span>
                 {!dirty && message && <span style={ui.ok} role="status">✓ {message}</span>}
               </div>
-              <p className="pw-sub">{luck ? 'A quick spin on your product page. Every spin wins an extra discount for paying online, after the shopper leaves their email.' : 'A 30-second game on your product page. Shoppers win an extra discount for paying online and leave their email.'}</p>
+              <p className="pw-sub">{luck ? `A quick ${settings.game === 'scratch' ? 'scratch card' : 'spin'} on your product page. Every ${settings.game === 'scratch' ? 'card' : 'spin'} wins an extra discount for paying online, after the shopper leaves their email.` : 'A 30-second game on your product page. Shoppers win an extra discount for paying online and leave their email.'}</p>
             </div>
             {allowed && (
               <label className="pw-switchwrap">

@@ -222,6 +222,20 @@ describe('games (phase 83a)', () => {
   });
 });
 
+describe('scratch card (phase 83b)', () => {
+  test('scratch is a luck game: short round, the server picks the prize', async () => {
+    expect(g.GAMES.scratch.kind).toBe('luck');
+    expect(g.sanitizeSettings({ ...ON, game: 'scratch' }).settings.game).toBe('scratch');
+    await store();
+    await config({ game: 'scratch' });
+    const start = await g.startRound({ shop: SHOP, sessionId: SESSION });
+    expect(start.body.game).toBe('scratch');
+    expect((await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: start.body.roundId, score: 0, now: later(1000) })).status).toBe(400);
+    const fin = await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: start.body.roundId, score: 500, now: later(3000), rand: () => 0.7 });
+    expect(fin.body).toEqual({ ok: true, score: 0, percent: 7 });
+  });
+});
+
 describe('claim', () => {
   test('makes a one-time percent code and saves the email with consent', async () => {
     await store();
