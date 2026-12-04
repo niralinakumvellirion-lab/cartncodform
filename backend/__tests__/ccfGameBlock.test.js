@@ -289,3 +289,29 @@ describe('preview mode (admin)', () => {
     expect(localStorage.length).toBe(0);
   });
 });
+
+// ── Phase 83c: Pick a gift box ─────────────────────────────────────────────────────────────────────────────────
+describe('Pick a gift box (phase 83c)', () => {
+  const GIFT = { ...CFG, game: 'gift', duration: 0 };
+
+  test('strip says "Pick a box to win"; three boxes; picking one opens it with the server prize', async () => {
+    await load({ config: GIFT, reply: { '/finish': { ok: true, score: 0, percent: 10 } } });
+    expect(strip().textContent).toContain('Pick a box to win · when you pay online');
+    jest.useFakeTimers();
+    btn('Play').click();
+    const boxes = [...document.querySelectorAll('.ccf-pw-gbox')];
+    expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual(['Gift box 1', 'Gift box 2', 'Gift box 3']);
+    boxes[1].click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(boxes.every((b) => b.disabled)).toBe(true);
+    expect(boxes[1].classList.contains('is-pick')).toBe(true);
+    expect(boxes[0].classList.contains('is-dim')).toBe(true);
+    jest.advanceTimersByTime(2700);
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(calls.map((c) => c.path)).toEqual(['/start', '/finish']);
+    expect(boxes[1].textContent).toBe('10% off');
+    expect(boxes[0].textContent).toBe('🎁'); // the other boxes stay closed
+    jest.advanceTimersByTime(1200);
+    expect(card().textContent).toContain('Your box had 10% off!');
+  });
+});

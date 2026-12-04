@@ -211,6 +211,14 @@ test('Scratch card: in the picker; preview shows the card; strip says Scratch to
   expect(screen.getAllByTestId('pwp-strip').pop()).toHaveTextContent('Scratch to win · when you pay online');
 });
 
+test('Pick a gift box: in the picker; texts say "box"; preview runs it', async () => {
+  await renderScreen();
+  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-gift'));
+  expect(screen.getByText(/every box wins/)).toBeInTheDocument();
+  expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;gift&quot;');
+});
+
 test('wheelSlices: smallest prize on more slices', () => {
   const { wheelSlices } = require('../app/admin/screens/PlayWinPreview');
   expect(wheelSlices(SETTINGS.prizes)).toEqual([5, 7, 5, 10, 5, 7]);

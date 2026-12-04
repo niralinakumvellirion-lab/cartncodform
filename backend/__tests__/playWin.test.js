@@ -236,6 +236,18 @@ describe('scratch card (phase 83b)', () => {
   });
 });
 
+describe('gift box (phase 83c)', () => {
+  test('gift is a luck game: the server picks what is in the box', async () => {
+    expect(g.GAMES.gift.kind).toBe('luck');
+    await store();
+    await config({ game: 'gift' });
+    const start = await g.startRound({ shop: SHOP, sessionId: SESSION });
+    expect(start.body.game).toBe('gift');
+    const fin = await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: start.body.roundId, score: 0, now: later(3000), rand: () => 0.1 });
+    expect(fin.body).toEqual({ ok: true, score: 0, percent: 5 });
+  });
+});
+
 describe('claim', () => {
   test('makes a one-time percent code and saves the email with consent', async () => {
     await store();
