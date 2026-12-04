@@ -63,6 +63,8 @@ const DEFAULT_COLORS = { accentColor: '#4f46e5', bgColor: '#ffffff', textColor: 
 //   12  ppPreviewState  0  (product-page preview: 0=Ask, 1=Email-err, 2=Date-err, 3=Saved)
 //   13  ppColoursPatch  {}
 function makeStates({ config = {}, loading = false, previewColors = DEFAULT_COLORS, wordingTab = 0, popupPanelView = 0, poView = 0, poPreviewState = 0, ppView = 0, ppPreviewState = 0 } = {}) {
+  // Phase 80: the birthday main switch is birthdayDiscount.enabled — on unless a test turns it off.
+  config = { ...config, birthdayDiscount: { enabled: true, ...(config.birthdayDiscount || {}) } };
   return [config, loading, false, false, '', previewColors, wordingTab, popupPanelView, poView, poPreviewState, {}, ppView, ppPreviewState, {}];
 }
 
@@ -293,7 +295,7 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
   // ── Row always present ───────────────────────────────────────────────────────
 
   test('main switch off (no way on) → only the question and its switch; on → the 5 ways', () => {
-    const off = renderWith({ config: {} });
+    const off = renderWith({ config: { birthdayDiscount: { enabled: false } } });
     expect(off).toContain('How do you collect birthdays?');
     expect(off).toMatch(/role="switch" aria-checked="false" aria-labelledby="bd-collect-title"/);
     expect(off).not.toContain('After the first COD order');

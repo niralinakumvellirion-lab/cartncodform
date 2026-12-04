@@ -727,24 +727,22 @@ export default function Discounts({ shop }) {
   const [baseCfg, setBaseCfg] = useState(null);       // config as last loaded/saved, for Discard and dirty checks
   const [basePreview, setBasePreview] = useState(null); // popup colours as last loaded/saved
   const [savedTab, setSavedTab] = useState('');        // which tab the last save/error belongs to
-  // (after all other useState calls: tests mock useState by position)
-  // Phase 79: main "collect birthdays" switch. null = follow the saved ways (on when any way is on).
-  const [bdOpen, setBdOpen] = useState(null);
+  // Phase 80: the main switch IS the Birthday gift on/off (birthdayDiscount.enabled), saved with Save — so the
+  // Discounts home row and this page always agree. Off also turns every way of asking off.
   const bdWays = config.birthdayCapture || {};
   const bdAnyWay = !!(bdWays.popup?.enabled || bdWays.postOrder?.enabled || bdWays.productPage?.enabled || bdWays.banner?.enabled);
-  const bdCollectOn = bdOpen === null ? bdAnyWay : bdOpen;
+  const bdCollectOn = !!config.birthdayDiscount?.enabled;
   function toggleBdCollect() {
-    if (bdCollectOn) {
-      // Off: switch every way off (saved with Save) and close the list.
-      setConfig((c) => {
+    setConfig((c) => {
+      const on = !c.birthdayDiscount?.enabled;
+      const next = { ...c, birthdayDiscount: { ...(c.birthdayDiscount || {}), enabled: on } };
+      if (!on) {
         const bc = c.birthdayCapture || {};
         const off = (k) => ({ ...(bc[k] || {}), enabled: false });
-        return { ...c, birthdayCapture: { ...bc, popup: off('popup'), postOrder: off('postOrder'), productPage: off('productPage'), banner: off('banner') } };
-      });
-      setBdOpen(false);
-    } else {
-      setBdOpen(true);
-    }
+        next.birthdayCapture = { ...bc, popup: off('popup'), postOrder: off('postOrder'), productPage: off('productPage'), banner: off('banner') };
+      }
+      return next;
+    });
   }
 
   useEffect(() => {
@@ -849,7 +847,6 @@ export default function Discounts({ shop }) {
   }
 
   function discardTab(which) {
-    if (which === 'birthday') setBdOpen(null); // phase 79
     if (!baseCfg) return;
     setConfig((c) => ({ ...c, ...pickKeys(baseCfg, TAB_KEYS[which], true) }));
     if (which === 'popup' && Object.keys(coloursPatch).length > 0) {
@@ -1518,7 +1515,7 @@ export default function Discounts({ shop }) {
                   How do you collect birthdays?
                 </div>
                 <div style={{ fontSize: 13, color: '#616161' }}>
-                  {bdCollectOn ? 'Turn on the ways you want to use. Day and month only — the year is never asked.' : 'Turn on to choose how shoppers share their birthday.'}
+                  {bdCollectOn ? 'Turn on the ways you want to use. Day and month only — the year is never asked.' : 'Turn on to send each shopper a gift code before their birthday, and choose how you ask for it.'}
                 </div>
               </div>
               <div
@@ -1536,6 +1533,11 @@ export default function Discounts({ shop }) {
             </div>
 
             {bdCollectOn && (<div data-testid="bd-ways">
+            {!bdAnyWay && (
+              <div data-testid="bd-no-way" style={{ fontSize: 13, color: '#5E4200', background: '#FFF1E3', borderRadius: 8, padding: '8px 12px', margin: '4px 0 6px' }}>
+                Turn on at least one way below, so shoppers can share their birthday.
+              </div>
+            )}
 
             {/* Method 1: Sign-in / registration — not supported without customer accounts */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: `1px solid ${DS.gray200}`, opacity: 0.5 }}>
@@ -2346,30 +2348,13 @@ export default function Discounts({ shop }) {
             </div>)}
           </div>
 
-          {/* Birthday gift card */}
-          <div style={{ ...DS.card, marginBottom: 0 }}>
+          {/* Birthday gift card — phase 80: shown when Birthday gift is on (the main switch above) */}
+          {bdCollectOn && (
+          <div data-testid="bd-gift-card" style={{ ...DS.card, marginBottom: 0 }}>
             <div style={{ fontSize: 14, fontWeight: 700, color: DS.gray900, marginBottom: 16 }}>The birthday gift</div>
 
-            {/* Send birthday discount toggle */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Send birthday discount</div>
-                <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2, lineHeight: 1.4 }}>
-                  {config.birthdayDiscount?.enabled
-                    ? `Customers who shared their birthday get a personal code ${config.birthdayDiscount?.leadDays ?? 3} day(s) before. The code is valid for ${config.birthdayDiscount?.expiryDays ?? 7} days.`
-                    : 'Enable to automatically send a personal discount code around each birthday.'}
-                </div>
-              </div>
-              <div
-                role="switch"
-                aria-checked={!!(config.birthdayDiscount?.enabled)}
-                tabIndex={0}
-                onClick={() => setConfig((c) => ({ ...c, birthdayDiscount: { ...(c.birthdayDiscount || {}), enabled: !(c.birthdayDiscount?.enabled) } }))}
-                onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setConfig((c) => ({ ...c, birthdayDiscount: { ...(c.birthdayDiscount || {}), enabled: !(c.birthdayDiscount?.enabled) } })); } }}
-                style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayDiscount?.enabled ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0, marginLeft: 12 }}
-              >
-                <div style={{ position: 'absolute', top: 2, left: config.birthdayDiscount?.enabled ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
-              </div>
+            <div style={{ fontSize: 12, color: DS.gray400, marginTop: -8, marginBottom: 12, lineHeight: 1.4 }}>
+              {`Shoppers who shared their birthday get a personal code ${config.birthdayDiscount?.leadDays ?? 3} day(s) before. The code is valid for ${config.birthdayDiscount?.expiryDays ?? 7} days.`}
             </div>
 
             {config.birthdayDiscount?.enabled && (
@@ -2464,6 +2449,7 @@ export default function Discounts({ shop }) {
               </div>
             </div>
           </div>
+          )}
 
 
         </div>
