@@ -19,9 +19,13 @@ export const GAMES = [
   ['catch', '🧺', 'Catch the product', 'Move the basket and catch the product for points. 30 seconds.', 'skill'],
   ['wheel', '🎡', 'Spin the wheel', 'One spin and every spin wins. Quick and simple.', 'luck'],
   ['scratch', '🎟️', 'Scratch card', 'Scratch the silver foil to see the prize. Every card wins.', 'luck'],
+  ['gift', '🎁', 'Pick a gift box', 'Choose 1 of 3 gift boxes. Every box has a prize.', 'luck'],
 ];
 export const gameInfo = (key) => GAMES.find(([k]) => k === key) || GAMES[0];
 export const isLuck = (key) => gameInfo(key)[4] === 'luck';
+/** Words for the luck games: "every spin / card / box wins". */
+const LUCK_WORDS = { wheel: { noun: 'spin', verb: 'Spin', long: 'spin' }, scratch: { noun: 'card', verb: 'Scratch', long: 'scratch card' }, gift: { noun: 'box', verb: 'Pick a box', long: 'gift box' } };
+export const luckWord = (key) => LUCK_WORDS[key] || LUCK_WORDS.wheel;
 
 /**
  * The 6 slices of the wheel, low → high prize, the smallest discount on more slices (it comes up most often).
@@ -125,7 +129,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
       <span className="pwp-ico" style={{ background: rgba(accent, 0.35) }} aria-hidden="true">{icon}</span>
       <span className="pwp-txt">
         <span className="pwp-t1">{stripTitle(s.title, top)}</span>
-        <span className="pwp-t2">{luck ? `${s.game === 'scratch' ? 'Scratch' : 'Spin'} to win · when you pay online` : '30-second game · when you pay online'}</span>
+        <span className="pwp-t2">{luck ? `${luckWord(s.game).verb} to win · when you pay online` : '30-second game · when you pay online'}</span>
       </span>
       <span className="pwp-play">{s.buttonText || 'Play'}</span>
     </div>
@@ -227,7 +231,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
           </div>
         )}
       </div>
-      <p className="pwp-foot">{mode === 'game' ? 'This is the real game — play it here. It is a preview: no real codes are made and nothing is saved.' : luck ? (s.game === 'scratch' ? 'A preview. Shoppers scratch the foil with a finger or the mouse (or tap Reveal). They enter an email and tick a consent box before they see the code.' : 'A preview. The photo of the product the shopper is viewing sits in the middle of the wheel. Shoppers enter an email and tick a consent box before they see the code.') : 'A preview. In the game, the photo of the product the shopper is viewing falls from the top. Shoppers enter an email and tick a consent box before they see the code.'}</p>
+      <p className="pwp-foot">{mode === 'game' ? 'This is the real game — play it here. It is a preview: no real codes are made and nothing is saved.' : luck ? (s.game === 'scratch' ? 'A preview. Shoppers scratch the foil with a finger or the mouse (or tap Reveal). They enter an email and tick a consent box before they see the code.' : s.game === 'gift' ? 'A preview. Shoppers pick one of three gift boxes; every box has a prize. They enter an email and tick a consent box before they see the code.' : 'A preview. The photo of the product the shopper is viewing sits in the middle of the wheel. Shoppers enter an email and tick a consent box before they see the code.') : 'A preview. In the game, the photo of the product the shopper is viewing falls from the top. Shoppers enter an email and tick a consent box before they see the code.'}</p>
     </section>
   );
 }

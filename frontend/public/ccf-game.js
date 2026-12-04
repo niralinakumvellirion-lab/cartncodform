@@ -107,7 +107,8 @@
   }
   function isWheel() { return !!(cfg && cfg.game === 'wheel'); } // phase 83a
   function isScratch() { return !!(cfg && cfg.game === 'scratch'); } // phase 83b
-  function isLuck() { return isWheel() || isScratch(); }
+  function isGift() { return !!(cfg && cfg.game === 'gift'); } // phase 83c
+  function isLuck() { return isWheel() || isScratch() || isGift(); }
   function itemIcon() { return ITEMS[cfg && cfg.item] || ITEMS.tee; }
   function itemName() { return NAMES[cfg && cfg.item] || 'tee'; }
 
@@ -140,6 +141,12 @@
       '.ccf-pw-scard{position:relative;width:min(260px,70vw);aspect-ratio:26/15;margin:6px auto 4px;border:3px solid #111;border-radius:14px;overflow:hidden;box-shadow:4px 4px 0 #111;background:#fff}' +
       '.ccf-pw-sprize{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.ccf-pw-sprize small{font-size:12px}.ccf-pw-sprize b{font-size:30px;font-weight:900;text-transform:uppercase}' +
       '.ccf-pw-foil{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}' +
+      '.ccf-pw-boxes{display:flex;gap:10px;justify-content:center;margin:12px 0 4px}' +
+      '.ccf-pw-gbox{width:30%;max-width:96px;aspect-ratio:1;border:3px solid #111;border-radius:12px;font-size:40px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:3px 3px 0 #111;padding:0;color:#111;font-family:inherit}' +
+      '.ccf-pw-gbox:disabled{cursor:default}.ccf-pw-gbox:focus-visible{outline:3px solid #005BD3;outline-offset:2px}.ccf-pw-gbox.is-dim{opacity:.45}' +
+      '.ccf-pw-gbox.is-pick{animation:ccfpwwig .45s ease-in-out infinite}.ccf-pw-gbox.is-open{font-size:17px;font-weight:900;text-align:center}' +
+      '@keyframes ccfpwwig{0%,100%{transform:rotate(0)}25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}' +
+      '@media (prefers-reduced-motion:reduce){.ccf-pw-gbox.is-pick{animation:none}}' +
       '.ccf-pw-canvas{display:block;margin:0 auto;width:auto;max-width:100%;height:min(480px,calc(100vh - 136px));aspect-ratio:3/4;border-radius:12px;touch-action:none;cursor:none}' +
       '.ccf-pw-card{position:absolute;left:28px;right:28px;top:50%;transform:translateY(-50%);background:#FFFBEA;border:2px solid #111;border-radius:14px;padding:18px;box-shadow:5px 5px 0 #111;text-align:left}' +
       '.ccf-pw-card h3{margin:0 0 10px;font-size:22px;font-weight:800;letter-spacing:.01em;text-transform:uppercase;color:#111}' +
@@ -185,7 +192,7 @@
     ico.setAttribute('aria-hidden', 'true');
     var txt = el('div', 'ccf-pw-txt');
     txt.appendChild(el('div', 'ccf-pw-t1', stripTitle(cfg.title, cfg.topPercent)));
-    txt.appendChild(el('div', 'ccf-pw-t2', isLuck() ? (isScratch() ? 'Scratch' : 'Spin') + ' to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
+    txt.appendChild(el('div', 'ccf-pw-t2', isLuck() ? (isScratch() ? 'Scratch' : isGift() ? 'Pick a box' : 'Spin') + ' to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
     var btn = el('button', 'ccf-pw-play', cfg.buttonText || 'Play');
     btn.type = 'button';
     btn.addEventListener('click', open);
@@ -294,6 +301,7 @@
   function showIntro(errorText) {
     if (isWheel()) { showWheel(errorText); return; }
     if (isScratch()) { showScratch(errorText); return; }
+    if (isGift()) { showGift(errorText); return; }
     var c = card();
     heading(c, 'Catch the', itemName());
     var ul = el('ul', 'ccf-pw-rules');
@@ -565,6 +573,59 @@
       ui.spinTimer = setTimeout(function () { if (ui.back) { if (result.percent > 0) showWin(); else showLose(); } }, 900);
     }
   }
+  // ── Pick a gift box (phase 83c) ── a luck game: the server picks what is inside the chosen box.
+  function showGift(errorText) {
+    var c = card();
+    heading(c, 'Pick a', 'gift box');
+    c.appendChild(el('p', '', 'Choose one box. Every box has an extra discount when you pay online.'));
+    var accent = cfg.accentColor || '#F5C518';
+    var row = el('div', 'ccf-pw-boxes');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', 'Gift boxes');
+    var err = el('p', 'ccf-pw-err', errorText || '');
+    var boxes = [];
+    [0, 1, 2].forEach(function (i) {
+      var b = el('button', 'ccf-pw-gbox', '🎁');
+      b.type = 'button';
+      b.setAttribute('aria-label', 'Gift box ' + (i + 1));
+      b.style.background = 'linear-gradient(90deg,transparent 44%,' + accent + ' 44%,' + accent + ' 56%,transparent 56%),#fff';
+      b.addEventListener('click', function () { pickGift(boxes, i, err); });
+      boxes.push(b);
+      row.appendChild(b);
+    });
+    c.appendChild(row);
+    c.appendChild(err);
+    if (design) c.appendChild(el('p', '', 'In the theme editor the game runs as a preview.'));
+  }
+  function pickGift(boxes, i, err) {
+    var accent = cfg.accentColor || '#F5C518';
+    var pick = boxes[i];
+    boxes.forEach(function (b, j) { b.disabled = true; if (j !== i) b.classList.add('is-dim'); });
+    pick.classList.add('is-pick');
+    err.textContent = '';
+    post('/start', { sessionId: sessionId() }).then(function (j) {
+      round = { id: j.roundId, playsLeft: j.playsLeft };
+      if (ui.live) ui.live.textContent = 'Opening your box…';
+      ui.spinTimer = setTimeout(function () {
+        if (!round) return;
+        post('/finish', { sessionId: sessionId(), roundId: round.id, score: 0 }).then(function (r) {
+          pick.classList.remove('is-pick');
+          pick.classList.add('is-open');
+          pick.textContent = r.percent + '% off';
+          pick.style.background = accent;
+          pick.style.color = inkOn(accent);
+          round.score = 0;
+          round.percent = r.percent;
+          if (ui.live) ui.live.textContent = 'Your box had ' + r.percent + '% off.';
+          ui.spinTimer = setTimeout(function () { if (ui.back) { if (r.percent > 0) showWin(); else showLose(); } }, 1100);
+        }).catch(function (e) { showGift(e.message); });
+      }, 2700);
+    }).catch(function (e) {
+      boxes.forEach(function (b) { b.disabled = false; b.classList.remove('is-dim'); b.classList.remove('is-pick'); });
+      err.textContent = e.message;
+    });
+  }
+
   /** Share of the foil scratched away (0..1), sampled on a grid. */
   function cleared(ctx) {
     try {
@@ -803,7 +864,7 @@
 
   function showWin() {
     var c = card();
-    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : isScratch() ? 'You scratched ' + round.percent + '% off!' : 'You scored ' + round.score + '!'));
+    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : isScratch() ? 'You scratched ' + round.percent + '% off!' : isGift() ? 'Your box had ' + round.percent + '% off!' : 'You scored ' + round.score + '!'));
     var win = el('div', 'ccf-pw-win');
     win.appendChild(el('small', '', 'You won'));
     win.appendChild(el('b', '', 'Extra ' + round.percent + '% off'));
@@ -900,7 +961,7 @@
       return Promise.resolve({ ok: true, roundId: hex, game: cfg.game || 'catch', duration: cfg.duration, playsLeft: 9 });
     }
     if (path === '/finish') {
-      var luck = cfg.game === 'wheel' || cfg.game === 'scratch';
+      var luck = cfg.game === 'wheel' || cfg.game === 'scratch' || cfg.game === 'gift';
       var score = luck ? 0 : Math.min(600, Math.max(0, Math.floor(Number(body && body.score) || 0)));
       return Promise.resolve({ ok: true, score: score, percent: luck ? demoLuck() : demoLevel(score) });
     }
@@ -917,7 +978,7 @@
       cfg.enabled = true;
       cfg.prizes = cfg.prizes && cfg.prizes.length ? cfg.prizes : [{ minScore: 150, percent: 5 }];
       cfg.topPercent = Math.max.apply(null, cfg.prizes.map(function (p) { return p.percent; }));
-      cfg.duration = cfg.game === 'wheel' || cfg.game === 'scratch' ? 0 : 30;
+      cfg.duration = cfg.game === 'wheel' || cfg.game === 'scratch' || cfg.game === 'gift' ? 0 : 30;
       cfg.codeDays = cfg.codeDays || 7;
       renderStrip();
       loadPhoto();
