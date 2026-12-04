@@ -18,6 +18,7 @@ const ICON = Object.fromEntries(ITEMS.map(([k, e]) => [k, e]));
 export const GAMES = [
   ['catch', '🧺', 'Catch the product', 'Move the basket and catch the product for points. 30 seconds.', 'skill'],
   ['wheel', '🎡', 'Spin the wheel', 'One spin and every spin wins. Quick and simple.', 'luck'],
+  ['scratch', '🎟️', 'Scratch card', 'Scratch the silver foil to see the prize. Every card wins.', 'luck'],
 ];
 export const gameInfo = (key) => GAMES.find(([k]) => k === key) || GAMES[0];
 export const isLuck = (key) => gameInfo(key)[4] === 'luck';
@@ -32,6 +33,25 @@ export function wheelSlices(prizes) {
   if (p.length === 1) return [p[0], p[0], p[0], p[0], p[0], p[0]];
   if (p.length === 2) return [p[0], p[1], p[0], p[0], p[1], p[0]];
   return [p[0], p[1], p[0], p[2], p[0], p[1]];
+}
+
+const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * The real storefront game (public/ccf-game.js, a synced copy) in preview mode: data-demo="1" means no server
+ * calls, no real codes and no storage; the popup opens by itself so the merchant can play it here.
+ */
+export function demoDoc(s, shopName = 'Your store') {
+  const cfg = {
+    game: s.game || 'catch', item: s.item || 'tee', title: s.title, buttonText: s.buttonText,
+    accentColor: /^#[0-9A-Fa-f]{6}$/.test(s.accentColor || '') ? s.accentColor : '#F5C518',
+    prizes: (s.prizes || []).map((p) => ({ minScore: Number(p.minScore), percent: Number(p.percent) })), codeDays: Number(s.codeDays) || 7,
+  };
+  return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<link rel="stylesheet" href="https://cdn.shopify.com/static/fonts/inter/v4/styles.css">'
+    + '<style>html,body{margin:0;font-family:Inter,system-ui,sans-serif;background:#fff;color:#111}.pg{padding:14px}</style></head><body>'
+    + `<div class="pg"><div id="ccf-pw-root" data-shop="preview" data-shop-name="${esc(shopName)}" data-demo="1" data-demo-open="1" data-demo-config="${esc(JSON.stringify(cfg))}"></div></div>`
+    + '<script src="/ccf-game.js"></script></body></html>';
 }
 
 function WheelSvg({ prizes, accent, ink, size = 220 }) {
@@ -105,7 +125,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
       <span className="pwp-ico" style={{ background: rgba(accent, 0.35) }} aria-hidden="true">{icon}</span>
       <span className="pwp-txt">
         <span className="pwp-t1">{stripTitle(s.title, top)}</span>
-        <span className="pwp-t2">{luck ? 'Spin to win · when you pay online' : '30-second game · when you pay online'}</span>
+        <span className="pwp-t2">{luck ? `${s.game === 'scratch' ? 'Scratch' : 'Spin'} to win · when you pay online` : '30-second game · when you pay online'}</span>
       </span>
       <span className="pwp-play">{s.buttonText || 'Play'}</span>
     </div>
@@ -128,17 +148,36 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
             <div className="pwp-cart" aria-hidden="true">Add to cart</div>
           </div>
         )}
-        {mode !== 'strip' && luck && (
+        {mode === 'game' && (
+          <iframe
+            key={JSON.stringify([s.game, s.item, s.title, s.buttonText, accent, prizes, s.codeDays])}
+            title="Play the game (preview)"
+            data-testid="pwp-play"
+            srcDoc={demoDoc(s, shopName)}
+            style={{ display: 'block', width: '100%', height: 640, border: 0 }}
+          />
+        )}
+        {mode === 'prize' && luck && (
           <div className="pwp-game" data-testid="pwp-wheelgame">
             <div className="pwp-stage" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14 }}>
               {mode === 'game' ? (
                 <>
                   <div className="pwp-card" style={{ position: 'static', margin: 0 }} data-testid="pwp-intro">
-                    <h3>Spin the <span style={{ background: accent, color: ink }}>wheel</span></h3>
-                    <p>One spin. Every spin wins an extra discount when you pay online.</p>
+                    {s.game === 'scratch' ? (<>
+                      <h3>Scratch <span style={{ background: accent, color: ink }}>to win</span></h3>
+                      <p>Scratch the silver foil to see your prize. Every card wins an extra discount when you pay online.</p>
+                    </>) : (<>
+                      <h3>Spin the <span style={{ background: accent, color: ink }}>wheel</span></h3>
+                      <p>One spin. Every spin wins an extra discount when you pay online.</p>
+                    </>)}
                   </div>
-                  <WheelSvg prizes={prizes} accent={accent} ink={ink} />
-                  <span className="pwp-btn" style={{ minWidth: 160 }}>Spin</span>
+                  {s.game === 'scratch' ? (
+                    <div className="pwp-scratch" data-testid="pwp-scratch" style={{ borderColor: '#111' }}>
+                      <div className="pwp-scratchprize" style={{ background: accent, color: ink }}><small>You won</small><b>{top}% off</b></div>
+                      <div className="pwp-foil" aria-hidden="true"><span>SCRATCH HERE</span></div>
+                    </div>
+                  ) : <WheelSvg prizes={prizes} accent={accent} ink={ink} />}
+                  <span className="pwp-btn" style={{ minWidth: 160 }}>{s.game === 'scratch' ? 'Get my card' : 'Spin'}</span>
                 </>
               ) : (
                 <div className="pwp-card" style={{ position: 'static', margin: 0 }} data-testid="pwp-prize">
@@ -155,7 +194,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
             </div>
           </div>
         )}
-        {mode !== 'strip' && !luck && (
+        {mode === 'prize' && !luck && (
           <div className="pwp-game">
             <div className="pwp-hud"><span><small>SCORE</small><b>{mode === 'prize' ? prizes.length ? prizes[prizes.length - 1].minScore : 0 : 0}</b></span><span><small>TIME</small><b>{mode === 'prize' ? 0 : 30}</b></span></div>
             <div className="pwp-stage">
@@ -188,7 +227,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
           </div>
         )}
       </div>
-      <p className="pwp-foot">{luck ? 'A preview. The photo of the product the shopper is viewing sits in the middle of the wheel. Shoppers enter an email and tick a consent box before they see the code.' : 'A preview. In the game, the photo of the product the shopper is viewing falls from the top. Shoppers enter an email and tick a consent box before they see the code.'}</p>
+      <p className="pwp-foot">{mode === 'game' ? 'This is the real game — play it here. It is a preview: no real codes are made and nothing is saved.' : luck ? (s.game === 'scratch' ? 'A preview. Shoppers scratch the foil with a finger or the mouse (or tap Reveal). They enter an email and tick a consent box before they see the code.' : 'A preview. The photo of the product the shopper is viewing sits in the middle of the wheel. Shoppers enter an email and tick a consent box before they see the code.') : 'A preview. In the game, the photo of the product the shopper is viewing falls from the top. Shoppers enter an email and tick a consent box before they see the code.'}</p>
     </section>
   );
 }
@@ -233,4 +272,10 @@ const CSS = `
 .pwp-code span{border:2px solid #111;border-radius:8px;padding:7px 9px;font-weight:700;font-size:12px;background:#fff}
 .pwp-basket{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);width:66px;height:34px;border:3px solid #111;border-radius:4px 4px 10px 10px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800}
 .pwp-foot{font-size:12px;color:#616161;margin:10px 0 0;text-align:center}
+.pwp-scratch{position:relative;width:240px;height:130px;border:3px solid #111;border-radius:14px;overflow:hidden;box-shadow:5px 5px 0 #111;background:#fff}
+.pwp-scratchprize{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.pwp-scratchprize small{font-size:12px}
+.pwp-scratchprize b{font-size:30px;font-weight:900;text-transform:uppercase}
+.pwp-foil{position:absolute;inset:0;background:linear-gradient(135deg,#C9CED6,#EEF0F3 40%,#B8BEC8 60%,#E3E6EA);clip-path:polygon(0 0,100% 0,100% 100%,62% 100%,48% 62%,30% 82%,22% 50%,0 70%);display:flex;align-items:flex-start;justify-content:center;padding-top:22px}
+.pwp-foil span{font-weight:900;font-size:15px;letter-spacing:.12em;color:#5B6472}
 `;

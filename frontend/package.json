@@ -6,7 +6,8 @@
     "dev": "next dev -p 3030",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "sync:game": "node scripts/syncGame.js"
   },
   "dependencies": {
     "@shopify/app-bridge-react": "^4.2.13",

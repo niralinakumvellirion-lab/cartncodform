@@ -42,6 +42,7 @@ const ITEMS = Object.freeze(['tee', 'saree', 'kurti', 'shoe', 'bag', 'jewel', 'g
 const GAMES = Object.freeze({
   catch: Object.freeze({ kind: 'skill', durationS: DURATION_S, minMs: MIN_ROUND_MS }),
   wheel: Object.freeze({ kind: 'luck', durationS: 0, minMs: 2500 }),
+  scratch: Object.freeze({ kind: 'luck', durationS: 0, minMs: 2500 }), // phase 83b
 });
 const GAME_KEYS = Object.freeze(Object.keys(GAMES));
 const gameOf = (key) => GAMES[key] || GAMES.catch;

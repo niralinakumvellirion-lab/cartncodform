@@ -217,3 +217,75 @@ describe('Spin the wheel (phase 83a)', () => {
     expect(document.querySelector('.ccf-pw-wheel svg image').getAttribute('href')).toBe('https://cdn.shopify.com/p.jpg');
   });
 });
+
+// ── Phase 83b: Scratch card ────────────────────────────────────────────────────────────────────────────────────
+describe('Scratch card (phase 83b)', () => {
+  const SCRATCH = { ...CFG, game: 'scratch', duration: 0 };
+
+  test('strip says "Scratch to win"; intro has Get my card; no score board', async () => {
+    await load({ config: SCRATCH });
+    expect(strip().textContent).toContain('Scratch to win · when you pay online');
+    btn('Play').click();
+    await flush();
+    expect(document.querySelector('.ccf-pw-hud').style.display).toBe('none');
+    expect(card().textContent).toContain('Scratch the silver foil');
+    expect(btn('Get my card')).toBeTruthy();
+  });
+
+  test('the prize under the foil is the server\'s; Reveal waits for it, then shows the win', async () => {
+    await load({ config: SCRATCH, reply: { '/finish': { ok: true, score: 0, percent: 7 } } });
+    jest.useFakeTimers();
+    btn('Play').click();
+    btn('Get my card').click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(document.querySelector('.ccf-pw-sprize b').textContent).toBe('…');
+    btn('Reveal').click(); // too early: waits for the server
+    expect(document.querySelector('.ccf-pw-foil')).not.toBeNull();
+    jest.advanceTimersByTime(2700);
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(calls.map((c) => c.path)).toEqual(['/start', '/finish']);
+    expect(document.querySelector('.ccf-pw-foil')).toBeNull(); // revealed once the prize arrived
+    jest.advanceTimersByTime(1000);
+    expect(card().textContent).toContain('You scratched 7% off!');
+  });
+});
+
+// ── Phase 83 preview: the admin runs the real game in preview mode ─────────────────────────────────────────────
+describe('preview mode (admin)', () => {
+  async function loadDemo(cfg) {
+    if (window.__ccfGame) window.__ccfGame.close();
+    document.head.innerHTML = '';
+    localStorage.clear();
+    const attr = JSON.stringify(cfg).replace(/"/g, '&quot;');
+    document.body.innerHTML = `<div id="ccf-pw-root" data-shop="preview" data-shop-name="Demo" data-demo="1" data-demo-open="1" data-demo-config="${attr}"></div>`;
+    calls = [];
+    global.fetch = jest.fn(() => Promise.reject(new Error('no network in preview')));
+    window.eval(SCRIPT);
+    await flush();
+  }
+
+  test('opens by itself, never calls the server or uses storage, and gives a sample code', async () => {
+    await loadDemo({ game: 'wheel', item: 'tee', title: 'Play & win extra off', buttonText: 'Play', accentColor: '#F5C518', prizes: CFG.prizes, codeDays: 7 });
+    expect(document.querySelector('.ccf-pw-box')).not.toBeNull(); // popup open
+    expect(strip().textContent).toContain('Spin to win');
+    jest.useFakeTimers();
+    btn('Spin').click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    jest.advanceTimersByTime(2800);
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    for (let i = 0; i < 300; i++) { jest.advanceTimersByTime(16); await Promise.resolve(); }
+    jest.advanceTimersByTime(700);
+    expect(card().textContent).toMatch(/The wheel stopped on (5|7|10)% off!/);
+    document.querySelector('#ccf-pw-email').value = 'a@b.co';
+    document.querySelector('.ccf-pw-consent input').checked = true;
+    btn('Get my code').click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(card().querySelector('code').textContent).toMatch(/^DEMO-[0-9A-F]{8}$/);
+    expect(card().textContent).toContain('Preview: this is a sample code');
+    const before = window.location.href;
+    btn('Apply to my cart').click();
+    expect(window.location.href).toBe(before);
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(localStorage.length).toBe(0);
+  });
+});
