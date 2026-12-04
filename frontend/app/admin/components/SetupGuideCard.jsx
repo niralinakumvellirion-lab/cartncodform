@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { activateEmbedUrl } from '../../../lib/themeEditor';
 import { getOnboarding, saveOnboardingStep } from '../lib/onboardingApi';
+import { readEmbedActive } from '../lib/embedStatus';
 
 /**
  * Dashboard "Finish setup" card. Shown until the storefront block (app embed) step is done, so the
@@ -23,6 +24,23 @@ export default function SetupGuideCard({ shop }) {
       .catch(() => {});
     return () => { cancelled = true; };
   }, [shop]);
+
+  // Phase 78: check the theme ourselves (App Bridge app.extensions()) on load and whenever the merchant comes
+  // back to this tab from the theme editor. On → record the step and hide the card. Unknown → keep the button.
+  useEffect(() => {
+    if (!shop || embedDone !== false) return undefined;
+    let cancelled = false;
+    const check = () => {
+      readEmbedActive().then((on) => {
+        if (cancelled || on !== true) return;
+        setEmbedDone(true);
+        saveOnboardingStep(shop, 'embed', true).catch(() => {});
+      });
+    };
+    check();
+    window.addEventListener('focus', check);
+    return () => { cancelled = true; window.removeEventListener('focus', check); };
+  }, [shop, embedDone]);
 
   if (!shop || embedDone !== false) return null;
 

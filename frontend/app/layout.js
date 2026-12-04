@@ -1,4 +1,5 @@
 import './globals.css';
+import AdminHead from './components/AdminHead';
 
 export const metadata = {
   title: 'ShopiReachBoost AI',
@@ -12,6 +13,10 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
+      {/* Phase 78: App Bridge first in <head> on /admin pages only. */}
+      <head>
+        <AdminHead />
+      </head>
       <body>
         {children}
       </body>
