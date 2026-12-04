@@ -100,6 +100,7 @@
     if (/\boff$/i.test(t)) return t.replace(/\s*off$/i, ' ' + top + '% off');
     return t + ' · up to ' + top + '% off';
   }
+  function isWheel() { return !!(cfg && cfg.game === 'wheel'); } // phase 83a
   function itemIcon() { return ITEMS[cfg && cfg.item] || ITEMS.tee; }
   function itemName() { return NAMES[cfg && cfg.item] || 'tee'; }
 
@@ -127,6 +128,8 @@
       '.ccf-pw-hud small{display:block;font-size:10px;letter-spacing:.08em;opacity:.7}' +
       '.ccf-pw-hud b{font-size:18px}' +
       '.ccf-pw-stage{position:relative;padding:10px 14px 12px}' +
+      '.ccf-pw-spacer{display:block;margin:0 auto;max-width:100%;height:min(480px,calc(100vh - 136px));aspect-ratio:3/4}' +
+      '.ccf-pw-wheel{display:flex;justify-content:center;margin:4px 0 2px}.ccf-pw-wheel svg{width:min(230px,62vw);height:auto;display:block}' +
       '.ccf-pw-canvas{display:block;margin:0 auto;width:auto;max-width:100%;height:min(480px,calc(100vh - 136px));aspect-ratio:3/4;border-radius:12px;touch-action:none;cursor:none}' +
       '.ccf-pw-card{position:absolute;left:28px;right:28px;top:50%;transform:translateY(-50%);background:#FFFBEA;border:2px solid #111;border-radius:14px;padding:18px;box-shadow:5px 5px 0 #111;text-align:left}' +
       '.ccf-pw-card h3{margin:0 0 10px;font-size:22px;font-weight:800;letter-spacing:.01em;text-transform:uppercase;color:#111}' +
@@ -172,7 +175,7 @@
     ico.setAttribute('aria-hidden', 'true');
     var txt = el('div', 'ccf-pw-txt');
     txt.appendChild(el('div', 'ccf-pw-t1', stripTitle(cfg.title, cfg.topPercent)));
-    txt.appendChild(el('div', 'ccf-pw-t2', cfg.duration + '-second game · when you pay online'));
+    txt.appendChild(el('div', 'ccf-pw-t2', isWheel() ? 'Spin to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
     var btn = el('button', 'ccf-pw-play', cfg.buttonText || 'Play');
     btn.type = 'button';
     btn.addEventListener('click', open);
@@ -204,12 +207,18 @@
     ui.hud.appendChild(s1);
     ui.hud.appendChild(s2);
     ui.stage = el('div', 'ccf-pw-stage');
-    ui.canvas = el('canvas', 'ccf-pw-canvas');
-    ui.canvas.width = W;
-    ui.canvas.height = H;
-    ui.canvas.setAttribute('aria-label', 'Game area. Move the basket with the mouse, your finger or the arrow keys.');
-    ui.canvas.tabIndex = 0;
-    ui.stage.appendChild(ui.canvas);
+    if (isWheel()) {
+      // Phase 83a: the wheel lives in the card; an empty board of the same size keeps the popup the same.
+      ui.hud.style.display = 'none';
+      ui.stage.appendChild(el('div', 'ccf-pw-spacer'));
+    } else {
+      ui.canvas = el('canvas', 'ccf-pw-canvas');
+      ui.canvas.width = W;
+      ui.canvas.height = H;
+      ui.canvas.setAttribute('aria-label', 'Game area. Move the basket with the mouse, your finger or the arrow keys.');
+      ui.canvas.tabIndex = 0;
+      ui.stage.appendChild(ui.canvas);
+    }
     ui.live = el('div', 'ccf-pw-sr');
     ui.live.setAttribute('aria-live', 'polite');
     ui.box.appendChild(x);
@@ -222,9 +231,11 @@
     ui.prevOverflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
     document.addEventListener('keydown', onKey, true);
-    bindPointer();
-    game.reset();
-    draw();
+    if (!isWheel()) {
+      bindPointer();
+      game.reset();
+      draw();
+    }
     showIntro();
     x.focus();
   }
@@ -232,6 +243,7 @@
   function close() {
     stopLoop();
     clearInterval(ui.countTimer);
+    clearTimeout(ui.spinTimer);
     document.removeEventListener('keydown', onKey, true);
     if (ui.back && ui.back.parentNode) ui.back.parentNode.removeChild(ui.back);
     document.documentElement.style.overflow = ui.prevOverflow || '';
@@ -270,6 +282,7 @@
   }
 
   function showIntro(errorText) {
+    if (isWheel()) { showWheel(errorText); return; }
     var c = card();
     heading(c, 'Catch the', itemName());
     var ul = el('ul', 'ccf-pw-rules');
@@ -314,6 +327,130 @@
         box.textContent = String(n);
       }
     }, 800);
+  }
+
+  // ── Spin the wheel (phase 83a) ── a luck game: the server picks the prize; the wheel lands on it.
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs) {
+    var n = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) n.setAttribute(k, attrs[k]);
+    return n;
+  }
+  /** 6 slices, low → high prize, the smallest on more slices (same as the admin preview, PlayWinPreview.wheelSlices). */
+  function wheelSlices(prizes) {
+    var p = (prizes || []).map(function (x) { return Number(x.percent); }).filter(function (n) { return n > 0; }).sort(function (a, b) { return a - b; });
+    if (!p.length) return [];
+    if (p.length === 1) return [p[0], p[0], p[0], p[0], p[0], p[0]];
+    if (p.length === 2) return [p[0], p[1], p[0], p[0], p[1], p[0]];
+    return [p[0], p[1], p[0], p[2], p[0], p[1]];
+  }
+  function wheelSvg() {
+    var size = 240;
+    var c = size / 2;
+    var r = c - 6;
+    var slices = wheelSlices(cfg.prizes);
+    var n = slices.length || 6;
+    var accent = cfg.accentColor || '#F5C518';
+    var svg = svgEl('svg', { viewBox: '0 0 ' + size + ' ' + size, role: 'img', 'aria-label': 'Prize wheel: ' + slices.filter(function (v, i, a) { return a.indexOf(v) === i; }).join('%, ') + '% off' });
+    svg.appendChild(svgEl('circle', { cx: c, cy: c, r: c - 2, fill: '#111' }));
+    var rotor = svgEl('g', {});
+    slices.forEach(function (pct, i) {
+      var a0 = (i / n) * 2 * Math.PI - Math.PI / 2;
+      var a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2;
+      var pt = function (a) { return (c + r * Math.cos(a)).toFixed(2) + ',' + (c + r * Math.sin(a)).toFixed(2); };
+      rotor.appendChild(svgEl('path', { d: 'M' + c + ',' + c + ' L' + pt(a0) + ' A' + r + ',' + r + ' 0 0 1 ' + pt(a1) + ' Z', fill: i % 2 ? '#FFFBEA' : accent, stroke: '#111', 'stroke-width': 2 }));
+      var mid = (a0 + a1) / 2;
+      var t = svgEl('text', { x: (c + r * 0.64 * Math.cos(mid)).toFixed(1), y: (c + r * 0.64 * Math.sin(mid) + 6).toFixed(1), 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 800, fill: i % 2 ? '#111' : inkOn(accent) });
+      t.textContent = pct + '%';
+      rotor.appendChild(t);
+    });
+    svg.appendChild(rotor);
+    // Hub: the photo of the product the shopper is viewing (else the item icon).
+    var hubR = 30;
+    svg.appendChild(svgEl('circle', { cx: c, cy: c, r: hubR + 3, fill: '#fff', stroke: '#111', 'stroke-width': 3 }));
+    if (photoUrl) {
+      var clip = svgEl('clipPath', { id: 'ccf-pw-hubclip' });
+      clip.appendChild(svgEl('circle', { cx: c, cy: c, r: hubR }));
+      svg.appendChild(clip);
+      var img = svgEl('image', { x: c - hubR, y: c - hubR, width: hubR * 2, height: hubR * 2, href: photoUrl, preserveAspectRatio: 'xMidYMid slice', 'clip-path': 'url(#ccf-pw-hubclip)' });
+      svg.appendChild(img);
+    } else {
+      var e = svgEl('text', { x: c, y: c + 10, 'text-anchor': 'middle', 'font-size': 28 });
+      e.textContent = itemIcon();
+      svg.appendChild(e);
+    }
+    svg.appendChild(svgEl('path', { d: 'M' + (c - 11) + ',1 L' + (c + 11) + ',1 L' + c + ',26 Z', fill: '#E11D48', stroke: '#111', 'stroke-width': 2 }));
+    return { svg: svg, rotor: rotor, slices: slices, c: c };
+  }
+  function showWheel(errorText) {
+    var c = card();
+    heading(c, 'Spin the', 'wheel');
+    c.appendChild(el('p', '', 'One spin. Every spin wins an extra discount when you pay online.'));
+    var holder = el('div', 'ccf-pw-wheel');
+    var w = wheelSvg();
+    holder.appendChild(w.svg);
+    c.appendChild(holder);
+    var err = el('p', 'ccf-pw-err', errorText || '');
+    var b = button(c, 'Spin', function () {
+      b.disabled = true;
+      err.textContent = '';
+      post('/start', { sessionId: sessionId() }).then(function (j) {
+        round = { id: j.roundId, playsLeft: j.playsLeft };
+        spinWheel(w);
+      }).catch(function (e) {
+        b.disabled = false;
+        err.textContent = e.message;
+      });
+    });
+    c.appendChild(err);
+    if (design) c.appendChild(el('p', '', 'In the theme editor the game runs as a preview.'));
+  }
+  /** Spin until the server answers (after the minimum time), then ease onto a slice with the server's prize. */
+  function spinWheel(w) {
+    var reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    var angle = 0;
+    var speed = reduce ? 200 : 720; // degrees per second
+    var last = null;
+    var result = null;
+    var landing = null;
+    if (ui.live) ui.live.textContent = 'Spinning…';
+    ui.spinTimer = setTimeout(function () {
+      if (!round) return;
+      post('/finish', { sessionId: sessionId(), roundId: round.id, score: 0 }).then(function (j) { result = j; }).catch(function (e) { result = { error: e.message }; });
+    }, 2700);
+    function step(now) {
+      if (!ui.back) return;
+      if (last == null) last = now;
+      var dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (!landing) {
+        angle += speed * dt;
+        if (result) {
+          if (result.error) { showWheel(result.error); return; }
+          var n = w.slices.length || 6;
+          var hits = [];
+          w.slices.forEach(function (p, i) { if (p === result.percent) hits.push(i); });
+          var i = hits.length ? hits[Math.floor(Math.random() * hits.length)] : 0;
+          var target = 360 - (i + 0.5) * (360 / n); // slice centre under the pointer at the top
+          var delta = (((target - (angle % 360)) % 360) + 360) % 360 + (reduce ? 0 : 720);
+          landing = { from: angle, to: angle + delta, start: now, dur: reduce ? 500 : 1800 };
+        }
+      } else {
+        var p = Math.min(1, (now - landing.start) / landing.dur);
+        angle = landing.from + (landing.to - landing.from) * (1 - Math.pow(1 - p, 3));
+        if (p >= 1) {
+          w.rotor.setAttribute('transform', 'rotate(' + angle.toFixed(2) + ' ' + w.c + ' ' + w.c + ')');
+          round.score = 0;
+          round.percent = result.percent;
+          if (ui.live) ui.live.textContent = 'The wheel stopped on ' + result.percent + '% off.';
+          ui.spinTimer = setTimeout(function () { if (ui.back) { if (result.percent > 0) showWin(); else showLose(); } }, 600);
+          return;
+        }
+      }
+      w.rotor.setAttribute('transform', 'rotate(' + angle.toFixed(2) + ' ' + w.c + ' ' + w.c + ')');
+      raf = schedule(step);
+    }
+    raf = schedule(step);
   }
 
   // ── game ──
@@ -543,7 +680,7 @@
 
   function showWin() {
     var c = card();
-    c.appendChild(el('p', '', 'You scored ' + round.score + '!'));
+    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : 'You scored ' + round.score + '!'));
     var win = el('div', 'ccf-pw-win');
     win.appendChild(el('small', '', 'You won'));
     win.appendChild(el('b', '', 'Extra ' + round.percent + '% off'));

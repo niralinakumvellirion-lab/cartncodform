@@ -6,7 +6,7 @@ import ThemeBlockSetup from '../components/ThemeBlockSetup';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
 import { useCurrency } from '../components/money';
 import { shopMoney } from './BackInStock';
-import PlayWinPreview, { ITEMS, topPercent } from './PlayWinPreview';
+import PlayWinPreview, { ITEMS, topPercent, GAMES, gameInfo, isLuck } from './PlayWinPreview';
 
 const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 const CODE_DAYS = [1, 3, 7, 14, 30];
@@ -14,7 +14,9 @@ const PLAYS = [1, 2, 3, 5, 10];
 const MAX_LEVELS = 3;
 
 /** One line per prize level for the section summary: "150 → 5% · 250 → 7% · 350 → 10%". */
-export function prizeSummary(prizes) {
+export function prizeSummary(prizes, luck = false) {
+  // Phase 83a: luck games have no score — list the discounts, smallest (most often) first.
+  if (luck) return (prizes || []).map((p) => `${p.percent}%`).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).join(', ') + ' off';
   return (prizes || []).map((p) => `${p.minScore} pts → ${p.percent}%`).join(' · ');
 }
 
@@ -80,6 +82,8 @@ export default function PlayWinScreen({ shop }) {
   const top = topPercent(settings.prizes);
   const themeHref = addProductBlockUrl(shop, 'play-win');
   const itemName = (ITEMS.find(([k]) => k === settings.item) || ITEMS[0])[2];
+  const luck = isLuck(settings.game);
+  const gInfo = gameInfo(settings.game);
 
   function set(patch) {
     setSettings((s) => ({ ...s, ...patch }));
@@ -119,16 +123,30 @@ export default function PlayWinScreen({ shop }) {
   }
   function openSection(id) {
     setSection(section === id ? '' : id);
-    setMode(id === 'prizes' ? 'prize' : id === 'look' ? 'strip' : mode);
+    setMode(id === 'prizes' ? 'prize' : id === 'look' ? 'strip' : id === 'game' ? 'game' : mode);
   }
 
   const sections = [
+    { id: 'game', icon: 'game', title: 'Choose a game', summary: `${gInfo[2]} · ${luck ? 'every spin wins' : '30-second skill game'}` },
     { id: 'look', icon: 'game', title: 'Game look', summary: `${itemName} · ${settings.accentColor} · “${settings.buttonText}” button` },
-    { id: 'prizes', icon: 'gift', title: 'Prizes', summary: `${prizeSummary(settings.prizes)} · code works ${settings.codeDays} day${settings.codeDays === 1 ? '' : 's'}` },
+    { id: 'prizes', icon: 'gift', title: 'Prizes', summary: `${prizeSummary(settings.prizes, luck)} · code works ${settings.codeDays} day${settings.codeDays === 1 ? '' : 's'}` },
     { id: 'live', icon: 'pin', title: 'Where it shows', summary: 'Product page, under the price' },
   ];
 
   const body = {
+    game: (
+      <div role="group" aria-label="Game">
+        <p className="pw-help" style={{ margin: '0 0 10px' }}>Pick the game shoppers play. You can change it any time; the prizes stay the same.</p>
+        <div className="pw-games" role="radiogroup" aria-label="Games">
+          {GAMES.map(([k, emoji, title, line, kind]) => (
+            <button key={k} type="button" role="radio" aria-checked={(settings.game || 'catch') === k} data-testid={`pw-game-${k}`} onClick={() => { set({ game: k }); setMode('game'); }}>
+              <span className="pw-gameemoji" aria-hidden="true">{emoji}</span>
+              <span className="pw-gametext"><b>{title}</b><small>{line}</small><em>{kind === 'luck' ? 'Luck' : 'Skill'}</em></span>
+            </button>
+          ))}
+        </div>
+      </div>
+    ),
     look: (
       <div role="group" aria-label="Game look">
         <div style={ui.field}>
@@ -160,14 +178,18 @@ export default function PlayWinScreen({ shop }) {
     ),
     prizes: (
       <div role="group" aria-label="Prizes">
-        <p className="pw-help" style={{ margin: '0 0 10px' }}>Shoppers score 10 per item, 30 per star, and lose 20 per bomb in 30 seconds (up to {limits.maxScore}). The highest level they reach wins.</p>
+        <p className="pw-help" style={{ margin: '0 0 10px' }}>{luck
+          ? 'Every spin wins one of these. The smallest discount comes up most often, the biggest rarely (with 3 levels: about 6 in 10, 3 in 10 and 1 in 10).'
+          : `Shoppers score 10 per item, 30 per star, and lose 20 per bomb in 30 seconds (up to ${limits.maxScore}). The highest level they reach wins.`}</p>
         <div className="pw-levels">
           {settings.prizes.map((p, i) => (
             <div key={i} className="pw-level">
+              {!luck && (<>
               <label>Score
                 <input type="number" min={1} max={limits.maxScore} value={p.minScore} onChange={(e) => setPrize(i, { minScore: Number(e.target.value) })} style={{ ...ui.input, width: 90 }} aria-label={`Level ${i + 1} score`} />
               </label>
               <span className="pw-arrow" aria-hidden="true">→</span>
+              </>)}
               <label>Extra off
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   <input type="number" min={1} max={limits.maxPercent} value={p.percent} onChange={(e) => setPrize(i, { percent: Number(e.target.value) })} style={{ ...ui.input, width: 70 }} aria-label={`Level ${i + 1} discount`} />%
@@ -227,7 +249,7 @@ export default function PlayWinScreen({ shop }) {
                 <span className={`pw-badge${enabled ? ' is-on' : ''}`}>{enabled ? 'On' : 'Off'}</span>
                 {!dirty && message && <span style={ui.ok} role="status">✓ {message}</span>}
               </div>
-              <p className="pw-sub">A 30-second game on your product page. Shoppers win an extra discount for paying online and leave their email.</p>
+              <p className="pw-sub">{luck ? 'A quick spin on your product page. Every spin wins an extra discount for paying online, after the shopper leaves their email.' : 'A 30-second game on your product page. Shoppers win an extra discount for paying online and leave their email.'}</p>
             </div>
             {allowed && (
               <label className="pw-switchwrap">
@@ -258,7 +280,7 @@ export default function PlayWinScreen({ shop }) {
               <h2 className="pw-cardtitle">Set up in 3 steps</h2>
               <ol className="pw-checks">
                 <li className="is-done"><span className="pw-mark" aria-hidden="true">✓</span><span className="pw-checklabel">Turn on Play & win<span className="pw-sr"> (done)</span></span></li>
-                <li className="is-done"><span className="pw-mark" aria-hidden="true">✓</span><span className="pw-checklabel">Choose the prizes<span className="pw-sr"> (done)</span><span className="pw-help">{prizeSummary(settings.prizes)}. Change them in “Prizes”.</span></span></li>
+                <li className="is-done"><span className="pw-mark" aria-hidden="true">✓</span><span className="pw-checklabel">Choose the prizes<span className="pw-sr"> (done)</span><span className="pw-help">{prizeSummary(settings.prizes, luck)}. Change them in “Prizes”.</span></span></li>
                 <li>
                   <span className="pw-mark" aria-hidden="true">3</span>
                   <span className="pw-checklabel">Add Play & win to your product page<span className="pw-help">Do this once in your theme editor, then click Save there.</span></span>
@@ -455,6 +477,15 @@ const CSS = `
 .pw-section.is-open .pw-sectionaction{box-shadow:none;background:transparent;color:#616161}
 .pw-sectionbody{padding:0 16px 16px 60px}
 .pw-items{display:flex;flex-wrap:wrap;gap:8px}
+.pw-games{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.pw-games button{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:12px;border-radius:10px;border:1px solid #D4D4D4;background:#fff;color:#303030;cursor:pointer;font-family:inherit}
+.pw-games button[aria-checked="true"]{border-color:#303030;box-shadow:0 0 0 1px #303030;background:#F7F7F7}
+.pw-games button:focus-visible{outline:2px solid #005BD3;outline-offset:1px}
+.pw-gameemoji{font-size:24px;line-height:1}
+.pw-gametext{display:flex;flex-direction:column;gap:3px;min-width:0}
+.pw-gametext b{font-size:13.5px;font-weight:650}
+.pw-gametext small{font-size:12.5px;color:#616161;line-height:1.4}
+.pw-gametext em{align-self:flex-start;font-style:normal;font-size:11px;font-weight:550;color:#303030;background:#E3E3E3;border-radius:6px;padding:1px 6px}
 .pw-items button{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:8px;border:1px solid #D4D4D4;background:#fff;color:#303030;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit}
 .pw-items button[aria-checked=true]{border-color:#303030;box-shadow:inset 0 0 0 1px #303030;background:#F7F7F7}
 .pw-levels{display:flex;flex-direction:column;gap:8px}

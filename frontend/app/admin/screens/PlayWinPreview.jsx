@@ -13,6 +13,54 @@ export const ITEMS = [
   ['gift', '🎁', 'Gift'],
 ];
 const ICON = Object.fromEntries(ITEMS.map(([k, e]) => [k, e]));
+
+/** Phase 83a — the games a merchant can pick: [key, emoji, title, one line, kind]. Same keys as the server. */
+export const GAMES = [
+  ['catch', '🧺', 'Catch the product', 'Move the basket and catch the product for points. 30 seconds.', 'skill'],
+  ['wheel', '🎡', 'Spin the wheel', 'One spin and every spin wins. Quick and simple.', 'luck'],
+];
+export const gameInfo = (key) => GAMES.find(([k]) => k === key) || GAMES[0];
+export const isLuck = (key) => gameInfo(key)[4] === 'luck';
+
+/**
+ * The 6 slices of the wheel, low → high prize, the smallest discount on more slices (it comes up most often).
+ * Same layout as the storefront wheel (ccf-game.js wheelSlices).
+ */
+export function wheelSlices(prizes) {
+  const p = (prizes || []).map((x) => Number(x.percent)).filter((n) => n > 0).sort((a, b) => a - b);
+  if (!p.length) return [];
+  if (p.length === 1) return [p[0], p[0], p[0], p[0], p[0], p[0]];
+  if (p.length === 2) return [p[0], p[1], p[0], p[0], p[1], p[0]];
+  return [p[0], p[1], p[0], p[2], p[0], p[1]];
+}
+
+function WheelSvg({ prizes, accent, ink, size = 220 }) {
+  const slices = wheelSlices(prizes);
+  const r = size / 2;
+  const n = slices.length || 6;
+  const arc = (i) => {
+    const a0 = (i / n) * 2 * Math.PI - Math.PI / 2;
+    const a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2;
+    const p = (a) => `${r + (r - 6) * Math.cos(a)},${r + (r - 6) * Math.sin(a)}`;
+    return `M${r},${r} L${p(a0)} A${r - 6},${r - 6} 0 0 1 ${p(a1)} Z`;
+  };
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Prize wheel" data-testid="pwp-wheel">
+      <circle cx={r} cy={r} r={r - 2} fill="#111" />
+      {slices.map((pct, i) => {
+        const mid = ((i + 0.5) / n) * 2 * Math.PI - Math.PI / 2;
+        return (
+          <g key={i}>
+            <path d={arc(i)} fill={i % 2 ? '#FFFBEA' : accent} stroke="#111" strokeWidth="2" />
+            <text x={r + (r * 0.62) * Math.cos(mid)} y={r + (r * 0.62) * Math.sin(mid) + 5} textAnchor="middle" fontSize="15" fontWeight="800" fill={i % 2 ? '#111' : ink}>{pct}%</text>
+          </g>
+        );
+      })}
+      <circle cx={r} cy={r} r={r * 0.2} fill="#fff" stroke="#111" strokeWidth="3" />
+      <path d={`M${r - 10},2 L${r + 10},2 L${r},24 Z`} fill="#E11D48" stroke="#111" strokeWidth="2" />
+    </svg>
+  );
+}
 const NAME = { tee: 'tee', saree: 'saree', kurti: 'kurti', shoe: 'shoe', bag: 'bag', jewel: 'jewel', gift: 'gift' };
 
 /** Same rule as the storefront strip: "Play & win extra off" -> "Play & win extra 10% off". */
@@ -50,13 +98,14 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
   const top = topPercent(s.prizes);
   const icon = ICON[s.item] || ICON.tee;
   const prizes = s.prizes || [];
+  const luck = isLuck(s.game);
 
   const strip = (
     <div className="pwp-strip" style={{ borderColor: rgba(accent, 0.65), background: rgba(accent, 0.14) }} data-testid="pwp-strip">
       <span className="pwp-ico" style={{ background: rgba(accent, 0.35) }} aria-hidden="true">{icon}</span>
       <span className="pwp-txt">
         <span className="pwp-t1">{stripTitle(s.title, top)}</span>
-        <span className="pwp-t2">30-second game · when you pay online</span>
+        <span className="pwp-t2">{luck ? 'Spin to win · when you pay online' : '30-second game · when you pay online'}</span>
       </span>
       <span className="pwp-play">{s.buttonText || 'Play'}</span>
     </div>
@@ -79,7 +128,34 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
             <div className="pwp-cart" aria-hidden="true">Add to cart</div>
           </div>
         )}
-        {mode !== 'strip' && (
+        {mode !== 'strip' && luck && (
+          <div className="pwp-game" data-testid="pwp-wheelgame">
+            <div className="pwp-stage" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14 }}>
+              {mode === 'game' ? (
+                <>
+                  <div className="pwp-card" style={{ position: 'static', margin: 0 }} data-testid="pwp-intro">
+                    <h3>Spin the <span style={{ background: accent, color: ink }}>wheel</span></h3>
+                    <p>One spin. Every spin wins an extra discount when you pay online.</p>
+                  </div>
+                  <WheelSvg prizes={prizes} accent={accent} ink={ink} />
+                  <span className="pwp-btn" style={{ minWidth: 160 }}>Spin</span>
+                </>
+              ) : (
+                <div className="pwp-card" style={{ position: 'static', margin: 0 }} data-testid="pwp-prize">
+                  <div className="pwp-win" style={{ background: accent, color: ink }}>
+                    <small>You won</small>
+                    <b>Extra {top}% off</b>
+                    <small>when you pay online</small>
+                  </div>
+                  <div className="pwp-code"><code>PLAY-7KQ2M9XA</code><span>Copy</span></div>
+                  <p>Use it at checkout when you pay online. One use, valid for {s.codeDays || 7} day{Number(s.codeDays) === 1 ? '' : 's'}.</p>
+                  <span className="pwp-btn">Apply to my cart</span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+        {mode !== 'strip' && !luck && (
           <div className="pwp-game">
             <div className="pwp-hud"><span><small>SCORE</small><b>{mode === 'prize' ? prizes.length ? prizes[prizes.length - 1].minScore : 0 : 0}</b></span><span><small>TIME</small><b>{mode === 'prize' ? 0 : 30}</b></span></div>
             <div className="pwp-stage">
@@ -112,7 +188,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
           </div>
         )}
       </div>
-      <p className="pwp-foot">A preview. In the game, the photo of the product the shopper is viewing falls from the top. Shoppers enter an email and tick a consent box before they see the code.</p>
+      <p className="pwp-foot">{luck ? 'A preview. The photo of the product the shopper is viewing sits in the middle of the wheel. Shoppers enter an email and tick a consent box before they see the code.' : 'A preview. In the game, the photo of the product the shopper is viewing falls from the top. Shoppers enter an email and tick a consent box before they see the code.'}</p>
     </section>
   );
 }

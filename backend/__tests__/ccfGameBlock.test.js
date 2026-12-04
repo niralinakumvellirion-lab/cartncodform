@@ -174,3 +174,46 @@ test('honest shopper copy', () => {
   expect(SCRIPT.replace(/ShopiReachBoost AI/g, '')).not.toMatch(/guarantee|selling fast|only today|\bAI\b/i);
   expect(SCRIPT).toMatch(/unsubscribe anytime/i);
 });
+
+// ── Phase 83a: Spin the wheel ──────────────────────────────────────────────────────────────────────────────────
+describe('Spin the wheel (phase 83a)', () => {
+  const WHEEL = { ...CFG, game: 'wheel', duration: 0 };
+
+  test('strip says "Spin to win"; the popup shows the wheel (no score board) with the prize slices', async () => {
+    await load({ config: WHEEL });
+    expect(strip().textContent).toContain('Spin to win · when you pay online');
+    btn('Play').click();
+    await flush();
+    expect(document.querySelector('.ccf-pw-hud').style.display).toBe('none');
+    expect(document.querySelector('.ccf-pw-canvas')).toBeNull();
+    const svg = document.querySelector('.ccf-pw-wheel svg');
+    expect(svg.getAttribute('aria-label')).toBe('Prize wheel: 5%, 7%, 10% off');
+    expect([...svg.querySelectorAll('text')].map((t) => t.textContent).slice(0, 6)).toEqual(['5%', '7%', '5%', '10%', '5%', '7%']);
+    expect(btn('Spin')).toBeTruthy();
+  });
+
+  test('Spin: starts a round, asks the server for the prize after the minimum time, lands and shows the win', async () => {
+    await load({ config: WHEEL, reply: { '/finish': { ok: true, score: 0, percent: 10 } } });
+    jest.useFakeTimers();
+    btn('Play').click();
+    btn('Spin').click();
+    for (let i = 0; i < 12; i++) await Promise.resolve(); // let /start answer and the spin begin
+    expect(calls.map((c) => c.path)).toEqual(['/start']);
+    jest.advanceTimersByTime(2600);
+    expect(calls.map((c) => c.path)).toEqual(['/start']); // not before the minimum time
+    jest.advanceTimersByTime(200);
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(calls.map((c) => c.path)).toEqual(['/start', '/finish']);
+    for (let i = 0; i < 300; i++) { jest.advanceTimersByTime(16); await Promise.resolve(); }
+    jest.advanceTimersByTime(700);
+    expect(card().textContent).toContain('The wheel stopped on 10% off!');
+    expect(card().textContent).toContain('Extra 10% off');
+  });
+
+  test('the product photo sits in the middle of the wheel', async () => {
+    await load({ config: WHEEL, image: 'https://cdn.shopify.com/p.jpg' });
+    btn('Play').click();
+    await flush();
+    expect(document.querySelector('.ccf-pw-wheel svg image').getAttribute('href')).toBe('https://cdn.shopify.com/p.jpg');
+  });
+});

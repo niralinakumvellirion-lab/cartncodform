@@ -34,8 +34,36 @@ const CODE_PREFIX = 'PLAY-';
 
 const ITEMS = Object.freeze(['tee', 'saree', 'kurti', 'shoe', 'bag', 'jewel', 'gift']);
 
+/**
+ * Phase 83a — the games a merchant can pick.
+ *  skill: the browser plays for durationS and reports a score; the server checks the time and caps it (as before).
+ *  luck:  no score; the server picks the prize level itself (see pickLuckPrize), so it can't be faked.
+ */
+const GAMES = Object.freeze({
+  catch: Object.freeze({ kind: 'skill', durationS: DURATION_S, minMs: MIN_ROUND_MS }),
+  wheel: Object.freeze({ kind: 'luck', durationS: 0, minMs: 2500 }),
+});
+const GAME_KEYS = Object.freeze(Object.keys(GAMES));
+const gameOf = (key) => GAMES[key] || GAMES.catch;
+
+/**
+ * Luck games: every play wins; the smallest discount comes up most often. Weights by number of levels:
+ * 1 → 100; 2 → 70/30; 3 → 60/30/10 (prizes sorted low → high). rand() in [0, 1).
+ */
+const LUCK_WEIGHTS = Object.freeze({ 1: [100], 2: [70, 30], 3: [60, 30, 10] });
+function pickLuckPrize(prizes, rand = Math.random) {
+  const list = (prizes || []).slice().sort((a, b) => a.percent - b.percent);
+  if (!list.length) return 0;
+  const w = LUCK_WEIGHTS[list.length] || list.map(() => 1);
+  const total = w.reduce((a, b) => a + b, 0);
+  let r = Math.max(0, Math.min(0.999999, Number(rand()) || 0)) * total;
+  for (let i = 0; i < list.length; i++) { r -= w[i]; if (r < 0) return list[i].percent; }
+  return list[list.length - 1].percent;
+}
+
 const DEFAULTS = Object.freeze({
   enabled: false,
+  game: 'catch',
   item: 'tee',
   title: 'Play & win extra off',
   buttonText: 'Play',
@@ -75,6 +103,7 @@ function sanitizeSettings(input) {
   const src = input && typeof input === 'object' ? input : {};
   const s = {};
   s.enabled = src.enabled === true;
+  s.game = GAME_KEYS.includes(src.game) ? src.game : DEFAULTS.game;
   s.item = ITEMS.includes(src.item) ? src.item : DEFAULTS.item;
   s.title = cleanText(src.title, TEXT_MAX.title) || DEFAULTS.title;
   s.buttonText = cleanText(src.buttonText, TEXT_MAX.buttonText) || DEFAULTS.buttonText;
@@ -172,13 +201,14 @@ async function storefrontConfig(shopDomain) {
   if (!s.enabled) return { enabled: false };
   return {
     enabled: true,
+    game: s.game,
     item: s.item,
     title: s.title,
     buttonText: s.buttonText,
     accentColor: s.accentColor,
     prizes: s.prizes,
     topPercent: Math.max(...s.prizes.map((p) => p.percent)),
-    duration: DURATION_S,
+    duration: gameOf(s.game).durationS,
     codeDays: s.codeDays,
   };
 }
@@ -197,24 +227,33 @@ async function startRound({ shop, sessionId, now = new Date() }) {
   const today = await GameRound.countDocuments({ shopDomain: shop, sessionId, startedAt: { $gte: new Date(t - DAY_MS) } });
   if (today >= s.playsPerDay) return fail(429, 'You have used all your plays for today. Come back tomorrow!');
   const roundId = crypto.randomBytes(16).toString('hex');
-  await GameRound.create({ shopDomain: shop, roundId, sessionId, startedAt: now });
-  return { status: 200, body: { ok: true, roundId, duration: DURATION_S, playsLeft: s.playsPerDay - today - 1 } };
+  const game = GAME_KEYS.includes(s.game) ? s.game : 'catch';
+  await GameRound.create({ shopDomain: shop, roundId, sessionId, startedAt: now, game });
+  return { status: 200, body: { ok: true, roundId, game, duration: gameOf(game).durationS, playsLeft: s.playsPerDay - today - 1 } };
 }
 
 /** POST finish { roundId, score } -> { score, percent } */
-async function finishRound({ shop, sessionId, roundId, score, now = new Date() }) {
+async function finishRound({ shop, sessionId, roundId, score, now = new Date(), rand = Math.random }) {
   if (!SESSION_RE.test(String(sessionId || '')) || !ROUND_RE.test(String(roundId || ''))) return fail(400, 'Unknown round');
-  const raw = Number(score);
-  if (!Number.isFinite(raw) || raw < 0) return fail(400, 'Bad score');
   const round = await GameRound.findOne({ shopDomain: shop, roundId, sessionId });
   if (!round) return fail(404, 'Unknown round');
   if (round.finishedAt) return { status: 200, body: { ok: true, score: round.score, percent: round.percent } };
+  const g = gameOf(round.game);
   const elapsed = now.getTime() - round.startedAt.getTime();
-  if (elapsed < MIN_ROUND_MS) return fail(400, 'The round is not over yet.');
+  if (elapsed < g.minMs) return fail(400, 'The round is not over yet.');
   if (elapsed > MAX_ROUND_MS) return fail(400, 'This round has expired. Play again!');
   const s = await getSettings(shop);
-  const finalScore = Math.min(Math.floor(raw), MAX_SCORE);
-  const percent = s.enabled ? prizeFor(finalScore, s.prizes) : 0;
+  let finalScore = 0;
+  let percent = 0;
+  if (g.kind === 'luck') {
+    // The server decides; whatever the browser sent is ignored.
+    percent = s.enabled ? pickLuckPrize(s.prizes, rand) : 0;
+  } else {
+    const raw = Number(score);
+    if (!Number.isFinite(raw) || raw < 0) return fail(400, 'Bad score');
+    finalScore = Math.min(Math.floor(raw), MAX_SCORE);
+    percent = s.enabled ? prizeFor(finalScore, s.prizes) : 0;
+  }
   await GameRound.updateOne({ _id: round._id, finishedAt: null }, { $set: { finishedAt: now, score: finalScore, percent } });
   return { status: 200, body: { ok: true, score: finalScore, percent } };
 }
@@ -490,6 +529,6 @@ module.exports = {
   REPORT_DAYS, gameReport,
   DEFAULTS, ITEMS, DURATION_S, MAX_SCORE, PERCENT_MAX, CODE_PREFIX,
   sanitizeSettings, publicSettings, getSettings, saveSettings, gameAllowed, prizeFor,
-  storefrontConfig, startRound, finishRound, claimCode,
+  storefrontConfig, startRound, finishRound, claimCode, GAMES, GAME_KEYS, pickLuckPrize,
   recordGameCodeUse, cleanupExpiredGameCodes, gameStats, _resetRateLimits,
 };
