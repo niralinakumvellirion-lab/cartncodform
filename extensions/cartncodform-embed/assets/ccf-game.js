@@ -8,6 +8,8 @@
   'use strict';
 
   var PROXY = '/apps/cartncodform/game';
+  // The free ngrok tunnel used for the Dev app answers a warning page unless this header is sent; the app ignores it.
+  var TUNNEL_HDR = { 'ngrok-skip-browser-warning': '1' };
   var W = 360;
   var H = 480;
   var BASKET_W = 74;
@@ -23,6 +25,27 @@
   var shop = root.getAttribute('data-shop') || '';
   var shopName = root.getAttribute('data-shop-name') || 'this store';
   var design = root.getAttribute('data-design-mode') === 'true';
+  // The product on this page: its photo is what falls in the game (the seller's item emoji is only the
+  // fallback while it loads or when the product has no photo).
+  var photoUrl = root.getAttribute('data-product-image') || '';
+  if (photoUrl.indexOf('//') === 0) photoUrl = 'https:' + photoUrl;
+  var photo = null;
+  function loadPhoto() {
+    if (!photoUrl || photo || typeof Image === 'undefined') return;
+    var im = new Image();
+    im.onload = function () { photo = im; if (ui.canvas && !game.running) draw(); };
+    im.src = photoUrl;
+  }
+  /** Product photo (or the item emoji) for the strip and the rules. */
+  function iconNode() {
+    if (!photoUrl) return document.createTextNode(itemIcon());
+    var img = el('img', 'ccf-pw-photo');
+    img.src = photoUrl;
+    img.alt = '';
+    img.width = 40;
+    img.height = 40;
+    return img;
+  }
   var cfg = null;
   var ui = {};
   var round = null;
@@ -39,7 +62,7 @@
   function post(path, body) {
     return fetch(PROXY + path + q(), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'ngrok-skip-browser-warning': TUNNEL_HDR['ngrok-skip-browser-warning'] },
       body: JSON.stringify(body),
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
@@ -87,6 +110,9 @@
     return '' +
       '.ccf-pw-strip{display:flex;align-items:center;gap:12px;margin:12px 0;padding:12px 14px;border:1px solid rgba(' + rgb + ',.65);border-radius:12px;background:rgba(' + rgb + ',.14);font-family:inherit;color:inherit}' +
       '.ccf-pw-ico{flex:0 0 auto;width:40px;height:40px;border-radius:10px;background:rgba(' + rgb + ',.35);display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1}' +
+      '.ccf-pw-ico{overflow:hidden}' +
+      '.ccf-pw-photo{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 15%}' +
+      '.ccf-pw-rules li span .ccf-pw-photo{width:22px;height:22px;border-radius:5px;border:1px solid #111}' +
       '.ccf-pw-txt{flex:1 1 auto;min-width:0}' +
       '.ccf-pw-t1{font-weight:700;font-size:15px;line-height:1.3}' +
       '.ccf-pw-t2{font-size:12.5px;opacity:.75;margin-top:2px}' +
@@ -141,7 +167,8 @@
     style.textContent = css(cfg.accentColor || '#F5C518');
     root.innerHTML = '';
     var strip = el('div', 'ccf-pw-strip');
-    var ico = el('div', 'ccf-pw-ico', itemIcon());
+    var ico = el('div', 'ccf-pw-ico');
+    ico.appendChild(iconNode());
     ico.setAttribute('aria-hidden', 'true');
     var txt = el('div', 'ccf-pw-txt');
     txt.appendChild(el('div', 'ccf-pw-t1', stripTitle(cfg.title, cfg.topPercent)));
@@ -246,9 +273,11 @@
     var c = card();
     heading(c, 'Catch the', itemName());
     var ul = el('ul', 'ccf-pw-rules');
-    [[itemIcon(), 'Catch ' + itemName() + 's for 10 points'], ['⭐', 'Gold stars are worth 30'], ['💣', 'Dodge bombs: they take 20 away'], ['⏱', 'You have ' + cfg.duration + ' seconds']].forEach(function (r) {
+    [[null, photoUrl ? 'Catch this ' + itemName() + ' for 10 points' : 'Catch ' + itemName() + 's for 10 points'], ['⭐', 'Gold stars are worth 30'], ['💣', 'Dodge bombs: they take 20 away'], ['⏱', 'You have ' + cfg.duration + ' seconds']].forEach(function (r) {
       var li = el('li');
-      li.appendChild(el('span', '', r[0]));
+      var mark = el('span', '');
+      mark.appendChild(r[0] == null ? iconNode() : document.createTextNode(r[0]));
+      li.appendChild(mark);
       li.appendChild(document.createTextNode(r[1]));
       ul.appendChild(li);
     });
@@ -303,7 +332,9 @@
       var r = Math.random();
       var kind = r < 0.1 ? 'star' : r < 0.32 ? 'bomb' : 'item';
       var speed = 150 + Math.min(1, this.elapsed / 30000) * 130 + Math.random() * 40;
-      this.items.push({ kind: kind, x: 24 + Math.random() * (W - 48), y: -30, v: speed });
+      // Keep big product photos fully inside the play area.
+      var pad = kind === 'item' && photo ? 40 : 24;
+      this.items.push({ kind: kind, x: pad + Math.random() * (W - pad * 2), y: -40, v: speed });
     },
     step: function (dt) {
       if (!this.running) return;
@@ -375,7 +406,8 @@
     ctx.font = '34px system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
     for (var i = 0; i < game.items.length; i++) {
       var it = game.items[i];
-      ctx.fillText(it.kind === 'star' ? '⭐' : it.kind === 'bomb' ? '💣' : itemIcon(), it.x, it.y);
+      if (it.kind === 'item' && photo) drawPhoto(ctx, it.x, it.y, 66);
+      else ctx.fillText(it.kind === 'star' ? '⭐' : it.kind === 'bomb' ? '💣' : itemIcon(), it.x, it.y);
     }
     // basket
     var accent = (cfg && cfg.accentColor) || '#F5C518';
@@ -404,6 +436,39 @@
       ctx.fillStyle = f.text.charAt(0) === '-' ? '#FFB4AB' : '#FFFFFF';
       ctx.fillText(f.text, f.x, f.y);
     }
+  }
+  /** The product photo as a rounded tile with a white frame, centred on (x, y). */
+  function drawPhoto(ctx, x, y, size) {
+    var h = size / 2;
+    var r = 10;
+    function path(l, t, w, ht) {
+      ctx.beginPath();
+      ctx.moveTo(l + r, t);
+      ctx.lineTo(l + w - r, t);
+      ctx.arcTo(l + w, t, l + w, t + r, r);
+      ctx.lineTo(l + w, t + ht - r);
+      ctx.arcTo(l + w, t + ht, l + w - r, t + ht, r);
+      ctx.lineTo(l + r, t + ht);
+      ctx.arcTo(l, t + ht, l, t + ht - r, r);
+      ctx.lineTo(l, t + r);
+      ctx.arcTo(l, t, l + r, t, r);
+      ctx.closePath();
+    }
+    ctx.save();
+    path(x - h - 3, y - h - 3, size + 6, size + 6);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#111';
+    ctx.stroke();
+    path(x - h, y - h, size, size);
+    ctx.clip();
+    // Square crop from the top centre (clothing photos are usually tall; faces/necklines sit at the top).
+    var iw = photo.naturalWidth || photo.width;
+    var ih = photo.naturalHeight || photo.height;
+    var s = Math.min(iw, ih);
+    ctx.drawImage(photo, (iw - s) / 2, Math.max(0, (ih - s) * 0.15), s, s, x - h, y - h, size, size);
+    ctx.restore();
   }
   function safeCtx(c) {
     try { return c.getContext('2d'); } catch (e) { return null; }
@@ -553,7 +618,7 @@
 
   // ── boot ──
   function boot() {
-    fetch(PROXY + '/config' + q(), { headers: { Accept: 'application/json' } })
+    fetch(PROXY + '/config' + q(), { headers: { Accept: 'application/json', 'ngrok-skip-browser-warning': TUNNEL_HDR['ngrok-skip-browser-warning'] } })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (j && j.enabled) {
@@ -564,6 +629,7 @@
           return;
         }
         renderStrip();
+        loadPhoto();
       })
       .catch(function () { /* the strip simply does not show */ });
   }

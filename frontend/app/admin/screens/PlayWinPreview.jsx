@@ -112,7 +112,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
           </div>
         )}
       </div>
-      <p className="pwp-foot">A preview. Shoppers enter an email and tick a consent box before they see the code.</p>
+      <p className="pwp-foot">A preview. In the game, the photo of the product the shopper is viewing falls from the top. Shoppers enter an email and tick a consent box before they see the code.</p>
     </section>
   );
 }

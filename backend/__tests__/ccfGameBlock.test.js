@@ -22,11 +22,11 @@ const CFG = {
 let calls;
 let replies;
 
-async function load({ config = CFG, design = 'false', reply = {} } = {}) {
+async function load({ config = CFG, design = 'false', reply = {}, image = '' } = {}) {
   if (window.__ccfGame) window.__ccfGame.close();
   document.head.innerHTML = '';
   localStorage.clear();
-  document.body.innerHTML = `<div id="ccf-pw-root" data-shop="demo.myshopify.com" data-shop-name="Demo Sarees" data-product-id="1" data-design-mode="${design}"></div>`;
+  document.body.innerHTML = `<div id="ccf-pw-root" data-shop="demo.myshopify.com" data-shop-name="Demo Sarees" data-product-id="1"${image ? ` data-product-image="${image}"` : ''} data-design-mode="${design}"></div>`;
   calls = [];
   replies = {
     '/start': { ok: true, roundId: 'a'.repeat(32), duration: 30, playsLeft: 2 },
@@ -145,11 +145,28 @@ test('game step: catching scores, bombs subtract, score never below 0, time runs
   expect(g.score).toBe(0);
 });
 
+test('the product photo is used in the strip and the rules (55e); emoji only without a photo', async () => {
+  await load({ image: '//cdn.shopify.com/s/files/lehenga.jpg' });
+  const img = document.querySelector('.ccf-pw-strip .ccf-pw-photo');
+  expect(img.getAttribute('src')).toBe('https://cdn.shopify.com/s/files/lehenga.jpg');
+  expect(document.querySelector('.ccf-pw-ico').textContent).toBe('');
+  btn('Play').click();
+  expect(card().querySelector('.ccf-pw-rules .ccf-pw-photo')).not.toBeNull();
+  expect(card().textContent).toContain('Catch this saree for 10 points');
+
+  await load();
+  expect(document.querySelector('.ccf-pw-strip .ccf-pw-photo')).toBeNull();
+  expect(document.querySelector('.ccf-pw-ico').textContent).toBe('🥻');
+});
+
 test('liquid block: product pages only, no theme code edits', () => {
   const liquid = fs.readFileSync(path.join(EXT, 'blocks/play-win.liquid'), 'utf8');
   expect(liquid).toContain("{{ 'ccf-game.js' | asset_url }}");
   expect(liquid).toMatch(/"templates": \["product"\]/);
   expect(liquid).toContain('id="ccf-pw-root"');
+  // The selected variant's photo (or the product photo) is passed to the game.
+  expect(liquid).toMatch(/selected_or_first_available_variant\.featured_image \| default: product\.featured_image/);
+  expect(liquid).toMatch(/data-product-image="\{\{ ccf_pw_img \| image_url: width: 160/);
 });
 
 test('honest shopper copy', () => {
