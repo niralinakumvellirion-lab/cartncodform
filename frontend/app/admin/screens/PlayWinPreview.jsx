@@ -20,11 +20,14 @@ export const GAMES = [
   ['wheel', '🎡', 'Spin the wheel', 'One spin and every spin wins. Quick and simple.', 'luck'],
   ['scratch', '🎟️', 'Scratch card', 'Scratch the silver foil to see the prize. Every card wins.', 'luck'],
   ['gift', '🎁', 'Pick a gift box', 'Choose 1 of 3 gift boxes. Every box has a prize.', 'luck'],
+  ['tap', '👆', 'Tap the product', 'Tap the product as it pops up, avoid the bombs. 20 seconds.', 'skill'],
   ['cards', '🃏', 'Find the product', 'Three cards are shuffled; shoppers follow the product card. Harder levels win a bigger discount.', 'cards'],
 ];
 export const gameInfo = (key) => GAMES.find(([k]) => k === key) || GAMES[0];
 export const isLuck = (key) => gameInfo(key)[4] === 'luck';
 export const isCards = (key) => key === 'cards'; // phase 83d
+/** Seconds of the skill games (catch 30, tap 20). */
+export const skillSeconds = (key) => (key === 'tap' ? 20 : 30);
 export const CARD_DEFAULTS = { easy: 5, normal: 10, hard: 15 };
 export const cardLevelsOf = (s) => ({ ...CARD_DEFAULTS, ...((s && s.cardLevels) || {}) });
 export const cardSmallOf = (s) => (s && Number.isFinite(Number(s.cardSmall)) && s.cardSmall !== null && s.cardSmall !== '' ? Number(s.cardSmall) : 3);
@@ -135,7 +138,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
       <span className="pwp-ico" style={{ background: rgba(accent, 0.35) }} aria-hidden="true">{icon}</span>
       <span className="pwp-txt">
         <span className="pwp-t1">{stripTitle(s.title, top)}</span>
-        <span className="pwp-t2">{isCards(s.game) ? 'Find the product · when you pay online' : luck ? `${luckWord(s.game).verb} to win · when you pay online` : '30-second game · when you pay online'}</span>
+        <span className="pwp-t2">{isCards(s.game) ? 'Find the product · when you pay online' : luck ? `${luckWord(s.game).verb} to win · when you pay online` : `${skillSeconds(s.game)}-second game · when you pay online`}</span>
       </span>
       <span className="pwp-play">{s.buttonText || 'Play'}</span>
     </div>
