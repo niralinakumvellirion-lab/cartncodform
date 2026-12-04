@@ -111,7 +111,8 @@
   function isGift() { return !!(cfg && cfg.game === 'gift'); } // phase 83c
   function isLuck() { return isWheel() || isScratch() || isGift(); }
   function isCards() { return !!(cfg && cfg.game === 'cards'); } // phase 83d: Find the product
-  function noBoard() { return isLuck() || isCards(); } // games without the catch board
+  function isTap() { return !!(cfg && cfg.game === 'tap'); } // phase 83f: Tap the product
+  function noBoard() { return isLuck() || isCards() || isTap(); } // games without the catch board
   function itemIcon() { return ITEMS[cfg && cfg.item] || ITEMS.tee; }
   function itemName() { return NAMES[cfg && cfg.item] || 'tee'; }
 
@@ -160,6 +161,13 @@
       '.ccf-pw-clab{font-weight:900;font-size:15px;text-transform:uppercase;line-height:1.1}.ccf-pw-clab.is-big{background:' + accent + ';border:2px solid #111;border-radius:6px;padding:2px 4px;font-size:13px;width:100%}' +
       '.ccf-pw-cemo{font-size:30px;line-height:1}' +
       '@media (prefers-reduced-motion:reduce){.ccf-pw-cc{transition-duration:.01s}}' +
+      '.ccf-pw-tap{position:absolute;left:14px;right:14px;top:50%;transform:translateY(-50%)}' +
+      '.ccf-pw-holes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}' +
+      '.ccf-pw-hole{position:relative;aspect-ratio:1;border-radius:50%;background:rgba(0,0,0,.25);border:3px solid rgba(0,0,0,.35);overflow:hidden}' +
+      '.ccf-pw-pop{position:absolute;inset:8%;border:3px solid #111;border-radius:14px;background:#fff center/cover no-repeat;box-shadow:3px 3px 0 #111;display:flex;align-items:center;justify-content:center;font-size:32px;cursor:pointer;transform:translateY(110%);transition:transform .14s ease-out;padding:0;font-family:inherit;color:#111}' +
+      '.ccf-pw-pop.is-up{transform:translateY(0)}.ccf-pw-pop.is-hit{transform:scale(.8);opacity:.3;transition:transform .12s,opacity .12s}.ccf-pw-pop.is-star{background:' + accent + '}.ccf-pw-pop.is-bomb{background:#FFE4E4}' +
+      '.ccf-pw-pts{position:absolute;left:50%;top:30%;transform:translateX(-50%);font-weight:900;font-size:18px;color:#fff;text-shadow:0 2px 0 #111;pointer-events:none;animation:ccfpwup .6s ease-out forwards}' +
+      '@keyframes ccfpwup{to{top:-10%;opacity:0}}@media (prefers-reduced-motion:reduce){.ccf-pw-pop{transition-duration:.01s}}' +
       '.ccf-pw-boxes{display:flex;gap:10px;justify-content:center;margin:12px 0 4px}' +
       '.ccf-pw-gbox{width:30%;max-width:96px;aspect-ratio:1;border:3px solid #111;border-radius:12px;font-size:40px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:3px 3px 0 #111;padding:0;color:#111;font-family:inherit}' +
       '.ccf-pw-gbox:disabled{cursor:default}.ccf-pw-gbox:focus-visible{outline:3px solid #005BD3;outline-offset:2px}.ccf-pw-gbox.is-dim{opacity:.45}' +
@@ -244,8 +252,8 @@
     ui.hud.appendChild(s2);
     ui.stage = el('div', 'ccf-pw-stage');
     if (noBoard()) {
-      // Phase 83a/b/d: the wheel / scratch card lives in the card; an empty board of the same size keeps the popup the same.
-      ui.hud.style.display = 'none';
+      // Phase 83a/b/d/f: these games live in the card; an empty board of the same size keeps the popup the same.
+      if (!isTap()) ui.hud.style.display = 'none'; // tap keeps SCORE / TIME
       ui.stage.appendChild(el('div', 'ccf-pw-spacer'));
     } else {
       ui.canvas = el('canvas', 'ccf-pw-canvas');
@@ -322,6 +330,7 @@
     if (isScratch()) { showScratch(errorText); return; }
     if (isGift()) { showGift(errorText); return; }
     if (isCards()) { showCards(errorText); return; }
+    if (isTap()) { showTap(errorText); return; }
     var c = card();
     heading(c, 'Catch the', itemName());
     var ul = el('ul', 'ccf-pw-rules');
@@ -793,6 +802,113 @@
     window.addEventListener('resize', place);
   }
 
+  // ── Tap the product (phase 83f) ── a skill game: the browser reports the score, the server checks the time.
+  function showTap(errorText) {
+    var c = card();
+    heading(c, 'Tap the', 'product');
+    var ul = el('ul', 'ccf-pw-rules');
+    [[null, 'Tap it: +10'], ['⭐', 'Star: +30'], ['💣', 'Bomb: −20'], ['⏱', cfg.duration + ' seconds']].forEach(function (r) {
+      var li = el('li');
+      var mark = el('span', '');
+      mark.appendChild(r[0] == null ? iconNode() : document.createTextNode(r[0]));
+      li.appendChild(mark);
+      li.appendChild(document.createTextNode(r[1]));
+      ul.appendChild(li);
+    });
+    c.appendChild(ul);
+    prizeChips(c);
+    var err = el('p', 'ccf-pw-err', errorText || '');
+    var b = button(c, 'Play', function () {
+      b.disabled = true;
+      err.textContent = '';
+      post('/start', { sessionId: sessionId() }).then(function (j) {
+        round = { id: j.roundId, playsLeft: j.playsLeft };
+        runTap(Number(j.duration) || cfg.duration || 20);
+      }).catch(function (e) {
+        b.disabled = false;
+        err.textContent = e.message;
+      });
+    });
+    c.appendChild(err);
+    if (design) c.appendChild(el('p', '', 'Preview in the theme editor.'));
+  }
+  function runTap(seconds) {
+    hideCard();
+    var wrap = el('div', 'ccf-pw-tap');
+    ui.card = wrap;
+    ui.stage.appendChild(wrap);
+    var grid = el('div', 'ccf-pw-holes');
+    grid.setAttribute('role', 'group');
+    grid.setAttribute('aria-label', 'Tap the product as it pops up');
+    wrap.appendChild(grid);
+    var holes = [];
+    for (var i = 0; i < 9; i++) {
+      var h = el('div', 'ccf-pw-hole');
+      grid.appendChild(h);
+      holes.push({ el: h, busy: false });
+    }
+    var score = 0;
+    var left = seconds;
+    var running = true;
+    var started = Date.now();
+    if (ui.score) ui.score.textContent = '0';
+    if (ui.time) ui.time.textContent = String(left);
+    if (ui.live) ui.live.textContent = 'Go! Tap the product.';
+    ui.countTimer = setInterval(function () {
+      left -= 1;
+      if (ui.time) ui.time.textContent = String(Math.max(0, left));
+      if (left <= 0) {
+        running = false;
+        clearInterval(ui.countTimer);
+        clearTimeout(ui.spinTimer);
+        end(score);
+      }
+    }, 1000);
+    var spawn = function () {
+      if (!running || !ui.back) return;
+      var t = (Date.now() - started) / 1000;
+      var gap = Math.max(380, 820 - t * 22); // faster over time
+      var stay = Math.max(650, 1150 - t * 25); // shorter over time
+      var free = holes.filter(function (x) { return !x.busy; });
+      if (free.length) {
+        var hole = free[Math.floor(Math.random() * free.length)];
+        var r = Math.random();
+        popUp(hole, r < 0.12 ? 'star' : r < 0.32 ? 'bomb' : 'product', stay);
+      }
+      ui.spinTimer = setTimeout(spawn, gap);
+    };
+    function popUp(hole, kind, stay) {
+      hole.busy = true;
+      var b = el('button', 'ccf-pw-pop is-' + kind);
+      b.type = 'button';
+      b.setAttribute('aria-label', kind === 'product' ? 'Product' : kind === 'star' ? 'Star' : 'Bomb');
+      if (kind === 'product') {
+        if (photoUrl) b.style.backgroundImage = 'url(' + JSON.stringify(photoUrl) + ')';
+        else b.textContent = itemIcon();
+      } else {
+        b.textContent = kind === 'star' ? '⭐' : '💣';
+      }
+      hole.el.appendChild(b);
+      setTimeout(function () { b.classList.add('is-up'); }, 16);
+      var done = false;
+      var gone = function () { if (b.parentNode) b.parentNode.removeChild(b); hole.busy = false; };
+      b.addEventListener('click', function () {
+        if (done || !running) return;
+        done = true;
+        var pts = kind === 'star' ? 30 : kind === 'bomb' ? -20 : 10;
+        score = Math.max(0, score + pts);
+        if (ui.score) ui.score.textContent = String(score);
+        var f = el('div', 'ccf-pw-pts', (pts > 0 ? '+' : '') + pts);
+        hole.el.appendChild(f);
+        setTimeout(function () { if (f.parentNode) f.parentNode.removeChild(f); }, 650);
+        b.classList.add('is-hit');
+        setTimeout(gone, 150);
+      });
+      setTimeout(function () { if (done) return; done = true; b.classList.remove('is-up'); setTimeout(gone, 160); }, stay);
+    }
+    spawn();
+  }
+
   /** Share of the foil scratched away (0..1), sampled on a grid. */
   function cleared(ctx) {
     try {
@@ -1174,7 +1290,7 @@
       cfg.enabled = true;
       cfg.prizes = cfg.prizes && cfg.prizes.length ? cfg.prizes : [{ minScore: 150, percent: 5 }];
       cfg.topPercent = Math.max.apply(null, cfg.prizes.map(function (p) { return p.percent; }));
-      cfg.duration = cfg.game === 'wheel' || cfg.game === 'scratch' || cfg.game === 'gift' || cfg.game === 'cards' ? 0 : 30;
+      cfg.duration = cfg.game === 'wheel' || cfg.game === 'scratch' || cfg.game === 'gift' || cfg.game === 'cards' ? 0 : cfg.game === 'tap' ? 20 : 30;
       if (cfg.game === 'cards') {
         var cl = cfg.cardLevels || { easy: 5, normal: 10, hard: 15 };
         cfg.levels = { easy: { percent: cl.easy, swaps: 5 }, normal: { percent: cl.normal, swaps: 7 }, hard: { percent: cl.hard, swaps: 10 } };

@@ -378,3 +378,31 @@ describe('Find the product (phase 83d)', () => {
     expect(btn('Play again (1 left)')).toBeTruthy();
   });
 });
+
+// ── Phase 83f: Tap the product ─────────────────────────────────────────────────────────────────────────────────
+describe('Tap the product (phase 83f)', () => {
+  const TAP = { ...CFG, game: 'tap', duration: 20 };
+
+  test('strip says 20-second game; score board stays; things pop up; taps score; the score goes to the server at the end', async () => {
+    await load({ config: TAP, reply: { '/start': { ok: true, roundId: 'a'.repeat(32), game: 'tap', duration: 20, playsLeft: 2 }, '/finish': { ok: true, score: 10, percent: 0 } } });
+    expect(strip().textContent).toContain('20-second game · when you pay online');
+    btn('Play').click();
+    await flush();
+    expect(document.querySelector('.ccf-pw-hud').style.display).toBe('');
+    expect(card().textContent).toContain('Tap it: +10');
+    jest.useFakeTimers();
+    const spy = jest.spyOn(Math, 'random').mockReturnValue(0.5); // always a product
+    btn('Play').click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    jest.advanceTimersByTime(20);
+    const pop = document.querySelector('.ccf-pw-pop.is-product');
+    expect(pop).not.toBeNull();
+    pop.click();
+    expect(document.querySelector('.ccf-pw-hud b').textContent).toBe('10');
+    jest.advanceTimersByTime(20000);
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    spy.mockRestore();
+    const fin = calls.find((c) => c.path === '/finish');
+    expect(fin.body.score).toBe(10);
+  });
+});

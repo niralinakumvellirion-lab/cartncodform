@@ -239,6 +239,16 @@ test('Find the product: seller sets Easy / Normal / Hard and the small card; che
   expect(apiSend.mock.calls[0][2]).toMatchObject({ game: 'cards', cardLevels: { easy: 5, normal: 12, hard: 18 }, cardSmall: 3 });
 });
 
+test('Tap the product: in the picker; 20-second texts; preview runs it', async () => {
+  await renderScreen();
+  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-tap'));
+  expect(screen.getByText(/A 20-second game on your product page/)).toBeInTheDocument();
+  expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;tap&quot;');
+  fireEvent.click(screen.getByRole('button', { name: 'Prizes' }));
+  expect(screen.getByText(/10 per product tapped, 30 per star, and lose 20 per bomb in 20 seconds/)).toBeInTheDocument();
+});
+
 test('wheelSlices: smallest prize on more slices', () => {
   const { wheelSlices } = require('../app/admin/screens/PlayWinPreview');
   expect(wheelSlices(SETTINGS.prizes)).toEqual([5, 7, 5, 10, 5, 7]);

@@ -307,6 +307,20 @@ describe('Find the product cards (phase 83d)', () => {
   });
 });
 
+describe('Tap the product (phase 83f)', () => {
+  test('tap is a 20-second skill game: the round must last, the score is capped and maps to the prize levels', async () => {
+    expect(g.GAMES.tap).toMatchObject({ kind: 'skill', durationS: 20 });
+    await store();
+    await config({ game: 'tap' });
+    expect((await g.storefrontConfig(SHOP)).duration).toBe(20);
+    const start = await g.startRound({ shop: SHOP, sessionId: SESSION });
+    expect(start.body).toMatchObject({ game: 'tap', duration: 20 });
+    expect((await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: start.body.roundId, score: 300, now: later(10000) })).status).toBe(400);
+    const fin = await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: start.body.roundId, score: 260, now: later(21000) });
+    expect(fin.body).toEqual({ ok: true, score: 260, percent: 7 });
+  });
+});
+
 describe('claim', () => {
   test('makes a one-time percent code and saves the email with consent', async () => {
     await store();

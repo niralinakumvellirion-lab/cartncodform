@@ -45,6 +45,7 @@ const GAMES = Object.freeze({
   scratch: Object.freeze({ kind: 'luck', durationS: 0, minMs: 2500 }), // phase 83b
   gift: Object.freeze({ kind: 'luck', durationS: 0, minMs: 2500 }), // phase 83c
   cards: Object.freeze({ kind: 'cards', durationS: 0, minMs: 2500 }), // phase 83d: "Find the product"
+  tap: Object.freeze({ kind: 'skill', durationS: 20, minMs: 17 * 1000 }), // phase 83f: "Tap the product", 20 s
 });
 const GAME_KEYS = Object.freeze(Object.keys(GAMES));
 
