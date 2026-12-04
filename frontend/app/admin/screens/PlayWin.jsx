@@ -132,9 +132,9 @@ export default function PlayWinScreen({ shop }) {
     look: (
       <div role="group" aria-label="Game look">
         <div style={ui.field}>
-          <span>Falling item</span>
-          <span style={ui.hint}>Pick what shoppers catch. Choose what you sell.</span>
-          <div className="pw-items" role="radiogroup" aria-label="Falling item">
+          <span>What you sell</span>
+          <span style={ui.hint}>Shoppers catch the photo of the product they are looking at. This name goes in the words (“Catch the saree”) and its picture is used only if a product has no photo.</span>
+          <div className="pw-items" role="radiogroup" aria-label="What you sell">
             {ITEMS.map(([k, emoji, label]) => (
               <button key={k} type="button" role="radio" aria-checked={settings.item === k} onClick={() => set({ item: k })}>
                 <span aria-hidden="true">{emoji}</span>{label}
