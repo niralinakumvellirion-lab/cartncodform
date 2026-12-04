@@ -32,6 +32,8 @@
       'variantId=' + encodeURIComponent(String(variant.id)),
       'quantity=' + encodeURIComponent(String(qty)),
     ];
+    // Phase 77: "Size: S" so the form shows which option the shopper is ordering.
+    if (variant.label) params.push('variantLabel=' + encodeURIComponent(String(variant.label)));
     return COD_PATH + '?' + params.join('&');
   }
 
