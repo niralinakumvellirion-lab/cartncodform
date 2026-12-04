@@ -3370,15 +3370,23 @@ export default function Settings({ shop }) {
                     padding: '10px 12px',
                   }}
                 >
+                  {/* Product photo stand-in (phase 76: grey photo icon instead of a black square) */}
                   <div
+                    aria-hidden="true"
+                    data-testid="push-preview-thumb"
                     style={{
                       width: '32px',
                       height: '32px',
                       borderRadius: '8px',
-                      background: '#303030',
+                      background: '#E3E3E3',
                       flexShrink: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
                     }}
-                  />
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A8A8A" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="9" cy="9" r="1.8" /><path d="m21 15-4.5-4.5L8 19" /></svg>
+                  </div>
                   <div>
                     <div
                       style={{

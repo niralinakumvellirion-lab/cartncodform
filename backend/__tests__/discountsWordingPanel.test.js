@@ -123,9 +123,10 @@ describe('Discounts wording panel — renderToStaticMarkup', () => {
 
   // ── Tab count ──────────────────────────────────────────────────────────────
 
-  test('ON: 4 step tabs plus the 3 page tabs', () => {
+  // Discounts redesign: the page tabs became a home list, so only the 4 step tabs remain.
+  test('ON: the 4 step tabs', () => {
     const html = renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } });
-    expect((html.match(/role="tab"/g) || []).length).toBe(7);
+    expect((html.match(/role="tab"/g) || []).length).toBe(4);
   });
 
   test('ON: all four tab labels present', () => {
@@ -305,13 +306,14 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
     expect(slice).toContain('#d1d5db');
   });
 
-  test('toggle background is dark (#303030, Shopify style) when enabled', () => {
+  // Phase 69: every switch in the admin is the same green when on.
+  test('toggle background is green (#29845A) when enabled', () => {
     const html = renderWith({
       config: { birthdayCapture: { postOrder: { enabled: true } } },
     });
     const rowIdx = html.indexOf('After the first COD order');
     const slice  = html.slice(rowIdx, rowIdx + 600);
-    expect(slice).toContain('#303030');
+    expect(slice).toContain('#29845A');
   });
 
   // ── OFF state panel ──────────────────────────────────────────────────────────

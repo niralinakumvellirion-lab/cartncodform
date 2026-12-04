@@ -127,7 +127,7 @@ export default function Insights({ shop }) {
               sortedProducts.map((p, i) => (
                 <div key={p.productId} className="in-grid in-row" style={{ padding: '10px 16px', alignItems: 'center', borderBottom: i < sortedProducts.length - 1 ? '1px solid #F1F1F1' : 'none' }}>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 550, color: '#303030', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.productTitle || p.productId || 'Unknown'}</div>
+                    <div style={{ fontSize: 13.5, fontWeight: 550, color: '#303030', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.productTitle || 'Unnamed product'}</div>
                     {p.productPrice && <div style={{ fontSize: 12, color: '#616161' }}>{fmt(p.productPrice)}</div>}
                   </div>
                   <div style={{ fontSize: 13, color: '#303030' }}>

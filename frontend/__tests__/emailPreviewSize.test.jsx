@@ -28,7 +28,7 @@ describe('wiring', () => {
   const stage = fs.readFileSync(path.join(__dirname, '..', 'app/admin/screens/emailStudio/PreviewStage.jsx'), 'utf8');
   it('Fit uses the real box height and does not scroll', () => {
     expect(stage).toContain('usableHeight(c, boxRef.current)');
-    expect(stage).toMatch(/overflowY: viewMode === 'actual' \? 'auto' : 'hidden'/);
+    expect(stage).toContain("overflowY: viewMode === 'actual' || scrolls ? 'auto' : 'hidden',"); // phase 76: scrolls only below MIN_FIT
     expect(stage).toContain("viewModeRef.current === 'actual'");
     expect(stage).not.toContain('scrollIntoView(');
   });

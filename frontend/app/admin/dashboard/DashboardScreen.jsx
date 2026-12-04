@@ -1207,13 +1207,15 @@ export default function DashboardScreen({ shop }) {
         flexDirection: isMobileView ? 'column' : 'row',
         justifyContent: 'space-between',
         alignItems: isMobileView ? 'flex-start' : 'center',
-        gap: isMobileView ? 10 : 0,
+        // phase 76: the controls move below the title as one row instead of Refresh wrapping on its own
+        flexWrap: 'wrap',
+        gap: isMobileView ? 10 : '12px 16px',
       }}>
-        <div>
+        <div style={{ minWidth: 0, flex: '1 1 320px' }}>
           <h1 style={{ ...DS.pageTitle, lineHeight: '28px', letterSpacing: '-0.01em' }}>Dashboard</h1>
           <p style={{ ...DS.pageSubtitle, marginTop: 2 }}>Money your messages brought back, what was sent, and what to do next · {showingLabel}</p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div data-testid="dash-controls" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: isMobileView ? 'wrap' : 'nowrap', flexShrink: 0 }}>
           <DateRangeFilter
             value={dateFilter}
             onChange={(key) => {

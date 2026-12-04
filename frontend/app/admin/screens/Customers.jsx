@@ -706,7 +706,7 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
     <div style={{ ...DS.page, overflowX: 'hidden', width: '100%' }}>
       <PageHeader
         title="Customers"
-        subtitle="Everyone who shared a contact or opted in"
+        subtitle="Shoppers who visited, signed up or bought. Anonymous visitors have no email yet."
         action={
           <button
             ref={exportBtnRef}

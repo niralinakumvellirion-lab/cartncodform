@@ -375,7 +375,7 @@ export default function Reviews({ shop }) {
             <div className="rv-titlerow">
               <h1 style={ui.h1}>Product reviews</h1>
               {counts && (
-                <span className={`rv-badge${waiting ? ' is-wait' : ' is-ok'}`}>{waiting ? `${waiting} waiting` : 'All checked'}</span>
+                <span className={`rv-badge${waiting ? ' is-wait' : any ? ' is-ok' : ''}`}>{waiting ? `${waiting} waiting` : any ? 'All checked' : 'No reviews yet'}</span>
               )}
               {!dirty && justSaved && <span style={ui.ok} role="status">✓ Saved</span>}
             </div>
@@ -452,7 +452,7 @@ const CSS = `
 .rv-head{padding:4px 2px 0}
 .rv-titlerow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .rv-help{display:block;font-size:13px;line-height:20px;color:#616161;margin:0;font-weight:450}
-.rv-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:8px;font-size:12px;font-weight:550}
+.rv-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:8px;font-size:12px;font-weight:550;background:#E3E3E3;color:#303030}
 .rv-badge.is-wait{background:#FFD6A4;color:#5E4200}
 .rv-badge.is-ok{background:#CDFEE1;color:#0C5132}
 .rv-cardtitle{font-size:14px;line-height:20px;font-weight:650;margin:0;color:#303030}
