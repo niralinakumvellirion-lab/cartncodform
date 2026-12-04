@@ -727,6 +727,25 @@ export default function Discounts({ shop }) {
   const [baseCfg, setBaseCfg] = useState(null);       // config as last loaded/saved, for Discard and dirty checks
   const [basePreview, setBasePreview] = useState(null); // popup colours as last loaded/saved
   const [savedTab, setSavedTab] = useState('');        // which tab the last save/error belongs to
+  // (after all other useState calls: tests mock useState by position)
+  // Phase 79: main "collect birthdays" switch. null = follow the saved ways (on when any way is on).
+  const [bdOpen, setBdOpen] = useState(null);
+  const bdWays = config.birthdayCapture || {};
+  const bdAnyWay = !!(bdWays.popup?.enabled || bdWays.postOrder?.enabled || bdWays.productPage?.enabled || bdWays.banner?.enabled);
+  const bdCollectOn = bdOpen === null ? bdAnyWay : bdOpen;
+  function toggleBdCollect() {
+    if (bdCollectOn) {
+      // Off: switch every way off (saved with Save) and close the list.
+      setConfig((c) => {
+        const bc = c.birthdayCapture || {};
+        const off = (k) => ({ ...(bc[k] || {}), enabled: false });
+        return { ...c, birthdayCapture: { ...bc, popup: off('popup'), postOrder: off('postOrder'), productPage: off('productPage'), banner: off('banner') } };
+      });
+      setBdOpen(false);
+    } else {
+      setBdOpen(true);
+    }
+  }
 
   useEffect(() => {
     if (!shop) return;
@@ -830,6 +849,7 @@ export default function Discounts({ shop }) {
   }
 
   function discardTab(which) {
+    if (which === 'birthday') setBdOpen(null); // phase 79
     if (!baseCfg) return;
     setConfig((c) => ({ ...c, ...pickKeys(baseCfg, TAB_KEYS[which], true) }));
     if (which === 'popup' && Object.keys(coloursPatch).length > 0) {
@@ -1491,12 +1511,31 @@ export default function Discounts({ shop }) {
           <SaveBar dirty={dirtyBirthday} saving={saving} success={success && savedTab === 'birthday'} error={savedTab === 'birthday' ? error : ''} onSave={() => saveTab('birthday')} onDiscard={() => discardTab('birthday')} />
           {/* Birthday collection methods */}
           <div style={{ ...DS.card, marginBottom: 0 }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: DS.gray900, marginBottom: 4 }}>
-              How do you collect birthdays?
+            {/* Phase 79: one main switch; the 5 ways show when it is on */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: bdCollectOn ? 8 : 0 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div id="bd-collect-title" style={{ fontSize: 14, fontWeight: 650, color: '#303030', marginBottom: 2 }}>
+                  How do you collect birthdays?
+                </div>
+                <div style={{ fontSize: 13, color: '#616161' }}>
+                  {bdCollectOn ? 'Turn on the ways you want to use. Day and month only — the year is never asked.' : 'Turn on to choose how shoppers share their birthday.'}
+                </div>
+              </div>
+              <div
+                role="switch"
+                aria-checked={bdCollectOn}
+                aria-labelledby="bd-collect-title"
+                data-testid="bd-collect-switch"
+                tabIndex={0}
+                onClick={toggleBdCollect}
+                onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggleBdCollect(); } }}
+                style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: bdCollectOn ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+              >
+                <div style={{ position: 'absolute', top: 2, left: bdCollectOn ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
+              </div>
             </div>
-            <div style={{ fontSize: 12, color: DS.gray400, marginBottom: 16 }}>
-              Enable the methods you want to use. Day and month only — year is never collected.
-            </div>
+
+            {bdCollectOn && (<div data-testid="bd-ways">
 
             {/* Method 1: Sign-in / registration — not supported without customer accounts */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: `1px solid ${DS.gray200}`, opacity: 0.5 }}>
@@ -1521,8 +1560,8 @@ export default function Discounts({ shop }) {
             <div style={{ borderBottom: `1px solid ${DS.gray200}` }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0' }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Entry popup {!config.birthdayCapture?.popup?.enabled && <OffChip />}</div>
-                  <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>Shows a birthday step after the subscriber or email capture step. Its wording is under Popup offer.</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Entry popup</div>
+                  <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>Shows a birthday step after the subscriber or email capture step.</div>
                 </div>
                 <div
                   role="switch"
@@ -1538,13 +1577,26 @@ export default function Discounts({ shop }) {
                   <div style={{ position: 'absolute', top: 2, left: config.birthdayCapture?.popup?.enabled ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
                 </div>
               </div>
+              {/* Phase 79: details when on */}
+              {config.birthdayCapture?.popup?.enabled && (
+                <div data-testid="bd-popup-details" style={{ borderTop: `1px solid ${DS.gray200}`, padding: '12px 0 14px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <div style={{ flex: '1 1 260px', fontSize: 13, color: '#303030', lineHeight: 1.5 }}>
+                    After a shopper signs up in your popup, they see one more step: &ldquo;When is your birthday?&rdquo; (day and month).
+                    The words and colours of that step are set in Popup offer &rsaquo; Birthday step.
+                  </div>
+                  <button type="button" onClick={() => changeTab('popup')}
+                    style={{ fontSize: 13, fontWeight: 550, color: '#303030', background: '#fff', border: 'none', borderRadius: 8, padding: '7px 12px', cursor: 'pointer', boxShadow: '0 0 0 1px #E3E3E3, 0 1px 0 0 rgba(0,0,0,.05)' }}>
+                    Edit the birthday step
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Method 3: After the first COD order */}
             <div style={{ borderBottom: `1px solid ${DS.gray200}` }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0' }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>After the first COD order {!config.birthdayCapture?.postOrder?.enabled && <OffChip />}</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>After the first COD order</div>
                   <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>Shows a compact birthday ask inline on the COD order success screen.</div>
                 </div>
                 <div
@@ -1565,6 +1617,7 @@ export default function Discounts({ shop }) {
               {/* Always-visible panel (mirrors Entry popup panel pattern) */}
               {(() => {
                 const poOn   = !!(config.birthdayCapture?.postOrder?.enabled);
+                if (!poOn) return null; // phase 79: details only when this way is on
                 const po     = config.birthdayCapture?.postOrder || {};
                 const poCopy = po.copy || {};
                 const setPo  = (patch) => setConfig((c) => ({
@@ -1770,7 +1823,7 @@ export default function Discounts({ shop }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0' }}>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Product page box {!config.birthdayCapture?.productPage?.enabled && <OffChip />}</div>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Product page box</div>
                     <span style={{ fontSize: 10, fontWeight: 700, background: '#303030', color: '#fff', borderRadius: 4, padding: '1px 6px', letterSpacing: '0.04em' }}>NEW</span>
                   </div>
                   <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>A birthday card with email capture under the Buy it now button.</div>
@@ -1793,6 +1846,7 @@ export default function Discounts({ shop }) {
               {/* Always-visible panel */}
               {(() => {
                 const ppOn   = !!(config.birthdayCapture?.productPage?.enabled);
+                if (!ppOn) return null; // phase 79: details only when this way is on
                 const pp     = config.birthdayCapture?.productPage || {};
                 const ppCopy = pp.copy || {};
                 const setPp  = (patch) => setConfig((c) => ({
@@ -1974,8 +2028,8 @@ export default function Discounts({ shop }) {
 
                 return (
                   <div style={{ borderTop: `1px solid ${DS.gray200}`, paddingTop: 14, paddingBottom: 14 }}>
-                    {/* Off: setup steps first (the wording and preview below stay editable) */}
-                    {!ppOn && (
+                    {/* Phase 79: shown when on — the box still has to be placed in the theme */}
+                    {ppOn && (
                       <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 14 }}>
                         <div style={{ flex: 1, minWidth: 220 }}>
                           <div style={{ background: '#ffffff', border: '1px solid #E3E3E3', borderRadius: 8, padding: '14px 16px' }}>
@@ -1983,7 +2037,6 @@ export default function Discounts({ shop }) {
                             {/* Setup card */}
                             <div style={{ fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 6 }}>To add the birthday box to your product page:</div>
                             <ol style={{ margin: '0 0 10px', paddingLeft: 18, fontSize: 12, color: '#374151', lineHeight: 1.8 }}>
-                              <li>Switch on the toggle above.</li>
                               <li>Click &ldquo;Add to product page&rdquo; — the theme editor opens.</li>
                               <li>Place the <strong>Birthday box</strong> block under Buy it now, then save.</li>
                             </ol>
@@ -2104,7 +2157,7 @@ export default function Discounts({ shop }) {
             <div style={{ padding: '12px 0' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Top announcement banner {!config.birthdayCapture?.banner?.enabled && <OffChip />}</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Top announcement banner</div>
                   <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>A slim bar at the top of every storefront page. Dismissible.</div>
                 </div>
                 <div
@@ -2124,6 +2177,7 @@ export default function Discounts({ shop }) {
               {(() => {
                 const bn = config.birthdayCapture?.banner || {};
                 const bannerEnabled = !!bn.enabled;
+                if (!bannerEnabled) return null; // phase 79: details only when this way is on
                 const setBn = (patch) => setConfig((c) => ({
                   ...c,
                   birthdayCapture: { ...(c.birthdayCapture || {}), banner: { ...(c.birthdayCapture?.banner || {}), ...patch } },
@@ -2289,6 +2343,7 @@ export default function Discounts({ shop }) {
                 );
               })()}
             </div>
+            </div>)}
           </div>
 
           {/* Birthday gift card */}

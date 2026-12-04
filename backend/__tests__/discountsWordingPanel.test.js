@@ -292,13 +292,20 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
 
   // ── Row always present ───────────────────────────────────────────────────────
 
-  test('row "After the first COD order" is always in the birthday card', () => {
-    const html = renderWith({ config: {} });
-    expect(html).toContain('After the first COD order');
+  test('main switch off (no way on) → only the question and its switch; on → the 5 ways', () => {
+    const off = renderWith({ config: {} });
+    expect(off).toContain('How do you collect birthdays?');
+    expect(off).toMatch(/role="switch" aria-checked="false" aria-labelledby="bd-collect-title"/);
+    expect(off).not.toContain('After the first COD order');
+    const on = renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } });
+    expect(on).toMatch(/role="switch" aria-checked="true" aria-labelledby="bd-collect-title"/);
+    for (const way of ['Sign-in and registration form', 'Entry popup', 'After the first COD order', 'Product page box', 'Top announcement banner']) {
+      expect(on).toContain(way);
+    }
   });
 
   test('toggle background is grey (#d1d5db) when disabled', () => {
-    const html = renderWith({ config: {} });
+    const html = renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } });
     // Locate Method 3 toggle (comes after 'After the first COD order')
     const rowIdx = html.indexOf('After the first COD order');
     expect(rowIdx).toBeGreaterThan(0);
@@ -318,11 +325,13 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
 
   // ── OFF state panel ──────────────────────────────────────────────────────────
 
-  test('OFF: the row shows an "Off on your store" chip (Phase 33)', () => {
-    const html = renderWith({ config: {} });
+  // Phase 79: the switch shows on/off (no "Off" chip) and the details open only when the way is on.
+  test('OFF: no "Off" chip and no details; the row still shows when the main switch is on', () => {
+    const html = renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } });
     const rowIdx = html.indexOf('After the first COD order');
-    expect(html.slice(rowIdx, rowIdx + 600)).toContain('Off on your store');
-    expect(html).not.toContain('After the first COD order is off');
+    expect(rowIdx).toBeGreaterThan(0);
+    expect(html.slice(rowIdx, rowIdx + 600)).not.toContain('Off on your store');
+    expect(html).not.toContain('Reset all to defaults');
   });
 
   test('ON: no chip on the row', () => {
@@ -331,13 +340,6 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
     expect(html.slice(rowIdx, rowIdx + 400)).not.toContain('Off on your store');
   });
 
-  test('OFF: wording stays editable and the preview is not dimmed', () => {
-    const html = renderWith({ config: {} });
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 6000);
-    expect(slice).not.toContain('opacity:0.55');
-    expect(slice).toContain('Wording');
-  });
 
 
   // ── ON state — Wording view ──────────────────────────────────────────────────
@@ -636,43 +638,42 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
   }
 
   test('product page box row is rendered in the birthday section', () => {
-    const html = renderWith({ config: {} });
+    const html = renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } });
     expect(html).toContain('Product page box');
   });
 
   test('product page box row has a NEW badge', () => {
-    const html = renderWith({ config: {} });
+    const html = renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } });
     const slice = ppSlice(html);
     expect(slice).toContain('NEW');
   });
 
-  test('OFF state: setup heading "Add the box to your product page" shown', () => {
+  test('ON: setup heading "Add the box to your product page" shown (the box still has to be placed in the theme)', () => {
     const html = renderWith({
-      config: { birthdayCapture: { productPage: { enabled: false } } },
+      config: { birthdayCapture: { productPage: { enabled: true } } },
     });
     const slice = ppSlice(html);
     expect(slice).toContain('Add the box to your product page');
     expect(slice).not.toContain('Product page box is off');
   });
 
-  test('OFF state: setup steps shown (ol with 3 steps)', () => {
-    const html = renderWith({ config: {} });
+  test('ON: setup steps shown; OFF: no details', () => {
+    const html = renderWith({ config: { birthdayCapture: { productPage: { enabled: true } } } });
     const slice = ppSlice(html);
-    // All 3 setup steps are present
-    expect(slice).toContain('Switch on the toggle');
+    expect(ppSlice(renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } }))).not.toContain('Add the box to your product page');
     expect(slice).toContain('Add to product page');
     expect(slice).toContain('Birthday box');
   });
 
-  test('OFF state: Horizon note shown', () => {
-    const html = renderWith({ config: {} });
+  test('ON: Horizon note shown with the setup card', () => {
+    const html = renderWith({ config: { birthdayCapture: { productPage: { enabled: true } } } });
     const slice = ppSlice(html);
     expect(slice).toContain('Horizon');
   });
 
-  test('OFF state: preview tabs include Closed, Ask, Email error, Date error, After saving', () => {
-    const html = renderWith({ config: {} });
-    const slice = ppSlice(html);
+  test('ON: preview tabs include Closed, Ask, Email error, Date error, After saving', () => {
+    const html = renderWith({ config: { birthdayCapture: { productPage: { enabled: true } } } });
+    const slice = ppSlice(html, 20000);
     expect(slice).toContain('Closed');
     expect(slice).toContain('Ask');
     expect(slice).toContain('Email error');
@@ -884,7 +885,7 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       ppView: 0,
       ppPreviewState: 0,
     });
-    const slice = ppSlice(html);
+    const slice = ppSlice(html, 20000); // phase 79: the setup card now sits above the preview
     // These must stay in sync with backend/routes/proxy.js tok() defaults and
     // extensions/cartncodform-embed/assets/ccf-bday-product.js fallbacks.
     expect(slice).toContain('Get 15% off on your birthday');
