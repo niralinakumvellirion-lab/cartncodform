@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { apiSend } from '../../../lib/api';
 import { TierPreview } from './QuantityTiersPreview';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
@@ -201,15 +201,9 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
 
   // ── Save + sync ─────────────────────────────────────────────────────────────
 
-  async function handleSave() {
-    const errs = validate();
-    if (Object.keys(errs).length) { setErrors(errs); return; }
-    setErrors({});
-    setSaving(true);
-    setSyncStatus(null);
-    setSyncError('');
-
-    const body = {
+  // Phase 81: what Save sends, also used to tell if anything changed (the Unsaved changes bar).
+  function buildBody() {
+    return {
       quantityTiers: {
         enabled,
         heading: heading.trim().slice(0, 60),
@@ -235,9 +229,52 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
         })),
       },
     };
+  }
+  const snapNow = JSON.stringify(buildBody());
+  const firstSnap = useRef(null);
+  if (firstSnap.current === null) firstSnap.current = snapNow;
+  const [baseSnap, setBaseSnap] = useState(firstSnap.current);
+  const dirty = snapNow !== baseSnap;
+
+  // Discard: back to the settings as last loaded / saved.
+  function discard() {
+    const q = (config && config.quantityTiers) || {};
+    setEnabled(!!q.enabled);
+    setHeading(q.heading || DEFAULT_HEADING);
+    setAccentColor(ACCENT_RE.test(q.accentColor || '') ? q.accentColor : DEFAULT_ACCENT);
+    setLayout(LAYOUTS.some((l) => l.value === q.layout) ? q.layout : 'cards');
+    setTopLabel(q.topLabel || '');
+    setFooterNote(q.footerNote || '');
+    setShowCompareAt(q.showCompareAt !== false);
+    setShowTotal(q.showTotal !== false);
+    setShowSingle(q.showSingle === true);
+    setVariantPicker(q.variantPicker === true);
+    setCombinesWith({
+      productDiscounts: !!(q.combinesWith && q.combinesWith.productDiscounts),
+      orderDiscounts: !!(q.combinesWith && q.combinesWith.orderDiscounts),
+      shippingDiscounts: !!(q.combinesWith && q.combinesWith.shippingDiscounts),
+    });
+    setTiers(initTiers(q.tiers));
+    setDiscountType(q.discountType === 'amount' ? 'amount' : 'percent');
+    setErrors({});
+    setSyncStatus(null);
+    setSyncError('');
+  }
+
+  async function handleSave() {
+    // The tiers are hidden while it is off, so only check them when it is on.
+    const errs = enabled ? validate() : {};
+    if (Object.keys(errs).length) { setErrors(errs); return; }
+    setErrors({});
+    setSaving(true);
+    setSyncStatus(null);
+    setSyncError('');
+    const body = buildBody();
+    const savedSnap = JSON.stringify(body);
 
     try {
       const res = await apiSend(`/api/discounts/${shopDomain}/config`, 'PATCH', body);
+      if (res.updated) setBaseSnap(savedSnap);
       if (res.updated && res.synced) {
         setSyncStatus('synced');
       } else if (res.updated) {
@@ -301,40 +338,49 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
 
   return (
     <section style={styles.section} aria-label="Quantity tiers">
-      {/* ── Header ── */}
-      <div style={styles.cardHeader}>
-        <div>
-          <p style={styles.cardTitle}>Buy more, save more</p>
-          <p style={styles.cardSub}>Automatic discounts for customers who buy multiple items of the same product.</p>
-          <p style={styles.cardSub}>This is the “Quantity Tier Discount” in your Shopify Discounts list. Switch it on, set your tiers and press Save: the discount is created in Shopify for you.</p>
-        </div>
-        <span style={styles.switchWrap}>
-          <span aria-hidden="true" style={{ ...styles.switchText, color: enabled ? '#065F46' : '#B45309' }}>
-            {enabled ? 'On' : 'Off'}
+      {/* ── Phase 81: the same Unsaved changes bar as the other discounts; Save also syncs to Shopify ── */}
+      {dirty || saving ? (
+        <div data-testid="tiers-savebar" className="disc-unsaved" role="region" aria-label="Unsaved changes">
+          <span className="disc-unsavedtext">{saving ? 'Saving…' : 'Unsaved changes'}</span>
+          {syncStatus === 'failed' ? <span className="disc-unsavederr" role="alert">{syncError}</span> : null}
+          <span style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="disc-discard" onClick={discard} disabled={saving}>Discard</button>
+            <button type="button" className="disc-save" onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
           </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={enabled}
-            aria-label="Enable quantity tiers"
-            onClick={() => setEnabled((v) => !v)}
-            style={{ ...styles.toggle, background: enabled ? '#29845A' : '#9CA3AF' }}
-          >
-            <span style={{ ...styles.toggleKnob, transform: enabled ? 'translateX(20px)' : 'translateX(0)' }} />
-          </button>
-        </span>
+        </div>
+      ) : syncStatus === 'synced' ? (
+        <div data-testid="tiers-savebar" role="status" className="disc-saved">✓ Saved and synced to Shopify</div>
+      ) : syncStatus === 'failed' ? (
+        <div data-testid="tiers-savebar" role="alert" className="disc-saved" style={{ color: '#8E1F0B' }}>
+          Saved, but the Shopify sync failed: {syncError}{' '}
+          <button type="button" onClick={handleSyncAgain} disabled={saving} style={styles.syncAgainBtn}>Sync again</button>
+        </div>
+      ) : null}
+
+      {/* ── Header: one switch on the right (phase 81) ── */}
+      <div style={styles.cardHeader}>
+        <div style={{ minWidth: 0 }}>
+          <p id="qt-title" style={styles.cardTitle}>Buy more, save more</p>
+          <p style={styles.cardSub}>
+            {enabled
+              ? 'A bigger discount when shoppers buy more of a product. Saved as the “Quantity Tier Discount” in your Shopify Discounts.'
+              : 'Turn on to give a bigger discount when shoppers buy more of a product.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label="Enable quantity tiers"
+          data-testid="qt-switch"
+          onClick={() => setEnabled((v) => !v)}
+          style={{ ...styles.toggle, background: enabled ? '#29845A' : '#d1d5db' }}
+        >
+          <span style={{ ...styles.toggleKnob, transform: enabled ? 'translateX(16px)' : 'translateX(0)' }} />
+        </button>
       </div>
 
-      {!enabled && (
-        <div style={styles.amberNote} role="status">
-          <span style={styles.amberIcon} aria-hidden="true">!</span>
-          <span>
-            This is switched <strong>Off</strong>, so shoppers do not see the discount cards on your product page.
-            Turn the switch <strong>On</strong> (top right of this box), then press <strong>Save and sync to Shopify</strong>.
-          </span>
-        </div>
-      )}
-
+      {enabled && (<>
       {/* ── Tiers table ── */}
       <div style={styles.card}>
         <p style={styles.sectionLabel}>Tiers</p>
@@ -661,28 +707,7 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
         <TierPreview config={previewConfig} price={EXAMPLE_PRICE} currencySymbol="₹" />
       </div>
 
-      {/* ── Save + sync status ── */}
-      <div style={styles.saveRow}>
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          style={{ ...styles.saveBtn, opacity: saving ? 0.7 : 1 }}
-        >
-          {saving ? 'Saving…' : 'Save and sync to Shopify'}
-        </button>
-        {syncStatus === 'synced' && (
-          <span style={styles.syncOk}>✓ Synced to Shopify</span>
-        )}
-        {syncStatus === 'failed' && (
-          <span style={styles.syncFail}>
-            Shopify sync failed: {syncError}
-            {' '}
-            <button onClick={handleSyncAgain} disabled={saving} style={styles.syncAgainBtn}>
-              Sync again
-            </button>
-          </span>
-        )}
-      </div>
+      </>)}
     </section>
   );
 }
@@ -702,18 +727,18 @@ const styles = {
     justifyContent: 'space-between',
     gap: 16,
   },
-  cardTitle: { fontWeight: 600, fontSize: 15, margin: 0 },
-  cardSub: { fontSize: 13, color: '#6B7280', margin: '4px 0 0' },
+  cardTitle: { fontWeight: 650, fontSize: 14, color: '#303030', margin: 0 },
+  cardSub: { fontSize: 13, color: '#616161', margin: '2px 0 0' },
   sectionLabel: { fontWeight: 600, fontSize: 13, color: '#374151', marginBottom: 12 },
   switchWrap: { display: 'inline-flex', alignItems: 'center', gap: 10, flexShrink: 0 },
   switchText: { fontSize: 13, fontWeight: 800, minWidth: 24, textAlign: 'right' },
   toggle: {
     position: 'relative', display: 'inline-flex', alignItems: 'center',
-    width: 44, height: 24, borderRadius: 12, border: 'none', cursor: 'pointer',
+    width: 36, height: 20, borderRadius: 10, border: 'none', cursor: 'pointer',
     transition: 'background 0.2s', flexShrink: 0,
   },
   toggleKnob: {
-    position: 'absolute', left: 2, width: 20, height: 20,
+    position: 'absolute', left: 2, width: 16, height: 16,
     background: '#fff', borderRadius: '50%', transition: 'transform 0.2s',
   },
   table: { width: '100%', borderCollapse: 'collapse', marginBottom: 12 },
