@@ -28,6 +28,7 @@
   // Admin preview (phase 83 preview): the real game, played locally — no server, no real code, no storage.
   var demo = root.getAttribute('data-demo') === '1';
   var demoStart = 0;
+  var demoLayout = ['product', 'small', 'none'];
   // The product on this page: its photo is what falls in the game (the seller's item emoji is only the
   // fallback while it loads or when the product has no photo).
   var photoUrl = root.getAttribute('data-product-image') || '';
@@ -109,6 +110,8 @@
   function isScratch() { return !!(cfg && cfg.game === 'scratch'); } // phase 83b
   function isGift() { return !!(cfg && cfg.game === 'gift'); } // phase 83c
   function isLuck() { return isWheel() || isScratch() || isGift(); }
+  function isCards() { return !!(cfg && cfg.game === 'cards'); } // phase 83d: Find the product
+  function noBoard() { return isLuck() || isCards(); } // games without the catch board
   function itemIcon() { return ITEMS[cfg && cfg.item] || ITEMS.tee; }
   function itemName() { return NAMES[cfg && cfg.item] || 'tee'; }
 
@@ -141,6 +144,22 @@
       '.ccf-pw-scard{position:relative;width:min(260px,70vw);aspect-ratio:26/15;margin:6px auto 4px;border:3px solid #111;border-radius:14px;overflow:hidden;box-shadow:4px 4px 0 #111;background:#fff}' +
       '.ccf-pw-sprize{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.ccf-pw-sprize small{font-size:12px}.ccf-pw-sprize b{font-size:30px;font-weight:900;text-transform:uppercase}' +
       '.ccf-pw-foil{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}' +
+      '.ccf-pw-lvls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}' +
+      '.ccf-pw-lvl{border:2px solid #111;border-radius:10px;background:#fff;padding:8px 4px;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;box-shadow:3px 3px 0 #111;color:#111}' +
+      '.ccf-pw-lvl b{font-size:14px;font-weight:800}.ccf-pw-lvl .ccf-pw-pct{font-size:18px;font-weight:900}.ccf-pw-lvl small{font-size:11px;color:#444}' +
+      '.ccf-pw-lvl[aria-checked=true]{background:' + accent + ';transform:translate(-1px,-1px);box-shadow:4px 4px 0 #111}.ccf-pw-lvl:focus-visible{outline:3px solid #005BD3;outline-offset:2px}' +
+      '.ccf-pw-cplay{position:absolute;left:14px;right:14px;top:50%;transform:translateY(-50%)}' +
+      '.ccf-pw-cmsg{color:#fff;text-align:center;font-weight:800;font-size:16px;margin:0 0 6px;min-height:22px}' +
+      '.ccf-pw-table{position:relative;height:200px}' +
+      '.ccf-pw-cc{position:absolute;top:8px;width:30%;max-width:112px;aspect-ratio:7/10;border:none;background:none;padding:0;transition:left .3s ease,transform .18s ease-in;cursor:default;font-family:inherit;color:#111}' +
+      '.ccf-pw-cf,.ccf-pw-cb{position:absolute;inset:0;border:3px solid #111;border-radius:12px;box-shadow:4px 4px 0 #111;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4px;padding:6px;overflow:hidden}' +
+      '.ccf-pw-cf{background:#FFFBEA}.ccf-pw-cb{display:none;background:' + accent + ';background-image:repeating-linear-gradient(45deg,rgba(0,0,0,.08) 0 6px,transparent 6px 12px)}' +
+      '.ccf-pw-cc.is-down .ccf-pw-cf{display:none}.ccf-pw-cc.is-down .ccf-pw-cb{display:flex}.ccf-pw-cb b{font-size:34px;font-weight:900}.ccf-pw-cb small{font-size:10px;font-weight:800;letter-spacing:.08em}' +
+      '.ccf-pw-cc.is-pick{cursor:pointer}.ccf-pw-cc.is-pick:hover{transform:translateY(-6px)}.ccf-pw-cc:focus-visible{outline:3px solid #005BD3;outline-offset:3px}.ccf-pw-cc.is-dim{opacity:.45}' +
+      '.ccf-pw-cph{width:100%;flex:1;border-radius:7px;background:#fff center/cover no-repeat;border:2px solid #111;display:flex;align-items:center;justify-content:center;font-size:34px}' +
+      '.ccf-pw-clab{font-weight:900;font-size:15px;text-transform:uppercase;line-height:1.1}.ccf-pw-clab.is-big{background:' + accent + ';border:2px solid #111;border-radius:6px;padding:2px 4px;font-size:13px;width:100%}' +
+      '.ccf-pw-cemo{font-size:30px;line-height:1}' +
+      '@media (prefers-reduced-motion:reduce){.ccf-pw-cc{transition-duration:.01s}}' +
       '.ccf-pw-boxes{display:flex;gap:10px;justify-content:center;margin:12px 0 4px}' +
       '.ccf-pw-gbox{width:30%;max-width:96px;aspect-ratio:1;border:3px solid #111;border-radius:12px;font-size:40px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:3px 3px 0 #111;padding:0;color:#111;font-family:inherit}' +
       '.ccf-pw-gbox:disabled{cursor:default}.ccf-pw-gbox:focus-visible{outline:3px solid #005BD3;outline-offset:2px}.ccf-pw-gbox.is-dim{opacity:.45}' +
@@ -192,7 +211,7 @@
     ico.setAttribute('aria-hidden', 'true');
     var txt = el('div', 'ccf-pw-txt');
     txt.appendChild(el('div', 'ccf-pw-t1', stripTitle(cfg.title, cfg.topPercent)));
-    txt.appendChild(el('div', 'ccf-pw-t2', isLuck() ? (isScratch() ? 'Scratch' : isGift() ? 'Pick a box' : 'Spin') + ' to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
+    txt.appendChild(el('div', 'ccf-pw-t2', isCards() ? 'Find the product · when you pay online' : isLuck() ? (isScratch() ? 'Scratch' : isGift() ? 'Pick a box' : 'Spin') + ' to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
     var btn = el('button', 'ccf-pw-play', cfg.buttonText || 'Play');
     btn.type = 'button';
     btn.addEventListener('click', open);
@@ -224,8 +243,8 @@
     ui.hud.appendChild(s1);
     ui.hud.appendChild(s2);
     ui.stage = el('div', 'ccf-pw-stage');
-    if (isLuck()) {
-      // Phase 83a/b: the wheel / scratch card lives in the card; an empty board of the same size keeps the popup the same.
+    if (noBoard()) {
+      // Phase 83a/b/d: the wheel / scratch card lives in the card; an empty board of the same size keeps the popup the same.
       ui.hud.style.display = 'none';
       ui.stage.appendChild(el('div', 'ccf-pw-spacer'));
     } else {
@@ -248,7 +267,7 @@
     ui.prevOverflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
     document.addEventListener('keydown', onKey, true);
-    if (!isLuck()) {
+    if (!noBoard()) {
       bindPointer();
       game.reset();
       draw();
@@ -302,6 +321,7 @@
     if (isWheel()) { showWheel(errorText); return; }
     if (isScratch()) { showScratch(errorText); return; }
     if (isGift()) { showGift(errorText); return; }
+    if (isCards()) { showCards(errorText); return; }
     var c = card();
     heading(c, 'Catch the', itemName());
     var ul = el('ul', 'ccf-pw-rules');
@@ -626,6 +646,160 @@
     });
   }
 
+  // ── Find the product (phase 83d) ── cards: the server plans the shuffle and checks the pick.
+  var cardLevel = 'normal';
+  var CARD_NAMES = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+  function levelInfo(k) { return (cfg.levels && cfg.levels[k]) || { percent: 0, swaps: 0 }; }
+  function showCards(errorText) {
+    var c = card();
+    heading(c, 'Find the', 'product');
+    c.appendChild(el('p', '', 'One card hides this product with an extra discount. Pick a level: the harder it is, the bigger the discount.'));
+    var lv = el('div', 'ccf-pw-lvls');
+    lv.setAttribute('role', 'radiogroup');
+    lv.setAttribute('aria-label', 'Choose a level');
+    ['easy', 'normal', 'hard'].forEach(function (k) {
+      var L = levelInfo(k);
+      var b = el('button', 'ccf-pw-lvl');
+      b.type = 'button';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(k === cardLevel));
+      b.appendChild(el('b', '', CARD_NAMES[k]));
+      b.appendChild(el('span', 'ccf-pw-pct', L.percent + '% off'));
+      b.appendChild(el('small', '', L.swaps + ' shuffles' + (k === 'hard' ? ', fast' : k === 'easy' ? ', slow' : '')));
+      b.addEventListener('click', function () { cardLevel = k; showCards(); });
+      lv.appendChild(b);
+    });
+    c.appendChild(lv);
+    var ul = el('ul', 'ccf-pw-rules');
+    [['🎯', 'Find the product card: extra ' + levelInfo(cardLevel).percent + '% off'], ['🏷️', 'Small card: ' + (cfg.cardSmall || 0) + '% off'], ['🙈', 'Empty card: nothing this time']].forEach(function (r) {
+      var li = el('li');
+      li.appendChild(el('span', '', r[0]));
+      li.appendChild(document.createTextNode(r[1]));
+      ul.appendChild(li);
+    });
+    c.appendChild(ul);
+    var err = el('p', 'ccf-pw-err', errorText || '');
+    var b = button(c, 'Play ' + CARD_NAMES[cardLevel], function () {
+      b.disabled = true;
+      err.textContent = '';
+      post('/start', { sessionId: sessionId(), level: cardLevel }).then(function (j) {
+        round = { id: j.roundId, playsLeft: j.playsLeft, level: j.level || cardLevel };
+        dealCards(j);
+      }).catch(function (e) {
+        b.disabled = false;
+        err.textContent = e.message;
+      });
+    });
+    c.appendChild(err);
+    if (design) c.appendChild(el('p', '', 'In the theme editor the game runs as a preview.'));
+  }
+  function cardFace(id) {
+    var f = el('div', 'ccf-pw-cf');
+    if (id === 'product') {
+      var ph = el('div', 'ccf-pw-cph');
+      if (photoUrl) ph.style.backgroundImage = 'url(' + JSON.stringify(photoUrl) + ')';
+      else ph.textContent = itemIcon();
+      f.appendChild(ph);
+      f.appendChild(el('div', 'ccf-pw-clab is-big', 'Extra ' + levelInfo(round && round.level || cardLevel).percent + '% off'));
+    } else if (id === 'small') {
+      f.appendChild(el('div', 'ccf-pw-cemo', '🏷️'));
+      f.appendChild(el('div', 'ccf-pw-clab', (cfg.cardSmall || 0) + '% off'));
+      f.appendChild(el('div', '', 'a small treat'));
+    } else {
+      f.appendChild(el('div', 'ccf-pw-cemo', '🙈'));
+      f.appendChild(el('div', 'ccf-pw-clab', 'Nothing'));
+      f.appendChild(el('div', '', 'try again'));
+    }
+    return f;
+  }
+  /** 2D flip (squeeze, swap the side, open) — works in every browser. */
+  function turnCard(e, down) {
+    e.style.transform = 'scaleX(0)';
+    setTimeout(function () { e.classList.toggle('is-down', down); e.style.transform = ''; }, 180);
+  }
+  function dealCards(j) {
+    hideCard();
+    var wrap = el('div', 'ccf-pw-cplay');
+    ui.card = wrap;
+    ui.stage.appendChild(wrap);
+    var msg = el('p', 'ccf-pw-cmsg', 'Remember the product card…');
+    msg.setAttribute('aria-live', 'polite');
+    var table = el('div', 'ccf-pw-table');
+    wrap.appendChild(msg);
+    wrap.appendChild(table);
+    var ids = ['product', 'small', 'none'];
+    var els = [];
+    var pos = [0, 1, 2];
+    var left = function (s) { var w = table.clientWidth || 340; var cw = Math.min(112, w * 0.3); var gap = (w - 3 * cw) / 4; return gap + s * (cw + gap); };
+    var place = function () { els.forEach(function (e, i) { e.style.left = left(pos[i]) + 'px'; }); };
+    var picking = false;
+    ids.forEach(function (id, i) {
+      var b = el('button', 'ccf-pw-cc');
+      b.type = 'button';
+      b.setAttribute('aria-label', 'Card');
+      b.appendChild(cardFace(id));
+      var back = el('div', 'ccf-pw-cb');
+      back.appendChild(el('b', '', '?'));
+      back.appendChild(el('small', '', 'PICK ME'));
+      b.appendChild(back);
+      b.addEventListener('click', function () { choose(i); });
+      table.appendChild(b);
+      els.push(b);
+    });
+    place();
+    var swaps = Array.isArray(j.swaps) ? j.swaps : [];
+    var ms = Number(j.ms) || 400;
+    ui.spinTimer = setTimeout(function () {
+      msg.textContent = 'Watch the product card!';
+      els.forEach(function (e) { turnCard(e, true); });
+      var n = 0;
+      var step = function () {
+        if (!ui.back) return;
+        if (n >= swaps.length) {
+          picking = true;
+          msg.textContent = 'Where is the product? Pick a card.';
+          els.forEach(function (e, i) { e.classList.add('is-pick'); e.setAttribute('aria-label', 'Card ' + (pos[i] + 1)); });
+          return;
+        }
+        var a = swaps[n][0];
+        var c2 = swaps[n][1];
+        var ia = pos.indexOf(a);
+        var ib = pos.indexOf(c2);
+        pos[ia] = c2;
+        pos[ib] = a;
+        place();
+        n += 1;
+        ui.spinTimer = setTimeout(step, ms);
+      };
+      ui.spinTimer = setTimeout(step, 700);
+    }, Number(j.showMs) || 1800);
+    function choose(i) {
+      if (!picking) return;
+      picking = false;
+      els.forEach(function (e, k) { e.classList.remove('is-pick'); if (k !== i) e.classList.add('is-dim'); });
+      msg.textContent = 'Let’s see…';
+      post('/finish', { sessionId: sessionId(), roundId: round.id, score: 0, pick: pos[i] }).then(function (r) {
+        round.score = 0;
+        round.percent = r.percent;
+        round.card = r.card;
+        // Show the cards as the server has them (it planned the shuffle).
+        var layout = Array.isArray(r.layout) ? r.layout : null;
+        els.forEach(function (e, k) {
+          var id = layout ? layout[pos[k]] : ids[k];
+          var face = e.querySelector('.ccf-pw-cf');
+          if (face) e.replaceChild(cardFace(id), face);
+        });
+        turnCard(els[i], false);
+        msg.textContent = r.card === 'product' ? 'You found it!' : r.card === 'small' ? 'A small treat!' : 'Not this one…';
+        ui.spinTimer = setTimeout(function () {
+          els.forEach(function (e, k) { if (k !== i) turnCard(e, false); });
+          ui.spinTimer = setTimeout(function () { if (ui.back) { if (r.percent > 0) showWin(); else showLose(); } }, 1400);
+        }, 700);
+      }).catch(function (e) { showCards(e.message); });
+    }
+    window.addEventListener('resize', place);
+  }
+
   /** Share of the foil scratched away (0..1), sampled on a grid. */
   function cleared(ctx) {
     try {
@@ -852,6 +1026,15 @@
   }
 
   function showLose() {
+    if (isCards()) {
+      var cc = card();
+      heading(cc, 'So', 'close');
+      cc.appendChild(el('p', '', 'The product card was in another spot.'));
+      if (round.playsLeft > 0) button(cc, 'Play again (' + round.playsLeft + ' left)', function () { showIntro(); });
+      else cc.appendChild(el('p', '', 'That was your last play for today. Come back tomorrow!'));
+      button(cc, 'Continue shopping', close, true);
+      return;
+    }
     var c = card();
     c.appendChild(el('p', '', 'You scored'));
     c.appendChild(el('div', 'ccf-pw-big', String(round.score)));
@@ -864,7 +1047,7 @@
 
   function showWin() {
     var c = card();
-    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : isScratch() ? 'You scratched ' + round.percent + '% off!' : isGift() ? 'Your box had ' + round.percent + '% off!' : 'You scored ' + round.score + '!'));
+    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : isScratch() ? 'You scratched ' + round.percent + '% off!' : isGift() ? 'Your box had ' + round.percent + '% off!' : isCards() ? (round.card === 'product' ? 'You found the product card!' : 'You found a small treat!') : 'You scored ' + round.score + '!'));
     var win = el('div', 'ccf-pw-win');
     win.appendChild(el('small', '', 'You won'));
     win.appendChild(el('b', '', 'Extra ' + round.percent + '% off'));
@@ -934,7 +1117,7 @@
       var back = window.location.pathname + window.location.search;
       window.location.href = '/discount/' + encodeURIComponent(j.code) + '?redirect=' + encodeURIComponent(back);
     });
-    var next = nextLevel(j.percent);
+    var next = isCards() ? null : nextLevel(j.percent);
     if (next && round && round.playsLeft > 0) button(c, 'Play again for ' + next.percent + '% off', function () { showIntro(); }, true);
     else button(c, 'Continue shopping', close, true);
   }
@@ -956,6 +1139,26 @@
   function demoReply(path, body) {
     var hex = '';
     for (var i = 0; i < 32; i++) hex += Math.floor(Math.random() * 16).toString(16);
+    if (path === '/start' && cfg.game === 'cards') {
+      // Preview: plan the shuffle like the server does.
+      var tbl = { easy: [5, 520], normal: [7, 400], hard: [10, 290] };
+      var lvl = tbl[body && body.level] ? body.level : 'normal';
+      demoLayout = ['product', 'small', 'none'];
+      var sw = [];
+      for (var k = 0; k < tbl[lvl][0]; k++) {
+        var x = Math.floor(Math.random() * 3);
+        var y = (x + 1 + Math.floor(Math.random() * 2)) % 3;
+        sw.push([x, y]);
+        var t = demoLayout[x]; demoLayout[x] = demoLayout[y]; demoLayout[y] = t;
+      }
+      return Promise.resolve({ ok: true, roundId: hex, game: 'cards', level: lvl, swaps: sw, ms: tbl[lvl][1], showMs: 1800, duration: 0, playsLeft: 9 });
+    }
+    if (path === '/finish' && cfg.game === 'cards') {
+      var cardId = demoLayout[Number(body && body.pick)] || 'none';
+      var lvl2 = (round && round.level) || 'normal';
+      var pc = cardId === 'product' ? levelInfo(lvl2).percent : cardId === 'small' ? (cfg.cardSmall || 0) : 0;
+      return Promise.resolve({ ok: true, score: 0, percent: pc, card: cardId, layout: demoLayout.slice() });
+    }
     if (path === '/start') {
       demoStart = Date.now();
       return Promise.resolve({ ok: true, roundId: hex, game: cfg.game || 'catch', duration: cfg.duration, playsLeft: 9 });
@@ -978,7 +1181,13 @@
       cfg.enabled = true;
       cfg.prizes = cfg.prizes && cfg.prizes.length ? cfg.prizes : [{ minScore: 150, percent: 5 }];
       cfg.topPercent = Math.max.apply(null, cfg.prizes.map(function (p) { return p.percent; }));
-      cfg.duration = cfg.game === 'wheel' || cfg.game === 'scratch' || cfg.game === 'gift' ? 0 : 30;
+      cfg.duration = cfg.game === 'wheel' || cfg.game === 'scratch' || cfg.game === 'gift' || cfg.game === 'cards' ? 0 : 30;
+      if (cfg.game === 'cards') {
+        var cl = cfg.cardLevels || { easy: 5, normal: 10, hard: 15 };
+        cfg.levels = { easy: { percent: cl.easy, swaps: 5 }, normal: { percent: cl.normal, swaps: 7 }, hard: { percent: cl.hard, swaps: 10 } };
+        cfg.cardSmall = cfg.cardSmall || 3;
+        cfg.topPercent = cl.hard;
+      }
       cfg.codeDays = cfg.codeDays || 7;
       renderStrip();
       loadPhoto();

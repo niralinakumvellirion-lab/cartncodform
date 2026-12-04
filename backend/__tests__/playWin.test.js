@@ -248,6 +248,65 @@ describe('gift box (phase 83c)', () => {
   });
 });
 
+describe('Find the product cards (phase 83d)', () => {
+  test('settings: defaults 5/10/15 + small 3; harder must give more; small below easy', () => {
+    const d = g.sanitizeSettings({ ...ON, game: 'cards' }).settings;
+    expect(d.cardLevels).toEqual({ easy: 5, normal: 10, hard: 15 });
+    expect(d.cardSmall).toBe(3);
+    expect(g.sanitizeSettings({ ...ON, cardLevels: { easy: 8, normal: 8, hard: 12 }, cardSmall: 2 }).error).toMatch(/Easy < Normal < Hard/);
+    expect(g.sanitizeSettings({ ...ON, cardLevels: { easy: 5, normal: 9, hard: 12 }, cardSmall: 5 }).error).toMatch(/small card/);
+    expect(g.sanitizeSettings({ ...ON, cardLevels: { easy: 5, normal: 9, hard: 40 }, cardSmall: 2 }).error).toMatch(/1 to 30%/);
+  });
+
+  test('planShuffle: swap count by level; layout follows the swaps', () => {
+    let i = 0;
+    const seq = [0.1, 0.1, 0.9, 0.9]; // [0,1] then [2,1]
+    const p = g.planShuffle('easy', () => seq[i++ % seq.length]);
+    expect(p.swaps).toHaveLength(5);
+    expect(p.swaps[0]).toEqual([0, 1]);
+    expect(p.swaps[1]).toEqual([2, 1]);
+    const layout = ['product', 'small', 'none'];
+    p.swaps.forEach(([a, b]) => { const t = layout[a]; layout[a] = layout[b]; layout[b] = t; });
+    expect(p.layout).toEqual(layout);
+    expect(g.planShuffle('hard').swaps).toHaveLength(10);
+  });
+
+  test('a round: /start plans the shuffle; the pick is checked on the server; the level sets the prize', async () => {
+    await store();
+    await config({ game: 'cards', cardLevels: { easy: 4, normal: 8, hard: 12 }, cardSmall: 2 });
+    const cfg = await g.storefrontConfig(SHOP);
+    expect(cfg.levels).toEqual({ easy: { percent: 4, swaps: 5 }, normal: { percent: 8, swaps: 7 }, hard: { percent: 12, swaps: 10 } });
+    expect(cfg.topPercent).toBe(12);
+    const start = await g.startRound({ shop: SHOP, sessionId: SESSION, level: 'hard' });
+    expect(start.body.swaps).toHaveLength(10);
+    const round = await GameRound.findOne({ roundId: start.body.roundId });
+    expect(round.level).toBe('hard');
+    const productSlot = round.cards.indexOf('product');
+    const id = start.body.roundId;
+    expect((await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: id, pick: productSlot, now: later(2000) })).status).toBe(400); // too soon
+    expect((await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: id, pick: 7, now: later(9000) })).status).toBe(400);
+    const fin = await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: id, pick: productSlot, now: later(9000) });
+    expect(fin.body).toMatchObject({ ok: true, percent: 12, card: 'product' });
+    expect(fin.body.layout).toEqual(round.cards);
+    const again = await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: id, pick: (productSlot + 1) % 3, now: later(9500) });
+    expect(again.body.card).toBe('product'); // the first pick stands
+  });
+
+  test('small card gives the small discount, the empty card nothing; unknown level plays Normal', async () => {
+    await store();
+    await config({ game: 'cards', cardLevels: { easy: 4, normal: 8, hard: 12 }, cardSmall: 2 });
+    const a = await g.startRound({ shop: SHOP, sessionId: SESSION, level: 'cheat' });
+    expect(a.body.level).toBe('normal');
+    const ra = await GameRound.findOne({ roundId: a.body.roundId });
+    const small = await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: a.body.roundId, pick: ra.cards.indexOf('small'), now: later(9000) });
+    expect(small.body.percent).toBe(2);
+    const b = await g.startRound({ shop: SHOP, sessionId: SESSION, level: 'easy' });
+    const rb = await GameRound.findOne({ roundId: b.body.roundId });
+    const none = await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: b.body.roundId, pick: rb.cards.indexOf('none'), now: later(9000) });
+    expect(none.body).toMatchObject({ percent: 0, card: 'none' });
+  });
+});
+
 describe('claim', () => {
   test('makes a one-time percent code and saves the email with consent', async () => {
     await store();

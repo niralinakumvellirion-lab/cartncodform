@@ -20,9 +20,14 @@ export const GAMES = [
   ['wheel', '🎡', 'Spin the wheel', 'One spin and every spin wins. Quick and simple.', 'luck'],
   ['scratch', '🎟️', 'Scratch card', 'Scratch the silver foil to see the prize. Every card wins.', 'luck'],
   ['gift', '🎁', 'Pick a gift box', 'Choose 1 of 3 gift boxes. Every box has a prize.', 'luck'],
+  ['cards', '🃏', 'Find the product', 'Three cards are shuffled; shoppers follow the product card. Harder levels win a bigger discount.', 'cards'],
 ];
 export const gameInfo = (key) => GAMES.find(([k]) => k === key) || GAMES[0];
 export const isLuck = (key) => gameInfo(key)[4] === 'luck';
+export const isCards = (key) => key === 'cards'; // phase 83d
+export const CARD_DEFAULTS = { easy: 5, normal: 10, hard: 15 };
+export const cardLevelsOf = (s) => ({ ...CARD_DEFAULTS, ...((s && s.cardLevels) || {}) });
+export const cardSmallOf = (s) => (s && Number.isFinite(Number(s.cardSmall)) && s.cardSmall !== null && s.cardSmall !== '' ? Number(s.cardSmall) : 3);
 /** Words for the luck games: "every spin / card / box wins". */
 const LUCK_WORDS = { wheel: { noun: 'spin', verb: 'Spin', long: 'spin' }, scratch: { noun: 'card', verb: 'Scratch', long: 'scratch card' }, gift: { noun: 'box', verb: 'Pick a box', long: 'gift box' } };
 export const luckWord = (key) => LUCK_WORDS[key] || LUCK_WORDS.wheel;
@@ -50,6 +55,7 @@ export function demoDoc(s, shopName = 'Your store') {
     game: s.game || 'catch', item: s.item || 'tee', title: s.title, buttonText: s.buttonText,
     accentColor: /^#[0-9A-Fa-f]{6}$/.test(s.accentColor || '') ? s.accentColor : '#F5C518',
     prizes: (s.prizes || []).map((p) => ({ minScore: Number(p.minScore), percent: Number(p.percent) })), codeDays: Number(s.codeDays) || 7,
+    cardLevels: cardLevelsOf(s), cardSmall: cardSmallOf(s),
   };
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<link rel="stylesheet" href="https://cdn.shopify.com/static/fonts/inter/v4/styles.css">'
@@ -119,7 +125,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
   const s = settings || {};
   const accent = /^#[0-9A-Fa-f]{6}$/.test(s.accentColor || '') ? s.accentColor : '#F5C518';
   const ink = inkOn(accent);
-  const top = topPercent(s.prizes);
+  const top = isCards(s.game) ? cardLevelsOf(s).hard : topPercent(s.prizes);
   const icon = ICON[s.item] || ICON.tee;
   const prizes = s.prizes || [];
   const luck = isLuck(s.game);
@@ -129,7 +135,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
       <span className="pwp-ico" style={{ background: rgba(accent, 0.35) }} aria-hidden="true">{icon}</span>
       <span className="pwp-txt">
         <span className="pwp-t1">{stripTitle(s.title, top)}</span>
-        <span className="pwp-t2">{luck ? `${luckWord(s.game).verb} to win · when you pay online` : '30-second game · when you pay online'}</span>
+        <span className="pwp-t2">{isCards(s.game) ? 'Find the product · when you pay online' : luck ? `${luckWord(s.game).verb} to win · when you pay online` : '30-second game · when you pay online'}</span>
       </span>
       <span className="pwp-play">{s.buttonText || 'Play'}</span>
     </div>
@@ -154,7 +160,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
         )}
         {mode === 'game' && (
           <iframe
-            key={JSON.stringify([s.game, s.item, s.title, s.buttonText, accent, prizes, s.codeDays])}
+            key={JSON.stringify([s.game, s.item, s.title, s.buttonText, accent, prizes, s.codeDays, s.cardLevels, s.cardSmall])}
             title="Play the game (preview)"
             data-testid="pwp-play"
             srcDoc={demoDoc(s, shopName)}

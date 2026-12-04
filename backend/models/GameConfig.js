@@ -10,6 +10,9 @@ const gameConfigSchema = new mongoose.Schema({
   buttonText: { type: String, default: '' },
   accentColor: { type: String, default: '' },
   prizes: [{ _id: false, minScore: Number, percent: Number }],
+  // Phase 83d "Find the product": the seller's discount per level and for the small card.
+  cardLevels: { type: new mongoose.Schema({ easy: Number, normal: Number, hard: Number }, { _id: false }), default: undefined },
+  cardSmall: { type: Number, default: undefined },
   codeDays: { type: Number, default: 7 },
   playsPerDay: { type: Number, default: 3 },
   updatedAt: { type: Date, default: Date.now },

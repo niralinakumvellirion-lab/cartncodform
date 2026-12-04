@@ -45,7 +45,7 @@ router.get('/config', guard, async (req, res) => {
 
 router.post('/start', guard, async (req, res) => {
   try {
-    return send(res, await startRound({ shop: req.shop, sessionId: body(req).sessionId }));
+    return send(res, await startRound({ shop: req.shop, sessionId: body(req).sessionId, level: body(req).level }));
   } catch (err) {
     console.error('[game-proxy] start error:', err.message);
     return res.status(500).json({ ok: false, error: 'Something went wrong. Please try again.' });
@@ -55,7 +55,7 @@ router.post('/start', guard, async (req, res) => {
 router.post('/finish', guard, async (req, res) => {
   const b = body(req);
   try {
-    return send(res, await finishRound({ shop: req.shop, sessionId: b.sessionId, roundId: b.roundId, score: b.score }));
+    return send(res, await finishRound({ shop: req.shop, sessionId: b.sessionId, roundId: b.roundId, score: b.score, pick: b.pick }));
   } catch (err) {
     console.error('[game-proxy] finish error:', err.message);
     return res.status(500).json({ ok: false, error: 'Something went wrong. Please try again.' });

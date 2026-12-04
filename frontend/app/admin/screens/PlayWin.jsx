@@ -6,7 +6,17 @@ import ThemeBlockSetup from '../components/ThemeBlockSetup';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
 import { useCurrency } from '../components/money';
 import { shopMoney } from './BackInStock';
-import PlayWinPreview, { ITEMS, topPercent, GAMES, gameInfo, isLuck, luckWord } from './PlayWinPreview';
+import PlayWinPreview, { ITEMS, topPercent, GAMES, gameInfo, isLuck, luckWord, isCards, cardLevelsOf, cardSmallOf } from './PlayWinPreview';
+
+/** Phase 83d — same checks as the server for the card game's discounts. '' = fine. */
+export function cardsProblem(levels, small, maxPercent = 30) {
+  const v = [levels.easy, levels.normal, levels.hard, small].map(Number);
+  if (!v.every((n) => Number.isInteger(n) && n >= 1 && n <= maxPercent)) return `Card discounts must be 1 to ${maxPercent}%.`;
+  if (!(v[0] < v[1] && v[1] < v[2])) return 'Harder levels need a bigger discount: Easy < Normal < Hard.';
+  if (!(v[3] < v[0])) return 'The small card must be less than the Easy discount.';
+  return '';
+}
+export const cardsSummary = (l, sm) => `Easy ${l.easy}% · Normal ${l.normal}% · Hard ${l.hard}% · small card ${sm}%`;
 
 const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 const CODE_DAYS = [1, 3, 7, 14, 30];
@@ -78,8 +88,11 @@ export default function PlayWinScreen({ shop }) {
   const enabled = !!settings.enabled;
   const allowed = data.allowed !== false;
   const dirty = savedJson !== '' && JSON.stringify(settings) !== savedJson;
-  const problem = prizeProblem(settings.prizes, limits.maxScore, limits.maxPercent);
-  const top = topPercent(settings.prizes);
+  const cards = isCards(settings.game);
+  const cl = cardLevelsOf(settings);
+  const cs = cardSmallOf(settings);
+  const problem = cards ? cardsProblem(cl, cs, limits.maxPercent) : prizeProblem(settings.prizes, limits.maxScore, limits.maxPercent);
+  const top = cards ? cl.hard : topPercent(settings.prizes);
   const themeHref = addProductBlockUrl(shop, 'play-win');
   const itemName = (ITEMS.find(([k]) => k === settings.item) || ITEMS[0])[2];
   const luck = isLuck(settings.game);
@@ -109,7 +122,7 @@ export default function PlayWinScreen({ shop }) {
     setSaving(true);
     setError('');
     try {
-      const clean = { ...settings, prizes: [...settings.prizes].sort((a, b) => a.minScore - b.minScore) };
+      const clean = { ...settings, prizes: [...settings.prizes].sort((a, b) => a.minScore - b.minScore), cardLevels: cl, cardSmall: cs };
       const d = await apiSend(`/api/play-win/${shop}`, 'PUT', clean);
       setData(d);
       setSettings(d.settings);
@@ -127,9 +140,9 @@ export default function PlayWinScreen({ shop }) {
   }
 
   const sections = [
-    { id: 'game', icon: 'game', title: 'Choose a game', summary: `${gInfo[2]} · ${luck ? `every ${luckWord(settings.game).noun} wins` : '30-second skill game'}` },
+    { id: 'game', icon: 'game', title: 'Choose a game', summary: `${gInfo[2]} · ${cards ? 'harder levels win more' : luck ? `every ${luckWord(settings.game).noun} wins` : '30-second skill game'}` },
     { id: 'look', icon: 'game', title: 'Game look', summary: `${itemName} · ${settings.accentColor} · “${settings.buttonText}” button` },
-    { id: 'prizes', icon: 'gift', title: 'Prizes', summary: `${prizeSummary(settings.prizes, luck)} · code works ${settings.codeDays} day${settings.codeDays === 1 ? '' : 's'}` },
+    { id: 'prizes', icon: 'gift', title: 'Prizes', summary: `${cards ? cardsSummary(cl, cs) : prizeSummary(settings.prizes, luck)} · code works ${settings.codeDays} day${settings.codeDays === 1 ? '' : 's'}` },
     { id: 'live', icon: 'pin', title: 'Where it shows', summary: 'Product page, under the price' },
   ];
 
@@ -178,6 +191,19 @@ export default function PlayWinScreen({ shop }) {
     ),
     prizes: (
       <div role="group" aria-label="Prizes">
+        {cards ? (<>
+          <p className="pw-help" style={{ margin: '0 0 10px' }}>Shoppers pick a level, then follow the product card while the three cards shuffle. Finding it wins that level’s discount; the small card wins a little; the empty card wins nothing. Harder levels shuffle more and faster, so set a bigger discount for them.</p>
+          <div className="pw-cardgrid" data-testid="pw-card-discounts">
+            {[['easy', 'Easy', '5 swaps, slow'], ['normal', 'Normal', '7 swaps'], ['hard', 'Hard', '10 swaps, fast']].map(([k, label, hint]) => (
+              <label key={k}>{label}<small>{hint}</small>
+                <span><input type="number" min={1} max={limits.maxPercent} value={cl[k]} onChange={(e) => set({ cardLevels: { ...cl, [k]: Number(e.target.value) } })} style={{ ...ui.input, width: 70 }} aria-label={`${label} discount`} />%</span>
+              </label>
+            ))}
+            <label>Small card<small>a little treat</small>
+              <span><input type="number" min={1} max={limits.maxPercent} value={cs} onChange={(e) => set({ cardSmall: Number(e.target.value) })} style={{ ...ui.input, width: 70 }} aria-label="Small card discount" />%</span>
+            </label>
+          </div>
+        </>) : (<>
         <p className="pw-help" style={{ margin: '0 0 10px' }}>{luck
           ? `Every ${luckWord(settings.game).noun} wins one of these. The smallest discount comes up most often, the biggest rarely (with 3 levels: about 6 in 10, 3 in 10 and 1 in 10).`
           : `Shoppers score 10 per item, 30 per star, and lose 20 per bomb in 30 seconds (up to ${limits.maxScore}). The highest level they reach wins.`}</p>
@@ -202,6 +228,7 @@ export default function PlayWinScreen({ shop }) {
           ))}
         </div>
         {settings.prizes.length < MAX_LEVELS && <button type="button" className="pw-link" onClick={addLevel}>+ Add a level</button>}
+        </>)}
         {problem && <p style={{ ...ui.error, margin: '8px 0 0' }} role="alert">{problem}</p>}
         <div className="pw-row">
           <label style={ui.field}>Code works for
@@ -280,7 +307,7 @@ export default function PlayWinScreen({ shop }) {
               <h2 className="pw-cardtitle">Set up in 3 steps</h2>
               <ol className="pw-checks">
                 <li className="is-done"><span className="pw-mark" aria-hidden="true">✓</span><span className="pw-checklabel">Turn on Play & win<span className="pw-sr"> (done)</span></span></li>
-                <li className="is-done"><span className="pw-mark" aria-hidden="true">✓</span><span className="pw-checklabel">Choose the prizes<span className="pw-sr"> (done)</span><span className="pw-help">{prizeSummary(settings.prizes, luck)}. Change them in “Prizes”.</span></span></li>
+                <li className="is-done"><span className="pw-mark" aria-hidden="true">✓</span><span className="pw-checklabel">Choose the prizes<span className="pw-sr"> (done)</span><span className="pw-help">{cards ? cardsSummary(cl, cs) : prizeSummary(settings.prizes, luck)}. Change them in “Prizes”.</span></span></li>
                 <li>
                   <span className="pw-mark" aria-hidden="true">3</span>
                   <span className="pw-checklabel">Add Play & win to your product page<span className="pw-help">Do this once in your theme editor, then click Save there.</span></span>
@@ -477,6 +504,10 @@ const CSS = `
 .pw-section.is-open .pw-sectionaction{box-shadow:none;background:transparent;color:#616161}
 .pw-sectionbody{padding:0 16px 16px 60px}
 .pw-items{display:flex;flex-wrap:wrap;gap:8px}
+.pw-cardgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:0 0 4px}
+.pw-cardgrid label{display:flex;flex-direction:column;gap:3px;font-size:13px;font-weight:550;color:#303030;padding:10px 12px;border:1px solid #EBEBEB;border-radius:10px}
+.pw-cardgrid small{font-size:12px;font-weight:400;color:#616161}
+.pw-cardgrid span{display:inline-flex;align-items:center;gap:6px;margin-top:4px}
 .pw-games{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
 .pw-games button{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:12px;border-radius:10px;border:1px solid #D4D4D4;background:#fff;color:#303030;cursor:pointer;font-family:inherit}
 .pw-games button[aria-checked="true"]{border-color:#303030;box-shadow:0 0 0 1px #303030;background:#F7F7F7}
