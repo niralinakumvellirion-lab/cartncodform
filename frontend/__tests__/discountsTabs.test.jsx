@@ -116,6 +116,7 @@ describe('Discounts home and editors', () => {
     fireEvent.click(screen.getByRole('button', { name: '← Discounts' }));
     expect(within(screen.getByRole('button', { name: 'Popup offer' })).getByText('Unsaved')).toBeInTheDocument();
     await openEditor('Birthday gift');
+    fireEvent.click(within(panel('birthday')).getByTestId('bd-collect-switch')); // phase 79: main switch first
     const entryRow = within(panel('birthday')).getAllByRole('switch')
       .find((el) => el.closest('div').parentElement.textContent.includes('Entry popup'));
     fireEvent.click(entryRow);
@@ -128,6 +129,36 @@ describe('Discounts home and editors', () => {
     expect(body.pushDiscount).toBeUndefined();
     expect(screen.getByDisplayValue('Not saved yet')).toBeInTheDocument();
     expect(within(panel('popup')).getByTestId('disc-savebar')).toHaveTextContent('Unsaved changes');
+  });
+
+  // Phase 79: "How do you collect birthdays?" — one main switch; the 5 ways and each way's details follow it.
+  it('Birthday: main switch shows the 5 ways; details of a way open only when it is on; main off turns all off', async () => {
+    render(<Discounts shop={SHOP} />);
+    await openEditor('Birthday gift');
+    const p = panel('birthday');
+    const main = within(p).getByTestId('bd-collect-switch');
+    expect(main).toHaveAttribute('aria-checked', 'false');
+    expect(within(p).queryByTestId('bd-ways')).toBeNull();
+    fireEvent.click(main);
+    expect(main).toHaveAttribute('aria-checked', 'true');
+    const ways = within(p).getByTestId('bd-ways');
+    for (const w of ['Sign-in and registration form', 'Entry popup', 'After the first COD order', 'Product page box', 'Top announcement banner']) {
+      expect(ways).toHaveTextContent(w);
+    }
+    expect(within(p).queryByTestId('bd-popup-details')).toBeNull();
+    const entry = within(ways).getAllByRole('switch').find((el) => el.parentElement.textContent.includes('Entry popup'));
+    fireEvent.click(entry);
+    expect(within(p).getByTestId('bd-popup-details')).toHaveTextContent('When is your birthday?');
+    fireEvent.click(within(within(p).getByTestId('disc-savebar')).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(discountPatches()).toHaveLength(1));
+    expect(discountPatches()[0][2].birthdayCapture.popup.enabled).toBe(true);
+    fireEvent.click(main); // off: every way off, list closes
+    expect(main).toHaveAttribute('aria-checked', 'false');
+    expect(within(p).queryByTestId('bd-ways')).toBeNull();
+    fireEvent.click(within(within(p).getByTestId('disc-savebar')).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(discountPatches()).toHaveLength(2));
+    const bc = discountPatches()[1][2].birthdayCapture;
+    expect([bc.popup.enabled, bc.postOrder.enabled, bc.productPage.enabled, bc.banner.enabled]).toEqual([false, false, false, false]);
   });
 
   it('Discard puts the editor back as it was saved', async () => {
