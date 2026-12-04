@@ -15,8 +15,8 @@ function walk(d, out = []) {
 }
 
 describe('admin font', () => {
-  it('admin layout loads the Inter stylesheet from Shopify', () => {
-    const layout = fs.readFileSync(path.join(__dirname, '..', 'app/admin/layout.js'), 'utf8');
+  it('admin <head> loads the Inter stylesheet from Shopify', () => {
+    const layout = fs.readFileSync(path.join(__dirname, '..', 'app/components/AdminHead.js'), 'utf8'); // phase 78: moved to <head>
     expect(layout).toContain('https://cdn.shopify.com/static/fonts/inter/v4/styles.css');
   });
   it('no admin font stack starts with a system font before Inter', () => {
