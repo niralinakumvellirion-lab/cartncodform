@@ -177,6 +177,51 @@ describe('rounds', () => {
   });
 });
 
+// Phase 83a — game picker + Spin the wheel (a luck game: the server picks the prize).
+describe('games (phase 83a)', () => {
+  test('settings keep a known game; anything else falls back to catch', () => {
+    expect(g.sanitizeSettings({ ...ON, game: 'wheel' }).settings.game).toBe('wheel');
+    expect(g.sanitizeSettings({ ...ON, game: 'hack' }).settings.game).toBe('catch');
+    expect(g.sanitizeSettings({ ...ON }).settings.game).toBe('catch');
+  });
+
+  test('pickLuckPrize: lowest most often (60/30/10), every play wins', () => {
+    const p = ON.prizes;
+    expect(g.pickLuckPrize(p, () => 0)).toBe(5);
+    expect(g.pickLuckPrize(p, () => 0.59)).toBe(5);
+    expect(g.pickLuckPrize(p, () => 0.61)).toBe(7);
+    expect(g.pickLuckPrize(p, () => 0.89)).toBe(7);
+    expect(g.pickLuckPrize(p, () => 0.95)).toBe(10);
+    expect(g.pickLuckPrize([{ minScore: 1, percent: 8 }, { minScore: 2, percent: 4 }], () => 0.5)).toBe(4); // 70/30, sorted by %
+    expect(g.pickLuckPrize([{ minScore: 1, percent: 6 }], () => 0.99)).toBe(6);
+    expect(g.pickLuckPrize([], () => 0.5)).toBe(0);
+  });
+
+  test('wheel round: short, ignores the browser score, the server picks the prize; storefront config says wheel', async () => {
+    await store();
+    await config({ game: 'wheel' });
+    const cfg = await g.storefrontConfig(SHOP);
+    expect(cfg.game).toBe('wheel');
+    expect(cfg.duration).toBe(0);
+    const start = await g.startRound({ shop: SHOP, sessionId: SESSION });
+    expect(start.body.game).toBe('wheel');
+    expect((await GameRound.findOne({ roundId: start.body.roundId })).game).toBe('wheel');
+    const early = await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: start.body.roundId, score: 0, now: later(1000) });
+    expect(early.status).toBe(400);
+    const fin = await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: start.body.roundId, score: 99999, now: later(3000), rand: () => 0.95 });
+    expect(fin.body).toEqual({ ok: true, score: 0, percent: 10 });
+  });
+
+  test('the game is fixed when the round starts (switching mid-round does not change the rules)', async () => {
+    await store();
+    await config({ game: 'catch' });
+    const start = await g.startRound({ shop: SHOP, sessionId: SESSION });
+    await GameConfig.updateOne({ shopDomain: SHOP }, { game: 'wheel' });
+    const quick = await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: start.body.roundId, score: 400, now: later(3000) });
+    expect(quick.status).toBe(400); // still a 30-second catch round
+  });
+});
+
 describe('claim', () => {
   test('makes a one-time percent code and saves the email with consent', async () => {
     await store();

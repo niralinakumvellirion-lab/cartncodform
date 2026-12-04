@@ -177,3 +177,28 @@ test('every admin page links Play & win in the nav', () => {
   expect(withNav.length).toBeGreaterThan(10);
   withNav.forEach((p) => expect(fs.readFileSync(p, 'utf8')).toContain('<a href="/admin/play-win" rel="play-win">Play &amp; win</a>'));
 });
+
+// Phase 83a — game picker; luck games hide the score.
+test('Game section: pick Spin the wheel; prizes drop the score; preview shows the wheel; Save sends the game', async () => {
+  await renderScreen();
+  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  const group = screen.getByRole('radiogroup', { name: 'Games' });
+  expect(within(group).getByTestId('pw-game-catch')).toHaveAttribute('aria-checked', 'true');
+  fireEvent.click(within(group).getByTestId('pw-game-wheel'));
+  expect(within(group).getByTestId('pw-game-wheel')).toHaveAttribute('aria-checked', 'true');
+  expect(screen.getByTestId('pwp-wheel')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Prizes' }));
+  expect(screen.queryByLabelText('Level 1 score')).toBeNull();
+  expect(screen.getByText(/Every spin wins one of these/)).toBeInTheDocument();
+  expect(prizeSummary(SETTINGS.prizes, true)).toBe('5%, 7%, 10% off');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(apiSend).toHaveBeenCalled());
+  expect(apiSend.mock.calls[0][2].game).toBe('wheel');
+});
+
+test('wheelSlices: smallest prize on more slices', () => {
+  const { wheelSlices } = require('../app/admin/screens/PlayWinPreview');
+  expect(wheelSlices(SETTINGS.prizes)).toEqual([5, 7, 5, 10, 5, 7]);
+  expect(wheelSlices([{ minScore: 1, percent: 8 }, { minScore: 2, percent: 4 }])).toEqual([4, 8, 4, 4, 8, 4]);
+  expect(wheelSlices([{ minScore: 1, percent: 6 }])).toEqual([6, 6, 6, 6, 6, 6]);
+});

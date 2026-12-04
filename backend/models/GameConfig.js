@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const gameConfigSchema = new mongoose.Schema({
   shopDomain: { type: String, required: true, unique: true, lowercase: true, trim: true },
   enabled: { type: Boolean, default: false },
+  game: { type: String, default: 'catch' }, // phase 83a: which game (utils/playWin.js GAMES)
   item: { type: String, default: 'tee' },
   title: { type: String, default: '' },
   buttonText: { type: String, default: '' },

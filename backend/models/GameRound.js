@@ -9,6 +9,7 @@ const gameRoundSchema = new mongoose.Schema({
   roundId: { type: String, required: true },
   sessionId: { type: String, required: true },
   startedAt: { type: Date, default: Date.now },
+  game: { type: String, default: 'catch' }, // phase 83a: the game when the round started
   finishedAt: { type: Date, default: null },
   score: { type: Number, default: null },
   percent: { type: Number, default: 0 },
