@@ -57,6 +57,25 @@ function perItemDiscount(amountPerQuantity, percent) {
   return (off / 100).toFixed(2);
 }
 
+/**
+ * 'free' steps (Buy X get Y free, Phase 86): the `freeQty` cheapest units of the product's paid lines
+ * cost nothing. Returns [{ id, quantity }] — the lines and how many of their units are free.
+ */
+function freeUnits(lines, freeQty) {
+  let left = Math.max(0, Math.floor(Number(freeQty) || 0));
+  const byPrice = lines.slice().sort((a, b) =>
+    Number(a.cost && a.cost.amountPerQuantity && a.cost.amountPerQuantity.amount) -
+    Number(b.cost && b.cost.amountPerQuantity && b.cost.amountPerQuantity.amount));
+  const out = [];
+  for (const line of byPrice) {
+    if (left <= 0) break;
+    const n = Math.min(left, Number(line.quantity) || 0);
+    if (n > 0) out.push({ id: line.id, quantity: n });
+    left -= n;
+  }
+  return out;
+}
+
 function noDiscount() {
   return { operations: [] };
 }
@@ -144,6 +163,7 @@ function run(input) {
   // 'amount' tiers: a flat amount off the product's lines together (not per item). The amount is
   // set in the shop's currency; presentmentCurrencyRate converts it to the cart's currency.
   const isAmount = config.discountType === 'amount';
+  const isFree = config.discountType === 'free';
   const rate = Number(input && input.presentmentCurrencyRate) || 1;
   const currency = (input && input.cart && input.cart.cost && input.cart.cost.subtotalAmount &&
     input.cart.cost.subtotalAmount.currencyCode) || '';
@@ -152,7 +172,16 @@ function run(input) {
   const candidates = [];
   for (const { tier, lines } of reached) {
     const targets = lines.map((l) => ({ cartLine: { id: l.id } }));
-    if (isAmount) {
+    if (isFree) {
+      const free = Number(tier.freeQty) || 0;
+      const units = freeUnits(lines, free);
+      if (units.length === 0) continue;
+      candidates.push({
+        targets: units.map((u) => ({ cartLine: { id: u.id, quantity: u.quantity } })),
+        value: { percentage: { value: '100' } },
+        message: `Buy ${tier.minQty - free}, get ${free} free`,
+      });
+    } else if (isAmount) {
       const amount = Math.round(Number(tier.amount) * rate * 100) / 100;
       if (!(amount > 0)) continue;
       candidates.push({
@@ -244,4 +273,5 @@ module.exports = {
   discountedUnitCents,
   perItemDiscount,
   coversProduct,
+  freeUnits,
 };

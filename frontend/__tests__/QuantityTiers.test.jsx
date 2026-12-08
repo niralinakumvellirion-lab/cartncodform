@@ -180,3 +180,34 @@ describe('productsFromPick', () => {
     expect(productsFromPick(null)).toEqual([]);
   });
 });
+
+describe('Buy X, get Y free (Phase 86)', () => {
+  it('a template without an id is saved as a new offer with its free units', async () => {
+    apiSend.mockResolvedValue({ synced: true, offer: offerOf() });
+    render(
+      <QuantityTiers
+        shopDomain={SHOP} onSaved={jest.fn()} onBack={jest.fn()}
+        offer={{ name: 'Buy 1, get 1 free', discountType: 'free', tiers: [{ minQty: 2, freeQty: 1, percent: 0, badge: '' }] }}
+      />
+    );
+    expect(screen.getByLabelText('Tier 1 buy quantity')).toHaveValue(1);
+    expect(screen.getByLabelText('Tier 1 free quantity')).toHaveValue(1);
+    // Buy 2, get 3 free → 5 units in all
+    fireEvent.change(screen.getByLabelText('Tier 1 free quantity'), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('Tier 1 buy quantity'), { target: { value: '2' } });
+    save();
+    await waitFor(() => expect(apiSend).toHaveBeenCalledTimes(1));
+    const [url, method, body] = apiSend.mock.calls[0];
+    expect([url, method]).toEqual([`/api/offers/${SHOP}`, 'POST']);
+    expect(body.discountType).toBe('free');
+    expect(body.tiers[0]).toMatchObject({ minQty: 5, freeQty: 3 });
+    expect(body.tiers[0]).not.toHaveProperty('percent');
+  });
+
+  it('switching an offer to free units fills in Buy 1 get 1', () => {
+    renderTiers(false);
+    fireEvent.click(screen.getByLabelText('Buy X, get Y free'));
+    expect(screen.getByLabelText('Tier 1 buy quantity')).toHaveValue(1);
+    expect(screen.getByLabelText('Tier 1 free quantity')).toHaveValue(1);
+  });
+});

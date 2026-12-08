@@ -30,8 +30,8 @@ export const STYLE_PRESETS = [
 ];
 
 function initTiers(raw) {
-  if (Array.isArray(raw) && raw.length) return raw.map((t) => ({ subtitle: '', amount: 0, ...t }));
-  return DEFAULT_TIERS.map((t) => ({ subtitle: '', amount: 0, ...t }));
+  if (Array.isArray(raw) && raw.length) return raw.map((t) => ({ subtitle: '', amount: 0, freeQty: 0, ...t }));
+  return DEFAULT_TIERS.map((t) => ({ subtitle: '', amount: 0, freeQty: 0, ...t }));
 }
 
 /**
@@ -65,10 +65,17 @@ export const COMBINE_OPTIONS = [
 ];
 
 // How each tier discounts the bundle. 'amount' = a flat amount off the whole bundle.
+// 'free' = Buy X get Y free (Phase 86): minQty = X + Y units in all, freeQty = Y.
 export const DISCOUNT_TYPES = [
   { value: 'percent', label: '% off each item' },
   { value: 'amount', label: 'Flat amount off the bundle' },
+  { value: 'free', label: 'Buy X, get Y free' },
 ];
+
+/** "Buy" count of a free-units tier (units the shopper pays for). */
+export function buyQty(tier) {
+  return Math.max(0, Number(tier.minQty) - (Number(tier.freeQty) || 0));
+}
 
 export const MAX_OFFER_PRODUCTS = 50;
 
@@ -115,7 +122,9 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
     shippingDiscounts: !!(qt.combinesWith && qt.combinesWith.shippingDiscounts),
   }));
   const [tiers, setTiers] = useState(() => initTiers(qt.tiers));
-  const [discountType, setDiscountType] = useState(qt.discountType === 'amount' ? 'amount' : 'percent');
+  const [discountType, setDiscountType] = useState(
+    DISCOUNT_TYPES.some((d) => d.value === qt.discountType) ? qt.discountType : 'percent'
+  );
 
   // Switching to flat amounts: give empty tiers a starting amount (100, 200, ...) so the
   // preview shows something sensible; the merchant then types their own.
@@ -123,6 +132,13 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
     setDiscountType(next);
     if (next === 'amount') {
       setTiers((prev) => prev.map((t, i) => (Number(t.amount) > 0 ? t : { ...t, amount: (i + 1) * 100 })));
+    } else if (next === 'free') {
+      // Buy 1 get 1, Buy 2 get 2, ... unless the rows already make sense as free units.
+      setTiers((prev) => prev.map((t, i) => {
+        const f = Number(t.freeQty);
+        if (Number.isInteger(f) && f >= 1 && f < Number(t.minQty)) return t;
+        return { ...t, minQty: (i + 1) * 2, freeQty: i + 1 };
+      }));
     } else {
       setTiers((prev) => prev.map((t, i) => (Number(t.percent) > 0 ? t : { ...t, percent: (i + 1) * 5 })));
     }
@@ -162,7 +178,11 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
       const lastQty = prev.length ? prev[prev.length - 1].minQty : 1;
       const lastPct = prev.length ? Number(prev[prev.length - 1].percent) || 0 : 0;
       const lastAmt = prev.length ? Number(prev[prev.length - 1].amount) || 0 : 0;
-      return [...prev, { minQty: lastQty + 1, percent: lastPct + 5, amount: lastAmt + 100, badge: '', subtitle: '' }];
+      const lastFree = prev.length ? Number(prev[prev.length - 1].freeQty) || 0 : 0;
+      return [...prev, {
+        minQty: lastQty + (lastFree ? 2 : 1), percent: lastPct + 5, amount: lastAmt + 100, freeQty: lastFree + 1,
+        badge: '', subtitle: '',
+      }];
     });
   }, []);
 
@@ -227,6 +247,9 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
           errs.tiers = `Row ${i + 1}: discount must be an integer between 1 and 80`;
         if (discountType === 'amount' && (!Number.isFinite(amt) || amt < 1 || amt > 1000000))
           errs.tiers = `Row ${i + 1}: amount off must be between 1 and 1,000,000`;
+        const free = Number(tiers[i].freeQty);
+        if (discountType === 'free' && (!Number.isInteger(free) || free < 1 || free >= qty))
+          errs.tiers = `Row ${i + 1}: buy at least 1 and get at least 1 free`;
         if (String(tiers[i].badge || '').length > 20)
           errs.tiers = `Row ${i + 1}: badge must be 20 characters or fewer`;
         if (String(tiers[i].subtitle || '').length > 40)
@@ -235,6 +258,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
           if (qty <= Number(tiers[i - 1].minQty)) errs.tiers = 'Minimum quantities must strictly increase row by row';
           if (discountType === 'percent' && pct <= Number(tiers[i - 1].percent)) errs.tiers = 'Discounts must strictly increase row by row';
           if (discountType === 'amount' && amt <= Number(tiers[i - 1].amount)) errs.tiers = 'Amounts off must strictly increase row by row';
+          if (discountType === 'free' && free <= Number(tiers[i - 1].freeQty)) errs.tiers = 'Free items must go up row by row';
         }
       }
     }
@@ -270,7 +294,9 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
         minQty: Number(t.minQty),
         ...(discountType === 'amount'
           ? { amount: Math.round(Number(t.amount) * 100) / 100 }
-          : { percent: Number(t.percent) }),
+          : discountType === 'free'
+            ? { freeQty: Number(t.freeQty) }
+            : { percent: Number(t.percent) }),
         badge: String(t.badge || '').slice(0, 20),
         subtitle: String(t.subtitle || '').trim().slice(0, 40),
         ...(t.freeShipping ? { freeShipping: true } : {}),
@@ -451,6 +477,11 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
               {opt.label}
             </label>
           ))}
+          {discountType === 'free' && (
+            <span style={styles.hint}>
+              Example: Buy 1, get 1 free — the shopper adds 2 and pays for 1. The cheapest items are the free ones.
+            </span>
+          )}
           {discountType === 'amount' && (
             <span style={styles.hint}>
               Example: Buy 2, save 200 off the two items together. Amounts are in your store&apos;s currency.
@@ -460,7 +491,11 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
         <table style={styles.table} aria-label="Discount tiers">
           <thead>
             <tr>
-              {['Buy at least', discountType === 'amount' ? 'Amount off' : 'Discount (%)', 'Badge', 'Subtitle', ''].map((h) => (
+              {[
+                discountType === 'free' ? 'Buy' : 'Buy at least',
+                discountType === 'free' ? 'Get free' : discountType === 'amount' ? 'Amount off' : 'Discount (%)',
+                'Badge', 'Subtitle', '',
+              ].map((h) => (
                 <th key={h} style={styles.th}>{h}</th>
               ))}
             </tr>
@@ -469,6 +504,17 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
             {tiers.map((tier, i) => (
               <tr key={i}>
                 <td style={styles.td}>
+                  {discountType === 'free' ? (
+                    <input
+                      type="number"
+                      min={1}
+                      max={98}
+                      value={buyQty(tier)}
+                      onChange={(e) => updateTier(i, 'minQty', Number(e.target.value) + (Number(tier.freeQty) || 0))}
+                      style={styles.numInput}
+                      aria-label={`Tier ${i + 1} buy quantity`}
+                    />
+                  ) : (
                   <input
                     type="number"
                     min={2}
@@ -478,9 +524,24 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
                     style={styles.numInput}
                     aria-label={`Tier ${i + 1} minimum quantity`}
                   />
+                  )}
                 </td>
                 <td style={styles.td}>
-                  {discountType === 'amount' ? (
+                  {discountType === 'free' ? (
+                    <input
+                      type="number"
+                      min={1}
+                      max={98}
+                      value={tier.freeQty}
+                      onChange={(e) => {
+                        const f = Number(e.target.value);
+                        updateTier(i, 'minQty', buyQty(tier) + f);
+                        updateTier(i, 'freeQty', f);
+                      }}
+                      style={styles.numInput}
+                      aria-label={`Tier ${i + 1} free quantity`}
+                    />
+                  ) : discountType === 'amount' ? (
                     <input
                       type="number"
                       min={1}

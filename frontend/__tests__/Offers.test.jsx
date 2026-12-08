@@ -5,6 +5,7 @@ import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
 import Offers, { whereText, tiersText } from '../app/admin/screens/Offers';
+import { TEMPLATES } from '../app/admin/screens/OfferTemplates';
 
 const SHOP = 'test.myshopify.com';
 
@@ -113,6 +114,29 @@ describe('actions', () => {
     fireEvent.click(screen.getByRole('button', { name: '← All upsell offers' }));
     expect(await screen.findByText('Store-wide')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create offer' }));
-    expect(screen.getByLabelText('Offer name')).toHaveValue('Buy more, save more');
+    // Phase 86: Create offer opens the template gallery first
+    fireEvent.click(screen.getByRole('button', { name: 'Use template: Volume discount' }));
+    expect(screen.getByLabelText('Offer name')).toHaveValue('Volume discount');
+  });
+
+  it('the gallery offers every template, fills the editor, and goes back to the list', async () => {
+    render(<Offers shopDomain={SHOP} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create offer' }));
+    for (const t of TEMPLATES) {
+      expect(screen.getByRole('button', { name: `Use template: ${t.title}` })).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Use template: Buy X, get Y free' }));
+    expect(screen.getByLabelText('Offer name')).toHaveValue('Buy 1, get 1 free');
+    expect(screen.getByLabelText('Tier 2 buy quantity')).toHaveValue(2);
+    expect(screen.getByLabelText('Tier 2 free quantity')).toHaveValue(3);
+    fireEvent.click(screen.getByRole('button', { name: '← All upsell offers' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create offer' }));
+    fireEvent.click(screen.getByRole('button', { name: '← All upsell offers' }));
+    expect(await screen.findByText('Store-wide')).toBeInTheDocument();
+  });
+
+  it('free-unit offers read as "Buy 1, get 1 free" in the list', () => {
+    expect(tiersText({ discountType: 'free', tiers: [{ minQty: 2, freeQty: 1 }, { minQty: 5, freeQty: 3 }] }))
+      .toBe('Buy 1, get 1 free · Buy 2, get 3 free');
   });
 });
