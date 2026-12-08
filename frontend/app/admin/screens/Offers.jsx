@@ -36,7 +36,7 @@ export function tiersText(offer) {
     .join(' · ');
 }
 
-export default function Offers({ shopDomain }) {
+export default function Offers({ shopDomain, startTemplate, onTemplateUsed }) {
   const [offers, setOffers] = useState(null);
   const [limits, setLimits] = useState({ maxOffers: 10 });
   const [loadError, setLoadError] = useState('');
@@ -58,6 +58,14 @@ export default function Offers({ shopDomain }) {
   }, [shopDomain]);
 
   useEffect(() => { if (shopDomain) load(); }, [shopDomain, load]);
+
+  // Phase 86: a template picked on the Discounts page opens the editor already filled in.
+  useEffect(() => {
+    if (!startTemplate) return;
+    setPicking(false);
+    setEditing({ ...startTemplate });
+    if (onTemplateUsed) onTemplateUsed();
+  }, [startTemplate, onTemplateUsed]);
 
   async function toggle(offer) {
     setBusyId(offer.id);

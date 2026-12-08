@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import Offers from './Offers';
+import { TEMPLATES } from './OfferTemplates';
 import { resolvePostOrderColors } from '../lib/postOrderColors';
 import { resolveProductBoxColors } from '../lib/productBoxColors';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
@@ -614,7 +615,7 @@ const HOME_ICONS = {
  * Phase 57 — the Discounts home in the simple design: a header with how many are on, a setup checklist and one row
  * per discount (On badge, plain summary, Edit). Edit opens that discount's editor.
  */
-function DiscountsHome({ config, offers, loading, error, dirty, onOpen }) {
+function DiscountsHome({ config, offers, loading, error, dirty, onOpen, onTemplate }) {
   const sum = discountSummaries(config, offers);
   const onCount = HOME_ROWS.filter((r) => sum[r.key].on).length;
   return (
@@ -667,6 +668,23 @@ function DiscountsHome({ config, offers, loading, error, dirty, onOpen }) {
               </div>
             ))}
           </section>
+          {/* Phase 86: upsell templates right on the Discounts page; a card opens the offer editor filled in. */}
+          {onTemplate && (
+            <section className="disc-card" aria-label="Upsell templates">
+              <h2 className="disc-title">Start an upsell from a template</h2>
+              <p className="disc-help">Pick one and change anything before you save.</p>
+              <div className="disc-tpls">
+                {TEMPLATES.map((t) => (
+                  <button key={t.key} type="button" className="disc-tpl" aria-label={`Use template: ${t.title}`} onClick={() => onTemplate(t.offer)}>
+                    <span className="disc-tpltitle">{t.title}</span>
+                    <span className="disc-help">{t.text}</span>
+                    <span className="disc-tplex">{t.example.map((e) => <span key={e}>{e}</span>)}</span>
+                    <span className="disc-tpluse">Use template</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </>
       )}
     </>
@@ -674,6 +692,14 @@ function DiscountsHome({ config, offers, loading, error, dirty, onOpen }) {
 }
 
 const HOME_CSS = `
+.disc-tpls{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:12px}
+.disc-tpl{display:flex;flex-direction:column;gap:6px;text-align:left;padding:14px;border-radius:10px;border:1px solid #E3E3E3;background:#fff;cursor:pointer;font-family:inherit}
+.disc-tpl:hover{background:#FAFAFA;border-color:#B5B5B5}
+.disc-tpl:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
+.disc-tpltitle{font-size:14px;line-height:20px;font-weight:650;color:#303030}
+.disc-tplex{display:flex;flex-direction:column;gap:4px}
+.disc-tplex span{font-size:12px;color:#303030;background:#F1F1F1;border-radius:6px;padding:3px 8px}
+.disc-tpluse{margin-top:auto;padding-top:4px;font-size:13px;font-weight:550;color:#005BD3}
 .disc-head,.disc-edithead{padding:4px 2px 0;margin-bottom:16px}
 .disc-titlerow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .disc-h1{font-size:20px;line-height:28px;font-weight:650;margin:0;color:#303030;letter-spacing:-.01em}
@@ -739,6 +765,7 @@ export default function Discounts({ shop }) {
   const [basePreview, setBasePreview] = useState(null); // popup colours as last loaded/saved
   const [savedTab, setSavedTab] = useState('');        // which tab the last save/error belongs to
   const [offers, setOffers] = useState(null);          // Phase 86: upsell offers, for the home row (null = not loaded)
+  const [startTemplate, setStartTemplate] = useState(null); // Phase 86: template picked on home → opens the offer editor
   // Phase 80: the main switch IS the Birthday gift on/off (birthdayDiscount.enabled), saved with Save — so the
   // Discounts home row and this page always agree. Off also turns every way of asking off.
   const bdWays = config.birthdayCapture || {};
@@ -912,7 +939,12 @@ export default function Discounts({ shop }) {
     <div style={{ ...DS.page, maxWidth: tab === 'home' ? 1000 : 760 }}>
       <style>{FOCUS_CSS + HOME_CSS}</style>
       {tab === 'home' ? (
-        <DiscountsHome config={config} offers={offers} loading={loading} error={error} shop={shop} dirty={TAB_DIRTY} onOpen={changeTab} />
+        <DiscountsHome config={config} offers={offers} loading={loading} error={error} shop={shop} dirty={TAB_DIRTY} onOpen={changeTab}
+          onTemplate={(values) => {
+            setStartTemplate({ ...values });
+            changeTab('tiers');
+            if (typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, 0);
+          }} />
       ) : (
         <div className="disc-edithead">
           <button type="button" className="disc-back" onClick={() => changeTab('home')}>← Discounts</button>
@@ -2519,7 +2551,7 @@ export default function Discounts({ shop }) {
       {/* ── Upsell offers (Phase 85: list of offers, each with its own save + sync) ── */}
       {!loading && (
         <div role="tabpanel" id="disc-panel-tiers" aria-labelledby="disc-tab-tiers" style={{ display: tab === 'tiers' ? 'block' : 'none' }}>
-        <Offers shopDomain={shop} />
+        <Offers shopDomain={shop} startTemplate={startTemplate} onTemplateUsed={() => setStartTemplate(null)} />
         </div>
       )}
     </div>
