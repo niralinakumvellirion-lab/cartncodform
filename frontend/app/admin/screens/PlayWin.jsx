@@ -24,6 +24,12 @@ const PLAYS = [1, 2, 3, 5, 10];
 const MAX_LEVELS = 3;
 
 /** One line per prize level for the section summary: "150 → 5% · 250 → 7% · 350 → 10%". */
+/** Phase 83g — ready-made game colours: [hex, name]. Text on the game picks black or white by itself. */
+export const SWATCHES = [
+  ['#F5C518', 'Yellow'], ['#FF8A00', 'Orange'], ['#E11D48', 'Red'], ['#EC4899', 'Pink'],
+  ['#8B5CF6', 'Purple'], ['#2563EB', 'Blue'], ['#10B981', 'Green'], ['#111111', 'Black'], // SWATCH: a seller colour choice, not admin chrome
+];
+
 export function prizeSummary(prizes, luck = false) {
   // Phase 83a: luck games have no score — list the discounts, smallest (most often) first.
   if (luck) return (prizes || []).map((p) => `${p.percent}%`).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).join(', ') + ' off';
@@ -175,6 +181,12 @@ export default function PlayWinScreen({ shop }) {
         </div>
         <div style={ui.field}>
           <span>Colour</span>
+          {/* Phase 83g: ready-made colours — one click; the picker and hex stay for any other colour */}
+          <div className="pw-swatches" role="radiogroup" aria-label="Ready-made colours">
+            {SWATCHES.map(([hex, name]) => (
+              <button key={hex} type="button" role="radio" aria-checked={String(settings.accentColor).toUpperCase() === hex} aria-label={name} title={name} onClick={() => set({ accentColor: hex })} style={{ background: hex }} />
+            ))}
+          </div>
           <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <input type="color" value={HEX_RE.test(settings.accentColor) ? settings.accentColor : '#F5C518'} onChange={(e) => set({ accentColor: e.target.value })} style={ui.color} aria-label="Colour picker" />
             <input type="text" maxLength={7} value={settings.accentColor} onChange={(e) => set({ accentColor: e.target.value })} style={{ ...ui.input, width: 96 }} aria-label="Colour hex" />
@@ -508,6 +520,10 @@ const CSS = `
 .pw-cardgrid label{display:flex;flex-direction:column;gap:3px;font-size:13px;font-weight:550;color:#303030;padding:10px 12px;border:1px solid #EBEBEB;border-radius:10px}
 .pw-cardgrid small{font-size:12px;font-weight:400;color:#616161}
 .pw-cardgrid span{display:inline-flex;align-items:center;gap:6px;margin-top:4px}
+.pw-swatches{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 4px}
+.pw-swatches button{width:32px;height:32px;border-radius:8px;border:1px solid rgba(0,0,0,.15);cursor:pointer;padding:0;box-shadow:0 1px 0 rgba(0,0,0,.08)}
+.pw-swatches button[aria-checked="true"]{box-shadow:0 0 0 2px #fff,0 0 0 4px #303030}
+.pw-swatches button:focus-visible{outline:2px solid #005BD3;outline-offset:3px}
 .pw-games{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
 .pw-games button{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:12px;border-radius:10px;border:1px solid #D4D4D4;background:#fff;color:#303030;cursor:pointer;font-family:inherit}
 .pw-games button[aria-checked="true"]{border-color:#303030;box-shadow:0 0 0 1px #303030;background:#F7F7F7}
