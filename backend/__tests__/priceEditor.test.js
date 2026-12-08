@@ -78,23 +78,34 @@ describe('applyPrices', () => {
 describe('all products', () => {
   afterEach(() => { delete global.fetch; });
 
-  test('allProducts needs no ids and pages through the store', async () => {
+  test('allProducts pages through variants (cheap query) and groups them by product', async () => {
     expect(sanitizePriceUpdate({ allProducts: true, price: 10 })).toMatchObject({ allProducts: true, productIds: [] });
-    const updated = [];
+    const updates = [];
+    const listQueries = [];
     global.fetch = jest.fn(async (url, opts) => {
       const body = JSON.parse(opts.body);
-      if (/products\(first/.test(body.query)) {
+      if (/productVariants\(first/.test(body.query)) {
+        listQueries.push(body.query);
         const first = !body.variables.after;
-        return { json: async () => ({ data: { products: {
-          nodes: [{ id: first ? 'gid://shopify/Product/1' : 'gid://shopify/Product/2', title: 'P', variants: { nodes: [{ id: 'v' }] } }],
-          pageInfo: { hasNextPage: first, endCursor: 'c1' },
-        } } }) };
+        const nodes = first
+          ? [{ id: 'v1', product: { id: 'gid://shopify/Product/1', title: 'A' } }, { id: 'v2', product: { id: 'gid://shopify/Product/1', title: 'A' } }]
+          : [{ id: 'v3', product: { id: 'gid://shopify/Product/2', title: 'B' } }];
+        return { json: async () => ({ data: { productVariants: { nodes, pageInfo: { hasNextPage: first, endCursor: 'c1' } } } }) };
       }
-      updated.push(body.variables.productId);
+      updates.push(body.variables);
       return { json: async () => ({ data: { productVariantsBulkUpdate: { productVariants: [], userErrors: [] } } }) };
     });
     const out = await applyPrices('s.myshopify.com', { allProducts: true, productIds: [], price: '10.00' });
-    expect(updated).toEqual(['gid://shopify/Product/1', 'gid://shopify/Product/2']);
-    expect(out.updatedProducts).toBe(2);
+    expect(listQueries[0]).not.toMatch(/products\(first/);
+    expect(updates.map((u) => u.productId)).toEqual(['gid://shopify/Product/1', 'gid://shopify/Product/2']);
+    expect(updates[0].variants.map((v) => v.id)).toEqual(['v1', 'v2']);
+    expect(out).toMatchObject({ updatedProducts: 2, updatedVariants: 3 });
+  });
+
+  test('a refused product list is reported, not shown as "nothing changed"', async () => {
+    global.fetch = jest.fn(async () => ({ json: async () => ({ errors: [{ message: 'Query cost is 10202, which exceeds the single query max cost limit (1000).' }] }) }));
+    const out = await applyPrices('s.myshopify.com', { allProducts: true, productIds: [], price: '10.00' });
+    expect(out.updatedProducts).toBe(0);
+    expect(out.results[0].error).toMatch(/max cost/);
   });
 });
