@@ -134,7 +134,7 @@ export default function PriceEditor({ shopDomain }) {
         </Banner>
       )}
       {result && !result.needsPermission && (
-        <Banner tone={failed.length ? 'warning' : 'success'} onDismiss={() => setResult(null)}
+        <Banner tone={failed.length || !result.updatedProducts ? 'warning' : 'success'} onDismiss={() => setResult(null)}
           title={result.updatedProducts > 0
             ? `Price updated on ${result.updatedProducts} product${result.updatedProducts === 1 ? '' : 's'} (${result.updatedVariants} variant${result.updatedVariants === 1 ? '' : 's'})`
             : 'No prices were changed'}>

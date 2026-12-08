@@ -32,24 +32,42 @@ async function gql(shopDomain, token, query, variables) {
 }
 
 const VARIANTS_Q = `query($id: ID!) { product(id: $id) { id title variants(first: 100) { nodes { id } } } }`;
-const LIST_Q = `query($after: String) { products(first: 100, after: $after) {
-  nodes { id title variants(first: 100) { nodes { id } } }
+// Variants, not products: products(first:100){variants(first:100)} costs ~10,000 points and Shopify
+// refuses anything over 1000 per request. 250 variants with their product cost ~500.
+const LIST_Q = `query($after: String) { productVariants(first: 250, after: $after) {
+  nodes { id product { id title } }
   pageInfo { hasNextPage endCursor }
 } }`;
+const MAX_VARIANT_PAGES = 40;
 
-/** Every product in the store (up to MAX_ALL_PRODUCTS) with its variant ids. */
+function errorText(json, fallback) {
+  const e = json && json.errors;
+  if (!e) return fallback;
+  return Array.isArray(e) ? e.map((x) => x && x.message).filter(Boolean).join('; ') || fallback : String(e);
+}
+
+/** Every product in the store (up to MAX_ALL_PRODUCTS) with its variant ids, grouped from the variant list. */
 async function allProducts(shopDomain, token) {
-  const out = [];
+  const byId = new Map();
   let after = null;
-  for (;;) {
+  for (let pageNo = 0; pageNo < MAX_VARIANT_PAGES; pageNo += 1) {
     const r = await gql(shopDomain, token, LIST_Q, { after });
-    const page = r.data && r.data.products;
-    if (!page) break;
-    for (const n of page.nodes) out.push(n);
-    if (!page.pageInfo.hasNextPage || out.length >= MAX_ALL_PRODUCTS) break;
+    const page = r.data && r.data.productVariants;
+    if (!page) throw new Error(errorText(r, 'Could not read products'));
+    for (const v of page.nodes) {
+      if (!v.product) continue;
+      let p = byId.get(v.product.id);
+      if (!p) {
+        if (byId.size >= MAX_ALL_PRODUCTS) continue;
+        p = { id: v.product.id, title: v.product.title, variants: { nodes: [] } };
+        byId.set(p.id, p);
+      }
+      p.variants.nodes.push({ id: v.id });
+    }
+    if (!page.pageInfo.hasNextPage) break;
     after = page.pageInfo.endCursor;
   }
-  return out.slice(0, MAX_ALL_PRODUCTS);
+  return [...byId.values()];
 }
 
 const UPDATE_M = `mutation($productId: ID!, $variants: [ProductVariantsBulkInput!]!) {
