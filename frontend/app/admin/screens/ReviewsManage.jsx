@@ -13,9 +13,9 @@ const TABS = [
 
 const STATUS_LABEL = { pending: 'Pending', approved: 'Approved', hidden: 'Hidden' };
 const STATUS_STYLE = {
-  pending: { background: '#FEF3C7', color: '#92400E' },
-  approved: { background: '#D1FAE5', color: '#065F46' },
-  hidden: { background: '#E5E7EB', color: '#374151' },
+  pending: { background: '#FFEB78', color: '#4F4700' },
+  approved: { background: '#CDFEE1', color: '#0C5132' },
+  hidden: { background: '#E3E3E3', color: '#303030' },
 };
 
 const EMPTY_TEXT = {
@@ -54,7 +54,7 @@ function ReviewCard({ review, busy, onSetStatus, onDelete }) {
       </div>
 
       <div style={ui.meta}>
-        {typeof r.rating === 'number' ? <Stars count={r.rating} /> : <span style={{ color: '#6B7280' }}>No rating</span>}
+        {typeof r.rating === 'number' ? <Stars count={r.rating} /> : <span style={{ color: '#616161' }}>No rating</span>}
         <span style={ui.dot}>·</span>
         <span>{r.productHandle ? `Product: ${r.productHandle}` : `Product ID ${r.productId}`}</span>
         {r.helpfulCount > 0 ? <><span style={ui.dot}>·</span><span>👍 {r.helpfulCount} helpful</span></> : null}
@@ -101,7 +101,7 @@ function ReviewCard({ review, busy, onSetStatus, onDelete }) {
   );
 }
 
-export default function ReviewsManage({ shop, onOpenSettings }) {
+export default function ReviewsManage({ shop, onOpenSettings, onCounts }) {
   const [tab, setTab] = useState('pending');
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
@@ -128,6 +128,11 @@ export default function ReviewsManage({ shop, onOpenSettings }) {
   }, [shop, base, tab, page, reloadKey]);
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  // The page shows the waiting count in its header and checklist.
+  useEffect(() => {
+    if (onCounts && data && data.counts) onCounts(data.counts);
+  }, [data, onCounts]);
 
   function changeTab(key) {
     setTab(key);
@@ -211,7 +216,7 @@ export default function ReviewsManage({ shop, onOpenSettings }) {
       {data && data.pages > 1 ? (
         <nav style={ui.pager} aria-label="Pages">
           <button type="button" style={{ ...ui.btn, ...ui.btnGhost }} disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>Previous</button>
-          <span style={{ fontSize: 13, color: '#6B7280' }}>Page {data.page} of {data.pages}</span>
+          <span style={{ fontSize: 13, color: '#616161' }}>Page {data.page} of {data.pages}</span>
           <button type="button" style={{ ...ui.btn, ...ui.btnGhost }} disabled={page >= data.pages || loading} onClick={() => setPage((p) => p + 1)}>Next</button>
         </nav>
       ) : null}
@@ -221,34 +226,34 @@ export default function ReviewsManage({ shop, onOpenSettings }) {
 
 const ACCENT = '#303030';
 const ui = {
-  tabs: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 },
-  tab: { display: 'inline-flex', alignItems: 'center', gap: 8, height: 36, padding: '0 14px', borderRadius: 999, border: '1px solid #E5E7EB', background: '#fff', color: '#374151', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' },
-  tabOn: { background: ACCENT, borderColor: ACCENT, color: '#fff' },
-  count: { minWidth: 20, padding: '1px 6px', borderRadius: 999, background: 'rgba(107,114,128,0.15)', fontSize: 12, textAlign: 'center' },
-  countAlert: { background: '#F59E0B', color: '#fff' },
-  list: { display: 'flex', flexDirection: 'column', gap: 12 },
-  card: { background: '#fff', border: '1px solid #E5E7EB', borderRadius: 12, padding: '14px 16px', boxShadow: '0 1px 2px rgba(16,24,40,0.04)' },
+  tabs: { display: 'inline-flex', flexWrap: 'wrap', gap: 2, background: '#F1F1F1', borderRadius: 8, padding: 2, marginBottom: 12 },
+  tab: { display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px', borderRadius: 6, border: 0, background: 'transparent', color: '#616161', fontSize: 13, fontWeight: 550, cursor: 'pointer', fontFamily: 'inherit' },
+  tabOn: { background: '#fff', color: '#303030', boxShadow: '0 1px 0 rgba(26,26,26,.07), 0 0 0 1px #E3E3E3' },
+  count: { minWidth: 18, padding: '0 6px', borderRadius: 999, background: '#E3E3E3', color: '#303030', fontSize: 11.5, lineHeight: '18px', textAlign: 'center' },
+  countAlert: { background: '#FFD6A4', color: '#5E4200' },
+  list: { display: 'flex', flexDirection: 'column' },
+  card: { borderTop: '1px solid #EBEBEB', padding: '14px 2px' },
   cardTop: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' },
   who: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 },
-  name: { fontSize: 14, fontWeight: 800, color: '#111827' },
-  verified: { fontSize: 11.5, fontWeight: 700, color: '#065F46', background: '#D1FAE5', borderRadius: 999, padding: '2px 8px' },
-  chip: { fontSize: 11.5, fontWeight: 700, borderRadius: 999, padding: '2px 8px' },
-  date: { fontSize: 12, color: '#6B7280' },
-  meta: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12.5, color: '#6B7280', marginTop: 6 },
-  dot: { color: '#D1D5DB' },
-  title: { fontSize: 14, fontWeight: 700, color: '#111827', marginTop: 10, overflowWrap: 'anywhere' },
-  body: { fontSize: 13.5, color: '#374151', lineHeight: 1.55, margin: '4px 0 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
+  name: { fontSize: 13.5, fontWeight: 650, color: '#303030' },
+  verified: { fontSize: 12, fontWeight: 550, color: '#0C5132', background: '#CDFEE1', borderRadius: 8, padding: '1px 8px' },
+  chip: { fontSize: 12, fontWeight: 550, borderRadius: 8, padding: '1px 8px' },
+  date: { fontSize: 12, color: '#616161' },
+  meta: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12.5, color: '#616161', marginTop: 4 },
+  dot: { color: '#B5B5B5' },
+  title: { fontSize: 13.5, fontWeight: 650, color: '#303030', marginTop: 8, overflowWrap: 'anywhere' },
+  body: { fontSize: 13.5, color: '#303030', lineHeight: 1.5, margin: '2px 0 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
   photos: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 },
-  thumbLink: { display: 'inline-block', borderRadius: 8, overflow: 'hidden', border: '1px solid #E5E7EB' },
-  thumb: { width: 72, height: 72, objectFit: 'cover', display: 'block' },
-  actions: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid #F3F4F6' },
-  btn: { height: 34, padding: '0 14px', borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer', border: '1px solid transparent' },
-  btnPrimary: { background: ACCENT, color: '#fff' },
-  btnGhost: { background: '#fff', color: '#374151', borderColor: '#D1D5DB' },
-  btnDanger: { background: '#DC2626', color: '#fff' },
-  btnLink: { background: 'transparent', color: '#B91C1C', padding: '0 6px' },
-  confirm: { display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, color: '#374151' },
-  empty: { background: '#fff', border: '1px dashed #D1D5DB', borderRadius: 12, padding: '36px 20px', textAlign: 'center', color: '#6B7280', fontSize: 14 },
-  error: { background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', borderRadius: 10, padding: '10px 14px', fontSize: 13, margin: '0 0 12px' },
-  pager: { display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 14, marginTop: 16 },
+  thumbLink: { display: 'inline-block', borderRadius: 8, overflow: 'hidden', border: '1px solid #E3E3E3' },
+  thumb: { width: 64, height: 64, objectFit: 'cover', display: 'block' },
+  actions: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 },
+  btn: { height: 30, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 550, cursor: 'pointer', border: 0, fontFamily: 'inherit' },
+  btnPrimary: { background: ACCENT, color: '#fff', boxShadow: '0 1px 0 rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.12)' },
+  btnGhost: { background: '#fff', color: '#303030', boxShadow: '0 1px 0 #E3E3E3, inset 0 -1px 0 #B5B5B5, 0 0 0 1px #E3E3E3' },
+  btnDanger: { background: '#C70A24', color: '#fff' },
+  btnLink: { background: 'transparent', color: '#8E1F0B', padding: '0 6px' },
+  confirm: { display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, color: '#303030' },
+  empty: { border: '1px dashed #D4D4D4', borderRadius: 12, padding: '28px 20px', textAlign: 'center', color: '#616161', fontSize: 13.5 },
+  error: { background: '#FEE9E8', color: '#8E1F0B', borderRadius: 8, padding: '8px 12px', fontSize: 13, margin: '0 0 12px' },
+  pager: { display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 14, marginTop: 12 },
 };

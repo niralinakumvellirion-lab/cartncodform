@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const axios = require('axios');
 const Store = require('../models/Store');
+const { appForShop, appForClientId, secretsForShop } = require('./appCredentials');
 
 const SHOPIFY_API_KEY = process.env.SHOPIFY_API_KEY;
 const SHOPIFY_API_SECRET = process.env.SHOPIFY_API_SECRET;
@@ -17,7 +18,7 @@ const API_VERSION = '2026-10';
  */
 function buildAuthUrl(shop, redirectUri, state) {
   const params = new URLSearchParams({
-    client_id: SHOPIFY_API_KEY,
+    client_id: appForShop(shop).clientId,
     scope: SCOPES,
     redirect_uri: redirectUri,
     state,
@@ -30,7 +31,8 @@ function buildAuthUrl(shop, redirectUri, state) {
  * `query` is the parsed query object (req.query).
  */
 function verifyHmac(query) {
-  if (!SHOPIFY_API_SECRET) return false;
+  const secrets = secretsForShop(query && query.shop);
+  if (!secrets.length) return false;
   const { hmac, signature, ...rest } = query;
   if (!hmac) return false;
 
@@ -39,16 +41,14 @@ function verifyHmac(query) {
     .map((key) => `${key}=${Array.isArray(rest[key]) ? rest[key].join(',') : rest[key]}`)
     .join('&');
 
-  const generated = crypto
-    .createHmac('sha256', SHOPIFY_API_SECRET)
-    .update(message)
-    .digest('hex');
-
-  try {
-    return crypto.timingSafeEqual(Buffer.from(generated), Buffer.from(hmac));
-  } catch (err) {
-    return false;
-  }
+  return secrets.some((secret) => {
+    const generated = crypto.createHmac('sha256', secret).update(message).digest('hex');
+    try {
+      return crypto.timingSafeEqual(Buffer.from(generated), Buffer.from(hmac));
+    } catch (err) {
+      return false;
+    }
+  });
 }
 
 /**
@@ -56,7 +56,8 @@ function verifyHmac(query) {
  * Shopify appends ?signature=<hmac>&<other signed params> to every
  * App Proxy request; the HMAC is SHA256 of the remaining params sorted by
  * key and concatenated as key=value (no separator), keyed with the app's
- * shared secret (SHOPIFY_API_SECRET).
+ * shared secret: the shop's early-access app secret or the main app's
+ * (utils/appCredentials.secretsForShop).
  *
  * `query` is the parsed query object (req.query).
  */
@@ -64,7 +65,8 @@ function verifyProxySignature(query) {
   try {
     const { signature, ...rest } = query;
     if (!signature) return false;
-    if (!SHOPIFY_API_SECRET) {
+    const secrets = secretsForShop(rest.shop);
+    if (!secrets.length) {
       console.error('[proxy] SHOPIFY_API_SECRET not configured — cannot verify signature');
       return false;
     }
@@ -77,12 +79,9 @@ function verifyProxySignature(query) {
       })
       .join('');
 
-    const hash = crypto
-      .createHmac('sha256', SHOPIFY_API_SECRET)
-      .update(sorted)
-      .digest('hex');
-
-    return hash === signature;
+    return secrets.some(
+      (secret) => crypto.createHmac('sha256', secret).update(sorted).digest('hex') === signature
+    );
   } catch (err) {
     console.error('[proxy] Signature verification error:', err.message);
     return false;
@@ -92,18 +91,32 @@ function verifyProxySignature(query) {
 /**
  * Verify the HMAC header on an incoming webhook request.
  * `rawBody` must be the raw request buffer/string (not the parsed JSON).
+ * `shop` (X-Shopify-Shop-Domain) picks the shop's early-access app secret;
+ * the main app's secret is always tried too.
  */
-function verifyWebhookHmac(rawBody, hmacHeader) {
-  if (!SHOPIFY_API_SECRET || !hmacHeader) return false;
-  const generated = crypto
-    .createHmac('sha256', SHOPIFY_API_SECRET)
-    .update(rawBody, 'utf8')
-    .digest('base64');
+function verifyWebhookHmac(rawBody, hmacHeader, shop) {
+  const secrets = secretsForShop(shop);
+  if (!secrets.length || !hmacHeader) return false;
+  return secrets.some((secret) => {
+    const generated = crypto.createHmac('sha256', secret).update(rawBody, 'utf8').digest('base64');
+    try {
+      return crypto.timingSafeEqual(Buffer.from(generated), Buffer.from(hmacHeader));
+    } catch (err) {
+      return false;
+    }
+  });
+}
+
+// The app a session token was minted for (its `aud` claim), else the shop's app.
+function appForSessionToken(shop, sessionToken) {
+  let aud = null;
   try {
-    return crypto.timingSafeEqual(Buffer.from(generated), Buffer.from(hmacHeader));
-  } catch (err) {
-    return false;
+    const part = String(sessionToken || '').split('.')[1];
+    aud = part ? JSON.parse(Buffer.from(part, 'base64url').toString('utf8')).aud : null;
+  } catch {
+    aud = null;
   }
+  return appForClientId(aud) || appForShop(shop);
 }
 
 /**
@@ -120,14 +133,15 @@ async function exchangeCodeForToken(shop, code) {
 
 /**
  * POST to the shop's OAuth token endpoint, form-encoded as Shopify documents
- * for the expiring-token grants. Returns the raw response body.
+ * for the expiring-token grants. Returns the raw response body. `app` defaults
+ * to the shop's app (its early-access app, else the main app).
  */
-async function postTokenRequest(shop, params) {
+async function postTokenRequest(shop, params, app = appForShop(shop)) {
   const { data } = await axios.post(
     `https://${shop}/admin/oauth/access_token`,
     new URLSearchParams({
-      client_id: SHOPIFY_API_KEY,
-      client_secret: SHOPIFY_API_SECRET,
+      client_id: app.clientId,
+      client_secret: app.secret,
       ...params,
     }).toString(),
     { headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' } }
@@ -167,7 +181,7 @@ async function exchangeSessionToken(shop, sessionToken) {
     subject_token_type: 'urn:ietf:params:oauth:token-type:id_token',
     requested_token_type: 'urn:shopify:params:oauth:token-type:offline-access-token',
     expiring: '1',
-  });
+  }, appForSessionToken(shop, sessionToken));
   return toTokenPair(data);
 }
 
@@ -206,9 +220,10 @@ async function refreshOfflineToken(shop, refreshToken) {
  */
 async function getOnlineToken(shop, sessionToken) {
   const url = `https://${shop}/admin/oauth/access_token`;
+  const app = appForSessionToken(shop, sessionToken);
   const { data } = await axios.post(url, {
-    client_id: SHOPIFY_API_KEY,
-    client_secret: SHOPIFY_API_SECRET,
+    client_id: app.clientId,
+    client_secret: app.secret,
     grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
     subject_token: sessionToken,
     subject_token_type: 'urn:ietf:params:oauth:token-type:id_token',

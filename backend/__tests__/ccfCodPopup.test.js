@@ -11,14 +11,14 @@ const path = require('path');
 
 const SCRIPT = fs.readFileSync(path.resolve(__dirname, '../../extensions/cartncodform-embed/assets/ccf-cod-button.js'), 'utf8');
 
-function load({ available = true } = {}) {
+function load({ available = true, label } = {}) {
   document.head.innerHTML = '';
   document.documentElement.className = '';
   document.body.innerHTML = `
     <form action="/cart/add"><input name="id" value="11"><input name="quantity" value="2"></form>
     <div class="ccf-cod" data-ccf-cod data-product-id="99" data-product-title="Lehenga Choli" data-label="Order with Cash on Delivery" data-sold-out-label="Sold out">
       <a class="ccf-cod__btn" data-ccf-cod-link href="/apps/cartncodform/cod-form?x=1">Order with Cash on Delivery</a>
-      <script type="application/json" data-ccf-cod-variants>[{"id":11,"price":207900,"available":${available}}]</script>
+      <script type="application/json" data-ccf-cod-variants>[{"id":11,"price":207900,"available":${available}${label ? `,"label":${JSON.stringify(label)}` : ''}}]</script>
     </div>`;
   // eslint-disable-next-line no-new-func
   new Function(SCRIPT)();
@@ -73,6 +73,12 @@ describe('COD form popup', () => {
     jest.advanceTimersByTime(250);
     expect(popup()).toBeNull();
     jest.useRealTimers();
+  });
+
+  test('phase 77: the chosen size goes to the form as variantLabel', () => {
+    load({ label: 'Size: S' });
+    click(link());
+    expect(popup().querySelector('iframe').getAttribute('src')).toContain('variantLabel=Size%3A%20S');
   });
 
   test('Ctrl / ⌘ click still opens the form as its own page', () => {

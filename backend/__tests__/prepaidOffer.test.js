@@ -332,6 +332,16 @@ describe('COD form page', () => {
   };
   const boot = (html) => JSON.parse(/var BOOT = (\{.*?\});\n/s.exec(html)[1]);
 
+  // Phase 77: the chosen option shows under the product name; City and Pincode say they are optional.
+  it('shows the chosen size (escaped) and marks City / Pincode optional', async () => {
+    await starter();
+    const html = await formPage({ variantId: VID, variantLabel: 'Size: S <b>x</b>' });
+    expect(html).toContain('<div class="p-var" data-testid="cod-variant">Size: S &lt;b&gt;x&lt;/b&gt;</div>');
+    expect(html).toContain('City <span class="opt">(optional)</span>');
+    expect(html).toContain('Pincode <span class="opt">(optional)</span>');
+    expect(await formPage({ variantId: VID })).not.toContain('data-testid="cod-variant"');
+  });
+
   it('offer on and allowed → the page carries the offer and the box', async () => {
     await starter();
     await offer({ heading: 'Save <b>now</b>', accentColor: '#FFEE00' });

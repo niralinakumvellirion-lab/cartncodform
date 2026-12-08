@@ -36,7 +36,7 @@ function planCards() {
  */
 async function syncPlan(req, force) {
   const store = req.store;
-  if (store.isInternal === true) return;
+  if (store.isInternal === true || store.betaTier) return;
   // A store without a paid plan is asked about every time: it may have just subscribed on Shopify's plan
   // page and come back. Paid stores are re-confirmed every few hours (and daily by the poller).
   if (!force && store.plan === 'pro' && !planCheckIsStale(store)) return;
@@ -124,6 +124,10 @@ router.post('/:shopDomain/choose-free', requireAuth, requireStoreOwnerAnyPlan, a
  * -> { confirmationUrl }
  */
 router.post('/:shopDomain/start', requireAuth, requireStoreOwnerAnyPlan, async (req, res) => {
+  // Beta store: the plan is arranged with our team, there is no Shopify plan page for its app.
+  if (req.store.betaTier) {
+    return res.status(409).json({ error: 'Your plan is managed by the ShopiReachBoost team. Contact us to change it.', code: 'BETA_PLAN' });
+  }
   try {
     const shop = req.store.shopDomain;
     const returnUrl = `${getBackendUrl(req)}/api/auth/billing/callback?shop=${encodeURIComponent(shop)}`;

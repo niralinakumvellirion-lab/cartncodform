@@ -28,33 +28,56 @@ function renderTiers(enabled, over = {}) {
 }
 
 const sw = () => screen.getByRole('switch', { name: 'Enable quantity tiers' });
-const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save and sync to Shopify' }));
+// Phase 81: Save sits in the Unsaved changes bar, shown once something changed (always for a new offer).
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+const rename = (v = 'Renamed') => fireEvent.change(screen.getByLabelText('Offer name'), { target: { value: v } });
 
 beforeEach(() => {
   jest.clearAllMocks();
   delete window.shopify;
 });
 
+// Phase 81 (merged in phase 86): one switch on the right; settings only when on; the Unsaved changes bar saves.
 describe('on/off switch', () => {
-  it('shows the word Off beside the switch and a warning that shoppers see nothing', () => {
+  it('off: the name and products stay, the settings are hidden, no warning box and no bar', () => {
     renderTiers(false);
     expect(sw()).toHaveAttribute('aria-checked', 'false');
-    expect(sw().previousElementSibling).toHaveTextContent('Off');
-    expect(screen.getByRole('status')).toHaveTextContent('do not see the discount cards');
+    expect(screen.getByText('Off: shoppers do not see this offer. Turn on to set it up.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Offer name')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Discount tiers' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/do not see the discount cards/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tiers-savebar')).not.toBeInTheDocument();
   });
 
-  it('shows On and no warning when it is on', () => {
+  it('on: the settings show', () => {
     renderTiers(true);
     expect(sw()).toHaveAttribute('aria-checked', 'true');
-    expect(sw().previousElementSibling).toHaveTextContent('On');
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Discount tiers' })).toBeInTheDocument();
   });
 
-  it('turning it on swaps the word and removes the warning', () => {
+  it('turning it on shows the settings and the Unsaved changes bar', () => {
     renderTiers(false);
     fireEvent.click(sw());
-    expect(sw().previousElementSibling).toHaveTextContent('On');
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Discount tiers' })).toBeInTheDocument();
+    expect(screen.getByTestId('tiers-savebar')).toHaveTextContent('Unsaved changes');
+  });
+
+  it('Discard puts a saved offer back as saved', () => {
+    renderTiers(false);
+    fireEvent.click(sw());
+    rename();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(sw()).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByLabelText('Offer name')).toHaveValue('Main offer');
+    expect(screen.queryByTestId('tiers-savebar')).not.toBeInTheDocument();
+  });
+
+  it('a new offer starts on, can be saved straight away, and Discard goes back to the list', () => {
+    const { onBack } = renderTiers(false, null);
+    expect(sw()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('tiers-savebar')).toHaveTextContent('New offer, not saved yet');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(onBack).toHaveBeenCalled();
   });
 
   it('is a plain button, so it never submits a form', () => {
@@ -76,7 +99,8 @@ describe('saving', () => {
     expect(body.enabled).toBe(true);
     expect(body.name).toBe('Main offer');
     expect(body.target).toEqual({ mode: 'all' });
-    expect(await screen.findByText('✓ Synced to Shopify')).toBeInTheDocument();
+    expect(await screen.findByText('✓ Saved and synced to Shopify')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 'o1', enabled: true }));
   });
 
@@ -92,13 +116,16 @@ describe('saving', () => {
   it('shows the reason when the Shopify sync fails', async () => {
     apiSend.mockResolvedValue({ synced: false, syncError: 'Token expired', offer: offerOf() });
     renderTiers(true);
+    rename();
     save();
     expect(await screen.findByText(/Shopify sync failed: Token expired/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sync again' })).toBeInTheDocument();
   });
 
   it('shows the server\'s reason when the save is refused', async () => {
     apiSend.mockRejectedValue(new Error('"Kurta" is already in the offer "Kurtas". A product can be in one offer that is on.'));
     renderTiers(true);
+    rename();
     save();
     expect(await screen.findByText(/already in the offer "Kurtas"/)).toBeInTheDocument();
   });
@@ -214,7 +241,7 @@ describe('Buy X, get Y free (Phase 86)', () => {
   });
 
   it('switching an offer to free units fills in Buy 1 get 1', () => {
-    renderTiers(false);
+    renderTiers(true);
     fireEvent.click(screen.getByLabelText('Buy X, get Y free'));
     expect(screen.getByLabelText('Tier 1 buy quantity')).toHaveValue(1);
     expect(screen.getByLabelText('Tier 1 free quantity')).toHaveValue(1);

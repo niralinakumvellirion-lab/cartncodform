@@ -601,6 +601,7 @@ describe('SHOP_REDACT_MODELS guard', () => {
     'AuditLog',           // admin IP only; no shopper PII — sanitizeMeta() strips PII at write time
     'CopyCache',          // no PII; TTL-indexed
     'ProductImageCache',  // no PII; TTL 24h
+    'BetaApp',            // our own early-access app credentials for the store; no shopper data
     // OAuthState uses 'shop' (not 'shopDomain') — shop-scoped, TTL 3600s,
     // no shopper data (ownerEmail is merchant/staff email only).
     'OAuthState',

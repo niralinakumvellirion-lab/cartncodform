@@ -458,6 +458,8 @@ router.get('/cod-form', async (req, res) => {
   const quantityParam = Math.max(1, parseInt(req.query.quantity || '1', 10) || 1);
   // Optional: the exact product option, so "Pay online" can go straight to checkout.
   const variantParam = /^\d{1,20}$/.test(String(req.query.variantId || '')) ? String(req.query.variantId) : '';
+  // Phase 77: the chosen option as the shopper sees it ("Size: S"), shown under the product name. Display only.
+  const variantLabel = String(req.query.variantLabel || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   // Phase 50: embed=1 → shown inside the popup on the product page (no page background or outer padding).
   const embed = String(req.query.embed || '') === '1';
 
@@ -596,6 +598,7 @@ router.get('/cod-form', async (req, res) => {
   }
   .sum-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .summary .p-name { font-weight: 600; font-size: 14.5px; line-height: 1.35; }
+  .summary .p-var { font-size: 13px; color: #52525b; margin-top: 2px; line-height: 1.35; }
   .summary .p-price { font-size: 13.5px; color: #3f3f46; margin-top: 4px; line-height: 1.45; }
   .qty { flex: 0 0 auto; display: inline-flex; align-items: center; border: 1px solid #d4d4d8; border-radius: 10px; overflow: hidden; }
   .qty button { width: 36px; height: 36px; min-height: 0; margin: 0; border: 0; border-radius: 0; background: #fff; color: #18181b;
@@ -718,7 +721,10 @@ ${poColors ? `  /* post-order colour overrides */
 
     <div class="summary" id="ccf-summary">
       <div class="sum-top">
-        <div class="p-name">${escapeHtml(productName || 'Product')}</div>
+        <div>
+          <div class="p-name">${escapeHtml(productName || 'Product')}</div>
+          ${variantLabel ? `<div class="p-var" data-testid="cod-variant">${escapeHtml(variantLabel)}</div>` : ''}
+        </div>
         <div class="qty" role="group" aria-label="Quantity">
           <button type="button" id="qty-minus" aria-label="One less">&minus;</button>
           <input type="number" form="cod-form" name="quantity" id="ccf-qty" min="1" value="${escapeHtml(String(quantityParam))}" inputmode="numeric" aria-label="Quantity" />
@@ -758,11 +764,11 @@ ${poColors ? `  /* post-order colour overrides */
 
       <div class="row">
         <div>
-          <label for="ccf-city">City</label>
+          <label for="ccf-city">City <span class="opt">(optional)</span></label>
           <input type="text" id="ccf-city" name="city" autocomplete="address-level2" />
         </div>
         <div>
-          <label for="ccf-pincode">Pincode</label>
+          <label for="ccf-pincode">Pincode <span class="opt">(optional)</span></label>
           <input type="text" id="ccf-pincode" name="pincode" autocomplete="postal-code" inputmode="numeric" />
         </div>
       </div>
