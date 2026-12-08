@@ -41,6 +41,9 @@ const storeSchema = new mongoose.Schema({
   planUpdatedAt: { type: Date },
   isTest:     { type: Boolean, default: false },
   isInternal: { type: Boolean, default: false },
+  // Early-access (beta) store: the tier its trial or offline payment gives, set by utils/betaAccess.js.
+  // Overrides the Shopify plan in utils/plans.tierOf; null for every App Store install.
+  betaTier: { type: String, enum: ['starter', 'growth', 'pro', null], default: null },
 
   // --- Phase C: brain configuration ---
   voice: {
