@@ -54,6 +54,10 @@ const ACTION_LABELS = {
   staff_role_changed: "changed a staff member's role",
   staff_deactivated:  'deactivated a staff member',
   staff_reactivated:  'reactivated a staff member',
+  beta_app_added:     'added this store as a beta seller',
+  beta_app_changed:   "changed this store's beta app",
+  beta_payment_recorded: 'recorded a beta payment for this store',
+  beta_trial_extended:   "extended this store's beta trial",
 };
 
 export function auditActionLabel(action) {

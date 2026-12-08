@@ -11,7 +11,8 @@ export function checkSuspended(status, body) {
   if (typeof window === 'undefined') return;
   if (_suspendedFired) return;
   _suspendedFired = true;
-  window.dispatchEvent(new Event('ccf:store-suspended'));
+  // reason 'payment_due': a beta store whose trial or paid period ended (backend utils/betaAccess.js).
+  window.dispatchEvent(new CustomEvent('ccf:store-suspended', { detail: { reason: body.reason || null } }));
 }
 
 // Same idea for "no active subscription": the backend answers 402 with

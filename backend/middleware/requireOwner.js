@@ -1,7 +1,16 @@
 const jwt = require('jsonwebtoken');
 const Store = require('../models/Store');
 const { bootstrapStore } = require('../utils/bootstrapStore');
-const { appForClientId } = require('../utils/appCredentials');
+const { appForClientId, betaAppForShop } = require('../utils/appCredentials');
+const { LOCK_REASON, syncBetaStoreForShop } = require('../utils/betaAccess');
+
+// 403 body for a paused store. A beta store paused for payment says so (admin shows "payment due").
+function suspendedBody(store) {
+  if (store && store.suspendedReason === LOCK_REASON) {
+    return { error: 'Your free trial or paid period has ended. Contact us to continue.', code: 'STORE_SUSPENDED', reason: 'payment_due' };
+  }
+  return { error: 'Your account is paused. Contact support.', code: 'STORE_SUSPENDED' };
+}
 
 /**
  * Verifies a Shopify App Bridge session token (Authorization: Bearer <token>).
@@ -118,7 +127,12 @@ function makeStoreOwner() {
       if (!store || store.subscriptionStatus === 'uninstalled') {
         const header = typeof req.get === 'function' ? req.get('Authorization') || '' : '';
         if (header.startsWith('Bearer ')) {
-          const fresh = await bootstrapStore(req.shopDomain, header.slice(7));
+          let fresh = await bootstrapStore(req.shopDomain, header.slice(7));
+          // Beta store: start its trial and give it its tier before the first screen (no Shopify plan screen).
+          if (fresh && betaAppForShop(req.shopDomain)) {
+            await syncBetaStoreForShop(req.shopDomain);
+            fresh = (await Store.findOne({ shopDomain: req.shopDomain })) || fresh;
+          }
           if (fresh) store = fresh;
           else if (!store) {
             return res.status(503).json({
@@ -138,10 +152,7 @@ function makeStoreOwner() {
       }
 
       if (store.suspended) {
-        return res.status(403).json({
-          error: 'Your account is paused. Contact support.',
-          code: 'STORE_SUSPENDED',
-        });
+        return res.status(403).json(suspendedBody(store));
       }
 
       req.store = store;
@@ -166,13 +177,10 @@ async function requireNotSuspended(req, res, next) {
   try {
     const store = await Store.findOne(
       { shopDomain: req.shopDomain },
-      'suspended'
+      'suspended suspendedReason'
     ).lean();
     if (store && store.suspended) {
-      return res.status(403).json({
-        error: 'Your account is paused. Contact support.',
-        code: 'STORE_SUSPENDED',
-      });
+      return res.status(403).json(suspendedBody(store));
     }
     next();
   } catch (err) {

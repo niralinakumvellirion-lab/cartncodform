@@ -21,6 +21,25 @@ const betaAppSchema = new mongoose.Schema(
     // The app's handle in admin URLs: admin.shopify.com/store/<store>/apps/<handle>.
     appHandle: { type: String, trim: true, lowercase: true, match: /^[a-z0-9-]+$/ },
     active: { type: Boolean, default: true },
+
+    // Trial and payments (phase 84c, utils/betaAccess.js). Paid outside Shopify (UPI, Razorpay, bank).
+    trialDays: { type: Number, default: 3, min: 0, max: 365 },
+    trialStartedAt: { type: Date, default: null }, // set the first time the store is installed
+    paidUntil: { type: Date, default: null },
+    planTier: { type: String, enum: ['starter', 'growth', 'pro'], default: 'pro' },
+    payments: [
+      {
+        _id: false,
+        amount: { type: Number, min: 0 },
+        currency: { type: String, default: 'INR' },
+        method: { type: String, enum: ['upi', 'razorpay', 'bank', 'cash', 'other'] },
+        months: { type: Number, min: 1, max: 24 },
+        note: { type: String, maxlength: 200, default: '' },
+        paidAt: { type: Date },
+        coversUntil: { type: Date },
+        by: { type: String }, // staff email
+      },
+    ],
   },
   { timestamps: true }
 );
