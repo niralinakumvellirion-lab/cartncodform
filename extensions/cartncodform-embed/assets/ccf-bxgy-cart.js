@@ -161,10 +161,13 @@
 
   // ── Cart changes ───────────────────────────────────────────────────────────
 
-  function addFree(variantId) {
+  /** Adds one item: free (_ccf_free) or, with paid, at its normal price. */
+  function addFree(variantId, paid) {
     state.busy = true;
     render();
-    return postJSON('/cart/add.js', { items: [{ id: Number(variantId), quantity: 1, properties: { _ccf_free: '1' } }] })
+    var item = { id: Number(variantId), quantity: 1 };
+    if (!paid) item.properties = { _ccf_free: '1' };
+    return postJSON('/cart/add.js', { items: [item] })
       .then(function () { state.changed = true; })
       .catch(function () {})
       .then(function () { state.busy = false; return refresh(); });
@@ -276,6 +279,8 @@
     '.ccfbx-card b{font-size:12px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
     '.ccfbx-card select{width:100%;font-size:12px;padding:4px;border:1px solid #ddd;border-radius:6px}' +
     '.ccfbx-add{background:#16A34A;color:#fff;border:0;border-radius:6px;padding:8px;font-weight:700;cursor:pointer;font-size:12px}' +
+    '.ccfbx-add.buy{background:#111}' +
+    '.ccfbx-link{display:flex;flex-direction:column;gap:6px;color:inherit;text-decoration:none}' +
     '.ccfbx-add[disabled]{background:#D1D5DB;color:#6B7280;cursor:default}' +
     '.ccfbx-chips{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px}' +
     '.ccfbx-chip{border:1px dashed #16A34A;color:#15803D;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600}' +
@@ -461,7 +466,9 @@
 
   function cardHtml(p, unlocked, next) {
     var v = p.variants[0];
+    var link = p.handle ? '/products/' + encodeURIComponent(p.handle) : '';
     var img = p.image ? '<img src="' + esc(p.image) + '" alt="" loading="lazy">' : '';
+    var head = link ? '<a class="ccfbx-link" href="' + esc(link) + '">' + img + '<b>' + esc(p.title) + '</b></a>' : img + '<b>' + esc(p.title) + '</b>';
     var sel = p.variants.length > 1
       ? '<select data-var="' + esc(p.id) + '" aria-label="Choose option">' + p.variants.map(function (x) {
         return '<option value="' + esc(x.id) + '">' + esc(x.title) + '</option>';
@@ -470,9 +477,11 @@
     var price = unlocked
       ? '<span><span class="ccfbx-s" style="display:inline">' + money(v.price) + '</span> <b style="display:inline;color:#15803D">' + money(0) + '</b></span>'
       : '<span>' + money(v.price) + '</span>';
-    return '<div class="ccfbx-card">' + img + '<b>' + esc(p.title) + '</b>' + price + sel +
-      '<button type="button" class="ccfbx-add" data-add="' + esc(p.id) + '"' + (unlocked ? '' : ' disabled') + '>' +
-      (unlocked ? 'Get it free' : next ? 'Buy ' + (next.minQty - (state.paid || 0)) + ' more' : 'Picked') + '</button></div>';
+    // Locked: the shopper can still buy it at its price (it counts toward the offer when the offer covers it).
+    return '<div class="ccfbx-card">' + head + price + sel +
+      (unlocked
+        ? '<button type="button" class="ccfbx-add" data-add="' + esc(p.id) + '">Get it free</button>'
+        : '<button type="button" class="ccfbx-add buy" data-buy="' + esc(p.id) + '">Add to cart</button>') + '</div>';
   }
 
   /** Free products to pick (banner, cards, View more) and the offer steps. */
@@ -520,7 +529,7 @@
   }
 
   function onClick(e) {
-    var t = e.target.closest ? e.target.closest('[data-close],[data-add],[data-more],[data-load],[data-rm],[data-qty]') : null;
+    var t = e.target.closest ? e.target.closest('[data-close],[data-add],[data-buy],[data-more],[data-load],[data-rm],[data-qty]') : null;
     if (!t || state.busy) return;
     if (t.hasAttribute('data-close')) { close(); return; }
     if (t.hasAttribute('data-more')) {
@@ -531,13 +540,14 @@
     if (t.hasAttribute('data-load')) { loadMore().then(render); return; }
     if (t.hasAttribute('data-rm')) { changeLine(t.getAttribute('data-rm'), 0); return; }
     if (t.hasAttribute('data-qty')) { changeLine(t.getAttribute('data-qty'), Math.max(0, Number(t.getAttribute('data-n')) || 0)); return; }
-    if (t.hasAttribute('data-add')) {
-      var pid = t.getAttribute('data-add');
+    if (t.hasAttribute('data-add') || t.hasAttribute('data-buy')) {
+      var paid = t.hasAttribute('data-buy');
+      var pid = t.getAttribute(paid ? 'data-buy' : 'data-add');
       var p = state.pool.concat(state.more).filter(function (x) { return x.id === pid; })[0];
       if (!p) return;
       var card = t.closest('.ccfbx-card');
       var sel = card && card.querySelector('select[data-var]');
-      addFree(sel ? sel.value : p.variants[0].id);
+      addFree(sel ? sel.value : p.variants[0].id, paid);
     }
   }
 
