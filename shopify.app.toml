@@ -5,7 +5,8 @@ embedded = true
 
 [auth]
 redirect_urls = [
-  "https://api.shopireachboost.com/api/auth/callback"
+  "https://api.shopireachboost.com/api/auth/callback",
+  "https://cartncodform-backend.onrender.com/api/auth/callback"
 ]
 
 [webhooks]
