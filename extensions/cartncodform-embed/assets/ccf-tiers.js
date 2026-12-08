@@ -24,8 +24,10 @@
     try { return JSON.parse(el.textContent); } catch (e) { return null; }
   }
 
-  function fetchConfig(shopDomain) {
-    return fetch('/apps/cartncodform/discount-config?shop=' + encodeURIComponent(shopDomain))
+  // product_id: the backend answers with this product's offer (or the all-products offer).
+  function fetchConfig(shopDomain, productId) {
+    return fetch('/apps/cartncodform/discount-config?shop=' + encodeURIComponent(shopDomain) +
+      (productId ? '&product_id=' + encodeURIComponent(productId) : ''))
       .then(function (r) { return r.json(); })
       .then(function (d) { return (d && d.quantityTiers) || null; })
       .catch(function () { return null; });
@@ -258,6 +260,10 @@
     var showSingle = config.showSingle === true && tiers.length > 0 && tiers[0].minQty > 1;
     // 'percent' off each item, or a flat 'amount' off the whole bundle (tier.amount, shop currency).
     var isAmount = config.discountType === 'amount';
+    // 'free' (Buy X get Y free, Phase 86): tier.minQty units in all, tier.freeQty of them free.
+    var isFree = config.discountType === 'free';
+    // 'bxgy' (Phase 87): buy tier.minQty, then pick tier.freeQty free items in the cart panel.
+    var isPick = config.discountType === 'bxgy';
 
     // Flat amount in the shopper's currency, in minor units (paise / cents).
     function amountMinor(tier) {
@@ -270,24 +276,34 @@
       var full = variantPricePaise * qty;
       if (!tier) return full;
       if (isAmount) return Math.max(0, full - amountMinor(tier));
+      if (isFree) return variantPricePaise * Math.max(0, qty - (Number(tier.freeQty) || 0));
+      if (isPick) return full;
       return Math.round(discountedUnitPricePaise(variantPricePaise, tier.percent)) * qty;
     }
 
     // "10% off" / "10% OFF", or "Save ₹200" / "SAVE ₹200" for flat tiers.
     function offText(tier, upper) {
+      if (isFree || isPick) return (Number(tier.freeQty) || 0) + (upper ? ' FREE' : ' free');
       if (isAmount) return (upper ? 'SAVE ' : 'Save ') + formatMoney(amountMinor(tier));
       return tier.percent + (upper ? '% OFF' : '% off');
+    }
+
+    // "Buy 3", or "Buy 1 get 1" for free-unit tiers.
+    function buyText(tier) {
+      if (isFree) return 'Buy ' + (tier.minQty - (Number(tier.freeQty) || 0)) + ' get ' + (Number(tier.freeQty) || 0);
+      if (isPick) return 'Buy ' + tier.minQty + ' get ' + (Number(tier.freeQty) || 0);
+      return 'Buy ' + tier.minQty;
     }
 
     // Rewards for buying qty — they carry upward (a gift on "Buy 3+" also applies at 4+).
     // Same rule as backend/utils/quantityTiers.perksFor and the checkout function.
     function perksFor(qty) {
-      var out = { freeShipping: false, gift: null };
+      var out = { freeShipping: false, gift: null, giftMin: 0 };
       for (var i = 0; i < tiers.length; i++) {
         var t = tiers[i];
         if (!(t.minQty <= qty)) continue;
         if (t.freeShipping) out.freeShipping = true;
-        if (t.gift && t.gift.variantId) out.gift = t.gift;
+        if (t.gift && t.gift.variantId) { out.gift = t.gift; out.giftMin = t.minQty; }
       }
       return out;
     }
@@ -311,6 +327,19 @@
       parent.appendChild(el);
     }
     var handle = String(wrap.getAttribute('data-handle') || '');
+    var productIdAttr = String(wrap.getAttribute('data-product-id') || '');
+
+    // Line properties of a free gift. _ccf_gift_for / _ccf_gift_min let the cart check (ccf-gift-guard.js)
+    // take the gift out again when the shopper drops below the quantity that unlocked it.
+    function giftProps(qty) {
+      var props = { _ccf_gift: '1' };
+      var min = perksFor(qty).giftMin;
+      if (/^\d+$/.test(productIdAttr) && min > 0) {
+        props._ccf_gift_for = productIdAttr;
+        props._ccf_gift_min = String(min);
+      }
+      return props;
+    }
     var initialVariantId = String(wrap.getAttribute('data-variant-id') || '');
 
     injectStyles(accentColor);
@@ -330,8 +359,30 @@
 
     // ── DOM helpers ─────────────────────────────────────────────────────────
 
+    // The product's own Add to cart form. Themes like Dawn put a hidden "installments" form
+    // (/cart/add too) above it, so the first /cart/add form is not always the right one: take the
+    // one with a submit button, never an installments form.
+    function productForm() {
+      var forms = document.querySelectorAll('form[action*="/cart/add"]');
+      var fallback = null;
+      for (var i = 0; i < forms.length; i++) {
+        var f = forms[i];
+        if (/installment/i.test(String(f.id || '') + ' ' + String(f.className || ''))) continue;
+        if (f.querySelector('[type="submit"], [name="add"]')) return f;
+        if (!fallback) fallback = f;
+      }
+      return fallback || forms[0] || null;
+    }
+
+    // The quantity box of the product form, also when it sits outside the form (form="..." attribute).
     function findQtyInput() {
-      return document.querySelector('form[action*="/cart/add"] input[name="quantity"]');
+      var form = productForm();
+      if (!form) return null;
+      var inputs = document.querySelectorAll('input[name="quantity"]');
+      for (var i = 0; i < inputs.length; i++) {
+        if (inputs[i].form === form) return inputs[i];
+      }
+      return null;
     }
 
     // Themes without a quantity box would add just 1 after the shopper picks "Buy 3": give the
@@ -339,7 +390,7 @@
     function ensureQtyInput() {
       var input = findQtyInput();
       if (input) return input;
-      var form = document.querySelector('form[action*="/cart/add"]');
+      var form = productForm();
       if (!form) return null;
       input = document.createElement('input');
       input.type = 'hidden';
@@ -429,7 +480,7 @@
 
           var qtyLabel = document.createElement('div');
           qtyLabel.className = 'ccf-qt-qty';
-          qtyLabel.textContent = 'Buy ' + tier.minQty;
+          qtyLabel.textContent = buyText(tier);
           btn.appendChild(qtyLabel);
 
           var chip = document.createElement('div');
@@ -451,7 +502,7 @@
 
           var qtyRow = document.createElement('div');
           qtyRow.className = 'ccf-qt-list-qty';
-          qtyRow.textContent = 'Buy ' + tier.minQty;
+          qtyRow.textContent = buyText(tier);
 
           if (tier.badge) {
             var inlineBadge = document.createElement('span');
@@ -838,7 +889,7 @@
           var inCart = giftId && cart && (cart.items || []).some(function (it) {
             return it.variant_id === giftId && it.properties && it.properties._ccf_gift;
           });
-          if (giftId && !inCart) items.push({ id: giftId, quantity: 1, properties: { _ccf_gift: '1' } });
+          if (giftId && !inCart) items.push({ id: giftId, quantity: 1, properties: giftProps(qty) });
           return fetch('/cart/add.js', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -923,7 +974,7 @@
             return fetch('/cart/add.js', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-              body: JSON.stringify({ items: [{ id: giftId, quantity: 1, properties: { _ccf_gift: '1' } }] }),
+              body: JSON.stringify({ items: [{ id: giftId, quantity: 1, properties: giftProps(qty) }] }),
             }).then(function (r) {
               if (r && r.ok) {
                 try { document.dispatchEvent(new CustomEvent('ccf:gift-added', { detail: { variantId: giftId } })); } catch (e) {}
@@ -1055,7 +1106,7 @@
 
     var shopDomain = wrap.getAttribute('data-shop') || '';
     if (!shopDomain) return;
-    fetchConfig(shopDomain).then(init);
+    fetchConfig(shopDomain, wrap.getAttribute('data-product-id') || '').then(init);
   }
 
   // Once per block element (the theme editor re-renders sections without a page load).

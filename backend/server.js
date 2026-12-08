@@ -171,6 +171,8 @@ app.use('/api/attribution', attributionLimiter, attributionRouter);
 const profilesRouter = require('./routes/profiles');
 app.use('/api/profiles', profilesRouter);
 app.use('/api/discounts', discountRouter);
+app.use('/api/offers', require('./routes/offers'));
+app.use('/api/price-editor', require('./routes/priceEditor'));
 app.use('/api/prepaid-offer', require('./routes/prepaidOffer'));
 app.use('/api/play-win', require('./routes/playWin'));
 // requireAuth-protected admin endpoint (Phase 2 attribution activity) — no

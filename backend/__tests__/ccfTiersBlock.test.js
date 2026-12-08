@@ -48,17 +48,22 @@ function makeConfig(overrides) {
   );
 }
 
+// Phase 85: the block's data-product-id (product.id). Empty = attribute left out, as before.
+let ROOT_PRODUCT_ID = '';
+
 function setupDOM(config) {
   // Reset DOM
   document.head.innerHTML = '';
   document.body.innerHTML = '';
 
-  // Inject config element
-  var configEl = document.createElement('script');
-  configEl.id = 'ccf-qt-config';
-  configEl.type = 'application/json';
-  configEl.textContent = JSON.stringify(config);
-  document.head.appendChild(configEl);
+  // Inject config element (null = no inline config: the widget fetches it from the app proxy)
+  if (config !== null) {
+    var configEl = document.createElement('script');
+    configEl.id = 'ccf-qt-config';
+    configEl.type = 'application/json';
+    configEl.textContent = JSON.stringify(config);
+    document.head.appendChild(configEl);
+  }
 
   // Inject root element
   var root = document.createElement('div');
@@ -66,6 +71,7 @@ function setupDOM(config) {
   root.setAttribute('data-shop', 'test.myshopify.com');
   root.setAttribute('data-handle', 'test-product');
   root.setAttribute('data-variant-id', '123');
+  if (ROOT_PRODUCT_ID) root.setAttribute('data-product-id', ROOT_PRODUCT_ID);
   document.body.appendChild(root);
 
   // Inject a mock product form with quantity input
@@ -580,6 +586,40 @@ describe('ccf-tiers.js flat amount tiers', () => {
   });
 });
 
+describe('ccf-tiers.js Buy X get Y free tiers (Phase 86)', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const FREE = [
+    { minQty: 2, percent: 0, freeQty: 1, badge: '' },
+    { minQty: 5, percent: 0, freeQty: 3, badge: 'Best value' },
+  ];
+
+  async function load(overrides) {
+    var styleEl = document.getElementById('ccf-qt-styles');
+    if (styleEl) styleEl.remove();
+    global.fetch = jest.fn().mockResolvedValue({
+      json: () => Promise.resolve({ variants: [{ id: 123, price: 50000 }] }),
+    });
+    setupDOM(makeConfig(Object.assign({ discountType: 'free', tiers: FREE }, overrides)));
+    await flush(); await flush();
+  }
+
+  test('cards: "Buy 1 get 1" label, "1 free" chip, half price each', async () => {
+    await load({ layout: 'cards' });
+    const [a, b] = getButtons();
+    expect(a.querySelector('.ccf-qt-qty').textContent).toBe('Buy 1 get 1');
+    expect(a.querySelector('.ccf-qt-chip').textContent).toMatch(/^1 free/);
+    expect(a.querySelector('.ccf-qt-price').textContent).toMatch(/250 each/);
+    expect(b.querySelector('.ccf-qt-qty').textContent).toBe('Buy 2 get 3');
+  });
+
+  test('rows: "3 FREE" pill and the total pays for 2 of 5', async () => {
+    await load({ layout: 'rows', showSingle: true, showTotal: true });
+    const r = getButtons()[2];
+    expect(r.querySelector('.ccf-qt-pill').textContent).toMatch(/^3 FREE/);
+    expect(r.querySelector('.ccf-qt-row-total').textContent).toMatch(/1,000/);
+  });
+});
+
 // ── Tier perks (Phase 2b) ─────────────────────────────────────────────────────
 
 describe('ccf-tiers.js perks and free gift', () => {
@@ -642,6 +682,37 @@ describe('ccf-tiers.js perks and free gift', () => {
     jest.useRealTimers();
     await flush(); await flush(); await flush();
     expect(addCalls).toEqual([{ items: [{ id: 555, quantity: 1, properties: { _ccf_gift: '1' } }] }]);
+  });
+
+  test('with the product id, the gift line says which product and quantity unlock it (Phase 85)', async () => {
+    ROOT_PRODUCT_ID = '777';
+    try {
+      await load({ layout: 'rows' });
+      jest.useFakeTimers();
+      submitWithQty(4);
+      jest.advanceTimersByTime(1300);
+      jest.useRealTimers();
+      await flush(); await flush(); await flush();
+      expect(addCalls).toEqual([{ items: [{ id: 555, quantity: 1, properties: { _ccf_gift: '1', _ccf_gift_for: '777', _ccf_gift_min: '3' } }] }]);
+    } finally {
+      ROOT_PRODUCT_ID = '';
+    }
+  });
+
+  test('the widget asks the app proxy for this product\'s offer (Phase 85)', async () => {
+    ROOT_PRODUCT_ID = '777';
+    try {
+      const urls = [];
+      global.fetch = jest.fn((url) => {
+        urls.push(String(url));
+        return Promise.resolve({ json: () => Promise.resolve({ quantityTiers: null }) });
+      });
+      setupDOM(null);
+      await flush(); await flush();
+      expect(urls).toContain('/apps/cartncodform/discount-config?shop=test.myshopify.com&product_id=777');
+    } finally {
+      ROOT_PRODUCT_ID = '';
+    }
   });
 
   test('no gift when the reached tier has none (qty 2)', async () => {
@@ -860,6 +931,49 @@ describe('ccf-tiers.js theme without a quantity box', () => {
     getButtons()[0].click(); // Buy 2 — reuses the same field
     expect(document.querySelectorAll('form[action="/cart/add"] input[name="quantity"]')).toHaveLength(1);
     expect(hidden.value).toBe('2');
+  });
+
+  // Dawn-style themes: a hidden "installments" /cart/add form sits above the real product form.
+  test('the quantity goes into the form with the Add to cart button, not the installments form', async () => {
+    var styleEl = document.getElementById('ccf-qt-styles');
+    if (styleEl) styleEl.remove();
+    global.fetch = jest.fn().mockResolvedValue({ json: () => Promise.resolve({ variants: [{ id: 123, price: 99900 }] }) });
+    setupDOM(makeConfig({ layout: 'rows' }));
+    const product = document.querySelector('form[action="/cart/add"]');
+    product.querySelector('input[name="quantity"]').remove();
+    product.id = 'product-form-main';
+    const add = document.createElement('button');
+    add.type = 'submit';
+    add.name = 'add';
+    product.appendChild(add);
+    const installment = document.createElement('form');
+    installment.action = '/cart/add';
+    installment.id = 'product-form-installment-main';
+    installment.className = 'installment caption-large';
+    document.body.insertBefore(installment, document.body.firstChild);
+    await flush(); await flush();
+    getButtons()[1].click(); // Buy 3
+    expect(installment.querySelector('input[name="quantity"]')).toBeNull();
+    expect(product.querySelector('input[name="quantity"]').value).toBe('3');
+  });
+
+  test('a quantity box outside the form (form="...") is the one that is set', async () => {
+    var styleEl = document.getElementById('ccf-qt-styles');
+    if (styleEl) styleEl.remove();
+    global.fetch = jest.fn().mockResolvedValue({ json: () => Promise.resolve({ variants: [{ id: 123, price: 99900 }] }) });
+    setupDOM(makeConfig({ layout: 'rows' }));
+    const product = document.querySelector('form[action="/cart/add"]');
+    product.querySelector('input[name="quantity"]').remove();
+    product.id = 'pf';
+    const outside = document.createElement('input');
+    outside.name = 'quantity';
+    outside.value = '1';
+    outside.setAttribute('form', 'pf');
+    document.body.appendChild(outside);
+    await flush(); await flush();
+    getButtons()[1].click(); // Buy 3
+    expect(outside.value).toBe('3');
+    expect(product.querySelector('input[name="quantity"]')).toBeNull();
   });
 });
 

@@ -123,7 +123,11 @@ const discountConfigSchema = new mongoose.Schema({
     consentText: { type: String, default: "We’ll use your birthday only to send you a birthday offer." },
   },
 
-  // Quantity-tier automatic discount (Shopify Function based).
+  // Phase 85: set when quantityTiers was moved to the Offer collection (Offer #1). After that the offers
+  // are the source of truth and quantityTiers below is kept only as the old record.
+  offersMigratedAt: { type: Date, default: null },
+
+  // Quantity-tier automatic discount (Shopify Function based). Replaced by models/Offer.js (Phase 85).
   quantityTiers: {
     enabled:     { type: Boolean, default: false },
     heading:     { type: String,  default: 'Buy more, save more' },

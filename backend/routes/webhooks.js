@@ -26,6 +26,7 @@ const AutomationConfig = require('../models/AutomationConfig');
 const CodOrder = require('../models/CodOrder');
 const DiscountConfig = require('../models/DiscountConfig');
 const EmailTemplate = require('../models/EmailTemplate');
+const Offer = require('../models/Offer');
 const FestivalQueue = require('../models/FestivalQueue');
 const PushSubscription = require('../models/PushSubscription');
 const ShopWeights = require('../models/ShopWeights');
@@ -58,6 +59,7 @@ const SHOP_REDACT_MODELS = [
   EmailTemplate,
   FestivalQueue,
   GameCode,
+  Offer,
   GameConfig,
   GameRound,
   Profile,

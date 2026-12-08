@@ -14,12 +14,13 @@ function renderTiers(qt) {
   render(
     <QuantityTiers
       shopDomain={SHOP}
-      onSaveComplete={jest.fn()}
-      config={{ quantityTiers: {
+      onSaved={jest.fn()}
+      offer={{
+        id: 'o1', name: 'Main offer', target: { mode: 'all', products: [] },
         enabled: true, heading: 'Buy more, save more', accentColor: '#4F46E5', layout: 'cards',
         tiers: [{ minQty: 2, percent: 10, badge: '' }, { minQty: 3, percent: 20, badge: 'Most popular' }],
         ...qt,
-      } }}
+      }}
     />
   );
 }
@@ -28,7 +29,8 @@ async function savedBody() {
   apiSend.mockResolvedValue({ updated: true, synced: true });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(apiSend).toHaveBeenCalledTimes(1));
-  return apiSend.mock.calls[0][2].quantityTiers;
+  expect(apiSend.mock.calls[0][0]).toBe(`/api/offers/${SHOP}/o1`);
+  return apiSend.mock.calls[0][2];
 }
 
 beforeEach(() => jest.clearAllMocks());

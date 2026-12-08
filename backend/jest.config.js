@@ -16,5 +16,6 @@ module.exports = {
     // Mocks for imports inside Discounts.jsx
     '^../../../lib/api(\\.js)?$': '<rootDir>/__mocks__/lib-api.js',
     '^./QuantityTiers(\\.jsx?)?$': '<rootDir>/__mocks__/QuantityTiers.js',
+    '^./PriceEditor(\\.jsx?)?$': '<rootDir>/__mocks__/PriceEditor.js',
   },
 };
