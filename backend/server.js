@@ -156,6 +156,7 @@ const attributionLimiter = rateLimit({
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/app-config', require('./routes/appConfig'));
 app.use('/api/billing', require('./routes/billing'));
 app.use('/api/onboarding', require('./routes/onboarding'));
 app.use('/api/reviews', require('./routes/reviews'));
@@ -170,6 +171,7 @@ app.use('/api/attribution', attributionLimiter, attributionRouter);
 const profilesRouter = require('./routes/profiles');
 app.use('/api/profiles', profilesRouter);
 app.use('/api/discounts', discountRouter);
+app.use('/api/offers', require('./routes/offers'));
 app.use('/api/prepaid-offer', require('./routes/prepaidOffer'));
 app.use('/api/play-win', require('./routes/playWin'));
 // requireAuth-protected admin endpoint (Phase 2 attribution activity) — no
@@ -1310,6 +1312,7 @@ console.log('[automation] Scheduled job poller started (30s interval; nightly si
 // --- Boot ---------------------------------------------------------------
 async function start() {
   await connectDB();
+  require('./utils/appCredentials').startBetaAppRefresh();
   if (process.env.NODE_ENV === 'production' && !isPartnerApiConfigured()) {
     console.warn('[billing] Partner API is not set up (SHOPIFY_PARTNER_ID, SHOPIFY_PARTNER_API_TOKEN, SHOPIFY_PARTNER_APP_ID): '
       + 'plan changes on Shopify App Pricing cannot be confirmed and cancellations are not noticed.');
