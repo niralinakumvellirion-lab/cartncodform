@@ -213,6 +213,19 @@ describe('Discounts home and editors', () => {
     expect(screen.getByText('3 of 3 on')).toBeInTheDocument();
   });
 
+  it('home shows the 4 upsell templates; a card opens the offer editor filled in (phase 86)', async () => {
+    render(<Discounts shop={SHOP} />);
+    const tpls = await screen.findByRole('region', { name: 'Upsell templates' });
+    for (const name of ['Volume discount', 'Buy X, get Y free', 'Quantity breaks + free shipping', 'Progressive gifts']) {
+      expect(within(tpls).getByRole('button', { name: `Use template: ${name}` })).toBeInTheDocument();
+    }
+    fireEvent.click(within(tpls).getByRole('button', { name: 'Use template: Buy X, get Y free' }));
+    expect(await screen.findByLabelText('Offer name')).toHaveValue('Buy 1, get 1 free');
+    expect(panel('tiers').style.display).toBe('block');
+    expect(screen.getByLabelText('Tier 2 free quantity')).toHaveValue(3);
+    expect(window.location.search).toContain('tab=tiers');
+  });
+
   it('offersSummary: none, all off, names of those on', () => {
     expect(offersSummary([])).toEqual({ on: false, summary: 'Off · buy more save more, buy 1 get 1 free and more' });
     expect(offersSummary([{ name: 'A', enabled: false }]).summary).toBe('Off · 1 offer, none on');
