@@ -2,7 +2,9 @@
 
 /** Phase 88 — Price editor: rules, and the Shopify calls (one bulk update per product, all variants). */
 
+const mockUpdateOne = jest.fn(() => Promise.resolve());
 jest.mock('../models/Store', () => ({
+  updateOne: (...a) => mockUpdateOne(...a),
   findOne: () => ({ select: () => ({ lean: async () => ({ shopDomain: 's.myshopify.com', accessToken: 't' }) }) }),
 }));
 jest.mock('../utils/shopify', () => ({ API_VERSION: '2025-01', refreshAccessTokenIfNeeded: async () => 't' }));
@@ -54,10 +56,22 @@ describe('applyPrices', () => {
     expect(m.variables).toEqual({ productId: 'gid://shopify/Product/1', variants: [{ id: 'v1', price: '499.00' }, { id: 'v2', price: '499.00' }] });
   });
 
-  test('a missing permission gets a plain message', async () => {
-    global.fetch = jest.fn(async () => ({ json: async () => ({ errors: [{ message: 'Access denied for productVariantsBulkUpdate field. Required access: `write_products`' }] }) }));
-    const out = await applyPrices('s.myshopify.com', { productIds: ['1'], price: '1.00' });
-    expect(out.results[0].error).toMatch(/approve the new permission/);
+  test('a missing permission stops at once, flags the store and asks for approval once', async () => {
+    mockUpdateOne.mockClear();
+    let updates = 0;
+    global.fetch = jest.fn(async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      if (/product\(id/.test(body.query)) {
+        return { json: async () => ({ data: { product: { id: body.variables.id, title: 'Tee', variants: { nodes: [{ id: 'v1' }] } } } }) };
+      }
+      updates += 1;
+      return { json: async () => ({ errors: [{ message: 'Access denied for productVariantsBulkUpdate field. Required access: `write_products`' }] }) };
+    });
+    const out = await applyPrices('s.myshopify.com', { productIds: ['1', '2', '3'], price: '1.00' });
+    expect(out.needsPermission).toBe(true);
+    expect(out.results).toEqual([]);
+    expect(updates).toBe(1);
+    expect(mockUpdateOne).toHaveBeenCalledWith({ shopDomain: 's.myshopify.com' }, { $set: { needsReauth: true } });
   });
 });
 
