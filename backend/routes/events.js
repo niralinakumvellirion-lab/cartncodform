@@ -366,7 +366,7 @@ router.get('/:shopDomain/product-analytics', requireAuth, requireStoreOwner, asy
       {
         $group: {
           _id: '$meta.productId',
-          productTitle: { $last: '$meta.productTitle' },
+          productTitle: { $max: '$meta.productTitle' }, // $max: any event's title beats a missing one (phase 76)
           productPrice: { $last: '$meta.productPrice' },
           views: { $sum: { $cond: [{ $eq: ['$type', 'product_view'] }, 1, 0] } },
           uniqueViewers: { $addToSet: '$sessionId' },

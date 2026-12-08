@@ -450,7 +450,7 @@ export default function SizeFinderScreen({ shop }) {
           aria-checked={on}
           aria-label={`Show ${name}`}
           onClick={() => { setOption(k, !on); showView(mv(view)); }}
-          style={{ ...ui.toggle, background: on ? '#303030' : '#B5B5B5', flexShrink: 0 }}
+          style={{ ...ui.toggle, background: on ? '#29845A' : '#B5B5B5', flexShrink: 0 }}
         >
           <span style={{ ...ui.knob, transform: on ? 'translateX(14px)' : 'translateX(0)' }} />
         </button>
@@ -817,7 +817,7 @@ export default function SizeFinderScreen({ shop }) {
             aria-checked={settings.enabled}
             aria-label="Turn on Find my size"
             onClick={() => set({ enabled: !settings.enabled })}
-            style={{ ...ui.toggle, background: settings.enabled ? '#303030' : '#B5B5B5' }}
+            style={{ ...ui.toggle, background: settings.enabled ? '#29845A' : '#B5B5B5' }}
           >
             <span style={{ ...ui.knob, transform: settings.enabled ? 'translateX(14px)' : 'translateX(0)' }} />
           </button>

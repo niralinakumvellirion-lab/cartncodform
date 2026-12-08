@@ -42,7 +42,7 @@ export default function SuspendedGate({ children }) {
       justifyContent: 'center',
       backgroundColor: '#F1F0EF',
       padding: '1rem',
-      fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
+      fontFamily: 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif',
     }}>
       <div style={{
         backgroundColor: '#ffffff',

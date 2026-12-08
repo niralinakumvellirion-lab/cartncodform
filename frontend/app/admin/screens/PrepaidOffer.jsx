@@ -301,7 +301,7 @@ export default function PrepaidOffer({ shop, initialData = null, onBack = null }
                 onChange={(e) => set('enabled', e.target.checked)}
                 style={ui.srOnly}
               />
-              <span aria-hidden="true" style={{ ...ui.switchTrack, ...(form.enabled ? { background: ACCENT } : null) }}>
+              <span aria-hidden="true" style={{ ...ui.switchTrack, ...(form.enabled ? { background: '#29845A' } : null) }}>
                 <span style={{ ...ui.switchKnob, ...(form.enabled ? { transform: 'translateX(18px)' } : null) }} />
               </span>
               <span style={ui.switchText}>Show the offer on the COD form</span>
@@ -403,7 +403,7 @@ export default function PrepaidOffer({ shop, initialData = null, onBack = null }
   );
 }
 
-const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 const ui = {
   page: { maxWidth: 1080, margin: '0 auto', padding: '20px 20px 64px', fontFamily: FONT, color: '#111827' },
   back: { background: 'none', border: 'none', padding: '4px 0', marginBottom: 8, color: '#005BD3', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' },

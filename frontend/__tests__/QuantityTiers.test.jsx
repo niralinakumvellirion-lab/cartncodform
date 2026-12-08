@@ -25,26 +25,37 @@ const sw = () => screen.getByRole('switch', { name: 'Enable quantity tiers' });
 
 beforeEach(() => jest.clearAllMocks());
 
+// Phase 81: one switch on the right (like Birthday gift); settings only when on; the Unsaved changes bar saves.
 describe('on/off switch', () => {
-  it('shows the word Off beside the switch and a warning that shoppers see nothing', () => {
+  it('off: only the title row and its switch, no settings and no warning box', () => {
     renderTiers(false);
     expect(sw()).toHaveAttribute('aria-checked', 'false');
-    expect(sw().previousElementSibling).toHaveTextContent('Off');
-    expect(screen.getByRole('status')).toHaveTextContent('do not see the discount cards');
+    expect(screen.getByText('Turn on to give a bigger discount when shoppers buy more of a product.')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Discount tiers' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/do not see the discount cards/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tiers-savebar')).not.toBeInTheDocument();
   });
 
-  it('shows On and no warning when it is on', () => {
+  it('on: the settings show and there is no On/Off word beside the switch', () => {
     renderTiers(true);
     expect(sw()).toHaveAttribute('aria-checked', 'true');
-    expect(sw().previousElementSibling).toHaveTextContent('On');
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Discount tiers' })).toBeInTheDocument();
+    expect(sw().previousElementSibling).not.toHaveTextContent(/^(On|Off)$/);
   });
 
-  it('turning it on swaps the word and removes the warning', () => {
+  it('turning it on shows the settings and the Unsaved changes bar', () => {
     renderTiers(false);
     fireEvent.click(sw());
-    expect(sw().previousElementSibling).toHaveTextContent('On');
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Discount tiers' })).toBeInTheDocument();
+    expect(screen.getByTestId('tiers-savebar')).toHaveTextContent('Unsaved changes');
+  });
+
+  it('Discard puts it back as saved', () => {
+    renderTiers(false);
+    fireEvent.click(sw());
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(sw()).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByTestId('tiers-savebar')).not.toBeInTheDocument();
   });
 
   it('is a plain button, so it never submits a form', () => {
@@ -54,24 +65,27 @@ describe('on/off switch', () => {
 });
 
 describe('saving', () => {
-  it('sends enabled: true after switching on, and shows Synced', async () => {
+  it('sends enabled: true after switching on, and shows Saved and synced', async () => {
     apiSend.mockResolvedValue({ updated: true, synced: true, config: { quantityTiers: { enabled: true } } });
     const { onSaveComplete } = renderTiers(false);
     fireEvent.click(sw());
-    fireEvent.click(screen.getByRole('button', { name: 'Save and sync to Shopify' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalledTimes(1));
     const [url, method, body] = apiSend.mock.calls[0];
     expect(url).toBe(`/api/discounts/${SHOP}/config`);
     expect(method).toBe('PATCH');
     expect(body.quantityTiers.enabled).toBe(true);
-    expect(await screen.findByText('✓ Synced to Shopify')).toBeInTheDocument();
+    expect(await screen.findByText('✓ Saved and synced to Shopify')).toBeInTheDocument();
     expect(onSaveComplete).toHaveBeenCalled();
   });
 
-  it('shows the reason when the Shopify sync fails', async () => {
+  it('shows the reason when the Shopify sync fails, with Sync again', async () => {
     apiSend.mockResolvedValue({ updated: true, synced: false, syncError: 'Token expired' });
     renderTiers(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Save and sync to Shopify' }));
+    fireEvent.click(sw()); // turn off → a change to save
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(/Shopify sync failed: Token expired/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sync again' })).toBeInTheDocument();
   });
 });
+

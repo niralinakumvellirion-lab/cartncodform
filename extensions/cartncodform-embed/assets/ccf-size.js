@@ -1456,6 +1456,13 @@
     function sells(size) {
       return !sizeValues.length || sizeValues.some(function (v) { return sameSize(v, size); });
     }
+    // Sizes with stock (phase 77). No attribute (older theme block) = treat every size it sells as in stock.
+    var inStockAttr = root.getAttribute('data-size-instock');
+    var inStockValues = inStockAttr == null ? null : inStockAttr.split('|').filter(Boolean);
+    function buyable(size) {
+      if (!sells(size)) return false;
+      return inStockValues == null || inStockValues.some(function (v) { return sameSize(v, size); });
+    }
     setOpenLabel(saved.size && sells(saved.size) ? saved.size : '');
 
     var lastFocus = null;
@@ -1814,16 +1821,20 @@
 
     // The recommended size, or — when this product isn't sold in it — the nearest size it is sold in
     // (bigger first, then smaller), so the shopper can still pick and add a size.
+    // Phase 77: prefer the nearest size that is IN STOCK; if none is, the nearest size it is sold in.
     function closestSold(size) {
-      if (sells(size)) return String(size);
+      return nearest(size, buyable) || nearest(size, sells) || String(size);
+    }
+    function nearest(size, ok) {
+      if (ok(size)) return String(size);
       var chart = chartSizes();
       var at = chart.indexOf(String(size));
-      if (at === -1) return String(size);
+      if (at === -1) return null;
       for (var d = 1; d < chart.length; d++) {
-        if (at + d < chart.length && sells(chart[at + d])) return chart[at + d];
-        if (at - d >= 0 && sells(chart[at - d])) return chart[at - d];
+        if (at + d < chart.length && ok(chart[at + d])) return chart[at + d];
+        if (at - d >= 0 && ok(chart[at - d])) return chart[at - d];
       }
-      return String(size);
+      return null;
     }
 
     // Size names of the chart in use, smallest first.
@@ -2494,7 +2505,7 @@
         hero.appendChild(el('p', 'ccf-sf-rtitle', T('resultTitle')));
         var big = el('div', 'ccf-sf-big');
         big.appendChild(el('b', String(pick).length > 3 ? 'is-long' : null, String(pick)));
-        if (sells(pick)) {
+        if (buyable(pick)) {
           var pill = el('span', 'ccf-sf-pill' + (isBest ? '' : ' is-alt'));
           pill.innerHTML = isBest ? CHECK : '';
           pill.appendChild(document.createTextNode(isBest ? 'Best match' : 'Closest available'));
@@ -2524,15 +2535,15 @@
         shown.forEach(function (s) {
           var i = chart.indexOf(s);
           var isRec = s === String(r.size);
-          var note = !sells(s) ? 'Not available' : isRec ? 'Recommended' : i < at ? (M ? 'Snugger' : 'Fits close') : (M ? 'Looser' : 'Roomy fit');
-          var row = button('ccf-sf-size' + (isRec ? ' is-rec' : '') + (!sells(s) ? ' is-out' : ''), null, function () {
-            if (!sells(s)) return;
+          var note = !sells(s) ? 'Not available' : !buyable(s) ? 'Sold out' : isRec ? 'Recommended' : i < at ? (M ? 'Snugger' : 'Fits close') : (M ? 'Looser' : 'Roomy fit');
+          var row = button('ccf-sf-size' + (isRec ? ' is-rec' : '') + (!buyable(s) ? ' is-out' : ''), null, function () {
+            if (!buyable(s)) return;
             state.pick = s;
             state.error = '';
             draw();
           }, s + ' — ' + note);
           row.setAttribute('aria-pressed', s === pick ? 'true' : 'false');
-          if (!sells(s)) row.setAttribute('aria-disabled', 'true');
+          if (!buyable(s)) row.setAttribute('aria-disabled', 'true');
           row.appendChild(el('b', null, s));
           row.appendChild(el('small', null, note));
           list.appendChild(row);
@@ -2547,6 +2558,11 @@
           n.appendChild(el('span', null, text));
           body.appendChild(n);
         };
+        if (sells(r.size) && !buyable(r.size)) {
+          addNote(buyable(pick)
+            ? r.size + ' is sold out right now — ' + pick + ' is the closest size in stock.'
+            : r.size + ' is sold out right now.', 'warn');
+        }
         if (!sells(r.size)) {
           addNote(sells(pick)
             ? 'This product doesn’t come in ' + r.size + ' — ' + pick + ' is the closest size it has.'
@@ -2575,7 +2591,7 @@
           : 'Based on your height, weight and build, compared with this product’s size chart. A guide, not a guarantee.'));
 
         if (err) foot.appendChild(err);
-        var canAdd = opts.addToBag && addButton() && sells(pick);
+        var canAdd = opts.addToBag && addButton() && buyable(pick);
         if (canAdd) {
           var add = button('ccf-sf-main' + (state.added ? ' is-added' : ''), null, function () { if (!state.added) chooseSize(pick, true); });
           if (state.added) {
@@ -2586,7 +2602,7 @@
           }
           foot.appendChild(add);
           if (!noSizeOption) foot.appendChild(button('ccf-sf-ghost', 'Just select size ' + pick, function () { chooseSize(pick, false); }));
-        } else if (sells(pick) && !noSizeOption) {
+        } else if (buyable(pick) && !noSizeOption) {
           foot.appendChild(button('ccf-sf-main', 'Select size ' + pick, function () { chooseSize(pick, false); }));
         } else {
           foot.appendChild(button('ccf-sf-main', 'Close', close));

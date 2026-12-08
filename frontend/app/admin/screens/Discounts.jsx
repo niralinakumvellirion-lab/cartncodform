@@ -81,7 +81,7 @@ const DS = {
     maxWidth: 960,
     margin: '0 auto',
     padding: '24px 20px',
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   },
   card: {
     background: '#ffffff',
@@ -261,25 +261,6 @@ function BannerPreview({ banner, pct }) {
           </div>
           <span style={{ position: 'absolute', right: 6, top: 0, bottom: 0, zIndex: 2, display: 'flex', alignItems: 'center', color: colors.fg, fontSize: 14, opacity: 0.7 }}>✕</span>
         </div>
-      </div>
-    </div>
-  );
-}
-
-function PageHeader({ title, subtitle, action }) {
-  return (
-    <div style={{ marginBottom: 24 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between',
-                    alignItems: 'flex-start' }}>
-        <div>
-          <h1 style={DS.pageTitle}>{title}</h1>
-          {subtitle && (
-            <p style={DS.pageSubtitle}>{subtitle}</p>
-          )}
-        </div>
-        {action && (
-          <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
-        )}
       </div>
     </div>
   );
@@ -512,10 +493,50 @@ const TABS = [
   { key: 'tiers', label: 'Buy more, save more' },
 ];
 
+/** 'home' unless the link names a part (?tab=popup|birthday|tiers opens that editor directly). */
 function initialTab() {
-  if (typeof window === 'undefined') return 'popup';
+  if (typeof window === 'undefined') return 'home';
   const t = new URLSearchParams(window.location.search).get('tab');
-  return TABS.some((x) => x.key === t) ? t : 'popup';
+  return TABS.some((x) => x.key === t) ? t : 'home';
+}
+
+/** On/off and a plain one-line summary for each discount row on the home view. */
+export function discountSummaries(config) {
+  const c = config || {};
+  const push = c.pushDiscount || {};
+  const email = c.emailDiscount || {};
+  const popupParts = [];
+  if (push.enabled) popupParts.push(`Push ${clampPct(push.percentage ?? 10, 10)}% off`);
+  if (email.enabled) popupParts.push(`Email ${clampPct(email.percentage ?? 15, 15)}% off`);
+  const bd = c.birthdayDiscount || {};
+  const cap = c.birthdayCapture || {};
+  const ways = [
+    cap.popup && cap.popup.enabled ? 'in the entry popup' : '',
+    cap.postOrder && cap.postOrder.enabled ? 'after the order' : '',
+    cap.productPage && cap.productPage.enabled ? 'on the product page' : '',
+    cap.banner && cap.banner.enabled ? 'in a top banner' : '',
+  ].filter(Boolean);
+  const qt = c.quantityTiers || {};
+  const tiers = Array.isArray(qt.tiers) ? qt.tiers : [];
+  const best = tiers.reduce((m, t) => Math.max(m, Number(t.percent) || 0), 0);
+  return {
+    popup: {
+      on: !!(push.enabled || email.enabled),
+      summary: popupParts.length ? `${popupParts.join(' · ')} · shown in your sign-up popup` : 'Off · give a discount when shoppers subscribe',
+    },
+    birthday: {
+      on: !!bd.enabled,
+      summary: bd.enabled
+        ? `${bd.percentage ?? 15}% off, sent ${bd.leadDays ?? 3} day${(bd.leadDays ?? 3) === 1 ? '' : 's'} before · asked ${ways.length ? ways.join(', ') : 'nowhere yet'}`
+        : 'Off · send a gift code before each shopper’s birthday',
+    },
+    tiers: {
+      on: !!qt.enabled,
+      summary: qt.enabled
+        ? `${tiers.length} level${tiers.length === 1 ? '' : 's'}${qt.discountType !== 'amount' && best ? ` · up to ${best}% off` : ''} · on product pages and at checkout`
+        : 'Off · bigger discount when shoppers buy more',
+    },
+  };
 }
 
 /** Only the given keys of an object (missing ones as undefined when keepMissing, so Discard clears new values). */
@@ -547,68 +568,144 @@ function OffChip({ children = 'Off on your store' }) {
   );
 }
 
-function DiscountTabs({ tab, onChange, dirty }) {
+/** The dark "Unsaved changes · Discard · Save" bar at the top of an editor (same as the other simple pages). */
+function SaveBar({ dirty, saving, success, error, onSave, onDiscard }) {
+  if (!dirty && !error && !success && !saving) return null;
+  if (!dirty && !saving) {
+    return (
+      <div data-testid="disc-savebar" role="status" className="disc-saved" style={error ? { color: '#8E1F0B' } : undefined}>
+        {error || '✓ Saved'}
+      </div>
+    );
+  }
   return (
-    <div role="tablist" aria-label="Discount types" style={{ display: 'flex', gap: 4, borderBottom: '1px solid #E3E3E3', marginBottom: 16, overflowX: 'auto', overflowY: 'hidden' }}>
-      {TABS.map((t) => {
-        const active = tab === t.key;
-        return (
-          <button
-            key={t.key}
-            id={`disc-tab-${t.key}`}
-            role="tab"
-            type="button"
-            aria-selected={active}
-            aria-controls={`disc-panel-${t.key}`}
-            onClick={() => onChange(t.key)}
-            style={{
-              background: 'none', border: 'none', borderBottom: active ? '2px solid #303030' : '2px solid transparent',
-              padding: '8px 12px', fontSize: 13, fontWeight: active ? 650 : 500, color: active ? '#303030' : '#616161',
-              cursor: 'pointer', whiteSpace: 'nowrap', marginBottom: -1,
-            }}
-          >
-            {t.label}{dirty && dirty[t.key] ? <span aria-label="unsaved changes" style={{ color: '#B98900', marginLeft: 4 }}>•</span> : null}
-          </button>
-        );
-      })}
+    <div data-testid="disc-savebar" className="disc-unsaved" role="region" aria-label="Unsaved changes">
+      <span className="disc-unsavedtext">{saving ? 'Saving…' : 'Unsaved changes'}</span>
+      {error ? <span className="disc-unsavederr" role="alert">{error}</span> : null}
+      <span style={{ display: 'flex', gap: 8 }}>
+        <button type="button" className="disc-discard" onClick={onDiscard} disabled={saving}>Discard</button>
+        <button type="button" className="disc-save" onClick={onSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+      </span>
     </div>
   );
 }
 
-/** Sticky Save / Discard bar for one tab. */
-function SaveBar({ dirty, saving, success, error, onSave, onDiscard }) {
+const HOME_ROWS = [
+  { key: 'popup', title: 'Popup offer', icon: 'bell', text: 'A discount for shoppers who subscribe in your sign-up popup.' },
+  { key: 'birthday', title: 'Birthday gift', icon: 'gift', text: 'Ask for birthdays, then send a gift code before the day.' },
+  { key: 'tiers', title: 'Buy more, save more', icon: 'stack', text: 'A bigger discount when shoppers buy more of a product.' },
+];
+const HOME_ICONS = {
+  bell: <><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></>,
+  gift: <><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13M19 12v9H5v-9M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5" /></>,
+  stack: <><path d="m12 3 9 5-9 5-9-5z" /><path d="m3 13 9 5 9-5" /></>,
+};
+
+/**
+ * Phase 57 — the Discounts home in the simple design: a header with how many are on, a setup checklist and one row
+ * per discount (On badge, plain summary, Edit). Edit opens that discount's editor.
+ */
+function DiscountsHome({ config, loading, error, dirty, onOpen }) {
+  const sum = discountSummaries(config);
+  const onCount = HOME_ROWS.filter((r) => sum[r.key].on).length;
   return (
-    <div
-      data-testid="disc-savebar"
-      style={{
-        position: 'sticky', bottom: 0, zIndex: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        gap: 12, flexWrap: 'wrap', background: 'rgba(255,255,255,0.97)', borderTop: '1px solid #E3E3E3', padding: '12px 4px',
-      }}
-    >
-      <span role="status" style={{ fontSize: 13, color: error ? '#8E1F0B' : '#616161' }}>
-        {error || (saving ? 'Saving…' : dirty ? 'You have unsaved changes' : success ? 'Saved' : 'All changes saved')}
-      </span>
-      <span style={{ display: 'flex', gap: 8 }}>
-        <button
-          type="button"
-          onClick={onDiscard}
-          disabled={!dirty || saving}
-          style={{ background: '#fff', color: '#303030', border: '1px solid #8A8A8A', borderRadius: 8, padding: '7px 14px', fontSize: 13, fontWeight: 600, cursor: !dirty || saving ? 'default' : 'pointer', opacity: !dirty || saving ? 0.5 : 1 }}
-        >
-          Discard
-        </button>
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={!dirty || saving}
-          style={{ background: '#303030', color: '#fff', border: 'none', borderRadius: 8, padding: '8px 18px', fontSize: 13, fontWeight: 600, cursor: !dirty || saving ? 'default' : 'pointer', opacity: !dirty || saving ? 0.5 : 1 }}
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </button>
-      </span>
-    </div>
+    <>
+      <header className="disc-head">
+        <div className="disc-titlerow">
+          <h1 className="disc-h1">Discounts</h1>
+          {!loading && <span className={`disc-badge${onCount ? ' is-on' : ''}`}>{onCount} of 3 on</span>}
+        </div>
+        <p className="disc-help">Offers that turn visitors into subscribers and buyers. Codes are made in Shopify for you.</p>
+      </header>
+      {loading ? <p className="disc-help">Loading…</p> : error ? <p className="disc-err" role="alert">{error}</p> : (
+        <>
+          <section className="disc-card" aria-label="Setup checklist">
+            <h2 className="disc-title">Set up in 3 steps</h2>
+            <ol className="disc-checks">
+              {[
+                ['popup', 'Give a discount for subscribing', 'Shoppers who allow push or leave an email get a code.'],
+                ['tiers', 'Reward bigger orders', 'Shoppers see the savings on the product page.'],
+                ['birthday', 'Send a birthday gift', 'Optional. A personal touch that brings shoppers back.'],
+              ].map(([key, label, help], i) => {
+                const done = sum[key].on;
+                return (
+                  <li key={key} className={done ? 'is-done' : ''}>
+                    <span className="disc-mark" aria-hidden="true">{done ? '✓' : i + 1}</span>
+                    <span className="disc-checklabel">{label}{done ? <span className="disc-sr"> (done)</span> : null}<span className="disc-help">{help}</span></span>
+                    {!done && <button type="button" className="disc-checkbtn" onClick={() => onOpen(key)}>Set up</button>}
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+          <section className="disc-card disc-flush" aria-label="Your discounts">
+            {HOME_ROWS.map((r) => (
+              <div key={r.key} className="disc-row">
+                <button type="button" className="disc-rowhead" aria-label={r.title} onClick={() => onOpen(r.key)}>
+                  <span className="disc-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{HOME_ICONS[r.icon]}</svg>
+                  </span>
+                  <span className="disc-rowcopy">
+                    <span className="disc-rowtitle">
+                      {r.title}
+                      {sum[r.key].on ? <span className="disc-badge is-on">On</span> : <span className="disc-badge">Off</span>}
+                      {dirty && dirty[r.key] ? <span className="disc-badge is-warn">Unsaved</span> : null}
+                    </span>
+                    <span className="disc-rowsummary">{sum[r.key].summary}</span>
+                  </span>
+                  <span className="disc-rowaction">Edit</span>
+                </button>
+              </div>
+            ))}
+          </section>
+        </>
+      )}
+    </>
   );
 }
+
+const HOME_CSS = `
+.disc-head,.disc-edithead{padding:4px 2px 0;margin-bottom:16px}
+.disc-titlerow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.disc-h1{font-size:20px;line-height:28px;font-weight:650;margin:0;color:#303030;letter-spacing:-.01em}
+.disc-help{display:block;font-size:13px;line-height:20px;color:#616161;margin:2px 0 0;font-weight:450}
+.disc-err{font-size:13px;color:#8E1F0B;background:#FEE9E8;border-radius:8px;padding:10px 12px}
+.disc-back{background:none;border:0;padding:0;margin:0 0 6px;color:#005BD3;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit}
+.disc-back:hover{text-decoration:underline}
+.disc-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:8px;background:#E3E3E3;color:#303030;font-size:12px;font-weight:550}
+.disc-badge.is-on{background:#CDFEE1;color:#0C5132}
+.disc-badge.is-warn{background:#FFD6A4;color:#5E4200}
+.disc-card{background:#fff;border-radius:12px;padding:16px;margin-bottom:16px;box-shadow:0 1px 0 0 rgba(26,26,26,.07),inset 0 -1px 0 0 rgba(0,0,0,.08),inset 1px 0 0 0 rgba(0,0,0,.04),inset -1px 0 0 0 rgba(0,0,0,.04)}
+.disc-flush{padding:0}
+.disc-title{font-size:14px;line-height:20px;font-weight:650;margin:0;color:#303030}
+.disc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.disc-checks{list-style:none;margin:12px 0 0;padding:0}
+.disc-checks li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid #F1F1F1}
+.disc-checks li:first-child{border-top:0}
+.disc-mark{width:24px;height:24px;border-radius:50%;border:1.5px solid #B5B5B5;color:#616161;font-size:12px;font-weight:650;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.disc-checks li.is-done .disc-mark{border-color:#0C5132;background:#CDFEE1;color:#0C5132}
+.disc-checks li.is-done .disc-checklabel{color:#616161}
+.disc-checklabel{flex:1;min-width:0;font-size:13px;line-height:20px;font-weight:550;color:#303030}
+.disc-checkbtn{height:30px;display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;border:0;background:#303030;color:#fff;font-size:13px;font-weight:550;white-space:nowrap;cursor:pointer;font-family:inherit}
+.disc-row{border-top:1px solid #EBEBEB}
+.disc-row:first-child{border-top:0}
+.disc-rowhead{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border:0;background:transparent;text-align:left;cursor:pointer;font-family:inherit;border-radius:12px}
+.disc-rowhead:hover{background:#FAFAFA}
+.disc-rowhead:focus-visible,.disc-checkbtn:focus-visible,.disc-back:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
+.disc-icon{width:32px;height:32px;border-radius:8px;background:#F1F1F1;color:#4A4A4A;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.disc-rowcopy{display:flex;flex-direction:column;flex:1;min-width:0}
+.disc-rowtitle{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;line-height:20px;font-weight:650;color:#303030}
+.disc-rowsummary{font-size:13px;line-height:20px;color:#616161}
+.disc-rowaction{font-size:13px;font-weight:550;color:#303030;flex-shrink:0;height:30px;display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;box-shadow:0 1px 0 #E3E3E3,inset 0 -1px 0 #B5B5B5,0 0 0 1px #E3E3E3;background:#fff}
+.disc-unsaved{position:sticky;top:8px;z-index:5;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px 10px 16px;border-radius:12px;background:#1A1A1A;color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.disc-unsavedtext{font-size:13px;font-weight:600;flex:1}
+.disc-unsavederr{font-size:13px;color:#FEC1B5;flex-basis:100%;order:3}
+.disc-discard{height:32px;padding:0 12px;border-radius:8px;border:1px solid #4A4A4A;background:transparent;color:#fff;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit}
+.disc-save{height:32px;padding:0 16px;border-radius:8px;border:0;background:#fff;color:#1A1A1A;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.disc-unsaved button:focus-visible{outline:2px solid #8CC4FF;outline-offset:2px}
+.disc-saved{font-size:13px;color:#0C5132;padding:2px}
+@media (max-width:640px){.disc-checks li{flex-wrap:wrap}.disc-checklabel{flex-basis:calc(100% - 40px)}.disc-checks .disc-checkbtn{margin-left:36px}.disc-rowhead{padding:12px}}
+`;
 
 export default function Discounts({ shop }) {
   const [config, setConfig] = useState({});
@@ -630,6 +727,31 @@ export default function Discounts({ shop }) {
   const [baseCfg, setBaseCfg] = useState(null);       // config as last loaded/saved, for Discard and dirty checks
   const [basePreview, setBasePreview] = useState(null); // popup colours as last loaded/saved
   const [savedTab, setSavedTab] = useState('');        // which tab the last save/error belongs to
+  // Phase 80: the main switch IS the Birthday gift on/off (birthdayDiscount.enabled), saved with Save — so the
+  // Discounts home row and this page always agree. Off also turns every way of asking off.
+  const bdWays = config.birthdayCapture || {};
+  const bdAnyWay = !!(bdWays.popup?.enabled || bdWays.postOrder?.enabled || bdWays.productPage?.enabled || bdWays.banner?.enabled);
+  const bdCollectOn = !!config.birthdayDiscount?.enabled;
+  // Phase 82: Popup offer main switch = any popup discount on (the same rule as the Discounts home row).
+  const popOn = !!(config.pushDiscount?.enabled || config.emailDiscount?.enabled);
+  function togglePopOffer() {
+    setConfig((c) => {
+      const on = !(c.pushDiscount?.enabled || c.emailDiscount?.enabled);
+      return { ...c, pushDiscount: { ...(c.pushDiscount || {}), enabled: on }, emailDiscount: { ...(c.emailDiscount || {}), enabled: on } };
+    });
+  }
+  function toggleBdCollect() {
+    setConfig((c) => {
+      const on = !c.birthdayDiscount?.enabled;
+      const next = { ...c, birthdayDiscount: { ...(c.birthdayDiscount || {}), enabled: on } };
+      if (!on) {
+        const bc = c.birthdayCapture || {};
+        const off = (k) => ({ ...(bc[k] || {}), enabled: false });
+        next.birthdayCapture = { ...bc, popup: off('popup'), postOrder: off('postOrder'), productPage: off('productPage'), banner: off('banner') };
+      }
+      return next;
+    });
+  }
 
   useEffect(() => {
     if (!shop) return;
@@ -750,7 +872,7 @@ export default function Discounts({ shop }) {
     if (typeof window !== 'undefined' && window.history && window.history.replaceState) {
       try {
         const u = new URL(window.location.href);
-        u.searchParams.set('tab', next);
+        if (next === 'home') u.searchParams.delete('tab'); else u.searchParams.set('tab', next);
         window.history.replaceState(null, '', u.toString());
       } catch (e) { /* keep the tab even if the URL can't change */ }
     }
@@ -763,55 +885,46 @@ export default function Discounts({ shop }) {
   const headline = config.offerHeadline || '';
 
   return (
-    <div style={{ ...DS.page, maxWidth: 720 }}>
-      <style>{FOCUS_CSS}</style>
-      <PageHeader
-        title="Discounts"
-        subtitle="Offers that turn visitors into subscribers and buyers"
-      />
-      <DiscountTabs tab={tab} onChange={changeTab} dirty={TAB_DIRTY} />
+    <div style={{ ...DS.page, maxWidth: tab === 'home' ? 1000 : 760 }}>
+      <style>{FOCUS_CSS + HOME_CSS}</style>
+      {tab === 'home' ? (
+        <DiscountsHome config={config} loading={loading} error={error} shop={shop} dirty={TAB_DIRTY} onOpen={changeTab} />
+      ) : (
+        <div className="disc-edithead">
+          <button type="button" className="disc-back" onClick={() => changeTab('home')}>← Discounts</button>
+          <h1 className="disc-h1">{(TABS.find((t) => t.key === tab) || {}).label}</h1>
+        </div>
+      )}
 
       {loading ? (
-        <div style={{ fontSize: '13px', color: '#9ca3af' }}>Loading…</div>
+        tab === 'home' ? null : <div style={{ fontSize: '13px', color: '#616161' }}>Loading…</div>
       ) : (
         <>
         <div role="tabpanel" id="disc-panel-popup" aria-labelledby="disc-tab-popup" style={{ display: tab === 'popup' ? 'flex' : 'none', flexDirection: 'column', gap: 16 }}>
-          {/* Popup headline */}
+          <SaveBar dirty={dirtyPopup} saving={saving} success={success && savedTab === 'popup'} error={savedTab === 'popup' ? error : ''} onSave={() => saveTab('popup')} onDiscard={() => discardTab('popup')} />
+          {/* Phase 82: one main switch, like Birthday gift and Buy more, save more */}
           <div style={{ ...DS.card, marginBottom: 0 }}>
-            <div style={{ maxWidth: 560 }}>
-              <div style={labelRowStyle}>
-                <span
-                  style={{
-                    fontSize: '14px',
-                    fontWeight: 600,
-                    color: '#111827',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 8,
-                  }}
-                >
-                  <Icons.Type size={20} />
-                  Discount box heading (inside the popup)
-                </span>
-                <span style={counterStyle}>{headline.length} / {HEADLINE_MAX}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: popOn ? 8 : 0 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div id="pop-offer-title" style={{ fontSize: 14, fontWeight: 650, color: '#303030', marginBottom: 2 }}>Popup offer</div>
+                <div style={{ fontSize: 13, color: '#616161' }}>
+                  {popOn ? 'Turn on the discounts you want to give. Each shopper gets a code in your sign-up popup.' : 'Turn on to give a discount code to shoppers who subscribe in your sign-up popup.'}
+                </div>
               </div>
-              <input
-                className="disc-input"
-                value={headline}
-                maxLength={HEADLINE_MAX}
-                onChange={(e) => setConfig((c) => ({ ...c, offerHeadline: e.target.value }))}
-                placeholder="Get a discount on your first order!"
-                style={{ ...fieldStyle, height: 36, width: '100%' }}
-              />
-              <div style={helperStyle}>
-                The main heading shown at the top of the discount box. The popup headline and Allow / No thanks buttons are in Settings &rarr; Popup.
-              </div>
-              <div style={{ ...helperStyle, marginTop: 4 }}>
-                Shown on the desktop popup (Classic, split layout). Phones and other styles use the fields below.
+              <div
+                role="switch"
+                aria-checked={popOn}
+                aria-labelledby="pop-offer-title"
+                data-testid="pop-switch"
+                tabIndex={0}
+                onClick={togglePopOffer}
+                onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); togglePopOffer(); } }}
+                style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: popOn ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+              >
+                <div style={{ position: 'absolute', top: 2, left: popOn ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
               </div>
             </div>
-          </div>
-
+            {popOn && (<div data-testid="pop-ways">
           {DISCOUNT_ITEMS.map((item) => {
             const d = config[item.key] || {};
             const pctValue = d.percentage ?? item.defaults.percentage;
@@ -820,45 +933,37 @@ export default function Discounts({ shop }) {
             const offerText = d.offerText || '';
 
             return (
-              <div key={item.key} style={{ ...DS.card, marginBottom: 0 }}>
+              <div key={item.key} data-testid={`pop-way-${item.key}`} style={{ borderTop: `1px solid ${DS.gray200}`, padding: '12px 0' }}>
                 {/* Header row */}
                 <div
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: 10,
-                    marginBottom: d.enabled ? 16 : 0,
+                    marginBottom: d.enabled ? 14 : 0,
                   }}
                 >
                   <span style={{ display: 'inline-flex', color: '#005BD3' }}>
                     <item.Icon size={20} />
                   </span>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>
-                    {item.label}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>{item.label}</div>
+                    <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>{item.desc} · a discount code in the popup</div>
                   </div>
-                  <div style={{ flex: 1 }} />
-                  <span
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      padding: '3px 10px',
-                      borderRadius: 999,
-                      whiteSpace: 'nowrap',
-                      background: d.enabled ? DS.successLight : DS.gray100,
-                      color: d.enabled ? DS.success : DS.gray400,
-                    }}
-                  >
-                    {d.enabled ? `${effectivePct}% · ${expiryShown} days` : 'Off'}
-                  </span>
                   {/* Toggle */}
                   <div
+                    role="switch"
+                    aria-checked={!!d.enabled}
+                    aria-label={item.label}
+                    tabIndex={0}
+                    onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); updateRule(item.key, { enabled: !d.enabled }); } }}
                     onClick={() => updateRule(item.key, { enabled: !d.enabled })}
                     style={{
                       width: '36px',
                       height: '20px',
                       borderRadius: '10px',
                       cursor: 'pointer',
-                      background: d.enabled ? '#303030' : '#d1d5db',
+                      background: d.enabled ? '#29845A' : '#d1d5db',
                       position: 'relative',
                       transition: 'background 0.2s',
                       flexShrink: 0,
@@ -982,8 +1087,50 @@ export default function Discounts({ shop }) {
             );
           })}
 
+            </div>)}
+          </div>
+
+          {popOn && (<>
+          {/* Popup headline */}
+          <div style={{ ...DS.card, marginBottom: 0 }}>
+            <div style={{ maxWidth: 560 }}>
+              <div style={labelRowStyle}>
+                <span
+                  style={{
+                    fontSize: '14px',
+                    fontWeight: 600,
+                    color: '#111827',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <Icons.Type size={20} />
+                  Discount box heading (inside the popup)
+                </span>
+                <span style={counterStyle}>{headline.length} / {HEADLINE_MAX}</span>
+              </div>
+              <input
+                className="disc-input"
+                value={headline}
+                maxLength={HEADLINE_MAX}
+                onChange={(e) => setConfig((c) => ({ ...c, offerHeadline: e.target.value }))}
+                placeholder="Get a discount on your first order!"
+                style={{ ...fieldStyle, height: 36, width: '100%' }}
+              />
+              <div style={helperStyle}>
+                The main heading shown at the top of the discount box. The popup headline and Allow / No thanks buttons are in Settings &rarr; Popup.
+              </div>
+              <div style={{ ...helperStyle, marginTop: 4 }}>
+                Shown on the desktop popup (Classic, split layout). Phones and other styles use the fields below.
+              </div>
+            </div>
+          </div>
+
+          </>)}
+
           {/* WhatsApp number capture toggle */}
-          <div style={{ ...DS.card, marginBottom: 16 }}>
+          <div style={{ ...DS.card, marginBottom: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <Svg size={20} style={{ color: '#16a34a', flexShrink: 0 }}>
                 <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
@@ -997,6 +1144,11 @@ export default function Discounts({ shop }) {
                 </div>
               </div>
               <div
+                role="switch"
+                aria-checked={!!(config.whatsappCapture && config.whatsappCapture.enabled)}
+                aria-label="Collect WhatsApp number in the popup"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setConfig((c) => ({ ...c, whatsappCapture: { ...(c.whatsappCapture || {}), enabled: !(c.whatsappCapture && c.whatsappCapture.enabled) } })); } }}
                 onClick={() =>
                   setConfig((c) => ({
                     ...c,
@@ -1013,7 +1165,7 @@ export default function Discounts({ shop }) {
                   cursor: 'pointer',
                   background:
                     config.whatsappCapture && config.whatsappCapture.enabled
-                      ? '#303030'
+                      ? '#29845A'
                       : '#d1d5db',
                   position: 'relative',
                   transition: 'background 0.2s',
@@ -1039,6 +1191,7 @@ export default function Discounts({ shop }) {
             </div>
           </div>
 
+          {popOn && (<>
           {/* Popup wording and colours */}
           <div style={{ ...DS.card, marginBottom: 0 }}>
             <div style={{ fontSize: 14, fontWeight: 700, color: DS.gray900, marginBottom: 4 }}>Popup wording and colours</div>
@@ -1383,19 +1536,44 @@ export default function Discounts({ shop }) {
             );
           })()}
           </div>
+          </>)}
 
-          <SaveBar dirty={dirtyPopup} saving={saving} success={success && savedTab === 'popup'} error={savedTab === 'popup' ? error : ''} onSave={() => saveTab('popup')} onDiscard={() => discardTab('popup')} />
         </div>
 
         <div role="tabpanel" id="disc-panel-birthday" aria-labelledby="disc-tab-birthday" style={{ display: tab === 'birthday' ? 'flex' : 'none', flexDirection: 'column', gap: 16 }}>
+          <SaveBar dirty={dirtyBirthday} saving={saving} success={success && savedTab === 'birthday'} error={savedTab === 'birthday' ? error : ''} onSave={() => saveTab('birthday')} onDiscard={() => discardTab('birthday')} />
           {/* Birthday collection methods */}
           <div style={{ ...DS.card, marginBottom: 0 }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: DS.gray900, marginBottom: 4 }}>
-              How do you collect birthdays?
+            {/* Phase 79: one main switch; the 5 ways show when it is on */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: bdCollectOn ? 8 : 0 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div id="bd-collect-title" style={{ fontSize: 14, fontWeight: 650, color: '#303030', marginBottom: 2 }}>
+                  How do you collect birthdays?
+                </div>
+                <div style={{ fontSize: 13, color: '#616161' }}>
+                  {bdCollectOn ? 'Turn on the ways you want to use. Day and month only — the year is never asked.' : 'Turn on to send each shopper a gift code before their birthday, and choose how you ask for it.'}
+                </div>
+              </div>
+              <div
+                role="switch"
+                aria-checked={bdCollectOn}
+                aria-labelledby="bd-collect-title"
+                data-testid="bd-collect-switch"
+                tabIndex={0}
+                onClick={toggleBdCollect}
+                onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggleBdCollect(); } }}
+                style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: bdCollectOn ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+              >
+                <div style={{ position: 'absolute', top: 2, left: bdCollectOn ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
+              </div>
             </div>
-            <div style={{ fontSize: 12, color: DS.gray400, marginBottom: 16 }}>
-              Enable the methods you want to use. Day and month only — year is never collected.
-            </div>
+
+            {bdCollectOn && (<div data-testid="bd-ways">
+            {!bdAnyWay && (
+              <div data-testid="bd-no-way" style={{ fontSize: 13, color: '#5E4200', background: '#FFF1E3', borderRadius: 8, padding: '8px 12px', margin: '4px 0 6px' }}>
+                Turn on at least one way below, so shoppers can share their birthday.
+              </div>
+            )}
 
             {/* Method 1: Sign-in / registration — not supported without customer accounts */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: `1px solid ${DS.gray200}`, opacity: 0.5 }}>
@@ -1420,8 +1598,8 @@ export default function Discounts({ shop }) {
             <div style={{ borderBottom: `1px solid ${DS.gray200}` }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0' }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Entry popup {!config.birthdayCapture?.popup?.enabled && <OffChip />}</div>
-                  <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>Shows a birthday step after the subscriber or email capture step. Its wording is under Popup offer.</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Entry popup</div>
+                  <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>Shows a birthday step after the subscriber or email capture step.</div>
                 </div>
                 <div
                   role="switch"
@@ -1432,18 +1610,31 @@ export default function Discounts({ shop }) {
                     birthdayCapture: { ...(c.birthdayCapture || {}), popup: { enabled: !(c.birthdayCapture?.popup?.enabled) } },
                   }))}
                   onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setConfig((c) => ({ ...c, birthdayCapture: { ...(c.birthdayCapture || {}), popup: { enabled: !(c.birthdayCapture?.popup?.enabled) } } })); } }}
-                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.popup?.enabled ? '#303030' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.popup?.enabled ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
                 >
                   <div style={{ position: 'absolute', top: 2, left: config.birthdayCapture?.popup?.enabled ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
                 </div>
               </div>
+              {/* Phase 79: details when on */}
+              {config.birthdayCapture?.popup?.enabled && (
+                <div data-testid="bd-popup-details" style={{ borderTop: `1px solid ${DS.gray200}`, padding: '12px 0 14px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <div style={{ flex: '1 1 260px', fontSize: 13, color: '#303030', lineHeight: 1.5 }}>
+                    After a shopper signs up in your popup, they see one more step: &ldquo;When is your birthday?&rdquo; (day and month).
+                    The words and colours of that step are set in Popup offer &rsaquo; Birthday step.
+                  </div>
+                  <button type="button" onClick={() => changeTab('popup')}
+                    style={{ fontSize: 13, fontWeight: 550, color: '#303030', background: '#fff', border: 'none', borderRadius: 8, padding: '7px 12px', cursor: 'pointer', boxShadow: '0 0 0 1px #E3E3E3, 0 1px 0 0 rgba(0,0,0,.05)' }}>
+                    Edit the birthday step
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Method 3: After the first COD order */}
             <div style={{ borderBottom: `1px solid ${DS.gray200}` }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0' }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>After the first COD order {!config.birthdayCapture?.postOrder?.enabled && <OffChip />}</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>After the first COD order</div>
                   <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>Shows a compact birthday ask inline on the COD order success screen.</div>
                 </div>
                 <div
@@ -1455,7 +1646,7 @@ export default function Discounts({ shop }) {
                     birthdayCapture: { ...(c.birthdayCapture || {}), postOrder: { ...(c.birthdayCapture?.postOrder || {}), enabled: !(c.birthdayCapture?.postOrder?.enabled) } },
                   }))}
                   onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setConfig((c) => ({ ...c, birthdayCapture: { ...(c.birthdayCapture || {}), postOrder: { ...(c.birthdayCapture?.postOrder || {}), enabled: !(c.birthdayCapture?.postOrder?.enabled) } } })); } }}
-                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.postOrder?.enabled ? '#303030' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.postOrder?.enabled ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
                 >
                   <div style={{ position: 'absolute', top: 2, left: config.birthdayCapture?.postOrder?.enabled ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
                 </div>
@@ -1464,6 +1655,7 @@ export default function Discounts({ shop }) {
               {/* Always-visible panel (mirrors Entry popup panel pattern) */}
               {(() => {
                 const poOn   = !!(config.birthdayCapture?.postOrder?.enabled);
+                if (!poOn) return null; // phase 79: details only when this way is on
                 const po     = config.birthdayCapture?.postOrder || {};
                 const poCopy = po.copy || {};
                 const setPo  = (patch) => setConfig((c) => ({
@@ -1669,7 +1861,7 @@ export default function Discounts({ shop }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0' }}>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Product page box {!config.birthdayCapture?.productPage?.enabled && <OffChip />}</div>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Product page box</div>
                     <span style={{ fontSize: 10, fontWeight: 700, background: '#303030', color: '#fff', borderRadius: 4, padding: '1px 6px', letterSpacing: '0.04em' }}>NEW</span>
                   </div>
                   <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>A birthday card with email capture under the Buy it now button.</div>
@@ -1683,7 +1875,7 @@ export default function Discounts({ shop }) {
                     birthdayCapture: { ...(c.birthdayCapture || {}), productPage: { ...(c.birthdayCapture?.productPage || {}), enabled: !(c.birthdayCapture?.productPage?.enabled) } },
                   }))}
                   onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setConfig((c) => ({ ...c, birthdayCapture: { ...(c.birthdayCapture || {}), productPage: { ...(c.birthdayCapture?.productPage || {}), enabled: !(c.birthdayCapture?.productPage?.enabled) } } })); } }}
-                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.productPage?.enabled ? '#303030' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.productPage?.enabled ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
                 >
                   <div style={{ position: 'absolute', top: 2, left: config.birthdayCapture?.productPage?.enabled ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
                 </div>
@@ -1692,6 +1884,7 @@ export default function Discounts({ shop }) {
               {/* Always-visible panel */}
               {(() => {
                 const ppOn   = !!(config.birthdayCapture?.productPage?.enabled);
+                if (!ppOn) return null; // phase 79: details only when this way is on
                 const pp     = config.birthdayCapture?.productPage || {};
                 const ppCopy = pp.copy || {};
                 const setPp  = (patch) => setConfig((c) => ({
@@ -1873,8 +2066,8 @@ export default function Discounts({ shop }) {
 
                 return (
                   <div style={{ borderTop: `1px solid ${DS.gray200}`, paddingTop: 14, paddingBottom: 14 }}>
-                    {/* Off: setup steps first (the wording and preview below stay editable) */}
-                    {!ppOn && (
+                    {/* Phase 79: shown when on — the box still has to be placed in the theme */}
+                    {ppOn && (
                       <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap', marginBottom: 14 }}>
                         <div style={{ flex: 1, minWidth: 220 }}>
                           <div style={{ background: '#ffffff', border: '1px solid #E3E3E3', borderRadius: 8, padding: '14px 16px' }}>
@@ -1882,7 +2075,6 @@ export default function Discounts({ shop }) {
                             {/* Setup card */}
                             <div style={{ fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 6 }}>To add the birthday box to your product page:</div>
                             <ol style={{ margin: '0 0 10px', paddingLeft: 18, fontSize: 12, color: '#374151', lineHeight: 1.8 }}>
-                              <li>Switch on the toggle above.</li>
                               <li>Click &ldquo;Add to product page&rdquo; — the theme editor opens.</li>
                               <li>Place the <strong>Birthday box</strong> block under Buy it now, then save.</li>
                             </ol>
@@ -2003,7 +2195,7 @@ export default function Discounts({ shop }) {
             <div style={{ padding: '12px 0' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Top announcement banner {!config.birthdayCapture?.banner?.enabled && <OffChip />}</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Top announcement banner</div>
                   <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2 }}>A slim bar at the top of every storefront page. Dismissible.</div>
                 </div>
                 <div
@@ -2015,7 +2207,7 @@ export default function Discounts({ shop }) {
                     birthdayCapture: { ...(c.birthdayCapture || {}), banner: { ...(c.birthdayCapture?.banner || {}), enabled: !(c.birthdayCapture?.banner?.enabled) } },
                   }))}
                   onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setConfig((c) => ({ ...c, birthdayCapture: { ...(c.birthdayCapture || {}), banner: { ...(c.birthdayCapture?.banner || {}), enabled: !(c.birthdayCapture?.banner?.enabled) } } })); } }}
-                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.banner?.enabled ? '#303030' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+                  style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayCapture?.banner?.enabled ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
                 >
                   <div style={{ position: 'absolute', top: 2, left: config.birthdayCapture?.banner?.enabled ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
                 </div>
@@ -2023,6 +2215,7 @@ export default function Discounts({ shop }) {
               {(() => {
                 const bn = config.birthdayCapture?.banner || {};
                 const bannerEnabled = !!bn.enabled;
+                if (!bannerEnabled) return null; // phase 79: details only when this way is on
                 const setBn = (patch) => setConfig((c) => ({
                   ...c,
                   birthdayCapture: { ...(c.birthdayCapture || {}), banner: { ...(c.birthdayCapture?.banner || {}), ...patch } },
@@ -2163,7 +2356,7 @@ export default function Discounts({ shop }) {
                               tabIndex={0}
                               onClick={() => setBn({ highlight: bn.highlight === false ? true : false })}
                               onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setBn({ highlight: bn.highlight === false ? true : false }); } }}
-                              style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: bn.highlight !== false ? '#303030' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+                              style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: bn.highlight !== false ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
                             >
                               <div style={{ position: 'absolute', top: 2, left: bn.highlight !== false ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
                             </div>
@@ -2188,32 +2381,16 @@ export default function Discounts({ shop }) {
                 );
               })()}
             </div>
+            </div>)}
           </div>
 
-          {/* Birthday gift card */}
-          <div style={{ ...DS.card, marginBottom: 0 }}>
+          {/* Birthday gift card — phase 80: shown when Birthday gift is on (the main switch above) */}
+          {bdCollectOn && (
+          <div data-testid="bd-gift-card" style={{ ...DS.card, marginBottom: 0 }}>
             <div style={{ fontSize: 14, fontWeight: 700, color: DS.gray900, marginBottom: 16 }}>The birthday gift</div>
 
-            {/* Send birthday discount toggle */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Send birthday discount</div>
-                <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2, lineHeight: 1.4 }}>
-                  {config.birthdayDiscount?.enabled
-                    ? `Customers who shared their birthday get a personal code ${config.birthdayDiscount?.leadDays ?? 3} day(s) before. The code is valid for ${config.birthdayDiscount?.expiryDays ?? 7} days.`
-                    : 'Enable to automatically send a personal discount code around each birthday.'}
-                </div>
-              </div>
-              <div
-                role="switch"
-                aria-checked={!!(config.birthdayDiscount?.enabled)}
-                tabIndex={0}
-                onClick={() => setConfig((c) => ({ ...c, birthdayDiscount: { ...(c.birthdayDiscount || {}), enabled: !(c.birthdayDiscount?.enabled) } }))}
-                onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setConfig((c) => ({ ...c, birthdayDiscount: { ...(c.birthdayDiscount || {}), enabled: !(c.birthdayDiscount?.enabled) } })); } }}
-                style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: config.birthdayDiscount?.enabled ? '#303030' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0, marginLeft: 12 }}
-              >
-                <div style={{ position: 'absolute', top: 2, left: config.birthdayDiscount?.enabled ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
-              </div>
+            <div style={{ fontSize: 12, color: DS.gray400, marginTop: -8, marginBottom: 12, lineHeight: 1.4 }}>
+              {`Shoppers who shared their birthday get a personal code ${config.birthdayDiscount?.leadDays ?? 3} day(s) before. The code is valid for ${config.birthdayDiscount?.expiryDays ?? 7} days.`}
             </div>
 
             {config.birthdayDiscount?.enabled && (
@@ -2308,9 +2485,9 @@ export default function Discounts({ shop }) {
               </div>
             </div>
           </div>
+          )}
 
 
-          <SaveBar dirty={dirtyBirthday} saving={saving} success={success && savedTab === 'birthday'} error={savedTab === 'birthday' ? error : ''} onSave={() => saveTab('birthday')} onDiscard={() => discardTab('birthday')} />
         </div>
         </>
       )}
@@ -2329,4 +2506,4 @@ export default function Discounts({ shop }) {
   );
 }
 
-export { buildPayload, tabPayload, tabDirty, pickKeys, TAB_KEYS };
+export { buildPayload, tabPayload, tabDirty, pickKeys, TAB_KEYS, TABS };

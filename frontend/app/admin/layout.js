@@ -1,22 +1,12 @@
-import { headers } from 'next/headers';
-import { CLIENT_ID_HEADER, defaultClientId } from '../../lib/appClientId';
 import SuspendedGate from './components/SuspendedGate';
 import PlanGate from './components/PlanGate';
 
+// The shopify-api-key meta, the App Bridge script and the Inter font now go in <head> from the root layout
+// (app/components/AdminHead.js, phase 78 — Built for Shopify 3.1.1). The key is per store (phase 84a).
 export default function AdminLayout({ children }) {
-  // Set by middleware.js from ?shop= (early-access stores run their own app); else the main app's key.
-  const clientId = headers().get(CLIENT_ID_HEADER) || defaultClientId();
   return (
-    <>
-      <meta
-        name="shopify-api-key"
-        content={clientId}
-      />
-      {/* Shopify App Bridge v4 loads specifically inside embedded admin context */}
-      <script src="https://cdn.shopify.com/shopifycloud/app-bridge.js" />
-      <SuspendedGate>
-        <PlanGate>{children}</PlanGate>
-      </SuspendedGate>
-    </>
+    <SuspendedGate>
+      <PlanGate>{children}</PlanGate>
+    </SuspendedGate>
   );
 }

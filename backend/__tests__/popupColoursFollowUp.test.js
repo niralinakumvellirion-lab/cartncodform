@@ -396,7 +396,8 @@ const BASE_COLORS = {
 
 function renderColours(overrides = {}) {
   // State order: config, loading, saving, success, error, previewColors, wordingTab, popupPanelView, coloursPatch
-  const states = [{}, false, false, false, '', { ...BASE_COLORS, ...overrides }, 0, 1, {}];
+  // Phase 82: the popup wording/colours card shows when the Popup offer is on (a popup discount on).
+  const states = [{ pushDiscount: { enabled: true } }, false, false, false, '', { ...BASE_COLORS, ...overrides }, 0, 1, {}];
   _ctrl2.states = states;
   _ctrl2.idx    = 0;
   try {
@@ -420,7 +421,7 @@ describe('F: Colours view renderToStaticMarkup', () => {
 
   function renderColoursOn(overrides = {}) {
     const states = [
-      { birthdayCapture: { popup: { enabled: true } } },
+      { pushDiscount: { enabled: true }, birthdayCapture: { popup: { enabled: true } } },
       false, false, false, '',
       { ...BASE_COLORS, ...overrides },
       0, 1, {},

@@ -179,7 +179,7 @@ export default function PrepaidLocked({ data, onBack = null }) {
 }
 
 // Shopify admin font stack (what Polaris uses), so the screen blends in with the admin around it.
-const FONT = "-apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif";
+const FONT = "Inter, -apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif";
 const CARD_SHADOW = `0 1px 0 rgba(26,26,26,.07), inset 0 0 0 1px ${EDGE}`;
 const ui = {
   page: { maxWidth: 1080, margin: '0 auto', padding: '16px 20px 96px', fontFamily: FONT, color: INK, fontSize: 13, lineHeight: 1.5, WebkitFontSmoothing: 'antialiased' },

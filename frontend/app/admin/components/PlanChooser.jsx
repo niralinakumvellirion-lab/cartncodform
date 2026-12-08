@@ -121,7 +121,7 @@ export default function PlanChooser({ shop, plans, trialDays, upgradeUrl, onChos
   );
 }
 
-const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 const ui = {
   wrap: { minHeight: '100dvh', background: '#F6F6F7', padding: '32px 16px 48px', fontFamily: FONT, color: '#111827', boxSizing: 'border-box' },
   inner: { maxWidth: 1080, margin: '0 auto' },
