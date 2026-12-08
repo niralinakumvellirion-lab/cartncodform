@@ -12,6 +12,7 @@ const { requireStaff, requireRole } = require('../../middleware/requireStaff');
 const storesRouter  = require('./stores');
 const staffRouter   = require('./staff');
 const financeRouter = require('./finance');
+const betaAppsRouter = require('./betaApps');
 
 const PLATFORM_ISS = 'shopireachboost-platform';
 const PLATFORM_AUD = 'platform-admin';
@@ -209,6 +210,10 @@ router.use('/staff', staffRouter);
 // ── /api/platform/finance (sub-router) ───────────────────────────────────────
 
 router.use('/finance', financeRouter);
+
+// ── /api/platform/beta-apps (sub-router, owner only) ─────────────────────────
+
+router.use('/beta-apps', betaAppsRouter);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

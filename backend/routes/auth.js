@@ -21,7 +21,7 @@ const router = express.Router();
 // Embedded-app URL handle in Shopify admin. Live: 'cartncod-form'. The dev app sets
 // SHOPIFY_APP_HANDLE in backend/.env.dev (see utils/appHandle.js).
 const { APP_HANDLE } = require('../utils/appHandle');
-const { appForShop } = require('../utils/appCredentials');
+const { appForShop, betaAppForShop } = require('../utils/appCredentials');
 
 // The handle of the app this shop runs (its early-access app, else the main app).
 function handleForShop(shop) {
@@ -187,6 +187,12 @@ router.get('/callback', async (req, res) => {
 
     // Return the merchant into the embedded app inside Shopify Admin.
     const dashboardUrl = `https://admin.shopify.com/store/${shopDomain.replace('.myshopify.com', '')}/apps/${handleForShop(shopDomain)}`;
+
+    // Beta store (its own early-access app): no Shopify billing. Start its trial and go to the app.
+    if (betaAppForShop(shopDomain)) {
+      await require('../utils/betaAccess').syncBetaStoreForShop(shopDomain);
+      return res.redirect(dashboardUrl);
+    }
 
     // Check for an existing active subscription. If found, sync it
     // locally and go straight to the dashboard.

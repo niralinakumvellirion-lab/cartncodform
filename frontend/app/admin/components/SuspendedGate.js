@@ -9,10 +9,12 @@ const SUPPORT_EMAIL = 'support@shopireachboost.com';
 
 export default function SuspendedGate({ children }) {
   const [suspended, setSuspended] = useState(false);
+  const [paymentDue, setPaymentDue] = useState(false);
   const headingRef = useRef(null);
 
   useEffect(() => {
-    function onSuspended() {
+    function onSuspended(e) {
+      setPaymentDue(e?.detail?.reason === 'payment_due');
       setSuspended(true);
     }
     window.addEventListener('ccf:store-suspended', onSuspended);
@@ -77,7 +79,7 @@ export default function SuspendedGate({ children }) {
               outline: 'none',
             }}
           >
-            Your account is paused
+            {paymentDue ? 'Your free trial has ended' : 'Your account is paused'}
           </h1>
         </div>
 
@@ -87,8 +89,9 @@ export default function SuspendedGate({ children }) {
           lineHeight: '1.6',
           margin: '0 0 0.625rem',
         }}>
-          Sending is stopped for your store while it is paused. Your shop,
-          checkout and cash-on-delivery form are not affected.
+          {paymentDue
+            ? 'Sending is stopped until your plan is paid. Your settings, subscribers and data are safe, and your shop, checkout and cash-on-delivery form keep working.'
+            : 'Sending is stopped for your store while it is paused. Your shop, checkout and cash-on-delivery form are not affected.'}
         </p>
 
         <p style={{
@@ -97,7 +100,9 @@ export default function SuspendedGate({ children }) {
           lineHeight: '1.6',
           margin: '0 0 2rem',
         }}>
-          To turn it back on, contact support.
+          {paymentDue
+            ? 'Pay for your plan with the ShopiReachBoost team and we turn it back on straight away.'
+            : 'To turn it back on, contact support.'}
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
@@ -114,7 +119,7 @@ export default function SuspendedGate({ children }) {
               fontSize: '0.9375rem',
             }}
           >
-            Contact support
+            {paymentDue ? 'Contact us to pay' : 'Contact support'}
           </a>
           <button
             type="button"

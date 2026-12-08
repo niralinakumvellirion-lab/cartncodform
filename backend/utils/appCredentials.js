@@ -149,8 +149,14 @@ function secretsForShop(shop) {
   return out;
 }
 
+/** True when APP_CREDENTIALS_KEY is set and usable (secrets can be saved). */
+function hasEncryptionKey() {
+  return !!encryptionKey();
+}
+
 module.exports = {
   mainApp,
+  hasEncryptionKey,
   encryptSecret,
   decryptSecret,
   setBetaApps,

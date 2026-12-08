@@ -171,7 +171,6 @@ app.use('/api/attribution', attributionLimiter, attributionRouter);
 const profilesRouter = require('./routes/profiles');
 app.use('/api/profiles', profilesRouter);
 app.use('/api/discounts', discountRouter);
-app.use('/api/offers', require('./routes/offers'));
 app.use('/api/prepaid-offer', require('./routes/prepaidOffer'));
 app.use('/api/play-win', require('./routes/playWin'));
 // requireAuth-protected admin endpoint (Phase 2 attribution activity) — no
@@ -1262,6 +1261,7 @@ async function retryPendingCompliance() {
   }
 }
 
+let lastBetaSyncAt = 0;
 async function runPollerTick() {
   try {
     await processScheduledJobs();
@@ -1282,6 +1282,15 @@ async function runPollerTick() {
     await recheckPaidPlans();
   } catch (err) {
     console.error('[billing] daily plan check error (poller tick):', err.message);
+  }
+  try {
+    // Beta stores: start trials, pause when payment is due, lift our pause when paid (every 5 min).
+    if (Date.now() - lastBetaSyncAt >= 5 * 60 * 1000) {
+      lastBetaSyncAt = Date.now();
+      await require('./utils/betaAccess').syncAllBetaStores();
+    }
+  } catch (err) {
+    console.error('[beta] sync error (poller tick):', err.message);
   }
   try {
     // Back in stock: check waited-for variants and send alerts (own 5-min gate per shop inside).

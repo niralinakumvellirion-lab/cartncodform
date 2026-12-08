@@ -13,6 +13,7 @@ import { PlatformStaffContext } from '../../../lib/platformContext';
 const NAV = [
   { label: 'Stores',          path: '/',         roles: ['owner', 'admin', 'support'] },
   { label: 'Finance',         path: '/finance',  roles: ['owner'] },
+  { label: 'Beta sellers',    path: '/beta-sellers', roles: ['owner'] },
   { label: 'Staff and roles', path: '/staff',    roles: ['owner'] },
   { label: 'Audit log',       path: '/audit',    roles: ['owner', 'admin'] },
 ];
