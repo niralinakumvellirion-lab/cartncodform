@@ -204,6 +204,15 @@ describe('Buy X, get Y free (Phase 86)', () => {
     expect(body.tiers[0]).not.toHaveProperty('percent');
   });
 
+  it('the editor heading is the offer name and follows it while typing', () => {
+    renderTiers(false);
+    expect(screen.getByText('Main offer', { selector: 'p' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Offer name'), { target: { value: 'Diwali BOGO' } });
+    expect(screen.getByText('Diwali BOGO', { selector: 'p' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Offer name'), { target: { value: '  ' } });
+    expect(screen.getByText('Upsell offer', { selector: 'p' })).toBeInTheDocument();
+  });
+
   it('switching an offer to free units fills in Buy 1 get 1', () => {
     renderTiers(false);
     fireEvent.click(screen.getByLabelText('Buy X, get Y free'));

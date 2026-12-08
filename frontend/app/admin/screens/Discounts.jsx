@@ -625,10 +625,14 @@ export default function Discounts({ shop }) {
   const [ppPreviewState, setPpPreviewState] = useState(0); // 0=ask, 1=email-err, 2=date-err, 3=saved
   const [ppColoursPatch, setPpColoursPatch] = useState({});
   // Phase 33 — tabs. Appended after the older states on purpose (tests mock useState by call order).
-  const [tab, setTab] = useState(initialTab());
+  // Starts on 'popup' as on the server, then the link's ?tab= is applied after the first paint. Reading
+  // the URL here made the server and browser disagree, and the tab strip kept the server's underline.
+  const [tab, setTab] = useState('popup');
   const [baseCfg, setBaseCfg] = useState(null);       // config as last loaded/saved, for Discard and dirty checks
   const [basePreview, setBasePreview] = useState(null); // popup colours as last loaded/saved
   const [savedTab, setSavedTab] = useState('');        // which tab the last save/error belongs to
+
+  useEffect(() => { setTab(initialTab()); }, []);
 
   useEffect(() => {
     if (!shop) return;

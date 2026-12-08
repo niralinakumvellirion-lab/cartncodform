@@ -377,7 +377,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
       {/* ── Header ── */}
       <div style={styles.cardHeader}>
         <div>
-          <p style={styles.cardTitle}>Buy more, save more</p>
+          <p style={styles.cardTitle}>{name.trim() || 'Upsell offer'}</p>
           <p style={styles.cardSub}>Automatic discounts for customers who buy multiple items of the same product.</p>
           <p style={styles.cardSub}>Each offer is its own automatic discount in your Shopify Discounts list, named after the offer. Switch it on, set your tiers and press Save: the discount is created in Shopify for you.</p>
         </div>

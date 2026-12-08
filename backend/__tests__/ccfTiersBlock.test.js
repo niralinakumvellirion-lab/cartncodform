@@ -932,6 +932,49 @@ describe('ccf-tiers.js theme without a quantity box', () => {
     expect(document.querySelectorAll('form[action="/cart/add"] input[name="quantity"]')).toHaveLength(1);
     expect(hidden.value).toBe('2');
   });
+
+  // Dawn-style themes: a hidden "installments" /cart/add form sits above the real product form.
+  test('the quantity goes into the form with the Add to cart button, not the installments form', async () => {
+    var styleEl = document.getElementById('ccf-qt-styles');
+    if (styleEl) styleEl.remove();
+    global.fetch = jest.fn().mockResolvedValue({ json: () => Promise.resolve({ variants: [{ id: 123, price: 99900 }] }) });
+    setupDOM(makeConfig({ layout: 'rows' }));
+    const product = document.querySelector('form[action="/cart/add"]');
+    product.querySelector('input[name="quantity"]').remove();
+    product.id = 'product-form-main';
+    const add = document.createElement('button');
+    add.type = 'submit';
+    add.name = 'add';
+    product.appendChild(add);
+    const installment = document.createElement('form');
+    installment.action = '/cart/add';
+    installment.id = 'product-form-installment-main';
+    installment.className = 'installment caption-large';
+    document.body.insertBefore(installment, document.body.firstChild);
+    await flush(); await flush();
+    getButtons()[1].click(); // Buy 3
+    expect(installment.querySelector('input[name="quantity"]')).toBeNull();
+    expect(product.querySelector('input[name="quantity"]').value).toBe('3');
+  });
+
+  test('a quantity box outside the form (form="...") is the one that is set', async () => {
+    var styleEl = document.getElementById('ccf-qt-styles');
+    if (styleEl) styleEl.remove();
+    global.fetch = jest.fn().mockResolvedValue({ json: () => Promise.resolve({ variants: [{ id: 123, price: 99900 }] }) });
+    setupDOM(makeConfig({ layout: 'rows' }));
+    const product = document.querySelector('form[action="/cart/add"]');
+    product.querySelector('input[name="quantity"]').remove();
+    product.id = 'pf';
+    const outside = document.createElement('input');
+    outside.name = 'quantity';
+    outside.value = '1';
+    outside.setAttribute('form', 'pf');
+    document.body.appendChild(outside);
+    await flush(); await flush();
+    getButtons()[1].click(); // Buy 3
+    expect(outside.value).toBe('3');
+    expect(product.querySelector('input[name="quantity"]')).toBeNull();
+  });
 });
 
 describe('ccf-tiers.js follows "Find my size"', () => {

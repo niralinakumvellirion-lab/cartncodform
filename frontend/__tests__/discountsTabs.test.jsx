@@ -75,6 +75,9 @@ describe('Discounts tabs', () => {
     render(<Discounts shop={SHOP} />);
     await waitFor(() => expect(panel('tiers')).not.toBeNull());
     expect(panel('tiers').style.display).toBe('block');
+    // The underline follows: Upsell offers is the selected tab, not Popup offer (Phase 86)
+    expect(document.getElementById('disc-tab-tiers').getAttribute('aria-selected')).toBe('true');
+    expect(document.getElementById('disc-tab-popup').getAttribute('aria-selected')).toBe('false');
   });
 
   it('Save is off until something changes; Popup offer saves only popup settings', async () => {

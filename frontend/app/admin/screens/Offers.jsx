@@ -19,6 +19,11 @@ export function whereText(offer) {
   return `${n} products`;
 }
 
+/** What kind of offer it is, for the list: "Buy X, get Y free" or "Buy more, save more". */
+export function kindText(offer) {
+  return offer && offer.discountType === 'free' ? 'Buy X, get Y free' : 'Buy more, save more';
+}
+
 export function tiersText(offer) {
   const tiers = (offer && offer.tiers) || [];
   if (!tiers.length) return 'No tiers';
@@ -158,7 +163,7 @@ export default function Offers({ shopDomain }) {
                   {o.name}
                   <span style={{ ...styles.badge, ...(o.enabled ? styles.badgeOn : styles.badgeOff) }}>{o.enabled ? 'On' : 'Off'}</span>
                 </p>
-                <p style={styles.rowMeta}>Buy more, save more · {whereText(o)}</p>
+                <p style={styles.rowMeta}>{kindText(o)} · {whereText(o)}</p>
                 <p style={styles.rowMeta}>{tiersText(o)}</p>
                 {o.lastSyncError && <p style={styles.error}>Shopify sync failed: {o.lastSyncError}</p>}
               </div>
