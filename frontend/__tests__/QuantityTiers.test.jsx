@@ -286,3 +286,16 @@ describe('Buy X, pick Y free (Phase 87)', () => {
     expect(screen.queryByTestId('embed-overlay')).not.toBeInTheDocument();
   });
 });
+
+describe('progress bar colour (Phase 87)', () => {
+  it('a pick-free offer saves the chosen colour', async () => {
+    apiSend.mockResolvedValue({ offer: { id: 'o1' }, synced: true });
+    renderTiers(true);
+    fireEvent.click(screen.getByLabelText('Buy X, get Y free'));
+    fireEvent.click(screen.getByLabelText('Any product in my store'));
+    fireEvent.change(screen.getByLabelText('Progress bar colour'), { target: { value: '#dc2626' } });
+    save();
+    await waitFor(() => expect(apiSend).toHaveBeenCalled());
+    expect(apiSend.mock.calls[0][2].progressColor).toBe('#dc2626');
+  });
+});

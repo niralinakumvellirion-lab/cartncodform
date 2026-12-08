@@ -148,6 +148,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
   const [freeProducts, setFreeProducts] = useState(
     () => (qt.freeItems && Array.isArray(qt.freeItems.products) ? qt.freeItems.products : [])
   );
+  const [progressColor, setProgressColor] = useState(ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : '#16A34A');
   // Phase 87: after an offer is turned on, the theme editor opens with the app embed already on.
   const [embedPrompt, setEmbedPrompt] = useState(false);
 
@@ -361,7 +362,10 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
         ...(t.gift && t.gift.variantId ? { gift: t.gift } : {}),
       })),
       ...(discountType === 'bxgy'
-        ? { freeItems: freeMode === 'products' ? { mode: 'products', products: freeProducts } : { mode: 'any' } }
+        ? {
+          freeItems: freeMode === 'products' ? { mode: 'products', products: freeProducts } : { mode: 'any' },
+          progressColor: ACCENT_RE.test(progressColor) ? progressColor : '#16A34A',
+        }
         : {}),
     };
   }
@@ -396,6 +400,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
     setTiers(initTiers(qt.tiers));
     setDiscountType(DISCOUNT_TYPES.some((d) => d.value === qt.discountType) || qt.discountType === 'bxgy' ? qt.discountType : 'percent');
     setFreeMode(qt.freeItems && qt.freeItems.mode === 'products' ? 'products' : 'any');
+    setProgressColor(ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : '#16A34A');
     setFreeProducts(qt.freeItems && Array.isArray(qt.freeItems.products) ? qt.freeItems.products : []);
     setErrors({});
     setProductError('');
@@ -638,6 +643,19 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
                   </button>
                   {errors.freeProducts && <span style={styles.errorMsg}>{errors.freeProducts}</span>}
                 </div>
+              )}
+              {discountType === 'bxgy' && (
+                <label style={{ ...styles.fieldLabel, display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
+                  Progress bar colour
+                  <input
+                    type="color"
+                    value={ACCENT_RE.test(progressColor) ? progressColor : '#16A34A'}
+                    onChange={(e) => setProgressColor(e.target.value)}
+                    aria-label="Progress bar colour"
+                    style={{ width: 36, height: 28, padding: 0, border: '1px solid #D1D5DB', borderRadius: 6, background: '#fff' }}
+                  />
+                  <span style={styles.hint}>The circles and line in the cart.</span>
+                </label>
               )}
             </div>
           )}
