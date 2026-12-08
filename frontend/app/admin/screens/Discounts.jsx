@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
-import QuantityTiers from './QuantityTiers';
+import Offers from './Offers';
 import { resolvePostOrderColors } from '../lib/postOrderColors';
 import { resolveProductBoxColors } from '../lib/productBoxColors';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
@@ -505,11 +505,10 @@ const TAB_KEYS = {
   popup: ['offerHeadline', 'pushDiscount', 'emailDiscount', 'whatsappCapture', 'popupCopy'],
   birthday: ['birthdayCapture', 'birthdayDiscount'],
 };
-const TIERS_KEYS = ['quantityTiers'];
 const TABS = [
   { key: 'popup', label: 'Popup offer' },
   { key: 'birthday', label: 'Birthday gift' },
-  { key: 'tiers', label: 'Buy more, save more' },
+  { key: 'tiers', label: 'Upsell offers' },
 ];
 
 function initialTab() {
@@ -2315,14 +2314,10 @@ export default function Discounts({ shop }) {
         </>
       )}
 
-      {/* ── Quantity tiers section (self-contained, own save+sync) ── */}
+      {/* ── Upsell offers (Phase 85: list of offers, each with its own save + sync) ── */}
       {!loading && (
         <div role="tabpanel" id="disc-panel-tiers" aria-labelledby="disc-tab-tiers" style={{ display: tab === 'tiers' ? 'block' : 'none' }}>
-        <QuantityTiers
-          config={config}
-          shopDomain={shop}
-          onSaveComplete={(updatedConfig) => { setConfig(updatedConfig); setBaseCfg((b) => ({ ...(b || {}), ...pickKeys(updatedConfig, TIERS_KEYS) })); }}
-        />
+        <Offers shopDomain={shop} />
         </div>
       )}
     </div>

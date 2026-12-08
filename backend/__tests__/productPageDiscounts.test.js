@@ -8,6 +8,8 @@
  *  E. proxy.js POST /birthday — product_page source
  */
 
+// Phase 85: no upsell offers unless a test says otherwise.
+jest.mock('../services/offers', () => ({ loadOffers: jest.fn(async () => []) }));
 jest.mock('../models/DiscountConfig', () => ({
   findOne: jest.fn(),
   findOneAndUpdate: jest.fn(),

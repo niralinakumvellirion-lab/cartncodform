@@ -8,12 +8,8 @@ const { verifyProxySignature, API_VERSION, refreshAccessTokenIfNeeded } = requir
 
 const TOKEN_FIELDS =
   'shopDomain accessToken accessTokenExpiresAt refreshToken refreshTokenExpiresAt onlineAccessToken onlineTokenExpiresAt';
-const {
-  sanitizeTiers, sanitizeAccentColor, DEFAULT_ACCENT,
-  LAYOUTS: TIER_LAYOUTS, sanitizeTierDisplay, DISCOUNT_TYPES: TIER_DISCOUNT_TYPES,
-  sanitizeCombinesWith,
-} = require('../utils/quantityTiers');
-const tierSync = require('../services/tierSync');
+const { DEFAULT_ACCENT } = require('../utils/quantityTiers');
+const { syncOffers } = require('../services/offerSync');
 
 // The four storefront actions that can earn a discount code, and the
 // DiscountConfig sub-doc key each maps to. 'birthday' is poller-only.
@@ -652,55 +648,10 @@ router.patch('/:shopDomain/config', requireAuth, requireStoreOwner, async (req, 
       Object.assign(set, sanitizePopupCopy(req.body.popupCopy));
     }
 
-    // ── quantityTiers validation ───────────────────────────────────────────
-    let doTierSync = false;
-    if (req.body.quantityTiers && typeof req.body.quantityTiers === 'object') {
-      const qt = req.body.quantityTiers;
-
-      if (typeof qt.enabled === 'boolean') {
-        set['quantityTiers.enabled'] = qt.enabled;
-        doTierSync = true;
-      }
-      if (typeof qt.heading === 'string') {
-        const h = qt.heading.trim().slice(0, 60);
-        if (!h) return res.status(400).json({ error: 'quantityTiers.heading must not be empty' });
-        set['quantityTiers.heading'] = h;
-      }
-      if (qt.accentColor !== undefined) {
-        set['quantityTiers.accentColor'] = sanitizeAccentColor(qt.accentColor);
-      }
-      if (qt.layout !== undefined) {
-        if (!TIER_LAYOUTS.includes(qt.layout))
-          return res.status(400).json({ error: 'quantityTiers.layout must be "cards", "list" or "rows"' });
-        set['quantityTiers.layout'] = qt.layout;
-      }
-      const display = sanitizeTierDisplay(qt);
-      for (const k of Object.keys(display)) set[`quantityTiers.${k}`] = display[k];
-      // Combinations live on the Shopify discount itself, so a change needs a sync.
-      if (qt.combinesWith && typeof qt.combinesWith === 'object') {
-        set['quantityTiers.combinesWith'] = sanitizeCombinesWith(qt.combinesWith);
-        doTierSync = true;
-      }
-      // The discount type and the tier values belong together (percent vs amount per tier), so a
-      // type change must come with its tiers. Tiers sent alone are percent tiers (older clients).
-      if (qt.discountType !== undefined) {
-        if (!TIER_DISCOUNT_TYPES.includes(qt.discountType))
-          return res.status(400).json({ error: 'quantityTiers.discountType must be "percent" or "amount"' });
-        if (qt.tiers === undefined)
-          return res.status(400).json({ error: 'quantityTiers.discountType must be sent together with tiers' });
-      }
-      if (qt.tiers !== undefined) {
-        const discountType = qt.discountType || 'percent';
-        let validated;
-        try {
-          validated = sanitizeTiers(qt.tiers, discountType);
-        } catch (e) {
-          return res.status(400).json({ error: `quantityTiers.tiers: ${e.message}` });
-        }
-        set['quantityTiers.tiers'] = validated;
-        set['quantityTiers.discountType'] = discountType;
-        doTierSync = true;
-      }
+    // Phase 85: quantity tiers moved to upsell offers (routes/offers.js). An old admin page still sending
+    // them gets a clear answer instead of a save that changes nothing.
+    if (req.body.quantityTiers !== undefined) {
+      return res.status(400).json({ error: 'Buy more, save more moved to Upsell offers. Reload the app and edit it there.' });
     }
 
     const config = await DiscountConfig.findOneAndUpdate(
@@ -709,32 +660,7 @@ router.patch('/:shopDomain/config', requireAuth, requireStoreOwner, async (req, 
       { upsert: true, new: true, setDefaultsOnInsert: true }
     ).lean();
 
-    // Sync to Shopify after save — failure must not fail the HTTP response.
-    let syncResult = null;
-    if (doTierSync) {
-      try {
-        syncResult = await tierSync.syncTiers(shop);
-        if (syncResult && !syncResult.synced) {
-          await DiscountConfig.updateOne(
-            { shopDomain: shop },
-            { $set: { 'quantityTiers.lastSyncError': syncResult.error || 'Sync failed' } }
-          );
-        }
-      } catch (syncErr) {
-        console.error('[discounts] tier sync error (non-fatal):', syncErr.message);
-        syncResult = { synced: false, error: syncErr.message };
-        await DiscountConfig.updateOne(
-          { shopDomain: shop },
-          { $set: { 'quantityTiers.lastSyncError': syncErr.message } }
-        ).catch(() => {});
-      }
-    }
-
-    return res.json({
-      updated: true,
-      config,
-      ...(syncResult !== null ? { synced: syncResult.synced, syncError: syncResult.error || null } : {}),
-    });
+    return res.json({ updated: true, config });
   } catch (err) {
     console.error('[discounts] PATCH config error:', err.message);
     return res.status(500).json({ error: 'Failed to update discount config' });
@@ -743,30 +669,17 @@ router.patch('/:shopDomain/config', requireAuth, requireStoreOwner, async (req, 
 
 /**
  * POST /api/discounts/:shopDomain/sync-tiers
- * Admin only. Re-triggers the Shopify sync for quantity tiers independently.
+ * Kept for an admin page loaded before Phase 85: syncs all upsell offers (same as POST /api/offers/:shop/sync).
  * -> { synced: bool, syncError? }
  */
 router.post('/:shopDomain/sync-tiers', requireAuth, requireStoreOwner, async (req, res) => {
   try {
-    const shop = req.params.shopDomain.trim().toLowerCase();
-    const result = await tierSync.syncTiers(shop);
-    if (!result.synced) {
-      await DiscountConfig.updateOne(
-        { shopDomain: shop },
-        { $set: { 'quantityTiers.lastSyncError': result.error || 'Sync failed' } }
-      ).catch(() => {});
-    }
+    const result = await syncOffers(req.params.shopDomain.trim().toLowerCase());
     return res.json({ synced: result.synced, syncError: result.error || null });
   } catch (err) {
-    // Answer 200 with the reason: the admin screen shows "Shopify sync failed: <reason>" and a retry button.
-    // (A bare 500 only showed "failed (500)" and hid what was wrong.)
+    // Answer 200 with the reason: the admin shows "Shopify sync failed: <reason>" and a retry button.
     console.error('[discounts] sync-tiers error:', err.message);
-    const reason = String(err.message || 'Sync failed').slice(0, 300);
-    await DiscountConfig.updateOne(
-      { shopDomain: req.params.shopDomain.trim().toLowerCase() },
-      { $set: { 'quantityTiers.lastSyncError': reason } }
-    ).catch(() => {});
-    return res.json({ synced: false, syncError: reason });
+    return res.json({ synced: false, syncError: String(err.message || 'Sync failed').slice(0, 300) });
   }
 });
 
