@@ -35,6 +35,7 @@ const DEFAULT_VOLUME = {
   variantPicker: false,
   combinesWith: { productDiscounts: false, orderDiscounts: false, shippingDiscounts: false },
   tiers: DEFAULT_TIERS,
+  freeItems: { mode: 'any', products: [] },
 };
 
 const VOLUME_KEYS = Object.keys(DEFAULT_VOLUME);
@@ -69,6 +70,32 @@ function sanitizeTarget(raw) {
   if (products.length < 1) throw new Error('Pick at least one product');
   if (products.length > MAX_PRODUCTS) throw new Error(`An offer can have at most ${MAX_PRODUCTS} products`);
   return { mode, products };
+}
+
+/** Phase 87: the free-item pool of a 'bxgy' offer. mode 'any' = any product, 'products' = only these. */
+function sanitizeFreeItems(raw) {
+  if (!raw || typeof raw !== 'object') return { mode: 'any', products: [] };
+  if (raw.mode !== 'products') return { mode: 'any', products: [] };
+  if (!Array.isArray(raw.products)) throw new Error('freeItems.products must be an array');
+  const seen = new Set();
+  const products = [];
+  for (const p of raw.products) {
+    const id = productNumericId(p && p.id);
+    if (!id) throw new Error('freeItems.products: every product needs a Shopify product id');
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const img = String((p && p.image) || '').trim();
+    const handle = String((p && p.handle) || '').trim();
+    products.push({
+      id,
+      title: String((p && p.title) || '').trim().slice(0, 80),
+      image: /^https:\/\/[^\s"'<>]{1,490}$/.test(img) ? img : '',
+      handle: /^[a-z0-9][a-z0-9-]{0,254}$/i.test(handle) ? handle : '',
+    });
+  }
+  if (products.length < 1) throw new Error('Pick at least one free product');
+  if (products.length > MAX_PRODUCTS) throw new Error(`You can pick at most ${MAX_PRODUCTS} free products`);
+  return { mode: 'products', products };
 }
 
 /**
@@ -109,6 +136,9 @@ function sanitizeOffer(raw, base) {
     variantPicker: bv.variantPicker === true,
     combinesWith: sanitizeCombinesWith(bv.combinesWith),
     tiers: Array.isArray(bv.tiers) ? bv.tiers : DEFAULT_TIERS,
+    freeItems: bv.freeItems && bv.freeItems.mode === 'products'
+      ? { mode: 'products', products: bv.freeItems.products || [] }
+      : { mode: 'any', products: [] },
   };
 
   if (src.heading !== undefined) {
@@ -123,10 +153,11 @@ function sanitizeOffer(raw, base) {
   }
   Object.assign(volume, sanitizeTierDisplay(src));
   if (src.combinesWith !== undefined) volume.combinesWith = sanitizeCombinesWith(src.combinesWith);
+  if (src.freeItems !== undefined) volume.freeItems = sanitizeFreeItems(src.freeItems);
 
   // The discount type and the tier values belong together, so a type change must come with its tiers.
   if (src.discountType !== undefined) {
-    if (!DISCOUNT_TYPES.includes(src.discountType)) throw new Error('discountType must be "percent", "amount" or "free"');
+    if (!DISCOUNT_TYPES.includes(src.discountType)) throw new Error('discountType must be "percent", "amount", "free" or "bxgy"');
     if (src.tiers === undefined && src.discountType !== volume.discountType)
       throw new Error('discountType must be sent together with tiers');
     volume.discountType = src.discountType;
@@ -227,10 +258,16 @@ function functionConfig(offer, offers) {
     discountType: normalizeDiscountType(v.discountType),
     tiers: Array.isArray(v.tiers) ? v.tiers : [],
     target,
+    ...(normalizeDiscountType(v.discountType) === 'bxgy' ? { freeItems: functionFreeItems(v.freeItems) } : {}),
   });
   if (Buffer.byteLength(json, 'utf8') > MAX_CONFIG_BYTES)
     throw new Error('This offer has too many products and tiers for Shopify. Pick fewer products.');
   return json;
+}
+
+function functionFreeItems(fi) {
+  if (fi && fi.mode === 'products') return { mode: 'products', products: (fi.products || []).map((p) => p.id) };
+  return { mode: 'any' };
 }
 
 /** Title of the offer's discount in Shopify > Discounts. The dev app adds a prefix (shared test store). */
@@ -255,6 +292,17 @@ function publicOffer(offer) {
     accentColor: /^#[0-9A-Fa-f]{6}$/.test(String(v.accentColor || '')) ? v.accentColor : DEFAULT_ACCENT,
     ...publicTierDisplay(v),
     tiers: publicTiers(v.tiers),
+    ...(normalizeDiscountType(v.discountType) === 'bxgy' ? { freeItems: publicFreeItems(v.freeItems) } : {}),
+  };
+}
+
+function publicFreeItems(fi) {
+  if (!fi || fi.mode !== 'products') return { mode: 'any', products: [] };
+  return {
+    mode: 'products',
+    products: (fi.products || []).map((p) => ({
+      id: String(p.id), title: String(p.title || ''), image: String(p.image || ''), handle: String(p.handle || ''),
+    })),
   };
 }
 
@@ -297,6 +345,6 @@ function fromQuantityTiers(qt) {
 
 module.exports = {
   MAX_OFFERS, MAX_PRODUCTS, MAX_CONFIG_BYTES, DEFAULT_VOLUME, DEFAULT_TIERS,
-  productNumericId, sanitizeTarget, sanitizeOffer, findConflict, offerForProduct,
+  productNumericId, sanitizeTarget, sanitizeFreeItems, sanitizeOffer, findConflict, offerForProduct,
   functionConfig, discountTitle, publicOffer, toApi, fromQuantityTiers, NO_OFFER,
 };

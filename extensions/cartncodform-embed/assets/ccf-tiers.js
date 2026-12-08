@@ -262,6 +262,8 @@
     var isAmount = config.discountType === 'amount';
     // 'free' (Buy X get Y free, Phase 86): tier.minQty units in all, tier.freeQty of them free.
     var isFree = config.discountType === 'free';
+    // 'bxgy' (Phase 87): buy tier.minQty, then pick tier.freeQty free items in the cart panel.
+    var isPick = config.discountType === 'bxgy';
 
     // Flat amount in the shopper's currency, in minor units (paise / cents).
     function amountMinor(tier) {
@@ -275,12 +277,13 @@
       if (!tier) return full;
       if (isAmount) return Math.max(0, full - amountMinor(tier));
       if (isFree) return variantPricePaise * Math.max(0, qty - (Number(tier.freeQty) || 0));
+      if (isPick) return full;
       return Math.round(discountedUnitPricePaise(variantPricePaise, tier.percent)) * qty;
     }
 
     // "10% off" / "10% OFF", or "Save ₹200" / "SAVE ₹200" for flat tiers.
     function offText(tier, upper) {
-      if (isFree) return (Number(tier.freeQty) || 0) + (upper ? ' FREE' : ' free');
+      if (isFree || isPick) return (Number(tier.freeQty) || 0) + (upper ? ' FREE' : ' free');
       if (isAmount) return (upper ? 'SAVE ' : 'Save ') + formatMoney(amountMinor(tier));
       return tier.percent + (upper ? '% OFF' : '% off');
     }
@@ -288,6 +291,7 @@
     // "Buy 3", or "Buy 1 get 1" for free-unit tiers.
     function buyText(tier) {
       if (isFree) return 'Buy ' + (tier.minQty - (Number(tier.freeQty) || 0)) + ' get ' + (Number(tier.freeQty) || 0);
+      if (isPick) return 'Buy ' + tier.minQty + ' get ' + (Number(tier.freeQty) || 0);
       return 'Buy ' + tier.minQty;
     }
 

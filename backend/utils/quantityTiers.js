@@ -6,7 +6,8 @@ const DEFAULT_ACCENT = '#4F46E5';
 // How a tier discounts the bundle: 'percent' off each item (default, the original behaviour) or a
 // flat 'amount' off the whole bundle (e.g. Buy 2, save ₹200), or 'free' units (Buy 1 get 1 free:
 // minQty is the total units, freeQty of them cost nothing — Phase 86). One type per tier set.
-const DISCOUNT_TYPES = ['percent', 'amount', 'free'];
+// 'bxgy' (Phase 87): buy minQty items, then pick freeQty items from a free-item pool (line property _ccf_free).
+const DISCOUNT_TYPES = ['percent', 'amount', 'free', 'bxgy'];
 const MAX_AMOUNT = 1000000;
 
 function normalizeDiscountType(val) {
@@ -33,8 +34,9 @@ function sanitizeTiers(raw, discountType = 'percent') {
     const badge = String(t.badge == null ? '' : t.badge);
     const subtitle = String(t.subtitle == null ? '' : t.subtitle).trim();
 
-    if (!Number.isInteger(minQty) || minQty < 2 || minQty > 99)
-      throw new Error(`tiers[${i}].minQty must be an integer between 2 and 99`);
+    const minLow = type === 'bxgy' ? 1 : 2;
+    if (!Number.isInteger(minQty) || minQty < minLow || minQty > 99)
+      throw new Error(`tiers[${i}].minQty must be an integer between ${minLow} and 99`);
     if (i > 0 && minQty <= out[i - 1].minQty)
       throw new Error('tiers[].minQty must be strictly ascending');
 
@@ -50,6 +52,13 @@ function sanitizeTiers(raw, discountType = 'percent') {
       const freeQty = Number(t.freeQty);
       if (!Number.isInteger(freeQty) || freeQty < 1 || freeQty >= minQty)
         throw new Error(`tiers[${i}].freeQty must be a whole number from 1 to ${minQty - 1}`);
+      if (i > 0 && freeQty <= out[i - 1].freeQty)
+        throw new Error('tiers[].freeQty must be strictly ascending');
+      tier = { minQty, percent: 0, freeQty, badge: badge.slice(0, 20), subtitle: subtitle.slice(0, 40) };
+    } else if (type === 'bxgy') {
+      const freeQty = Number(t.freeQty);
+      if (!Number.isInteger(freeQty) || freeQty < 1 || freeQty > 20)
+        throw new Error(`tiers[${i}].freeQty must be a whole number from 1 to 20`);
       if (i > 0 && freeQty <= out[i - 1].freeQty)
         throw new Error('tiers[].freeQty must be strictly ascending');
       tier = { minQty, percent: 0, freeQty, badge: badge.slice(0, 20), subtitle: subtitle.slice(0, 40) };
@@ -125,6 +134,7 @@ function discountedUnitPrice(price, percent) {
  * (checkout function, COD page, widget, admin preview):
  *   'amount'  → max(0, price × qty − amount)        (flat off the bundle)
  *   'free'    → price × max(0, qty − freeQty)         (freeQty units cost nothing)
+ *   'bxgy'    → price × qty                           (the free items are other lines, picked in the cart)
  *   'percent' → discountedUnitPrice(price, %) × qty (rounded per item, as before)
  *   no tier   → price × qty
  */
@@ -137,6 +147,7 @@ function tierTotal(price, qty, tier, discountType) {
   if (type === 'amount') {
     return Math.max(0, Math.round((full - (Number(tier.amount) || 0)) * 100) / 100);
   }
+  if (type === 'bxgy') return full;
   if (type === 'free') {
     const paid = Math.max(0, q - Math.max(0, Math.floor(Number(tier.freeQty) || 0)));
     return Math.round(p * paid * 100) / 100;

@@ -1,5 +1,6 @@
 {%- comment -%} Takes a free gift out of the cart when its tier is no longer reached (Phase 85). {%- endcomment -%}
 <script src="{{ 'ccf-gift-guard.js' | asset_url }}" defer></script>
+<script src="{{ 'ccf-bxgy-cart.js' | asset_url }}" defer></script>
 {% if block.settings.enable_push %}
 <div id="ccf-embed-root" data-product-title="{{ product.title | escape }}" style="display:none"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js" defer></script>

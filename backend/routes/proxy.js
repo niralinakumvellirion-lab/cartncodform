@@ -877,7 +877,7 @@ ${poColors ? `  /* post-order colour overrides */
       }
       return;
     }
-    if (tier) {
+    if (tier && QT.discountType !== 'bxgy') {
       var total = qtTotal(price, qty, tier);
       var orig = Math.round(price * qty * 100) / 100;
       var saving = Math.round((orig - total) * 100) / 100;

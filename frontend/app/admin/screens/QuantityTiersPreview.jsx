@@ -104,6 +104,7 @@ export function bundleTotal(price, qty, tier, discountType) {
   if (!tier || tier.discounted === false) return full;
   if (discountType === 'amount') return Math.max(0, Math.round((full - (Number(tier.amount) || 0)) * 100) / 100);
   if (discountType === 'free') return Math.round(price * Math.max(0, qty - (Number(tier.freeQty) || 0)) * 100) / 100;
+  if (discountType === 'bxgy') return full;
   return Math.round(discountedUnitPrice(price, Number(tier.percent) || 0) * qty * 100) / 100;
 }
 
@@ -131,7 +132,7 @@ const PERK_STYLE = { display: 'block', fontSize: 12, fontWeight: 700, color: '#0
 
 /** Normalised price kind of an offer: 'percent' (default), 'amount' or 'free'. */
 export function kindOf(qt) {
-  return qt && (qt.discountType === 'amount' || qt.discountType === 'free') ? qt.discountType : 'percent';
+  return qt && ['amount', 'free', 'bxgy'].includes(qt.discountType) ? qt.discountType : 'percent';
 }
 
 /** "Buy 3", or "Buy 1 get 1" for free-unit tiers (same text as the storefront widget). */
@@ -140,12 +141,13 @@ export function buyLabel(tier, discountType) {
     const f = Number(tier.freeQty) || 0;
     return `Buy ${Number(tier.minQty) - f} get ${f}`;
   }
+  if (discountType === 'bxgy') return `Buy ${tier.minQty} get ${Number(tier.freeQty) || 0}`;
   return `Buy ${tier.minQty}`;
 }
 
 /** "1 free", "10% off" / "10% OFF", or "Save ₹200" / "SAVE ₹200" for flat-amount tiers. */
 export function offLabel(tier, discountType, currencySymbol, upper) {
-  if (discountType === 'free') return `${Number(tier.freeQty) || 0}${upper ? ' FREE' : ' free'}`;
+  if (discountType === 'free' || discountType === 'bxgy') return `${Number(tier.freeQty) || 0}${upper ? ' FREE' : ' free'}`;
   if (discountType === 'amount') return (upper ? 'SAVE ' : 'Save ') + money(currencySymbol, Number(tier.amount) || 0);
   return `${tier.percent}${upper ? '% OFF' : '% off'}`;
 }

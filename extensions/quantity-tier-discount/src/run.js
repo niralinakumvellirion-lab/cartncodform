@@ -102,6 +102,11 @@ function isGiftLine(line) {
   return !!(line && line.giftAttribute && line.giftAttribute.value);
 }
 
+// Phase 87: the cart drawer adds a picked free item with the line property _ccf_free=1.
+function isFreeLine(line) {
+  return !!(line && line.freeAttribute && line.freeAttribute.value);
+}
+
 // "gid://shopify/Product/123" → "123".
 function numericId(gid) {
   const m = /(\d+)$/.exec(String(gid || ''));
@@ -134,7 +139,7 @@ function reachedTiers(input, config) {
   const lines = (input && input.cart && input.cart.lines) || [];
   for (const line of lines) {
     if (!line.merchandise || line.merchandise.__typename !== 'ProductVariant') continue;
-    if (isGiftLine(line)) continue;
+    if (isGiftLine(line) || isFreeLine(line)) continue;
     const pid = line.merchandise.product.id;
     if (!coversProduct(config, pid)) continue;
     productQty[pid] = (productQty[pid] || 0) + line.quantity;
@@ -149,6 +154,43 @@ function reachedTiers(input, config) {
   return out;
 }
 
+/** Phase 87: is this product in the offer's free-item pool? */
+function inFreePool(config, productGid) {
+  const fi = config && config.freeItems;
+  if (!fi || fi.mode !== 'products') return true;
+  return Array.isArray(fi.products) && fi.products.indexOf(numericId(productGid)) !== -1;
+}
+
+/**
+ * 'bxgy' (Phase 87): the shopper buys minQty covered items (all covered products together), then up to
+ * freeQty units of the picked free lines (_ccf_free, product in the pool) cost nothing, cheapest first.
+ */
+function bxgyCandidates(input, config) {
+  const lines = (input && input.cart && input.cart.lines) || [];
+  let paid = 0;
+  const freeLines = [];
+  for (const line of lines) {
+    if (!line.merchandise || line.merchandise.__typename !== 'ProductVariant') continue;
+    if (isGiftLine(line)) continue;
+    const pid = line.merchandise.product.id;
+    if (isFreeLine(line)) {
+      if (inFreePool(config, pid)) freeLines.push(line);
+    } else if (coversProduct(config, pid)) {
+      paid += Number(line.quantity) || 0;
+    }
+  }
+  const tier = pickTier(config.tiers, paid);
+  if (!tier || freeLines.length === 0) return [];
+  const free = Number(tier.freeQty) || 0;
+  const units = freeUnits(freeLines, free);
+  if (units.length === 0) return [];
+  return [{
+    targets: units.map((u) => ({ cartLine: { id: u.id, quantity: u.quantity } })),
+    value: { percentage: { value: '100' } },
+    message: `Buy ${tier.minQty}, get ${free} free`,
+  }];
+}
+
 /**
  * Shopify Function entry point for cart.lines.discounts.generate.run.
  * - Each product that reaches a tier gets that tier's % or flat amount on its lines.
@@ -159,6 +201,12 @@ function reachedTiers(input, config) {
 function run(input) {
   const config = readConfig(input);
   if (!config) return noDiscount();
+
+  if (config.discountType === 'bxgy') {
+    const c = bxgyCandidates(input, config);
+    if (c.length === 0) return noDiscount();
+    return { operations: [{ productDiscountsAdd: { candidates: c, selectionStrategy: 'ALL' } }] };
+  }
 
   // 'amount' tiers: a flat amount off the product's lines together (not per item). The amount is
   // set in the shop's currency; presentmentCurrencyRate converts it to the cart's currency.
@@ -274,4 +322,5 @@ module.exports = {
   perItemDiscount,
   coversProduct,
   freeUnits,
+  bxgyCandidates,
 };
