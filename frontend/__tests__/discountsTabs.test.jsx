@@ -1,5 +1,5 @@
 /**
- * Phase 33 — Discounts split into tabs: Popup offer · Birthday gift · Buy more, save more.
+ * Phase 33 — Discounts split into tabs: Popup offer · Birthday gift · Upsell offers (Phase 85 name).
  * Each tab saves only its own settings; a Save / Discard bar shows unsaved changes.
  */
 import React from 'react';
@@ -60,7 +60,7 @@ describe('Discounts tabs', () => {
     render(<Discounts shop={SHOP} />);
     await screen.findByDisplayValue('Hello');
     const tabs = within(screen.getByRole('tablist', { name: 'Discount types' })).getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Popup offer', 'Birthday gift', 'Buy more, save more']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Popup offer', 'Birthday gift', 'Upsell offers']);
     expect(panel('popup').style.display).toBe('flex');
     expect(panel('birthday').style.display).toBe('none');
     expect(panel('tiers').style.display).toBe('none');

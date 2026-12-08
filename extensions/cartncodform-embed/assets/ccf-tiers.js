@@ -24,8 +24,10 @@
     try { return JSON.parse(el.textContent); } catch (e) { return null; }
   }
 
-  function fetchConfig(shopDomain) {
-    return fetch('/apps/cartncodform/discount-config?shop=' + encodeURIComponent(shopDomain))
+  // product_id: the backend answers with this product's offer (or the all-products offer).
+  function fetchConfig(shopDomain, productId) {
+    return fetch('/apps/cartncodform/discount-config?shop=' + encodeURIComponent(shopDomain) +
+      (productId ? '&product_id=' + encodeURIComponent(productId) : ''))
       .then(function (r) { return r.json(); })
       .then(function (d) { return (d && d.quantityTiers) || null; })
       .catch(function () { return null; });
@@ -282,12 +284,12 @@
     // Rewards for buying qty — they carry upward (a gift on "Buy 3+" also applies at 4+).
     // Same rule as backend/utils/quantityTiers.perksFor and the checkout function.
     function perksFor(qty) {
-      var out = { freeShipping: false, gift: null };
+      var out = { freeShipping: false, gift: null, giftMin: 0 };
       for (var i = 0; i < tiers.length; i++) {
         var t = tiers[i];
         if (!(t.minQty <= qty)) continue;
         if (t.freeShipping) out.freeShipping = true;
-        if (t.gift && t.gift.variantId) out.gift = t.gift;
+        if (t.gift && t.gift.variantId) { out.gift = t.gift; out.giftMin = t.minQty; }
       }
       return out;
     }
@@ -311,6 +313,19 @@
       parent.appendChild(el);
     }
     var handle = String(wrap.getAttribute('data-handle') || '');
+    var productIdAttr = String(wrap.getAttribute('data-product-id') || '');
+
+    // Line properties of a free gift. _ccf_gift_for / _ccf_gift_min let the cart check (ccf-gift-guard.js)
+    // take the gift out again when the shopper drops below the quantity that unlocked it.
+    function giftProps(qty) {
+      var props = { _ccf_gift: '1' };
+      var min = perksFor(qty).giftMin;
+      if (/^\d+$/.test(productIdAttr) && min > 0) {
+        props._ccf_gift_for = productIdAttr;
+        props._ccf_gift_min = String(min);
+      }
+      return props;
+    }
     var initialVariantId = String(wrap.getAttribute('data-variant-id') || '');
 
     injectStyles(accentColor);
@@ -838,7 +853,7 @@
           var inCart = giftId && cart && (cart.items || []).some(function (it) {
             return it.variant_id === giftId && it.properties && it.properties._ccf_gift;
           });
-          if (giftId && !inCart) items.push({ id: giftId, quantity: 1, properties: { _ccf_gift: '1' } });
+          if (giftId && !inCart) items.push({ id: giftId, quantity: 1, properties: giftProps(qty) });
           return fetch('/cart/add.js', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -923,7 +938,7 @@
             return fetch('/cart/add.js', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-              body: JSON.stringify({ items: [{ id: giftId, quantity: 1, properties: { _ccf_gift: '1' } }] }),
+              body: JSON.stringify({ items: [{ id: giftId, quantity: 1, properties: giftProps(qty) }] }),
             }).then(function (r) {
               if (r && r.ok) {
                 try { document.dispatchEvent(new CustomEvent('ccf:gift-added', { detail: { variantId: giftId } })); } catch (e) {}
@@ -1055,7 +1070,7 @@
 
     var shopDomain = wrap.getAttribute('data-shop') || '';
     if (!shopDomain) return;
-    fetchConfig(shopDomain).then(init);
+    fetchConfig(shopDomain, wrap.getAttribute('data-product-id') || '').then(init);
   }
 
   // Once per block element (the theme editor re-renders sections without a page load).

@@ -46,7 +46,7 @@ describe('token field selections include the refresh pair', () => {
   test('the scan finds the known call sites (so the guard cannot pass by finding nothing)', () => {
     const files = found.map((f) => f.file.replace(/\\/g, '/'));
     expect(files).toEqual(expect.arrayContaining([
-      'routes/discounts.js', 'services/tierSync.js', 'routes/stores.js', 'utils/productImage.js',
+      'routes/discounts.js', 'services/offerSync.js', 'routes/stores.js', 'utils/productImage.js',
     ]));
   });
 

@@ -28,7 +28,8 @@ function tint(hex, alpha) {
 }
 const { generateDiscount, defaultConfig } = require('./discounts');
 const { resolvePostOrderColors } = require('../utils/postOrderColors');
-const { publicTierDisplay, publicTiers } = require('../utils/quantityTiers');
+const { publicOffer, offerForProduct } = require('../utils/offers');
+const { loadOffers } = require('../services/offers');
 const { resolveProductBoxColors } = require('../utils/productBoxColors');
 
 /**
@@ -132,7 +133,17 @@ router.get('/discount-config', async (req, res) => {
 
   try {
     const shop = String(req.query.shop || '').trim().toLowerCase();
-    const doc = (await DiscountConfig.findOne({ shopDomain: shop }).lean()) || defaultConfig(shop);
+    const found = await DiscountConfig.findOne({ shopDomain: shop }).lean();
+    const doc = found || defaultConfig(shop);
+    // Phase 85: the tier widget sends product_id and gets that product's offer (or the all-products offer).
+    // An offers problem must not take the popup settings down with it.
+    let productOffer = null;
+    try {
+      const offers = await loadOffers(shop, found || { offersMigratedAt: true });
+      productOffer = offerForProduct(offers, req.query.product_id);
+    } catch (offerErr) {
+      console.error('[proxy] discount-config offers error:', offerErr.message);
+    }
 
     const slim = (r) => ({
       enabled: !!(r && r.enabled),
@@ -209,16 +220,7 @@ router.get('/discount-config', async (req, res) => {
         offerText: String((doc.birthdayDiscount && doc.birthdayDiscount.offerText) || '').trim().slice(0, 120),
         consentText: String((doc.birthdayDiscount && doc.birthdayDiscount.consentText) || "We'll use your birthday only to send you a birthday offer.").slice(0, 200),
       },
-      quantityTiers: (function () {
-        const qt = doc.quantityTiers || {};
-        return {
-          enabled: !!qt.enabled,
-          heading: String(qt.heading || 'Buy more, save more').slice(0, 60),
-          accentColor: /^#[0-9A-Fa-f]{6}$/.test(String(qt.accentColor || '')) ? qt.accentColor : '#4F46E5',
-          ...publicTierDisplay(qt),
-          tiers: publicTiers(qt.tiers),
-        };
-      }()),
+      quantityTiers: publicOffer(productOffer),
       popupCopy: (function () {
         const pc = doc.popupCopy || {};
         const KEYS = [
@@ -248,7 +250,7 @@ router.get('/discount-config', async (req, res) => {
         postOrder: { enabled: false },
       },
       birthdayDiscount: { enabled: false, percentage: 15, offerText: '', consentText: "We'll use your birthday only to send you a birthday offer." },
-      quantityTiers: { enabled: false, tiers: [], heading: 'Buy more, save more', accentColor: '#4F46E5', ...publicTierDisplay({}) },
+      quantityTiers: publicOffer(null),
       popupCopy: { emailPlaceholder: '', captureButton: '', subscribedTitle: '', subscribedSub: '', unlockedTitle: '', unlockedSub: '', bdSub: '', bdButton: '', bdSkip: '', bdOkTitle: '', bdOkSub: '' },
     });
   }
@@ -508,17 +510,10 @@ router.get('/cod-form', async (req, res) => {
         postOrderBtnMode = ['auto', 'white', 'dark'].includes(po.buttonTextMode) ? po.buttonTextMode : 'auto';
         postOrderTxtMode = ['auto', 'white', 'dark'].includes(po.textMode)       ? po.textMode       : 'auto';
       }
-      const qt = cfg.quantityTiers;
-      if (qt && qt.enabled && Array.isArray(qt.tiers) && qt.tiers.length > 0) {
-        qtBoot = {
-          enabled: true,
-          tiers: publicTiers(qt.tiers),
-          heading: String(qt.heading || 'Buy more, save more').slice(0, 60),
-          accentColor: qt.accentColor || '#4F46E5',
-          ...publicTierDisplay(qt),
-        };
-      }
     }
+    // Phase 85: the offer of this product (or the all-products offer).
+    const offer = offerForProduct(await loadOffers(shop, cfg || { offersMigratedAt: true }), productId);
+    if (offer) qtBoot = publicOffer(offer);
   } catch (_) { /* keep defaults */ }
 
   // The store's currency (ISO code) for every amount on the form; INR when not known yet.
@@ -1258,9 +1253,10 @@ router.post('/cod-order', async (req, res) => {
     let tierDiscount = { percent: 0, amount: 0 };
     try {
       const { pickTier, tierSaving, perksFor } = require('../utils/quantityTiers');
-      const cfg = await DiscountConfig.findOne({ shopDomain: shop }).lean();
-      const qt = cfg && cfg.quantityTiers;
-      if (qt && qt.enabled && Array.isArray(qt.tiers) && qt.tiers.length > 0) {
+      // Phase 85: the offer of the ordered product (or the all-products offer).
+      const offer = offerForProduct(await loadOffers(shop), req.body.productId);
+      const qt = offer && offer.volume;
+      if (qt && Array.isArray(qt.tiers) && qt.tiers.length > 0) {
         const tier = pickTier(qt.tiers, cleanQty);
         if (tier) {
           // percent: % tier (0 for a flat-amount tier); amount: money saved on this order.

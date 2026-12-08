@@ -48,17 +48,22 @@ function makeConfig(overrides) {
   );
 }
 
+// Phase 85: the block's data-product-id (product.id). Empty = attribute left out, as before.
+let ROOT_PRODUCT_ID = '';
+
 function setupDOM(config) {
   // Reset DOM
   document.head.innerHTML = '';
   document.body.innerHTML = '';
 
-  // Inject config element
-  var configEl = document.createElement('script');
-  configEl.id = 'ccf-qt-config';
-  configEl.type = 'application/json';
-  configEl.textContent = JSON.stringify(config);
-  document.head.appendChild(configEl);
+  // Inject config element (null = no inline config: the widget fetches it from the app proxy)
+  if (config !== null) {
+    var configEl = document.createElement('script');
+    configEl.id = 'ccf-qt-config';
+    configEl.type = 'application/json';
+    configEl.textContent = JSON.stringify(config);
+    document.head.appendChild(configEl);
+  }
 
   // Inject root element
   var root = document.createElement('div');
@@ -66,6 +71,7 @@ function setupDOM(config) {
   root.setAttribute('data-shop', 'test.myshopify.com');
   root.setAttribute('data-handle', 'test-product');
   root.setAttribute('data-variant-id', '123');
+  if (ROOT_PRODUCT_ID) root.setAttribute('data-product-id', ROOT_PRODUCT_ID);
   document.body.appendChild(root);
 
   // Inject a mock product form with quantity input
@@ -642,6 +648,37 @@ describe('ccf-tiers.js perks and free gift', () => {
     jest.useRealTimers();
     await flush(); await flush(); await flush();
     expect(addCalls).toEqual([{ items: [{ id: 555, quantity: 1, properties: { _ccf_gift: '1' } }] }]);
+  });
+
+  test('with the product id, the gift line says which product and quantity unlock it (Phase 85)', async () => {
+    ROOT_PRODUCT_ID = '777';
+    try {
+      await load({ layout: 'rows' });
+      jest.useFakeTimers();
+      submitWithQty(4);
+      jest.advanceTimersByTime(1300);
+      jest.useRealTimers();
+      await flush(); await flush(); await flush();
+      expect(addCalls).toEqual([{ items: [{ id: 555, quantity: 1, properties: { _ccf_gift: '1', _ccf_gift_for: '777', _ccf_gift_min: '3' } }] }]);
+    } finally {
+      ROOT_PRODUCT_ID = '';
+    }
+  });
+
+  test('the widget asks the app proxy for this product\'s offer (Phase 85)', async () => {
+    ROOT_PRODUCT_ID = '777';
+    try {
+      const urls = [];
+      global.fetch = jest.fn((url) => {
+        urls.push(String(url));
+        return Promise.resolve({ json: () => Promise.resolve({ quantityTiers: null }) });
+      });
+      setupDOM(null);
+      await flush(); await flush();
+      expect(urls).toContain('/apps/cartncodform/discount-config?shop=test.myshopify.com&product_id=777');
+    } finally {
+      ROOT_PRODUCT_ID = '';
+    }
   });
 
   test('no gift when the reached tier has none (qty 2)', async () => {

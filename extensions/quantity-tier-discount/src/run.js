@@ -83,9 +83,30 @@ function isGiftLine(line) {
   return !!(line && line.giftAttribute && line.giftAttribute.value);
 }
 
+// "gid://shopify/Product/123" → "123".
+function numericId(gid) {
+  const m = /(\d+)$/.exec(String(gid || ''));
+  return m ? m[1] : '';
+}
+
+/**
+ * Which products this discount (one offer) covers. Phase 85: each offer is its own discount.
+ *   { mode:'products', products:[ids] } — only those
+ *   { mode:'all', exclude:[ids] }       — all except products another offer picked
+ *   no target (settings saved before Phase 85) — all products
+ */
+function coversProduct(config, productGid) {
+  const t = config && config.target;
+  if (!t || typeof t !== 'object') return true;
+  const id = numericId(productGid);
+  if (t.mode === 'products') return Array.isArray(t.products) && t.products.indexOf(id) !== -1;
+  return !(Array.isArray(t.exclude) && t.exclude.indexOf(id) !== -1);
+}
+
 /**
  * Groups the cart's paid lines by product and picks each product's reached tier.
  * Gift lines are left out, so a free gift never counts toward a tier.
+ * Products this offer does not cover are left out.
  * Returns [{ tier, qty, lines }] for products that reached a tier.
  */
 function reachedTiers(input, config) {
@@ -96,6 +117,7 @@ function reachedTiers(input, config) {
     if (!line.merchandise || line.merchandise.__typename !== 'ProductVariant') continue;
     if (isGiftLine(line)) continue;
     const pid = line.merchandise.product.id;
+    if (!coversProduct(config, pid)) continue;
     productQty[pid] = (productQty[pid] || 0) + line.quantity;
     if (!linesByProduct[pid]) linesByProduct[pid] = [];
     linesByProduct[pid].push(line);
@@ -221,4 +243,5 @@ module.exports = {
   cartDeliveryOptionsDiscountsGenerateRun: runDelivery,
   discountedUnitCents,
   perItemDiscount,
+  coversProduct,
 };

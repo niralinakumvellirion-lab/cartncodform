@@ -70,13 +70,33 @@ export const DISCOUNT_TYPES = [
   { value: 'amount', label: 'Flat amount off the bundle' },
 ];
 
-/**
- * QuantityTiers — "Buy more, save more" section inside the Discounts screen.
- * Props: config (full DiscountConfig doc), shopDomain, onSaveComplete(updatedConfig)
- */
-export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
-  const qt = (config && config.quantityTiers) || {};
+export const MAX_OFFER_PRODUCTS = 50;
 
+/** Picked products from Shopify's resource picker → [{ id (numeric), title, image }]. */
+export function productsFromPick(picked) {
+  const out = [];
+  for (const p of Array.isArray(picked) ? picked : []) {
+    const m = /(\d+)$/.exec(String((p && p.id) || ''));
+    if (!m || out.some((x) => x.id === m[1])) continue;
+    const img = (p.images && p.images[0] && (p.images[0].originalSrc || p.images[0].url)) || '';
+    out.push({ id: m[1], title: String(p.title || '').slice(0, 80), image: /^https:\/\//.test(img) ? img : '' });
+  }
+  return out.slice(0, MAX_OFFER_PRODUCTS);
+}
+
+/**
+ * QuantityTiers — editor for one "Buy more, save more" upsell offer (Phase 85: one of many offers).
+ * Props: offer (flat offer from GET /api/offers, or null for a new one), shopDomain,
+ *        onSaved(savedOffer), onBack()
+ */
+export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
+  const qt = offer || {};
+  const offerId = qt.id || '';
+
+  const [name, setName] = useState(qt.name || DEFAULT_HEADING);
+  const [targetMode, setTargetMode] = useState(qt.target && qt.target.mode === 'products' ? 'products' : 'all');
+  const [products, setProducts] = useState(() => (qt.target && Array.isArray(qt.target.products) ? qt.target.products : []));
+  const [productError, setProductError] = useState('');
   const [enabled, setEnabled] = useState(!!qt.enabled);
   const [heading, setHeading] = useState(qt.heading || DEFAULT_HEADING);
   const [accentColor, setAccentColor] = useState(
@@ -160,6 +180,25 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
     }
   }
 
+  // Products this offer is for (Shopify's picker, multiple). Keeps the products already picked selected.
+  async function chooseProducts() {
+    setProductError('');
+    try {
+      const picker = typeof window !== 'undefined' && window.shopify && window.shopify.resourcePicker;
+      if (!picker) { setProductError('The product picker opens inside Shopify admin only.'); return; }
+      const picked = await window.shopify.resourcePicker({
+        type: 'product',
+        action: 'select',
+        multiple: MAX_OFFER_PRODUCTS,
+        selectionIds: products.map((p) => ({ id: `gid://shopify/Product/${p.id}` })),
+      });
+      if (picked) setProducts(productsFromPick(picked));
+      setErrors((e) => ({ ...e, products: undefined }));
+    } catch (e) {
+      setProductError('Could not open the product picker. Please try again.');
+    }
+  }
+
   const removeTier = useCallback((i) => {
     setTiers((prev) => prev.filter((_, idx) => idx !== i));
     setErrors((e) => ({ ...e, tiers: undefined }));
@@ -169,6 +208,9 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
 
   function validate() {
     const errs = {};
+    if (!name.trim()) errs.name = 'Give the offer a name';
+    if (name.trim().length > 60) errs.name = 'Max 60 characters';
+    if (targetMode === 'products' && products.length === 0) errs.products = 'Pick at least one product';
     if (!heading.trim()) errs.heading = 'Heading is required';
     if (heading.trim().length > 60) errs.heading = 'Max 60 characters';
     if (!ACCENT_RE.test(accentColor)) errs.accentColor = 'Must be a valid #RRGGBB hex colour';
@@ -210,41 +252,43 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
     setSyncError('');
 
     const body = {
-      quantityTiers: {
-        enabled,
-        heading: heading.trim().slice(0, 60),
-        accentColor: ACCENT_RE.test(accentColor) ? accentColor : DEFAULT_ACCENT,
-        layout,
-        topLabel: topLabel.trim().slice(0, 40),
-        footerNote: footerNote.trim().slice(0, 40),
-        showCompareAt,
-        showTotal,
-        showSingle,
-        variantPicker,
-        combinesWith,
-        discountType,
-        tiers: tiers.map((t) => ({
-          minQty: Number(t.minQty),
-          ...(discountType === 'amount'
-            ? { amount: Math.round(Number(t.amount) * 100) / 100 }
-            : { percent: Number(t.percent) }),
-          badge: String(t.badge || '').slice(0, 20),
-          subtitle: String(t.subtitle || '').trim().slice(0, 40),
-          ...(t.freeShipping ? { freeShipping: true } : {}),
-          ...(t.gift && t.gift.variantId ? { gift: t.gift } : {}),
-        })),
-      },
+      name: name.trim().slice(0, 60),
+      target: targetMode === 'products' ? { mode: 'products', products } : { mode: 'all' },
+      enabled,
+      heading: heading.trim().slice(0, 60),
+      accentColor: ACCENT_RE.test(accentColor) ? accentColor : DEFAULT_ACCENT,
+      layout,
+      topLabel: topLabel.trim().slice(0, 40),
+      footerNote: footerNote.trim().slice(0, 40),
+      showCompareAt,
+      showTotal,
+      showSingle,
+      variantPicker,
+      combinesWith,
+      discountType,
+      tiers: tiers.map((t) => ({
+        minQty: Number(t.minQty),
+        ...(discountType === 'amount'
+          ? { amount: Math.round(Number(t.amount) * 100) / 100 }
+          : { percent: Number(t.percent) }),
+        badge: String(t.badge || '').slice(0, 20),
+        subtitle: String(t.subtitle || '').trim().slice(0, 40),
+        ...(t.freeShipping ? { freeShipping: true } : {}),
+        ...(t.gift && t.gift.variantId ? { gift: t.gift } : {}),
+      })),
     };
 
     try {
-      const res = await apiSend(`/api/discounts/${shopDomain}/config`, 'PATCH', body);
-      if (res.updated && res.synced) {
+      const res = offerId
+        ? await apiSend(`/api/offers/${shopDomain}/${offerId}`, 'PATCH', body)
+        : await apiSend(`/api/offers/${shopDomain}`, 'POST', body);
+      if (res.synced) {
         setSyncStatus('synced');
-      } else if (res.updated) {
+      } else {
         setSyncStatus('failed');
         setSyncError(res.syncError || 'Shopify sync failed');
       }
-      if (res.config && onSaveComplete) onSaveComplete(res.config);
+      if (res.offer && onSaved) onSaved(res.offer);
     } catch (err) {
       setSyncStatus('failed');
       setSyncError(err.message || 'Save failed');
@@ -258,7 +302,7 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
     setSyncStatus(null);
     setSyncError('');
     try {
-      const res = await apiSend(`/api/discounts/${shopDomain}/sync-tiers`, 'POST', {});
+      const res = await apiSend(`/api/offers/${shopDomain}/sync`, 'POST', {});
       setSyncStatus(res.synced ? 'synced' : 'failed');
       setSyncError(res.syncError || '');
     } catch (err) {
@@ -301,12 +345,15 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
 
   return (
     <section style={styles.section} aria-label="Quantity tiers">
+      {onBack && (
+        <button type="button" onClick={onBack} style={styles.backBtn}>← All upsell offers</button>
+      )}
       {/* ── Header ── */}
       <div style={styles.cardHeader}>
         <div>
           <p style={styles.cardTitle}>Buy more, save more</p>
           <p style={styles.cardSub}>Automatic discounts for customers who buy multiple items of the same product.</p>
-          <p style={styles.cardSub}>This is the “Quantity Tier Discount” in your Shopify Discounts list. Switch it on, set your tiers and press Save: the discount is created in Shopify for you.</p>
+          <p style={styles.cardSub}>Each offer is its own automatic discount in your Shopify Discounts list, named after the offer. Switch it on, set your tiers and press Save: the discount is created in Shopify for you.</p>
         </div>
         <span style={styles.switchWrap}>
           <span aria-hidden="true" style={{ ...styles.switchText, color: enabled ? '#065F46' : '#B45309' }}>
@@ -334,6 +381,58 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
           </span>
         </div>
       )}
+
+      {/* ── Offer name + where it applies ── */}
+      <div style={styles.card} aria-label="Offer and products">
+        <label style={styles.fieldLabel}>Offer name
+          <input
+            type="text"
+            value={name}
+            maxLength={60}
+            onChange={(e) => { setName(e.target.value); setErrors((er) => ({ ...er, name: undefined })); }}
+            style={{ ...styles.textInput, maxWidth: 360 }}
+            aria-label="Offer name"
+          />
+          <span style={styles.hint}>Only you see this. It is also the discount&apos;s name in Shopify &gt; Discounts.</span>
+          {errors.name && <span style={styles.errorMsg}>{errors.name}</span>}
+        </label>
+
+        <p style={{ ...styles.sectionLabel, marginTop: 16 }}>Where it applies</p>
+        <label style={styles.radioLabel}>
+          <input type="radio" name="qt-scope" value="all" checked={targetMode === 'all'} onChange={() => setTargetMode('all')} />
+          All products
+        </label>
+        <label style={styles.radioLabel}>
+          <input type="radio" name="qt-scope" value="products" checked={targetMode === 'products'} onChange={() => setTargetMode('products')} />
+          Picked products
+        </label>
+        <p style={styles.hint}>
+          A product with its own offer uses that offer, not the all-products one. A product can be in one offer that is on.
+        </p>
+        {targetMode === 'products' && (
+          <div aria-label="Products in this offer">
+            {products.map((p) => (
+              <div key={p.id} style={styles.productRow}>
+                {p.image ? <img src={p.image} alt="" width={28} height={28} style={styles.productImg} /> : null}
+                <span>{p.title || `Product ${p.id}`}</span>
+                <button
+                  type="button"
+                  onClick={() => setProducts((list) => list.filter((x) => x.id !== p.id))}
+                  style={styles.removeBtn}
+                  aria-label={`Remove ${p.title || 'product'}`}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+            <button type="button" onClick={chooseProducts} style={styles.addBtn}>
+              {products.length ? 'Change products' : 'Pick products'}
+            </button>
+            <span style={styles.hint}>&nbsp;Up to {MAX_OFFER_PRODUCTS} products.</span>
+            {(errors.products || productError) && <span style={styles.errorMsg}>{errors.products || productError}</span>}
+          </div>
+        )}
+      </div>
 
       {/* ── Tiers table ── */}
       <div style={styles.card}>
@@ -633,20 +732,6 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
         ))}
       </div>
 
-      {/* ── Where it applies ── */}
-      <div style={styles.card}>
-        <p style={styles.sectionLabel}>Where it applies</p>
-        <label style={styles.radioLabel}>
-          <input type="radio" name="qt-scope" value="all" checked readOnly />
-          All products
-        </label>
-        <label style={{ ...styles.radioLabel, opacity: 0.45, cursor: 'not-allowed' }}>
-          <input type="radio" name="qt-scope" value="collections" disabled />
-          Selected collections
-          <span style={styles.comingSoon}>Coming soon</span>
-        </label>
-      </div>
-
       {/* ── Theme setup: add the block to the product page ── */}
       <ThemeBlockSetup
         shop={shopDomain}
@@ -728,7 +813,6 @@ const styles = {
   colorPicker: { width: 36, height: 36, border: '1px solid #D1D5DB', borderRadius: 6, cursor: 'pointer', padding: 2 },
   fieldset: { border: 'none', padding: 0, margin: '0 0 14px' },
   radioLabel: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#374151', marginBottom: 6, cursor: 'pointer' },
-  comingSoon: { fontSize: 11, background: '#F3F4F6', color: '#6B7280', borderRadius: 4, padding: '2px 6px', marginLeft: 4 },
   amberNote: {
     background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8,
     padding: '12px 16px', fontSize: 13, color: '#92400E', display: 'flex', gap: 8, alignItems: 'flex-start',
@@ -745,6 +829,9 @@ const styles = {
     background: 'none', border: '1px solid #DC2626', color: '#DC2626', borderRadius: 4,
     padding: '2px 8px', fontSize: 12, cursor: 'pointer', marginLeft: 4,
   },
+  backBtn: { alignSelf: 'flex-start', background: 'none', border: 'none', color: '#005BD3', cursor: 'pointer', fontSize: 13, padding: 0, fontWeight: 500 },
+  productRow: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#111827', padding: '4px 0' },
+  productImg: { borderRadius: 4, objectFit: 'cover', border: '1px solid #E5E7EB' },
   errorMsg: { fontSize: 12, color: '#DC2626', margin: '4px 0 0', display: 'block' },
   hint: { fontSize: 12, color: '#6B7280', margin: '0 0 10px', fontWeight: 400 },
   presetRow: { display: 'flex', flexWrap: 'wrap', gap: 8 },
