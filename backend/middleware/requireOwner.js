@@ -1,11 +1,13 @@
 const jwt = require('jsonwebtoken');
 const Store = require('../models/Store');
 const { bootstrapStore } = require('../utils/bootstrapStore');
+const { appForClientId } = require('../utils/appCredentials');
 
 /**
  * Verifies a Shopify App Bridge session token (Authorization: Bearer <token>).
- * The token is an HS256 JWT signed with the app's API secret. On success it
- * attaches the token's shop domain to req.shopDomain. Does NOT check that the
+ * The token is an HS256 JWT signed with the API secret of the app named by its
+ * `aud` claim: the main app or an early-access app (utils/appCredentials.js).
+ * On success it attaches the token's shop domain to req.shopDomain. Does NOT check that the
  * shop matches the requested resource — see requireStoreOwner for that.
  */
 function requireAuth(req, res, next) {
@@ -18,8 +20,7 @@ function requireAuth(req, res, next) {
     return res.status(401).json({ error: 'Missing Authorization header' });
   }
 
-  const secret = process.env.SHOPIFY_API_SECRET;
-  if (!secret) {
+  if (!process.env.SHOPIFY_API_SECRET) {
     console.error('[auth] SHOPIFY_API_SECRET not configured on backend');
     return res.status(500).json({ error: 'Server auth misconfigured' });
   }
@@ -29,6 +30,13 @@ function requireAuth(req, res, next) {
   if (!decoded || !decoded.header || !decoded.payload) {
     return res.status(401).json({ error: 'Malformed session token' });
   }
+
+  // The app the token claims to be for picks the secret; the signature check below proves the claim.
+  const app = appForClientId(decoded.payload.aud);
+  if (!app || !app.secret) {
+    return res.status(401).json({ error: 'Session token: aud does not match this app' });
+  }
+  const secret = app.secret;
 
   // 2. Verify the signature (HS256, app secret). Time claims are validated
   //    manually below so the app's exact rules (incl. the 10s nbf skew) apply.
@@ -64,7 +72,7 @@ function requireAuth(req, res, next) {
   ) {
     return res.status(401).json({ error: 'Session token: invalid dest claim' });
   }
-  if (payload.aud !== process.env.SHOPIFY_API_KEY) {
+  if (payload.aud !== app.clientId) {
     return res.status(401).json({ error: 'Session token: aud does not match this app' });
   }
   if (typeof payload.exp !== 'number' || payload.exp <= nowSec) {
@@ -80,6 +88,11 @@ function requireAuth(req, res, next) {
     shopDomain = new URL(payload.dest).hostname;
   } catch (err) {
     return res.status(401).json({ error: 'Session token: unparseable dest claim' });
+  }
+
+  // An early-access app is installed on one store only.
+  if (app.shopDomain && app.shopDomain !== shopDomain.toLowerCase()) {
+    return res.status(401).json({ error: 'Session token: app is not set up for this store' });
   }
 
   req.shopDomain = shopDomain;
