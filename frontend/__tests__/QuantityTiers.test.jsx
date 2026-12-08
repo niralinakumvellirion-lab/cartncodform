@@ -247,3 +247,42 @@ describe('Buy X, get Y free (Phase 86)', () => {
     expect(screen.getByLabelText('Tier 1 free quantity')).toHaveValue(1);
   });
 });
+
+// Phase 87: the free item can be any product or picked products (the shopper picks it in the cart),
+// and turning an offer on opens the theme editor prompt with the app embed already on.
+describe('Buy X, pick Y free (Phase 87)', () => {
+  it('"Any product in my store" saves a bxgy offer with buy/free counts as typed', async () => {
+    apiSend.mockResolvedValue({ offer: { id: 'o1' }, synced: true });
+    renderTiers(true);
+    fireEvent.click(screen.getByLabelText('Buy X, get Y free'));
+    fireEvent.click(screen.getByLabelText('Any product in my store'));
+    expect(screen.getByLabelText('Tier 1 buy quantity')).toHaveValue(1);
+    fireEvent.change(screen.getByLabelText('Tier 1 buy quantity'), { target: { value: '2' } });
+    save();
+    await waitFor(() => expect(apiSend).toHaveBeenCalled());
+    const body = apiSend.mock.calls[0][2];
+    expect(body.discountType).toBe('bxgy');
+    expect(body.tiers[0]).toMatchObject({ minQty: 2, freeQty: 1 });
+    expect(body.freeItems).toEqual({ mode: 'any' });
+  });
+
+  it('"Products I choose" needs a free product before saving', () => {
+    renderTiers(true);
+    fireEvent.click(screen.getByLabelText('Buy X, get Y free'));
+    fireEvent.click(screen.getByLabelText('Products I choose'));
+    save();
+    expect(screen.getByText('Pick at least one free product')).toBeInTheDocument();
+    expect(apiSend).not.toHaveBeenCalled();
+  });
+
+  it('turning the offer on and saving shows the theme editor prompt', async () => {
+    apiSend.mockResolvedValue({ offer: { id: 'o1' }, synced: true });
+    renderTiers(false);
+    fireEvent.click(sw());
+    save();
+    const overlay = await screen.findByTestId('embed-overlay');
+    expect(overlay).toHaveTextContent('click Save');
+    fireEvent.click(screen.getByRole('button', { name: 'I clicked Save' }));
+    expect(screen.queryByTestId('embed-overlay')).not.toBeInTheDocument();
+  });
+});

@@ -51,7 +51,7 @@ const offerSchema = new mongoose.Schema({
     heading:      { type: String,  default: 'Buy more, save more' },
     accentColor:  { type: String,  default: '#4F46E5' },
     layout:       { type: String,  default: 'cards', enum: ['cards', 'list', 'rows'] },
-    discountType: { type: String,  default: 'percent', enum: ['percent', 'amount', 'free'] },
+    discountType: { type: String,  default: 'percent', enum: ['percent', 'amount', 'free', 'bxgy'] },
     topLabel:      { type: String,  default: '' },
     footerNote:    { type: String,  default: '' },
     showCompareAt: { type: Boolean, default: true },
@@ -64,6 +64,20 @@ const offerSchema = new mongoose.Schema({
       shippingDiscounts: { type: Boolean, default: false },
     },
     tiers: { type: [tierSchema], default: [] },
+    // Phase 87, discountType 'bxgy': which products the shopper may pick for free.
+    freeItems: {
+      mode: { type: String, default: 'any', enum: ['any', 'products'] },
+      products: {
+        type: [{
+          id:     { type: String, required: true },
+          title:  { type: String, default: '' },
+          image:  { type: String, default: '' },
+          handle: { type: String, default: '' },
+          _id: false,
+        }],
+        default: [],
+      },
+    },
   },
 
   discountId:    { type: String, default: '' },

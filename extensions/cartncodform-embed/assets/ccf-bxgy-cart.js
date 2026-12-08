@@ -1,0 +1,489 @@
+/**
+ * CartnCodForm — "Buy X, pick Y free" cart panel (Phase 87). Loaded by the app embed on every page.
+ *
+ * When a shopper adds a product that has a 'bxgy' upsell offer, a panel opens on the right with:
+ *   - a progress bar of circles (Buy 2 → get 1 free, Buy 3 → get 2 free, ...)
+ *   - the cart items (free items show 0)
+ *   - the free products to pick from (any product, or the products the seller chose)
+ *   - "View more products" (all of them), the offer steps, and Checkout.
+ * A picked item is added with the line property _ccf_free=1; the checkout function makes it free.
+ * One free product only (and one variant): it is added for the shopper. Extra free lines are taken out.
+ */
+(function () {
+  'use strict';
+  if (window.__ccfBxgyCart) return;
+  window.__ccfBxgyCart = true;
+  if (typeof window.fetch !== 'function') return;
+
+  var ADD_RE = /\/cart\/add(\.js)?(\?|#|$)/;
+  var origFetch = window.fetch.bind(window);
+  var shop = (window.Shopify && window.Shopify.shop) || '';
+  var offerCache = {};       // product id → offer promise
+  var state = { offer: null, cart: null, pool: [], more: [], morePage: 0, moreDone: false, showMore: false, busy: false, changed: false };
+  var root = null;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function money(cents) {
+    var cur = (state.cart && state.cart.currency) || (window.Shopify && window.Shopify.currency && window.Shopify.currency.active) || 'INR';
+    try {
+      return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
+    } catch (e) { return (cents / 100).toFixed(2); }
+  }
+
+  function getJSON(url) {
+    return origFetch(url, { headers: { Accept: 'application/json' } }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+
+  function postJSON(url, body) {
+    return origFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+    }).then(function (r) { return r.json(); });
+  }
+
+  /** The upsell offer of one product (only 'bxgy' offers matter here), or null. */
+  function offerFor(productId) {
+    var id = String(productId || '');
+    if (!id || !shop) return Promise.resolve(null);
+    if (!offerCache[id]) {
+      offerCache[id] = getJSON('/apps/cartncodform/discount-config?shop=' + encodeURIComponent(shop) + '&product_id=' + encodeURIComponent(id))
+        .then(function (cfg) {
+          var qt = cfg && cfg.quantityTiers;
+          return qt && qt.enabled && qt.discountType === 'bxgy' && qt.tiers && qt.tiers.length ? qt : null;
+        })
+        .catch(function () { return null; });
+    }
+    return offerCache[id];
+  }
+
+  function isFreeLine(it) { return !!(it.properties && it.properties._ccf_free); }
+  function isGiftLine(it) { return !!(it.properties && it.properties._ccf_gift); }
+
+  /** Paid units in the offer (all its products together) and the picked free units. */
+  function counts(cart, offer) {
+    var paidIds = {};
+    (cart.items || []).forEach(function (it) { if (!isFreeLine(it) && !isGiftLine(it)) paidIds[it.product_id] = 1; });
+    return Promise.all(Object.keys(paidIds).map(function (pid) {
+      return offerFor(pid).then(function (o) { return o && o.offerId === offer.offerId ? pid : null; });
+    })).then(function (ids) {
+      var inOffer = {};
+      ids.forEach(function (pid) { if (pid) inOffer[pid] = 1; });
+      var paid = 0, picked = 0;
+      (cart.items || []).forEach(function (it) {
+        if (isGiftLine(it)) return;
+        if (isFreeLine(it)) picked += it.quantity;
+        else if (inOffer[it.product_id]) paid += it.quantity;
+      });
+      return { paid: paid, picked: picked };
+    });
+  }
+
+  function reachedTier(tiers, paid) {
+    var best = null;
+    tiers.forEach(function (t) { if (t.minQty <= paid) best = t; });
+    return best;
+  }
+  function nextTier(tiers, paid) {
+    for (var i = 0; i < tiers.length; i++) if (tiers[i].minQty > paid) return tiers[i];
+    return null;
+  }
+
+  function inPool(offer, productId) {
+    var fi = offer.freeItems;
+    if (!fi || fi.mode !== 'products') return true;
+    return fi.products.some(function (p) { return String(p.id) === String(productId); });
+  }
+
+  // ── Free products ──────────────────────────────────────────────────────────
+
+  function fromProductJs(p) {
+    var variants = (p.variants || []).filter(function (v) { return v.available !== false; }).map(function (v) {
+      return { id: v.id, title: v.title, price: Number(v.price) || 0 };
+    });
+    return {
+      id: String(p.id), title: p.title, handle: p.handle,
+      image: p.featured_image ? String(p.featured_image).replace(/^\/\//, 'https://') : '',
+      variants: variants,
+    };
+  }
+  function fromProductsJson(p) {
+    var variants = (p.variants || []).filter(function (v) { return v.available !== false; }).map(function (v) {
+      return { id: v.id, title: v.title, price: Math.round(parseFloat(v.price) * 100) || 0 };
+    });
+    return {
+      id: String(p.id), title: p.title, handle: p.handle,
+      image: p.images && p.images[0] ? p.images[0].src : '',
+      variants: variants,
+    };
+  }
+
+  function loadPool(offer) {
+    var fi = offer.freeItems || { mode: 'any' };
+    if (fi.mode === 'products') {
+      return Promise.all(fi.products.filter(function (p) { return p.handle; }).map(function (p) {
+        return getJSON('/products/' + encodeURIComponent(p.handle) + '.js').then(fromProductJs).catch(function () { return null; });
+      })).then(function (list) {
+        state.moreDone = true;
+        return list.filter(function (p) { return p && p.variants.length; });
+      });
+    }
+    state.morePage = 1;
+    return getJSON('/products.json?limit=12&page=1').then(function (d) {
+      var list = (d.products || []).map(fromProductsJson).filter(function (p) { return p.variants.length; });
+      if ((d.products || []).length < 12) state.moreDone = true;
+      return list;
+    }).catch(function () { state.moreDone = true; return []; });
+  }
+
+  function loadMore() {
+    if (state.moreDone || state.busy) return Promise.resolve();
+    state.morePage += 1;
+    return getJSON('/products.json?limit=24&page=' + state.morePage).then(function (d) {
+      var list = (d.products || []).map(fromProductsJson).filter(function (p) { return p.variants.length; });
+      state.more = state.more.concat(list);
+      if ((d.products || []).length < 24) state.moreDone = true;
+    }).catch(function () { state.moreDone = true; });
+  }
+
+  // ── Cart changes ───────────────────────────────────────────────────────────
+
+  function addFree(variantId) {
+    state.busy = true;
+    render();
+    return postJSON('/cart/add.js', { items: [{ id: Number(variantId), quantity: 1, properties: { _ccf_free: '1' } }] })
+      .then(function () { state.changed = true; })
+      .catch(function () {})
+      .then(function () { state.busy = false; return refresh(); });
+  }
+
+  function changeLine(key, qty) {
+    state.busy = true;
+    render();
+    return postJSON('/cart/change.js', { id: key, quantity: qty })
+      .then(function () { state.changed = true; })
+      .catch(function () {})
+      .then(function () { state.busy = false; return refresh(); });
+  }
+
+  /** Takes out free units over the allowance (newest lines first). Resolves true when it changed the cart. */
+  function trim(cart, allowed, picked) {
+    var extra = picked - allowed;
+    if (extra <= 0) return Promise.resolve(false);
+    var updates = {};
+    (cart.items || []).slice().reverse().forEach(function (it) {
+      if (extra <= 0 || !isFreeLine(it)) return;
+      var take = Math.min(extra, it.quantity);
+      updates[it.key] = it.quantity - take;
+      extra -= take;
+    });
+    return postJSON('/cart/update.js', { updates: updates }).then(function () { state.changed = true; return true; }).catch(function () { return false; });
+  }
+
+  /** Reads the cart, trims extra free lines, adds the only free product when there is just one. */
+  function refresh() {
+    return getJSON('/cart.js').then(function (cart) {
+      state.cart = cart;
+      var offer = state.offer;
+      if (!offer) return null;
+      return counts(cart, offer).then(function (c) {
+        var tier = reachedTier(offer.tiers, c.paid);
+        var allowed = tier ? Number(tier.freeQty) || 0 : 0;
+        state.paid = c.paid;
+        state.picked = c.picked;
+        state.allowed = allowed;
+        return trim(cart, allowed, c.picked).then(function (changed) {
+          if (changed) return refresh();
+          var only = state.pool.length === 1 && state.pool[0].variants.length === 1 &&
+            offer.freeItems && offer.freeItems.mode === 'products' ? state.pool[0] : null;
+          if (only && allowed > c.picked && !state.busy) {
+            state.busy = true;
+            return postJSON('/cart/add.js', { items: [{ id: only.variants[0].id, quantity: allowed - c.picked, properties: { _ccf_free: '1' } }] })
+              .then(function () { state.changed = true; })
+              .catch(function () {})
+              .then(function () { state.busy = false; return refresh(); });
+          }
+          render();
+          return null;
+        });
+      });
+    }).catch(function () {});
+  }
+
+  // ── Panel ──────────────────────────────────────────────────────────────────
+
+  var CSS =
+    '.ccfbx-back{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2147483600}' +
+    '.ccfbx{position:fixed;top:0;right:0;height:100%;width:420px;max-width:100%;background:#fff;z-index:2147483601;display:flex;flex-direction:column;font-family:inherit;color:#111;box-shadow:-8px 0 30px rgba(0,0,0,.2);animation:ccfbxIn .25s ease}' +
+    '@keyframes ccfbxIn{from{transform:translateX(100%)}to{transform:none}}' +
+    '.ccfbx *{box-sizing:border-box}' +
+    '.ccfbx-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid #eee;font-weight:700;font-size:17px}' +
+    '.ccfbx-x{background:none;border:0;font-size:22px;cursor:pointer;line-height:1;color:#111}' +
+    '.ccfbx-body{flex:1;overflow:auto;padding:14px 16px}' +
+    '.ccfbx-prog{background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:12px}' +
+    '.ccfbx-msg{font-size:14px;font-weight:600;text-align:center;margin:0 0 12px}' +
+    '.ccfbx-steps{display:flex;align-items:flex-start;justify-content:space-between;position:relative}' +
+    '.ccfbx-line{position:absolute;top:20px;left:24px;right:24px;height:4px;background:#E5E7EB;border-radius:2px}' +
+    '.ccfbx-fill{height:100%;background:#16A34A;border-radius:2px;transition:width .3s}' +
+    '.ccfbx-step{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;width:72px;text-align:center}' +
+    '.ccfbx-dot{width:44px;height:44px;border-radius:50%;border:3px solid #D1D5DB;background:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;line-height:1.1}' +
+    '.ccfbx-step.on .ccfbx-dot{border-color:#16A34A;background:#16A34A;color:#fff}' +
+    '.ccfbx-lab{font-size:11px;margin-top:4px;color:#374151;font-weight:600}' +
+    '.ccfbx-step.on .ccfbx-lab{color:#15803D}' +
+    '.ccfbx-items{margin-top:14px}' +
+    '.ccfbx-item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #f1f1f1}' +
+    '.ccfbx-item img,.ccfbx-card img{object-fit:cover;border-radius:8px;background:#f5f5f5}' +
+    '.ccfbx-t{flex:1;min-width:0;font-size:13px}' +
+    '.ccfbx-t b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.ccfbx-v{color:#6B7280;font-size:12px}' +
+    '.ccfbx-p{font-size:13px;font-weight:700;text-align:right;white-space:nowrap}' +
+    '.ccfbx-s{text-decoration:line-through;color:#9CA3AF;font-weight:400;font-size:12px;display:block}' +
+    '.ccfbx-free{background:#16A34A;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;margin-left:4px}' +
+    '.ccfbx-qty{display:inline-flex;align-items:center;border:1px solid #ddd;border-radius:6px;margin-top:4px}' +
+    '.ccfbx-qty button{background:none;border:0;width:24px;height:24px;cursor:pointer;font-size:14px}' +
+    '.ccfbx-qty span{min-width:20px;text-align:center;font-size:12px}' +
+    '.ccfbx-rm{background:none;border:0;color:#6B7280;font-size:12px;text-decoration:underline;cursor:pointer;padding:0;margin-left:8px}' +
+    '.ccfbx-banner{margin:14px 0 8px;padding:10px 12px;border-radius:10px;background:#111827;color:#fff;font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}' +
+    '.ccfbx-banner.locked{background:#FEF3C7;color:#92400E}' +
+    '.ccfbx-more{background:none;border:0;color:inherit;font-weight:700;cursor:pointer;font-size:13px;white-space:nowrap;text-decoration:underline}' +
+    '.ccfbx-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}' +
+    '.ccfbx-card{border:1px solid #eee;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;font-size:12px}' +
+    '.ccfbx-card img{width:100%;aspect-ratio:1/1}' +
+    '.ccfbx-card b{font-size:12px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
+    '.ccfbx-card select{width:100%;font-size:12px;padding:4px;border:1px solid #ddd;border-radius:6px}' +
+    '.ccfbx-add{background:#16A34A;color:#fff;border:0;border-radius:6px;padding:8px;font-weight:700;cursor:pointer;font-size:12px}' +
+    '.ccfbx-add[disabled]{background:#D1D5DB;color:#6B7280;cursor:default}' +
+    '.ccfbx-chips{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px}' +
+    '.ccfbx-chip{border:1px dashed #16A34A;color:#15803D;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600}' +
+    '.ccfbx-chip.on{background:#16A34A;color:#fff;border-style:solid}' +
+    '.ccfbx-foot{border-top:1px solid #eee;padding:12px 16px}' +
+    '.ccfbx-tot{display:flex;justify-content:space-between;font-size:15px;font-weight:700;margin-bottom:10px}' +
+    '.ccfbx-go{display:block;width:100%;text-align:center;background:#111;color:#fff;border:0;border-radius:8px;padding:13px;font-size:15px;font-weight:700;cursor:pointer;text-decoration:none}' +
+    '.ccfbx-view{display:block;text-align:center;margin-top:8px;font-size:13px;color:#374151}' +
+    '.ccfbx-busy{opacity:.6;pointer-events:none}';
+
+  function open() {
+    if (!root) {
+      var st = document.createElement('style');
+      st.textContent = CSS;
+      document.head.appendChild(st);
+      root = document.createElement('div');
+      root.setAttribute('data-ccf-bxgy', '');
+      document.body.appendChild(root);
+      root.addEventListener('click', onClick);
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && root.innerHTML) close(); });
+    }
+    state.open = true;
+    render();
+  }
+
+  function close() {
+    state.open = false;
+    if (root) root.innerHTML = '';
+    if (state.changed && /\/cart\/?$/.test(window.location.pathname || '')) window.location.reload();
+    else if (state.changed) {
+      // Let the theme update its cart count / drawer if it listens.
+      document.documentElement.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true }));
+    }
+    state.changed = false;
+  }
+
+  function progressHtml(offer) {
+    var tiers = offer.tiers;
+    var paid = state.paid || 0;
+    var next = nextTier(tiers, paid);
+    var reached = reachedTier(tiers, paid);
+    var msg = next
+      ? 'You can still buy ' + (next.minQty - paid) + ' more to get ' + next.freeQty + ' free'
+      : 'You unlocked ' + reached.freeQty + ' free item' + (reached.freeQty > 1 ? 's' : '') + '!';
+    var last = tiers[tiers.length - 1].minQty;
+    var first = tiers[0].minQty;
+    var pct = tiers.length === 1 ? (paid >= first ? 100 : 0)
+      : Math.max(0, Math.min(100, ((paid - first) / (last - first)) * 100));
+    var steps = tiers.map(function (t) {
+      var on = paid >= t.minQty;
+      return '<div class="ccfbx-step' + (on ? ' on' : '') + '"><div class="ccfbx-dot">' + (on ? '✓' : 'Buy<br>' + t.minQty) + '</div>' +
+        '<div class="ccfbx-lab">Buy ' + t.minQty + '<br>Get ' + t.freeQty + ' free</div></div>';
+    }).join('');
+    return '<div class="ccfbx-prog" style="border-color:' + esc(offer.accentColor || '#BBF7D0') + '33">' +
+      '<p class="ccfbx-msg">' + esc(msg) + '</p>' +
+      '<div class="ccfbx-steps"><div class="ccfbx-line"><div class="ccfbx-fill" style="width:' + pct + '%"></div></div>' + steps + '</div></div>';
+  }
+
+  function itemsHtml(cart) {
+    if (!cart || !cart.items || !cart.items.length) return '<p class="ccfbx-v" style="text-align:center;margin:18px 0">Your cart is empty.</p>';
+    return '<div class="ccfbx-items">' + cart.items.map(function (it) {
+      var free = isFreeLine(it);
+      var img = it.image ? '<img src="' + esc(it.image) + '" alt="" width="56" height="56">' : '';
+      var variant = it.variant_title && it.variant_title !== 'Default Title' ? '<span class="ccfbx-v">' + esc(it.variant_title) + '</span>' : '';
+      var full = it.original_line_price != null ? it.original_line_price : it.price * it.quantity;
+      var now = it.final_line_price != null ? it.final_line_price : full;
+      var price = now < full
+        ? '<span class="ccfbx-s">' + money(full) + '</span>' + money(now)
+        : money(now);
+      var qty = free
+        ? '<span class="ccfbx-v">Qty ' + it.quantity + '</span><button type="button" class="ccfbx-rm" data-rm="' + esc(it.key) + '">Remove</button>'
+        : '<span class="ccfbx-qty"><button type="button" data-qty="' + esc(it.key) + '" data-n="' + (it.quantity - 1) + '" aria-label="Less">−</button><span>' + it.quantity +
+          '</span><button type="button" data-qty="' + esc(it.key) + '" data-n="' + (it.quantity + 1) + '" aria-label="More">+</button></span>';
+      return '<div class="ccfbx-item">' + img + '<div class="ccfbx-t"><b>' + esc(it.product_title) + (free ? '<span class="ccfbx-free">FREE</span>' : '') + '</b>' +
+        variant + '<div>' + qty + '</div></div><div class="ccfbx-p">' + price + '</div></div>';
+    }).join('') + '</div>';
+  }
+
+  function cardHtml(p, unlocked) {
+    var v = p.variants[0];
+    var img = p.image ? '<img src="' + esc(p.image) + '" alt="" loading="lazy">' : '';
+    var sel = p.variants.length > 1
+      ? '<select data-var="' + esc(p.id) + '" aria-label="Choose option">' + p.variants.map(function (x) {
+        return '<option value="' + esc(x.id) + '">' + esc(x.title) + '</option>';
+      }).join('') + '</select>'
+      : '';
+    var price = unlocked
+      ? '<span><span class="ccfbx-s" style="display:inline">' + money(v.price) + '</span> <b style="display:inline;color:#15803D">' + money(0) + '</b></span>'
+      : '<span>' + money(v.price) + '</span>';
+    return '<div class="ccfbx-card">' + img + '<b>' + esc(p.title) + '</b>' + price + sel +
+      '<button type="button" class="ccfbx-add" data-add="' + esc(p.id) + '"' + (unlocked ? '' : ' disabled') + '>' +
+      (unlocked ? 'Get it free' : 'Locked') + '</button></div>';
+  }
+
+  function render() {
+    if (!root || !state.open) return;
+    var offer = state.offer;
+    var cart = state.cart;
+    var left = Math.max(0, (state.allowed || 0) - (state.picked || 0));
+    var unlocked = left > 0;
+    var pool = state.pool.filter(function (p) { return inPool(offer, p.id); });
+    var html = '<div class="ccfbx-back" data-close></div><aside class="ccfbx' + (state.busy ? ' ccfbx-busy' : '') + '" role="dialog" aria-modal="true" aria-label="Your cart">' +
+      '<div class="ccfbx-head"><span>' + esc(offer.heading || 'Your cart') + '</span><button type="button" class="ccfbx-x" data-close aria-label="Close">×</button></div>' +
+      '<div class="ccfbx-body">' + progressHtml(offer) + itemsHtml(cart);
+
+    if (pool.length) {
+      var next = nextTier(offer.tiers, state.paid || 0);
+      var bannerText = unlocked
+        ? 'Pick ' + left + ' free item' + (left > 1 ? 's' : '') + ' below'
+        : next ? 'Buy ' + (next.minQty - (state.paid || 0)) + ' more to get ' + next.freeQty + ' free' : 'You picked your free items';
+      var showMoreBtn = !state.showMore && (pool.length > 4 || !state.moreDone);
+      html += '<div class="ccfbx-banner' + (unlocked ? '' : ' locked') + '"><span>' + esc(bannerText) + '</span>' +
+        (showMoreBtn ? '<button type="button" class="ccfbx-more" data-more>View more product ›</button>' : '') + '</div>';
+      var list = state.showMore ? pool.concat(state.more.filter(function (p) { return inPool(offer, p.id); })) : pool.slice(0, 4);
+      html += '<div class="ccfbx-grid">' + list.map(function (p) { return cardHtml(p, unlocked); }).join('') + '</div>';
+      if (state.showMore && !state.moreDone) html += '<button type="button" class="ccfbx-more" data-load style="display:block;margin:10px auto">Load more</button>';
+    }
+
+    html += '<div class="ccfbx-chips">' + offer.tiers.map(function (t) {
+      return '<span class="ccfbx-chip' + ((state.paid || 0) >= t.minQty ? ' on' : '') + '">Buy ' + t.minQty + ' get ' + t.freeQty + ' free</span>';
+    }).join('') + '</div><p class="ccfbx-v">Buy more to get more free.</p>';
+
+    html += '</div><div class="ccfbx-foot"><div class="ccfbx-tot"><span>Total</span><span>' + money((cart && cart.total_price) || 0) + '</span></div>' +
+      '<a class="ccfbx-go" href="/checkout">Checkout</a><a class="ccfbx-view" href="/cart">View cart</a></div></aside>';
+    root.innerHTML = html;
+  }
+
+  function onClick(e) {
+    var t = e.target.closest ? e.target.closest('[data-close],[data-add],[data-more],[data-load],[data-rm],[data-qty]') : null;
+    if (!t || state.busy) return;
+    if (t.hasAttribute('data-close')) { close(); return; }
+    if (t.hasAttribute('data-more')) {
+      state.showMore = true;
+      if (!state.more.length && !state.moreDone) loadMore().then(render); else render();
+      return;
+    }
+    if (t.hasAttribute('data-load')) { loadMore().then(render); return; }
+    if (t.hasAttribute('data-rm')) { changeLine(t.getAttribute('data-rm'), 0); return; }
+    if (t.hasAttribute('data-qty')) { changeLine(t.getAttribute('data-qty'), Math.max(0, Number(t.getAttribute('data-n')) || 0)); return; }
+    if (t.hasAttribute('data-add')) {
+      var pid = t.getAttribute('data-add');
+      var p = state.pool.concat(state.more).filter(function (x) { return x.id === pid; })[0];
+      if (!p) return;
+      var sel = root.querySelector('select[data-var="' + pid + '"]');
+      addFree(sel ? sel.value : p.variants[0].id);
+    }
+  }
+
+  /** Opens the panel when the cart holds a product with a 'bxgy' offer. productId: the one just added. */
+  function start(productId) {
+    return getJSON('/cart.js').then(function (cart) {
+      var ids = [];
+      if (productId) ids.push(String(productId));
+      (cart.items || []).forEach(function (it) {
+        if (!isFreeLine(it) && !isGiftLine(it) && ids.indexOf(String(it.product_id)) === -1) ids.push(String(it.product_id));
+      });
+      var i = 0;
+      function tryNext() {
+        if (i >= ids.length) return null;
+        return offerFor(ids[i++]).then(function (o) { return o || tryNext(); });
+      }
+      return Promise.resolve(tryNext()).then(function (offer) {
+        if (!offer) return;
+        var same = state.offer && state.offer.offerId === offer.offerId;
+        state.offer = offer;
+        state.cart = cart;
+        var poolReady = same && state.pool.length ? Promise.resolve(state.pool) : loadPool(offer);
+        return poolReady.then(function (pool) {
+          if (!same) { state.more = []; state.showMore = false; }
+          state.pool = pool;
+          open();
+          return refresh();
+        });
+      });
+    }).catch(function () {});
+  }
+
+  function afterAdd(res) {
+    var pid = null;
+    try {
+      if (res && res.product_id) pid = res.product_id;
+      else if (res && res.items && res.items[0]) pid = res.items[0].product_id;
+    } catch (e) {}
+    // Free items added by this panel do not reopen it.
+    if (res && res.properties && res.properties._ccf_free) return;
+    setTimeout(function () { start(pid); }, 150);
+  }
+
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    var p = origFetch(input, init);
+    if (ADD_RE.test(url)) {
+      p.then(function (r) {
+        if (!r || !r.ok) return;
+        r.clone().json().then(afterAdd).catch(function () { afterAdd(null); });
+      }).catch(function () {});
+    }
+    return p;
+  };
+
+  var origOpen = XMLHttpRequest.prototype.open;
+  var origSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    this.__ccfBxAdd = ADD_RE.test(String(url || ''));
+    return origOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function () {
+    if (this.__ccfBxAdd) {
+      this.addEventListener('load', function () {
+        if (this.status >= 200 && this.status < 300) {
+          var res = null;
+          try { res = JSON.parse(this.responseText); } catch (e) {}
+          afterAdd(res);
+        }
+      });
+    }
+    return origSend.apply(this, arguments);
+  };
+
+  // Themes that go to /cart after adding: open the panel on the cart page.
+  if (/\/cart\/?$/.test(window.location.pathname || '')) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { start(null); });
+    else start(null);
+  }
+
+  window.CCFBxgyCart = { open: function () { return start(null); } };
+})();
