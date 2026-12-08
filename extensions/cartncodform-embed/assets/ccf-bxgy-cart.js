@@ -1,7 +1,11 @@
 /**
  * CartnCodForm — "Buy X, pick Y free" cart panel (Phase 87). Loaded by the app embed on every page.
  *
- * When a shopper adds a product that has a 'bxgy' upsell offer, a panel opens on the right with:
+ * Inside the theme's own cart (Dawn-style cart drawer and the /cart page, Phase 87b): a progress bar of
+ * circles at the top, and below the items the free products to pick and the offer steps. Themes without a
+ * cart drawer get the same as a panel of our own after Add to cart.
+ *
+ * The panel (fallback) has:
  *   - a progress bar of circles (Buy 2 → get 1 free, Buy 3 → get 2 free, ...)
  *   - the cart items (free items show 0)
  *   - the free products to pick from (any product, or the products the seller chose)
@@ -16,6 +20,7 @@
   if (typeof window.fetch !== 'function') return;
 
   var ADD_RE = /\/cart\/add(\.js)?(\?|#|$)/;
+  var CHANGE_RE = /\/cart\/(change|update|clear)(\.js)?(\?|#|$)/;
   var origFetch = window.fetch.bind(window);
   var shop = (window.Shopify && window.Shopify.shop) || '';
   var offerCache = {};       // product id → offer promise
@@ -212,6 +217,7 @@
               .then(function () { state.busy = false; return refresh(); });
           }
           render();
+          if (state.changed && inlineHosts().length) { state.changed = false; refreshTheme(); }
           return null;
         });
       });
@@ -251,10 +257,20 @@
     '.ccfbx-qty button{background:none;border:0;width:24px;height:24px;cursor:pointer;font-size:14px}' +
     '.ccfbx-qty span{min-width:20px;text-align:center;font-size:12px}' +
     '.ccfbx-rm{background:none;border:0;color:#6B7280;font-size:12px;text-decoration:underline;cursor:pointer;padding:0;margin-left:8px}' +
-    '.ccfbx-banner{margin:14px 0 8px;padding:10px 12px;border-radius:10px;background:#111827;color:#fff;font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}' +
+    '.ccfbx-banner{margin:14px 0 8px;padding:8px 10px;border-radius:10px;background:#F0FDF4;color:#15803D;font-size:13px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px}' +
     '.ccfbx-banner.locked{background:#FEF3C7;color:#92400E}' +
-    '.ccfbx-more{background:none;border:0;color:inherit;font-weight:700;cursor:pointer;font-size:13px;white-space:nowrap;text-decoration:underline}' +
-    '.ccfbx-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}' +
+    '.ccfbx-more{background:none;border:0;color:#111;font-weight:700;cursor:pointer;font-size:13px;white-space:nowrap;text-decoration:underline}' +
+    '.ccfbx-grid{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x mandatory}' +
+    '.ccfbx-grid .ccfbx-card{flex:0 0 31%;scroll-snap-align:start}' +
+    '.ccfbx-grid.all{display:grid;grid-template-columns:repeat(2,1fr);overflow:visible}' +
+    '.ccfbx-sub{font-size:13px;font-weight:700;margin:16px 0 8px}' +
+    '.ccfbx-tiers{display:grid;gap:8px}' +
+    '.ccfbx-tier{position:relative;border:1.5px solid #D1D5DB;border-radius:10px;padding:12px 6px 8px;text-align:center;display:flex;flex-direction:column;gap:2px;font-size:12px;background:#fff}' +
+    '.ccfbx-tier b{font-size:14px}' +
+    '.ccfbx-tier span{color:#15803D;font-weight:600}' +
+    '.ccfbx-tier i{font-style:normal;font-size:11px;color:#15803D}' +
+    '.ccfbx-tier.on{border-color:#16A34A;background:#F0FDF4}' +
+    '.ccfbx-badge{position:absolute;top:-9px;left:50%;transform:translateX(-50%);background:#4F46E5;color:#fff!important;border-radius:999px;padding:1px 8px;font-size:10px!important;white-space:nowrap}' +
     '.ccfbx-card{border:1px solid #eee;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;font-size:12px}' +
     '.ccfbx-card img{width:100%;aspect-ratio:1/1}' +
     '.ccfbx-card b{font-size:12px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
@@ -270,11 +286,116 @@
     '.ccfbx-view{display:block;text-align:center;margin-top:8px;font-size:13px;color:#374151}' +
     '.ccfbx-busy{opacity:.6;pointer-events:none}';
 
+  CSS +=
+    '.ccfbx-inl{font-family:inherit;color:#111}' +
+    '.ccfbx-inl.top{padding:0 0 10px}' +
+    '.ccfbx-inl.bottom{padding:6px 0 14px}' +
+    '.ccfbx-inl.page{max-width:var(--page-width,120rem);margin:0 auto;padding-left:1.5rem;padding-right:1.5rem}' +
+    '@media (min-width:750px){.ccfbx-inl.page{padding-left:5rem;padding-right:5rem}.ccfbx-inl.page .ccfbx-grid .ccfbx-card{flex-basis:18%}}' +
+    '.ccfbx-inl.page.top{padding-top:16px}' +
+    '.drawer__inner > .ccfbx-inl.top{padding:0 1.5rem 10px}' +
+    'cart-drawer-items > .ccfbx-inl.bottom{padding:6px 0 14px}' +
+    '.ccfbx-inl .ccfbx-busy-in{opacity:.6;pointer-events:none}';
+
+  var styled = false;
+  function ensureStyle() {
+    if (styled) return;
+    styled = true;
+    var st = document.createElement('style');
+    st.textContent = CSS;
+    document.head.appendChild(st);
+    document.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('.ccfbx-inl')) onClick(e);
+    });
+  }
+
+  /**
+   * Where the theme shows its cart: [{ top: [parent, before], bottom: [parent, before] }].
+   * Dawn and most Shopify 2.0 themes: <cart-drawer> (#CartDrawer .drawer__inner, <cart-drawer-items>) and
+   * <cart-items> on the /cart page.
+   */
+  function inlineHosts() {
+    var out = [];
+    var inner = document.querySelector('cart-drawer .drawer__inner');
+    var dItems = document.querySelector('cart-drawer cart-drawer-items');
+    if (inner && dItems) {
+      var head = inner.querySelector('.drawer__header');
+      out.push({ top: [inner, head ? head.nextSibling : inner.firstChild], bottom: [dItems, null], extra: '' });
+    }
+    var pItems = document.querySelector('cart-items:not(cart-drawer-items)') || document.querySelector('#main-cart-items');
+    if (pItems && pItems.parentNode) {
+      out.push({ top: [pItems.parentNode, pItems], bottom: [pItems.parentNode, pItems.nextSibling], extra: ' page' });
+    }
+    return out;
+  }
+
+  function place(where, cls, html, extra) {
+    var parent = where[0];
+    var el = null;
+    for (var i = 0; i < parent.children.length; i++) {
+      if (parent.children[i].classList.contains('ccfbx-inl') && parent.children[i].classList.contains(cls)) el = parent.children[i];
+    }
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'ccfbx-inl ' + cls + (extra || '');
+      parent.insertBefore(el, where[1] && where[1].parentNode === parent ? where[1] : null);
+    }
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+
+  /** Puts the progress bar and the free-product picker into the theme's cart. Returns false when there is none. */
+  function renderInline() {
+    var hosts = inlineHosts();
+    if (!hosts.length || !state.offer) return false;
+    ensureStyle();
+    var busy = state.busy ? ' ccfbx-busy-in' : '';
+    var top = '<div class="' + busy + '">' + progressHtml(state.offer) + '</div>';
+    var bottom = '<div class="' + busy + '">' + pickerHtml() + '</div>';
+    hosts.forEach(function (h) {
+      place(h.top, 'top', top, h.extra);
+      place(h.bottom, 'bottom', bottom, h.extra);
+    });
+    return true;
+  }
+
+  /** The theme redraws its cart after a change: put our blocks back (once per redraw). */
+  var observing = false;
+  var redrawTimer = null;
+  function watchTheme() {
+    if (observing || typeof MutationObserver !== 'function') return;
+    observing = true;
+    new MutationObserver(function () {
+      if (!state.offer || redrawTimer) return;
+      redrawTimer = setTimeout(function () {
+        redrawTimer = null;
+        var hosts = inlineHosts();
+        var missing = hosts.some(function (h) {
+          return !h.top[0].querySelector(':scope > .ccfbx-inl.top') || !h.bottom[0].querySelector(':scope > .ccfbx-inl.bottom');
+        });
+        if (missing) renderInline();
+      }, 80);
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  /** After this script changed the cart, let the theme redraw its cart and the cart count. */
+  function refreshTheme() {
+    var onCartPage = /\/cart\/?$/.test(window.location.pathname || '');
+    if (onCartPage) { window.location.reload(); return; }
+    var drawer = document.querySelector('cart-drawer');
+    if (drawer && typeof drawer.renderContents === 'function' && typeof drawer.getSectionsToRender === 'function') {
+      // Dawn: the same redraw the theme does after Add to cart (drawer + cart count).
+      var ids = drawer.getSectionsToRender().map(function (x) { return x.id; });
+      origFetch('/?sections=' + encodeURIComponent(ids.join(','))).then(function (r) { return r.json(); }).then(function (sections) {
+        try { drawer.renderContents({ id: null, sections: sections }); } catch (e) {}
+      }).catch(function () {});
+      return;
+    }
+    document.documentElement.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true }));
+  }
+
   function open() {
     if (!root) {
-      var st = document.createElement('style');
-      st.textContent = CSS;
-      document.head.appendChild(st);
+      ensureStyle();
       root = document.createElement('div');
       root.setAttribute('data-ccf-bxgy', '');
       document.body.appendChild(root);
@@ -338,7 +459,7 @@
     }).join('') + '</div>';
   }
 
-  function cardHtml(p, unlocked) {
+  function cardHtml(p, unlocked, next) {
     var v = p.variants[0];
     var img = p.image ? '<img src="' + esc(p.image) + '" alt="" loading="lazy">' : '';
     var sel = p.variants.length > 1
@@ -351,36 +472,47 @@
       : '<span>' + money(v.price) + '</span>';
     return '<div class="ccfbx-card">' + img + '<b>' + esc(p.title) + '</b>' + price + sel +
       '<button type="button" class="ccfbx-add" data-add="' + esc(p.id) + '"' + (unlocked ? '' : ' disabled') + '>' +
-      (unlocked ? 'Get it free' : 'Locked') + '</button></div>';
+      (unlocked ? 'Get it free' : next ? 'Buy ' + (next.minQty - (state.paid || 0)) + ' more' : 'Picked') + '</button></div>';
   }
 
-  function render() {
-    if (!root || !state.open) return;
+  /** Free products to pick (banner, cards, View more) and the offer steps. */
+  function pickerHtml() {
     var offer = state.offer;
-    var cart = state.cart;
     var left = Math.max(0, (state.allowed || 0) - (state.picked || 0));
     var unlocked = left > 0;
     var pool = state.pool.filter(function (p) { return inPool(offer, p.id); });
-    var html = '<div class="ccfbx-back" data-close></div><aside class="ccfbx' + (state.busy ? ' ccfbx-busy' : '') + '" role="dialog" aria-modal="true" aria-label="Your cart">' +
-      '<div class="ccfbx-head"><span>' + esc(offer.heading || 'Your cart') + '</span><button type="button" class="ccfbx-x" data-close aria-label="Close">×</button></div>' +
-      '<div class="ccfbx-body">' + progressHtml(offer) + itemsHtml(cart);
-
+    var html = '';
     if (pool.length) {
       var next = nextTier(offer.tiers, state.paid || 0);
       var bannerText = unlocked
         ? 'Pick ' + left + ' free item' + (left > 1 ? 's' : '') + ' below'
         : next ? 'Buy ' + (next.minQty - (state.paid || 0)) + ' more to get ' + next.freeQty + ' free' : 'You picked your free items';
-      var showMoreBtn = !state.showMore && (pool.length > 4 || !state.moreDone);
+      var showMoreBtn = !state.showMore && (pool.length > 3 || !state.moreDone);
       html += '<div class="ccfbx-banner' + (unlocked ? '' : ' locked') + '"><span>' + esc(bannerText) + '</span>' +
         (showMoreBtn ? '<button type="button" class="ccfbx-more" data-more>View more product ›</button>' : '') + '</div>';
-      var list = state.showMore ? pool.concat(state.more.filter(function (p) { return inPool(offer, p.id); })) : pool.slice(0, 4);
-      html += '<div class="ccfbx-grid">' + list.map(function (p) { return cardHtml(p, unlocked); }).join('') + '</div>';
+      var list = state.showMore ? pool.concat(state.more.filter(function (p) { return inPool(offer, p.id); })) : pool.slice(0, 8);
+      html += '<div class="ccfbx-grid' + (state.showMore ? ' all' : '') + '">' + list.map(function (p) { return cardHtml(p, unlocked, next); }).join('') + '</div>';
       if (state.showMore && !state.moreDone) html += '<button type="button" class="ccfbx-more" data-load style="display:block;margin:10px auto">Load more</button>';
     }
 
-    html += '<div class="ccfbx-chips">' + offer.tiers.map(function (t) {
-      return '<span class="ccfbx-chip' + ((state.paid || 0) >= t.minQty ? ' on' : '') + '">Buy ' + t.minQty + ' get ' + t.freeQty + ' free</span>';
-    }).join('') + '</div><p class="ccfbx-v">Buy more to get more free.</p>';
+    // Discount steps as cards, like on the product page: buy more to get more.
+    html += '<p class="ccfbx-sub">Buy more, get more free</p><div class="ccfbx-tiers" style="grid-template-columns:repeat(' +
+      Math.min(4, offer.tiers.length) + ',1fr)">' + offer.tiers.map(function (t) {
+      var on = (state.paid || 0) >= t.minQty;
+      return '<div class="ccfbx-tier' + (on ? ' on' : '') + '">' + (t.badge ? '<span class="ccfbx-badge">' + esc(t.badge) + '</span>' : '') +
+        '<b>Buy ' + t.minQty + '</b><span>Get ' + t.freeQty + ' free</span>' + (on ? '<i>✓ Unlocked</i>' : '') + '</div>';
+    }).join('') + '</div>';
+    return html;
+  }
+
+  function render() {
+    if (renderInline()) return;
+    if (!root || !state.open) return;
+    var offer = state.offer;
+    var cart = state.cart;
+    var html = '<div class="ccfbx-back" data-close></div><aside class="ccfbx' + (state.busy ? ' ccfbx-busy' : '') + '" role="dialog" aria-modal="true" aria-label="Your cart">' +
+      '<div class="ccfbx-head"><span>' + esc(offer.heading || 'Your cart') + '</span><button type="button" class="ccfbx-x" data-close aria-label="Close">×</button></div>' +
+      '<div class="ccfbx-body">' + progressHtml(offer) + itemsHtml(cart) + pickerHtml();
 
     html += '</div><div class="ccfbx-foot"><div class="ccfbx-tot"><span>Total</span><span>' + money((cart && cart.total_price) || 0) + '</span></div>' +
       '<a class="ccfbx-go" href="/checkout">Checkout</a><a class="ccfbx-view" href="/cart">View cart</a></div></aside>';
@@ -403,13 +535,14 @@
       var pid = t.getAttribute('data-add');
       var p = state.pool.concat(state.more).filter(function (x) { return x.id === pid; })[0];
       if (!p) return;
-      var sel = root.querySelector('select[data-var="' + pid + '"]');
+      var card = t.closest('.ccfbx-card');
+      var sel = card && card.querySelector('select[data-var]');
       addFree(sel ? sel.value : p.variants[0].id);
     }
   }
 
   /** Opens the panel when the cart holds a product with a 'bxgy' offer. productId: the one just added. */
-  function start(productId) {
+  function start(productId, fromAdd) {
     return getJSON('/cart.js').then(function (cart) {
       var ids = [];
       if (productId) ids.push(String(productId));
@@ -430,7 +563,8 @@
         return poolReady.then(function (pool) {
           if (!same) { state.more = []; state.showMore = false; }
           state.pool = pool;
-          open();
+          watchTheme();
+          if (!inlineHosts().length && (fromAdd || /\/cart\/?$/.test(window.location.pathname || ''))) open();
           return refresh();
         });
       });
@@ -445,7 +579,7 @@
     } catch (e) {}
     // Free items added by this panel do not reopen it.
     if (res && res.properties && res.properties._ccf_free) return;
-    setTimeout(function () { start(pid); }, 150);
+    setTimeout(function () { start(pid, true); }, 150);
   }
 
   window.fetch = function (input, init) {
@@ -456,6 +590,9 @@
         if (!r || !r.ok) return;
         r.clone().json().then(afterAdd).catch(function () { afterAdd(null); });
       }).catch(function () {});
+    } else if (CHANGE_RE.test(url)) {
+      // The shopper changed the cart in the theme (+ / − / remove): update the bar and free items.
+      p.then(function () { setTimeout(function () { if (state.offer) refresh(); else start(null); }, 100); }).catch(function () {});
     }
     return p;
   };
@@ -479,11 +616,10 @@
     return origSend.apply(this, arguments);
   };
 
-  // Themes that go to /cart after adding: open the panel on the cart page.
-  if (/\/cart\/?$/.test(window.location.pathname || '')) {
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { start(null); });
-    else start(null);
-  }
+  // Every page: when the cart already holds an offer product, the theme's cart shows the bar and the
+  // free products (the /cart page opens the panel when the theme has no cart of its own).
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { start(null); });
+  else start(null);
 
   window.CCFBxgyCart = { open: function () { return start(null); } };
 })();
