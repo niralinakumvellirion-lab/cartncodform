@@ -834,11 +834,12 @@ ${poColors ? `  /* post-order colour overrides */
   var CLAIM = ccfClaim();
   var chosenCode = '';
   // Bundle price, same rule as backend/utils/quantityTiers.tierTotal:
-  // flat 'amount' off the bundle, or % off each item (rounded per item).
+  // flat 'amount' off the bundle, 'free' units cost nothing, or % off each item (rounded per item).
   function qtTotal(price, qty, tier) {
     var full = Math.round(price * qty * 100) / 100;
     if (!tier) return full;
     if (QT.discountType === 'amount') return Math.max(0, Math.round((full - (Number(tier.amount) || 0)) * 100) / 100);
+    if (QT.discountType === 'free') return Math.round(price * Math.max(0, qty - (Number(tier.freeQty) || 0)) * 100) / 100;
     return Math.round(qtDiscountedUnit(price, tier.percent) * qty * 100) / 100;
   }
 
@@ -875,7 +876,9 @@ ${poColors ? `  /* post-order colour overrides */
       var orig = Math.round(price * qty * 100) / 100;
       var saving = Math.round((orig - total) * 100) / 100;
       priceLine.innerHTML = '';
-      var t = document.createTextNode(QT.discountType === 'amount'
+      var t = document.createTextNode(QT.discountType === 'free'
+        ? qty + ' × ' + qtFmtRs(price) + ' = ' + qtFmtRs(total) + ' — ' + (Number(tier.freeQty) || 0) + ' free'
+        : QT.discountType === 'amount'
         ? qty + ' × ' + qtFmtRs(price) + ' = ' + qtFmtRs(total) + ' — ' + qtFmtRs(Number(tier.amount) || 0) + ' off'
         : qty + ' × ' + qtFmtRs(qtDiscountedUnit(price, tier.percent)) + ' = ' + qtFmtRs(total) +
           ' — ' + tier.percent + '% off'

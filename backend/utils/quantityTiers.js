@@ -4,8 +4,9 @@ const COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 const DEFAULT_ACCENT = '#4F46E5';
 
 // How a tier discounts the bundle: 'percent' off each item (default, the original behaviour) or a
-// flat 'amount' off the whole bundle (e.g. Buy 2, save ₹200). One type per tier set.
-const DISCOUNT_TYPES = ['percent', 'amount'];
+// flat 'amount' off the whole bundle (e.g. Buy 2, save ₹200), or 'free' units (Buy 1 get 1 free:
+// minQty is the total units, freeQty of them cost nothing — Phase 86). One type per tier set.
+const DISCOUNT_TYPES = ['percent', 'amount', 'free'];
 const MAX_AMOUNT = 1000000;
 
 function normalizeDiscountType(val) {
@@ -18,6 +19,7 @@ function normalizeDiscountType(val) {
  * Rules: 1–4 tiers; minQty integer 2–99 strictly ascending; badge ≤ 20 chars; subtitle ≤ 40.
  *   type 'percent': percent integer 1–80 strictly ascending.
  *   type 'amount':  amount 1–1,000,000 (2 dp) strictly ascending; percent stored as 0.
+ *   type 'free':    freeQty integer 1..minQty-1 strictly ascending; percent stored as 0.
  */
 function sanitizeTiers(raw, discountType = 'percent') {
   if (!Array.isArray(raw)) throw new Error('tiers must be an array');
@@ -44,6 +46,13 @@ function sanitizeTiers(raw, discountType = 'percent') {
       if (i > 0 && amount <= out[i - 1].amount)
         throw new Error('tiers[].amount must be strictly ascending');
       tier = { minQty, percent: 0, amount, badge: badge.slice(0, 20), subtitle: subtitle.slice(0, 40) };
+    } else if (type === 'free') {
+      const freeQty = Number(t.freeQty);
+      if (!Number.isInteger(freeQty) || freeQty < 1 || freeQty >= minQty)
+        throw new Error(`tiers[${i}].freeQty must be a whole number from 1 to ${minQty - 1}`);
+      if (i > 0 && freeQty <= out[i - 1].freeQty)
+        throw new Error('tiers[].freeQty must be strictly ascending');
+      tier = { minQty, percent: 0, freeQty, badge: badge.slice(0, 20), subtitle: subtitle.slice(0, 40) };
     } else {
       const percent = Number(t.percent);
       if (!Number.isInteger(percent) || percent < 1 || percent > 80)
@@ -115,6 +124,7 @@ function discountedUnitPrice(price, percent) {
  * Price of `qty` items under `tier` (2 dp). The single rule every copy follows
  * (checkout function, COD page, widget, admin preview):
  *   'amount'  → max(0, price × qty − amount)        (flat off the bundle)
+ *   'free'    → price × max(0, qty − freeQty)         (freeQty units cost nothing)
  *   'percent' → discountedUnitPrice(price, %) × qty (rounded per item, as before)
  *   no tier   → price × qty
  */
@@ -123,8 +133,13 @@ function tierTotal(price, qty, tier, discountType) {
   const q = Math.max(0, Math.floor(Number(qty) || 0));
   const full = Math.round(p * q * 100) / 100;
   if (!tier) return full;
-  if (normalizeDiscountType(discountType) === 'amount') {
+  const type = normalizeDiscountType(discountType);
+  if (type === 'amount') {
     return Math.max(0, Math.round((full - (Number(tier.amount) || 0)) * 100) / 100);
+  }
+  if (type === 'free') {
+    const paid = Math.max(0, q - Math.max(0, Math.floor(Number(tier.freeQty) || 0)));
+    return Math.round(p * paid * 100) / 100;
   }
   return Math.round(discountedUnitPrice(p, tier.percent) * q * 100) / 100;
 }
@@ -230,6 +245,7 @@ function publicTiers(tiers) {
         subtitle: String(t.subtitle || '').slice(0, 40),
       };
       if (Number(t.amount) > 0) out.amount = Number(t.amount);
+      if (Number(t.freeQty) > 0) out.freeQty = Number(t.freeQty);
       if (t.freeShipping === true) out.freeShipping = true;
       const vid = t.gift && variantNumericId(t.gift.variantId);
       if (vid) {

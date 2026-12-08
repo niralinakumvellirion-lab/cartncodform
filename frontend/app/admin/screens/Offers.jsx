@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import QuantityTiers from './QuantityTiers';
+import OfferTemplates from './OfferTemplates';
 
 /**
  * Offers — the list of upsell offers (Phase 85). Each offer is a "Buy more, save more" quantity-tier
@@ -22,7 +23,11 @@ export function tiersText(offer) {
   const tiers = (offer && offer.tiers) || [];
   if (!tiers.length) return 'No tiers';
   return tiers
-    .map((t) => (offer.discountType === 'amount' ? `Buy ${t.minQty}, save ${t.amount}` : `Buy ${t.minQty}, ${t.percent}% off`))
+    .map((t) => {
+      if (offer.discountType === 'free') return `Buy ${t.minQty - t.freeQty}, get ${t.freeQty} free`;
+      if (offer.discountType === 'amount') return `Buy ${t.minQty}, save ${t.amount}`;
+      return `Buy ${t.minQty}, ${t.percent}% off`;
+    })
     .join(' · ');
 }
 
@@ -30,7 +35,8 @@ export default function Offers({ shopDomain }) {
   const [offers, setOffers] = useState(null);
   const [limits, setLimits] = useState({ maxOffers: 10 });
   const [loadError, setLoadError] = useState('');
-  const [editing, setEditing] = useState(null);   // null = list; {} = new offer; offer = edit
+  const [editing, setEditing] = useState(null);   // null = list; template values = new offer; offer = edit
+  const [picking, setPicking] = useState(false);  // template gallery (Phase 86)
   const [busyId, setBusyId] = useState('');
   const [rowError, setRowError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(null);
@@ -76,11 +82,20 @@ export default function Offers({ shopDomain }) {
     }
   }
 
+  if (picking) {
+    return (
+      <OfferTemplates
+        onBack={() => setPicking(false)}
+        onPick={(values) => { setPicking(false); setEditing({ ...values }); }}
+      />
+    );
+  }
+
   if (editing) {
     return (
       <QuantityTiers
         key={editing.id || 'new'}
-        offer={editing.id ? editing : null}
+        offer={Object.keys(editing).length ? editing : null}
         shopDomain={shopDomain}
         onBack={() => { setEditing(null); load(); }}
         onSaved={(saved) => {
@@ -108,7 +123,7 @@ export default function Offers({ shopDomain }) {
         </div>
         <button
           type="button"
-          onClick={() => setEditing({})}
+          onClick={() => setPicking(true)}
           disabled={!offers || atLimit}
           style={{ ...styles.primaryBtn, opacity: !offers || atLimit ? 0.5 : 1 }}
         >
@@ -130,7 +145,7 @@ export default function Offers({ shopDomain }) {
         <div style={styles.empty}>
           <p style={styles.emptyTitle}>No offers yet</p>
           <p style={styles.sub}>Create a &quot;Buy more, save more&quot; offer: shoppers save more when they buy more of the same product.</p>
-          <button type="button" onClick={() => setEditing({})} style={styles.primaryBtn}>Create offer</button>
+          <button type="button" onClick={() => setPicking(true)} style={styles.primaryBtn}>Create offer</button>
         </div>
       )}
 

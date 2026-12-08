@@ -126,7 +126,7 @@ function sanitizeOffer(raw, base) {
 
   // The discount type and the tier values belong together, so a type change must come with its tiers.
   if (src.discountType !== undefined) {
-    if (!DISCOUNT_TYPES.includes(src.discountType)) throw new Error('discountType must be "percent" or "amount"');
+    if (!DISCOUNT_TYPES.includes(src.discountType)) throw new Error('discountType must be "percent", "amount" or "free"');
     if (src.tiers === undefined && src.discountType !== volume.discountType)
       throw new Error('discountType must be sent together with tiers');
     volume.discountType = src.discountType;

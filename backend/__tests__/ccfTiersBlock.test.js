@@ -586,6 +586,40 @@ describe('ccf-tiers.js flat amount tiers', () => {
   });
 });
 
+describe('ccf-tiers.js Buy X get Y free tiers (Phase 86)', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const FREE = [
+    { minQty: 2, percent: 0, freeQty: 1, badge: '' },
+    { minQty: 5, percent: 0, freeQty: 3, badge: 'Best value' },
+  ];
+
+  async function load(overrides) {
+    var styleEl = document.getElementById('ccf-qt-styles');
+    if (styleEl) styleEl.remove();
+    global.fetch = jest.fn().mockResolvedValue({
+      json: () => Promise.resolve({ variants: [{ id: 123, price: 50000 }] }),
+    });
+    setupDOM(makeConfig(Object.assign({ discountType: 'free', tiers: FREE }, overrides)));
+    await flush(); await flush();
+  }
+
+  test('cards: "Buy 1 get 1" label, "1 free" chip, half price each', async () => {
+    await load({ layout: 'cards' });
+    const [a, b] = getButtons();
+    expect(a.querySelector('.ccf-qt-qty').textContent).toBe('Buy 1 get 1');
+    expect(a.querySelector('.ccf-qt-chip').textContent).toMatch(/^1 free/);
+    expect(a.querySelector('.ccf-qt-price').textContent).toMatch(/250 each/);
+    expect(b.querySelector('.ccf-qt-qty').textContent).toBe('Buy 2 get 3');
+  });
+
+  test('rows: "3 FREE" pill and the total pays for 2 of 5', async () => {
+    await load({ layout: 'rows', showSingle: true, showTotal: true });
+    const r = getButtons()[2];
+    expect(r.querySelector('.ccf-qt-pill').textContent).toMatch(/^3 FREE/);
+    expect(r.querySelector('.ccf-qt-row-total').textContent).toMatch(/1,000/);
+  });
+});
+
 // ── Tier perks (Phase 2b) ─────────────────────────────────────────────────────
 
 describe('ccf-tiers.js perks and free gift', () => {

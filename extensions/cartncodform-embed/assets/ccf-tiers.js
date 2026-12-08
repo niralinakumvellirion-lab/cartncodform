@@ -260,6 +260,8 @@
     var showSingle = config.showSingle === true && tiers.length > 0 && tiers[0].minQty > 1;
     // 'percent' off each item, or a flat 'amount' off the whole bundle (tier.amount, shop currency).
     var isAmount = config.discountType === 'amount';
+    // 'free' (Buy X get Y free, Phase 86): tier.minQty units in all, tier.freeQty of them free.
+    var isFree = config.discountType === 'free';
 
     // Flat amount in the shopper's currency, in minor units (paise / cents).
     function amountMinor(tier) {
@@ -272,13 +274,21 @@
       var full = variantPricePaise * qty;
       if (!tier) return full;
       if (isAmount) return Math.max(0, full - amountMinor(tier));
+      if (isFree) return variantPricePaise * Math.max(0, qty - (Number(tier.freeQty) || 0));
       return Math.round(discountedUnitPricePaise(variantPricePaise, tier.percent)) * qty;
     }
 
     // "10% off" / "10% OFF", or "Save ₹200" / "SAVE ₹200" for flat tiers.
     function offText(tier, upper) {
+      if (isFree) return (Number(tier.freeQty) || 0) + (upper ? ' FREE' : ' free');
       if (isAmount) return (upper ? 'SAVE ' : 'Save ') + formatMoney(amountMinor(tier));
       return tier.percent + (upper ? '% OFF' : '% off');
+    }
+
+    // "Buy 3", or "Buy 1 get 1" for free-unit tiers.
+    function buyText(tier) {
+      if (isFree) return 'Buy ' + (tier.minQty - (Number(tier.freeQty) || 0)) + ' get ' + (Number(tier.freeQty) || 0);
+      return 'Buy ' + tier.minQty;
     }
 
     // Rewards for buying qty — they carry upward (a gift on "Buy 3+" also applies at 4+).
@@ -444,7 +454,7 @@
 
           var qtyLabel = document.createElement('div');
           qtyLabel.className = 'ccf-qt-qty';
-          qtyLabel.textContent = 'Buy ' + tier.minQty;
+          qtyLabel.textContent = buyText(tier);
           btn.appendChild(qtyLabel);
 
           var chip = document.createElement('div');
@@ -466,7 +476,7 @@
 
           var qtyRow = document.createElement('div');
           qtyRow.className = 'ccf-qt-list-qty';
-          qtyRow.textContent = 'Buy ' + tier.minQty;
+          qtyRow.textContent = buyText(tier);
 
           if (tier.badge) {
             var inlineBadge = document.createElement('span');

@@ -81,6 +81,7 @@ export function buildRowOptions(tiers, showSingle) {
     qty: Number(t.minQty),
     percent: Number(t.percent) || 0,
     amount: Number(t.amount) || 0,
+    freeQty: Number(t.freeQty) || 0,
     discounted: true,
     badge: t.badge || '',
     subtitle: t.subtitle || '',
@@ -102,6 +103,7 @@ export function bundleTotal(price, qty, tier, discountType) {
   const full = Math.round(price * qty * 100) / 100;
   if (!tier || tier.discounted === false) return full;
   if (discountType === 'amount') return Math.max(0, Math.round((full - (Number(tier.amount) || 0)) * 100) / 100);
+  if (discountType === 'free') return Math.round(price * Math.max(0, qty - (Number(tier.freeQty) || 0)) * 100) / 100;
   return Math.round(discountedUnitPrice(price, Number(tier.percent) || 0) * qty * 100) / 100;
 }
 
@@ -127,8 +129,23 @@ export function perksText(tier, allTiers) {
 
 const PERK_STYLE = { display: 'block', fontSize: 12, fontWeight: 700, color: '#0F766E', marginTop: 2 };
 
-/** "10% off" / "10% OFF", or "Save ₹200" / "SAVE ₹200" for flat-amount tiers. */
+/** Normalised price kind of an offer: 'percent' (default), 'amount' or 'free'. */
+export function kindOf(qt) {
+  return qt && (qt.discountType === 'amount' || qt.discountType === 'free') ? qt.discountType : 'percent';
+}
+
+/** "Buy 3", or "Buy 1 get 1" for free-unit tiers (same text as the storefront widget). */
+export function buyLabel(tier, discountType) {
+  if (discountType === 'free') {
+    const f = Number(tier.freeQty) || 0;
+    return `Buy ${Number(tier.minQty) - f} get ${f}`;
+  }
+  return `Buy ${tier.minQty}`;
+}
+
+/** "1 free", "10% off" / "10% OFF", or "Save ₹200" / "SAVE ₹200" for flat-amount tiers. */
 export function offLabel(tier, discountType, currencySymbol, upper) {
+  if (discountType === 'free') return `${Number(tier.freeQty) || 0}${upper ? ' FREE' : ' free'}`;
   if (discountType === 'amount') return (upper ? 'SAVE ' : 'Save ') + money(currencySymbol, Number(tier.amount) || 0);
   return `${tier.percent}${upper ? '% OFF' : '% off'}`;
 }
@@ -149,7 +166,7 @@ function RowsPreview({ qt, tiers, accent, price, currencySymbol }) {
   const [sel, setSel] = useState(() => Math.min(showSingle ? 1 : 0, rows.length - 1));
   const active = rows[Math.min(sel, rows.length - 1)] || rows[0];
   const badgeText = pickReadableText(accent);
-  const discountType = qt.discountType === 'amount' ? 'amount' : 'percent';
+  const discountType = kindOf(qt);
 
   return (
     <div>
@@ -247,7 +264,7 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
     ? qt.accentColor
     : FALLBACK_ACCENT;
   const layout = qt.layout === 'list' || qt.layout === 'rows' ? qt.layout : 'cards';
-  const discountType = qt.discountType === 'amount' ? 'amount' : 'percent';
+  const discountType = kindOf(qt);
 
   const [sel, setSel] = useState(() => defaultSelectedIdx(tiers));
 
@@ -386,7 +403,7 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
                       marginBottom: 6,
                     }}
                   >
-                    Buy {t.minQty}
+                    {buyLabel(t, discountType)}
                   </span>
                   <span style={chipStyle(i === sel)}>{offLabel(t, discountType, currencySymbol, false)}</span>
                   <span style={{ fontSize: 12, color: '#4A5062', display: 'block' }}>
@@ -437,7 +454,7 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
                         gap: 6,
                       }}
                     >
-                      Buy {t.minQty}
+                      {buyLabel(t, discountType)}
                       {t.badge ? (
                         <span style={inlineBadgeStyle}>
                           {String(t.badge).slice(0, 20)}
