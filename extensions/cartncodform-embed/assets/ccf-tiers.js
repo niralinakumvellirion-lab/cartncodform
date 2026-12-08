@@ -355,8 +355,30 @@
 
     // ── DOM helpers ─────────────────────────────────────────────────────────
 
+    // The product's own Add to cart form. Themes like Dawn put a hidden "installments" form
+    // (/cart/add too) above it, so the first /cart/add form is not always the right one: take the
+    // one with a submit button, never an installments form.
+    function productForm() {
+      var forms = document.querySelectorAll('form[action*="/cart/add"]');
+      var fallback = null;
+      for (var i = 0; i < forms.length; i++) {
+        var f = forms[i];
+        if (/installment/i.test(String(f.id || '') + ' ' + String(f.className || ''))) continue;
+        if (f.querySelector('[type="submit"], [name="add"]')) return f;
+        if (!fallback) fallback = f;
+      }
+      return fallback || forms[0] || null;
+    }
+
+    // The quantity box of the product form, also when it sits outside the form (form="..." attribute).
     function findQtyInput() {
-      return document.querySelector('form[action*="/cart/add"] input[name="quantity"]');
+      var form = productForm();
+      if (!form) return null;
+      var inputs = document.querySelectorAll('input[name="quantity"]');
+      for (var i = 0; i < inputs.length; i++) {
+        if (inputs[i].form === form) return inputs[i];
+      }
+      return null;
     }
 
     // Themes without a quantity box would add just 1 after the shopper picks "Buy 3": give the
@@ -364,7 +386,7 @@
     function ensureQtyInput() {
       var input = findQtyInput();
       if (input) return input;
-      var form = document.querySelector('form[action*="/cart/add"]');
+      var form = productForm();
       if (!form) return null;
       input = document.createElement('input');
       input.type = 'hidden';

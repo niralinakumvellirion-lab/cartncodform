@@ -4,7 +4,7 @@
 import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
-import Offers, { whereText, tiersText } from '../app/admin/screens/Offers';
+import Offers, { whereText, tiersText, kindText } from '../app/admin/screens/Offers';
 import { TEMPLATES } from '../app/admin/screens/OfferTemplates';
 
 const SHOP = 'test.myshopify.com';
@@ -138,5 +138,7 @@ describe('actions', () => {
   it('free-unit offers read as "Buy 1, get 1 free" in the list', () => {
     expect(tiersText({ discountType: 'free', tiers: [{ minQty: 2, freeQty: 1 }, { minQty: 5, freeQty: 3 }] }))
       .toBe('Buy 1, get 1 free · Buy 2, get 3 free');
+    expect(kindText({ discountType: 'free' })).toBe('Buy X, get Y free');
+    expect(kindText({ discountType: 'percent' })).toBe('Buy more, save more');
   });
 });
