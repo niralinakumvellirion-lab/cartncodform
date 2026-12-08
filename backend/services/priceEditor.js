@@ -59,10 +59,26 @@ const UPDATE_M = `mutation($productId: ID!, $variants: [ProductVariantsBulkInput
   }
 }`;
 
+const PERMISSION_MSG = 'The app needs permission to edit products. Approve the new permission and try again.';
+
+function isScopeError(msg) {
+  return /access|scope|denied|write_products/i.test(msg || '');
+}
+
 function scopeMessage(msg) {
-  return /access|scope|denied|write_products/i.test(msg || '')
-    ? 'The app needs permission to edit products. Open the app again and approve the new permission.'
-    : msg;
+  return isScopeError(msg) ? PERMISSION_MSG : msg;
+}
+
+/** Token lacks write_products: flag the store and stop at once (no point trying every product). */
+async function permissionNeeded(shopDomain, results) {
+  await Store.updateOne({ shopDomain }, { $set: { needsReauth: true } }).catch(() => {});
+  const ok = results.filter((r) => !r.error);
+  return {
+    needsPermission: true,
+    updatedProducts: ok.length,
+    updatedVariants: ok.reduce((n, r) => n + r.variants, 0),
+    results: ok,
+  };
 }
 
 /**
@@ -76,7 +92,9 @@ async function applyPrices(shopDomain, update) {
     try {
       listed = await allProducts(shopDomain, token);
     } catch (e) {
-      return { updatedProducts: 0, updatedVariants: 0, results: [{ productId: '', title: 'All products', variants: 0, error: scopeMessage(String(e.message || 'Could not read products')) }] };
+      const msg = String(e.message || 'Could not read products');
+      if (isScopeError(msg)) return permissionNeeded(shopDomain, results);
+      return { updatedProducts: 0, updatedVariants: 0, results: [{ productId: '', title: 'All products', variants: 0, error: msg }] };
     }
   }
   const work = listed ? listed.map((p) => ({ pid: String(p.id).replace(/\D/g, ''), product: p })) : update.productIds.map((pid) => ({ pid, product: null }));
@@ -94,9 +112,12 @@ async function applyPrices(shopDomain, update) {
       const payload = m.data && m.data.productVariantsBulkUpdate;
       const err = (payload && payload.userErrors && payload.userErrors[0] && payload.userErrors[0].message) ||
         (!payload && m.errors && m.errors[0] && m.errors[0].message) || '';
-      results.push({ productId: pid, title: product.title, variants: err ? 0 : ids.length, error: err ? scopeMessage(err) : '' });
+      if (err && isScopeError(err)) return permissionNeeded(shopDomain, results);
+      results.push({ productId: pid, title: product.title, variants: err ? 0 : ids.length, error: err });
     } catch (e) {
-      results.push({ productId: pid, title: '', variants: 0, error: scopeMessage(String(e.message || 'Update failed').slice(0, 200)) });
+      const msg = String(e.message || 'Update failed').slice(0, 200);
+      if (isScopeError(msg)) return permissionNeeded(shopDomain, results);
+      results.push({ productId: pid, title: '', variants: 0, error: msg });
     }
   }
   const ok = results.filter((r) => !r.error);
@@ -107,4 +128,4 @@ async function applyPrices(shopDomain, update) {
   };
 }
 
-module.exports = { applyPrices };
+module.exports = { applyPrices, isScopeError, scopeMessage, PERMISSION_MSG };
