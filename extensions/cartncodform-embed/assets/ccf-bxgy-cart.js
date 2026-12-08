@@ -24,6 +24,7 @@
   var origFetch = window.fetch.bind(window);
   var shop = (window.Shopify && window.Shopify.shop) || '';
   var offerCache = {};       // product id → offer promise
+  var picked = {};           // product id → chosen variant id (size buttons)
   var state = { offer: null, cart: null, pool: [], more: [], morePage: 0, moreDone: false, showMore: false, busy: false, changed: false };
   var root = null;
 
@@ -269,6 +270,10 @@
     '.ccfbx-card .ccfbx-link b{min-height:2.6em;line-height:1.3}' +
     '.ccfbx-pr{min-height:1.4em;display:block}' +
     '.ccfbx-opt{display:block!important;min-height:30px}' +
+    '.ccfbx-sizes{display:flex;flex-wrap:wrap;gap:4px}' +
+    '.ccfbx-size{min-width:30px;padding:4px 7px;border:1px solid #D1D5DB;border-radius:6px;background:#fff;color:#111;font-size:11px;font-weight:600;line-height:1.2;cursor:pointer}' +
+    '.ccfbx-size:hover{border-color:#111}' +
+    '.ccfbx-size.on{background:#111;border-color:#111;color:#fff}' +
     '.ccfbx-card .ccfbx-add{margin-top:auto;width:100%}' +
     '.ccfbx-sub{font-size:13px;font-weight:700;margin:16px 0 8px}' +
     '.ccfbx-tiers{display:grid;gap:8px}' +
@@ -281,7 +286,6 @@
     '.ccfbx-card{border:1px solid #eee;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;font-size:12px}' +
     '.ccfbx-card img{width:100%;aspect-ratio:1/1}' +
     '.ccfbx-card b{font-size:12px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
-    '.ccfbx-card select{width:100%;font-size:12px;padding:4px;border:1px solid #ddd;border-radius:6px}' +
     '.ccfbx-add{background:#16A34A;color:#fff;border:0;border-radius:6px;padding:8px;font-weight:700;cursor:pointer;font-size:12px}' +
     '.ccfbx-add.buy{background:#111}' +
     '.ccfbx-link{display:flex;flex-direction:column;gap:6px;color:inherit;text-decoration:none}' +
@@ -474,14 +478,17 @@
   }
 
   function cardHtml(p, unlocked, next) {
-    var v = p.variants[0];
+    var v = p.variants.filter(function (x) { return String(x.id) === String(picked[p.id]); })[0] || p.variants[0];
     var link = p.handle ? '/products/' + encodeURIComponent(p.handle) : '';
     var img = p.image ? '<img src="' + esc(p.image) + '" alt="" loading="lazy">' : '';
     var head = link ? '<a class="ccfbx-link" href="' + esc(link) + '">' + img + '<b>' + esc(p.title) + '</b></a>' : img + '<b>' + esc(p.title) + '</b>';
+    // Every size as a button in a row that wraps: all sizes visible, no dropdown.
     var sel = p.variants.length > 1
-      ? '<select data-var="' + esc(p.id) + '" aria-label="Choose option">' + p.variants.map(function (x) {
-        return '<option value="' + esc(x.id) + '">' + esc(x.title) + '</option>';
-      }).join('') + '</select>'
+      ? '<div class="ccfbx-sizes" role="radiogroup" aria-label="Choose size">' + p.variants.map(function (x) {
+        var on = String(x.id) === String(v.id);
+        return '<button type="button" class="ccfbx-size' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-size="' +
+          esc(p.id) + '" data-v="' + esc(x.id) + '">' + esc(x.title) + '</button>';
+      }).join('') + '</div>'
       : '';
     var price = unlocked
       ? '<span class="ccfbx-pr"><span class="ccfbx-s" style="display:inline">' + money(v.price) + '</span> <b style="display:inline;color:#15803D">' + money(0) + '</b></span>'
@@ -538,8 +545,9 @@
   }
 
   function onClick(e) {
-    var t = e.target.closest ? e.target.closest('[data-close],[data-add],[data-buy],[data-more],[data-load],[data-rm],[data-qty]') : null;
+    var t = e.target.closest ? e.target.closest('[data-close],[data-add],[data-buy],[data-size],[data-more],[data-load],[data-rm],[data-qty]') : null;
     if (!t || state.busy) return;
+    if (t.hasAttribute('data-size')) { picked[t.getAttribute('data-size')] = t.getAttribute('data-v'); render(); return; }
     if (t.hasAttribute('data-close')) { close(); return; }
     if (t.hasAttribute('data-more')) {
       state.showMore = true;
@@ -554,9 +562,8 @@
       var pid = t.getAttribute(paid ? 'data-buy' : 'data-add');
       var p = state.pool.concat(state.more).filter(function (x) { return x.id === pid; })[0];
       if (!p) return;
-      var card = t.closest('.ccfbx-card');
-      var sel = card && card.querySelector('select[data-var]');
-      addFree(sel ? sel.value : p.variants[0].id, paid);
+      var chosen = p.variants.filter(function (x) { return String(x.id) === String(picked[pid]); })[0] || p.variants[0];
+      addFree(chosen.id, paid);
     }
   }
 
