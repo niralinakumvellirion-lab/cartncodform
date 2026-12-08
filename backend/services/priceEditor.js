@@ -14,7 +14,12 @@ async function getToken(shopDomain) {
     .select('shopDomain accessToken accessTokenExpiresAt refreshToken refreshTokenExpiresAt onlineAccessToken onlineTokenExpiresAt')
     .lean();
   if (!store || !store.accessToken) throw new Error('Store not connected');
-  return refreshAccessTokenIfNeeded(store);
+  const token = await refreshAccessTokenIfNeeded(store);
+  // The admin mints a fresh online token on open (/api/auth/refresh-token); it carries newly
+  // approved scopes while the saved offline token may not. Kept as a second try.
+  const fresh = store.onlineAccessToken && store.onlineTokenExpiresAt && new Date(store.onlineTokenExpiresAt) > new Date()
+    ? store.onlineAccessToken : null;
+  return { token, fallback: fresh && fresh !== token ? fresh : null };
 }
 
 async function gql(shopDomain, token, query, variables) {
@@ -99,16 +104,51 @@ async function permissionNeeded(shopDomain, results) {
   };
 }
 
+/** One product: every variant gets the price. { scope:true } when the token lacks write_products. */
+async function updateProduct(shopDomain, token, gid, pid, known, update) {
+  try {
+    let product = known;
+    if (!product) {
+      const q = await gql(shopDomain, token, VARIANTS_Q, { id: gid });
+      product = q.data && q.data.product;
+    }
+    if (!product) return { productId: pid, title: '', variants: 0, error: 'Product not found' };
+    const ids = product.variants.nodes.map((n) => n.id);
+    const m = await gql(shopDomain, token, UPDATE_M, { productId: gid, variants: variantInputs(ids, update) });
+    const payload = m.data && m.data.productVariantsBulkUpdate;
+    const err = (payload && payload.userErrors && payload.userErrors[0] && payload.userErrors[0].message) ||
+      (!payload && m.errors && m.errors[0] && m.errors[0].message) || '';
+    if (err && isScopeError(err)) return { scope: true };
+    return { productId: pid, title: product.title, variants: err ? 0 : ids.length, error: err };
+  } catch (e) {
+    const msg = String(e.message || 'Update failed').slice(0, 200);
+    if (isScopeError(msg)) return { scope: true };
+    return { productId: pid, title: '', variants: 0, error: msg };
+  }
+}
+
 /**
  * update = sanitizePriceUpdate(...). Returns { updatedProducts, updatedVariants, results:[{ productId, title, variants, error }] }.
  */
 async function applyPrices(shopDomain, update) {
-  const token = await getToken(shopDomain);
+  const tokens = await getToken(shopDomain);
+  let token = tokens.token;
+  // First missing-permission error: switch to the fresh token once and retry, else ask for approval.
+  const useFallback = () => {
+    if (!tokens.fallback || token === tokens.fallback) return false;
+    token = tokens.fallback;
+    return true;
+  };
   const results = [];
   let listed = null;
   if (update.allProducts) {
     try {
-      listed = await allProducts(shopDomain, token);
+      try {
+        listed = await allProducts(shopDomain, token);
+      } catch (e) {
+        if (!isScopeError(e.message) || !useFallback()) throw e;
+        listed = await allProducts(shopDomain, token);
+      }
     } catch (e) {
       const msg = String(e.message || 'Could not read products');
       if (isScopeError(msg)) return permissionNeeded(shopDomain, results);
@@ -118,25 +158,10 @@ async function applyPrices(shopDomain, update) {
   const work = listed ? listed.map((p) => ({ pid: String(p.id).replace(/\D/g, ''), product: p })) : update.productIds.map((pid) => ({ pid, product: null }));
   for (const { pid, product: known } of work) {
     const gid = `gid://shopify/Product/${pid}`;
-    try {
-      let product = known;
-      if (!product) {
-        const q = await gql(shopDomain, token, VARIANTS_Q, { id: gid });
-        product = q.data && q.data.product;
-      }
-      if (!product) { results.push({ productId: pid, title: '', variants: 0, error: 'Product not found' }); continue; }
-      const ids = product.variants.nodes.map((n) => n.id);
-      const m = await gql(shopDomain, token, UPDATE_M, { productId: gid, variants: variantInputs(ids, update) });
-      const payload = m.data && m.data.productVariantsBulkUpdate;
-      const err = (payload && payload.userErrors && payload.userErrors[0] && payload.userErrors[0].message) ||
-        (!payload && m.errors && m.errors[0] && m.errors[0].message) || '';
-      if (err && isScopeError(err)) return permissionNeeded(shopDomain, results);
-      results.push({ productId: pid, title: product.title, variants: err ? 0 : ids.length, error: err });
-    } catch (e) {
-      const msg = String(e.message || 'Update failed').slice(0, 200);
-      if (isScopeError(msg)) return permissionNeeded(shopDomain, results);
-      results.push({ productId: pid, title: '', variants: 0, error: msg });
-    }
+    let r = await updateProduct(shopDomain, token, gid, pid, known, update);
+    if (r.scope && useFallback()) r = await updateProduct(shopDomain, token, gid, pid, known, update);
+    if (r.scope) return permissionNeeded(shopDomain, results);
+    results.push(r);
   }
   const ok = results.filter((r) => !r.error);
   return {
