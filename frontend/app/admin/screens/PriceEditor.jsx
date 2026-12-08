@@ -4,7 +4,7 @@ import { useState } from 'react';
 import {
   Card, BlockStack, InlineStack, InlineGrid, Text, TextField, ChoiceList, Button, Banner, Thumbnail, Box, Divider,
 } from '@shopify/polaris';
-import { apiSend } from '../../../lib/api';
+import { apiSend, BACKEND_URL } from '../../../lib/api';
 import { useCurrency, currencySymbol, money } from '../components/money';
 
 export const MAX_PRICE_PRODUCTS = 100;
@@ -111,9 +111,29 @@ export default function PriceEditor({ shopDomain }) {
     : `${products.length} product${products.length === 1 ? '' : 's'} (${variantCount} variant${variantCount === 1 ? '' : 's'})`;
   const priceRange = (p) => (!p.prices ? '' : p.prices[0] === p.prices[1] ? fmt(p.prices[0]) : `${fmt(p.prices[0])} – ${fmt(p.prices[1])}`);
 
+  // The store's token predates write_products: reconnect through OAuth, which asks for it.
+  function approvePermission() {
+    const url = `${BACKEND_URL}/api/auth/install?shop=${encodeURIComponent(shopDomain)}`;
+    if (window.top) window.top.location.href = url;
+    else window.location.href = url;
+  }
+
   return (
     <BlockStack gap="400">
-      {result && (
+      {result && result.needsPermission && (
+        <Banner tone="warning" title="Approve permission to edit prices" onDismiss={() => setResult(null)}>
+          <BlockStack gap="200">
+            <Text as="p">
+              To change prices, the app needs permission to edit your products. Approve it once, then apply the price again.
+              {result.updatedProducts > 0 ? ` ${result.updatedProducts} product${result.updatedProducts === 1 ? ' was' : 's were'} already updated.` : ''}
+            </Text>
+            <InlineStack>
+              <Button variant="primary" onClick={approvePermission}>Approve permission</Button>
+            </InlineStack>
+          </BlockStack>
+        </Banner>
+      )}
+      {result && !result.needsPermission && (
         <Banner tone={failed.length ? 'warning' : 'success'} onDismiss={() => setResult(null)}
           title={result.updatedProducts > 0
             ? `Price updated on ${result.updatedProducts} product${result.updatedProducts === 1 ? '' : 's'} (${result.updatedVariants} variant${result.updatedVariants === 1 ? '' : 's'})`

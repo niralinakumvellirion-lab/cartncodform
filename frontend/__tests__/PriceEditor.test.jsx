@@ -58,3 +58,14 @@ test('compare-at lower than the price blocks Apply', async () => {
   expect(screen.getByRole('button', { name: 'Apply price' })).toHaveAttribute('aria-disabled', 'true');
   expect(screen.getByText('Must be more than the price, or 0 to remove it')).toBeInTheDocument();
 });
+
+test('a missing permission shows one Approve permission button, not one line per product', async () => {
+  apiSend.mockResolvedValue({ needsPermission: true, updatedProducts: 0, updatedVariants: 0, results: [] });
+  show();
+  fireEvent.click(screen.getByLabelText('All products'));
+  fireEvent.change(screen.getByLabelText('Price'), { target: { value: '299' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply price' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, change prices' }));
+  expect(await screen.findByRole('button', { name: 'Approve permission' })).toBeInTheDocument();
+  expect(screen.queryByText(/No prices were changed/)).not.toBeInTheDocument();
+});
