@@ -3,9 +3,10 @@
 /** Phase 88 — Price editor: rules, and the Shopify calls (one bulk update per product, all variants). */
 
 const mockUpdateOne = jest.fn(() => Promise.resolve());
+let mockStore = { shopDomain: 's.myshopify.com', accessToken: 't' };
 jest.mock('../models/Store', () => ({
   updateOne: (...a) => mockUpdateOne(...a),
-  findOne: () => ({ select: () => ({ lean: async () => ({ shopDomain: 's.myshopify.com', accessToken: 't' }) }) }),
+  findOne: () => ({ select: () => ({ lean: async () => mockStore }) }),
 }));
 jest.mock('../utils/shopify', () => ({ API_VERSION: '2025-01', refreshAccessTokenIfNeeded: async () => 't' }));
 
@@ -107,5 +108,28 @@ describe('all products', () => {
     const out = await applyPrices('s.myshopify.com', { allProducts: true, productIds: [], price: '10.00' });
     expect(out.updatedProducts).toBe(0);
     expect(out.results[0].error).toMatch(/max cost/);
+  });
+});
+
+describe('fresh token retry', () => {
+  afterEach(() => { delete global.fetch; mockStore = { shopDomain: 's.myshopify.com', accessToken: 't' }; });
+
+  test('an old token without write_products is retried once with the fresh admin token', async () => {
+    mockStore = { shopDomain: 's.myshopify.com', accessToken: 't', onlineAccessToken: 'fresh', onlineTokenExpiresAt: new Date(Date.now() + 3600e3) };
+    const used = [];
+    global.fetch = jest.fn(async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      const tok = opts.headers['X-Shopify-Access-Token'];
+      if (/product\(id/.test(body.query)) {
+        return { json: async () => ({ data: { product: { id: body.variables.id, title: 'Tee', variants: { nodes: [{ id: 'v1' }] } } } }) };
+      }
+      used.push(tok);
+      if (tok === 't') return { json: async () => ({ errors: [{ message: 'Access denied. Required access: `write_products`' }] }) };
+      return { json: async () => ({ data: { productVariantsBulkUpdate: { productVariants: [], userErrors: [] } } }) };
+    });
+    const out = await applyPrices('s.myshopify.com', { productIds: ['1', '2'], price: '5.00' });
+    expect(out.needsPermission).toBeUndefined();
+    expect(out.updatedProducts).toBe(2);
+    expect(used).toEqual(['t', 'fresh', 'fresh']);
   });
 });
