@@ -138,7 +138,7 @@ function Avatar({ name, isAnon }) {
     <div style={{
       width: 36, height: 36, borderRadius: '50%', background: BG, color: FG,
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontSize: 13, fontWeight: 700, flexShrink: 0,
+      fontSize: 13, fontWeight: 600, flexShrink: 0,
     }}>
       {isAnon ? <PersonIcon /> : initials(name)}
     </div>
@@ -166,19 +166,19 @@ function Pagination({ page, total, onPage }) {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                   padding: '12px 20px', borderTop: '1px solid #f3f4f6', flexShrink: 0,
-                  fontSize: 12, color: '#6b7280' }}>
+                  fontSize: 12, color: '#616161' }}>
       <span>{page * LIMIT + 1}–{Math.min((page + 1) * LIMIT, total)} of {total}</span>
       <div style={{ display: 'flex', gap: 6 }}>
         <button onClick={() => onPage((p) => Math.max(0, p - 1))} disabled={prevDisabled}
           aria-label="Previous page"
           style={{ padding: '5px 10px', border: '1px solid #e5e7eb', borderRadius: 6,
                    background: 'none', cursor: prevDisabled ? 'not-allowed' : 'pointer',
-                   fontSize: 12, color: prevDisabled ? '#d1d5db' : '#374151' }}>← Prev</button>
+                   fontSize: 12, color: prevDisabled ? '#d1d5db' : '#4A4A4A' }}>← Prev</button>
         <button onClick={() => onPage((p) => p + 1)} disabled={nextDisabled}
           aria-label="Next page"
           style={{ padding: '5px 10px', border: '1px solid #e5e7eb', borderRadius: 6,
                    background: 'none', cursor: nextDisabled ? 'not-allowed' : 'pointer',
-                   fontSize: 12, color: nextDisabled ? '#d1d5db' : '#374151' }}>Next →</button>
+                   fontSize: 12, color: nextDisabled ? '#d1d5db' : '#4A4A4A' }}>Next →</button>
       </div>
     </div>
   );
@@ -245,7 +245,7 @@ function LeftMenu({ active, onChange, isNarrow }) {
                 display: 'flex', alignItems: 'center', gap: 6,
                 height: 36, padding: '0 14px', borderRadius: 999,
                 background: isActive ? BG : 'none',
-                color: isActive ? FG : '#6b7280',
+                color: isActive ? FG : '#616161',
                 border: 'none', cursor: 'pointer',
                 fontSize: 13, fontWeight: 600,
               }}
@@ -285,7 +285,7 @@ function LeftMenu({ active, onChange, isNarrow }) {
               height: 40, padding: '0 16px',
               borderRadius: 10,
               background: isActive ? BG : 'none',
-              color: isActive ? FG : '#6b7280',
+              color: isActive ? FG : '#616161',
               border: 'none',
               borderLeft: `3px solid ${isActive ? FG : 'transparent'}`,
               cursor: 'pointer',
@@ -312,7 +312,7 @@ function RevisitChip({ revisited }) {
   } else if (revisited === 'not_tracked') {
     bg = '#fef3c7'; color = '#92400e'; text = 'Not tracked';
   } else {
-    bg = '#f3f4f6'; color = '#6b7280'; text = 'No revisit yet';
+    bg = '#f3f4f6'; color = '#616161'; text = 'No revisit yet';
   }
   return (
     <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999,
@@ -359,7 +359,7 @@ function CountExpandPanel({ data, loading, error, onRetry, noun = 'notification'
           <div key={t.type}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
               <TypePill type={t.type} label={t.label} />
-              <span style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>{t.count}</span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: '#4A4A4A' }}>{t.count}</span>
             </div>
             <div style={{ height: 6, background: '#e5e7eb', borderRadius: 999, overflow: 'hidden' }}>
               <div style={{
@@ -371,7 +371,7 @@ function CountExpandPanel({ data, loading, error, onRetry, noun = 'notification'
           </div>
         ))
       ) : (
-        <div style={{ fontSize: 12, color: '#9ca3af' }}>{`No ${noun}s in this period`}</div>
+        <div style={{ fontSize: 12, color: '#8A8A8A' }}>{`No ${noun}s in this period`}</div>
       )}
     </div>
   );
@@ -407,7 +407,7 @@ function RevisitExpandPanel({ data, loading, error, page, onPage, onRetry, noun 
   const { notifications, total } = data;
 
   if (!notifications || notifications.length === 0) {
-    return <div style={{ padding: 12, fontSize: 12, color: '#9ca3af' }}>{`No ${noun}s in this period`}</div>;
+    return <div style={{ padding: 12, fontSize: 12, color: '#8A8A8A' }}>{`No ${noun}s in this period`}</div>;
   }
 
   return (
@@ -425,7 +425,7 @@ function RevisitExpandPanel({ data, loading, error, page, onPage, onRetry, noun 
             chipBg = '#fef3c7'; chipColor = '#92400e';
             chipText = 'Not tracked';
           } else {
-            chipBg = '#f3f4f6'; chipColor = '#6b7280';
+            chipBg = '#f3f4f6'; chipColor = '#616161';
             chipText = 'No revisit yet';
           }
 
@@ -435,14 +435,14 @@ function RevisitExpandPanel({ data, loading, error, page, onPage, onRetry, noun 
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4 }}>
                     <TypePill type={n.type} label={n.label} />
-                    <span style={{ fontSize: 11, color: '#9ca3af' }}>{fmtTime(n.sentAt)}</span>
+                    <span style={{ fontSize: 11, color: '#8A8A8A' }}>{fmtTime(n.sentAt)}</span>
                   </div>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, color: '#111827',
+                  <div style={{ fontSize: 12.5, fontWeight: 600, color: '#303030',
                                 overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {n.title || '(no title)'}
                   </div>
                   {isRevisited && n.lastVisitAt && (
-                    <div style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>
+                    <div style={{ fontSize: 11, color: '#616161', marginTop: 2 }}>
                       Last visit {fmtTime(n.lastVisitAt)}
                     </div>
                   )}
@@ -593,11 +593,11 @@ function AccordionUserRow({ user, menuTab, expanded, onToggle, shop, from, to, e
       >
         <Avatar name={user.name} isAnon={isAnon} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: '#111827',
+          <div style={{ fontSize: 14, fontWeight: 600, color: '#303030',
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {nameText}
           </div>
-          <div style={{ fontSize: 12.5, color: '#6b7280', marginTop: 1,
+          <div style={{ fontSize: 12.5, color: '#616161', marginTop: 1,
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {subtitle}
           </div>
@@ -617,10 +617,10 @@ function AccordionUserRow({ user, menuTab, expanded, onToggle, shop, from, to, e
         </div>
         {menuTab === 'count' && (
           <div style={{ flexShrink: 0, textAlign: 'right', marginRight: 6 }}>
-            <div style={{ fontSize: 16, fontWeight: 800, color: '#111827' }}>
+            <div style={{ fontSize: 16, fontWeight: 650, color: '#303030' }}>
               {user.sentCount}
             </div>
-            <div style={{ fontSize: 11.5, color: '#9ca3af' }}>sent</div>
+            <div style={{ fontSize: 11.5, color: '#8A8A8A' }}>sent</div>
           </div>
         )}
         <ChevronDownIcon expanded={expanded} />
@@ -723,24 +723,24 @@ function AccordionRevisitedRow({ user, expanded, onToggle, shop, from, to, expan
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
             <div style={{ minWidth: 0, flex: 1, marginRight: 8 }}>
-              <div style={{ fontSize: 14, fontWeight: 700, color: '#111827',
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#303030',
                             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {nameText}
               </div>
-              <div style={{ fontSize: 12.5, color: '#6b7280', marginTop: 1,
+              <div style={{ fontSize: 12.5, color: '#616161', marginTop: 1,
                             overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {subtitle}
               </div>
             </div>
             <div style={{ flexShrink: 0, textAlign: 'right' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: '#303030' }}>
                 {user.revisits} visit{user.revisits !== 1 ? 's' : ''}
               </div>
             </div>
           </div>
           {user.cameBackVia && user.cameBackVia.length > 0 && (
             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
-              <span style={{ fontSize: 11, color: '#9ca3af', marginRight: 2 }}>Came back through</span>
+              <span style={{ fontSize: 11, color: '#8A8A8A', marginRight: 2 }}>Came back through</span>
               {user.cameBackVia.map((v) => (
                 <span key={v.type} style={{
                   fontSize: 11, padding: '2px 7px', borderRadius: 999,
@@ -887,7 +887,7 @@ export default function PushUsersPanel({ shop, from, to, channel = 'push' }) {
                   fontSize: 12, fontWeight: 600, cursor: 'pointer',
                   border: `1px solid ${active ? '#E3E3E3' : '#e5e7eb'}`,
                   background: active ? BG : '#fff',
-                  color: active ? FG : '#6b7280',
+                  color: active ? FG : '#616161',
                 }}
               >
                 {label}
@@ -910,7 +910,7 @@ export default function PushUsersPanel({ shop, from, to, channel = 'push' }) {
               style={{
                 width: '100%', height: 36, paddingLeft: 30, paddingRight: searchInput ? 28 : 10,
                 border: '1px solid #e5e7eb', borderRadius: 10,
-                fontSize: 12.5, color: '#374151', background: '#fff',
+                fontSize: 12.5, color: '#4A4A4A', background: '#fff',
                 boxSizing: 'border-box', outline: 'none',
               }}
               onFocus={(e) => { e.target.style.borderColor = FG; }}
@@ -923,7 +923,7 @@ export default function PushUsersPanel({ shop, from, to, channel = 'push' }) {
                 style={{
                   position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)',
                   background: 'none', border: 'none', cursor: 'pointer',
-                  color: '#9ca3af', fontSize: 15, lineHeight: 1, padding: 2,
+                  color: '#8A8A8A', fontSize: 15, lineHeight: 1, padding: 2,
                 }}
               >×</button>
             )}
@@ -935,7 +935,7 @@ export default function PushUsersPanel({ shop, from, to, channel = 'push' }) {
             aria-label="Filter by type"
             style={{
               height: 36, padding: '0 8px', border: '1px solid #e5e7eb', borderRadius: 8,
-              fontSize: 12, color: '#374151', background: '#fff', cursor: 'pointer', outline: 'none',
+              fontSize: 12, color: '#4A4A4A', background: '#fff', cursor: 'pointer', outline: 'none',
             }}
           >
             <option value="">All types</option>
@@ -955,7 +955,7 @@ export default function PushUsersPanel({ shop, from, to, channel = 'push' }) {
               aria-label="Filter by origin"
               style={{
                 height: 36, padding: '0 8px', border: '1px solid #e5e7eb', borderRadius: 8,
-                fontSize: 12, color: '#374151', background: '#fff', cursor: 'pointer', outline: 'none',
+                fontSize: 12, color: '#4A4A4A', background: '#fff', cursor: 'pointer', outline: 'none',
               }}
             >
               <option value="all">All sources</option>
@@ -970,7 +970,7 @@ export default function PushUsersPanel({ shop, from, to, channel = 'push' }) {
               aria-label="Export users as CSV"
               style={{
                 height: 36, padding: '0 12px', border: '1px solid #e5e7eb', borderRadius: 8,
-                background: '#fff', color: '#374151', cursor: 'pointer',
+                background: '#fff', color: '#4A4A4A', cursor: 'pointer',
                 display: 'flex', alignItems: 'center', gap: 5,
                 fontSize: 12, fontWeight: 600, flexShrink: 0,
               }}
@@ -984,7 +984,7 @@ export default function PushUsersPanel({ shop, from, to, channel = 'push' }) {
 
       {/* Summary line */}
       <div style={{ padding: '5px 20px 4px', flexShrink: 0 }}>
-        <span style={{ fontSize: 11.5, color: '#9ca3af' }}>
+        <span style={{ fontSize: 11.5, color: '#8A8A8A' }}>
           {loading ? '…' : `${total} user${total !== 1 ? 's' : ''} · ${rLabel}`}
         </span>
       </div>
@@ -1025,7 +1025,7 @@ export default function PushUsersPanel({ shop, from, to, channel = 'push' }) {
     if (error) {
       return (
         <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-          <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 12 }}>Failed to load users</div>
+          <div style={{ fontSize: 13, color: '#616161', marginBottom: 12 }}>Failed to load users</div>
           <button
             onClick={() => setRetryCount((c) => c + 1)}
             style={{
@@ -1040,7 +1040,7 @@ export default function PushUsersPanel({ shop, from, to, channel = 'push' }) {
     }
     if (users.length === 0) {
       return (
-        <div style={{ padding: '40px 20px', textAlign: 'center', fontSize: 13, color: '#9ca3af' }}>
+        <div style={{ padding: '40px 20px', textAlign: 'center', fontSize: 13, color: '#8A8A8A' }}>
           {search
             ? 'No users match your search'
             : viewMode === 'revisited'
@@ -1052,7 +1052,7 @@ export default function PushUsersPanel({ shop, from, to, channel = 'push' }) {
     if (viewMode === 'revisited') {
       return (
         <>
-          <div style={{ padding: '10px 20px 6px', fontSize: 13, fontWeight: 600, color: '#374151' }}>
+          <div style={{ padding: '10px 20px 6px', fontSize: 13, fontWeight: 600, color: '#4A4A4A' }}>
             {total} user{total !== 1 ? 's' : ''} came back from {noun}s
           </div>
           {users.map((user) => (

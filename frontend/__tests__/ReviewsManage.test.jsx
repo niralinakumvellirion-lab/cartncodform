@@ -158,15 +158,13 @@ describe('ReviewsManage', () => {
   });
 });
 
-describe('ReviewsHome tabs', () => {
-  it('opens on Manage reviews, and Settings loads the settings screen', async () => {
+describe('ReviewsHome (phase 56: one simple page)', () => {
+  it('shows the review list and the settings sections on one page', async () => {
     apiGet.mockImplementation(async (url) => (url.endsWith('/settings') ? { settings: {} } : list([])));
     render(<ReviewsHome shop={SHOP} />);
-    expect(screen.getByRole('tab', { name: 'Manage reviews' })).toHaveAttribute('aria-selected', 'true');
-    await screen.findByText('No reviews are waiting for you');
-    expect(apiGet).not.toHaveBeenCalledWith(`/api/reviews/${SHOP}/settings`);
-    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
-    expect(await screen.findByRole('radiogroup', { name: 'Who can leave reviews' })).toBeInTheDocument();
+    expect(await screen.findByText('No reviews are waiting for you')).toBeInTheDocument();
     expect(apiGet).toHaveBeenCalledWith(`/api/reviews/${SHOP}/settings`);
+    fireEvent.click(screen.getByRole('button', { name: 'Who can review' }));
+    expect(screen.getByRole('radiogroup', { name: 'Who can leave reviews' })).toBeInTheDocument();
   });
 });

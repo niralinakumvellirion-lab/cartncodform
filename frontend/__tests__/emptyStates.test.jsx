@@ -83,7 +83,7 @@ describe('screens', () => {
 
   it('Customers subtitle says who is listed', () => {
     const src = read('app/admin/screens/Customers.jsx');
-    expect(src).toContain('subtitle="Everyone who shared a contact or opted in"');
+    expect(src).toContain('subtitle="Shoppers who visited, signed up or bought. Anonymous visitors have no email yet."');
     expect(src).not.toContain('All push notification subscribers');
   });
 });

@@ -73,6 +73,8 @@ async function readActivePlan(store, accessToken) {
  */
 async function refreshPlan(store, accessToken) {
   if (store.isInternal === true) return { tier: 'pro', changed: false, source: 'internal' };
+  // Beta store: plan is set by our team (utils/betaAccess.js), not by Shopify billing.
+  if (store.betaTier) return { tier: store.betaTier, changed: false, source: 'beta' };
   const found = await readActivePlan(store, accessToken);
   const now = new Date();
   const paidTier = found.active && found.tier !== 'free' ? found.tier : null;
@@ -167,6 +169,7 @@ async function recheckPaidPlans({ limit = 10, now = new Date() } = {}) {
   const due = await Store.find({
     plan: 'pro',
     isInternal: { $ne: true },
+    betaTier: null,
     subscriptionStatus: { $ne: 'uninstalled' },
     $or: [{ planCheckedAt: null }, { planCheckedAt: { $lt: new Date(now.getTime() - PLAN_RECHECK_MS) } }],
   }).limit(limit);

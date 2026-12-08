@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 
-const ACCENT = '#4F46E5';
+const ACCENT = '#303030'; // phase 76: simple design, same as the other admin pages
 
 export const LIMIT_LABELS = {
   codOrders: 'COD orders this month',
@@ -126,7 +126,6 @@ export default function Plans({ shop }) {
   const [error, setError] = useState('');
   // Set when Shopify sent the merchant back here after choosing a plan.
   const [handle] = useState(returnedHandle);
-  usePoppins();
 
   const load = useCallback(() => {
     if (!shop) {
@@ -259,7 +258,7 @@ export default function Plans({ shop }) {
               style={{ ...ui.plan, ...(isCurrent ? ui.planCurrent : popular ? ui.planPopular : null) }}
             >
               {popular && !isCurrent ? <div style={ui.badge}>Most popular</div> : null}
-              {isCurrent ? <div style={{ ...ui.badge, background: '#111827' }}>Your plan</div> : null}
+              {isCurrent ? <div style={{ ...ui.badge, background: '#303030' }}>Your plan</div> : null}
               <h3 style={ui.planName}>{p.name}</h3>
               <p style={ui.tagline}>{TAGLINES[p.id] || ''}</p>
               <div style={ui.planPrice}>
@@ -295,52 +294,53 @@ export default function Plans({ shop }) {
   );
 }
 
-const FONT = "'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "San Francisco", "Segoe UI", Roboto, sans-serif';
+const CARD_SHADOW = '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)';
 const ui = {
-  page: { maxWidth: 1120, margin: '0 auto', padding: '24px 20px 64px', fontFamily: FONT, color: '#1F2937', WebkitFontSmoothing: 'antialiased', MozOsxFontSmoothing: 'grayscale' },
-  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 20 },
-  title: { fontSize: 26, fontWeight: 600, margin: 0, letterSpacing: '-0.01em', color: '#1F2937' },
-  subtitle: { margin: '6px 0 0', fontSize: 14, color: '#6B7280', maxWidth: 640, lineHeight: 1.6 },
-  chip: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 500, color: '#0C5132', background: '#E8F5EE', borderRadius: 999, padding: '6px 12px', whiteSpace: 'nowrap' },
-  loading: { fontSize: 14, color: '#6B7280' },
-  error: { background: '#FFF4F4', border: '1px solid #FED3D1', color: '#8E1F0B', borderRadius: 12, padding: '12px 16px', fontSize: 14 },
-  linkBtn: { background: 'none', border: 'none', color: ACCENT, fontWeight: 500, cursor: 'pointer', padding: 0, fontSize: 14, fontFamily: 'inherit' },
-  ok: { background: '#F1F8F5', border: '1px solid #B4E1CC', color: '#0C5132', borderRadius: 12, padding: '12px 16px', fontSize: 14, lineHeight: 1.5, marginBottom: 16 },
-  info: { background: '#F2F7FE', border: '1px solid #C6DCF8', color: '#13315C', borderRadius: 12, padding: '12px 16px', fontSize: 14, lineHeight: 1.5, marginBottom: 16 },
-  warn: { background: '#FFF5EA', border: '1px solid #FFD79D', color: '#4A2C00', borderRadius: 12, padding: '12px 16px', fontSize: 14, lineHeight: 1.5, marginBottom: 16 },
-  current: { background: '#fff', border: '1px solid #E5E7EB', borderRadius: 16, padding: 22, marginBottom: 32, boxShadow: '0 1px 2px rgba(17,24,39,.04)' },
-  currentHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 18 },
-  eyebrow: { fontSize: 12, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.08em', color: ACCENT },
-  currentName: { fontSize: 24, fontWeight: 600, margin: '4px 0 2px', display: 'flex', alignItems: 'baseline', gap: 10 },
-  currentPrice: { fontSize: 15, fontWeight: 500, color: '#6B7280' },
-  resets: { fontSize: 13, color: '#6B7280' },
-  changeBtn: { height: 40, padding: '0 18px', borderRadius: 10, border: '1px solid #D1D5DB', background: '#fff', color: '#111827', fontWeight: 500, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' },
-  usageGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 },
-  usageTile: { background: '#F9FAFB', border: '1px solid #F3F4F6', borderRadius: 12, padding: '14px 16px' },
-  usageLabel: { fontSize: 13, color: '#6B7280', fontWeight: 500 },
-  usageNum: { fontSize: 18, fontWeight: 500, margin: '4px 0 10px', fontVariantNumeric: 'tabular-nums' },
-  usageFoot: { fontSize: 12, color: '#6B7280', marginTop: 6 },
-  track: { height: 6, background: '#E5E7EB', borderRadius: 99, overflow: 'hidden' },
+  page: { maxWidth: 1040, margin: '0 auto', padding: '20px 16px 64px', fontFamily: FONT, color: '#303030', WebkitFontSmoothing: 'antialiased', MozOsxFontSmoothing: 'grayscale' },
+  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 16 },
+  title: { fontSize: 20, fontWeight: 650, margin: 0, color: '#303030', lineHeight: '28px' },
+  subtitle: { margin: '2px 0 0', fontSize: 13, color: '#616161', maxWidth: 640, lineHeight: 1.5 },
+  chip: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 550, color: '#0C5132', background: '#CDFEE1', borderRadius: 8, padding: '3px 8px', whiteSpace: 'nowrap' },
+  loading: { fontSize: 13, color: '#616161' },
+  error: { background: '#FEE9E8', color: '#8E1F0B', borderRadius: 12, padding: '12px 16px', fontSize: 13 },
+  linkBtn: { background: 'none', border: 'none', color: '#005BD3', fontWeight: 550, cursor: 'pointer', padding: 0, fontSize: 13, fontFamily: 'inherit' },
+  ok: { background: '#CDFEE1', color: '#0C5132', borderRadius: 12, padding: '12px 16px', fontSize: 13, lineHeight: 1.5, marginBottom: 16 },
+  info: { background: '#EAF4FF', color: '#00527C', borderRadius: 12, padding: '12px 16px', fontSize: 13, lineHeight: 1.5, marginBottom: 16 },
+  warn: { background: '#FFF1E3', color: '#5E4200', borderRadius: 12, padding: '12px 16px', fontSize: 13, lineHeight: 1.5, marginBottom: 16 },
+  current: { background: '#fff', borderRadius: 12, padding: 16, marginBottom: 24, boxShadow: CARD_SHADOW },
+  currentHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 14 },
+  eyebrow: { fontSize: 12, fontWeight: 550, color: '#616161' },
+  currentName: { fontSize: 16, fontWeight: 650, margin: '2px 0 2px', display: 'flex', alignItems: 'baseline', gap: 8, color: '#303030' },
+  currentPrice: { fontSize: 13, fontWeight: 450, color: '#616161' },
+  resets: { fontSize: 13, color: '#616161' },
+  changeBtn: { height: 32, padding: '0 12px', borderRadius: 8, border: 'none', background: '#fff', color: '#303030', fontWeight: 550, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', boxShadow: '0 0 0 1px #E3E3E3, 0 1px 0 0 rgba(0,0,0,.05)' },
+  usageGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 },
+  usageTile: { background: '#F7F7F7', borderRadius: 10, padding: '12px 14px' },
+  usageLabel: { fontSize: 13, color: '#616161', fontWeight: 450 },
+  usageNum: { fontSize: 16, fontWeight: 600, margin: '4px 0 8px', fontVariantNumeric: 'tabular-nums', color: '#303030' },
+  usageFoot: { fontSize: 12, color: '#616161', marginTop: 6 },
+  track: { height: 6, background: '#E3E3E3', borderRadius: 99, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 99, transition: 'width .3s ease' },
-  reached: { fontWeight: 600, color: '#D72C0D' },
-  sectionTitle: { fontSize: 18, fontWeight: 600, margin: '0 0 22px' },
-  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 16, alignItems: 'stretch' },
-  plan: { position: 'relative', background: '#fff', border: '1px solid #E5E7EB', borderRadius: 16, padding: '24px 20px 20px', display: 'flex', flexDirection: 'column', boxShadow: '0 1px 2px rgba(17,24,39,.04)' },
-  planCurrent: { border: '2px solid #111827' },
-  planPopular: { border: `2px solid ${ACCENT}`, boxShadow: '0 12px 32px rgba(79,70,229,.14)' },
-  badge: { position: 'absolute', top: -12, left: 20, background: ACCENT, color: '#fff', fontSize: 11.5, fontWeight: 500, borderRadius: 99, padding: '4px 12px', letterSpacing: '0.02em' },
-  planName: { fontSize: 18, fontWeight: 600, margin: 0 },
-  tagline: { fontSize: 13, color: '#6B7280', margin: '4px 0 16px', minHeight: 40, lineHeight: 1.5 },
-  planPrice: { fontSize: 34, fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1 },
-  per: { fontSize: 14, fontWeight: 500, color: '#6B7280', marginLeft: 4, letterSpacing: 0 },
-  trialRow: { minHeight: 26, margin: '10px 0 16px' },
-  trial: { display: 'inline-block', fontSize: 12, fontWeight: 500, color: '#0C5132', background: '#E8F5EE', borderRadius: 99, padding: '4px 10px' },
-  btn: { height: 42, borderRadius: 10, border: 'none', background: ACCENT, color: '#fff', fontWeight: 500, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' },
-  btnDark: { background: '#111827' },
-  btnSecondary: { background: '#fff', color: '#111827', border: '1px solid #D1D5DB' },
-  btnCurrent: { background: '#F3F4F6', color: '#6B7280', cursor: 'default' },
-  divider: { height: 1, background: '#F3F4F6', margin: '18px 0 14px' },
-  list: { listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 10 },
-  li: { display: 'flex', gap: 10, fontSize: 13.5, color: '#374151', lineHeight: 1.45 },
-  note: { display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 24, fontSize: 13, color: '#6B7280', lineHeight: 1.6 },
+  reached: { fontWeight: 600, color: '#8E1F0B' },
+  sectionTitle: { fontSize: 14, fontWeight: 650, margin: '0 0 18px', color: '#303030' },
+  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, alignItems: 'stretch' },
+  plan: { position: 'relative', background: '#fff', borderRadius: 12, padding: '22px 16px 16px', display: 'flex', flexDirection: 'column', boxShadow: CARD_SHADOW },
+  planCurrent: { boxShadow: '0 0 0 2px #303030' },
+  planPopular: { boxShadow: '0 0 0 2px #29845A, 0 6px 18px rgba(0,0,0,.06)' },
+  badge: { position: 'absolute', top: -11, left: 16, background: '#29845A', color: '#fff', fontSize: 11.5, fontWeight: 550, borderRadius: 8, padding: '3px 8px' },
+  planName: { fontSize: 15, fontWeight: 650, margin: 0, color: '#303030' },
+  tagline: { fontSize: 13, color: '#616161', margin: '4px 0 14px', minHeight: 38, lineHeight: 1.45 },
+  planPrice: { fontSize: 26, fontWeight: 650, letterSpacing: '-0.01em', lineHeight: 1, color: '#303030' },
+  per: { fontSize: 13, fontWeight: 450, color: '#616161', marginLeft: 4, letterSpacing: 0 },
+  trialRow: { minHeight: 24, margin: '10px 0 14px' },
+  trial: { display: 'inline-block', fontSize: 12, fontWeight: 550, color: '#0C5132', background: '#CDFEE1', borderRadius: 8, padding: '3px 8px' },
+  btn: { height: 36, borderRadius: 8, border: 'none', background: '#303030', color: '#fff', fontWeight: 550, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' },
+  btnDark: { background: '#303030' },
+  btnSecondary: { background: '#fff', color: '#303030', boxShadow: '0 0 0 1px #E3E3E3, 0 1px 0 0 rgba(0,0,0,.05)' },
+  btnCurrent: { background: '#F1F1F1', color: '#8A8A8A', cursor: 'default' },
+  divider: { height: 1, background: '#EBEBEB', margin: '16px 0 12px' },
+  list: { listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 8 },
+  li: { display: 'flex', gap: 8, fontSize: 13, color: '#303030', lineHeight: 1.45 },
+  note: { display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 20, fontSize: 13, color: '#616161', lineHeight: 1.55 },
 };

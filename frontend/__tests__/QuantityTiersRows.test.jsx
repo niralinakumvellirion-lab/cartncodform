@@ -27,7 +27,7 @@ function renderTiers(qt) {
 
 async function savedBody() {
   apiSend.mockResolvedValue({ updated: true, synced: true });
-  fireEvent.click(screen.getByRole('button', { name: 'Save and sync to Shopify' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(apiSend).toHaveBeenCalledTimes(1));
   expect(apiSend.mock.calls[0][0]).toBe(`/api/offers/${SHOP}/o1`);
   return apiSend.mock.calls[0][2];
@@ -121,13 +121,15 @@ describe('discount type', () => {
 
   it('amounts must increase row by row (no save)', () => {
     renderTiers({ discountType: 'amount', tiers: [{ minQty: 2, percent: 0, amount: 300 }, { minQty: 3, percent: 0, amount: 300 }] });
-    fireEvent.click(screen.getByRole('button', { name: 'Save and sync to Shopify' }));
+    fireEvent.change(screen.getByDisplayValue('Buy more, save more'), { target: { value: 'Buy more!' } }); // a change → Save shows
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByText('Amounts off must strictly increase row by row')).toBeInTheDocument();
     expect(apiSend).not.toHaveBeenCalled();
   });
 
   it('percent save still sends percent tiers and the type', async () => {
     renderTiers();
+    fireEvent.change(screen.getByDisplayValue('Buy more, save more'), { target: { value: 'Buy more!' } }); // a change → Save shows
     const body = await savedBody();
     expect(body.discountType).toBe('percent');
     expect(body.tiers[0]).toEqual({ minQty: 2, percent: 10, badge: '', subtitle: '' });

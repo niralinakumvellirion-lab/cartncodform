@@ -68,3 +68,20 @@ describe('admin look (phase 30)', () => {
     expect(set).toMatch(/const accent = cfg\.accentColor \|\| '#4f46e5'/);
   });
 });
+
+describe('switches (phase 69)', () => {
+  it('every admin switch is green when on (no black or purple switches)', () => {
+    const SWITCH_FILES = [
+      'automation/AutomationScreen.jsx', 'screens/BackInStock.jsx', 'screens/Discounts.jsx', 'screens/Reviews.jsx',
+      'screens/Settings.jsx', 'screens/SizeFinder.jsx', 'screens/QuantityTiers.jsx', 'screens/PrepaidOffer.jsx',
+      'screens/emailStudio/ColourCard.jsx',
+    ];
+    const OLD_ON = /background: [^?;]{1,80}? '#(303030|111827|4f46e5)' : '#(B5B5B5|d1d5db|9CA3AF)'/i;
+    for (const rel of SWITCH_FILES) {
+      const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      expect(src).toContain("'#29845A'");
+      expect(src).not.toMatch(OLD_ON);
+    }
+    expect(fs.readFileSync(path.join(ROOT, 'screens/PrepaidOffer.jsx'), 'utf8')).not.toMatch(/form.enabled ? { background: ACCENT }/);
+  });
+});

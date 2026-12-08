@@ -70,6 +70,8 @@ function tierFromSubscription({ names = [], price = null } = {}) {
 function tierOf(store) {
   if (!store) return 'free';
   if (store.isInternal === true) return 'pro';
+  // Beta store: plan set by our team (trial / offline payment), never by Shopify billing.
+  if (store.betaTier && PLANS[store.betaTier]) return store.betaTier;
   if (store.plan !== 'pro') return 'free';
   return PLANS[store.planTier] ? store.planTier : 'pro';
 }
@@ -79,7 +81,7 @@ function tierOf(store) {
  * they choose Free or a paid plan. Internal stores and stores on a paid plan never need to.
  */
 function needsPlanChoice(store) {
-  if (!store || store.isInternal === true) return false;
+  if (!store || store.isInternal === true || store.betaTier) return false;
   if (tierOf(store) !== 'free') return false;
   if (!store.planChosenAt) return true;
   return !!store.installedAt && new Date(store.planChosenAt) < new Date(store.installedAt);

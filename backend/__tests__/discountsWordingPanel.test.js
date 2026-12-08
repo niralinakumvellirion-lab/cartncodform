@@ -63,6 +63,10 @@ const DEFAULT_COLORS = { accentColor: '#4f46e5', bgColor: '#ffffff', textColor: 
 //   12  ppPreviewState  0  (product-page preview: 0=Ask, 1=Email-err, 2=Date-err, 3=Saved)
 //   13  ppColoursPatch  {}
 function makeStates({ config = {}, loading = false, previewColors = DEFAULT_COLORS, wordingTab = 0, popupPanelView = 0, poView = 0, poPreviewState = 0, ppView = 0, ppPreviewState = 0 } = {}) {
+  // Phase 80: the birthday main switch is birthdayDiscount.enabled — on unless a test turns it off.
+  config = { ...config, birthdayDiscount: { enabled: true, ...(config.birthdayDiscount || {}) } };
+  // Phase 82: the Popup offer settings show when a popup discount is on — push on unless a test sets it.
+  if (config.pushDiscount === undefined && config.emailDiscount === undefined) config = { ...config, pushDiscount: { enabled: true } };
   return [config, loading, false, false, '', previewColors, wordingTab, popupPanelView, poView, poPreviewState, {}, ppView, ppPreviewState, {}];
 }
 
@@ -121,11 +125,27 @@ describe('Discounts wording panel — renderToStaticMarkup', () => {
     expect(bdCard).toBeGreaterThan(bdTab);
   });
 
+  // Phase 82: Popup offer has one main switch (any popup discount on); its settings show only when on.
+  test('Popup offer off: only the main row; on: both discounts, the heading box and the wording panel', () => {
+    const off = renderWith({ config: { pushDiscount: { enabled: false }, emailDiscount: { enabled: false } } });
+    expect(off).toMatch(/role="switch" aria-checked="false" aria-labelledby="pop-offer-title"/);
+    expect(off).not.toContain('data-testid="pop-ways"');
+    expect(off).not.toContain('Change the text on each step');
+    expect(off).not.toContain('Discount box heading');
+    const on = renderWith({ config: { pushDiscount: { enabled: true }, emailDiscount: { enabled: false } } });
+    expect(on).toMatch(/role="switch" aria-checked="true" aria-labelledby="pop-offer-title"/);
+    expect(on).toContain('data-testid="pop-way-pushDiscount"');
+    expect(on).toContain('data-testid="pop-way-emailDiscount"');
+    expect(on).toContain('Change the text on each step');
+    expect(on).toContain('Discount box heading');
+  });
+
   // ── Tab count ──────────────────────────────────────────────────────────────
 
-  test('ON: 4 step tabs plus the 3 page tabs', () => {
+  // Discounts redesign: the page tabs became a home list, so only the 4 step tabs remain.
+  test('ON: the 4 step tabs', () => {
     const html = renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } });
-    expect((html.match(/role="tab"/g) || []).length).toBe(7);
+    expect((html.match(/role="tab"/g) || []).length).toBe(4);
   });
 
   test('ON: all four tab labels present', () => {
@@ -291,13 +311,20 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
 
   // ── Row always present ───────────────────────────────────────────────────────
 
-  test('row "After the first COD order" is always in the birthday card', () => {
-    const html = renderWith({ config: {} });
-    expect(html).toContain('After the first COD order');
+  test('main switch off (no way on) → only the question and its switch; on → the 5 ways', () => {
+    const off = renderWith({ config: { birthdayDiscount: { enabled: false } } });
+    expect(off).toContain('How do you collect birthdays?');
+    expect(off).toMatch(/role="switch" aria-checked="false" aria-labelledby="bd-collect-title"/);
+    expect(off).not.toContain('After the first COD order');
+    const on = renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } });
+    expect(on).toMatch(/role="switch" aria-checked="true" aria-labelledby="bd-collect-title"/);
+    for (const way of ['Sign-in and registration form', 'Entry popup', 'After the first COD order', 'Product page box', 'Top announcement banner']) {
+      expect(on).toContain(way);
+    }
   });
 
   test('toggle background is grey (#d1d5db) when disabled', () => {
-    const html = renderWith({ config: {} });
+    const html = renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } });
     // Locate Method 3 toggle (comes after 'After the first COD order')
     const rowIdx = html.indexOf('After the first COD order');
     expect(rowIdx).toBeGreaterThan(0);
@@ -305,22 +332,25 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
     expect(slice).toContain('#d1d5db');
   });
 
-  test('toggle background is dark (#303030, Shopify style) when enabled', () => {
+  // Phase 69: every switch in the admin is the same green when on.
+  test('toggle background is green (#29845A) when enabled', () => {
     const html = renderWith({
       config: { birthdayCapture: { postOrder: { enabled: true } } },
     });
     const rowIdx = html.indexOf('After the first COD order');
     const slice  = html.slice(rowIdx, rowIdx + 600);
-    expect(slice).toContain('#303030');
+    expect(slice).toContain('#29845A');
   });
 
   // ── OFF state panel ──────────────────────────────────────────────────────────
 
-  test('OFF: the row shows an "Off on your store" chip (Phase 33)', () => {
-    const html = renderWith({ config: {} });
+  // Phase 79: the switch shows on/off (no "Off" chip) and the details open only when the way is on.
+  test('OFF: no "Off" chip and no details; the row still shows when the main switch is on', () => {
+    const html = renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } });
     const rowIdx = html.indexOf('After the first COD order');
-    expect(html.slice(rowIdx, rowIdx + 600)).toContain('Off on your store');
-    expect(html).not.toContain('After the first COD order is off');
+    expect(rowIdx).toBeGreaterThan(0);
+    expect(html.slice(rowIdx, rowIdx + 600)).not.toContain('Off on your store');
+    expect(html).not.toContain('Reset all to defaults');
   });
 
   test('ON: no chip on the row', () => {
@@ -329,13 +359,6 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
     expect(html.slice(rowIdx, rowIdx + 400)).not.toContain('Off on your store');
   });
 
-  test('OFF: wording stays editable and the preview is not dimmed', () => {
-    const html = renderWith({ config: {} });
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 6000);
-    expect(slice).not.toContain('opacity:0.55');
-    expect(slice).toContain('Wording');
-  });
 
 
   // ── ON state — Wording view ──────────────────────────────────────────────────
@@ -634,43 +657,42 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
   }
 
   test('product page box row is rendered in the birthday section', () => {
-    const html = renderWith({ config: {} });
+    const html = renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } });
     expect(html).toContain('Product page box');
   });
 
   test('product page box row has a NEW badge', () => {
-    const html = renderWith({ config: {} });
+    const html = renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } });
     const slice = ppSlice(html);
     expect(slice).toContain('NEW');
   });
 
-  test('OFF state: setup heading "Add the box to your product page" shown', () => {
+  test('ON: setup heading "Add the box to your product page" shown (the box still has to be placed in the theme)', () => {
     const html = renderWith({
-      config: { birthdayCapture: { productPage: { enabled: false } } },
+      config: { birthdayCapture: { productPage: { enabled: true } } },
     });
     const slice = ppSlice(html);
     expect(slice).toContain('Add the box to your product page');
     expect(slice).not.toContain('Product page box is off');
   });
 
-  test('OFF state: setup steps shown (ol with 3 steps)', () => {
-    const html = renderWith({ config: {} });
+  test('ON: setup steps shown; OFF: no details', () => {
+    const html = renderWith({ config: { birthdayCapture: { productPage: { enabled: true } } } });
     const slice = ppSlice(html);
-    // All 3 setup steps are present
-    expect(slice).toContain('Switch on the toggle');
+    expect(ppSlice(renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } }))).not.toContain('Add the box to your product page');
     expect(slice).toContain('Add to product page');
     expect(slice).toContain('Birthday box');
   });
 
-  test('OFF state: Horizon note shown', () => {
-    const html = renderWith({ config: {} });
+  test('ON: Horizon note shown with the setup card', () => {
+    const html = renderWith({ config: { birthdayCapture: { productPage: { enabled: true } } } });
     const slice = ppSlice(html);
     expect(slice).toContain('Horizon');
   });
 
-  test('OFF state: preview tabs include Closed, Ask, Email error, Date error, After saving', () => {
-    const html = renderWith({ config: {} });
-    const slice = ppSlice(html);
+  test('ON: preview tabs include Closed, Ask, Email error, Date error, After saving', () => {
+    const html = renderWith({ config: { birthdayCapture: { productPage: { enabled: true } } } });
+    const slice = ppSlice(html, 20000);
     expect(slice).toContain('Closed');
     expect(slice).toContain('Ask');
     expect(slice).toContain('Email error');
@@ -882,7 +904,7 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       ppView: 0,
       ppPreviewState: 0,
     });
-    const slice = ppSlice(html);
+    const slice = ppSlice(html, 20000); // phase 79: the setup card now sits above the preview
     // These must stay in sync with backend/routes/proxy.js tok() defaults and
     // extensions/cartncodform-embed/assets/ccf-bday-product.js fallbacks.
     expect(slice).toContain('Get 15% off on your birthday');

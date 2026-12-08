@@ -4,104 +4,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { apiGet } from '../../../lib/api';
 import { useMoney } from '../components/money';
 
-const DS = {
-  page: {
-    maxWidth: 960,
-    margin: '0 auto',
-    padding: '24px 20px',
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-  },
-  card: {
-    background: '#ffffff',
-    border: '1px solid #e5e7eb',
-    borderRadius: 14,
-    padding: '20px 24px',
-    boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
-    marginBottom: 16,
-  },
-  cardFlat: {
-    background: '#ffffff',
-    border: '1px solid #f0f0f0',
-    borderRadius: 14,
-    padding: '20px 24px',
-    marginBottom: 16,
-  },
-  pageTitle: {
-    fontSize: 20,
-    fontWeight: 650,
-    color: '#303030',
-    margin: 0,
-    letterSpacing: '-0.3px',
-  },
-  pageSubtitle: {
-    fontSize: 13,
-    color: '#616161',
-    margin: '4px 0 0',
-    fontWeight: 400,
-  },
-  sectionLabel: {
-    fontSize: 11,
-    fontWeight: 700,
-    color: '#9ca3af',
-    textTransform: 'uppercase',
-    letterSpacing: '0.06em',
-    marginBottom: 10,
-  },
-  primary: '#303030',
-  primaryLight: '#F1F1F1',
-  success: '#16a34a',
-  successLight: '#dcfce7',
-  warning: '#d97706',
-  warningLight: '#fef3c7',
-  danger: '#dc2626',
-  dangerLight: '#fee2e2',
-  gray50: '#f9fafb',
-  gray100: '#f3f4f6',
-  gray200: '#e5e7eb',
-  gray400: '#9ca3af',
-  gray600: '#4b5563',
-  gray900: '#111827',
-  btnPrimary: {
-    background: '#303030',
-    color: '#fff',
-    border: 'none',
-    borderRadius: 9,
-    padding: '10px 20px',
-    fontSize: 13,
-    fontWeight: 700,
-    cursor: 'pointer',
-  },
-  btnSecondary: {
-    background: '#f3f4f6',
-    color: '#374151',
-    border: '1px solid #e5e7eb',
-    borderRadius: 9,
-    padding: '8px 16px',
-    fontSize: 13,
-    fontWeight: 600,
-    cursor: 'pointer',
-  },
-};
-
-function PageHeader({ title, subtitle, action }) {
-  return (
-    <div style={{ marginBottom: 24 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between',
-                    alignItems: 'flex-start' }}>
-        <div>
-          <h1 style={DS.pageTitle}>{title}</h1>
-          {subtitle && (
-            <p style={DS.pageSubtitle}>{subtitle}</p>
-          )}
-        </div>
-        {action && (
-          <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 const SORT_TABS = [
   { key: 'views', label: 'Views' },
   { key: 'avgDwell', label: 'Time on page' },
@@ -154,7 +56,7 @@ export default function Insights({ shop }) {
     {
       label: 'Product views this week',
       value: stats?.productViewsThisWeek?.toLocaleString('en-IN') ?? '—',
-      sub: '↗ tracking active',
+      sub: 'on product pages',
     },
     {
       label: 'Allowed notifications',
@@ -174,267 +76,113 @@ export default function Insights({ shop }) {
   ];
 
   return (
-    <div style={DS.page}>
-      <PageHeader
-        title="Insights"
-        subtitle="Performance analytics for your notifications"
-      />
+    <div style={ui.page}>
+      <style>{CSS}</style>
+      <header style={{ padding: '4px 2px 0', marginBottom: 16 }}>
+        <h1 style={ui.h1}>Insights</h1>
+        <p style={ui.sub}>How shoppers look at your products this week: views, time on page and how often they add to cart.</p>
+      </header>
 
-      {error && (
-        <div
-          style={{
-            background: DS.dangerLight,
-            border: '1px solid #fecaca',
-            borderRadius: '10px',
-            padding: '12px 16px',
-            marginBottom: '16px',
-            fontSize: '13px',
-            color: '#b91c1c',
-          }}
-        >
-          {error}
-        </div>
-      )}
+      {error && <div role="alert" style={ui.error}>{error}</div>}
 
       {/* 4 stat tiles */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(4, 1fr)',
-          gap: '12px',
-          marginBottom: '20px',
-        }}
-      >
+      <div className="in-tiles">
         {TILES.map((tile) => (
-          <div
-            key={tile.label}
-            style={{ ...DS.card, padding: '16px 18px', marginBottom: 0 }}
-          >
-            <div
-              style={{
-                fontSize: '11px',
-                color: '#9ca3af',
-                fontWeight: '500',
-                marginBottom: '8px',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px',
-              }}
-            >
-              {tile.label}
-            </div>
-            <div
-              style={{
-                fontSize: '28px',
-                fontWeight: '700',
-                color: '#111827',
-                lineHeight: 1,
-                marginBottom: '6px',
-              }}
-            >
-              {loading ? '—' : tile.value}
-            </div>
-            <div style={{ fontSize: '11px', color: '#9ca3af' }}>{tile.sub}</div>
+          <div key={tile.label} style={{ ...ui.card, padding: '14px 16px' }}>
+            <div style={ui.tileLabel}>{tile.label}</div>
+            <div style={ui.tileNum}>{loading ? '—' : tile.value}</div>
+            <div style={ui.tileSub}>{tile.sub}</div>
           </div>
         ))}
       </div>
 
       {/* Products table */}
-      <div
-        style={{ ...DS.card, padding: 0, overflow: 'hidden' }}
-      >
-        {/* Table header with sort tabs */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '14px 20px',
-            borderBottom: '1px solid #f3f4f6',
-          }}
-        >
-          <div style={{ fontSize: '14px', fontWeight: '600', color: '#111827' }}>
-            Products
-          </div>
-          <div style={{ display: 'flex', gap: '6px' }}>
+      <section style={{ ...ui.card, padding: 0, overflow: 'hidden' }} aria-label="Products">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', padding: '14px 16px' }}>
+          <h2 style={ui.cardTitle}>Products</h2>
+          <div className="in-seg" role="group" aria-label="Sort products by">
             {SORT_TABS.map((tab) => (
-              <button
-                key={tab.key}
-                onClick={() => setSortBy(tab.key)}
-                style={{
-                  padding: '4px 12px',
-                  fontSize: '12px',
-                  fontWeight: sortBy === tab.key ? '600' : '400',
-                  color: sortBy === tab.key ? '#111827' : '#9ca3af',
-                  background: sortBy === tab.key ? '#f3f4f6' : 'transparent',
-                  border: '1px solid',
-                  borderColor: sortBy === tab.key ? '#e5e7eb' : 'transparent',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                }}
-              >
-                {tab.label}
-              </button>
+              <button key={tab.key} type="button" aria-pressed={sortBy === tab.key} onClick={() => setSortBy(tab.key)}>{tab.label}</button>
             ))}
           </div>
         </div>
-
-        {/* Column headers */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '2fr 80px 80px 100px 80px',
-            padding: '8px 20px',
-            background: '#f9fafb',
-            borderBottom: '1px solid #f3f4f6',
-          }}
-        >
-          {['Product', 'Views', 'Avg time', 'Avg scroll', 'Cart rate'].map((h) => (
-            <div
-              key={h}
-              style={{
-                fontSize: '11px',
-                fontWeight: '600',
-                color: '#9ca3af',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px',
-              }}
-            >
-              {h}
+        <div className="in-tablewrap">
+          <div className="in-table">
+            <div className="in-grid" style={{ padding: '8px 16px', background: '#F7F7F7', borderTop: '1px solid #EBEBEB', borderBottom: '1px solid #E3E3E3' }}>
+              {['Product', 'Views', 'Avg time', 'Cart rate'].map((h) => (
+                <div key={h} style={ui.th}>{h}</div>
+              ))}
             </div>
-          ))}
-        </div>
-
-        {/* Rows */}
-        {loading ? (
-          [1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              style={{
-                height: '52px',
-                borderBottom: '1px solid #f9fafb',
-                display: 'flex',
-                alignItems: 'center',
-                padding: '0 20px',
-              }}
-            >
-              <div
-                style={{
-                  width: '40%',
-                  height: '12px',
-                  background: '#f3f4f6',
-                  borderRadius: '4px',
-                }}
-              />
-            </div>
-          ))
-        ) : sortedProducts.length === 0 ? (
-          <div
-            style={{
-              padding: '32px',
-              textAlign: 'center',
-              color: '#9ca3af',
-              fontSize: '14px',
-            }}
-          >
-            No product view data yet. Make sure the storefront block is enabled.
-          </div>
-        ) : (
-          sortedProducts.map((p, i) => (
-            <div
-              key={p.productId}
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '2fr 80px 80px 100px 80px',
-                padding: '12px 20px',
-                alignItems: 'center',
-                borderBottom:
-                  i < sortedProducts.length - 1 ? '1px solid #f9fafb' : 'none',
-              }}
-            >
-              {/* Product */}
-              <div>
-                <div
-                  style={{ fontSize: '13px', fontWeight: '500', color: '#111827' }}
-                >
-                  {p.productTitle || p.productId || 'Unknown'}
+            {loading ? (
+              [1, 2, 3, 4].map((i) => (
+                <div key={i} style={{ height: 52, borderBottom: '1px solid #F1F1F1', display: 'flex', alignItems: 'center', padding: '0 16px' }}>
+                  <div style={{ width: '40%', height: 12, background: '#F1F1F1', borderRadius: 4 }} />
                 </div>
-                {p.productPrice && (
-                  <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-                    {fmt(p.productPrice)}
+              ))
+            ) : sortedProducts.length === 0 ? (
+              <div style={{ padding: 32, textAlign: 'center', color: '#616161', fontSize: 13.5 }}>
+                No product views yet. They show up once the ShopiReachBoost AI Push app embed is on in your theme.
+              </div>
+            ) : (
+              sortedProducts.map((p, i) => (
+                <div key={p.productId} className="in-grid in-row" style={{ padding: '10px 16px', alignItems: 'center', borderBottom: i < sortedProducts.length - 1 ? '1px solid #F1F1F1' : 'none' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 550, color: '#303030', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.productTitle || 'Unnamed product'}</div>
+                    {p.productPrice && <div style={{ fontSize: 12, color: '#616161' }}>{fmt(p.productPrice)}</div>}
                   </div>
-                )}
-              </div>
-              {/* Views */}
-              <div style={{ fontSize: '13px', color: '#374151' }}>
-                {p.views}
-                <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-                  {p.uniqueViewers} people
+                  <div style={{ fontSize: 13, color: '#303030' }}>
+                    {p.views}
+                    <div style={{ fontSize: 12, color: '#616161' }}>{p.uniqueViewers} people</div>
+                  </div>
+                  <div style={{ fontSize: 13, color: '#303030' }}>{p.avgDwell > 0 ? `${p.avgDwell}s` : '—'}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ flex: 1, height: 6, background: '#EBEBEB', borderRadius: 3, overflow: 'hidden', maxWidth: 90 }} aria-hidden="true">
+                      <div style={{ height: '100%', width: `${Math.min(p.cartRate || 0, 100)}%`, background: p.cartRate > 15 ? '#29845A' : '#4A4A4A', borderRadius: 3 }} />
+                    </div>
+                    <span style={{ fontSize: 13, color: '#303030', minWidth: 34 }}>{p.cartRate}%</span>
+                  </div>
                 </div>
-              </div>
-              {/* Avg time */}
-              <div style={{ fontSize: '13px', color: '#374151' }}>
-                {p.avgDwell > 0 ? `${p.avgDwell}s` : '—'}
-              </div>
-              {/* Avg scroll bar */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <div
-                  style={{
-                    flex: 1,
-                    height: '4px',
-                    background: '#e5e7eb',
-                    borderRadius: '2px',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <div
-                    style={{
-                      height: '100%',
-                      width: `${Math.min(p.cartRate || 0, 100)}%`,
-                      background: p.cartRate > 15 ? '#16a34a' : '#374151',
-                      borderRadius: '2px',
-                    }}
-                  />
-                </div>
-                <span
-                  style={{ fontSize: '11px', color: '#9ca3af', minWidth: '30px' }}
-                >
-                  {p.cartRate}%
-                </span>
-              </div>
-              {/* Cart rate */}
-              <div style={{ fontSize: '13px', color: '#374151' }}>
-                {p.cartRate}%
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* AI insight at bottom */}
-      {insights?.length > 0 && (
-        <div
-          style={{
-            ...DS.card,
-            background: DS.warningLight,
-            border: '1px solid #fde68a',
-            display: 'flex',
-            gap: '12px',
-            alignItems: 'flex-start',
-          }}
-        >
-          <span style={{ fontSize: '18px', flexShrink: 0 }}>✨</span>
-          <p
-            style={{
-              fontSize: '13px',
-              color: '#374151',
-              lineHeight: '1.6',
-              margin: 0,
-            }}
-          >
-            {insights[0]}
-          </p>
+              ))
+            )}
+          </div>
         </div>
+      </section>
+
+      {/* Weekly note */}
+      {insights?.length > 0 && (
+        <section style={{ ...ui.card, marginTop: 16 }} aria-label="This week">
+          <h2 style={{ ...ui.cardTitle, marginBottom: 4 }}>This week</h2>
+          <p style={{ fontSize: 13.5, color: '#303030', lineHeight: 1.6, margin: 0 }}>{insights[0]}</p>
+        </section>
       )}
     </div>
   );
 }
+
+const SHADOW = '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)';
+
+const CSS = `
+.in-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.in-seg{display:inline-flex;background:#E3E3E3;border-radius:8px;padding:2px;gap:2px}
+.in-seg button{background:transparent;color:#616161;border:0;border-radius:6px;padding:0 12px;height:28px;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit;white-space:nowrap}
+.in-seg button[aria-pressed=true]{background:#fff;color:#303030;box-shadow:0 1px 0 rgba(26,26,26,.07),0 0 0 1px #E3E3E3}
+.in-seg button:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
+.in-tablewrap{overflow-x:auto}
+.in-table{min-width:520px}
+.in-grid{display:grid;grid-template-columns:minmax(0,2fr) 90px 90px 150px;gap:8px}
+.in-row:hover{background:#FAFAFA}
+@media (max-width:640px){.in-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+`;
+
+const ui = {
+  page: { maxWidth: 960, margin: '0 auto', padding: '20px 16px 32px', fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif", WebkitFontSmoothing: 'antialiased', color: '#303030' },
+  h1: { fontSize: 20, lineHeight: '28px', fontWeight: 650, color: '#303030', margin: 0, letterSpacing: '-0.01em' },
+  sub: { fontSize: 13, lineHeight: '20px', color: '#616161', margin: '2px 0 0' },
+  card: { background: '#fff', borderRadius: 12, padding: 16, boxShadow: SHADOW },
+  cardTitle: { fontSize: 14, lineHeight: '20px', fontWeight: 650, color: '#303030', margin: 0 },
+  tileLabel: { fontSize: 12.5, color: '#616161', marginBottom: 4 },
+  tileNum: { fontSize: 24, lineHeight: '28px', fontWeight: 650, color: '#303030', marginBottom: 2 },
+  tileSub: { fontSize: 12, color: '#8A8A8A' },
+  th: { fontSize: 11, fontWeight: 600, color: '#616161', textTransform: 'uppercase', letterSpacing: '.06em' },
+  error: { background: '#FEE9E8', color: '#8E1F0B', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 13 },
+};

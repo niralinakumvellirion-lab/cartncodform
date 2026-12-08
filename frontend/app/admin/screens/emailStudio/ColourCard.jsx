@@ -158,7 +158,7 @@ export default function ColourCard({ draft, setDraftField, store, saveError, bar
           onClick={() => setDraftField('showLogo', !draft.showLogo)}
           style={{
             width: 36, height: 20, borderRadius: 999, border: 'none', cursor: 'pointer', outline: 'none', flexShrink: 0,
-            background: draft.showLogo ? '#4f46e5' : '#d1d5db',
+            background: draft.showLogo ? '#29845A' : '#d1d5db',
             position: 'relative', transition: 'background .15s',
           }}
         >

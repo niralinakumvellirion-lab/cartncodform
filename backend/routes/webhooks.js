@@ -48,7 +48,7 @@ const TryOnImage = require('../models/TryOnImage');
 // All models that hold shopDomain-scoped data and must be wiped on shop/redact.
 // ALLOWLIST (intentionally excluded): SubscriptionEvent (billing analytics, no shopper PII),
 // ComplianceRequest (audit trail), AuditLog (admin IP only), CopyCache (no PII, TTL-indexed),
-// ProductImageCache (no PII, TTL-indexed).
+// ProductImageCache (no PII, TTL-indexed), BetaApp (our early-access app credentials, no shopper data).
 const SHOP_REDACT_MODELS = [
   AbandonedCustomer,
   AttributedEvent,
@@ -137,7 +137,7 @@ function mapPayloadToCustomer(shopDomain, payload) {
 async function handleWebhook(source, req, res) {
   // --- Enforce Shopify webhook HMAC verification before anything else ---
   const hmacHeader = req.get('X-Shopify-Hmac-Sha256');
-  if (!verifyWebhookHmac(req.rawBody || '', hmacHeader)) {
+  if (!verifyWebhookHmac(req.rawBody || '', hmacHeader, req.get('X-Shopify-Shop-Domain'))) {
     console.warn(
       `[webhook:${source}] Rejected — invalid or missing X-Shopify-Hmac-Sha256 header`
     );
@@ -267,7 +267,7 @@ async function handleWebhook(source, req, res) {
  */
 async function handleOrderWebhook(req, res) {
   const hmacHeader = req.get('X-Shopify-Hmac-Sha256');
-  if (!verifyWebhookHmac(req.rawBody || '', hmacHeader)) {
+  if (!verifyWebhookHmac(req.rawBody || '', hmacHeader, req.get('X-Shopify-Shop-Domain'))) {
     console.warn('[webhook:order] Rejected — invalid or missing HMAC header');
     return res.status(401).json({ error: 'Unauthorized: webhook HMAC verification failed' });
   }
@@ -455,7 +455,7 @@ async function handleOrderWebhook(req, res) {
  */
 async function handleAppSubscriptionUpdate(req, res) {
   const hmacHeader = req.get('X-Shopify-Hmac-Sha256');
-  if (!verifyWebhookHmac(req.rawBody || '', hmacHeader)) {
+  if (!verifyWebhookHmac(req.rawBody || '', hmacHeader, req.get('X-Shopify-Shop-Domain'))) {
     console.warn('[billing] app_subscriptions/update — invalid HMAC');
     return res.status(401).json({ error: 'Unauthorized' });
   }
@@ -525,7 +525,7 @@ async function handleAppSubscriptionUpdate(req, res) {
  */
 async function handleAppUninstalled(req, res) {
   const hmacHeader = req.get('X-Shopify-Hmac-Sha256');
-  if (!verifyWebhookHmac(req.rawBody || '', hmacHeader)) {
+  if (!verifyWebhookHmac(req.rawBody || '', hmacHeader, req.get('X-Shopify-Shop-Domain'))) {
     console.warn('[billing] app/uninstalled — invalid HMAC');
     return res.status(401).json({ error: 'Unauthorized' });
   }
@@ -578,7 +578,7 @@ async function handleAppUninstalled(req, res) {
  */
 async function handleCustomersDataRequest(req, res) {
   const hmacHeader = req.get('X-Shopify-Hmac-Sha256');
-  if (!verifyWebhookHmac(req.rawBody || '', hmacHeader)) {
+  if (!verifyWebhookHmac(req.rawBody || '', hmacHeader, req.get('X-Shopify-Shop-Domain'))) {
     console.warn('[gdpr] customers/data_request — invalid HMAC');
     return res.status(401).json({ error: 'Unauthorized' });
   }
@@ -681,7 +681,7 @@ async function runDataRequestJob(cr) {
  */
 async function handleCustomersRedact(req, res) {
   const hmacHeader = req.get('X-Shopify-Hmac-Sha256');
-  if (!verifyWebhookHmac(req.rawBody || '', hmacHeader)) {
+  if (!verifyWebhookHmac(req.rawBody || '', hmacHeader, req.get('X-Shopify-Shop-Domain'))) {
     console.warn('[gdpr] customers/redact — invalid HMAC');
     return res.status(401).json({ error: 'Unauthorized' });
   }
@@ -899,7 +899,7 @@ async function runCustomersRedact(cr) {
  */
 async function handleShopRedact(req, res) {
   const hmacHeader = req.get('X-Shopify-Hmac-Sha256');
-  if (!verifyWebhookHmac(req.rawBody || '', hmacHeader)) {
+  if (!verifyWebhookHmac(req.rawBody || '', hmacHeader, req.get('X-Shopify-Shop-Domain'))) {
     console.warn('[gdpr] shop/redact — invalid HMAC');
     return res.status(401).json({ error: 'Unauthorized' });
   }

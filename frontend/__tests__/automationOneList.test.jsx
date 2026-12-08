@@ -4,7 +4,7 @@
 import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
-import AutomationScreen, { splitMinutes, whenText } from '../app/admin/automation/AutomationScreen';
+import AutomationScreen, { splitMinutes, whenText, rowSummary } from '../app/admin/automation/AutomationScreen';
 import WhatToActOn, { rateFor, sortByWaiting } from '../app/admin/screens/WhatToActOn';
 
 const SHOP = 'test.myshopify.com';
@@ -46,32 +46,40 @@ describe('helpers', () => {
   });
 });
 
-describe('Automation screen', () => {
-  it('shows one row per event, each event once', async () => {
+describe('Automation screen (phase 58 simple design)', () => {
+  const timing = (label) => fireEvent.click(screen.getByRole('button', { name: `Timing for ${label}` }));
+
+  it('shows one row per event, each event once, with On badge, header and plain summaries', async () => {
     render(<AutomationScreen shop={SHOP} />);
     await waitFor(() => expect(screen.getAllByTestId('event-row')).toHaveLength(ROWS.length));
     expect(screen.getAllByText('Cart left behind')).toHaveLength(1);
     expect(screen.queryByText(/Website visit/)).toBeNull();
     expect(screen.queryByText(/Send immediately|Active signals|Send delay/)).toBeNull();
     expect(apiGet).toHaveBeenCalledWith(`/api/automation/${SHOP}/events`);
+    expect(screen.getByRole('heading', { name: 'Automation' }).parentElement).toHaveTextContent('On');
+    expect(screen.getByRole('region', { name: 'Events' })).toHaveTextContent('3 of 4 on · 2 people waiting now');
+    expect(screen.getByText('Push first, email if not subscribed · At the best time for each customer · 2 people waiting now')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
   });
 
-  it('only events that can go soon get a "when" choice', async () => {
+  it('only events that can go soon get Timing; it opens the "when" choice', async () => {
     render(<AutomationScreen shop={SHOP} />);
-    await screen.findByLabelText('Cart left behind: when to send');
-    expect(screen.queryByLabelText('Going quiet: when to send')).toBeNull();
+    await screen.findByRole('button', { name: 'Timing for Cart left behind' });
+    expect(screen.queryByRole('button', { name: 'Timing for Going quiet' })).toBeNull();
+    expect(screen.queryByLabelText('Cart left behind: when to send')).toBeNull();
+    timing("Looked, didn't add");
     expect(screen.getByLabelText("Looked, didn't add: wait")).toHaveValue(30);
   });
 
   it('saves on/off, timing and the master switch in one call', async () => {
     render(<AutomationScreen shop={SHOP} />);
-    const save = await screen.findByRole('button', { name: 'Save' });
-    expect(save).toBeDisabled(); // nothing changed yet
+    await screen.findByRole('button', { name: 'Timing for Cart left behind' });
     fireEvent.click(screen.getByRole('switch', { name: 'Going quiet' }));
+    timing('Cart left behind');
     fireEvent.change(screen.getByLabelText('Cart left behind: when to send'), { target: { value: 'after' } });
     expect(screen.getByLabelText('Cart left behind: unit')).toHaveValue('hrs'); // 60 min shows as 1 hr
     fireEvent.change(screen.getByLabelText('Cart left behind: wait'), { target: { value: '2' } });
-    fireEvent.click(save);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalled());
     const [url, method, body] = apiSend.mock.calls[0];
     expect(url).toBe(`/api/automation/${SHOP}/events`);
@@ -79,14 +87,38 @@ describe('Automation screen', () => {
     expect(body.enabled).toBe(true);
     expect(body.rows.find((r) => r.key === 'lapsing')).toEqual({ key: 'lapsing', on: true });
     expect(body.rows.find((r) => r.key === 'cart_abandon')).toEqual({ key: 'cart_abandon', on: true, when: 'after', minutes: 120 });
-    await screen.findByText('Saved');
+    await screen.findByText('✓ Saved');
   });
 
-  it('master switch off pauses every row', async () => {
+  it('Discard puts everything back', async () => {
+    render(<AutomationScreen shop={SHOP} />);
+    fireEvent.click(await screen.findByRole('switch', { name: 'Going quiet' }));
+    expect(screen.getByRole('switch', { name: 'Going quiet' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.getByRole('switch', { name: 'Going quiet' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    expect(apiSend).not.toHaveBeenCalled();
+  });
+
+  it('master switch off pauses every row and shows a turn-on card', async () => {
     render(<AutomationScreen shop={SHOP} />);
     fireEvent.click(await screen.findByRole('switch', { name: 'Automatic messages' }));
     expect(screen.getByText(/Paused · nothing below is sent/)).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Cart left behind' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on automatic messages' }));
+    expect(screen.getByRole('switch', { name: 'Cart left behind' })).toBeEnabled();
+  });
+
+  it('?event= highlights the row and opens its timing', async () => {
+    window.history.replaceState(null, '', '/admin/automation?event=browse_abandon');
+    render(<AutomationScreen shop={SHOP} />);
+    expect(await screen.findByLabelText("Looked, didn't add: when to send")).toBeInTheDocument();
+    expect(document.getElementById('event-browse_abandon').className).toContain('is-hl');
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('summary helper', () => {
+    expect(rowSummary(ROWS[1])).toBe("Push first, email if not subscribed · 30 min after it happens");
   });
 });
 
