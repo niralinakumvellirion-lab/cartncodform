@@ -1,0 +1,110 @@
+'use strict';
+
+/**
+ * Price editor (Phase 88) — sets one price on every variant of the picked products in Shopify.
+ * One productVariantsBulkUpdate per product. Needs the write_products access scope.
+ */
+
+const Store = require('../models/Store');
+const { API_VERSION, refreshAccessTokenIfNeeded } = require('../utils/shopify');
+const { variantInputs, MAX_ALL_PRODUCTS } = require('../utils/priceEditor');
+
+async function getToken(shopDomain) {
+  const store = await Store.findOne({ shopDomain })
+    .select('shopDomain accessToken accessTokenExpiresAt refreshToken refreshTokenExpiresAt onlineAccessToken onlineTokenExpiresAt')
+    .lean();
+  if (!store || !store.accessToken) throw new Error('Store not connected');
+  return refreshAccessTokenIfNeeded(store);
+}
+
+async function gql(shopDomain, token, query, variables) {
+  const res = await fetch(`https://${shopDomain}/admin/api/${API_VERSION}/graphql.json`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': token },
+    body: JSON.stringify({ query, variables: variables || {} }),
+  });
+  const json = await res.json();
+  if (json && json.errors && !json.data) {
+    const msg = Array.isArray(json.errors) ? json.errors.map((e) => e && e.message).join('; ') : String(json.errors);
+    throw new Error(msg);
+  }
+  return json;
+}
+
+const VARIANTS_Q = `query($id: ID!) { product(id: $id) { id title variants(first: 100) { nodes { id } } } }`;
+const LIST_Q = `query($after: String) { products(first: 100, after: $after) {
+  nodes { id title variants(first: 100) { nodes { id } } }
+  pageInfo { hasNextPage endCursor }
+} }`;
+
+/** Every product in the store (up to MAX_ALL_PRODUCTS) with its variant ids. */
+async function allProducts(shopDomain, token) {
+  const out = [];
+  let after = null;
+  for (;;) {
+    const r = await gql(shopDomain, token, LIST_Q, { after });
+    const page = r.data && r.data.products;
+    if (!page) break;
+    for (const n of page.nodes) out.push(n);
+    if (!page.pageInfo.hasNextPage || out.length >= MAX_ALL_PRODUCTS) break;
+    after = page.pageInfo.endCursor;
+  }
+  return out.slice(0, MAX_ALL_PRODUCTS);
+}
+
+const UPDATE_M = `mutation($productId: ID!, $variants: [ProductVariantsBulkInput!]!) {
+  productVariantsBulkUpdate(productId: $productId, variants: $variants) {
+    productVariants { id price }
+    userErrors { field message }
+  }
+}`;
+
+function scopeMessage(msg) {
+  return /access|scope|denied|write_products/i.test(msg || '')
+    ? 'The app needs permission to edit products. Open the app again and approve the new permission.'
+    : msg;
+}
+
+/**
+ * update = sanitizePriceUpdate(...). Returns { updatedProducts, updatedVariants, results:[{ productId, title, variants, error }] }.
+ */
+async function applyPrices(shopDomain, update) {
+  const token = await getToken(shopDomain);
+  const results = [];
+  let listed = null;
+  if (update.allProducts) {
+    try {
+      listed = await allProducts(shopDomain, token);
+    } catch (e) {
+      return { updatedProducts: 0, updatedVariants: 0, results: [{ productId: '', title: 'All products', variants: 0, error: scopeMessage(String(e.message || 'Could not read products')) }] };
+    }
+  }
+  const work = listed ? listed.map((p) => ({ pid: String(p.id).replace(/\D/g, ''), product: p })) : update.productIds.map((pid) => ({ pid, product: null }));
+  for (const { pid, product: known } of work) {
+    const gid = `gid://shopify/Product/${pid}`;
+    try {
+      let product = known;
+      if (!product) {
+        const q = await gql(shopDomain, token, VARIANTS_Q, { id: gid });
+        product = q.data && q.data.product;
+      }
+      if (!product) { results.push({ productId: pid, title: '', variants: 0, error: 'Product not found' }); continue; }
+      const ids = product.variants.nodes.map((n) => n.id);
+      const m = await gql(shopDomain, token, UPDATE_M, { productId: gid, variants: variantInputs(ids, update) });
+      const payload = m.data && m.data.productVariantsBulkUpdate;
+      const err = (payload && payload.userErrors && payload.userErrors[0] && payload.userErrors[0].message) ||
+        (!payload && m.errors && m.errors[0] && m.errors[0].message) || '';
+      results.push({ productId: pid, title: product.title, variants: err ? 0 : ids.length, error: err ? scopeMessage(err) : '' });
+    } catch (e) {
+      results.push({ productId: pid, title: '', variants: 0, error: scopeMessage(String(e.message || 'Update failed').slice(0, 200)) });
+    }
+  }
+  const ok = results.filter((r) => !r.error);
+  return {
+    updatedProducts: ok.length,
+    updatedVariants: ok.reduce((n, r) => n + r.variants, 0),
+    results,
+  };
+}
+
+module.exports = { applyPrices };

@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import Offers from './Offers';
+import PriceEditor from './PriceEditor';
 import { TEMPLATES } from './OfferTemplates';
 import { resolvePostOrderColors } from '../lib/postOrderColors';
 import { resolveProductBoxColors } from '../lib/productBoxColors';
@@ -491,6 +492,7 @@ const TABS = [
   { key: 'popup', label: 'Popup offer' },
   { key: 'birthday', label: 'Birthday gift' },
   { key: 'tiers', label: 'Upsell offers' },
+  { key: 'prices', label: 'Price editor' },
 ];
 
 /** 'home' unless the link names a part (?tab=popup|birthday|tiers opens that editor directly). */
@@ -668,6 +670,23 @@ function DiscountsHome({ config, offers, loading, error, dirty, onOpen, onTempla
               </div>
             ))}
           </section>
+          {/* Phase 88: one price for many products. */}
+          {onOpen && (
+            <section className="disc-card disc-flush" aria-label="Price editor">
+              <div className="disc-row">
+                <button type="button" className="disc-rowhead" aria-label="Price editor" onClick={() => onOpen('prices')}>
+                  <span className="disc-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.5" /></svg>
+                  </span>
+                  <span className="disc-rowcopy">
+                    <span className="disc-rowtitle">Price editor</span>
+                    <span className="disc-rowsummary">Pick products, type one price, and apply it to all of them.</span>
+                  </span>
+                  <span className="disc-rowaction">Open</span>
+                </button>
+              </div>
+            </section>
+          )}
           {/* Phase 86: upsell templates right on the Discounts page; a card opens the offer editor filled in. */}
           {onTemplate && (
             <section className="disc-card" aria-label="Upsell templates">
@@ -2552,6 +2571,11 @@ export default function Discounts({ shop }) {
       {!loading && (
         <div role="tabpanel" id="disc-panel-tiers" aria-labelledby="disc-tab-tiers" style={{ display: tab === 'tiers' ? 'block' : 'none' }}>
         <Offers shopDomain={shop} startTemplate={startTemplate} onTemplateUsed={() => setStartTemplate(null)} />
+        </div>
+      )}
+      {!loading && tab === 'prices' && (
+        <div role="tabpanel" id="disc-panel-prices" aria-labelledby="disc-tab-prices">
+          <PriceEditor shopDomain={shop} />
         </div>
       )}
     </div>
