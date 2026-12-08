@@ -12,7 +12,7 @@ embedded = true
 
 [access_scopes]
 # Live scopes + write_app_proxy (Shopify requires it for an app proxy). backend/.env.dev SHOPIFY_SCOPES matches.
-scopes = "read_orders,read_products,write_discounts,write_app_proxy"
+scopes = "read_orders,read_products,write_products,write_discounts,write_app_proxy"
 
 [auth]
 # Backend (Express, `npm run dev:local` in backend/); the admin forwards /api/* to it in dev.
