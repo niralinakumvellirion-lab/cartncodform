@@ -6,11 +6,23 @@
 {%- liquid
   assign size_name = ''
   assign size_values = ''
+  assign size_instock = ''
   for opt in product.options_with_values
     assign opt_name = opt.name | downcase
     if opt_name contains 'size'
       assign size_name = opt.name
       assign size_values = opt.values | join: '|'
+      comment
+        Sizes with at least one variant in stock, so the quiz never recommends a sold-out size (phase 77).
+      endcomment
+      for v in opt.values
+        if v.available
+          if size_instock != ''
+            assign size_instock = size_instock | append: '|'
+          endif
+          assign size_instock = size_instock | append: v
+        endif
+      endfor
     endif
   endfor
 -%}
@@ -21,6 +33,7 @@
   data-tags="{{ product.tags | join: '|' | escape }}"
   data-size-option="{{ size_name | escape }}"
   data-size-values="{{ size_values | escape }}"
+  data-size-instock="{{ size_instock | escape }}"
   data-product-id="{{ product.id }}"
   data-product-title="{{ product.title | escape }}"
   data-product-type="{{ product.type | escape }}"

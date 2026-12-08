@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { GOOGLE_FONTS_HREF } from './lib';
 import _eng from '../../lib/emailEngine';
+import { applyHighlight, HL_LABELS, HL_MISSING } from './previewHighlight';
 
 const { renderEmail, designFromTemplate } = _eng || {};
 
@@ -24,7 +25,7 @@ function pushToIframe(iframe, readyRef, out) {
     try {
       const doc = iframe.contentDocument;
       const s = doc && doc.getElementById('s');
-      if (s) { s.textContent = out.css; doc.body.innerHTML = out.body; return; }
+      if (s) { s.textContent = out.css; doc.body.innerHTML = out.body; compactPhotoBox(doc); return; }
     } catch {}
   }
   readyRef.current = false;
@@ -48,6 +49,47 @@ function measureNatH(iframe) {
   }
 }
 
+/**
+ * Phase 73 — "Fit" shows the WHOLE email with no scrolling: as big as both the width and the height of the box allow,
+ * never above 100 %. Unknown sizes are ignored.
+ */
+export function fitScale(boxW, emailW, boxH, emailH) {
+  let k = 1;
+  if (boxW > 0 && emailW > 0) k = Math.min(k, boxW / emailW);
+  if (boxH > 0 && emailH > 0) k = Math.min(k, boxH / emailH);
+  return k;
+}
+
+/** Never shrink the preview below this; on short screens it scrolls quietly instead (phase 76). */
+export const MIN_FIT = 0.6;
+
+/**
+ * Preview only: the empty "Your offer photo appears here" box keeps the photo's full shape (~470 px tall) and pushed
+ * the whole email down to ~40 % in the Shopify admin. Make it a short banner here; sent emails never have it.
+ */
+export function compactPhotoBox(doc) {
+  if (!doc || !doc.body) return false;
+  const label = [...doc.body.querySelectorAll('div')].find((d) => d.children.length === 0 && /Your offer photo appears here/.test(d.textContent || ''));
+  const box = label && label.parentElement;
+  if (!box || !box.style || !box.style.aspectRatio) return false;
+  box.style.aspectRatio = 'auto';
+  box.style.height = '150px';
+  return true;
+}
+
+/** Height the email may use: the stage's max height minus its padding/border and the bars above the email. */
+function usableHeight(container, box) {
+  if (!container || !box || typeof window === 'undefined') return 0;
+  const stage = container.parentElement || container;
+  const cs = window.getComputedStyle(stage);
+  let maxH = parseFloat(cs.maxHeight);
+  if (!isFinite(maxH) || maxH <= 0) maxH = window.innerHeight - 24;
+  const chrome = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
+    + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+  const above = box.getBoundingClientRect().top - container.getBoundingClientRect().top;
+  return Math.max(1, maxH - chrome - above - 16); // 16 = mailbox padding 8 + 8
+}
+
 export default function PreviewStage({
   draft,
   store,
@@ -56,6 +98,7 @@ export default function PreviewStage({
   viewMode = 'fit',          // 'fit' | 'actual'
   onViewModeChange,
   noPhoto = false,
+  highlight = null,          // { key, n } — the field just changed (phase 70)
 }) {
   const containerRef = useRef(null);
   const iframeRef    = useRef(null);
@@ -63,7 +106,55 @@ export default function PreviewStage({
   const lastOut      = useRef(null);
 
   const [natH, setNatH]   = useState(600);
+  const [hlKey, setHlKey] = useState(null);
+  const [hlCount, setHlCount] = useState(1);
+  const hlRef = useRef(null);
+  hlRef.current = hlKey;
+  const boxRef = useRef(null);
+  const scaleRef = useRef(1);
+  const [more, setMore] = useState(false);
+  const checkMore = useCallback(() => {
+    const b = boxRef.current;
+    if (b) setMore(b.scrollTop + b.clientHeight < b.scrollHeight - 4);
+  }, []);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+
+  const paintHighlight = useCallback(() => {
+    try {
+      const doc = iframeRef.current && iframeRef.current.contentDocument;
+      const n = applyHighlight(doc, hlRef.current, draftRef.current);
+      if (hlRef.current && hlRef.current !== 'subject') setHlCount(n);
+      // Bring the changed part into view by scrolling the mailbox box (not scrollIntoView, which would move the admin page).
+      const box = boxRef.current;
+      const el = n && doc && doc.querySelector('.ccf-hl');
+      // Scroll only when the preview can scroll: Actual size, or Fit on a short screen (MIN_FIT reached).
+      if (box && el && el !== doc.body && (viewModeRef.current === 'actual' || scrollsRef.current)) {
+        const k = scaleRef.current || 1;
+        const top = el.getBoundingClientRect().top * k;
+        const bottom = el.getBoundingClientRect().bottom * k;
+        if (top < box.scrollTop || bottom > box.scrollTop + box.clientHeight) {
+          box.scrollTo({ top: Math.max(0, top - 40), behavior: 'smooth' });
+        }
+      }
+    } catch (e) { /* preview not ready */ }
+  }, []);
+
+  // Show the highlight for ~2.5 s after each change.
+  useEffect(() => {
+    if (!highlight || !highlight.key) return undefined;
+    setHlKey(highlight.key);
+    const t = setTimeout(() => setHlKey(null), 2500);
+    return () => clearTimeout(t);
+  }, [highlight]);
+  useEffect(() => { paintHighlight(); }, [hlKey, paintHighlight]);
   const [scale, setScale] = useState(1);
+  scaleRef.current = viewMode === 'actual' ? 1 : scale;
+  const viewModeRef = useRef(viewMode);
+  viewModeRef.current = viewMode;
+  const [scrolls, setScrolls] = useState(false); // Fit hit MIN_FIT: the preview scrolls (hidden bar)
+  const scrollsRef = useRef(false);
+  scrollsRef.current = scrolls;
 
   const fit = useCallback(() => {
     const iW = deviceView === 'desktop' ? DESKTOP_W : MOBILE_W;
@@ -71,22 +162,22 @@ export default function PreviewStage({
       const h = measureNatH(iframeRef.current);
       setNatH(h);
       setScale(1);
+      requestAnimationFrame(checkMore);
       return;
     }
     const c = containerRef.current;
     if (!c) return;
     const cW = c.clientWidth;
     if (!cW) return;
-    const BAR_H    = 50;
-    const PAD      = 16;
-    const STAGE_PAD = 28; // .es-stage padding: 14px top + 14px bottom
     const h = measureNatH(iframeRef.current);
     setNatH(h);
-    const usableH = Math.max(window.innerHeight - 24 - STAGE_PAD - BAR_H, 1);
-    const usableW = Math.max(cW - PAD * 2, 1);
-    const k = Math.min(1, usableH / h, usableW / iW);
-    setScale(k);
-  }, [deviceView, viewMode]);
+    const whole = fitScale(Math.max(cW - 16, 1), iW, usableHeight(c, boxRef.current), h);
+    const byWidth = fitScale(Math.max(cW - 16, 1), iW);
+    const tooSmall = whole < MIN_FIT;
+    setScale(tooSmall ? Math.min(byWidth, MIN_FIT) : whole);
+    setScrolls(tooSmall);
+    requestAnimationFrame(checkMore);
+  }, [deviceView, viewMode, checkMore]);
 
   // Re-init iframe on mount and when deviceView changes.
   // Bug A (additional case): mobile iframe was never initialized when deviceView starts
@@ -102,9 +193,10 @@ export default function PreviewStage({
         try {
           const doc = iframe.contentDocument;
           const s = doc && doc.getElementById('s');
-          if (s) { s.textContent = lastOut.current.css; doc.body.innerHTML = lastOut.current.body; }
+          if (s) { s.textContent = lastOut.current.css; doc.body.innerHTML = lastOut.current.body; compactPhotoBox(doc); }
         } catch {}
       }
+      paintHighlight();
       // Bug A2 fix: fit() after iframe load
       requestAnimationFrame(() => { setTimeout(fit, 50); });
     }
@@ -135,6 +227,7 @@ export default function PreviewStage({
       const out = renderEmail(design);
       lastOut.current = out;
       pushToIframe(iframeRef.current, readyRef, out);
+      paintHighlight();
       // Bug A2 fix: fit() after every pushToIframe
       requestAnimationFrame(() => { setTimeout(fit, 50); });
     }, 120);
@@ -179,7 +272,7 @@ export default function PreviewStage({
             onClick={() => onViewModeChange && onViewModeChange('fit')}
             style={SEG_BTN(viewMode === 'fit')}
           >
-            {viewMode === 'fit' ? `Fit · ${pct}%` : 'Fit to screen'}
+            {viewMode === 'fit' ? `Fit · ${pct}%` : 'Fit to width'}
           </button>
           <button
             type="button"
@@ -189,6 +282,17 @@ export default function PreviewStage({
             Actual size
           </button>
         </div>
+
+        {/* What just changed (phase 70) */}
+        <span role="status" aria-live="polite" style={{
+          fontSize: 11, fontWeight: 600, padding: '2px 9px', borderRadius: 20, flexShrink: 0,
+          background: '#EAF4FF', color: '#00527C', border: '1px solid #A6D4FF',
+          visibility: hlKey && HL_LABELS[hlKey] ? 'visible' : 'hidden',
+        }}>
+          {hlKey && hlKey !== 'subject' && hlCount === 0 && HL_MISSING[hlKey]
+            ? `${HL_LABELS[hlKey]}: ${HL_MISSING[hlKey]}`
+            : `Showing: ${hlKey ? HL_LABELS[hlKey] : ''}`}
+        </span>
 
         {/* Photo status pill */}
         {draft && (
@@ -203,15 +307,32 @@ export default function PreviewStage({
         )}
       </div>
 
-      {/* Mailbox area */}
-      <div style={{
+      {/* Inbox line: the subject is not inside the email, so show it here (phase 70) */}
+      {draft && (
+        <div data-testid="inbox-line" style={{
+          display: 'flex', gap: 8, alignItems: 'baseline', margin: '0 8px 6px', padding: '7px 10px', borderRadius: 8,
+          background: '#fff', fontSize: 12.5, color: '#303030', minWidth: 0,
+          boxShadow: hlKey === 'subject' ? '0 0 0 2px #005BD3, 0 0 0 6px rgba(0,91,211,.14)' : '0 0 0 1px #E3E3E3',
+          transition: 'box-shadow .2s',
+        }}>
+          <span style={{ fontWeight: 650, flexShrink: 0 }}>{(store && store.shopName) || 'Your store'}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: draft.subject ? '#303030' : '#8A8A8A' }}>
+            {draft.subject || 'Add a subject in Words'}
+          </span>
+        </div>
+      )}
+
+      {/* Mailbox area — scrolls with wheel/trackpad, scrollbar hidden (phase 72) */}
+      <style>{'.es-mailbox{scrollbar-width:none;-ms-overflow-style:none}.es-mailbox::-webkit-scrollbar{display:none;width:0;height:0}'}</style>
+      <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+      <div ref={boxRef} data-testid="mailbox" className="es-mailbox" onScroll={checkMore} style={{
         flex: 1,
         minHeight: 0,
-        overflowY: viewMode === 'actual' ? 'auto'   : 'hidden',
-        overflowX: viewMode === 'actual' ? 'auto'   : 'hidden',
+        overflowY: viewMode === 'actual' || scrolls ? 'auto' : 'hidden',
+        overflowX: viewMode === 'actual' ? 'auto' : 'hidden',
         display: 'flex',
         justifyContent: 'center',
-        alignItems: viewMode === 'actual' ? 'flex-start' : 'center',
+        alignItems: 'flex-start',
         padding: 8,
       }}>
         <div style={{
@@ -242,6 +363,14 @@ export default function PreviewStage({
             />
           </div>
         </div>
+      </div>
+      {/* Soft fade while more of the email is below */}
+      <div data-testid="more-fade" aria-hidden="true" style={{
+        position: 'absolute', left: 0, right: 0, bottom: 0, height: 56, pointerEvents: 'none',
+        borderRadius: '0 0 10px 10px',
+        background: 'linear-gradient(to bottom, rgba(232,232,238,0), rgba(232,232,238,.95))',
+        opacity: more && (viewMode === 'actual' || scrolls) ? 1 : 0, transition: 'opacity .2s',
+      }} />
       </div>
     </div>
   );

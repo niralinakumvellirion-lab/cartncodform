@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { ShimmerCard } from '../components/Shimmer';
 import { useRouter } from 'next/navigation';
 import { apiGet, apiSend } from '../../../lib/api';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
@@ -156,7 +157,12 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
   }, [shop]);
 
   if (loadError) return <p style={ui.error} role="alert">{loadError}</p>;
-  if (!settings) return <p style={ui.muted}>Loading…</p>;
+  // Loading skeleton instead of plain "Loading…" text (phase 76)
+  if (!settings) return (
+    <div aria-busy="true" aria-label="Loading" style={{ maxWidth: 760, margin: '0 auto', padding: '20px 16px' }}>
+      <ShimmerCard rows={2} /><ShimmerCard rows={4} /><ShimmerCard rows={3} />
+    </div>
+  );
 
   const texts = settings.texts || {};
   const channels = settings.channels || { push: true, email: true };
@@ -259,7 +265,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
           aria-checked={on}
           aria-label={`Notify by ${k}`}
           onClick={() => setChannel(k, !on)}
-          style={{ ...ui.toggle, background: on ? '#303030' : '#B5B5B5', flexShrink: 0 }}
+          style={{ ...ui.toggle, background: on ? '#29845A' : '#B5B5B5', flexShrink: 0 }}
         >
           <span style={{ ...ui.knob, transform: on ? 'translateX(14px)' : 'translateX(0)' }} />
         </button>
@@ -314,7 +320,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
             aria-checked={settings.replaceBuyNow !== false}
             aria-label="Replace Buy it now"
             onClick={() => set({ replaceBuyNow: settings.replaceBuyNow === false })}
-            style={{ ...ui.toggle, background: settings.replaceBuyNow !== false ? '#303030' : '#B5B5B5', flexShrink: 0 }}
+            style={{ ...ui.toggle, background: settings.replaceBuyNow !== false ? '#29845A' : '#B5B5B5', flexShrink: 0 }}
           >
             <span style={{ ...ui.knob, transform: settings.replaceBuyNow !== false ? 'translateX(14px)' : 'translateX(0)' }} />
           </button>
@@ -547,7 +553,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
                 aria-checked={enabled}
                 aria-label={`Turn on ${K.title}`}
                 onClick={() => set({ enabled: !enabled })}
-                style={{ ...ui.toggle, background: enabled ? '#303030' : '#B5B5B5' }}
+                style={{ ...ui.toggle, background: enabled ? '#29845A' : '#B5B5B5' }}
               >
                 <span style={{ ...ui.knob, transform: enabled ? 'translateX(14px)' : 'translateX(0)' }} />
               </button>

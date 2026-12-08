@@ -13,7 +13,6 @@ function InsightsContent() {
     <AppProvider i18n={{}}>
       <NavMenu>
         <a href="/admin/dashboard" rel="home">Home</a>
-        <a href="/admin/dashboard">Dashboard</a>
         <a href="/admin/activity" rel="activity">Activity</a>
         <a href="/admin/queue" rel="queue">Queue</a>
         <a href="/admin/automation" rel="automation">Automation</a>

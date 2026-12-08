@@ -91,7 +91,8 @@ describe('COD order button block', () => {
   it('server-renders a working link with the selected variant, so it works before the script runs', () => {
     expect(block).toContain('href="/apps/cartncodform/cod-form?productName={{ product.title | url_param_escape }}&price={{ cod_price }}&productId={{ product.id }}&variantId={{ current.id }}&quantity=1"');
     expect(block).toContain('assign current = product.selected_or_first_available_variant');
-    expect(block).toMatch(/\{"id":\{\{ v\.id \| json \}\},"price":\{\{ v\.price \| json \}\},"available":\{\{ v\.available \| json \}\}\}/);
+    // Phase 77: each variant also carries its option label ("Size: S") for the COD form.
+    expect(block).toMatch(/\{"id":\{\{ v\.id \| json \}\},"price":\{\{ v\.price \| json \}\},"available":\{\{ v\.available \| json \}\},"label":\{\{ ccf_lbl \| strip \| json \}\}\}/);
   });
 
   it('shows the real button in the theme editor too (no design-mode placeholder)', () => {

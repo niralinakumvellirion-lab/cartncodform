@@ -7,9 +7,8 @@ import { useWhatsapp } from '../screens/customerShared';
 
 const CARD_STYLE = {
   background: '#ffffff',
-  border: '1px solid #e5e7eb',
   borderRadius: 12,
-  boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
+  boxShadow: '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)',
 };
 
 export const CHANNEL_COLORS = {
@@ -19,7 +18,7 @@ export const CHANNEL_COLORS = {
 };
 
 export function ChannelIcon({ channel, size = 14, color }) {
-  const c = color || CHANNEL_COLORS[channel]?.fg || '#6b7280';
+  const c = color || CHANNEL_COLORS[channel]?.fg || '#616161';
   if (channel === 'push') {
     return (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
@@ -64,7 +63,7 @@ export function ChannelCard({ channel, label, sent, pending, types, sentByOrigin
                         display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <ChannelIcon channel={channel} />
           </div>
-          <span style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>{label}</span>
+          <span style={{ fontSize: 13, fontWeight: 600, color: '#303030' }}>{label}</span>
         </div>
         <button
           onClick={onDetails}
@@ -78,12 +77,12 @@ export function ChannelCard({ channel, label, sent, pending, types, sentByOrigin
 
       <div style={{ display: 'flex', borderBottom: '1px solid #f3f4f6' }}>
         <div style={{ flex: 1, padding: '14px 16px', borderRight: '1px solid #f3f4f6' }}>
-          <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 4 }}>Sent</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: loading ? '#d1d5db' : fg }}>
+          <div style={{ fontSize: 11, color: '#8A8A8A', marginBottom: 4 }}>Sent</div>
+          <div style={{ fontSize: 22, fontWeight: 650, color: loading ? '#d1d5db' : fg }}>
             {loading ? '—' : sent}
           </div>
           {showOriginSplit && (
-            <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 3 }}>
+            <div style={{ fontSize: 10, color: '#8A8A8A', marginTop: 3 }}>
               {autoTotal > 0 && `Auto ${autoTotal}`}
               {autoTotal > 0 && manualCount > 0 && ' · '}
               {manualCount > 0 && `Manual ${manualCount}`}
@@ -91,8 +90,8 @@ export function ChannelCard({ channel, label, sent, pending, types, sentByOrigin
           )}
         </div>
         <div style={{ flex: 1, padding: '14px 16px' }}>
-          <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 4 }}>Pending</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: loading ? '#d1d5db' : '#374151' }}>
+          <div style={{ fontSize: 11, color: '#8A8A8A', marginBottom: 4 }}>Pending</div>
+          <div style={{ fontSize: 22, fontWeight: 650, color: loading ? '#d1d5db' : '#4A4A4A' }}>
             {loading ? '—' : pending}
           </div>
         </div>
@@ -110,13 +109,13 @@ export function ChannelCard({ channel, label, sent, pending, types, sentByOrigin
             </span>
           ))}
           {types.length > 3 && (
-            <span style={{ fontSize: 11, color: '#9ca3af', padding: '3px 0' }}>
+            <span style={{ fontSize: 11, color: '#8A8A8A', padding: '3px 0' }}>
               +{types.length - 3} more
             </span>
           )}
         </div>
       ) : !loading ? (
-        <div style={{ padding: '12px 16px', fontSize: 12, color: '#9ca3af' }}>
+        <div style={{ padding: '12px 16px', fontSize: 12, color: '#8A8A8A' }}>
           No activity in this period
         </div>
       ) : null}
@@ -158,12 +157,12 @@ function DrawerItem({ item, channel, shop, sendWhatsapp }) {
       {/* Customer + type */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: '#111827',
+          <div style={{ fontSize: 13, fontWeight: 600, color: '#303030',
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {item.customer?.name || item.customer?.email || 'Anonymous'}
           </div>
           {item.customer?.email && item.customer?.name && (
-            <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 1,
+            <div style={{ fontSize: 11, color: '#8A8A8A', marginTop: 1,
                           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {item.customer.email}
             </div>
@@ -183,14 +182,14 @@ function DrawerItem({ item, channel, shop, sendWhatsapp }) {
             </span>
           </div>
           {item.time && (
-            <span style={{ fontSize: 10, color: '#9ca3af' }}>
+            <span style={{ fontSize: 10, color: '#8A8A8A' }}>
               {new Date(item.time).toLocaleDateString('en-IN', {
                 day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
               })}
             </span>
           )}
           {item.sentByLabel && (
-            <span style={{ fontSize: 10, color: '#9ca3af' }}>Sent by {item.sentByLabel}</span>
+            <span style={{ fontSize: 10, color: '#8A8A8A' }}>Sent by {item.sentByLabel}</span>
           )}
         </div>
       </div>
@@ -205,9 +204,9 @@ function DrawerItem({ item, channel, shop, sendWhatsapp }) {
               🔔
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#111827' }}>{item.preview.title}</div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: '#303030' }}>{item.preview.title}</div>
               {item.preview.body && (
-                <div style={{ fontSize: 11, color: '#374151', marginTop: 2, lineHeight: 1.5 }}>{item.preview.body}</div>
+                <div style={{ fontSize: 11, color: '#4A4A4A', marginTop: 2, lineHeight: 1.5 }}>{item.preview.body}</div>
               )}
             </div>
           </div>
@@ -222,11 +221,11 @@ function DrawerItem({ item, channel, shop, sendWhatsapp }) {
       {channel === 'email' && item.preview?.subject && (
         <div style={{ border: '1px solid #e5e7eb', borderRadius: 8, overflow: 'hidden' }}>
           <div style={{ background: '#f3f4f6', padding: '7px 12px', fontSize: 12,
-                        fontWeight: 600, color: '#374151', borderBottom: '1px solid #e5e7eb' }}>
+                        fontWeight: 600, color: '#4A4A4A', borderBottom: '1px solid #e5e7eb' }}>
             {item.preview.subject}
           </div>
           {item.preview.body && (
-            <div style={{ padding: '8px 12px', fontSize: 12, color: '#374151',
+            <div style={{ padding: '8px 12px', fontSize: 12, color: '#4A4A4A',
                           lineHeight: 1.6, maxHeight: 80, overflow: 'hidden' }}>
               {item.preview.body}
             </div>
@@ -238,7 +237,7 @@ function DrawerItem({ item, channel, shop, sendWhatsapp }) {
       {channel === 'whatsapp' && item.preview?.message && (
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <div style={{ background: '#dcf8c6', borderRadius: '12px 12px 2px 12px',
-                        padding: '8px 12px', maxWidth: '85%', fontSize: 12, color: '#111827', lineHeight: 1.5 }}>
+                        padding: '8px 12px', maxWidth: '85%', fontSize: 12, color: '#303030', lineHeight: 1.5 }}>
             {item.preview.message}
           </div>
         </div>
@@ -254,7 +253,7 @@ function DrawerItem({ item, channel, shop, sendWhatsapp }) {
           return (
             <span style={{
               fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em',
-              color: isPositive ? '#16a34a' : isMed ? '#005BD3' : '#9ca3af',
+              color: isPositive ? '#16a34a' : isMed ? '#005BD3' : '#8A8A8A',
             }}>
               {chip}
             </span>
@@ -410,7 +409,7 @@ export function ChannelDrawer({ shop, channel, initialStatus, onClose, isMobileV
                           display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <ChannelIcon channel={channel} size={16} />
             </div>
-            <span style={{ fontSize: 15, fontWeight: 700, color: '#111827' }}>
+            <span style={{ fontSize: 15, fontWeight: 600, color: '#303030' }}>
               {CHANNEL_LABEL[channel]}
             </span>
           </div>
@@ -420,7 +419,7 @@ export function ChannelDrawer({ shop, channel, initialStatus, onClose, isMobileV
             aria-label="Close"
             style={{ width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center',
                      background: '#f3f4f6', border: 'none', borderRadius: 8, cursor: 'pointer',
-                     fontSize: 18, color: '#6b7280', lineHeight: 1 }}
+                     fontSize: 18, color: '#616161', lineHeight: 1 }}
           >
             ×
           </button>
@@ -441,10 +440,10 @@ export function ChannelDrawer({ shop, channel, initialStatus, onClose, isMobileV
                 flex: 1, padding: '10px 8px', textAlign: 'center',
                 borderRight: i < arr.length - 1 ? '1px solid #f3f4f6' : 'none',
               }}>
-                <div style={{ fontSize: 16, fontWeight: 800, color: '#111827' }}>
+                <div style={{ fontSize: 16, fontWeight: 650, color: '#303030' }}>
                   {s.value ?? '—'}
                 </div>
-                <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 2 }}>{s.label}</div>
+                <div style={{ fontSize: 10, color: '#8A8A8A', marginTop: 2 }}>{s.label}</div>
               </div>
             ))}
           </div>
@@ -459,7 +458,7 @@ export function ChannelDrawer({ shop, channel, initialStatus, onClose, isMobileV
               style={{
                 padding: '12px 16px', fontSize: 13, fontWeight: 600,
                 border: 'none', borderBottom: activeTab === tab ? `2px solid ${fg}` : '2px solid transparent',
-                background: 'none', color: activeTab === tab ? fg : '#9ca3af',
+                background: 'none', color: activeTab === tab ? fg : '#8A8A8A',
                 cursor: 'pointer', marginBottom: -1,
               }}
             >
@@ -484,7 +483,7 @@ export function ChannelDrawer({ shop, channel, initialStatus, onClose, isMobileV
                   fontSize: 11, fontWeight: 600, padding: '3px 10px', borderRadius: 999,
                   border: `1px solid ${originFilter === opt.value ? fg : '#e5e7eb'}`,
                   background: originFilter === opt.value ? fg : '#fff',
-                  color: originFilter === opt.value ? '#fff' : '#6b7280',
+                  color: originFilter === opt.value ? '#fff' : '#616161',
                   cursor: 'pointer',
                 }}
               >
@@ -505,7 +504,7 @@ export function ChannelDrawer({ shop, channel, initialStatus, onClose, isMobileV
                   style={{ color: '#128C7E', fontWeight: 600 }}>Open WhatsApp</a></span>
               : <span>{waSendError}</span>}
             <button onClick={clearWaError} aria-label="Dismiss"
-              style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 18, color: '#9ca3af', lineHeight: 1, padding: 0, flexShrink: 0 }}>×</button>
+              style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 18, color: '#8A8A8A', lineHeight: 1, padding: 0, flexShrink: 0 }}>×</button>
           </div>
         )}
 
@@ -517,11 +516,11 @@ export function ChannelDrawer({ shop, channel, initialStatus, onClose, isMobileV
             {/* Items */}
             <div style={{ flex: 1, overflowY: 'auto' }}>
               {loadingItems ? (
-                <div style={{ padding: '40px 20px', textAlign: 'center', color: '#9ca3af', fontSize: 13 }}>
+                <div style={{ padding: '40px 20px', textAlign: 'center', color: '#8A8A8A', fontSize: 13 }}>
                   Loading…
                 </div>
               ) : items.length === 0 ? (
-                <div style={{ padding: '40px 20px', textAlign: 'center', color: '#9ca3af', fontSize: 13 }}>
+                <div style={{ padding: '40px 20px', textAlign: 'center', color: '#8A8A8A', fontSize: 13 }}>
                   {activeTab === 'pending' ? 'No pending items' : 'Nothing sent in this period'}
                 </div>
               ) : items.map((item) => (
@@ -539,7 +538,7 @@ export function ChannelDrawer({ shop, channel, initialStatus, onClose, isMobileV
             {!loadingItems && total > LIMIT && (
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                             padding: '12px 20px', borderTop: '1px solid #f3f4f6', flexShrink: 0,
-                            fontSize: 12, color: '#6b7280' }}>
+                            fontSize: 12, color: '#616161' }}>
                 <span>{page * LIMIT + 1}–{Math.min((page + 1) * LIMIT, total)} of {total}</span>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button
@@ -548,7 +547,7 @@ export function ChannelDrawer({ shop, channel, initialStatus, onClose, isMobileV
                     aria-label="Previous page"
                     style={{ padding: '5px 10px', border: '1px solid #e5e7eb', borderRadius: 6,
                              background: 'none', cursor: page === 0 ? 'not-allowed' : 'pointer',
-                             fontSize: 12, color: page === 0 ? '#d1d5db' : '#374151' }}
+                             fontSize: 12, color: page === 0 ? '#d1d5db' : '#4A4A4A' }}
                   >← Prev</button>
                   <button
                     onClick={() => setPage((p) => p + 1)}
@@ -556,7 +555,7 @@ export function ChannelDrawer({ shop, channel, initialStatus, onClose, isMobileV
                     aria-label="Next page"
                     style={{ padding: '5px 10px', border: '1px solid #e5e7eb', borderRadius: 6,
                              background: 'none', cursor: (page + 1) * LIMIT >= total ? 'not-allowed' : 'pointer',
-                             fontSize: 12, color: (page + 1) * LIMIT >= total ? '#d1d5db' : '#374151' }}
+                             fontSize: 12, color: (page + 1) * LIMIT >= total ? '#d1d5db' : '#4A4A4A' }}
                   >Next →</button>
                 </div>
               </div>

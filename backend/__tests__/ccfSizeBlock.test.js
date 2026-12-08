@@ -26,7 +26,7 @@ let sizeEvents = [];
 // One listener for the whole file (a listener per test would record each event several times).
 document.addEventListener('ccf:size-selected', (e) => sizeEvents.push(e.detail));
 
-async function load({ settings = SETTINGS, tags = 'kurta', sizeOption = 'Size', sizeValues = 'S|M|L', design = 'false', recommend, keepStorage = false, pageHtml, configFailures = 0 } = {}) {
+async function load({ settings = SETTINGS, tags = 'kurta', sizeOption = 'Size', sizeValues = 'S|M|L', inStock, design = 'false', recommend, keepStorage = false, pageHtml, configFailures = 0 } = {}) {
   document.head.innerHTML = '';
   document.body.innerHTML = '';
   if (!keepStorage) localStorage.clear();
@@ -43,7 +43,7 @@ async function load({ settings = SETTINGS, tags = 'kurta', sizeOption = 'Size', 
       </fieldset>
     </form>
     <div id="ccf-sf-root" data-shop="demo.myshopify.com" data-tags="${tags}" data-size-option="${sizeOption}"
-         data-size-values="${sizeValues}" data-design-mode="${design}"></div>`;
+         data-size-values="${sizeValues}"${inStock == null ? '' : ` data-size-instock="${inStock}"`} data-design-mode="${design}"></div>`;
 
   global.fetch = jest.fn((url, opts) => {
     if (String(url).indexOf('/size-finder/config') !== -1) {
@@ -315,6 +315,32 @@ describe('ccf-size.js — "Try it on me" steps', () => {
     expect(q('.ccf-sf-pill').textContent).toBe('Closest available');
     expect(q('.ccf-sf-fit').textContent).toBe('One size down from M — expect a closer fit.');
     expect(btn('Select size S')).toBeTruthy();
+  });
+
+  // Phase 77: never recommend a sold-out size.
+  test('recommended size sold out → the nearest size in stock, with a note', async () => {
+    await load({ sizeValues: 'S|M|L', inStock: 'S|L' });
+    await toResult('Woman');
+    expect(q('.ccf-sf-big b').textContent).toBe('S'); // the test chart is S, M
+    expect(q('.ccf-sf-pill').textContent).toBe('Closest available');
+    expect(btn('M — Sold out')).toBeTruthy();
+    expect(q('.ccf-sf-note').textContent).toBe('M is sold out right now — S is the closest size in stock.');
+    expect(btn('Select size M')).toBeUndefined();
+  });
+
+  test('every size sold out → no add or select button, only Close', async () => {
+    await load({ sizeValues: 'S|M|L', inStock: '' });
+    await toResult('Woman');
+    expect(q('.ccf-sf-pill')).toBeNull();
+    expect(q('.ccf-sf-note').textContent).toBe('M is sold out right now.');
+    expect(btn('Close')).toBeTruthy();
+  });
+
+  test('older theme block without stock data: every size it sells counts as in stock', async () => {
+    await load({ sizeValues: 'S|M|L' });
+    await toResult('Woman');
+    expect(q('.ccf-sf-big b').textContent).toBe('M');
+    expect(q('.ccf-sf-pill').textContent).toBe('Best match');
   });
 
   test('result card: big size, Best match, fit line, my details on the avatar', async () => {

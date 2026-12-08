@@ -123,7 +123,7 @@ describe('screens', () => {
     render(
       <QuantityTiers
         shopDomain={SHOP}
-        config={{ quantityTiers: { enabled: false, heading: 'Buy more, save more', accentColor: '#4F46E5', layout: 'cards', tiers: [{ minQty: 2, percent: 10, badge: '' }] } }}
+        config={{ quantityTiers: { enabled: true, /* phase 81: settings show when on */  heading: 'Buy more, save more', accentColor: '#4F46E5', layout: 'cards', tiers: [{ minQty: 2, percent: 10, badge: '' }] } }}
         onSaveComplete={() => {}}
       />
     );

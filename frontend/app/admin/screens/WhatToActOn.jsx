@@ -62,8 +62,10 @@ export default function WhatToActOn({ shop }) {
 
   return (
     <div style={ui.page}>
+      <div style={{ padding: '4px 2px 0' }}>
       <h1 style={ui.title}>What to Act On</h1>
       <p style={ui.subtitle}>Customers who need your attention right now. To turn a message on or off, use Automation.</p>
+      </div>
 
       {error ? <div role="alert" style={ui.error}>{error}</div> : null}
 
@@ -114,22 +116,22 @@ export default function WhatToActOn({ shop }) {
   );
 }
 
-const font = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+const font = "Inter, -apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif";
 const ui = {
-  page: { maxWidth: 900, margin: '0 auto', padding: '20px 16px 24px', fontFamily: font },
-  title: { fontSize: 20, fontWeight: 650, color: '#303030', margin: 0 },
-  subtitle: { fontSize: 13, color: '#616161', margin: '4px 0 16px' },
-  summary: { fontSize: 14, fontWeight: 600, color: '#303030', margin: '0 2px 10px' },
-  card: { background: '#fff', border: '1px solid #E3E3E3', borderRadius: 12, overflow: 'hidden' },
+  page: { maxWidth: 900, margin: '0 auto', padding: '20px 16px 32px', fontFamily: font, WebkitFontSmoothing: 'antialiased', color: '#303030' },
+  title: { fontSize: 20, lineHeight: '28px', fontWeight: 650, color: '#303030', margin: 0, letterSpacing: '-0.01em' },
+  subtitle: { fontSize: 13, lineHeight: '20px', color: '#616161', margin: '2px 0 16px' },
+  summary: { fontSize: 14, lineHeight: '20px', fontWeight: 650, color: '#303030', margin: '0 2px 10px' },
+  card: { background: '#fff', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)' },
   row: { display: 'flex', gap: 16, padding: '14px 16px', borderBottom: '1px solid #EBEBEB' },
   label: { fontSize: 14, fontWeight: 600, color: '#303030' },
   desc: { fontSize: 13, color: '#616161', marginTop: 2 },
   links: { display: 'flex', gap: 14, marginTop: 6, flexWrap: 'wrap' },
   link: { color: '#005BD3', fontSize: 13, textDecoration: 'none', fontWeight: 500 },
-  big: { fontSize: 18, fontWeight: 650, color: '#303030' },
-  small: { fontSize: 12, color: '#8A8A8A' },
+  big: { fontSize: 20, lineHeight: '24px', fontWeight: 650, color: '#303030' },
+  small: { fontSize: 12, color: '#616161' },
   badgeOn: { fontSize: 11, fontWeight: 600, color: '#0C5132', background: '#CDFEE1', borderRadius: 8, padding: '1px 8px' },
   badgeOff: { fontSize: 11, fontWeight: 600, color: '#616161', background: '#F1F1F1', borderRadius: 8, padding: '1px 8px' },
-  warn: { background: '#FFF5EA', border: '1px solid #FFD79D', color: '#4A2C00', borderRadius: 10, padding: '10px 14px', fontSize: 13, marginBottom: 12 },
-  error: { background: '#FEE9E8', border: '1px solid #FECDC9', color: '#8E1F0B', borderRadius: 10, padding: '10px 14px', fontSize: 13, marginBottom: 12 },
+  warn: { background: '#FFF1E3', color: '#5E4200', borderRadius: 12, padding: '12px 16px', fontSize: 13, marginBottom: 12, boxShadow: '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)' },
+  error: { background: '#FEE9E8', color: '#8E1F0B', borderRadius: 12, padding: '12px 16px', fontSize: 13, marginBottom: 12 },
 };

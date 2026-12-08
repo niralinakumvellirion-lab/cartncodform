@@ -18,20 +18,20 @@ const DS = {
     maxWidth: 1100,
     margin: '0 auto',
     padding: '24px 20px',
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   },
+  // Phase 61: the same card as the other simple pages (no grey border, Polaris shadow).
   card: {
     background: '#ffffff',
-    border: '1px solid #e5e7eb',
     borderRadius: 12,
-    padding: '20px 24px',
-    boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
+    padding: 16,
+    boxShadow: '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)',
     marginBottom: 16,
   },
   cardFlat: {
     background: '#ffffff',
-    border: '1px solid #f0f0f0',
-    borderRadius: 14,
+    boxShadow: '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)',
+    borderRadius: 12,
     padding: '20px 24px',
     marginBottom: 16,
   },
@@ -49,11 +49,10 @@ const DS = {
     fontWeight: 400,
   },
   sectionLabel: {
-    fontSize: 11,
-    fontWeight: 700,
-    color: '#9ca3af',
-    textTransform: 'uppercase',
-    letterSpacing: '0.06em',
+    fontSize: 14,
+    lineHeight: '20px',
+    fontWeight: 650,
+    color: '#303030',
     marginBottom: 10,
   },
   primary: '#303030',
@@ -67,27 +66,28 @@ const DS = {
   gray50: '#f9fafb',
   gray100: '#f3f4f6',
   gray200: '#e5e7eb',
-  gray400: '#9ca3af',
-  gray600: '#4b5563',
-  gray900: '#111827',
+  gray400: '#8A8A8A',
+  gray600: '#616161',
+  gray900: '#303030',
   btnPrimary: {
     background: '#303030',
     color: '#fff',
     border: 'none',
-    borderRadius: 9,
-    padding: '10px 20px',
+    borderRadius: 8,
+    padding: '8px 16px',
     fontSize: 13,
-    fontWeight: 700,
+    fontWeight: 550,
     cursor: 'pointer',
   },
   btnSecondary: {
-    background: '#f3f4f6',
-    color: '#374151',
-    border: '1px solid #e5e7eb',
-    borderRadius: 9,
-    padding: '8px 16px',
+    background: '#fff',
+    color: '#303030',
+    border: 'none',
+    boxShadow: '0 1px 0 #E3E3E3, inset 0 -1px 0 #B5B5B5, 0 0 0 1px #E3E3E3',
+    borderRadius: 8,
+    padding: '7px 14px',
     fontSize: 13,
-    fontWeight: 600,
+    fontWeight: 550,
     cursor: 'pointer',
   },
 };
@@ -157,7 +157,7 @@ function SidebarCalendar({ from, to, onRangeSelect, onClear }) {
 
   return (
     <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12, padding: '14px 16px' }}>
-      <div style={{ fontSize: 13, fontWeight: 700, color: '#111827', marginBottom: 10 }}>
+      <div style={{ fontSize: 13, fontWeight: 600, color: '#303030', marginBottom: 10 }}>
         Custom Range
       </div>
 
@@ -169,12 +169,12 @@ function SidebarCalendar({ from, to, onRangeSelect, onClear }) {
             flex: 1, minWidth: 0,
             background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, padding: '6px 8px',
           }}>
-            <div style={{ fontSize: 10, fontWeight: 600, color: '#9ca3af',
+            <div style={{ fontSize: 10, fontWeight: 600, color: '#8A8A8A',
                           textTransform: 'uppercase', marginBottom: 2 }}>
               {label}
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-              <span style={{ flex: 1, fontSize: 12, color: val ? '#111827' : '#d1d5db',
+              <span style={{ flex: 1, fontSize: 12, color: val ? '#303030' : '#d1d5db',
                              fontWeight: val ? 500 : 400, whiteSpace: 'nowrap',
                              overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {val || '—'}
@@ -185,7 +185,7 @@ function SidebarCalendar({ from, to, onRangeSelect, onClear }) {
                   aria-label={`Clear ${label}`}
                   onClick={(e) => { e.stopPropagation(); setPendingFrom(null); onClear(); }}
                   style={{ background: 'none', border: 'none', cursor: 'pointer',
-                           color: '#9ca3af', fontSize: 14, lineHeight: 1,
+                           color: '#8A8A8A', fontSize: 14, lineHeight: 1,
                            padding: '0 2px', flexShrink: 0 }}
                 >×</button>
               )}
@@ -198,15 +198,15 @@ function SidebarCalendar({ from, to, onRangeSelect, onClear }) {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
         <button type="button" onClick={prevMonth} aria-label="Previous month"
           style={{ background: 'none', border: 'none', cursor: 'pointer',
-                   color: '#6b7280', fontSize: 18, lineHeight: 1, padding: '2px 6px' }}>
+                   color: '#616161', fontSize: 18, lineHeight: 1, padding: '2px 6px' }}>
           ‹
         </button>
-        <span style={{ fontSize: 13, fontWeight: 600, color: '#111827' }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: '#303030' }}>
           {CAL_MONTHS[viewMonth]} {viewYear}
         </span>
         <button type="button" onClick={nextMonth} aria-label="Next month"
           style={{ background: 'none', border: 'none', cursor: 'pointer',
-                   color: '#6b7280', fontSize: 18, lineHeight: 1, padding: '2px 6px' }}>
+                   color: '#616161', fontSize: 18, lineHeight: 1, padding: '2px 6px' }}>
           ›
         </button>
       </div>
@@ -215,7 +215,7 @@ function SidebarCalendar({ from, to, onRangeSelect, onClear }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', marginBottom: 2 }}>
         {CAL_DAYS.map(d => (
           <div key={d} style={{ textAlign: 'center', fontSize: 10, fontWeight: 600,
-                                color: '#9ca3af', padding: '3px 0' }}>
+                                color: '#8A8A8A', padding: '3px 0' }}>
             {d}
           </div>
         ))}
@@ -247,7 +247,7 @@ function SidebarCalendar({ from, to, onRangeSelect, onClear }) {
                 border: (isTod && !isF && !isT) ? `1px solid ${accent}` : 'none',
                 borderRadius: 6,
                 background: (isF || isT) ? accent : inR ? accentLight : 'transparent',
-                color: (isF || isT) ? '#fff' : isTod ? accent : '#374151',
+                color: (isF || isT) ? '#fff' : isTod ? accent : '#4A4A4A',
                 cursor: 'pointer', padding: 0, boxSizing: 'border-box',
               }}
             >
@@ -597,25 +597,25 @@ function PopupsShownPanel({ shop, from, to, open, onClose }) {
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <h2 style={{ fontSize: 16, fontWeight: 700, color: '#111827', margin: 0 }}>Popups Shown</h2>
+          <h2 style={{ fontSize: 16, fontWeight: 600, color: '#303030', margin: 0 }}>Popups Shown</h2>
           <button
             type="button" onClick={onClose} aria-label="Close"
-            style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: '#6b7280', lineHeight: 1 }}
+            style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: '#616161', lineHeight: 1 }}
           >×</button>
         </div>
 
         {loading ? (
-          <div style={{ color: '#9ca3af', fontSize: 13, textAlign: 'center', padding: 32 }}>Loading…</div>
+          <div style={{ color: '#8A8A8A', fontSize: 13, textAlign: 'center', padding: 32 }}>Loading…</div>
         ) : error ? (
           <div style={{ color: '#b91c1c', fontSize: 13, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>{error}</span>
             <button type="button" onClick={() => setPage((p) => p)} style={{
               background: '#f3f4f6', border: 'none', borderRadius: 6, padding: '5px 12px',
-              fontSize: 11, fontWeight: 600, cursor: 'pointer', color: '#374151',
+              fontSize: 11, fontWeight: 600, cursor: 'pointer', color: '#4A4A4A',
             }}>Retry</button>
           </div>
         ) : events.length === 0 ? (
-          <div style={{ color: '#9ca3af', fontSize: 13, textAlign: 'center', padding: 32 }}>
+          <div style={{ color: '#8A8A8A', fontSize: 13, textAlign: 'center', padding: 32 }}>
             No popups shown in this range.
           </div>
         ) : (
@@ -623,24 +623,24 @@ function PopupsShownPanel({ shop, from, to, open, onClose }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, marginBottom: 4 }}>
               <span style={{ color: '#059669', fontWeight: 600 }}>{subscribedTotal} subscribed</span>
               <span style={{ color: '#d1d5db' }}>·</span>
-              <span style={{ color: '#9ca3af' }}>{unknownTotal} unknown</span>
+              <span style={{ color: '#8A8A8A' }}>{unknownTotal} unknown</span>
             </div>
-            <div style={{ fontSize: 12, color: '#9ca3af', marginBottom: 12 }}>{total} total</div>
+            <div style={{ fontSize: 12, color: '#8A8A8A', marginBottom: 12 }}>{total} total</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {events.map((e, i) => (
                 <div key={i} style={{ padding: '10px 12px', border: '1px solid #f3f4f6', borderRadius: 8, fontSize: 13, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ color: '#111827', fontWeight: 500 }}>
+                    <div style={{ color: '#303030', fontWeight: 500 }}>
                       {e.customerId ? `Customer #${e.customerId}` : 'Anonymous visitor'}
                     </div>
-                    <div style={{ color: '#9ca3af', fontSize: 11, marginTop: 2 }}>
+                    <div style={{ color: '#8A8A8A', fontSize: 11, marginTop: 2 }}>
                       {new Date(e.ts).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                       {e.path ? ` · ${e.path}` : ''}
                     </div>
                   </div>
                   {e.subscribed
                     ? <span style={{ flexShrink: 0, fontSize: 11, fontWeight: 600, color: '#059669', background: '#ecfdf5', borderRadius: 4, padding: '2px 7px', whiteSpace: 'nowrap' }}>✓ Subscribed</span>
-                    : <span style={{ flexShrink: 0, fontSize: 11, color: '#9ca3af', whiteSpace: 'nowrap' }}>Unknown</span>
+                    : <span style={{ flexShrink: 0, fontSize: 11, color: '#8A8A8A', whiteSpace: 'nowrap' }}>Unknown</span>
                   }
                 </div>
               ))}
@@ -651,18 +651,18 @@ function PopupsShownPanel({ shop, from, to, open, onClose }) {
                   type="button" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}
                   style={{
                     padding: '5px 12px', fontSize: 12, borderRadius: 6, border: 'none',
-                    background: '#f3f4f6', color: page === 0 ? '#d1d5db' : '#374151',
+                    background: '#f3f4f6', color: page === 0 ? '#d1d5db' : '#4A4A4A',
                     cursor: page === 0 ? 'not-allowed' : 'pointer',
                   }}
                 >Prev</button>
-                <span style={{ fontSize: 12, color: '#6b7280', alignSelf: 'center' }}>
+                <span style={{ fontSize: 12, color: '#616161', alignSelf: 'center' }}>
                   Page {page + 1} of {totalPages}
                 </span>
                 <button
                   type="button" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}
                   style={{
                     padding: '5px 12px', fontSize: 12, borderRadius: 6, border: 'none',
-                    background: '#f3f4f6', color: page + 1 >= totalPages ? '#d1d5db' : '#374151',
+                    background: '#f3f4f6', color: page + 1 >= totalPages ? '#d1d5db' : '#4A4A4A',
                     cursor: page + 1 >= totalPages ? 'not-allowed' : 'pointer',
                   }}
                 >Next</button>
@@ -1192,29 +1192,30 @@ export default function DashboardScreen({ shop }) {
     <div style={{
       display: 'flex',
       flexDirection: 'column',
-      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-      background: '#f9fafb',
+      fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif",
+      WebkitFontSmoothing: 'antialiased',
+      color: '#303030',
+      background: '#F1F1F1',
+      minHeight: '100vh',
     }}>
 
       {/* HEADER */}
       <div style={{
-        position: isMobileView ? 'relative' : 'sticky',
-        top: 0,
-        zIndex: 10,
-        background: '#fff',
-        borderBottom: '1px solid #e5e7eb',
-        padding: '12px 24px',
+        position: 'relative',
+        padding: '20px 20px 4px',
         display: 'flex',
         flexDirection: isMobileView ? 'column' : 'row',
         justifyContent: 'space-between',
         alignItems: isMobileView ? 'flex-start' : 'center',
-        gap: isMobileView ? 10 : 0,
+        // phase 76: the controls move below the title as one row instead of Refresh wrapping on its own
+        flexWrap: 'wrap',
+        gap: isMobileView ? 10 : '12px 16px',
       }}>
-        <div>
-          <h1 style={{ ...DS.pageTitle, fontSize: 18, fontWeight: 700 }}>Dashboard</h1>
-          <p style={{ ...DS.pageSubtitle, marginTop: 2 }}>Showing {showingLabel}</p>
+        <div style={{ minWidth: 0, flex: '1 1 320px' }}>
+          <h1 style={{ ...DS.pageTitle, lineHeight: '28px', letterSpacing: '-0.01em' }}>Dashboard</h1>
+          <p style={{ ...DS.pageSubtitle, marginTop: 2 }}>Money your messages brought back, what was sent, and what to do next · {showingLabel}</p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div data-testid="dash-controls" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: isMobileView ? 'wrap' : 'nowrap', flexShrink: 0 }}>
           <DateRangeFilter
             value={dateFilter}
             onChange={(key) => {
@@ -1235,7 +1236,7 @@ export default function DashboardScreen({ shop }) {
                 padding: '5px 12px',
                 fontSize: 12,
                 fontWeight: dateFilter === 'custom' ? 700 : 500,
-                color: dateFilter === 'custom' ? DS.primary : '#374151',
+                color: dateFilter === 'custom' ? DS.primary : '#4A4A4A',
                 background: dateFilter === 'custom' ? DS.primaryLight : '#f3f4f6',
                 border: `1px solid ${dateFilter === 'custom' ? DS.primary : '#e5e7eb'}`,
                 borderRadius: 20,
@@ -1381,7 +1382,7 @@ export default function DashboardScreen({ shop }) {
                 const allRows = [...reminderRows, ...signalRows].slice(0, 3);
 
                 if (allRows.length === 0) {
-                  return <p style={{ fontSize: 12, color: '#9ca3af', margin: 0 }}>No signals right now — check back later.</p>;
+                  return <p style={{ fontSize: 12, color: '#8A8A8A', margin: 0 }}>No signals right now — check back later.</p>;
                 }
 
                 return allRows.map((row, idx, arr) => {
@@ -1413,9 +1414,9 @@ export default function DashboardScreen({ shop }) {
                               </svg>
                             </div>
                             <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontWeight: 700, fontSize: 14, color: '#111827', marginBottom: 4 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontWeight: 600, fontSize: 14, color: '#303030', marginBottom: 4 }}>
                                 Add your {f.name} offer photo
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 700, background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a', borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap' }}>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 600, background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a', borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap' }}>
                                   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
                                     <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
                                   </svg>
@@ -1432,7 +1433,7 @@ export default function DashboardScreen({ shop }) {
                                     ? navigate(`/admin/email-templates?template=${r.template.id}&focus=photo`)
                                     : navigate('/admin/email-templates')
                                   }
-                                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#303030', color: '#fff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#303030', color: '#fff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
                                 >
                                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
@@ -1476,9 +1477,9 @@ export default function DashboardScreen({ shop }) {
                               </svg>
                             </div>
                             <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontWeight: 700, fontSize: 14, color: '#111827', marginBottom: 4 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontWeight: 600, fontSize: 14, color: '#303030', marginBottom: 4 }}>
                                 Your {f.name} email is ready
-                                <span style={{ fontSize: 11, fontWeight: 700, background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0', borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap' }}>
+                                <span style={{ fontSize: 11, fontWeight: 600, background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0', borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap' }}>
                                   In {daysAway === 0 ? 'today' : daysAway === 1 ? '1 day' : `${daysAway} days`}
                                 </span>
                               </div>
@@ -1491,7 +1492,7 @@ export default function DashboardScreen({ shop }) {
                                   ? navigate(`/admin/email-templates?template=${r.template.id}`)
                                   : navigate('/admin/email-templates')
                                 }
-                                style={{ background: '#16a34a', color: '#fff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                                style={{ background: '#16a34a', color: '#fff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
                               >
                                 Review and send
                               </button>
@@ -1518,16 +1519,16 @@ export default function DashboardScreen({ shop }) {
                             </svg>
                           </div>
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontWeight: 700, fontSize: 14, color: '#111827', marginBottom: 4 }}>
+                            <div style={{ fontWeight: 600, fontSize: 14, color: '#303030', marginBottom: 4 }}>
                               Set up your {f.name} email
                             </div>
-                            <div style={{ fontSize: 12.5, color: '#6b7280', marginBottom: 10 }}>
+                            <div style={{ fontSize: 12.5, color: '#616161', marginBottom: 10 }}>
                               Create a ready-made festival email with your brand colours, then add an offer photo.
                             </div>
                             <button
                               type="button"
                               onClick={() => navigate('/admin/email-templates')}
-                              style={{ background: '#f3f4f6', color: '#374151', border: '1px solid #e5e7eb', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                              style={{ background: '#f3f4f6', color: '#4A4A4A', border: '1px solid #e5e7eb', borderRadius: 8, padding: '7px 14px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
                             >
                               Open email templates
                             </button>
@@ -1542,17 +1543,17 @@ export default function DashboardScreen({ shop }) {
                   return (
                     <div key={sig.type} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', ...sep }}>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: '#111827' }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: '#303030' }}>
                           {SIGNAL_LABELS[sig.type] || sig.type.replace(/_/g, ' ')}
                         </div>
-                        <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2 }}>
+                        <div style={{ fontSize: 11, color: '#8A8A8A', marginTop: 2 }}>
                           {sig.count} customer{sig.count !== 1 ? 's' : ''} · {sig.channel || 'push'}
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => navigate(`/admin/customers?signal=${sig.type}&from=${encodeURIComponent(kpiFrom)}&to=${encodeURIComponent(kpiTo)}`)}
-                        style={{ flexShrink: 0, padding: '5px 12px', fontSize: 11, fontWeight: 700, color: DS.primary, background: DS.primaryLight, border: 'none', borderRadius: 8, cursor: 'pointer' }}
+                        style={{ flexShrink: 0, padding: '5px 12px', fontSize: 11, fontWeight: 600, color: DS.primary, background: DS.primaryLight, border: 'none', borderRadius: 8, cursor: 'pointer' }}
                       >
                         Reach them
                       </button>
@@ -1566,22 +1567,22 @@ export default function DashboardScreen({ shop }) {
             <div style={{ ...DS.card, marginBottom: 0 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                 <div style={{ ...DS.sectionLabel, marginBottom: 0 }}>Recent Sends</div>
-                <a href="/admin/messages" style={{ fontSize: 11, color: '#6b7280', textDecoration: 'none' }}>All →</a>
+                <a href="/admin/messages" style={{ fontSize: 11, color: '#616161', textDecoration: 'none' }}>All →</a>
               </div>
               {recentSendsLoading ? (
                 [1, 2, 3, 4].map(i => (
                   <div key={i} style={{ height: 36, background: '#f3f4f6', borderRadius: 6, marginBottom: 8 }} />
                 ))
               ) : recentSends.length === 0 ? (
-                <p style={{ fontSize: 12, color: '#9ca3af', margin: 0 }}>No sends recorded yet.</p>
+                <p style={{ fontSize: 12, color: '#8A8A8A', margin: 0 }}>No sends recorded yet.</p>
               ) : (
                 recentSends.map((send, idx, arr) => {
                   const dateStr = send.sentAt
                     ? new Date(send.sentAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
                     : '—';
                   const rowStyle = { padding: '7px 0', borderBottom: idx < arr.length - 1 ? '1px solid #f9fafb' : 'none', display: 'flex', gap: 10, alignItems: 'flex-start' };
-                  const titleStyle = { fontSize: 12, fontWeight: 600, color: '#111827', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
-                  const subStyle = { fontSize: 10, color: '#9ca3af', marginTop: 2 };
+                  const titleStyle = { fontSize: 12, fontWeight: 600, color: '#303030', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+                  const subStyle = { fontSize: 10, color: '#8A8A8A', marginTop: 2 };
                   const rightStyle = { textAlign: 'right', flexShrink: 0 };
 
                   if (send.kind === 'festival') {
@@ -1600,7 +1601,7 @@ export default function DashboardScreen({ shop }) {
                   }
 
                   const outColor = (send.outcome === 'delivered' || send.outcome === 'clicked' || send.outcome === 'converted')
-                    ? '#16a34a' : send.outcome === 'failed' ? '#dc2626' : '#9ca3af';
+                    ? '#16a34a' : send.outcome === 'failed' ? '#dc2626' : '#8A8A8A';
                   return (
                     <div key={send._id} style={rowStyle}>
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -1653,13 +1654,13 @@ export default function DashboardScreen({ shop }) {
                 padding: '12px 16px',
                 borderBottom: '1px solid #f3f4f6',
                 fontSize: 12,
-                fontWeight: 700,
-                color: '#111827',
+                fontWeight: 600,
+                color: '#303030',
               }}>
                 Coming up
               </div>
               {upcomingFestivals.slice(0, 5).length === 0 ? (
-                <div style={{ padding: '24px 16px', textAlign: 'center', color: '#9ca3af', fontSize: 12 }}>
+                <div style={{ padding: '24px 16px', textAlign: 'center', color: '#8A8A8A', fontSize: 12 }}>
                   No upcoming festivals.
                 </div>
               ) : (
@@ -1725,7 +1726,7 @@ export default function DashboardScreen({ shop }) {
                         <div style={{
                           fontSize: 13,
                           fontWeight: 600,
-                          color: '#111827',
+                          color: '#303030',
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
@@ -1735,7 +1736,7 @@ export default function DashboardScreen({ shop }) {
                         <div style={{
                           fontSize: 11,
                           marginTop: 2,
-                          color: urgent ? DS.warning : '#9ca3af',
+                          color: urgent ? DS.warning : '#8A8A8A',
                           display: 'flex',
                           alignItems: 'center',
                           gap: 4,
@@ -1748,7 +1749,7 @@ export default function DashboardScreen({ shop }) {
                           {festivalReminder && festivalReminder.festival && festivalReminder.festival.name === f.name && (() => {
                             if (festivalReminder.state === 'photo_missing') {
                               return (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10, fontWeight: 700, background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a', borderRadius: 999, padding: '1px 6px', whiteSpace: 'nowrap' }}>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10, fontWeight: 600, background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a', borderRadius: 999, padding: '1px 6px', whiteSpace: 'nowrap' }}>
                                   <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
                                   Photo missing
                                 </span>
@@ -1756,7 +1757,7 @@ export default function DashboardScreen({ shop }) {
                             }
                             if (festivalReminder.state === 'ready') {
                               return (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10, fontWeight: 700, background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0', borderRadius: 999, padding: '1px 6px', whiteSpace: 'nowrap' }}>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10, fontWeight: 600, background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0', borderRadius: 999, padding: '1px 6px', whiteSpace: 'nowrap' }}>
                                   <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                                   Photo ready
                                 </span>
@@ -1779,8 +1780,8 @@ export default function DashboardScreen({ shop }) {
                   padding: '12px 16px',
                   borderBottom: '1px solid #f3f4f6',
                   fontSize: 12,
-                  fontWeight: 700,
-                  color: '#111827',
+                  fontWeight: 600,
+                  color: '#303030',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
@@ -1792,7 +1793,7 @@ export default function DashboardScreen({ shop }) {
                     borderRadius: 20,
                     padding: '2px 8px',
                     fontSize: 11,
-                    fontWeight: 700,
+                    fontWeight: 600,
                   }}>
                     {newSubscribers.length}
                   </span>
@@ -1813,14 +1814,14 @@ export default function DashboardScreen({ shop }) {
                       <div style={{
                         fontSize: 12,
                         fontWeight: 600,
-                        color: '#111827',
+                        color: '#303030',
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                       }}>
                         {sub.email || 'Anonymous'}
                       </div>
-                      <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 1 }}>
+                      <div style={{ fontSize: 11, color: '#8A8A8A', marginTop: 1 }}>
                         {sub.subscribedAt
                           ? new Date(sub.subscribedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                           : 'recently'}
@@ -1845,7 +1846,7 @@ export default function DashboardScreen({ shop }) {
                             border: 'none',
                             cursor: sendingTo === sub.profileId ? 'not-allowed' : 'pointer',
                             background: sendingTo === sub.profileId ? '#e5e7eb' : DS.primary,
-                            color: sendingTo === sub.profileId ? '#9ca3af' : '#fff',
+                            color: sendingTo === sub.profileId ? '#8A8A8A' : '#fff',
                             fontSize: 11,
                             fontWeight: 600,
                             opacity: sendingTo === sub.profileId ? 0.7 : 1,
@@ -1904,11 +1905,11 @@ export default function DashboardScreen({ shop }) {
               alignItems: 'center',
             }}>
               <div>
-                <div style={{ fontSize: 15, fontWeight: 700,
-                              color: '#111827' }}>
+                <div style={{ fontSize: 15, fontWeight: 600,
+                              color: '#303030' }}>
                   {selectedFestival.emoji} {selectedFestival.name} Notification
                 </div>
-                <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 2 }}>
+                <div style={{ fontSize: 12, color: '#8A8A8A', marginTop: 2 }}>
                   Edit and preview before sending
                 </div>
               </div>
@@ -1919,7 +1920,7 @@ export default function DashboardScreen({ shop }) {
                   setSendingNow(false);
                 }}
                 style={{ background: 'none', border: 'none',
-                         fontSize: 20, cursor: 'pointer', color: '#9ca3af' }}>
+                         fontSize: 20, cursor: 'pointer', color: '#8A8A8A' }}>
                 ✕
               </button>
             </div>
@@ -1975,10 +1976,10 @@ export default function DashboardScreen({ shop }) {
                     )}
                   </div>
                   <div>
-                    <div style={{ fontSize: 15, fontWeight: 600, color: '#111827' }}>
+                    <div style={{ fontSize: 15, fontWeight: 600, color: '#303030' }}>
                       {selectedFestival.name}
                     </div>
-                    <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 2 }}>
+                    <div style={{ fontSize: 12, color: '#8A8A8A', marginTop: 2 }}>
                       {formatFestivalDate(selectedFestival.date)}
                     </div>
                   </div>
@@ -1987,7 +1988,7 @@ export default function DashboardScreen({ shop }) {
                 {/* Title */}
                 <div style={{ marginBottom: 16 }}>
                   <label style={{ fontSize: 12, fontWeight: 600,
-                                  color: '#374151', display: 'block',
+                                  color: '#4A4A4A', display: 'block',
                                   marginBottom: 6 }}>
                     Notification Title
                   </label>
@@ -2004,7 +2005,7 @@ export default function DashboardScreen({ shop }) {
                 {/* Body */}
                 <div style={{ marginBottom: 16 }}>
                   <label style={{ fontSize: 12, fontWeight: 600,
-                                  color: '#374151', display: 'block',
+                                  color: '#4A4A4A', display: 'block',
                                   marginBottom: 6 }}>
                     Message
                   </label>
@@ -2059,7 +2060,7 @@ export default function DashboardScreen({ shop }) {
                     See formatLocalDateTimeInput in QuietHoursWarning.jsx. */}
                 <div style={{ marginBottom: 20 }}>
                   <label style={{ fontSize: 12, fontWeight: 600,
-                                  color: '#374151', display: 'block',
+                                  color: '#4A4A4A', display: 'block',
                                   marginBottom: 6 }}>
                     Schedule Date & Time ({quietSettings.timezone || 'Asia/Kolkata'})
                   </label>
@@ -2117,7 +2118,7 @@ export default function DashboardScreen({ shop }) {
                       flex: 1, padding: '10px 0', borderRadius: 8,
                       border: 'none',
                       background: (sendingNow || multiDateMode) ? '#8A8A8A' : '#303030',
-                      color: '#fff', fontSize: 13, fontWeight: 700,
+                      color: '#fff', fontSize: 13, fontWeight: 600,
                       cursor: (sendingNow || multiDateMode) ? 'not-allowed' : 'pointer',
                       opacity: (sendingNow || multiDateMode) ? 0.5 : 1,
                       display: 'flex', alignItems: 'center',
@@ -2181,7 +2182,7 @@ export default function DashboardScreen({ shop }) {
                       flex: 1, padding: '10px 0', borderRadius: 8,
                       border: 'none',
                       background: multiDateEmpty ? '#86efac' : '#16a34a',
-                      color: '#fff', fontSize: 13, fontWeight: 700,
+                      color: '#fff', fontSize: 13, fontWeight: 600,
                       cursor: multiDateEmpty ? 'not-allowed' : 'pointer',
                       opacity: multiDateEmpty ? 0.6 : 1,
                     }}>
@@ -2232,8 +2233,8 @@ export default function DashboardScreen({ shop }) {
                     style={{
                       flex: 1, padding: '10px 0', borderRadius: 8,
                       border: '1px solid #e5e7eb', background: '#fff',
-                      color: multiDateEmpty ? '#d1d5db' : '#374151',
-                      fontSize: 13, fontWeight: 700,
+                      color: multiDateEmpty ? '#d1d5db' : '#4A4A4A',
+                      fontSize: 13, fontWeight: 600,
                       cursor: multiDateEmpty ? 'not-allowed' : 'pointer',
                     }}>
                     Add to Queue
@@ -2255,7 +2256,7 @@ export default function DashboardScreen({ shop }) {
                 flexDirection: 'column',
                 gap: 16,
               }}>
-                <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8',
+                <div style={{ fontSize: 10, fontWeight: 600, color: '#94a3b8',
                               textTransform: 'uppercase', letterSpacing: '0.08em',
                               textAlign: 'center' }}>
                   Live Preview
@@ -2287,7 +2288,7 @@ export default function DashboardScreen({ shop }) {
                         justifyContent: 'space-between',
                         background: '#f2f2f7',
                       }}>
-                        <span style={{ fontSize: 8, fontWeight: 700,
+                        <span style={{ fontSize: 8, fontWeight: 600,
                                        color: '#111' }}>9:41</span>
                         <span style={{ fontSize: 8, color: '#111' }}>
                           ●●● ▲ 🔋
@@ -2311,7 +2312,7 @@ export default function DashboardScreen({ shop }) {
                             background: '#303030', borderRadius: 3,
                             flexShrink: 0,
                           }} />
-                          <span style={{ fontSize: 8, fontWeight: 700,
+                          <span style={{ fontSize: 8, fontWeight: 600,
                                          color: '#555', flex: 1 }}>
                             ShopiReachBoost AI
                           </span>
@@ -2325,7 +2326,7 @@ export default function DashboardScreen({ shop }) {
                         }}>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{
-                              fontSize: 10, fontWeight: 700, color: '#111',
+                              fontSize: 10, fontWeight: 600, color: '#111',
                               marginBottom: 2,
                               overflow: 'hidden', textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',
@@ -2407,7 +2408,7 @@ export default function DashboardScreen({ shop }) {
                         <div style={{ width: 12, height: 12,
                                       background: '#303030', borderRadius: 3,
                                       flexShrink: 0 }} />
-                        <span style={{ fontSize: 8, fontWeight: 700,
+                        <span style={{ fontSize: 8, fontWeight: 600,
                                        color: 'rgba(255,255,255,0.7)', flex: 1 }}>
                           ShopiReachBoost AI
                         </span>
@@ -2421,7 +2422,7 @@ export default function DashboardScreen({ shop }) {
                       }}>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{
-                            fontSize: 10, fontWeight: 700, color: '#fff',
+                            fontSize: 10, fontWeight: 600, color: '#fff',
                             marginBottom: 2,
                             overflow: 'hidden', textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
