@@ -261,3 +261,17 @@ test('the admin copy of the game is the storefront game (run npm run sync:game a
   expect(norm(path.join(__dirname, '../public/ccf-game.js')))
     .toBe(norm(path.join(__dirname, '../../extensions/cartncodform-embed/assets/ccf-game.js')));
 });
+
+// Phase 83g — ready-made colour boxes in Game look.
+test('Game look: colour boxes set the colour in one click; the chosen one is marked', async () => {
+  await renderScreen();
+  fireEvent.click(screen.getByRole('button', { name: 'Game look' }));
+  const group = screen.getByRole('radiogroup', { name: 'Ready-made colours' });
+  const boxes = within(group).getAllByRole('radio');
+  expect(boxes).toHaveLength(8);
+  expect(within(group).getByRole('radio', { name: 'Yellow' })).toHaveAttribute('aria-checked', 'true'); // #F5C518 in SETTINGS
+  fireEvent.click(within(group).getByRole('radio', { name: 'Purple' }));
+  expect(screen.getByLabelText('Colour hex')).toHaveValue('#8B5CF6');
+  expect(within(group).getByRole('radio', { name: 'Purple' })).toHaveAttribute('aria-checked', 'true');
+  expect(within(group).getByRole('radio', { name: 'Yellow' })).toHaveAttribute('aria-checked', 'false');
+});
