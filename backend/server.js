@@ -45,6 +45,7 @@ const { isAtLimit } = require('./utils/planUsage');
 const { recheckPaidPlans } = require('./utils/subscriptionSync');
 const { isPartnerApiConfigured } = require('./utils/partnerApi');
 const { cleanupExpiredPrepaidCodes } = require('./utils/prepaidOffer');
+const { cleanupExpiredGameCodes } = require('./utils/playWin');
 const { fetchProductImage, productRefFromUrl } = require('./utils/productImage');
 const { logBroadcastSend } = require('./services/sendLogService');
 
@@ -155,6 +156,7 @@ const attributionLimiter = rateLimit({
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/app-config', require('./routes/appConfig'));
 app.use('/api/billing', require('./routes/billing'));
 app.use('/api/onboarding', require('./routes/onboarding'));
 app.use('/api/reviews', require('./routes/reviews'));
@@ -170,6 +172,7 @@ const profilesRouter = require('./routes/profiles');
 app.use('/api/profiles', profilesRouter);
 app.use('/api/discounts', discountRouter);
 app.use('/api/prepaid-offer', require('./routes/prepaidOffer'));
+app.use('/api/play-win', require('./routes/playWin'));
 // requireAuth-protected admin endpoint (Phase 2 attribution activity) — no
 // rate limiter, matching /api/profiles and /api/discounts above: those
 // limiters are reserved for the public, unauthenticated storefront routes.
@@ -199,6 +202,7 @@ app.use('/apps/cartncodform/reviews', require('./routes/reviewsProxy'));
 app.use('/apps/cartncodform/size-finder', require('./routes/sizeFinderProxy'));
 app.use('/apps/cartncodform/restock', require('./routes/restockProxy'));
 app.use('/apps/cartncodform/price-drop', require('./routes/priceDropProxy'));
+app.use('/apps/cartncodform/game', require('./routes/playWinProxy'));
 app.use('/apps/cartncodform', proxyRouter);
 app.use('/api/size-finder', require('./routes/sizeFinder'));
 app.use('/api/restock', require('./routes/restock'));
@@ -1257,6 +1261,7 @@ async function retryPendingCompliance() {
   }
 }
 
+let lastBetaSyncAt = 0;
 async function runPollerTick() {
   try {
     await processScheduledJobs();
@@ -1279,6 +1284,15 @@ async function runPollerTick() {
     console.error('[billing] daily plan check error (poller tick):', err.message);
   }
   try {
+    // Beta stores: start trials, pause when payment is due, lift our pause when paid (every 5 min).
+    if (Date.now() - lastBetaSyncAt >= 5 * 60 * 1000) {
+      lastBetaSyncAt = Date.now();
+      await require('./utils/betaAccess').syncAllBetaStores();
+    }
+  } catch (err) {
+    console.error('[beta] sync error (poller tick):', err.message);
+  }
+  try {
     // Back in stock: check waited-for variants and send alerts (own 5-min gate per shop inside).
     await require('./services/restock').processRestock();
   } catch (err) {
@@ -1295,6 +1309,11 @@ async function runPollerTick() {
   } catch (err) {
     console.error('[prepaid] code clean-up error (poller tick):', err.message);
   }
+  try {
+    await cleanupExpiredGameCodes();
+  } catch (err) {
+    console.error('[game] code clean-up error (poller tick):', err.message);
+  }
 }
 setInterval(runPollerTick, 30 * 1000);
 console.log('[automation] Scheduled job poller started (30s interval; nightly signals gated inside; festival queue sender runs after each tick)');
@@ -1302,6 +1321,7 @@ console.log('[automation] Scheduled job poller started (30s interval; nightly si
 // --- Boot ---------------------------------------------------------------
 async function start() {
   await connectDB();
+  require('./utils/appCredentials').startBetaAppRefresh();
   if (process.env.NODE_ENV === 'production' && !isPartnerApiConfigured()) {
     console.warn('[billing] Partner API is not set up (SHOPIFY_PARTNER_ID, SHOPIFY_PARTNER_API_TOKEN, SHOPIFY_PARTNER_APP_ID): '
       + 'plan changes on Shopify App Pricing cannot be confirmed and cancellations are not noticed.');

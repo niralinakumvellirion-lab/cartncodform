@@ -21,6 +21,10 @@ const ACTION_OPTS = [
   ['staff_role_changed','Changed staff role'],
   ['staff_deactivated', 'Deactivated staff'],
   ['staff_reactivated', 'Reactivated staff'],
+  ['beta_app_added',    'Added beta seller'],
+  ['beta_app_changed',  'Changed beta seller'],
+  ['beta_payment_recorded', 'Recorded beta payment'],
+  ['beta_trial_extended',   'Extended beta trial'],
 ];
 
 const ROLE_CHIP = {

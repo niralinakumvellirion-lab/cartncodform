@@ -3,7 +3,6 @@ const crypto = require('crypto');
 const Store = require('../models/Store');
 const OAuthState = require('../models/OAuthState');
 const {
-  SHOPIFY_API_KEY,
   buildAuthUrl,
   verifyHmac,
   exchangeCodeForToken,
@@ -22,6 +21,12 @@ const router = express.Router();
 // Embedded-app URL handle in Shopify admin. Live: 'cartncod-form'. The dev app sets
 // SHOPIFY_APP_HANDLE in backend/.env.dev (see utils/appHandle.js).
 const { APP_HANDLE } = require('../utils/appHandle');
+const { appForShop, betaAppForShop } = require('../utils/appCredentials');
+
+// The handle of the app this shop runs (its early-access app, else the main app).
+function handleForShop(shop) {
+  return appForShop(shop).handle || APP_HANDLE;
+}
 
 // Build the public base URL of THIS backend. In production BACKEND_URL must be
 // set (e.g. https://api.shopireachboost.com) so the OAuth redirect_uri
@@ -45,7 +50,7 @@ router.get('/install', async (req, res) => {
       return res.status(400).json({ error: 'Missing or invalid ?shop=your-store.myshopify.com' });
     }
 
-    if (!SHOPIFY_API_KEY) {
+    if (!appForShop(shop).clientId) {
       return res.status(500).json({ error: 'SHOPIFY_API_KEY is not configured on the backend' });
     }
 
@@ -181,7 +186,13 @@ router.get('/callback', async (req, res) => {
     );
 
     // Return the merchant into the embedded app inside Shopify Admin.
-    const dashboardUrl = `https://admin.shopify.com/store/${shopDomain.replace('.myshopify.com', '')}/apps/${APP_HANDLE}`;
+    const dashboardUrl = `https://admin.shopify.com/store/${shopDomain.replace('.myshopify.com', '')}/apps/${handleForShop(shopDomain)}`;
+
+    // Beta store (its own early-access app): no Shopify billing. Start its trial and go to the app.
+    if (betaAppForShop(shopDomain)) {
+      await require('../utils/betaAccess').syncBetaStoreForShop(shopDomain);
+      return res.redirect(dashboardUrl);
+    }
 
     // Check for an existing active subscription. If found, sync it
     // locally and go straight to the dashboard.
@@ -287,7 +298,7 @@ router.get('/billing/callback', async (req, res) => {
   try {
     const shop = (req.query.shop || '').toString().trim().toLowerCase();
     const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
-    const dashboardUrl = `https://admin.shopify.com/store/${shop.replace('.myshopify.com', '')}/apps/${APP_HANDLE}`;
+    const dashboardUrl = `https://admin.shopify.com/store/${shop.replace('.myshopify.com', '')}/apps/${handleForShop(shop)}`;
 
     if (!shop) {
       return res.redirect(frontendUrl);

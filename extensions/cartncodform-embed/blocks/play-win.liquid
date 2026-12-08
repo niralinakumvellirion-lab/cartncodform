@@ -1,0 +1,27 @@
+{% comment %}
+  "Play & win" — a strip on the product page that opens a 30-second catch game. The score wins an
+  extra discount code (meant for paying online). Settings come from the app at runtime
+  (ccf-game.js, App Proxy /apps/cartncodform/game). Nothing shows when the game is off.
+{% endcomment %}
+{%- assign ccf_pw_img = product.selected_or_first_available_variant.featured_image | default: product.featured_image -%}
+<div
+  id="ccf-pw-root"
+  data-shop="{{ shop.permanent_domain | escape }}"
+  data-shop-name="{{ shop.name | escape }}"
+  data-product-id="{{ product.id }}"
+  data-product-title="{{ product.title | escape }}"
+  {%- if ccf_pw_img %} data-product-image="{{ ccf_pw_img | image_url: width: 160, height: 160, crop: 'top' }}"{% endif %}
+  data-design-mode="{{ request.design_mode }}"
+></div>
+<script src="{{ 'ccf-game.js' | asset_url }}" defer></script>
+
+{% schema %}
+{
+  "name": "Play & win",
+  "target": "section",
+  "enabled_on": {
+    "templates": ["product"]
+  },
+  "settings": []
+}
+{% endschema %}
