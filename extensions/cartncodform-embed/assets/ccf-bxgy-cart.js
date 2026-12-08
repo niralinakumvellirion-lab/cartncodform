@@ -237,15 +237,16 @@
     '.ccfbx-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid #eee;font-weight:700;font-size:17px}' +
     '.ccfbx-x{background:none;border:0;font-size:22px;cursor:pointer;line-height:1;color:#111}' +
     '.ccfbx-body{flex:1;overflow:auto;padding:14px 16px}' +
-    '.ccfbx-prog{background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:12px}' +
-    '.ccfbx-msg{font-size:14px;font-weight:600;text-align:center;margin:0 0 12px}' +
-    '.ccfbx-steps{display:flex;align-items:flex-start;justify-content:space-between;position:relative}' +
-    '.ccfbx-line{position:absolute;top:20px;left:24px;right:24px;height:4px;background:#E5E7EB;border-radius:2px}' +
-    '.ccfbx-fill{height:100%;background:#16A34A;border-radius:2px;transition:width .3s}' +
-    '.ccfbx-step{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;width:72px;text-align:center}' +
-    '.ccfbx-dot{width:44px;height:44px;border-radius:50%;border:3px solid #D1D5DB;background:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;line-height:1.1}' +
+    '.ccfbx-prog{padding:14px 2px 6px}' +
+    '.ccfbx-steps{display:flex;justify-content:space-between;position:relative}' +
+    '.ccfbx-line{position:absolute;top:21px;left:24px;right:24px;height:3px;background:#E5E7EB;border-radius:3px}' +
+    // Dawn hides empty divs (div:empty{display:none}): keep the bar's fill visible.
+    '.ccfbx-fill{display:block!important;height:100%;background:#16A34A;border-radius:3px;transition:width .4s ease}' +
+    '.ccfbx-step{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;width:64px;text-align:center}' +
+    '.ccfbx-dot{width:46px;height:46px;border-radius:50%;border:2px solid #D1D5DB;background:#fff;color:#6B7280;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;line-height:1.1;padding:0 4px;transition:all .3s}' +
+    '.ccfbx-step.next .ccfbx-dot{border-color:#16A34A;color:#15803D}' +
     '.ccfbx-step.on .ccfbx-dot{border-color:#16A34A;background:#16A34A;color:#fff}' +
-    '.ccfbx-lab{font-size:11px;margin-top:4px;color:#374151;font-weight:600}' +
+    '.ccfbx-lab{font-size:11px;margin-top:6px;color:#6B7280;font-weight:600;white-space:nowrap}' +
     '.ccfbx-step.on .ccfbx-lab{color:#15803D}' +
     '.ccfbx-items{margin-top:14px}' +
     '.ccfbx-item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #f1f1f1}' +
@@ -298,7 +299,7 @@
     '.ccfbx-inl.page{max-width:var(--page-width,120rem);margin:0 auto;padding-left:1.5rem;padding-right:1.5rem}' +
     '@media (min-width:750px){.ccfbx-inl.page{padding-left:5rem;padding-right:5rem}.ccfbx-inl.page .ccfbx-grid .ccfbx-card{flex-basis:18%}}' +
     '.ccfbx-inl.page.top{padding-top:16px}' +
-    '.drawer__inner > .ccfbx-inl.top{padding:0 1.5rem 10px}' +
+    '.drawer__inner > .ccfbx-inl.top{padding:0 1.5rem 4px;border-bottom:1px solid rgba(0,0,0,.08)}' +
     'cart-drawer-items > .ccfbx-inl.bottom{padding:6px 0 14px}' +
     '.ccfbx-inl .ccfbx-busy-in{opacity:.6;pointer-events:none}';
 
@@ -422,26 +423,30 @@
     state.changed = false;
   }
 
+  /**
+   * Clean step bar: circles joined by a line, no box and no sentence.
+   *   (Buy 1) No discount — (Buy 2) Get 1 free — (Buy 3) Get 2 free ...
+   * Reached circles are green; the line fills up to the shopper's count.
+   */
   function progressHtml(offer) {
-    var tiers = offer.tiers;
     var paid = state.paid || 0;
-    var next = nextTier(tiers, paid);
-    var reached = reachedTier(tiers, paid);
-    var msg = next
-      ? 'You can still buy ' + (next.minQty - paid) + ' more to get ' + next.freeQty + ' free'
-      : 'You unlocked ' + reached.freeQty + ' free item' + (reached.freeQty > 1 ? 's' : '') + '!';
-    var last = tiers[tiers.length - 1].minQty;
-    var first = tiers[0].minQty;
-    var pct = tiers.length === 1 ? (paid >= first ? 100 : 0)
-      : Math.max(0, Math.min(100, ((paid - first) / (last - first)) * 100));
-    var steps = tiers.map(function (t) {
-      var on = paid >= t.minQty;
-      return '<div class="ccfbx-step' + (on ? ' on' : '') + '"><div class="ccfbx-dot">' + (on ? '✓' : 'Buy<br>' + t.minQty) + '</div>' +
-        '<div class="ccfbx-lab">Buy ' + t.minQty + '<br>Get ' + t.freeQty + ' free</div></div>';
+    var steps = offer.tiers[0].minQty > 1 ? [{ q: 1, label: 'No discount' }] : [];
+    offer.tiers.forEach(function (t) { steps.push({ q: t.minQty, label: 'Get ' + t.freeQty + ' free' }); });
+    var at = -1;
+    steps.forEach(function (st, i) { if (paid >= st.q) at = i; });
+    var fill = 0;
+    if (steps.length > 1 && at >= 0) {
+      var part = 0;
+      if (at < steps.length - 1) part = (paid - steps[at].q) / (steps[at + 1].q - steps[at].q);
+      fill = Math.min(100, ((at + Math.max(0, Math.min(1, part))) / (steps.length - 1)) * 100);
+    }
+    var dots = steps.map(function (st, i) {
+      var cls = i <= at ? ' on' : i === at + 1 ? ' next' : '';
+      return '<div class="ccfbx-step' + cls + '"><div class="ccfbx-dot">Buy ' + st.q + '</div>' +
+        '<div class="ccfbx-lab">' + esc(st.label) + '</div></div>';
     }).join('');
-    return '<div class="ccfbx-prog" style="border-color:' + esc(offer.accentColor || '#BBF7D0') + '33">' +
-      '<p class="ccfbx-msg">' + esc(msg) + '</p>' +
-      '<div class="ccfbx-steps"><div class="ccfbx-line"><div class="ccfbx-fill" style="width:' + pct + '%"></div></div>' + steps + '</div></div>';
+    return '<div class="ccfbx-prog" role="img" aria-label="' + esc('Bought ' + paid + '. ' + steps.map(function (st) { return 'Buy ' + st.q + ': ' + st.label; }).join(', ')) + '">' +
+      '<div class="ccfbx-steps"><div class="ccfbx-line"><div class="ccfbx-fill" style="width:' + fill + '%"></div></div>' + dots + '</div></div>';
   }
 
   function itemsHtml(cart) {
