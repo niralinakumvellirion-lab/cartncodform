@@ -36,6 +36,7 @@ const DEFAULT_VOLUME = {
   combinesWith: { productDiscounts: false, orderDiscounts: false, shippingDiscounts: false },
   tiers: DEFAULT_TIERS,
   freeItems: { mode: 'any', products: [] },
+  progressColor: '#16A34A',
 };
 
 const VOLUME_KEYS = Object.keys(DEFAULT_VOLUME);
@@ -136,6 +137,7 @@ function sanitizeOffer(raw, base) {
     variantPicker: bv.variantPicker === true,
     combinesWith: sanitizeCombinesWith(bv.combinesWith),
     tiers: Array.isArray(bv.tiers) ? bv.tiers : DEFAULT_TIERS,
+    progressColor: /^#[0-9A-Fa-f]{6}$/.test(String(bv.progressColor || '')) ? bv.progressColor : '#16A34A',
     freeItems: bv.freeItems && bv.freeItems.mode === 'products'
       ? { mode: 'products', products: bv.freeItems.products || [] }
       : { mode: 'any', products: [] },
@@ -154,6 +156,10 @@ function sanitizeOffer(raw, base) {
   Object.assign(volume, sanitizeTierDisplay(src));
   if (src.combinesWith !== undefined) volume.combinesWith = sanitizeCombinesWith(src.combinesWith);
   if (src.freeItems !== undefined) volume.freeItems = sanitizeFreeItems(src.freeItems);
+  if (src.progressColor !== undefined) {
+    if (!/^#[0-9A-Fa-f]{6}$/.test(String(src.progressColor || ''))) throw new Error('progressColor must be a #RRGGBB colour');
+    volume.progressColor = src.progressColor;
+  }
 
   // The discount type and the tier values belong together, so a type change must come with its tiers.
   if (src.discountType !== undefined) {
@@ -292,7 +298,10 @@ function publicOffer(offer) {
     accentColor: /^#[0-9A-Fa-f]{6}$/.test(String(v.accentColor || '')) ? v.accentColor : DEFAULT_ACCENT,
     ...publicTierDisplay(v),
     tiers: publicTiers(v.tiers),
-    ...(normalizeDiscountType(v.discountType) === 'bxgy' ? { freeItems: publicFreeItems(v.freeItems) } : {}),
+    ...(normalizeDiscountType(v.discountType) === 'bxgy' ? {
+      freeItems: publicFreeItems(v.freeItems),
+      progressColor: /^#[0-9A-Fa-f]{6}$/.test(String(v.progressColor || '')) ? v.progressColor : '#16A34A',
+    } : {}),
   };
 }
 

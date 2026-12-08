@@ -65,3 +65,13 @@ describe('bxgy function', () => {
     expect(run(input(pool, [line(1, 1, 2, 500), line(2, 7, 1, 200, true)])).operations).toHaveLength(1);
   });
 });
+
+describe('bxgy progress bar colour', () => {
+  test('saved, checked and sent to the storefront', () => {
+    const o = sanitizeOffer({ name: 'B', enabled: true, discountType: 'bxgy', tiers: TIERS, progressColor: '#DC2626' });
+    expect(o.volume.progressColor).toBe('#DC2626');
+    expect(publicOffer(o).progressColor).toBe('#DC2626');
+    expect(sanitizeOffer({}).volume.progressColor).toBe('#16A34A');
+    expect(() => sanitizeOffer({ progressColor: 'red' })).toThrow(/progressColor/);
+  });
+});

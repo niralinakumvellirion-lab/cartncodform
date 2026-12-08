@@ -241,13 +241,13 @@
     '.ccfbx-steps{display:flex;justify-content:space-between;position:relative}' +
     '.ccfbx-line{position:absolute;top:21px;left:24px;right:24px;height:3px;background:#E5E7EB;border-radius:3px}' +
     // Dawn hides empty divs (div:empty{display:none}): keep the bar's fill visible.
-    '.ccfbx-fill{display:block!important;height:100%;background:#16A34A;border-radius:3px;transition:width .4s ease}' +
+    '.ccfbx-fill{display:block!important;height:100%;background:var(--ccfbx-c,#16A34A);border-radius:3px;transition:width .4s ease}' +
     '.ccfbx-step{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;width:64px;text-align:center}' +
     '.ccfbx-dot{width:46px;height:46px;border-radius:50%;border:2px solid #D1D5DB;background:#fff;color:#6B7280;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;line-height:1.1;padding:0 4px;transition:all .3s}' +
-    '.ccfbx-step.next .ccfbx-dot{border-color:#16A34A;color:#15803D}' +
-    '.ccfbx-step.on .ccfbx-dot{border-color:#16A34A;background:#16A34A;color:#fff}' +
+    '.ccfbx-step.next .ccfbx-dot{border-color:var(--ccfbx-c,#16A34A);color:var(--ccfbx-c,#16A34A)}' +
+    '.ccfbx-step.on .ccfbx-dot{border-color:var(--ccfbx-c,#16A34A);background:var(--ccfbx-c,#16A34A);color:#fff}' +
     '.ccfbx-lab{font-size:11px;margin-top:6px;color:#6B7280;font-weight:600;white-space:nowrap}' +
-    '.ccfbx-step.on .ccfbx-lab{color:#15803D}' +
+    '.ccfbx-step.on .ccfbx-lab{color:var(--ccfbx-c,#15803D)}' +
     '.ccfbx-items{margin-top:14px}' +
     '.ccfbx-item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #f1f1f1}' +
     '.ccfbx-item img,.ccfbx-card img{object-fit:cover;border-radius:8px;background:#f5f5f5}' +
@@ -264,9 +264,12 @@
     '.ccfbx-banner{margin:14px 0 8px;padding:8px 10px;border-radius:10px;background:#F0FDF4;color:#15803D;font-size:13px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px}' +
     '.ccfbx-banner.locked{background:#FEF3C7;color:#92400E}' +
     '.ccfbx-more{background:none;border:0;color:#111;font-weight:700;cursor:pointer;font-size:13px;white-space:nowrap;text-decoration:underline}' +
-    '.ccfbx-grid{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x mandatory}' +
-    '.ccfbx-grid .ccfbx-card{flex:0 0 31%;scroll-snap-align:start}' +
-    '.ccfbx-grid.all{display:grid;grid-template-columns:repeat(2,1fr);overflow:visible}' +
+    '.ccfbx-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}' +
+    '.ccfbx-grid .ccfbx-card{height:100%}' +
+    '.ccfbx-card .ccfbx-link b{min-height:2.6em;line-height:1.3}' +
+    '.ccfbx-pr{min-height:1.4em;display:block}' +
+    '.ccfbx-opt{display:block!important;min-height:30px}' +
+    '.ccfbx-card .ccfbx-add{margin-top:auto;width:100%}' +
     '.ccfbx-sub{font-size:13px;font-weight:700;margin:16px 0 8px}' +
     '.ccfbx-tiers{display:grid;gap:8px}' +
     '.ccfbx-tier{position:relative;border:1.5px solid #D1D5DB;border-radius:10px;padding:12px 6px 8px;text-align:center;display:flex;flex-direction:column;gap:2px;font-size:12px;background:#fff}' +
@@ -297,7 +300,7 @@
     '.ccfbx-inl.top{padding:0 0 10px}' +
     '.ccfbx-inl.bottom{padding:6px 0 14px}' +
     '.ccfbx-inl.page{max-width:var(--page-width,120rem);margin:0 auto;padding-left:1.5rem;padding-right:1.5rem}' +
-    '@media (min-width:750px){.ccfbx-inl.page{padding-left:5rem;padding-right:5rem}.ccfbx-inl.page .ccfbx-grid .ccfbx-card{flex-basis:18%}}' +
+    '@media (min-width:750px){.ccfbx-inl.page{padding-left:5rem;padding-right:5rem}.ccfbx-inl.page .ccfbx-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}' +
     '.ccfbx-inl.page.top{padding-top:16px}' +
     '.drawer__inner > .ccfbx-inl.top{padding:0 1.5rem 4px;border-bottom:1px solid rgba(0,0,0,.08)}' +
     'cart-drawer-items > .ccfbx-inl.bottom{padding:6px 0 14px}' +
@@ -445,7 +448,8 @@
       return '<div class="ccfbx-step' + cls + '"><div class="ccfbx-dot">Buy ' + st.q + '</div>' +
         '<div class="ccfbx-lab">' + esc(st.label) + '</div></div>';
     }).join('');
-    return '<div class="ccfbx-prog" role="img" aria-label="' + esc('Bought ' + paid + '. ' + steps.map(function (st) { return 'Buy ' + st.q + ': ' + st.label; }).join(', ')) + '">' +
+    var col = /^#[0-9A-Fa-f]{6}$/.test(String(offer.progressColor || '')) ? offer.progressColor : '#16A34A';
+    return '<div class="ccfbx-prog" style="--ccfbx-c:' + col + '" role="img" aria-label="' + esc('Bought ' + paid + '. ' + steps.map(function (st) { return 'Buy ' + st.q + ': ' + st.label; }).join(', ')) + '">' +
       '<div class="ccfbx-steps"><div class="ccfbx-line"><div class="ccfbx-fill" style="width:' + fill + '%"></div></div>' + dots + '</div></div>';
   }
 
@@ -480,10 +484,10 @@
       }).join('') + '</select>'
       : '';
     var price = unlocked
-      ? '<span><span class="ccfbx-s" style="display:inline">' + money(v.price) + '</span> <b style="display:inline;color:#15803D">' + money(0) + '</b></span>'
-      : '<span>' + money(v.price) + '</span>';
+      ? '<span class="ccfbx-pr"><span class="ccfbx-s" style="display:inline">' + money(v.price) + '</span> <b style="display:inline;color:#15803D">' + money(0) + '</b></span>'
+      : '<span class="ccfbx-pr">' + money(v.price) + '</span>';
     // Locked: the shopper can still buy it at its price (it counts toward the offer when the offer covers it).
-    return '<div class="ccfbx-card">' + head + price + sel +
+    return '<div class="ccfbx-card">' + head + price + '<div class="ccfbx-opt">' + sel + '</div>' +
       (unlocked
         ? '<button type="button" class="ccfbx-add" data-add="' + esc(p.id) + '">Get it free</button>'
         : '<button type="button" class="ccfbx-add buy" data-buy="' + esc(p.id) + '">Add to cart</button>') + '</div>';
@@ -501,10 +505,10 @@
       var bannerText = unlocked
         ? 'Pick ' + left + ' free item' + (left > 1 ? 's' : '') + ' below'
         : next ? 'Buy ' + (next.minQty - (state.paid || 0)) + ' more to get ' + next.freeQty + ' free' : 'You picked your free items';
-      var showMoreBtn = !state.showMore && (pool.length > 3 || !state.moreDone);
+      var showMoreBtn = !state.showMore && (pool.length > 2 || !state.moreDone);
       html += '<div class="ccfbx-banner' + (unlocked ? '' : ' locked') + '"><span>' + esc(bannerText) + '</span>' +
         (showMoreBtn ? '<button type="button" class="ccfbx-more" data-more>View more product ›</button>' : '') + '</div>';
-      var list = state.showMore ? pool.concat(state.more.filter(function (p) { return inPool(offer, p.id); })) : pool.slice(0, 8);
+      var list = state.showMore ? pool.concat(state.more.filter(function (p) { return inPool(offer, p.id); })) : pool.slice(0, 2);
       html += '<div class="ccfbx-grid' + (state.showMore ? ' all' : '') + '">' + list.map(function (p) { return cardHtml(p, unlocked, next); }).join('') + '</div>';
       if (state.showMore && !state.moreDone) html += '<button type="button" class="ccfbx-more" data-load style="display:block;margin:10px auto">Load more</button>';
     }

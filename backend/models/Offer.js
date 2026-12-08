@@ -64,6 +64,8 @@ const offerSchema = new mongoose.Schema({
       shippingDiscounts: { type: Boolean, default: false },
     },
     tiers: { type: [tierSchema], default: [] },
+    // Phase 87: colour of the cart progress bar (Buy X, pick Y free).
+    progressColor: { type: String, default: '#16A34A' },
     // Phase 87, discountType 'bxgy': which products the shopper may pick for free.
     freeItems: {
       mode: { type: String, default: 'any', enum: ['any', 'products'] },
