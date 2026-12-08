@@ -3,7 +3,7 @@
 /**
  * Phase 1 tier widget: rows layout + display extras.
  * - utils: subtitle, sanitizeTierDisplay, publicTierDisplay, normalizeLayout
- * - PATCH /api/discounts/:shop/config accepts 'rows' and the new fields
+ * - POST /api/offers/:shop accepts 'rows' and the new fields (Phase 85: was PATCH /api/discounts config)
  * - GET /discount-config (proxy) sends them to the storefront
  */
 
@@ -15,13 +15,18 @@ jest.mock('../utils/pushNotification', () => ({ sendPushToStore: jest.fn() }));
 jest.mock('../middleware/requireOwner', () => ({ requireAuth: jest.fn(), requireStoreOwner: jest.fn() }));
 jest.mock('../utils/shopify', () => ({ verifyProxySignature: jest.fn(() => true), API_VERSION: '2026-10' }));
 jest.mock('../services/profileService', () => ({ upsertProfile: jest.fn().mockResolvedValue(null) }));
-jest.mock('../services/tierSync', () => ({ syncTiers: jest.fn().mockResolvedValue({ synced: true }) }));
+jest.mock('../services/offerSync', () => ({ syncOffers: jest.fn().mockResolvedValue({ synced: true, results: [] }), removeOfferDiscount: jest.fn() }));
+jest.mock('../services/offers', () => ({ loadOffers: jest.fn(async () => []) }));
+jest.mock('../models/Offer', () => ({ create: jest.fn(async (d) => ({ _id: 'o1', ...d })), findById: jest.fn(() => ({ lean: async () => null })) }));
 
 const {
   sanitizeTiers, sanitizeTierDisplay, publicTierDisplay, publicTiers, normalizeLayout,
 } = require('../utils/quantityTiers');
 const DiscountConfig = require('../models/DiscountConfig');
 const discountsRouter = require('../routes/discounts');
+const offersRouter = require('../routes/offers');
+const Offer = require('../models/Offer');
+const { loadOffers } = require('../services/offers');
 const proxyRouter = require('../routes/proxy');
 
 function handlerFor(router, path, method) {
@@ -115,30 +120,39 @@ describe('publicTierDisplay / normalizeLayout / publicTiers', () => {
   });
 });
 
-// ── PATCH /:shopDomain/config ────────────────────────────────────────────────
+// ── Saving an offer (POST /api/offers/:shop) ────────────────────────────────
 
 const patch = handlerFor(discountsRouter, '/:shopDomain/config', 'patch');
 
-async function runPatch(quantityTiers) {
+test('PATCH /api/discounts config no longer takes quantityTiers (moved to offers)', async () => {
   const res = mockRes();
-  await patch({ params: { shopDomain: SHOP }, body: { quantityTiers } }, res);
-  const calls = DiscountConfig.findOneAndUpdate.mock.calls;
-  return { res, set: calls.length ? calls[0][1].$set : {} };
+  await patch({ params: { shopDomain: SHOP }, body: { quantityTiers: { enabled: true } } }, res);
+  expect(res.statusCode).toBe(400);
+  expect(res.body.error).toMatch(/Upsell offers/);
+  expect(DiscountConfig.findOneAndUpdate).not.toHaveBeenCalled();
+});
+
+// Saves a new offer with these volume fields through POST /api/offers/:shop; returns the saved volume.
+async function runPatch(fields) {
+  const res = mockRes();
+  await handlerFor(offersRouter, '/:shopDomain', 'post')({ params: { shopDomain: SHOP }, body: { name: 'Test', ...fields } }, res);
+  const calls = Offer.create.mock.calls;
+  return { res, vol: calls.length ? calls[0][0].volume : {} };
 }
 
-describe('PATCH quantityTiers rows fields', () => {
+describe('offer save: rows fields', () => {
   test('rows layout and display fields are saved', async () => {
-    const { res, set } = await runPatch({
+    const { res, vol } = await runPatch({
       layout: 'rows', topLabel: ' Bundle and save ', footerNote: 'Free delivery',
       showCompareAt: false, showTotal: true, showSingle: true,
     });
-    expect(res.statusCode).toBe(200);
-    expect(set['quantityTiers.layout']).toBe('rows');
-    expect(set['quantityTiers.topLabel']).toBe('Bundle and save');
-    expect(set['quantityTiers.footerNote']).toBe('Free delivery');
-    expect(set['quantityTiers.showCompareAt']).toBe(false);
-    expect(set['quantityTiers.showTotal']).toBe(true);
-    expect(set['quantityTiers.showSingle']).toBe(true);
+    expect(res.statusCode).toBe(201);
+    expect(vol.layout).toBe('rows');
+    expect(vol.topLabel).toBe('Bundle and save');
+    expect(vol.footerNote).toBe('Free delivery');
+    expect(vol.showCompareAt).toBe(false);
+    expect(vol.showTotal).toBe(true);
+    expect(vol.showSingle).toBe(true);
   });
 
   test('unknown layout -> 400', async () => {
@@ -148,13 +162,14 @@ describe('PATCH quantityTiers rows fields', () => {
   });
 
   test('tier subtitles are saved through sanitizeTiers', async () => {
-    const { set } = await runPatch({ tiers: [{ minQty: 2, percent: 10, badge: '', subtitle: 'Try it' }] });
-    expect(set['quantityTiers.tiers']).toEqual([{ minQty: 2, percent: 10, badge: '', subtitle: 'Try it' }]);
+    const { vol } = await runPatch({ tiers: [{ minQty: 2, percent: 10, badge: '', subtitle: 'Try it' }] });
+    expect(vol.tiers).toEqual([{ minQty: 2, percent: 10, badge: '', subtitle: 'Try it' }]);
   });
 
-  test('display fields absent -> no display dotkeys', async () => {
-    const { set } = await runPatch({ heading: 'Hello' });
-    expect(Object.keys(set).filter((k) => /topLabel|footerNote|show(CompareAt|Total|Single)/.test(k))).toEqual([]);
+  test('display fields absent -> defaults kept', async () => {
+    const { vol } = await runPatch({ heading: 'Hello' });
+    expect(vol.heading).toBe('Hello');
+    expect(vol).toMatchObject({ topLabel: '', footerNote: '', showCompareAt: true, showTotal: true, showSingle: false });
   });
 });
 
@@ -164,15 +179,15 @@ describe('GET /discount-config sends rows fields', () => {
   const get = handlerFor(proxyRouter, '/discount-config', 'get');
 
   test('rows config reaches the storefront', async () => {
-    DiscountConfig.findOne.mockReturnValue({
-      lean: () => Promise.resolve({
-        quantityTiers: {
-          enabled: true, heading: 'Buy more', accentColor: '#111827', layout: 'rows',
-          topLabel: 'Limited time offer', footerNote: '', showCompareAt: true, showTotal: false, showSingle: true,
-          tiers: [{ minQty: 2, percent: 10, badge: 'Most popular', subtitle: 'Good deal' }],
-        },
-      }),
-    });
+    DiscountConfig.findOne.mockReturnValue({ lean: () => Promise.resolve({ offersMigratedAt: new Date() }) });
+    loadOffers.mockResolvedValueOnce([{
+      _id: 'o1', name: 'Rows', enabled: true, target: { mode: 'all', products: [] },
+      volume: {
+        heading: 'Buy more', accentColor: '#111827', layout: 'rows',
+        topLabel: 'Limited time offer', footerNote: '', showCompareAt: true, showTotal: false, showSingle: true,
+        tiers: [{ minQty: 2, percent: 10, badge: 'Most popular', subtitle: 'Good deal' }],
+      },
+    }]);
     const res = mockRes();
     await get({ query: { shop: SHOP } }, res);
     const qt = res.body.quantityTiers;
@@ -184,25 +199,25 @@ describe('GET /discount-config sends rows fields', () => {
   });
 });
 
-// ── Phase 2a: discountType on PATCH ──────────────────────────────────────────
+// ── Phase 2a: discountType ──────────────────────────────────────────────────
 
-describe('PATCH quantityTiers discountType', () => {
+describe('offer save: discountType', () => {
   test('amount tiers are validated and saved with the type', async () => {
-    const { res, set } = await runPatch({
+    const { res, vol } = await runPatch({
       discountType: 'amount',
       tiers: [{ minQty: 2, amount: 200, badge: '' }, { minQty: 3, amount: 400, badge: 'Hot' }],
     });
-    expect(res.statusCode).toBe(200);
-    expect(set['quantityTiers.discountType']).toBe('amount');
-    expect(set['quantityTiers.tiers']).toEqual([
+    expect(res.statusCode).toBe(201);
+    expect(vol.discountType).toBe('amount');
+    expect(vol.tiers).toEqual([
       { minQty: 2, percent: 0, amount: 200, badge: '', subtitle: '' },
       { minQty: 3, percent: 0, amount: 400, badge: 'Hot', subtitle: '' },
     ]);
   });
 
   test('tiers sent without a type are percent tiers', async () => {
-    const { set } = await runPatch({ tiers: [{ minQty: 2, percent: 10, badge: '' }] });
-    expect(set['quantityTiers.discountType']).toBe('percent');
+    const { vol } = await runPatch({ tiers: [{ minQty: 2, percent: 10, badge: '' }] });
+    expect(vol.discountType).toBe('percent');
   });
 
   test('type without tiers -> 400', async () => {
@@ -224,15 +239,15 @@ describe('PATCH quantityTiers discountType', () => {
 });
 
 describe('variantPicker setting (Phase 2c)', () => {
-  test('PATCH saves it; storefront gets it (default off)', async () => {
-    const { set } = await runPatch({ variantPicker: true });
-    expect(set['quantityTiers.variantPicker']).toBe(true);
+  test('offer save keeps it; storefront gets it (default off)', async () => {
+    const { vol } = await runPatch({ variantPicker: true });
+    expect(vol.variantPicker).toBe(true);
     expect(publicTierDisplay({ variantPicker: true }).variantPicker).toBe(true);
     expect(publicTierDisplay({}).variantPicker).toBe(false);
   });
   test('non-boolean is ignored', async () => {
-    const { set } = await runPatch({ variantPicker: 'yes' });
-    expect(set).not.toHaveProperty('quantityTiers.variantPicker');
+    const { vol } = await runPatch({ variantPicker: 'yes' });
+    expect(vol.variantPicker).toBe(false);
   });
 });
 
@@ -245,10 +260,10 @@ describe('combinesWith (Combinations)', () => {
     expect(sanitizeCombinesWith()).toEqual({ productDiscounts: false, orderDiscounts: false, shippingDiscounts: false });
   });
 
-  test('PATCH saves it and triggers a Shopify sync', async () => {
-    const tierSync = require('../services/tierSync');
-    const { set } = await runPatch({ combinesWith: { orderDiscounts: true } });
-    expect(set['quantityTiers.combinesWith']).toEqual({ productDiscounts: false, orderDiscounts: true, shippingDiscounts: false });
-    expect(tierSync.syncTiers).toHaveBeenCalled();
+  test('saving the offer keeps it and triggers a Shopify sync', async () => {
+    const { syncOffers } = require('../services/offerSync');
+    const { vol } = await runPatch({ combinesWith: { orderDiscounts: true } });
+    expect(vol.combinesWith).toEqual({ productDiscounts: false, orderDiscounts: true, shippingDiscounts: false });
+    expect(syncOffers).toHaveBeenCalledWith(SHOP);
   });
 });

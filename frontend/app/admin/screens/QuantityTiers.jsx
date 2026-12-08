@@ -4,6 +4,7 @@ import { useState, useCallback, useRef } from 'react';
 import { apiSend } from '../../../lib/api';
 import { TierPreview } from './QuantityTiersPreview';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
+import { activateEmbedUrl } from '../../../lib/themeEditor';
 
 // ── Defaults matching board 2 of the "Birthday and Tier Offers" canvas ──────
 const DEFAULT_TIERS = [
@@ -30,8 +31,8 @@ export const STYLE_PRESETS = [
 ];
 
 function initTiers(raw) {
-  if (Array.isArray(raw) && raw.length) return raw.map((t) => ({ subtitle: '', amount: 0, ...t }));
-  return DEFAULT_TIERS.map((t) => ({ subtitle: '', amount: 0, ...t }));
+  if (Array.isArray(raw) && raw.length) return raw.map((t) => ({ subtitle: '', amount: 0, freeQty: 0, ...t }));
+  return DEFAULT_TIERS.map((t) => ({ subtitle: '', amount: 0, freeQty: 0, ...t }));
 }
 
 /**
@@ -65,19 +66,62 @@ export const COMBINE_OPTIONS = [
 ];
 
 // How each tier discounts the bundle. 'amount' = a flat amount off the whole bundle.
+// 'free' = Buy X get Y free (Phase 86): minQty = X + Y units in all, freeQty = Y.
 export const DISCOUNT_TYPES = [
   { value: 'percent', label: '% off each item' },
   { value: 'amount', label: 'Flat amount off the bundle' },
+  { value: 'free', label: 'Buy X, get Y free' },
 ];
 
-/**
- * QuantityTiers — "Buy more, save more" section inside the Discounts screen.
- * Props: config (full DiscountConfig doc), shopDomain, onSaveComplete(updatedConfig)
- */
-export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
-  const qt = (config && config.quantityTiers) || {};
+// Phase 87: where the free items of "Buy X, get Y free" come from. 'same' keeps the Phase 86 kind
+// (discountType 'free'); the others are discountType 'bxgy' (the shopper picks the free item in the cart).
+export const FREE_ITEM_CHOICES = [
+  { value: 'same', label: 'More of the same product', hint: 'Shopper adds 2, pays for 1. The cheapest items are free.' },
+  { value: 'any', label: 'Any product in my store', hint: 'After buying, the shopper picks the free item from all your products in the cart.' },
+  { value: 'products', label: 'Products I choose', hint: 'After buying, the shopper picks the free item from these products in the cart. Pick 1 and it is added for them.' },
+];
 
-  const [enabled, setEnabled] = useState(!!qt.enabled);
+/** The discount-type radio a type belongs to ('bxgy' shows as "Buy X, get Y free"). */
+export function typeGroup(t) {
+  return t === 'bxgy' ? 'free' : t;
+}
+
+/** "Buy" count of a free-units tier (units the shopper pays for). */
+export function buyQty(tier) {
+  return Math.max(0, Number(tier.minQty) - (Number(tier.freeQty) || 0));
+}
+
+export const MAX_OFFER_PRODUCTS = 50;
+
+/** Picked products from Shopify's resource picker → [{ id (numeric), title, image }]. */
+export function productsFromPick(picked) {
+  const out = [];
+  for (const p of Array.isArray(picked) ? picked : []) {
+    const m = /(\d+)$/.exec(String((p && p.id) || ''));
+    if (!m || out.some((x) => x.id === m[1])) continue;
+    const img = (p.images && p.images[0] && (p.images[0].originalSrc || p.images[0].url)) || '';
+    const item = { id: m[1], title: String(p.title || '').slice(0, 80), image: /^https:\/\//.test(img) ? img : '' };
+    if (p.handle) item.handle = String(p.handle);
+    out.push(item);
+  }
+  return out.slice(0, MAX_OFFER_PRODUCTS);
+}
+
+/**
+ * QuantityTiers — editor for one "Buy more, save more" upsell offer (Phase 85: one of many offers).
+ * Props: offer (flat offer from GET /api/offers, or null for a new one), shopDomain,
+ *        onSaved(savedOffer), onBack()
+ */
+export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
+  const qt = offer || {};
+  const offerId = qt.id || '';
+
+  const [name, setName] = useState(qt.name || DEFAULT_HEADING);
+  const [targetMode, setTargetMode] = useState(qt.target && qt.target.mode === 'products' ? 'products' : 'all');
+  const [products, setProducts] = useState(() => (qt.target && Array.isArray(qt.target.products) ? qt.target.products : []));
+  const [productError, setProductError] = useState('');
+  // A new offer (from a template) starts On so its settings show (they are hidden while off, phase 81).
+  const [enabled, setEnabled] = useState(offerId ? !!qt.enabled : true);
   const [heading, setHeading] = useState(qt.heading || DEFAULT_HEADING);
   const [accentColor, setAccentColor] = useState(
     ACCENT_RE.test(qt.accentColor || '') ? qt.accentColor : DEFAULT_ACCENT
@@ -95,14 +139,42 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
     shippingDiscounts: !!(qt.combinesWith && qt.combinesWith.shippingDiscounts),
   }));
   const [tiers, setTiers] = useState(() => initTiers(qt.tiers));
-  const [discountType, setDiscountType] = useState(qt.discountType === 'amount' ? 'amount' : 'percent');
+  const [discountType, setDiscountType] = useState(
+    DISCOUNT_TYPES.some((d) => d.value === qt.discountType) || qt.discountType === 'bxgy' ? qt.discountType : 'percent'
+  );
+  const [freeMode, setFreeMode] = useState(
+    qt.freeItems && qt.freeItems.mode === 'products' ? 'products' : 'any'
+  );
+  const [freeProducts, setFreeProducts] = useState(
+    () => (qt.freeItems && Array.isArray(qt.freeItems.products) ? qt.freeItems.products : [])
+  );
+  const [progressColor, setProgressColor] = useState(ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : '#16A34A');
+  // Phase 87: after an offer is turned on, the theme editor opens with the app embed already on.
+  const [embedPrompt, setEmbedPrompt] = useState(false);
 
   // Switching to flat amounts: give empty tiers a starting amount (100, 200, ...) so the
   // preview shows something sensible; the merchant then types their own.
   function changeDiscountType(next) {
+    const prev = discountType;
     setDiscountType(next);
-    if (next === 'amount') {
+    if (next === 'bxgy') {
+      // Buy 2 get 1, Buy 3 get 2, ... (from 'free' rows: the "buy" part stays, minQty becomes the buy count).
+      setTiers((rows) => rows.map((t, i) => {
+        if (prev === 'free' && Number(t.freeQty) >= 1) return { ...t, minQty: buyQty(t), freeQty: Number(t.freeQty) };
+        if (prev === 'bxgy') return t;
+        return { ...t, minQty: i + 2, freeQty: i + 1 };
+      }));
+    } else if (next === 'free' && prev === 'bxgy') {
+      setTiers((rows) => rows.map((t) => ({ ...t, minQty: Number(t.minQty) + (Number(t.freeQty) || 0) })));
+    } else if (next === 'amount') {
       setTiers((prev) => prev.map((t, i) => (Number(t.amount) > 0 ? t : { ...t, amount: (i + 1) * 100 })));
+    } else if (next === 'free') {
+      // Buy 1 get 1, Buy 2 get 2, ... unless the rows already make sense as free units.
+      setTiers((prev) => prev.map((t, i) => {
+        const f = Number(t.freeQty);
+        if (Number.isInteger(f) && f >= 1 && f < Number(t.minQty)) return t;
+        return { ...t, minQty: (i + 1) * 2, freeQty: i + 1 };
+      }));
     } else {
       setTiers((prev) => prev.map((t, i) => (Number(t.percent) > 0 ? t : { ...t, percent: (i + 1) * 5 })));
     }
@@ -142,7 +214,11 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
       const lastQty = prev.length ? prev[prev.length - 1].minQty : 1;
       const lastPct = prev.length ? Number(prev[prev.length - 1].percent) || 0 : 0;
       const lastAmt = prev.length ? Number(prev[prev.length - 1].amount) || 0 : 0;
-      return [...prev, { minQty: lastQty + 1, percent: lastPct + 5, amount: lastAmt + 100, badge: '', subtitle: '' }];
+      const lastFree = prev.length ? Number(prev[prev.length - 1].freeQty) || 0 : 0;
+      return [...prev, {
+        minQty: lastQty + (lastFree ? 2 : 1), percent: lastPct + 5, amount: lastAmt + 100, freeQty: lastFree + 1,
+        badge: '', subtitle: '',
+      }];
     });
   }, []);
 
@@ -160,6 +236,50 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
     }
   }
 
+  // Products this offer is for (Shopify's picker, multiple). Keeps the products already picked selected.
+  async function chooseProducts() {
+    setProductError('');
+    try {
+      const picker = typeof window !== 'undefined' && window.shopify && window.shopify.resourcePicker;
+      if (!picker) { setProductError('The product picker opens inside Shopify admin only.'); return; }
+      const picked = await window.shopify.resourcePicker({
+        type: 'product',
+        action: 'select',
+        multiple: MAX_OFFER_PRODUCTS,
+        selectionIds: products.map((p) => ({ id: `gid://shopify/Product/${p.id}` })),
+      });
+      if (picked) setProducts(productsFromPick(picked));
+      setErrors((e) => ({ ...e, products: undefined }));
+    } catch (e) {
+      setProductError('Could not open the product picker. Please try again.');
+    }
+  }
+
+  // Phase 87: products the shopper may pick for free (Shopify's picker, multiple).
+  async function chooseFreeProducts() {
+    setProductError('');
+    try {
+      const picker = typeof window !== 'undefined' && window.shopify && window.shopify.resourcePicker;
+      if (!picker) { setProductError('The product picker opens inside Shopify admin only.'); return; }
+      const picked = await window.shopify.resourcePicker({
+        type: 'product',
+        action: 'select',
+        multiple: MAX_OFFER_PRODUCTS,
+        selectionIds: freeProducts.map((p) => ({ id: `gid://shopify/Product/${p.id}` })),
+      });
+      if (picked) setFreeProducts(productsFromPick(picked));
+      setErrors((e) => ({ ...e, freeProducts: undefined }));
+    } catch (e) {
+      setProductError('Could not open the product picker. Please try again.');
+    }
+  }
+
+  function chooseFreeItem(choice) {
+    if (choice === 'same') { changeDiscountType('free'); return; }
+    if (discountType !== 'bxgy') changeDiscountType('bxgy');
+    setFreeMode(choice);
+  }
+
   const removeTier = useCallback((i) => {
     setTiers((prev) => prev.filter((_, idx) => idx !== i));
     setErrors((e) => ({ ...e, tiers: undefined }));
@@ -169,6 +289,10 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
 
   function validate() {
     const errs = {};
+    if (!name.trim()) errs.name = 'Give the offer a name';
+    if (name.trim().length > 60) errs.name = 'Max 60 characters';
+    if (targetMode === 'products' && products.length === 0) errs.products = 'Pick at least one product';
+    if (discountType === 'bxgy' && freeMode === 'products' && freeProducts.length === 0) errs.freeProducts = 'Pick at least one free product';
     if (!heading.trim()) errs.heading = 'Heading is required';
     if (heading.trim().length > 60) errs.heading = 'Max 60 characters';
     if (!ACCENT_RE.test(accentColor)) errs.accentColor = 'Must be a valid #RRGGBB hex colour';
@@ -179,12 +303,18 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
         const qty = Number(tiers[i].minQty);
         const pct = Number(tiers[i].percent);
         const amt = Number(tiers[i].amount);
-        if (!Number.isInteger(qty) || qty < 2 || qty > 99)
-          errs.tiers = `Row ${i + 1}: minimum quantity must be an integer between 2 and 99`;
+        const minLow = discountType === 'bxgy' ? 1 : 2;
+        if (!Number.isInteger(qty) || qty < minLow || qty > 99)
+          errs.tiers = `Row ${i + 1}: minimum quantity must be an integer between ${minLow} and 99`;
         if (discountType === 'percent' && (!Number.isInteger(pct) || pct < 1 || pct > 80))
           errs.tiers = `Row ${i + 1}: discount must be an integer between 1 and 80`;
         if (discountType === 'amount' && (!Number.isFinite(amt) || amt < 1 || amt > 1000000))
           errs.tiers = `Row ${i + 1}: amount off must be between 1 and 1,000,000`;
+        const free = Number(tiers[i].freeQty);
+        if (discountType === 'free' && (!Number.isInteger(free) || free < 1 || free >= qty))
+          errs.tiers = `Row ${i + 1}: buy at least 1 and get at least 1 free`;
+        if (discountType === 'bxgy' && (!Number.isInteger(free) || free < 1 || free > 20))
+          errs.tiers = `Row ${i + 1}: get 1 to 20 free`;
         if (String(tiers[i].badge || '').length > 20)
           errs.tiers = `Row ${i + 1}: badge must be 20 characters or fewer`;
         if (String(tiers[i].subtitle || '').length > 40)
@@ -193,6 +323,7 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
           if (qty <= Number(tiers[i - 1].minQty)) errs.tiers = 'Minimum quantities must strictly increase row by row';
           if (discountType === 'percent' && pct <= Number(tiers[i - 1].percent)) errs.tiers = 'Discounts must strictly increase row by row';
           if (discountType === 'amount' && amt <= Number(tiers[i - 1].amount)) errs.tiers = 'Amounts off must strictly increase row by row';
+          if ((discountType === 'free' || discountType === 'bxgy') && free <= Number(tiers[i - 1].freeQty)) errs.tiers = 'Free items must go up row by row';
         }
       }
     }
@@ -204,66 +335,86 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
   // Phase 81: what Save sends, also used to tell if anything changed (the Unsaved changes bar).
   function buildBody() {
     return {
-      quantityTiers: {
-        enabled,
-        heading: heading.trim().slice(0, 60),
-        accentColor: ACCENT_RE.test(accentColor) ? accentColor : DEFAULT_ACCENT,
-        layout,
-        topLabel: topLabel.trim().slice(0, 40),
-        footerNote: footerNote.trim().slice(0, 40),
-        showCompareAt,
-        showTotal,
-        showSingle,
-        variantPicker,
-        combinesWith,
-        discountType,
-        tiers: tiers.map((t) => ({
-          minQty: Number(t.minQty),
-          ...(discountType === 'amount'
-            ? { amount: Math.round(Number(t.amount) * 100) / 100 }
+      name: name.trim().slice(0, 60),
+      target: targetMode === 'products' ? { mode: 'products', products } : { mode: 'all' },
+      enabled,
+      heading: heading.trim().slice(0, 60),
+      accentColor: ACCENT_RE.test(accentColor) ? accentColor : DEFAULT_ACCENT,
+      layout,
+      topLabel: topLabel.trim().slice(0, 40),
+      footerNote: footerNote.trim().slice(0, 40),
+      showCompareAt,
+      showTotal,
+      showSingle,
+      variantPicker,
+      combinesWith,
+      discountType,
+      tiers: tiers.map((t) => ({
+        minQty: Number(t.minQty),
+        ...(discountType === 'amount'
+          ? { amount: Math.round(Number(t.amount) * 100) / 100 }
+          : discountType === 'free' || discountType === 'bxgy'
+            ? { freeQty: Number(t.freeQty) }
             : { percent: Number(t.percent) }),
-          badge: String(t.badge || '').slice(0, 20),
-          subtitle: String(t.subtitle || '').trim().slice(0, 40),
-          ...(t.freeShipping ? { freeShipping: true } : {}),
-          ...(t.gift && t.gift.variantId ? { gift: t.gift } : {}),
-        })),
-      },
+        badge: String(t.badge || '').slice(0, 20),
+        subtitle: String(t.subtitle || '').trim().slice(0, 40),
+        ...(t.freeShipping ? { freeShipping: true } : {}),
+        ...(t.gift && t.gift.variantId ? { gift: t.gift } : {}),
+      })),
+      ...(discountType === 'bxgy'
+        ? {
+          freeItems: freeMode === 'products' ? { mode: 'products', products: freeProducts } : { mode: 'any' },
+          progressColor: ACCENT_RE.test(progressColor) ? progressColor : '#16A34A',
+        }
+        : {}),
     };
   }
   const snapNow = JSON.stringify(buildBody());
   const firstSnap = useRef(null);
   if (firstSnap.current === null) firstSnap.current = snapNow;
   const [baseSnap, setBaseSnap] = useState(firstSnap.current);
-  const dirty = snapNow !== baseSnap;
+  // A new offer has never been saved, so it can always be saved.
+  const dirty = !offerId || snapNow !== baseSnap;
 
-  // Discard: back to the settings as last loaded / saved.
+  // Discard: back to the offer as last loaded / saved (a new offer goes back to the list).
   function discard() {
-    const q = (config && config.quantityTiers) || {};
-    setEnabled(!!q.enabled);
-    setHeading(q.heading || DEFAULT_HEADING);
-    setAccentColor(ACCENT_RE.test(q.accentColor || '') ? q.accentColor : DEFAULT_ACCENT);
-    setLayout(LAYOUTS.some((l) => l.value === q.layout) ? q.layout : 'cards');
-    setTopLabel(q.topLabel || '');
-    setFooterNote(q.footerNote || '');
-    setShowCompareAt(q.showCompareAt !== false);
-    setShowTotal(q.showTotal !== false);
-    setShowSingle(q.showSingle === true);
-    setVariantPicker(q.variantPicker === true);
+    if (!offerId) { if (onBack) onBack(); return; }
+    setName(qt.name || DEFAULT_HEADING);
+    setTargetMode(qt.target && qt.target.mode === 'products' ? 'products' : 'all');
+    setProducts(qt.target && Array.isArray(qt.target.products) ? qt.target.products : []);
+    setEnabled(!!qt.enabled);
+    setHeading(qt.heading || DEFAULT_HEADING);
+    setAccentColor(ACCENT_RE.test(qt.accentColor || '') ? qt.accentColor : DEFAULT_ACCENT);
+    setLayout(LAYOUTS.some((l) => l.value === qt.layout) ? qt.layout : 'cards');
+    setTopLabel(qt.topLabel || '');
+    setFooterNote(qt.footerNote || '');
+    setShowCompareAt(qt.showCompareAt !== false);
+    setShowTotal(qt.showTotal !== false);
+    setShowSingle(qt.showSingle === true);
+    setVariantPicker(qt.variantPicker === true);
     setCombinesWith({
-      productDiscounts: !!(q.combinesWith && q.combinesWith.productDiscounts),
-      orderDiscounts: !!(q.combinesWith && q.combinesWith.orderDiscounts),
-      shippingDiscounts: !!(q.combinesWith && q.combinesWith.shippingDiscounts),
+      productDiscounts: !!(qt.combinesWith && qt.combinesWith.productDiscounts),
+      orderDiscounts: !!(qt.combinesWith && qt.combinesWith.orderDiscounts),
+      shippingDiscounts: !!(qt.combinesWith && qt.combinesWith.shippingDiscounts),
     });
-    setTiers(initTiers(q.tiers));
-    setDiscountType(q.discountType === 'amount' ? 'amount' : 'percent');
+    setTiers(initTiers(qt.tiers));
+    setDiscountType(DISCOUNT_TYPES.some((d) => d.value === qt.discountType) || qt.discountType === 'bxgy' ? qt.discountType : 'percent');
+    setFreeMode(qt.freeItems && qt.freeItems.mode === 'products' ? 'products' : 'any');
+    setProgressColor(ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : '#16A34A');
+    setFreeProducts(qt.freeItems && Array.isArray(qt.freeItems.products) ? qt.freeItems.products : []);
     setErrors({});
+    setProductError('');
     setSyncStatus(null);
     setSyncError('');
   }
 
+  // Turned on since the last save (the theme editor prompt shows once per turning on).
+  const turnedOn = useRef(false);
+
   async function handleSave() {
-    // The tiers are hidden while it is off, so only check them when it is on.
-    const errs = enabled ? validate() : {};
+    // The tiers are hidden while it is off, so only the name and products are checked then.
+    const all = validate();
+    const errs = enabled ? all : Object.fromEntries(Object.entries(all).filter(([k]) => k === 'name' || k === 'products'));
     if (Object.keys(errs).length) { setErrors(errs); return; }
     setErrors({});
     setSaving(true);
@@ -273,15 +424,18 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
     const savedSnap = JSON.stringify(body);
 
     try {
-      const res = await apiSend(`/api/discounts/${shopDomain}/config`, 'PATCH', body);
-      if (res.updated) setBaseSnap(savedSnap);
-      if (res.updated && res.synced) {
+      const res = offerId
+        ? await apiSend(`/api/offers/${shopDomain}/${offerId}`, 'PATCH', body)
+        : await apiSend(`/api/offers/${shopDomain}`, 'POST', body);
+      if (res.offer) setBaseSnap(savedSnap);
+      if (res.offer && enabled && (!offerId || !qt.enabled || turnedOn.current)) { setEmbedPrompt(true); turnedOn.current = false; }
+      if (res.synced) {
         setSyncStatus('synced');
-      } else if (res.updated) {
+      } else {
         setSyncStatus('failed');
         setSyncError(res.syncError || 'Shopify sync failed');
       }
-      if (res.config && onSaveComplete) onSaveComplete(res.config);
+      if (res.offer && onSaved) onSaved(res.offer);
     } catch (err) {
       setSyncStatus('failed');
       setSyncError(err.message || 'Save failed');
@@ -295,7 +449,7 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
     setSyncStatus(null);
     setSyncError('');
     try {
-      const res = await apiSend(`/api/discounts/${shopDomain}/sync-tiers`, 'POST', {});
+      const res = await apiSend(`/api/offers/${shopDomain}/sync`, 'POST', {});
       setSyncStatus(res.synced ? 'synced' : 'failed');
       setSyncError(res.syncError || '');
     } catch (err) {
@@ -338,10 +492,13 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
 
   return (
     <section style={styles.section} aria-label="Quantity tiers">
+      {onBack && (
+        <button type="button" onClick={onBack} style={styles.backBtn}>← All upsell offers</button>
+      )}
       {/* ── Phase 81: the same Unsaved changes bar as the other discounts; Save also syncs to Shopify ── */}
       {dirty || saving ? (
         <div data-testid="tiers-savebar" className="disc-unsaved" role="region" aria-label="Unsaved changes">
-          <span className="disc-unsavedtext">{saving ? 'Saving…' : 'Unsaved changes'}</span>
+          <span className="disc-unsavedtext">{saving ? 'Saving…' : offerId ? 'Unsaved changes' : 'New offer, not saved yet'}</span>
           {syncStatus === 'failed' ? <span className="disc-unsavederr" role="alert">{syncError}</span> : null}
           <span style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="disc-discard" onClick={discard} disabled={saving}>Discard</button>
@@ -357,14 +514,14 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
         </div>
       ) : null}
 
-      {/* ── Header: one switch on the right (phase 81) ── */}
+      {/* ── Header: the offer's name and one switch on the right (phase 81) ── */}
       <div style={styles.cardHeader}>
         <div style={{ minWidth: 0 }}>
-          <p id="qt-title" style={styles.cardTitle}>Buy more, save more</p>
+          <p id="qt-title" style={styles.cardTitle}>{name.trim() || 'Upsell offer'}</p>
           <p style={styles.cardSub}>
             {enabled
-              ? 'A bigger discount when shoppers buy more of a product. Saved as the “Quantity Tier Discount” in your Shopify Discounts.'
-              : 'Turn on to give a bigger discount when shoppers buy more of a product.'}
+              ? 'Saved as its own automatic discount in your Shopify Discounts, named after the offer.'
+              : 'Off: shoppers do not see this offer. Turn on to set it up.'}
           </p>
         </div>
         <button
@@ -373,11 +530,63 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
           aria-checked={enabled}
           aria-label="Enable quantity tiers"
           data-testid="qt-switch"
-          onClick={() => setEnabled((v) => !v)}
+          onClick={() => setEnabled((v) => { if (!v) turnedOn.current = true; return !v; })}
           style={{ ...styles.toggle, background: enabled ? '#29845A' : '#d1d5db' }}
         >
           <span style={{ ...styles.toggleKnob, transform: enabled ? 'translateX(16px)' : 'translateX(0)' }} />
         </button>
+      </div>
+
+      {/* ── Offer name + where it applies ── */}
+      <div style={styles.card} aria-label="Offer and products">
+        <label style={styles.fieldLabel}>Offer name
+          <input
+            type="text"
+            value={name}
+            maxLength={60}
+            onChange={(e) => { setName(e.target.value); setErrors((er) => ({ ...er, name: undefined })); }}
+            style={{ ...styles.textInput, maxWidth: 360 }}
+            aria-label="Offer name"
+          />
+          <span style={styles.hint}>Only you see this. It is also the discount&apos;s name in Shopify &gt; Discounts.</span>
+          {errors.name && <span style={styles.errorMsg}>{errors.name}</span>}
+        </label>
+
+        <p style={{ ...styles.sectionLabel, marginTop: 16 }}>Where it applies</p>
+        <label style={styles.radioLabel}>
+          <input type="radio" name="qt-scope" value="all" checked={targetMode === 'all'} onChange={() => setTargetMode('all')} />
+          All products
+        </label>
+        <label style={styles.radioLabel}>
+          <input type="radio" name="qt-scope" value="products" checked={targetMode === 'products'} onChange={() => setTargetMode('products')} />
+          Picked products
+        </label>
+        <p style={styles.hint}>
+          A product with its own offer uses that offer, not the all-products one. A product can be in one offer that is on.
+        </p>
+        {targetMode === 'products' && (
+          <div aria-label="Products in this offer">
+            {products.map((p) => (
+              <div key={p.id} style={styles.productRow}>
+                {p.image ? <img src={p.image} alt="" width={28} height={28} style={styles.productImg} /> : null}
+                <span>{p.title || `Product ${p.id}`}</span>
+                <button
+                  type="button"
+                  onClick={() => setProducts((list) => list.filter((x) => x.id !== p.id))}
+                  style={styles.removeBtn}
+                  aria-label={`Remove ${p.title || 'product'}`}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+            <button type="button" onClick={chooseProducts} style={styles.addBtn}>
+              {products.length ? 'Change products' : 'Pick products'}
+            </button>
+            <span style={styles.hint}>&nbsp;Up to {MAX_OFFER_PRODUCTS} products.</span>
+            {(errors.products || productError) && <span style={styles.errorMsg}>{errors.products || productError}</span>}
+          </div>
+        )}
       </div>
 
       {enabled && (<>
@@ -392,12 +601,64 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
                 type="radio"
                 name="qt-discount-type"
                 value={opt.value}
-                checked={discountType === opt.value}
+                checked={typeGroup(discountType) === opt.value}
                 onChange={() => changeDiscountType(opt.value)}
               />
               {opt.label}
             </label>
           ))}
+          {typeGroup(discountType) === 'free' && (
+            <div role="radiogroup" aria-label="Free item" style={{ margin: '8px 0 0 22px' }}>
+              <p style={{ ...styles.fieldLabel, margin: '0 0 6px' }}>Free item</p>
+              {FREE_ITEM_CHOICES.map((c) => {
+                const cur = discountType === 'free' ? 'same' : freeMode;
+                return (
+                  <label key={c.value} style={styles.radioLabel}>
+                    <input type="radio" name="qt-free-item" value={c.value} checked={cur === c.value} onChange={() => chooseFreeItem(c.value)} />
+                    {c.label}
+                  </label>
+                );
+              })}
+              <span style={styles.hint}>
+                {(FREE_ITEM_CHOICES.find((c) => c.value === (discountType === 'free' ? 'same' : freeMode)) || {}).hint}
+              </span>
+              {discountType === 'bxgy' && freeMode === 'products' && (
+                <div aria-label="Free products" style={{ marginTop: 8 }}>
+                  {freeProducts.map((p) => (
+                    <div key={p.id} style={styles.productRow}>
+                      {p.image ? <img src={p.image} alt="" width={28} height={28} style={styles.productImg} /> : null}
+                      <span>{p.title || `Product ${p.id}`}</span>
+                      <button
+                        type="button"
+                        onClick={() => setFreeProducts((list) => list.filter((x) => x.id !== p.id))}
+                        style={styles.removeBtn}
+                        aria-label={`Remove free ${p.title || 'product'}`}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                  <button type="button" onClick={chooseFreeProducts} style={styles.addBtn}>
+                    {freeProducts.length ? 'Change free products' : 'Pick free products'}
+                  </button>
+                  {errors.freeProducts && <span style={styles.errorMsg}>{errors.freeProducts}</span>}
+                </div>
+              )}
+              {discountType === 'bxgy' && (
+                <label style={{ ...styles.fieldLabel, display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
+                  Progress bar colour
+                  <input
+                    type="color"
+                    value={ACCENT_RE.test(progressColor) ? progressColor : '#16A34A'}
+                    onChange={(e) => setProgressColor(e.target.value)}
+                    aria-label="Progress bar colour"
+                    style={{ width: 36, height: 28, padding: 0, border: '1px solid #D1D5DB', borderRadius: 6, background: '#fff' }}
+                  />
+                  <span style={styles.hint}>The circles and line in the cart.</span>
+                </label>
+              )}
+            </div>
+          )}
           {discountType === 'amount' && (
             <span style={styles.hint}>
               Example: Buy 2, save 200 off the two items together. Amounts are in your store&apos;s currency.
@@ -407,7 +668,11 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
         <table style={styles.table} aria-label="Discount tiers">
           <thead>
             <tr>
-              {['Buy at least', discountType === 'amount' ? 'Amount off' : 'Discount (%)', 'Badge', 'Subtitle', ''].map((h) => (
+              {[
+                typeGroup(discountType) === 'free' ? 'Buy' : 'Buy at least',
+                typeGroup(discountType) === 'free' ? 'Get free' : discountType === 'amount' ? 'Amount off' : 'Discount (%)',
+                'Badge', 'Subtitle', '',
+              ].map((h) => (
                 <th key={h} style={styles.th}>{h}</th>
               ))}
             </tr>
@@ -416,6 +681,27 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
             {tiers.map((tier, i) => (
               <tr key={i}>
                 <td style={styles.td}>
+                  {discountType === 'bxgy' ? (
+                    <input
+                      type="number"
+                      min={1}
+                      max={99}
+                      value={tier.minQty}
+                      onChange={(e) => updateTier(i, 'minQty', Number(e.target.value))}
+                      style={styles.numInput}
+                      aria-label={`Tier ${i + 1} buy quantity`}
+                    />
+                  ) : discountType === 'free' ? (
+                    <input
+                      type="number"
+                      min={1}
+                      max={98}
+                      value={buyQty(tier)}
+                      onChange={(e) => updateTier(i, 'minQty', Number(e.target.value) + (Number(tier.freeQty) || 0))}
+                      style={styles.numInput}
+                      aria-label={`Tier ${i + 1} buy quantity`}
+                    />
+                  ) : (
                   <input
                     type="number"
                     min={2}
@@ -425,9 +711,34 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
                     style={styles.numInput}
                     aria-label={`Tier ${i + 1} minimum quantity`}
                   />
+                  )}
                 </td>
                 <td style={styles.td}>
-                  {discountType === 'amount' ? (
+                  {discountType === 'bxgy' ? (
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={tier.freeQty}
+                      onChange={(e) => updateTier(i, 'freeQty', Number(e.target.value))}
+                      style={styles.numInput}
+                      aria-label={`Tier ${i + 1} free quantity`}
+                    />
+                  ) : discountType === 'free' ? (
+                    <input
+                      type="number"
+                      min={1}
+                      max={98}
+                      value={tier.freeQty}
+                      onChange={(e) => {
+                        const f = Number(e.target.value);
+                        updateTier(i, 'minQty', buyQty(tier) + f);
+                        updateTier(i, 'freeQty', f);
+                      }}
+                      style={styles.numInput}
+                      aria-label={`Tier ${i + 1} free quantity`}
+                    />
+                  ) : discountType === 'amount' ? (
                     <input
                       type="number"
                       min={1}
@@ -679,20 +990,6 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
         ))}
       </div>
 
-      {/* ── Where it applies ── */}
-      <div style={styles.card}>
-        <p style={styles.sectionLabel}>Where it applies</p>
-        <label style={styles.radioLabel}>
-          <input type="radio" name="qt-scope" value="all" checked readOnly />
-          All products
-        </label>
-        <label style={{ ...styles.radioLabel, opacity: 0.45, cursor: 'not-allowed' }}>
-          <input type="radio" name="qt-scope" value="collections" disabled />
-          Selected collections
-          <span style={styles.comingSoon}>Coming soon</span>
-        </label>
-      </div>
-
       {/* ── Theme setup: add the block to the product page ── */}
       <ThemeBlockSetup
         shop={shopDomain}
@@ -708,6 +1005,34 @@ export default function QuantityTiers({ config, shopDomain, onSaveComplete }) {
       </div>
 
       </>)}
+      {embedPrompt && (
+        <div role="dialog" aria-modal="true" aria-label="Turn on in your theme" data-testid="embed-overlay" style={styles.overlay}>
+          <div style={styles.overlayBox}>
+            <style>{'@keyframes ccfBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}'}</style>
+            <div style={styles.overlayBar}>
+              <span style={{ fontSize: 12, color: '#6B7280' }}>Theme editor</span>
+              <span style={styles.overlaySave}>Save</span>
+              <span aria-hidden="true" style={styles.overlayArrow}>⬆</span>
+            </div>
+            <p style={{ ...styles.cardTitle, marginTop: 26 }}>Your offer is on. One last click.</p>
+            <p style={styles.cardSub}>
+              We open your theme editor with our app already turned on. You just need to click
+              <b> Save</b> at the top right of the theme editor. Then the offer and the cart panel show on your store.
+            </p>
+            <div style={{ display: 'flex', gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
+              <button type="button" style={styles.overlayBtn} onClick={() => setEmbedPrompt(false)}>I clicked Save</button>
+              <a
+                href={activateEmbedUrl(shopDomain)}
+                target="_blank"
+                rel="noreferrer"
+                style={styles.overlayPrimary}
+              >
+                Open theme editor
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -753,7 +1078,6 @@ const styles = {
   colorPicker: { width: 36, height: 36, border: '1px solid #D1D5DB', borderRadius: 6, cursor: 'pointer', padding: 2 },
   fieldset: { border: 'none', padding: 0, margin: '0 0 14px' },
   radioLabel: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#374151', marginBottom: 6, cursor: 'pointer' },
-  comingSoon: { fontSize: 11, background: '#F3F4F6', color: '#6B7280', borderRadius: 4, padding: '2px 6px', marginLeft: 4 },
   amberNote: {
     background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 8,
     padding: '12px 16px', fontSize: 13, color: '#92400E', display: 'flex', gap: 8, alignItems: 'flex-start',
@@ -770,8 +1094,18 @@ const styles = {
     background: 'none', border: '1px solid #DC2626', color: '#DC2626', borderRadius: 4,
     padding: '2px 8px', fontSize: 12, cursor: 'pointer', marginLeft: 4,
   },
+  backBtn: { alignSelf: 'flex-start', background: 'none', border: 'none', color: '#005BD3', cursor: 'pointer', fontSize: 13, padding: 0, fontWeight: 500 },
+  productRow: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#111827', padding: '4px 0' },
+  productImg: { borderRadius: 4, objectFit: 'cover', border: '1px solid #E5E7EB' },
   errorMsg: { fontSize: 12, color: '#DC2626', margin: '4px 0 0', display: 'block' },
   hint: { fontSize: 12, color: '#6B7280', margin: '0 0 10px', fontWeight: 400 },
+  overlayBtn: { background: '#fff', color: '#111827', border: '1px solid #D1D5DB', borderRadius: 8, padding: '8px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer' },
+  overlayPrimary: { background: '#111827', color: '#fff', borderRadius: 8, padding: '8px 14px', fontSize: 13, fontWeight: 600, textDecoration: 'none', display: 'inline-block' },
+  overlay: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 },
+  overlayBox: { background: '#fff', borderRadius: 12, padding: 20, maxWidth: 460, width: '100%', boxShadow: '0 12px 40px rgba(0,0,0,.3)' },
+  overlayBar: { position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: '1px solid #E5E7EB', borderRadius: 8, padding: '8px 10px', background: '#F9FAFB' },
+  overlaySave: { background: '#111827', color: '#fff', borderRadius: 6, padding: '4px 12px', fontSize: 12, fontWeight: 600, boxShadow: '0 0 0 3px #FACC15' },
+  overlayArrow: { position: 'absolute', right: 22, top: 40, fontSize: 22, color: '#CA8A04', animation: 'ccfBounce 1s infinite' },
   presetRow: { display: 'flex', flexWrap: 'wrap', gap: 8 },
   presetBtn: {
     display: 'inline-flex', alignItems: 'center', gap: 8, background: '#fff',

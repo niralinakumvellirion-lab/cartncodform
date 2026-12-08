@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * syncQuantityTiers.js — dry-run by default; pass --apply to execute.
+ * syncOffers.js — dry-run by default; pass --apply to execute. (Was syncQuantityTiers.js before Phase 85.)
  *
  * Usage:
- *   node backend/scripts/syncQuantityTiers.js                    # dry run
- *   node backend/scripts/syncQuantityTiers.js --apply            # live sync all shops
- *   node backend/scripts/syncQuantityTiers.js --apply --shop=x   # single shop
+ *   node backend/scripts/syncOffers.js                    # dry run
+ *   node backend/scripts/syncOffers.js --apply            # move + sync all shops
+ *   node backend/scripts/syncOffers.js --apply --shop=x   # single shop
  *
- * Dry run: prints what would be synced without touching Shopify.
- * Apply:   calls syncTiers() for every shop that has quantityTiers.enabled=true.
+ * Shops: every shop with offers, plus every shop whose old quantityTiers were on or have a Shopify
+ * discount. Apply calls syncOffers(), which first moves old quantityTiers to Offer #1 (once per shop)
+ * and then pushes every offer to Shopify. Run once after deploying Phase 85 so the checkout function
+ * gets the new settings without waiting for the merchant to open the app.
  *
  * Requires MONGODB_URI env var.
  */
@@ -18,52 +20,45 @@ const apply = process.argv.includes('--apply');
 const shopArg = (process.argv.find((a) => a.startsWith('--shop=')) || '').slice(7);
 
 if (!process.env.MONGODB_URI) {
-  console.error('[syncQuantityTiers] MONGODB_URI is required');
+  console.error('[syncOffers] MONGODB_URI is required');
   process.exit(1);
 }
 
 const mongoose = require('mongoose');
 const DiscountConfig = require('../models/DiscountConfig');
-const { syncTiers } = require('../services/tierSync');
+const Offer = require('../models/Offer');
+const { syncOffers } = require('../services/offerSync');
 
 (async () => {
   await mongoose.connect(process.env.MONGODB_URI);
 
-  const query = shopArg
-    ? { shopDomain: shopArg }
-    : {};
-
-  const configs = await DiscountConfig.find(query).lean();
-
-  const relevant = configs.filter((c) => c.quantityTiers && (c.quantityTiers.enabled || c.quantityTiers.discountId));
-
-  console.log(`[syncQuantityTiers] Found ${relevant.length} shop(s) with quantity-tier config.`);
-  if (!apply) {
-    console.log('[syncQuantityTiers] DRY RUN — pass --apply to execute.\n');
+  const query = shopArg ? { shopDomain: shopArg } : {};
+  const configs = await DiscountConfig.find(query).select('shopDomain quantityTiers offersMigratedAt').lean();
+  const shops = new Set(await Offer.distinct('shopDomain', query));
+  for (const c of configs) {
+    const qt = c.quantityTiers;
+    if (!c.offersMigratedAt && qt && (qt.enabled || qt.discountId)) shops.add(c.shopDomain);
   }
 
-  for (const cfg of relevant) {
-    const shop = cfg.shopDomain;
-    const qt = cfg.quantityTiers;
-    console.log(`[${shop}] enabled=${qt.enabled} tiers=${(qt.tiers || []).length} discountId=${qt.discountId || '(none)'}`);
+  console.log(`[syncOffers] Found ${shops.size} shop(s).`);
+  if (!apply) console.log('[syncOffers] DRY RUN — pass --apply to execute.\n');
 
+  for (const shop of shops) {
+    const count = await Offer.countDocuments({ shopDomain: shop });
+    console.log(`[${shop}] offers=${count}${count ? '' : ' (old tiers will become Offer #1)'}`);
     if (!apply) continue;
-
     try {
-      const result = await syncTiers(shop);
-      if (result.synced) {
-        console.log(`  ✓ synced — discountId: ${result.discountId || '(deactivated)'}`);
-      } else {
-        console.error(`  ✗ sync failed: ${result.error}`);
-      }
+      const result = await syncOffers(shop);
+      if (result.synced) console.log(`  ✓ synced ${result.results.length} offer(s)`);
+      else console.error(`  ✗ sync failed: ${result.error}`);
     } catch (err) {
       console.error(`  ✗ exception: ${err.message}`);
     }
   }
 
   await mongoose.disconnect();
-  console.log('\n[syncQuantityTiers] Done.');
+  console.log('\n[syncOffers] Done.');
 })().catch((err) => {
-  console.error('[syncQuantityTiers] Fatal:', err.message);
+  console.error('[syncOffers] Fatal:', err.message);
   process.exit(1);
 });

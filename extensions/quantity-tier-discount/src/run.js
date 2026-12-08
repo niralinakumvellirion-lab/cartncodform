@@ -57,6 +57,25 @@ function perItemDiscount(amountPerQuantity, percent) {
   return (off / 100).toFixed(2);
 }
 
+/**
+ * 'free' steps (Buy X get Y free, Phase 86): the `freeQty` cheapest units of the product's paid lines
+ * cost nothing. Returns [{ id, quantity }] — the lines and how many of their units are free.
+ */
+function freeUnits(lines, freeQty) {
+  let left = Math.max(0, Math.floor(Number(freeQty) || 0));
+  const byPrice = lines.slice().sort((a, b) =>
+    Number(a.cost && a.cost.amountPerQuantity && a.cost.amountPerQuantity.amount) -
+    Number(b.cost && b.cost.amountPerQuantity && b.cost.amountPerQuantity.amount));
+  const out = [];
+  for (const line of byPrice) {
+    if (left <= 0) break;
+    const n = Math.min(left, Number(line.quantity) || 0);
+    if (n > 0) out.push({ id: line.id, quantity: n });
+    left -= n;
+  }
+  return out;
+}
+
 function noDiscount() {
   return { operations: [] };
 }
@@ -83,9 +102,35 @@ function isGiftLine(line) {
   return !!(line && line.giftAttribute && line.giftAttribute.value);
 }
 
+// Phase 87: the cart drawer adds a picked free item with the line property _ccf_free=1.
+function isFreeLine(line) {
+  return !!(line && line.freeAttribute && line.freeAttribute.value);
+}
+
+// "gid://shopify/Product/123" → "123".
+function numericId(gid) {
+  const m = /(\d+)$/.exec(String(gid || ''));
+  return m ? m[1] : '';
+}
+
+/**
+ * Which products this discount (one offer) covers. Phase 85: each offer is its own discount.
+ *   { mode:'products', products:[ids] } — only those
+ *   { mode:'all', exclude:[ids] }       — all except products another offer picked
+ *   no target (settings saved before Phase 85) — all products
+ */
+function coversProduct(config, productGid) {
+  const t = config && config.target;
+  if (!t || typeof t !== 'object') return true;
+  const id = numericId(productGid);
+  if (t.mode === 'products') return Array.isArray(t.products) && t.products.indexOf(id) !== -1;
+  return !(Array.isArray(t.exclude) && t.exclude.indexOf(id) !== -1);
+}
+
 /**
  * Groups the cart's paid lines by product and picks each product's reached tier.
  * Gift lines are left out, so a free gift never counts toward a tier.
+ * Products this offer does not cover are left out.
  * Returns [{ tier, qty, lines }] for products that reached a tier.
  */
 function reachedTiers(input, config) {
@@ -94,8 +139,9 @@ function reachedTiers(input, config) {
   const lines = (input && input.cart && input.cart.lines) || [];
   for (const line of lines) {
     if (!line.merchandise || line.merchandise.__typename !== 'ProductVariant') continue;
-    if (isGiftLine(line)) continue;
+    if (isGiftLine(line) || isFreeLine(line)) continue;
     const pid = line.merchandise.product.id;
+    if (!coversProduct(config, pid)) continue;
     productQty[pid] = (productQty[pid] || 0) + line.quantity;
     if (!linesByProduct[pid]) linesByProduct[pid] = [];
     linesByProduct[pid].push(line);
@@ -106,6 +152,43 @@ function reachedTiers(input, config) {
     if (tier) out.push({ tier, qty: productQty[pid], lines: linesByProduct[pid] });
   }
   return out;
+}
+
+/** Phase 87: is this product in the offer's free-item pool? */
+function inFreePool(config, productGid) {
+  const fi = config && config.freeItems;
+  if (!fi || fi.mode !== 'products') return true;
+  return Array.isArray(fi.products) && fi.products.indexOf(numericId(productGid)) !== -1;
+}
+
+/**
+ * 'bxgy' (Phase 87): the shopper buys minQty covered items (all covered products together), then up to
+ * freeQty units of the picked free lines (_ccf_free, product in the pool) cost nothing, cheapest first.
+ */
+function bxgyCandidates(input, config) {
+  const lines = (input && input.cart && input.cart.lines) || [];
+  let paid = 0;
+  const freeLines = [];
+  for (const line of lines) {
+    if (!line.merchandise || line.merchandise.__typename !== 'ProductVariant') continue;
+    if (isGiftLine(line)) continue;
+    const pid = line.merchandise.product.id;
+    if (isFreeLine(line)) {
+      if (inFreePool(config, pid)) freeLines.push(line);
+    } else if (coversProduct(config, pid)) {
+      paid += Number(line.quantity) || 0;
+    }
+  }
+  const tier = pickTier(config.tiers, paid);
+  if (!tier || freeLines.length === 0) return [];
+  const free = Number(tier.freeQty) || 0;
+  const units = freeUnits(freeLines, free);
+  if (units.length === 0) return [];
+  return [{
+    targets: units.map((u) => ({ cartLine: { id: u.id, quantity: u.quantity } })),
+    value: { percentage: { value: '100' } },
+    message: `Buy ${tier.minQty}, get ${free} free`,
+  }];
 }
 
 /**
@@ -119,9 +202,16 @@ function run(input) {
   const config = readConfig(input);
   if (!config) return noDiscount();
 
+  if (config.discountType === 'bxgy') {
+    const c = bxgyCandidates(input, config);
+    if (c.length === 0) return noDiscount();
+    return { operations: [{ productDiscountsAdd: { candidates: c, selectionStrategy: 'ALL' } }] };
+  }
+
   // 'amount' tiers: a flat amount off the product's lines together (not per item). The amount is
   // set in the shop's currency; presentmentCurrencyRate converts it to the cart's currency.
   const isAmount = config.discountType === 'amount';
+  const isFree = config.discountType === 'free';
   const rate = Number(input && input.presentmentCurrencyRate) || 1;
   const currency = (input && input.cart && input.cart.cost && input.cart.cost.subtotalAmount &&
     input.cart.cost.subtotalAmount.currencyCode) || '';
@@ -130,7 +220,16 @@ function run(input) {
   const candidates = [];
   for (const { tier, lines } of reached) {
     const targets = lines.map((l) => ({ cartLine: { id: l.id } }));
-    if (isAmount) {
+    if (isFree) {
+      const free = Number(tier.freeQty) || 0;
+      const units = freeUnits(lines, free);
+      if (units.length === 0) continue;
+      candidates.push({
+        targets: units.map((u) => ({ cartLine: { id: u.id, quantity: u.quantity } })),
+        value: { percentage: { value: '100' } },
+        message: `Buy ${tier.minQty - free}, get ${free} free`,
+      });
+    } else if (isAmount) {
       const amount = Math.round(Number(tier.amount) * rate * 100) / 100;
       if (!(amount > 0)) continue;
       candidates.push({
@@ -221,4 +320,7 @@ module.exports = {
   cartDeliveryOptionsDiscountsGenerateRun: runDelivery,
   discountedUnitCents,
   perItemDiscount,
+  coversProduct,
+  freeUnits,
+  bxgyCandidates,
 };

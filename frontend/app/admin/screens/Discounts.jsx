@@ -2,7 +2,9 @@
 
 import { useState, useEffect } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
-import QuantityTiers from './QuantityTiers';
+import Offers from './Offers';
+import PriceEditor from './PriceEditor';
+import { TEMPLATES } from './OfferTemplates';
 import { resolvePostOrderColors } from '../lib/postOrderColors';
 import { resolveProductBoxColors } from '../lib/productBoxColors';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
@@ -486,11 +488,11 @@ const TAB_KEYS = {
   popup: ['offerHeadline', 'pushDiscount', 'emailDiscount', 'whatsappCapture', 'popupCopy'],
   birthday: ['birthdayCapture', 'birthdayDiscount'],
 };
-const TIERS_KEYS = ['quantityTiers'];
 const TABS = [
   { key: 'popup', label: 'Popup offer' },
   { key: 'birthday', label: 'Birthday gift' },
-  { key: 'tiers', label: 'Buy more, save more' },
+  { key: 'tiers', label: 'Upsell offers' },
+  { key: 'prices', label: 'Price editor' },
 ];
 
 /** 'home' unless the link names a part (?tab=popup|birthday|tiers opens that editor directly). */
@@ -500,8 +502,18 @@ function initialTab() {
   return TABS.some((x) => x.key === t) ? t : 'home';
 }
 
+/** Phase 86: the Upsell offers row from the offers list — "2 of 3 on · Buy 1, get 1 free, Diwali". */
+export function offersSummary(offers) {
+  const on = offers.filter((o) => o && o.enabled);
+  if (!on.length) {
+    return { on: false, summary: offers.length ? `Off · ${offers.length} offer${offers.length === 1 ? '' : 's'}, none on` : 'Off · buy more save more, buy 1 get 1 free and more' };
+  }
+  const names = on.map((o) => String(o.name || 'Offer')).slice(0, 3).join(', ') + (on.length > 3 ? '…' : '');
+  return { on: true, summary: `${on.length} of ${offers.length} on · ${names}` };
+}
+
 /** On/off and a plain one-line summary for each discount row on the home view. */
-export function discountSummaries(config) {
+export function discountSummaries(config, offers) {
   const c = config || {};
   const push = c.pushDiscount || {};
   const email = c.emailDiscount || {};
@@ -530,7 +542,7 @@ export function discountSummaries(config) {
         ? `${bd.percentage ?? 15}% off, sent ${bd.leadDays ?? 3} day${(bd.leadDays ?? 3) === 1 ? '' : 's'} before · asked ${ways.length ? ways.join(', ') : 'nowhere yet'}`
         : 'Off · send a gift code before each shopper’s birthday',
     },
-    tiers: {
+    tiers: Array.isArray(offers) ? offersSummary(offers) : {
       on: !!qt.enabled,
       summary: qt.enabled
         ? `${tiers.length} level${tiers.length === 1 ? '' : 's'}${qt.discountType !== 'amount' && best ? ` · up to ${best}% off` : ''} · on product pages and at checkout`
@@ -593,7 +605,7 @@ function SaveBar({ dirty, saving, success, error, onSave, onDiscard }) {
 const HOME_ROWS = [
   { key: 'popup', title: 'Popup offer', icon: 'bell', text: 'A discount for shoppers who subscribe in your sign-up popup.' },
   { key: 'birthday', title: 'Birthday gift', icon: 'gift', text: 'Ask for birthdays, then send a gift code before the day.' },
-  { key: 'tiers', title: 'Buy more, save more', icon: 'stack', text: 'A bigger discount when shoppers buy more of a product.' },
+  { key: 'tiers', title: 'Upsell offers', icon: 'stack', text: 'Buy more save more, buy 1 get 1 free and more.' },
 ];
 const HOME_ICONS = {
   bell: <><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></>,
@@ -605,8 +617,8 @@ const HOME_ICONS = {
  * Phase 57 — the Discounts home in the simple design: a header with how many are on, a setup checklist and one row
  * per discount (On badge, plain summary, Edit). Edit opens that discount's editor.
  */
-function DiscountsHome({ config, loading, error, dirty, onOpen }) {
-  const sum = discountSummaries(config);
+function DiscountsHome({ config, offers, loading, error, dirty, onOpen, onTemplate }) {
+  const sum = discountSummaries(config, offers);
   const onCount = HOME_ROWS.filter((r) => sum[r.key].on).length;
   return (
     <>
@@ -658,6 +670,40 @@ function DiscountsHome({ config, loading, error, dirty, onOpen }) {
               </div>
             ))}
           </section>
+          {/* Phase 88: one price for many products. */}
+          {onOpen && (
+            <section className="disc-card disc-flush" aria-label="Price editor">
+              <div className="disc-row">
+                <button type="button" className="disc-rowhead" aria-label="Price editor" onClick={() => onOpen('prices')}>
+                  <span className="disc-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.5" /></svg>
+                  </span>
+                  <span className="disc-rowcopy">
+                    <span className="disc-rowtitle">Price editor</span>
+                    <span className="disc-rowsummary">Pick products, type one price, and apply it to all of them.</span>
+                  </span>
+                  <span className="disc-rowaction">Open</span>
+                </button>
+              </div>
+            </section>
+          )}
+          {/* Phase 86: upsell templates right on the Discounts page; a card opens the offer editor filled in. */}
+          {onTemplate && (
+            <section className="disc-card" aria-label="Upsell templates">
+              <h2 className="disc-title">Start an upsell from a template</h2>
+              <p className="disc-help">Pick one and change anything before you save.</p>
+              <div className="disc-tpls">
+                {TEMPLATES.map((t) => (
+                  <button key={t.key} type="button" className="disc-tpl" aria-label={`Use template: ${t.title}`} onClick={() => onTemplate(t.offer)}>
+                    <span className="disc-tpltitle">{t.title}</span>
+                    <span className="disc-help">{t.text}</span>
+                    <span className="disc-tplex">{t.example.map((e) => <span key={e}>{e}</span>)}</span>
+                    <span className="disc-tpluse">Use template</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </>
       )}
     </>
@@ -665,6 +711,14 @@ function DiscountsHome({ config, loading, error, dirty, onOpen }) {
 }
 
 const HOME_CSS = `
+.disc-tpls{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:12px}
+.disc-tpl{display:flex;flex-direction:column;gap:6px;text-align:left;padding:14px;border-radius:10px;border:1px solid #E3E3E3;background:#fff;cursor:pointer;font-family:inherit}
+.disc-tpl:hover{background:#FAFAFA;border-color:#B5B5B5}
+.disc-tpl:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
+.disc-tpltitle{font-size:14px;line-height:20px;font-weight:650;color:#303030}
+.disc-tplex{display:flex;flex-direction:column;gap:4px}
+.disc-tplex span{font-size:12px;color:#303030;background:#F1F1F1;border-radius:6px;padding:3px 8px}
+.disc-tpluse{margin-top:auto;padding-top:4px;font-size:13px;font-weight:550;color:#005BD3}
 .disc-head,.disc-edithead{padding:4px 2px 0;margin-bottom:16px}
 .disc-titlerow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .disc-h1{font-size:20px;line-height:28px;font-weight:650;margin:0;color:#303030;letter-spacing:-.01em}
@@ -723,10 +777,14 @@ export default function Discounts({ shop }) {
   const [ppPreviewState, setPpPreviewState] = useState(0); // 0=ask, 1=email-err, 2=date-err, 3=saved
   const [ppColoursPatch, setPpColoursPatch] = useState({});
   // Phase 33 — tabs. Appended after the older states on purpose (tests mock useState by call order).
-  const [tab, setTab] = useState(initialTab());
+  // Starts on 'home' as on the server, then the link's ?tab= is applied after the first paint. Reading
+  // the URL here made the server and browser draw different pages (phase 86).
+  const [tab, setTab] = useState('home');
   const [baseCfg, setBaseCfg] = useState(null);       // config as last loaded/saved, for Discard and dirty checks
   const [basePreview, setBasePreview] = useState(null); // popup colours as last loaded/saved
   const [savedTab, setSavedTab] = useState('');        // which tab the last save/error belongs to
+  const [offers, setOffers] = useState(null);          // Phase 86: upsell offers, for the home row (null = not loaded)
+  const [startTemplate, setStartTemplate] = useState(null); // Phase 86: template picked on home → opens the offer editor
   // Phase 80: the main switch IS the Birthday gift on/off (birthdayDiscount.enabled), saved with Save — so the
   // Discounts home row and this page always agree. Off also turns every way of asking off.
   const bdWays = config.birthdayCapture || {};
@@ -752,6 +810,18 @@ export default function Discounts({ shop }) {
       return next;
     });
   }
+
+  useEffect(() => { setTab(initialTab()); }, []);
+
+  // Phase 86: the Upsell offers home row reads the offers (Phase 85), loaded again on each visit to home.
+  useEffect(() => {
+    if (!shop || tab !== 'home') return;
+    let gone = false;
+    apiGet(`/api/offers/${shop}`)
+      .then((res) => { if (!gone && res && Array.isArray(res.offers)) setOffers(res.offers); })
+      .catch(() => {});
+    return () => { gone = true; };
+  }, [shop, tab]);
 
   useEffect(() => {
     if (!shop) return;
@@ -888,7 +958,12 @@ export default function Discounts({ shop }) {
     <div style={{ ...DS.page, maxWidth: tab === 'home' ? 1000 : 760 }}>
       <style>{FOCUS_CSS + HOME_CSS}</style>
       {tab === 'home' ? (
-        <DiscountsHome config={config} loading={loading} error={error} shop={shop} dirty={TAB_DIRTY} onOpen={changeTab} />
+        <DiscountsHome config={config} offers={offers} loading={loading} error={error} shop={shop} dirty={TAB_DIRTY} onOpen={changeTab}
+          onTemplate={(values) => {
+            setStartTemplate({ ...values });
+            changeTab('tiers');
+            if (typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, 0);
+          }} />
       ) : (
         <div className="disc-edithead">
           <button type="button" className="disc-back" onClick={() => changeTab('home')}>← Discounts</button>
@@ -2492,14 +2567,15 @@ export default function Discounts({ shop }) {
         </>
       )}
 
-      {/* ── Quantity tiers section (self-contained, own save+sync) ── */}
+      {/* ── Upsell offers (Phase 85: list of offers, each with its own save + sync) ── */}
       {!loading && (
         <div role="tabpanel" id="disc-panel-tiers" aria-labelledby="disc-tab-tiers" style={{ display: tab === 'tiers' ? 'block' : 'none' }}>
-        <QuantityTiers
-          config={config}
-          shopDomain={shop}
-          onSaveComplete={(updatedConfig) => { setConfig(updatedConfig); setBaseCfg((b) => ({ ...(b || {}), ...pickKeys(updatedConfig, TIERS_KEYS) })); }}
-        />
+        <Offers shopDomain={shop} startTemplate={startTemplate} onTemplateUsed={() => setStartTemplate(null)} />
+        </div>
+      )}
+      {!loading && tab === 'prices' && (
+        <div role="tabpanel" id="disc-panel-prices" aria-labelledby="disc-tab-prices">
+          <PriceEditor shopDomain={shop} />
         </div>
       )}
     </div>

@@ -7,7 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
-import Discounts, { tabPayload, tabDirty, pickKeys, TAB_KEYS, discountSummaries } from '../app/admin/screens/Discounts';
+import Discounts, { tabPayload, tabDirty, pickKeys, TAB_KEYS, discountSummaries, offersSummary } from '../app/admin/screens/Discounts';
 
 const SHOP = 'test.myshopify.com';
 const CONFIG = {
@@ -66,7 +66,7 @@ describe('Discounts home and editors', () => {
     const rows = screen.getByRole('region', { name: 'Your discounts' });
     expect(within(rows).getByRole('button', { name: 'Popup offer' })).toHaveTextContent('Push 10% off · shown in your sign-up popup');
     expect(within(rows).getByRole('button', { name: 'Birthday gift' })).toHaveTextContent('15% off, sent 3 days before · asked nowhere yet');
-    expect(within(rows).getByRole('button', { name: 'Buy more, save more' })).toHaveTextContent('Off · bigger discount when shoppers buy more');
+    expect(within(rows).getByRole('button', { name: 'Upsell offers' })).toHaveTextContent('Off · bigger discount when shoppers buy more');
     const checklist = screen.getByRole('region', { name: 'Setup checklist' });
     expect(within(checklist).getAllByRole('button', { name: 'Set up' })).toHaveLength(1);
     expect(panel('popup').style.display).toBe('none');
@@ -193,6 +193,43 @@ describe('Discounts home and editors', () => {
     expect(screen.getByDisplayValue('Hello')).toBeInTheDocument();
     expect(within(panel('popup')).queryByTestId('disc-savebar')).toBeNull();
     expect(apiSend.mock.calls.filter(([, m]) => m === 'PATCH')).toHaveLength(0);
+  });
+
+  it('the Upsell offers row reads the offers list (phase 86)', async () => {
+    apiGet.mockImplementation((url) => {
+      if (url.includes('/discounts/')) return Promise.resolve({ config: JSON.parse(JSON.stringify(CONFIG)) });
+      if (url.includes('/api/offers/')) {
+        return Promise.resolve({ offers: [
+          { id: 'a', name: 'Buy 1, get 1 free', enabled: true },
+          { id: 'b', name: 'Diwali', enabled: false },
+        ] });
+      }
+      return Promise.resolve({});
+    });
+    render(<Discounts shop={SHOP} />);
+    const rows = await screen.findByRole('region', { name: 'Your discounts' });
+    await waitFor(() => expect(within(rows).getByRole('button', { name: 'Upsell offers' }))
+      .toHaveTextContent('1 of 2 on · Buy 1, get 1 free'));
+    expect(screen.getByText('3 of 3 on')).toBeInTheDocument();
+  });
+
+  it('home shows the 4 upsell templates; a card opens the offer editor filled in (phase 86)', async () => {
+    render(<Discounts shop={SHOP} />);
+    const tpls = await screen.findByRole('region', { name: 'Upsell templates' });
+    for (const name of ['Volume discount', 'Buy X, get Y free', 'Quantity breaks + free shipping', 'Progressive gifts']) {
+      expect(within(tpls).getByRole('button', { name: `Use template: ${name}` })).toBeInTheDocument();
+    }
+    fireEvent.click(within(tpls).getByRole('button', { name: 'Use template: Buy X, get Y free' }));
+    expect(await screen.findByLabelText('Offer name')).toHaveValue('Buy 1, get 1 free');
+    expect(panel('tiers').style.display).toBe('block');
+    expect(screen.getByLabelText('Tier 2 free quantity')).toHaveValue(3);
+    expect(window.location.search).toContain('tab=tiers');
+  });
+
+  it('offersSummary: none, all off, names of those on', () => {
+    expect(offersSummary([])).toEqual({ on: false, summary: 'Off · buy more save more, buy 1 get 1 free and more' });
+    expect(offersSummary([{ name: 'A', enabled: false }]).summary).toBe('Off · 1 offer, none on');
+    expect(offersSummary([{ name: 'A', enabled: true }, { name: 'B', enabled: true }])).toEqual({ on: true, summary: '2 of 2 on · A, B' });
   });
 
   it('summaries: both popup discounts, birthday ways, tiers best percent', () => {

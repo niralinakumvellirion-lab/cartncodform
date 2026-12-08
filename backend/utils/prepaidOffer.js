@@ -10,7 +10,6 @@ const crypto = require('crypto');
 const Store = require('../models/Store');
 const PrepaidOffer = require('../models/PrepaidOffer');
 const PrepaidCode = require('../models/PrepaidCode');
-const DiscountConfig = require('../models/DiscountConfig');
 const { PLANS, tierOf, monthStart } = require('./plans');
 const { pickTier, tierTotal } = require('./quantityTiers');
 const { shopifyGraphQL } = require('./shopifyGraphQL');
@@ -271,8 +270,11 @@ async function createPrepaidCheckout({ shop, productId, variantId, quantity, vis
   }
   if (!product || !(product.price > 0)) return fail(400, 'This product cannot be paid online here.');
 
-  const cfg = await DiscountConfig.findOne({ shopDomain }).select('quantityTiers').lean();
-  const subtotal = subtotalFor(product.price, qty, cfg && cfg.quantityTiers);
+  // Phase 85: the offer of this product (or the all-products offer) sets the tier price.
+  const { loadOffers } = require('../services/offers');
+  const { offerForProduct } = require('./offers');
+  const offer = offerForProduct(await loadOffers(shopDomain), product.productGid);
+  const subtotal = subtotalFor(product.price, qty, offer ? { enabled: true, ...offer.volume } : null);
   const amount = computeDiscount(settings, subtotal);
   if (!amount) return fail(400, 'This order does not qualify for the online payment offer.');
 

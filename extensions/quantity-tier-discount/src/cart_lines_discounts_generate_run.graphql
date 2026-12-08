@@ -17,6 +17,9 @@ query CartInput {
       giftAttribute: attribute(key: "_ccf_gift") {
         value
       }
+      freeAttribute: attribute(key: "_ccf_free") {
+        value
+      }
       merchandise {
         __typename
         ... on ProductVariant {

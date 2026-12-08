@@ -11,6 +11,8 @@
  * e) XSS / hostile copy: rendered page has no injected elements, text is literal
  */
 
+// Phase 85: no upsell offers unless a test says otherwise.
+jest.mock('../services/offers', () => ({ loadOffers: jest.fn(async () => []) }));
 jest.mock('../models/DiscountConfig', () => ({
   findOne: jest.fn(),
   findOneAndUpdate: jest.fn(),
