@@ -635,6 +635,77 @@
     return origSend.apply(this, arguments);
   };
 
+  // ── "Buy it now" on a Buy X get Y product: add to cart and open the cart instead of going to checkout,
+  // so the shopper sees the progress bar and the free items. Other products keep Buy it now as it is.
+  var pageOffer = null;
+  var BUY_NOW = '.shopify-payment-button__button, shopify-buy-it-now-button, [data-shopify="payment-button"], ' +
+    '.shopify-payment-button button, .shopify-payment-button [role="button"]';
+
+  function pageProductId() {
+    var m = window.ShopifyAnalytics && window.ShopifyAnalytics.meta && window.ShopifyAnalytics.meta.product;
+    if (m && m.id) return String(m.id);
+    var f = document.querySelector('form[action*="/cart/add"] input[name="product-id"]');
+    return f ? String(f.value) : '';
+  }
+
+  function openThemeCart() {
+    var drawer = document.querySelector('cart-drawer');
+    if (drawer && typeof drawer.renderContents === 'function' && typeof drawer.getSectionsToRender === 'function') {
+      var ids = drawer.getSectionsToRender().map(function (x) { return x.id; });
+      return origFetch('/?sections=' + encodeURIComponent(ids.join(','))).then(function (r) { return r.json(); }).then(function (sections) {
+        drawer.renderContents({ id: null, sections: sections });
+      }).catch(function () { window.location.href = '/cart'; });
+    }
+    if (!document.querySelector('cart-drawer, cart-notification')) window.location.href = '/cart';
+    return Promise.resolve();
+  }
+
+  function onBuyNow(e) {
+    if (!pageOffer) return;
+    var path = e.composedPath ? e.composedPath() : [e.target];
+    var btn = null;
+    for (var i = 0; i < path.length; i++) {
+      var el = path[i];
+      if (el && el.matches && el.matches(BUY_NOW)) { btn = el; break; }
+    }
+    if (!btn) return;
+    var form = btn.closest && btn.closest('form[action*="/cart/add"]');
+    if (!form) {
+      var wrap = btn.closest && btn.closest('product-info, .product, [id^="MainProduct"], main');
+      form = (wrap && wrap.querySelector('form[action*="/cart/add"]:not([id*="installment"])')) ||
+        document.querySelector('form[action*="/cart/add"]:not([id*="installment"])');
+    }
+    if (!form) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    var data = new FormData(form);
+    if (!data.get('quantity')) data.set('quantity', '1');
+    // window.fetch (not origFetch): the add then refreshes the offer like any Add to cart.
+    window.fetch('/cart/add.js', { method: 'POST', headers: { Accept: 'application/json' }, body: data })
+      .then(function (r) { if (r.ok) return openThemeCart(); window.location.href = '/cart'; })
+      .catch(function () { window.location.href = '/cart'; });
+  }
+
+  (function watchBuyNow() {
+    var pid = pageProductId();
+    if (!pid) return;
+    offerFor(pid).then(function (o) {
+      if (!o) return;
+      pageOffer = o;
+      ['click', 'pointerdown'].forEach(function (type) {
+        document.addEventListener(type, function (e) {
+          if (type === 'pointerdown') {
+            // Some buy-now buttons act on press: stop it there too, the click does the work.
+            var p = e.composedPath ? e.composedPath() : [e.target];
+            for (var i = 0; i < p.length; i++) if (p[i] && p[i].matches && p[i].matches(BUY_NOW)) { e.stopImmediatePropagation(); return; }
+            return;
+          }
+          onBuyNow(e);
+        }, true);
+      });
+    });
+  })();
+
   // Every page: when the cart already holds an offer product, the theme's cart shows the bar and the
   // free products (the /cart page opens the panel when the theme has no cart of its own).
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { start(null); });
