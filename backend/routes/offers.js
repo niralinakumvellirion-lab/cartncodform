@@ -43,7 +43,12 @@ async function syncAndRead(shop, offerId) {
 router.get('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
   try {
     const offers = await loadOffers(shopOf(req));
-    return res.json({ offers: offers.map(toApi), limits: { maxOffers: MAX_OFFERS, maxProducts: MAX_PRODUCTS } });
+    return res.json({
+      offers: offers.map(toApi),
+      limits: { maxOffers: MAX_OFFERS, maxProducts: MAX_PRODUCTS },
+      // Phase 89: the shop's button colour, reported by the storefront ('' until a product page loads).
+      themeColor: (req.store && req.store.themeColor) || '',
+    });
   } catch (err) {
     console.error('[offers] GET error:', err.message);
     return res.status(500).json({ error: 'Could not load offers' });
