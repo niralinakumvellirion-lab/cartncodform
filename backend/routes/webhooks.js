@@ -39,6 +39,7 @@ const Signal = require('../models/Signal');
 const SignalConfig = require('../models/SignalConfig');
 const ComplianceRequest = require('../models/ComplianceRequest');
 const SizeFinderConfig = require('../models/SizeFinderConfig');
+const StickyCartConfig = require('../models/StickyCartConfig');
 const RestockConfig = require('../models/RestockConfig');
 const RestockRequest = require('../models/RestockRequest');
 const PriceDropConfig = require('../models/PriceDropConfig');
@@ -80,6 +81,7 @@ const SHOP_REDACT_MODELS = [
   Signal,
   SignalConfig,
   SizeFinderConfig,
+  StickyCartConfig,
   Store,
   StorefrontEvent,
   TryOnImage,
