@@ -76,7 +76,7 @@ export const DISCOUNT_TYPES = [
 // Phase 87: where the free items of "Buy X, get Y free" come from. 'same' keeps the Phase 86 kind
 // (discountType 'free'); the others are discountType 'bxgy' (the shopper picks the free item in the cart).
 export const FREE_ITEM_CHOICES = [
-  { value: 'same', label: 'More of the same product', hint: 'Shopper adds 2, pays for 1. The cheapest items are free.' },
+  { value: 'same', label: 'More of the same product', hint: 'Example: Buy 2, get 1 free = the shopper adds 3 and pays for 2. The cheapest items are free.' },
   { value: 'any', label: 'Any product in my store', hint: 'After buying, the shopper picks the free item from all your products in the cart.' },
   { value: 'products', label: 'Products I choose', hint: 'After buying, the shopper picks the free item from these products in the cart. Pick 1 and it is added for them.' },
 ];
