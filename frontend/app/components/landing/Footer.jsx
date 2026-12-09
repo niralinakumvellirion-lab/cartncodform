@@ -1,103 +1,47 @@
-'use client';
-
 import Link from 'next/link';
-import { whatsappLink, WhatsAppIcon, WHATSAPP_DISPLAY } from './whatsapp';
+import { whatsappLink, WHATSAPP_DISPLAY } from './whatsapp';
 
-export default function Footer({ onOpenInstall }) {
+export default function Footer() {
   return (
-    <footer className="bg-white border-t border-gray-100 pt-16 pb-12">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-gray-100">
-          {/* Brand Col */}
-          <div className="md:col-span-4 space-y-4">
-            <Link href="/" className="flex items-center gap-2.5">
+    <footer className="border-t border-stone-200 bg-[#FBFAF8]">
+      <div className="mx-auto max-w-6xl px-5 sm:px-8 py-12">
+        <div className="flex flex-col gap-10 md:flex-row md:justify-between">
+          <div className="max-w-xs">
+            <div className="flex items-center gap-2.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logo.png" alt="ShopiReachBoost logo" width="36" height="36" className="h-9 w-9 rounded-xl shadow-md shadow-brand/20" />
-              <span className="text-xl font-extrabold tracking-tight text-gray-900">
-                ShopiReachBoost <span className="text-brand">AI</span>
-              </span>
-            </Link>
-            <p className="text-sm text-gray-500 max-w-sm leading-relaxed">
-              The autonomous retention engine built for Indian D2C Shopify stores. Web push, relationship email, verified COD phone identity, and AI decisions that convert.
+              <img src="/logo.png" alt="" width="28" height="28" className="h-7 w-7 rounded-md" />
+              <span className="font-semibold text-stone-900">ShopiReachBoost</span>
+            </div>
+            <p className="mt-3 text-sm text-stone-600 leading-relaxed">
+              Games, offers and follow-ups for Indian Shopify stores, in one app.
             </p>
-            <a
-              href={whatsappLink('contact')}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-lg bg-[#25D366] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#1ebe5b] transition w-fit"
-            >
-              <WhatsAppIcon className="h-4 w-4" />
-              <span>Contact Us: {WHATSAPP_DISPLAY}</span>
-            </a>
           </div>
 
-          {/* Quick Links */}
-          <div className="md:col-span-2 space-y-3">
-            <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Navigation</p>
-            <ul className="space-y-2 text-sm text-gray-600">
-              <li><a href="#top-features" className="hover:text-gray-900 transition">Top Features</a></li>
-              <li><a href="#features" className="hover:text-gray-900 transition">All Features</a></li>
-              <li><a href="#pricing" className="hover:text-gray-900 transition">Pricing &amp; Setup</a></li>
-              <li><a href="#calculator" className="hover:text-gray-900 transition">Revenue Calculator</a></li>
-              <li><a href="#faq" className="hover:text-gray-900 transition">FAQ</a></li>
-            </ul>
-          </div>
-
-          {/* Ecosystem Links */}
-          <div className="md:col-span-3 space-y-3">
-            <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Ecosystem</p>
-            <ul className="space-y-2 text-sm text-gray-600">
-              <li>
-                <a
-                  href="https://demostore.shopireachboost.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-brand transition flex items-center gap-1.5 text-emerald-600 font-semibold"
-                >
-                  <span>Explore Demo Store (demostore.shopireachboost.com)</span>
-                  <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                  </svg>
-                </a>
-              </li>
-              <li>
-                <button
-                  onClick={onOpenInstall}
-                  className="hover:text-brand transition text-left"
-                >
-                  Connect Your Shopify Store
-                </button>
-              </li>
-              <li>
-                <a
-                  href="https://admin.shopify.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-gray-900 transition"
-                >
-                  Shopify Admin Login
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          {/* Legal Links */}
-          <div className="md:col-span-3 space-y-3">
-            <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Legal</p>
-            <ul className="space-y-2 text-sm text-gray-600">
-              <li><Link href="/privacy" className="hover:text-gray-900 transition">Privacy Policy</Link></li>
-              <li><Link href="/terms" className="hover:text-gray-900 transition">Terms of Service</Link></li>
-              <li><Link href="/support" className="hover:text-gray-900 transition">Support</Link></li>
-              <li><a href={whatsappLink('contact')} target="_blank" rel="noopener noreferrer" className="hover:text-gray-900 transition">Contact Us (WhatsApp)</a></li>
-            </ul>
+          <div className="grid grid-cols-2 gap-x-14 gap-y-2 text-sm sm:grid-cols-3">
+            <div className="space-y-2">
+              <p className="text-stone-500">Product</p>
+              <a href="/#journey" className="block text-stone-800 hover:text-stone-950">How it works</a>
+              <a href="/#pricing" className="block text-stone-800 hover:text-stone-950">Pricing &amp; setup</a>
+              <a href="https://demostore.shopireachboost.com" target="_blank" rel="noopener noreferrer" className="block text-stone-800 hover:text-stone-950">Demo store</a>
+            </div>
+            <div className="space-y-2">
+              <p className="text-stone-500">Contact</p>
+              <a href={whatsappLink('contact')} target="_blank" rel="noopener noreferrer" className="block text-stone-800 hover:text-stone-950">
+                WhatsApp {WHATSAPP_DISPLAY}
+              </a>
+              <Link href="/support" className="block text-stone-800 hover:text-stone-950">Support</Link>
+            </div>
+            <div className="space-y-2">
+              <p className="text-stone-500">Legal</p>
+              <Link href="/privacy" className="block text-stone-800 hover:text-stone-950">Privacy</Link>
+              <Link href="/terms" className="block text-stone-800 hover:text-stone-950">Terms</Link>
+            </div>
           </div>
         </div>
 
-        {/* Bottom Bar */}
-        <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-400">
-          <p>© {new Date().getFullYear()} ShopiReachBoost AI. All rights reserved.</p>
-          <p>Shopify is a trademark of Shopify Inc. ShopiReachBoost AI is an independent software application.</p>
-        </div>
+        <p className="mt-12 text-xs text-stone-500">
+          © {new Date().getFullYear()} ShopiReachBoost. Shopify is a trademark of Shopify Inc.
+        </p>
       </div>
     </footer>
   );

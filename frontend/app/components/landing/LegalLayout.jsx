@@ -1,24 +1,15 @@
-'use client';
-
-import { useState } from 'react';
 import Navbar from './Navbar';
 import Footer from './Footer';
-import InstallModal from './InstallModal';
+import { landingFont, displayFont } from './font';
 
 export default function LegalLayout({ children }) {
-  const [installModalOpen, setInstallModalOpen] = useState(false);
-
   return (
-    <div className="min-h-screen bg-white font-sans text-gray-900">
-      <Navbar onOpenInstall={() => setInstallModalOpen(true)} />
-      <main className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8 py-16 sm:py-24">
+    <div className={`${landingFont.className} ${displayFont.variable} min-h-screen bg-[#FBFAF8] text-stone-900 antialiased`}>
+      <Navbar />
+      <main className="mx-auto max-w-3xl px-5 sm:px-8 py-16 sm:py-24">
         {children}
       </main>
-      <Footer onOpenInstall={() => setInstallModalOpen(true)} />
-      <InstallModal
-        isOpen={installModalOpen}
-        onClose={() => setInstallModalOpen(false)}
-      />
+      <Footer />
     </div>
   );
 }
