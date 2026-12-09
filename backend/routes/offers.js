@@ -110,7 +110,7 @@ router.delete('/:shopDomain/:id', requireAuth, requireStoreOwner, async (req, re
     if (!offer) return res.status(404).json({ error: 'Offer not found' });
     // Remove the Shopify discount first: an offer deleted here but still live at checkout would be worse.
     try {
-      await removeOfferDiscount(shop, offer.discountId);
+      await removeOfferDiscount(shop, offer.discountId, offer.nativeDiscountIds);
     } catch (err) {
       console.error('[offers] delete discount failed:', err.message);
       return res.status(502).json({ error: `Shopify did not remove the discount: ${String(err.message).slice(0, 200)}` });

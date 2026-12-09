@@ -248,6 +248,9 @@ const storeSchema = new mongoose.Schema({
   // Phase 89: the storefront's main button colour (#RRGGBB), reported by the tier box so the
   // admin preview can show the offer in the shop's own colours.
   themeColor: { type: String, default: '' },
+  // Phase 90: 'native' once Shopify refused our discount function (custom app on a non-Plus plan).
+  offerDiscountMode: { type: String, enum: ['function', 'native'], default: 'function' },
+  allProductsCollectionId: { type: String, default: '' },
 
   // --- online-token-exchange: a short-lived (shpua_) Admin API token minted
   // via OAuth Token Exchange from the admin's live App Bridge session

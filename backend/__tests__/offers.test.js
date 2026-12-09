@@ -359,7 +359,7 @@ describe('offers API', () => {
     Offer.deleteOne.mockResolvedValue({});
     const res = await call('/:shopDomain/:id', 'delete', { params: { id: ID } });
     expect(Offer.findOne).toHaveBeenCalledWith({ _id: ID, shopDomain: SHOP });
-    expect(removeOfferDiscount).toHaveBeenCalledWith(SHOP, 'gid://x/1');
+    expect(removeOfferDiscount).toHaveBeenCalledWith(SHOP, 'gid://x/1', undefined);
     expect(Offer.deleteOne).toHaveBeenCalledWith({ _id: ID, shopDomain: SHOP });
     expect(syncOffers).toHaveBeenCalledWith(SHOP);
     expect(res.body).toMatchObject({ deleted: true });
