@@ -21,6 +21,7 @@ function BackInStockContent() {
         <a href="/admin/cod" rel="cod">Cash on delivery</a>
         <a href="/admin/discounts" rel="discounts">Discounts</a>
         <a href="/admin/size-finder" rel="size-finder">Find my size</a>
+        <a href="/admin/sticky-cart" rel="sticky-cart">Sticky add to cart</a>
         <a href="/admin/back-in-stock" rel="back-in-stock">Back in stock</a>
         <a href="/admin/price-drop" rel="price-drop">Price drop</a>
         <a href="/admin/play-win" rel="play-win">Play &amp; win</a>
