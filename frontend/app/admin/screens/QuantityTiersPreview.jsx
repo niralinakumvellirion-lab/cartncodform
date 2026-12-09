@@ -185,7 +185,7 @@ function RowsPreview({ qt, tiers, accent, price, currencySymbol, sel: selProp, o
       ) : null}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {rows.map((r, i) => {
-          const on = r === active;
+          const on = sel >= 0 && r === active;
           const rowTotal = bundleTotal(price, r.qty, r, discountType);
           const each = rowTotal / r.qty;
           return (
@@ -378,28 +378,6 @@ export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles',
  * Pure-presentational preview of the quantity-tier widget.
  * Props: config (full DiscountConfig doc), price (number), currencySymbol (string)
  */
-/**
- * Phase 93d: 'free' offers show a banner on the product page (same as ccf-tiers.js renderBanner):
- * every offer at a glance, nothing to pick. The shop's own Add to cart stays; the cart shows the steps.
- */
-export function OfferBanner({ tiers, heading, accent }) {
-  const tagText = pickReadableText(accent);
-  return (
-    <div data-testid="offer-banner" role="note" style={{ border: `1.5px dashed ${accent}`, background: `${accent}1A`, borderRadius: 14, padding: '14px 16px' }}>
-      <p style={{ fontSize: 16, fontWeight: 800, margin: '0 0 10px', color: '#171A22', wordBreak: 'break-word' }}>{heading}</p>
-      <ul style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: 0, padding: 0, listStyle: 'none' }}>
-        {tiers.map((t, i) => (
-          <li key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fff', border: `1px solid ${accent}55`, borderRadius: 999, padding: '7px 14px', fontSize: 14, fontWeight: 700, color: '#171A22' }}>
-            {buyLabel(t, 'free')}
-            {t.badge ? <span style={{ background: accent, color: tagText, borderRadius: 999, padding: '2px 8px', fontSize: 11, fontWeight: 700 }}>{String(t.badge).slice(0, 20)}</span> : null}
-          </li>
-        ))}
-      </ul>
-      <p style={{ fontSize: 12, color: '#4A5062', margin: '10px 0 0' }}>Add items to your cart. The free items come off automatically.</p>
-    </div>
-  );
-}
-
 export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
   const qt = (config && config.quantityTiers) || {};
 
@@ -417,7 +395,11 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
   const layout = qt.layout === 'list' || qt.layout === 'rows' ? qt.layout : 'cards';
   const discountType = kindOf(qt);
 
-  const [sel, setSel] = useState(() => defaultSelectedIdx(tiers));
+  // Phase 93e: 'free' offers show the same cards / rows / list, view only: nothing selected or clickable.
+  const viewOnly = discountType === 'free';
+  const [selState, setSelState] = useState(() => defaultSelectedIdx(tiers));
+  const sel = viewOnly ? -1 : selState;
+  const setSel = viewOnly ? () => {} : setSelState;
   const rowOptions = buildRowOptions(tiers, qt.showSingle === true);
   const [rowSel, setRowSel] = useState(() => Math.min(qt.showSingle === true ? 1 : 0, rowOptions.length - 1));
   const activeRow = rowOptions[Math.min(rowSel, rowOptions.length - 1)] || rowOptions[0];
@@ -512,7 +494,6 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
         <p style={{ fontSize: 18, fontWeight: 800, margin: '0 0 14px', color: '#171A22' }}>
           {currencySymbol}{price.toLocaleString('en-IN')}
         </p>
-        {discountType === 'free' ? null : (
         <p
           style={{
             fontSize: 14,
@@ -524,12 +505,10 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
         >
           {heading}
         </p>
-        )}
 
-        {discountType === 'free' ? (
-          <OfferBanner tiers={tiers} heading={heading} accent={accent} />
-        ) : layout === 'rows' ? (
-          <RowsPreview qt={qt} tiers={tiers} accent={accent} price={price} currencySymbol={currencySymbol} sel={rowSel} onSelect={setRowSel} />
+        <div data-testid="tier-options" aria-disabled={viewOnly || undefined} style={viewOnly ? { pointerEvents: 'none' } : undefined}>
+        {layout === 'rows' ? (
+          <RowsPreview qt={qt} tiers={tiers} accent={accent} price={price} currencySymbol={currencySymbol} sel={viewOnly ? -1 : rowSel} onSelect={viewOnly ? () => {} : setRowSel} />
         ) : layout === 'cards' ? (
           <div
             style={{
@@ -649,7 +628,8 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
             })}
           </div>
         )}
-        {qt.ownButton !== false && discountType !== 'free' ? (
+        </div>
+        {qt.ownButton !== false && !viewOnly ? (
           <button
             type="button"
             data-testid="preview-cta"
