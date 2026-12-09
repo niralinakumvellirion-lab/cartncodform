@@ -37,7 +37,7 @@ export function tiersText(offer) {
     .join(' · ');
 }
 
-export default function Offers({ shopDomain, startTemplate, onTemplateUsed }) {
+export default function Offers({ shopDomain, startTemplate, onTemplateUsed, onEditingChange }) {
   const [offers, setOffers] = useState(null);
   const [limits, setLimits] = useState({ maxOffers: 10 });
   const [themeColor, setThemeColor] = useState('');
@@ -47,6 +47,8 @@ export default function Offers({ shopDomain, startTemplate, onTemplateUsed }) {
   const [busyId, setBusyId] = useState('');
   const [rowError, setRowError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(null);
+  // Phase 93c: the page widens while an offer is open, so the preview and the settings sit side by side.
+  useEffect(() => { if (onEditingChange) onEditingChange(!!editing); }, [editing, onEditingChange]);
 
   const load = useCallback(async () => {
     setLoadError('');
