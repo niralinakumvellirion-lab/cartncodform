@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { whatsappLink, WhatsAppIcon, WHATSAPP_DISPLAY } from './whatsapp';
 
 export default function Footer({ onOpenInstall }) {
   return (
@@ -10,11 +11,8 @@ export default function Footer({ onOpenInstall }) {
           {/* Brand Col */}
           <div className="md:col-span-4 space-y-4">
             <Link href="/" className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand text-white shadow-md shadow-brand/20">
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
-              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/logo.png" alt="ShopiReachBoost logo" width="36" height="36" className="h-9 w-9 rounded-xl shadow-md shadow-brand/20" />
               <span className="text-xl font-extrabold tracking-tight text-gray-900">
                 ShopiReachBoost <span className="text-brand">AI</span>
               </span>
@@ -22,18 +20,24 @@ export default function Footer({ onOpenInstall }) {
             <p className="text-sm text-gray-500 max-w-sm leading-relaxed">
               The autonomous retention engine built for Indian D2C Shopify stores. Web push, relationship email, verified COD phone identity, and AI decisions that convert.
             </p>
-            <div className="flex items-center gap-2 text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg w-fit">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Built with Shopify App Bridge</span>
-            </div>
+            <a
+              href={whatsappLink('contact')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#25D366] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#1ebe5b] transition w-fit"
+            >
+              <WhatsAppIcon className="h-4 w-4" />
+              <span>Contact Us: {WHATSAPP_DISPLAY}</span>
+            </a>
           </div>
 
           {/* Quick Links */}
           <div className="md:col-span-2 space-y-3">
             <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Navigation</p>
             <ul className="space-y-2 text-sm text-gray-600">
-              <li><a href="#features" className="hover:text-gray-900 transition">Features</a></li>
-              <li><a href="#how-it-works" className="hover:text-gray-900 transition">How It Works</a></li>
+              <li><a href="#top-features" className="hover:text-gray-900 transition">Top Features</a></li>
+              <li><a href="#features" className="hover:text-gray-900 transition">All Features</a></li>
+              <li><a href="#pricing" className="hover:text-gray-900 transition">Pricing &amp; Setup</a></li>
               <li><a href="#calculator" className="hover:text-gray-900 transition">Revenue Calculator</a></li>
               <li><a href="#faq" className="hover:text-gray-900 transition">FAQ</a></li>
             </ul>
@@ -84,6 +88,7 @@ export default function Footer({ onOpenInstall }) {
               <li><Link href="/privacy" className="hover:text-gray-900 transition">Privacy Policy</Link></li>
               <li><Link href="/terms" className="hover:text-gray-900 transition">Terms of Service</Link></li>
               <li><Link href="/support" className="hover:text-gray-900 transition">Support</Link></li>
+              <li><a href={whatsappLink('contact')} target="_blank" rel="noopener noreferrer" className="hover:text-gray-900 transition">Contact Us (WhatsApp)</a></li>
             </ul>
           </div>
         </div>

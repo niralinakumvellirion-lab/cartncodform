@@ -11,6 +11,10 @@ import RoiCalculator from './components/landing/RoiCalculator';
 import FaqSection from './components/landing/FaqSection';
 import Footer from './components/landing/Footer';
 import InstallModal from './components/landing/InstallModal';
+import TopFeatures from './components/landing/TopFeatures';
+import AllFeatures from './components/landing/AllFeatures';
+import PricingSetup, { FloatingWhatsApp } from './components/landing/PricingSetup';
+import { whatsappLink, WhatsAppIcon } from './components/landing/whatsapp';
 
 export default function LandingPage() {
   const [installModalOpen, setInstallModalOpen] = useState(false);
@@ -24,6 +28,12 @@ export default function LandingPage() {
         {/* Hero Section */}
         <HeroSection onOpenInstall={() => setInstallModalOpen(true)} />
 
+        {/* Highlighted top features */}
+        <TopFeatures />
+
+        {/* Every feature in one grid */}
+        <AllFeatures />
+
         {/* Professional Animated Feature Showcase Section */}
         <AnimatedShowcase onOpenInstall={() => setInstallModalOpen(true)} />
 
@@ -35,6 +45,9 @@ export default function LandingPage() {
 
         {/* Spotlight on demostore.shopireachboost.com */}
         <DemoStoreCallout />
+
+        {/* Pricing, app setup and contact: all open WhatsApp */}
+        <PricingSetup />
 
         {/* Interactive ROI & Revenue Recovery Calculator */}
         <RoiCalculator onOpenInstall={() => setInstallModalOpen(true)} />
@@ -50,7 +63,7 @@ export default function LandingPage() {
               Ready to Stop Losing Carts &amp; Multiply Repeat Purchases?
             </h2>
             <p className="mt-5 text-base sm:text-lg text-indigo-100 max-w-2xl mx-auto leading-relaxed">
-              Install ShopiReachBoost AI on your Shopify store in under 60 seconds. Zero liquid code edits. 30-day free trial.
+              Install ShopiReachBoost AI on your Shopify store in under 60 seconds. Zero liquid code edits. 30-day free trial. Need help? We set it up with you on WhatsApp.
             </p>
 
             <div className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-4">
@@ -60,6 +73,16 @@ export default function LandingPage() {
               >
                 Connect Your Store Free →
               </button>
+
+              <a
+                href={whatsappLink('pricing')}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-7 py-4 text-base font-bold text-white shadow-xl hover:bg-[#1ebe5b] transition"
+              >
+                <WhatsAppIcon className="h-5 w-5" />
+                <span>Contact Us for Pricing</span>
+              </a>
 
               <a
                 href="https://demostore.shopireachboost.com"
@@ -75,7 +98,7 @@ export default function LandingPage() {
             </div>
 
             <p className="mt-5 text-xs text-indigo-200">
-              All features included • Billed through Shopify • Cancel any time
+              30-day free trial • Billed through Shopify • Cancel any time
             </p>
           </div>
         </section>
@@ -83,6 +106,9 @@ export default function LandingPage() {
 
       {/* Footer */}
       <Footer onOpenInstall={() => setInstallModalOpen(true)} />
+
+      {/* Always-visible WhatsApp contact */}
+      <FloatingWhatsApp />
 
       {/* Store Connect Modal */}
       <InstallModal

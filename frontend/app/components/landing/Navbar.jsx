@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { whatsappLink, WhatsAppIcon } from './whatsapp';
 
 export default function Navbar({ onOpenInstall }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -12,11 +13,14 @@ export default function Navbar({ onOpenInstall }) {
         {/* Brand Logo */}
         <div className="flex items-center gap-3">
           <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-brand to-indigo-500 text-white shadow-md shadow-brand/20 group-hover:scale-105 transition-transform">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.png"
+              alt="ShopiReachBoost logo"
+              width="40"
+              height="40"
+              className="h-10 w-10 rounded-xl shadow-md shadow-brand/20 group-hover:scale-105 transition-transform"
+            />
             <div className="flex flex-col">
               <span className="text-xl font-extrabold tracking-tight text-gray-900 flex items-center gap-1.5">
                 ShopiReachBoost <span className="rounded-md bg-brand/10 px-1.5 py-0.5 text-xs font-bold text-brand">AI</span>
@@ -27,36 +31,33 @@ export default function Navbar({ onOpenInstall }) {
         </div>
 
         {/* Desktop Nav Links */}
-        <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-gray-600">
-          <a href="#interactive-demo" className="hover:text-brand transition font-semibold text-brand flex items-center gap-1.5">
+        <nav className="hidden xl:flex items-center gap-6 whitespace-nowrap text-sm font-medium text-gray-600">
+          <a href="#top-features" className="hover:text-brand transition font-semibold text-brand flex items-center gap-1.5">
             <span>✨</span>
-            <span>Interactive Demo</span>
+            <span>Top Features</span>
           </a>
-          <a href="#features" className="hover:text-gray-900 transition">Features</a>
-          <a href="#how-it-works" className="hover:text-gray-900 transition">How It Works</a>
+          <a href="#features" className="hover:text-gray-900 transition">All Features</a>
           <a href="#demo-store" className="hover:text-gray-900 transition flex items-center gap-1 text-emerald-600 font-semibold">
             <span className="relative flex h-2 w-2">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
             </span>
-            Live Demo Store
+            Live Demo
           </a>
-          <a href="#calculator" className="hover:text-gray-900 transition">ROI Calculator</a>
+          <a href="#pricing" className="hover:text-gray-900 transition">Pricing &amp; Setup</a>
           <a href="#faq" className="hover:text-gray-900 transition">FAQ</a>
         </nav>
 
         {/* Right Action Buttons */}
-        <div className="hidden sm:flex items-center gap-3">
+        <div className="hidden sm:flex items-center gap-3 whitespace-nowrap">
           <a
-            href="https://demostore.shopireachboost.com"
+            href={whatsappLink('contact')}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50 hover:border-gray-300 transition"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#25D366] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#1ebe5b] transition"
           >
-            <span>Demo Store</span>
-            <svg className="h-3.5 w-3.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-            </svg>
+            <WhatsAppIcon className="h-4 w-4" />
+            <span>Contact Us</span>
           </a>
           <button
             onClick={onOpenInstall}
@@ -67,7 +68,7 @@ export default function Navbar({ onOpenInstall }) {
         </div>
 
         {/* Mobile Menu Button */}
-        <div className="flex md:hidden">
+        <div className="flex xl:hidden">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -89,27 +90,20 @@ export default function Navbar({ onOpenInstall }) {
 
       {/* Mobile Menu Dropdown */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-gray-100 bg-white px-4 pt-3 pb-6 space-y-3">
+        <div className="xl:hidden border-t border-gray-100 bg-white px-4 pt-3 pb-6 space-y-3">
           <a
-            href="#interactive-demo"
+            href="#top-features"
             onClick={() => setMobileMenuOpen(false)}
             className="block rounded-lg px-3 py-2 text-base font-semibold text-brand hover:bg-indigo-50"
           >
-            ✨ Interactive Demo
+            ✨ Top Features
           </a>
           <a
             href="#features"
             onClick={() => setMobileMenuOpen(false)}
             className="block rounded-lg px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50"
           >
-            Features
-          </a>
-          <a
-            href="#how-it-works"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block rounded-lg px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50"
-          >
-            How It Works
+            All Features
           </a>
           <a
             href="#demo-store"
@@ -119,11 +113,11 @@ export default function Navbar({ onOpenInstall }) {
             Live Demo Store ↗
           </a>
           <a
-            href="#calculator"
+            href="#pricing"
             onClick={() => setMobileMenuOpen(false)}
             className="block rounded-lg px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50"
           >
-            ROI Calculator
+            Pricing &amp; Setup
           </a>
           <a
             href="#faq"
@@ -134,6 +128,15 @@ export default function Navbar({ onOpenInstall }) {
           </a>
 
           <div className="pt-4 border-t border-gray-100 flex flex-col gap-2.5">
+            <a
+              href={whatsappLink('contact')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#25D366] py-2.5 text-sm font-semibold text-white hover:bg-[#1ebe5b]"
+            >
+              <WhatsAppIcon className="h-4 w-4" />
+              Contact Us on WhatsApp
+            </a>
             <a
               href="https://demostore.shopireachboost.com"
               target="_blank"
