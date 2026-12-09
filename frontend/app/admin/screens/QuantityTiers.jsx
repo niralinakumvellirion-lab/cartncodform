@@ -93,6 +93,14 @@ export function buyQty(tier) {
 
 export const MAX_OFFER_PRODUCTS = 50;
 
+// Phase 93b: two columns; the preview sticks below the Unsaved changes bar (sticky at 8px, ~52px tall).
+const SPLIT_CSS =
+  '.qt-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,440px);gap:16px;align-items:start}' +
+  '.qt-solo{grid-template-columns:minmax(0,1fr)}' +
+  '.qt-form{display:flex;flex-direction:column;gap:16px;min-width:0}' +
+  '.qt-preview{position:sticky;top:72px;max-height:calc(100vh - 84px);overflow-y:auto;border-radius:8px}' +
+  '@media (max-width:960px){.qt-split{grid-template-columns:minmax(0,1fr)}.qt-preview{order:-1;position:static;max-height:none;overflow:visible}}';
+
 /** Picked products from Shopify's resource picker → [{ id (numeric), title, image }]. */
 export function productsFromPick(picked) {
   const out = [];
@@ -561,6 +569,11 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
         </button>
       </div>
 
+      {/* ── Phase 93b: settings on the left, live preview on the right that stays on screen while the
+          seller scrolls (on a narrow screen the preview comes first, above the settings) ── */}
+      <style>{SPLIT_CSS}</style>
+      <div className={enabled ? 'qt-split' : 'qt-split qt-solo'}>
+      <div className="qt-form">
       {/* ── Offer name + where it applies ── */}
       <div style={styles.card} aria-label="Offer and products">
         <label style={styles.fieldLabel}>Offer name
@@ -1093,12 +1106,16 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
         whenLive="Shoppers see the tier cards once tiers are turned on here and saved."
       />
 
-      {/* ── Live preview ── */}
-      <div style={styles.card}>
-        <TierPreview config={previewConfig} price={EXAMPLE_PRICE} currencySymbol="₹" />
-      </div>
-
       </>)}
+      </div>
+      {enabled && (
+        <aside className="qt-preview" aria-label="Live preview" data-testid="qt-preview">
+          <div style={styles.card}>
+            <TierPreview config={previewConfig} price={EXAMPLE_PRICE} currencySymbol="₹" />
+          </div>
+        </aside>
+      )}
+      </div>
       {embedPrompt && (
         <div role="dialog" aria-modal="true" aria-label="Turn on in your theme" data-testid="embed-overlay" style={styles.overlay}>
           <div style={styles.overlayBox}>
