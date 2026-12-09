@@ -603,14 +603,15 @@ describe('ccf-tiers.js Buy X get Y free tiers (Phase 86)', () => {
     await flush(); await flush();
   }
 
-  // Phase 93d: 'free' offers are a banner with every offer; nothing to pick, the theme's button stays.
-  test.each(['cards', 'rows', 'list'])('%s layout: a banner lists every offer', async (layout) => {
+  // Phase 93e: 'free' offers keep the seller's layout, view only; the theme's button stays.
+  test.each(['cards', 'rows', 'list'])('%s layout: view only, nothing selected', async (layout) => {
     await load({ layout: layout, showSingle: true, showTotal: true });
-    const bn = document.querySelector('.ccf-qt-bn');
-    expect(bn).not.toBeNull();
-    const items = Array.from(bn.querySelectorAll('.ccf-qt-bn-item')).map((li) => li.textContent);
-    expect(items).toEqual(['Buy 1 get 1 free', 'Buy 2 get 3 freeBest value']);
-    expect(getButtons().length).toBe(0);
+    const wrap = document.getElementById('ccf-qt-root');
+    expect(wrap.className).toContain('ccf-qt-view');
+    expect(document.querySelector('.ccf-qt-bn')).toBeNull();
+    expect(getButtons().length).toBeGreaterThan(0);
+    expect(document.querySelector('.ccf-qt-card--active')).toBeNull();
+    expect(wrap.textContent).toContain(layout === 'rows' ? '1 FREE' : 'Buy 1 get 1 free');
     expect(document.querySelector('.ccf-qt-cta')).toBeNull();
     expect(document.querySelector('[data-ccf-hide]')).toBeNull();
   });
