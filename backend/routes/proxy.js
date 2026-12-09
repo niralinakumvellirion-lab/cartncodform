@@ -295,6 +295,26 @@ router.post('/generate-discount', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Phase 89: the tier box reports the theme's button colour (#RRGGBB) so the admin preview
+// can use the shop's own colours. Only a colour is stored; nothing about the shopper.
+router.post('/theme-color', async (req, res) => {
+  if (!verifyProxySignature(req.query)) return res.status(403).json({ error: 'Invalid signature' });
+  const shop = String(req.query.shop || '').trim().toLowerCase();
+  const color = String((req.body && req.body.color) || '').trim().toUpperCase();
+  if (!/^[a-z0-9-]+\.myshopify\.com$/.test(shop) || !/^#[0-9A-F]{6}$/.test(color)) {
+    return res.status(400).json({ error: 'Bad colour' });
+  }
+  try {
+    await Store.updateOne({ shopDomain: shop, themeColor: { $ne: color } }, { $set: { themeColor: color } });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('[proxy] POST /theme-color error:', err.message);
+    return res.status(500).json({ error: 'Could not save' });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Birthday capture — storefront popup POSTs here after the visitor submits
 // their birthday in the optional second step.
 //   https://{shop}/apps/cartncodform/birthday?shop={shop}
