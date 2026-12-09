@@ -158,14 +158,18 @@ function money(sym, n) {
   return sym + v.toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-function RowsPreview({ qt, tiers, accent, price, currencySymbol }) {
+function RowsPreview({ qt, tiers, accent, price, currencySymbol, sel: selProp, onSelect }) {
   const showSingle = qt.showSingle === true;
   const showCompareAt = qt.showCompareAt !== false;
   const showTotal = qt.showTotal !== false;
   const topLabel = String(qt.topLabel || '').trim();
   const footerNote = String(qt.footerNote || '').trim();
   const rows = buildRowOptions(tiers, showSingle);
-  const [sel, setSel] = useState(() => Math.min(showSingle ? 1 : 0, rows.length - 1));
+  const [selOwn, setSelOwn] = useState(() => Math.min(showSingle ? 1 : 0, rows.length - 1));
+  // Phase 93: the parent owns the choice when it shows the Add to cart button, so the button total
+  // is the selected row's total (it used to follow a different, default row).
+  const sel = selProp != null ? selProp : selOwn;
+  const setSel = onSelect || setSelOwn;
   const active = rows[Math.min(sel, rows.length - 1)] || rows[0];
   const badgeText = pickReadableText(accent);
   const discountType = kindOf(qt);
@@ -339,9 +343,9 @@ export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles',
                   border: `2px solid ${on || next ? color : '#D1D5DB'}`,
                   background: on ? color : '#fff',
                   color: on ? onText : next ? color : '#6B7280',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, lineHeight: 1.1,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: sameFree ? 10 : 11, fontWeight: 700, lineHeight: 1.1,
                 }}>
-                  Buy {st.q}
+                  {sameFree ? (st.q === 1 ? '1 item' : `${st.q} items`) : `Buy ${st.q}`}
                 </div>
                 <div style={{ fontSize: 11, marginTop: 6, color: on ? color : '#6B7280', fontWeight: 600, whiteSpace: 'nowrap' }}>{st.label}</div>
               </div>
@@ -377,6 +381,12 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
   const discountType = kindOf(qt);
 
   const [sel, setSel] = useState(() => defaultSelectedIdx(tiers));
+  const rowOptions = buildRowOptions(tiers, qt.showSingle === true);
+  const [rowSel, setRowSel] = useState(() => Math.min(qt.showSingle === true ? 1 : 0, rowOptions.length - 1));
+  const activeRow = rowOptions[Math.min(rowSel, rowOptions.length - 1)] || rowOptions[0];
+  const ctaTotal = layout === 'rows'
+    ? bundleTotal(price, activeRow.qty, activeRow.discounted ? activeRow : null, discountType)
+    : bundleTotal(price, Number((tiers[sel] || tiers[0]).minQty), tiers[sel] || tiers[0], discountType);
 
   const tint = accent + '1A';
   const badgeTextColor = pickReadableText(accent);
@@ -478,7 +488,7 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
         </p>
 
         {layout === 'rows' ? (
-          <RowsPreview qt={qt} tiers={tiers} accent={accent} price={price} currencySymbol={currencySymbol} />
+          <RowsPreview qt={qt} tiers={tiers} accent={accent} price={price} currencySymbol={currencySymbol} sel={rowSel} onSelect={setRowSel} />
         ) : layout === 'cards' ? (
           <div
             style={{
@@ -607,7 +617,7 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
               background: accent, color: badgeTextColor, fontFamily: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'default',
             }}
           >
-            Add to cart · {money(currencySymbol, bundleTotal(price, Number((tiers[sel] || tiers[0]).minQty), tiers[sel] || tiers[0], discountType))}
+            Add to cart · {money(currencySymbol, ctaTotal)}
           </button>
         ) : null}
       </div>
