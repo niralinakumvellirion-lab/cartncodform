@@ -84,3 +84,16 @@ describe('POST /theme-color', () => {
     expect(Store.updateOne).not.toHaveBeenCalled();
   });
 });
+
+describe('cart progress bar template (Phase 89b)', () => {
+  const BX = [{ minQty: 2, freeQty: 1 }, { minQty: 3, freeQty: 2 }];
+  test('defaults to circles, accepts boxed and bar, rejects others', () => {
+    expect(sanitizeOffer({ name: 'A', discountType: 'bxgy', tiers: BX }, null).volume.progressStyle).toBe('circles');
+    expect(sanitizeOffer({ name: 'A', discountType: 'bxgy', tiers: BX, progressStyle: 'boxed' }, null).volume.progressStyle).toBe('boxed');
+    expect(() => sanitizeOffer({ name: 'A', discountType: 'bxgy', tiers: BX, progressStyle: 'zigzag' }, null)).toThrow(/progressStyle/);
+  });
+  test('the storefront gets the template', () => {
+    const pub = publicOffer({ _id: 'x', enabled: true, volume: { discountType: 'bxgy', tiers: BX, progressStyle: 'bar' } });
+    expect(pub.progressStyle).toBe('bar');
+  });
+});
