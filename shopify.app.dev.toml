@@ -36,3 +36,12 @@ api_version = "2026-10"
 [build]
 # Keep the ngrok URLs above; the project has no shopify.web.toml for the CLI to tunnel.
 automatically_update_urls_on_dev = false
+
+[network_access]
+# Storefront code (theme app extension) talks to these servers. Required from 8 Dec 2026.
+allowed_sources = [
+  "https://api.shopireachboost.com",
+  "https://www.gstatic.com",
+  "https://fcmregistrations.googleapis.com",
+  "https://firebaseinstallations.googleapis.com",
+]

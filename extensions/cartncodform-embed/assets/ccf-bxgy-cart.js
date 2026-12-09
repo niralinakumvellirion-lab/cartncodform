@@ -56,7 +56,7 @@
     }).then(function (r) { return r.json(); });
   }
 
-  /** The upsell offer of one product (only 'bxgy' offers matter here), or null. */
+  /** The upsell offer of one product ('bxgy', or 'free' = same product free: progress bar only), or null. */
   function offerFor(productId) {
     var id = String(productId || '');
     if (!id || !shop) return Promise.resolve(null);
@@ -64,7 +64,7 @@
       offerCache[id] = getJSON('/apps/cartncodform/discount-config?shop=' + encodeURIComponent(shop) + '&product_id=' + encodeURIComponent(id))
         .then(function (cfg) {
           var qt = cfg && cfg.quantityTiers;
-          return qt && qt.enabled && qt.discountType === 'bxgy' && qt.tiers && qt.tiers.length ? qt : null;
+          return qt && qt.enabled && (qt.discountType === 'bxgy' || qt.discountType === 'free') && qt.tiers && qt.tiers.length ? qt : null;
         })
         .catch(function () { return null; });
     }
@@ -132,7 +132,10 @@
     };
   }
 
+  function isSameFree(offer) { return !!offer && offer.discountType === 'free'; }
+
   function loadPool(offer) {
+    if (isSameFree(offer)) { state.moreDone = true; return Promise.resolve([]); }
     var fi = offer.freeItems || { mode: 'any' };
     if (fi.mode === 'products') {
       return Promise.all(fi.products.filter(function (p) { return p.handle; }).map(function (p) {
@@ -457,6 +460,12 @@
     var next = null;
     for (var i = 0; i < offer.tiers.length; i++) { if (paid < offer.tiers[i].minQty) { next = offer.tiers[i]; break; } }
     var top = offer.tiers[offer.tiers.length - 1];
+    // 'free': the count includes the free units (3 items = pay 2, get 1).
+    if (isSameFree(offer)) {
+      return next
+        ? 'Add ' + (next.minQty - paid) + ' more to get ' + next.freeQty + ' Free'
+        : 'Unlocked: ' + top.freeQty + ' Free';
+    }
     return next
       ? 'Add ' + (next.minQty - paid) + ' more to unlock Buy ' + next.minQty + ', Get ' + next.freeQty + ' Free'
       : 'Unlocked: Buy ' + top.minQty + ', Get ' + top.freeQty + ' Free';
@@ -595,6 +604,7 @@
   /** Free products to pick (banner, cards, View more) and the offer steps. */
   function pickerHtml() {
     var offer = state.offer;
+    if (isSameFree(offer)) return '';
     var left = Math.max(0, (state.allowed || 0) - (state.picked || 0));
     var unlocked = left > 0;
     var pool = state.pool.filter(function (p) { return inPool(offer, p.id); });

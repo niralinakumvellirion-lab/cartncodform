@@ -252,21 +252,26 @@ export function cartSteps(tiers) {
 }
 
 /** Same text as the storefront cart (ccf-bxgy-cart.js progressMessage). */
-export function progressMessage(tiers, paid) {
+export function progressMessage(tiers, paid, sameFree = false) {
   const list = (tiers || []).filter((t) => Number(t.minQty) > 0);
   if (!list.length) return '';
   const next = list.find((t) => paid < Number(t.minQty));
   const top = list[list.length - 1];
+  if (sameFree) {
+    return next
+      ? `Add ${Number(next.minQty) - paid} more to get ${Number(next.freeQty) || 0} Free`
+      : `Unlocked: ${Number(top.freeQty) || 0} Free`;
+  }
   return next
     ? `Add ${Number(next.minQty) - paid} more to unlock Buy ${next.minQty}, Get ${Number(next.freeQty) || 0} Free`
     : `Unlocked: Buy ${top.minQty}, Get ${Number(top.freeQty) || 0} Free`;
 }
 
-function MessageProgress({ tiers, color, paid, style, heading }) {
+function MessageProgress({ tiers, color, paid, style, heading, sameFree }) {
   const list = (tiers || []).filter((t) => Number(t.minQty) > 0);
   const max = Number(list[list.length - 1].minQty) || 1;
   const pct = Math.min(100, (paid / max) * 100);
-  const msg = progressMessage(list, paid);
+  const msg = progressMessage(list, paid, sameFree);
   if (style === 'bar') {
     return (
       <div style={{ background: '#fff', borderRadius: 12, padding: '12px 14px', border: '1px solid #E1E4EA' }}>
@@ -301,14 +306,14 @@ function MessageProgress({ tiers, color, paid, style, heading }) {
   );
 }
 
-export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles', heading = '' }) {
+export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles', heading = '', sameFree = false }) {
   const steps = cartSteps(tiers);
   if (!steps.length) return null;
   if (style === 'boxed' || style === 'bar') {
     return (
       <div data-testid="cart-progress-preview" style={{ marginTop: 16 }}>
         <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 6px', color: '#171A22' }}>In the cart</p>
-        <MessageProgress tiers={tiers} color={color} paid={paid} style={style} heading={heading} />
+        <MessageProgress tiers={tiers} color={color} paid={paid} style={style} heading={heading} sameFree={sameFree} />
       </div>
     );
   }
@@ -607,8 +612,8 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
         ) : null}
       </div>
 
-      {discountType === 'bxgy' ? (
-        <CartProgressPreview tiers={tiers} color={ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : accent} style={qt.progressStyle} heading={heading} />
+      {discountType === 'bxgy' || discountType === 'free' ? (
+        <CartProgressPreview tiers={tiers} color={ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : accent} style={qt.progressStyle} heading={heading} sameFree={discountType === 'free'} />
       ) : null}
 
       <p style={{ fontSize: 12, color: '#4A5062', marginTop: 8, marginBottom: 0 }}>

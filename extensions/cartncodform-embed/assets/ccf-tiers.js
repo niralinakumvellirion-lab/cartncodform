@@ -209,7 +209,8 @@
       // ── Box-sizing reset ──
       '.ccf-qt-wrap *,.ccf-qt-wrap *::before,.ccf-qt-wrap *::after{box-sizing:border-box}',
       // ── Wrapper ──
-      '.ccf-qt-wrap{margin:16px 0;font-family:inherit;container-type:inline-size;container-name:ccf-qt}',
+      '.ccf-qt-wrap{margin:16px 0;font-family:inherit;container-type:inline-size;container-name:ccf-qt;letter-spacing:normal;line-height:1.35}',
+      '.ccf-qt-wrap *{letter-spacing:normal}',
       // ── Phase 89: own Add to cart button; theme buttons it replaces ──
       '.ccf-qt-cta{display:block;width:100%;margin:14px 0 0;padding:14px 18px;border:0;border-radius:999px;background:' + accentColor + ';color:' + badgeText + ';font:inherit;font-size:16px;font-weight:700;letter-spacing:.02em;cursor:pointer;text-transform:none;min-height:48px;line-height:1.3}',
       '.ccf-qt-cta:hover{filter:brightness(1.08)}',
@@ -217,9 +218,10 @@
       '.ccf-qt-cta[disabled]{opacity:.55;cursor:not-allowed;filter:none}',
       '[data-ccf-hide]{display:none !important}',
       // ── Heading row ──
-      '.ccf-qt-heading-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:12px}',
-      '.ccf-qt-heading{font-size:16px;font-weight:800;color:#171A22;font-family:inherit;margin:0}',
-      '.ccf-qt-checkout-note{font-size:12px;color:#4A5062;white-space:nowrap;flex-shrink:0}',
+      '.ccf-qt-heading-row{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-bottom:10px}',
+      '.ccf-qt-heading{font-size:17px;font-weight:800;color:#171A22;font-family:inherit;margin:0;line-height:1.3}',
+      '.ccf-qt-checkout-note{font-size:12px;color:#4A5062}',
+      '.ccf-qt-checkout-note::before{content:"\\2713";color:' + accentColor + ';font-weight:800;margin-right:5px}',
       // ── Cards grid ──
       '.ccf-qt-cards{display:grid;gap:12px;padding-top:12px}',
       '.ccf-qt-cards-n1{grid-template-columns:minmax(0,1fr)}',
