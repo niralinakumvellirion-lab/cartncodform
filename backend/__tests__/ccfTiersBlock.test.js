@@ -613,6 +613,7 @@ describe('ccf-tiers.js Buy X get Y free tiers (Phase 86)', () => {
     expect(document.querySelector('.ccf-qt-card--active')).toBeNull();
     expect(wrap.textContent).toContain(layout === 'rows' ? '1 FREE' : 'Buy 1 get 1 free');
     expect(document.querySelector('.ccf-qt-cta')).toBeNull();
+    expect(document.getElementById('ccf-qt-styles').textContent).toContain('.ccf-qt-view .ccf-qt-radio{display:none}');
     expect(document.querySelector('[data-ccf-hide]')).toBeNull();
   });
 });
