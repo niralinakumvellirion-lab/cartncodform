@@ -39,6 +39,7 @@ const DEFAULT_VOLUME = {
   progressColor: '#16A34A',
   colorMode: 'theme',
   ownButton: true,
+  progressStyle: 'circles',
 };
 
 const VOLUME_KEYS = Object.keys(DEFAULT_VOLUME);
@@ -48,6 +49,8 @@ const VOLUME_KEYS = Object.keys(DEFAULT_VOLUME);
  * seller had changed the accent colour away from the old default (the cart bar colour is days old, so it
  * does not count).
  */
+const PROGRESS_STYLES = ['circles', 'boxed', 'bar'];
+
 function colorModeOf(v) {
   if (v && (v.colorMode === 'theme' || v.colorMode === 'custom')) return v.colorMode;
   const accent = String((v && v.accentColor) || DEFAULT_ACCENT).toUpperCase();
@@ -153,6 +156,7 @@ function sanitizeOffer(raw, base) {
     progressColor: /^#[0-9A-Fa-f]{6}$/.test(String(bv.progressColor || '')) ? bv.progressColor : '#16A34A',
     colorMode: colorModeOf(bv),
     ownButton: bv.ownButton !== false,
+    progressStyle: PROGRESS_STYLES.includes(bv.progressStyle) ? bv.progressStyle : 'circles',
     freeItems: bv.freeItems && bv.freeItems.mode === 'products'
       ? { mode: 'products', products: bv.freeItems.products || [] }
       : { mode: 'any', products: [] },
@@ -174,6 +178,10 @@ function sanitizeOffer(raw, base) {
   if (src.progressColor !== undefined) {
     if (!/^#[0-9A-Fa-f]{6}$/.test(String(src.progressColor || ''))) throw new Error('progressColor must be a #RRGGBB colour');
     volume.progressColor = src.progressColor;
+  }
+  if (src.progressStyle !== undefined) {
+    if (!PROGRESS_STYLES.includes(src.progressStyle)) throw new Error('progressStyle must be "circles", "boxed" or "bar"');
+    volume.progressStyle = src.progressStyle;
   }
   if (src.colorMode !== undefined) {
     if (!['theme', 'custom'].includes(src.colorMode)) throw new Error('colorMode must be "theme" or "custom"');
@@ -326,6 +334,7 @@ function publicOffer(offer) {
     ...(normalizeDiscountType(v.discountType) === 'bxgy' ? {
       freeItems: publicFreeItems(v.freeItems),
       progressColor: /^#[0-9A-Fa-f]{6}$/.test(String(v.progressColor || '')) ? v.progressColor : '#16A34A',
+      progressStyle: PROGRESS_STYLES.includes(v.progressStyle) ? v.progressStyle : 'circles',
     } : {}),
   };
 }

@@ -251,9 +251,67 @@ export function cartSteps(tiers) {
   return steps;
 }
 
-export function CartProgressPreview({ tiers, color, paid = 1 }) {
+/** Same text as the storefront cart (ccf-bxgy-cart.js progressMessage). */
+export function progressMessage(tiers, paid) {
+  const list = (tiers || []).filter((t) => Number(t.minQty) > 0);
+  if (!list.length) return '';
+  const next = list.find((t) => paid < Number(t.minQty));
+  const top = list[list.length - 1];
+  return next
+    ? `Add ${Number(next.minQty) - paid} more to unlock Buy ${next.minQty}, Get ${Number(next.freeQty) || 0} Free`
+    : `Unlocked: Buy ${top.minQty}, Get ${Number(top.freeQty) || 0} Free`;
+}
+
+function MessageProgress({ tiers, color, paid, style, heading }) {
+  const list = (tiers || []).filter((t) => Number(t.minQty) > 0);
+  const max = Number(list[list.length - 1].minQty) || 1;
+  const pct = Math.min(100, (paid / max) * 100);
+  const msg = progressMessage(list, paid);
+  if (style === 'bar') {
+    return (
+      <div style={{ background: '#fff', borderRadius: 12, padding: '12px 14px', border: '1px solid #E1E4EA' }}>
+        <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 8, color: '#111' }}>{msg}</div>
+        <div style={{ height: 8, borderRadius: 999, background: '#E5E7EB', overflow: 'hidden' }}>
+          <div style={{ width: `${pct}%`, height: '100%', background: color, borderRadius: 999 }} />
+        </div>
+      </div>
+    );
+  }
+  const onText = pickReadableText(color);
+  return (
+    <div style={{ borderRadius: 14, padding: '16px 18px 42px', border: `1px solid ${color}40`, background: `${color}12` }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <span style={{ fontSize: 13, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color }}>{heading || 'Buy more, get free'}</span>
+        <span style={{ fontSize: 13, color: '#6B7280' }}>{Math.min(paid, max)} / {max}</span>
+      </div>
+      <div style={{ fontSize: 15, fontWeight: 600, color: '#111', margin: '6px 0 16px' }}>{msg}</div>
+      <div style={{ position: 'relative', height: 6, borderRadius: 999, background: '#E5E7EB', marginRight: 16 }}>
+        <div style={{ width: `${pct}%`, height: '100%', borderRadius: 999, background: color }} />
+        {list.map((t) => {
+          const on = paid >= Number(t.minQty);
+          return (
+            <div key={t.minQty} style={{ position: 'absolute', top: '50%', left: `${(Number(t.minQty) / max) * 100}%`, transform: 'translate(-50%,-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <span style={{ width: 30, height: 30, boxSizing: 'border-box', borderRadius: '50%', background: on ? color : '#fff', border: `2px solid ${on ? color : '#E5E7EB'}`, color: on ? onText : '#111', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800 }}>{t.minQty}</span>
+              <span style={{ position: 'absolute', top: 34, fontSize: 11, fontWeight: 700, color: on ? color : '#6B7280', whiteSpace: 'nowrap' }}>{Number(t.freeQty) || 0} FREE</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles', heading = '' }) {
   const steps = cartSteps(tiers);
   if (!steps.length) return null;
+  if (style === 'boxed' || style === 'bar') {
+    return (
+      <div data-testid="cart-progress-preview" style={{ marginTop: 16 }}>
+        <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 6px', color: '#171A22' }}>In the cart</p>
+        <MessageProgress tiers={tiers} color={color} paid={paid} style={style} heading={heading} />
+      </div>
+    );
+  }
   let at = -1;
   steps.forEach((st, i) => { if (paid >= st.q) at = i; });
   const fill = at < 0 || steps.length < 2 ? 0 : Math.min(100, (at / (steps.length - 1)) * 100);
@@ -550,7 +608,7 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
       </div>
 
       {discountType === 'bxgy' ? (
-        <CartProgressPreview tiers={tiers} color={ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : accent} />
+        <CartProgressPreview tiers={tiers} color={ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : accent} style={qt.progressStyle} heading={heading} />
       ) : null}
 
       <p style={{ fontSize: 12, color: '#4A5062', marginTop: 8, marginBottom: 0 }}>
