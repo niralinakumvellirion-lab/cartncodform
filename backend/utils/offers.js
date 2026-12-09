@@ -331,8 +331,8 @@ function publicOffer(offer) {
     colorMode: colorModeOf(v),
     ownButton: v.ownButton !== false,
     tiers: publicTiers(v.tiers),
-    ...(normalizeDiscountType(v.discountType) === 'bxgy' ? {
-      freeItems: publicFreeItems(v.freeItems),
+    ...(normalizeDiscountType(v.discountType) === 'bxgy' ? { freeItems: publicFreeItems(v.freeItems) } : {}),
+    ...(['bxgy', 'free'].includes(normalizeDiscountType(v.discountType)) ? {
       progressColor: /^#[0-9A-Fa-f]{6}$/.test(String(v.progressColor || '')) ? v.progressColor : '#16A34A',
       progressStyle: PROGRESS_STYLES.includes(v.progressStyle) ? v.progressStyle : 'circles',
     } : {}),
