@@ -688,28 +688,33 @@
     }
     var paid = state.paid || 0;
     var same = isSameFree(offer);
-    var steps = offer.tiers[0].minQty > 1 ? [{ q: 1, label: 'No discount' }] : [];
-    // Phase 93c: same-product offers name each step as the box does ("Buy 2 get 1" at 3 items).
-    offer.tiers.forEach(function (t) {
-      steps.push({ q: t.minQty, label: same ? 'Buy ' + (t.minQty - t.freeQty) + ' get ' + t.freeQty : 'Get ' + t.freeQty + ' free' });
-    });
+    // Phase 93d: the circle says what the shopper buys ("Buy 2"), the label under it the reward
+    // ("Get 1 free"). Same-product offers count the free items too, so those are taken off first.
+    var buyOf = function (t) { return same ? t.minQty - t.freeQty : t.minQty; };
+    var bought = paid;
+    if (same) {
+      var earned = 0;
+      offer.tiers.forEach(function (t) { if (paid >= t.minQty) earned = t.freeQty; });
+      bought = paid - earned;
+    }
+    var steps = buyOf(offer.tiers[0]) > 1 ? [{ q: 1, label: 'No discount' }] : [];
+    offer.tiers.forEach(function (t) { steps.push({ q: buyOf(t), label: 'Get ' + t.freeQty + ' free' }); });
     var at = -1;
-    steps.forEach(function (st, i) { if (paid >= st.q) at = i; });
+    steps.forEach(function (st, i) { if (bought >= st.q) at = i; });
     var fill = 0;
     if (steps.length > 1 && at >= 0) {
       var part = 0;
-      if (at < steps.length - 1) part = (paid - steps[at].q) / (steps[at + 1].q - steps[at].q);
+      if (at < steps.length - 1) part = (bought - steps[at].q) / (steps[at + 1].q - steps[at].q);
       fill = Math.min(100, ((at + Math.max(0, Math.min(1, part))) / (steps.length - 1)) * 100);
     }
-    // Phase 93: same-product offers count every item in the cart, so their circles say "3 items".
-    var dotText = function (q) { return same ? (q === 1 ? '1 item' : q + ' items') : 'Buy ' + q; };
+    var dotText = function (q) { return 'Buy ' + q; };
     var dots = steps.map(function (st, i) {
       var cls = i <= at ? ' on' : i === at + 1 ? ' next' : '';
-      return '<div class="ccfbx-step' + cls + '"><div class="ccfbx-dot' + (same ? ' it' : '') + '">' + dotText(st.q) + '</div>' +
+      return '<div class="ccfbx-step' + cls + '"><div class="ccfbx-dot">' + dotText(st.q) + '</div>' +
         '<div class="ccfbx-lab">' + esc(st.label) + '</div></div>';
     }).join('');
     setColor(offer);
-    return '<div class="ccfbx-prog" role="img" aria-label="' + esc('Bought ' + paid + '. ' + steps.map(function (st) { return dotText(st.q) + ': ' + st.label; }).join(', ')) + '">' +
+    return '<div class="ccfbx-prog" role="img" aria-label="' + esc('Bought ' + bought + '. ' + steps.map(function (st) { return dotText(st.q) + ': ' + st.label; }).join(', ')) + '">' +
       '<div class="ccfbx-steps"><div class="ccfbx-line"><div class="ccfbx-fill" style="width:' + fill + '%"></div></div>' + dots + '</div></div>';
   }
 
@@ -827,7 +832,7 @@
       Math.min(4, offer.tiers.length) + ',1fr)">' + offer.tiers.map(function (t) {
       var on = (state.paid || 0) >= t.minQty;
       return '<div class="ccfbx-tier' + (on ? ' on' : '') + '">' + (t.badge ? '<span class="ccfbx-badge">' + esc(t.badge) + '</span>' : '') +
-        (same ? '<b>' + t.minQty + ' items</b>' : '<b>Buy ' + t.minQty + '</b>') + '<span>Get ' + t.freeQty + ' free</span>' + (on ? '<i>✓ Unlocked</i>' : '') + '</div>';
+        '<b>Buy ' + (same ? t.minQty - t.freeQty : t.minQty) + '</b>' + '<span>Get ' + t.freeQty + ' free</span>' + (on ? '<i>✓ Unlocked</i>' : '') + '</div>';
     }).join('') + '</div>';
     return html;
   }
