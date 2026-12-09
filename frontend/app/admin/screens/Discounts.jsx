@@ -764,6 +764,7 @@ const HOME_CSS = `
 export default function Discounts({ shop }) {
   const [config, setConfig] = useState({});
   const [loading, setLoading] = useState(true);
+  const [offerOpen, setOfferOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
@@ -955,7 +956,7 @@ export default function Discounts({ shop }) {
   const headline = config.offerHeadline || '';
 
   return (
-    <div style={{ ...DS.page, maxWidth: tab === 'home' ? 1000 : 760 }}>
+    <div style={{ ...DS.page, maxWidth: tab === 'home' ? 1000 : tab === 'tiers' && offerOpen ? 1240 : 760 }}>
       <style>{FOCUS_CSS + HOME_CSS}</style>
       {tab === 'home' ? (
         <DiscountsHome config={config} offers={offers} loading={loading} error={error} shop={shop} dirty={TAB_DIRTY} onOpen={changeTab}
@@ -2570,7 +2571,7 @@ export default function Discounts({ shop }) {
       {/* ── Upsell offers (Phase 85: list of offers, each with its own save + sync) ── */}
       {!loading && (
         <div role="tabpanel" id="disc-panel-tiers" aria-labelledby="disc-tab-tiers" style={{ display: tab === 'tiers' ? 'block' : 'none' }}>
-        <Offers shopDomain={shop} startTemplate={startTemplate} onTemplateUsed={() => setStartTemplate(null)} />
+        <Offers shopDomain={shop} startTemplate={startTemplate} onTemplateUsed={() => setStartTemplate(null)} onEditingChange={setOfferOpen} />
         </div>
       )}
       {!loading && tab === 'prices' && (
