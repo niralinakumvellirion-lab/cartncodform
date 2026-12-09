@@ -319,7 +319,24 @@ const NO_OFFER = Object.freeze({
 });
 
 /** Storefront-safe offer, in the shape the tier widget and the COD form already read. */
-function publicOffer(offer) {
+/**
+ * Phase 92e: which products count toward a cart offer, so the cart can say "Doesn't count toward this offer".
+ * Same rule as the checkout function: picked products only, or every product except those other ON offers picked.
+ */
+function offerCoverage(offer, offers) {
+  if (offer.target && offer.target.mode === 'products') {
+    return { targetMode: 'products', targetIds: (offer.target.products || []).map((p) => String(p.id)), excludeIds: [] };
+  }
+  const excludeIds = [];
+  for (const o of offers || []) {
+    if (o === offer || !o.enabled || !o.target || o.target.mode !== 'products') continue;
+    if (offer._id && o._id && String(o._id) === String(offer._id)) continue;
+    for (const p of o.target.products || []) if (!excludeIds.includes(String(p.id))) excludeIds.push(String(p.id));
+  }
+  return { targetMode: 'all', targetIds: [], excludeIds };
+}
+
+function publicOffer(offer, offers) {
   if (!offer || !offer.enabled || !hasTiers(offer)) return { ...NO_OFFER, ...publicTierDisplay({}) };
   const v = offer.volume;
   return {
@@ -332,11 +349,8 @@ function publicOffer(offer) {
     ownButton: v.ownButton !== false,
     tiers: publicTiers(v.tiers),
     ...(normalizeDiscountType(v.discountType) === 'bxgy' ? { freeItems: publicFreeItems(v.freeItems) } : {}),
-    // Phase 92b: "same product free" offers list the offer's products in the cart ("View more product").
-    ...(normalizeDiscountType(v.discountType) === 'free' ? {
-      targetMode: offer.target && offer.target.mode === 'products' ? 'products' : 'all',
-      targetIds: offer.target && offer.target.mode === 'products' ? (offer.target.products || []).map((p) => String(p.id)) : [],
-    } : {}),
+    // Phase 92b/92e: cart offers send which products count (the cart lists them and labels the others).
+    ...(['bxgy', 'free'].includes(normalizeDiscountType(v.discountType)) ? offerCoverage(offer, offers) : {}),
     ...(['bxgy', 'free'].includes(normalizeDiscountType(v.discountType)) ? {
       progressColor: /^#[0-9A-Fa-f]{6}$/.test(String(v.progressColor || '')) ? v.progressColor : '#16A34A',
       progressStyle: PROGRESS_STYLES.includes(v.progressStyle) ? v.progressStyle : 'circles',

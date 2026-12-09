@@ -77,6 +77,15 @@
   // Phase 92d: Shopify keeps a free unit on its own line (it splits a line a discount only partly covers),
   // so a product bought and picked free shows twice. We keep the free line right under its paid twin,
   // labelled FREE, and a product already picked free cannot be added again as a paid one from our list.
+  /** Phase 92e: does buying this product count toward the cart's offer? (Same rule as the checkout.) */
+  function countsTowardOffer(pid) {
+    var o = state.offer;
+    if (!o || !o.targetMode) return true;
+    var id = String(pid);
+    if (o.targetMode === 'products') return (o.targetIds || []).indexOf(id) !== -1;
+    return (o.excludeIds || []).indexOf(id) === -1;
+  }
+
   function freeInCart(pid) {
     return ((state.cart && state.cart.items) || []).some(function (it) { return isFreeLine(it) && String(it.product_id) === String(pid); });
   }
@@ -487,6 +496,7 @@
     '.ccfbx-add.buy{background:#111}' +
     '.ccfbx-link{display:flex;flex-direction:column;gap:6px;color:inherit;text-decoration:none}' +
     '.ccfbx-add[disabled]{background:#D1D5DB;color:#6B7280;cursor:default}' +
+    '.ccfbx-nc{display:block;margin:2px 0 6px;font-size:11px;line-height:1.35;color:#6B7280}' +
     '.ccfbx-freetag{display:inline-block;margin:4px 0 2px 6px;padding:2px 8px;border-radius:999px;background:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff);font-size:11px;font-weight:800;letter-spacing:.04em;line-height:1.5;vertical-align:middle}' +
     '.ccfbx-chips{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px}' +
     '.ccfbx-chip{border:1px dashed var(--ccfbx-c,#16A34A);color:var(--ccfbx-c,#15803D);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600}' +
@@ -779,7 +789,8 @@
         ? '<button type="button" class="ccfbx-add" data-add="' + esc(p.id) + '">Get it free</button>'
         : freeInCart(p.id)
           ? '<button type="button" class="ccfbx-add" disabled>Already free in your cart</button>'
-          : '<button type="button" class="ccfbx-add buy" data-buy="' + esc(p.id) + '">Add to cart</button>') + '</div>';
+          : (countsTowardOffer(p.id) ? '' : '<span class="ccfbx-nc">Doesn&#39;t count toward this offer</span>') +
+            '<button type="button" class="ccfbx-add buy" data-buy="' + esc(p.id) + '">Add to cart</button>') + '</div>';
   }
 
   /** Free products to pick (banner, cards, View more) and the offer steps. */
