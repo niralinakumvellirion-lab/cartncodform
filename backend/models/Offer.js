@@ -90,6 +90,8 @@ const offerSchema = new mongoose.Schema({
   },
 
   discountId:    { type: String, default: '' },
+  // Phase 90: Shopify built-in automatic discounts (one per tier) used when the shop can't run our function.
+  nativeDiscountIds: { type: [String], default: [] },
   lastSyncAt:    { type: Date,   default: null },
   lastSyncError: { type: String, default: '' },
 }, { timestamps: true });
