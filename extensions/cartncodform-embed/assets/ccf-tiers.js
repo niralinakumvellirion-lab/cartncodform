@@ -222,6 +222,7 @@
       '[data-ccf-hide]{display:none !important}',
       // ── Phase 93e: 'free' offers show the same cards / rows / list, view only (nothing to pick) ──
       '.ccf-qt-view .ccf-qt-card{pointer-events:none;cursor:default}',
+      '.ccf-qt-view .ccf-qt-radio{display:none}',
       // ── Heading row ──
       '.ccf-qt-heading-row{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-bottom:10px}',
       '.ccf-qt-heading{font-size:17px;font-weight:800;color:#171A22;font-family:inherit;margin:0;line-height:1.3}',
@@ -333,11 +334,11 @@
     var accentColor = ACCENT_RE.test(config.accentColor || '') ? config.accentColor : '#4F46E5';
     // Phase 89: 'theme' (default) follows the shop's own button colour; 'custom' keeps the seller's pick.
     var colorMode = config.colorMode === 'custom' ? 'custom' : 'theme';
-    if (!isSample) {
-      var themeHex = themeButtonColor(productForm());
-      if (themeHex) reportThemeColor(String(wrap.getAttribute('data-shop') || ''), themeHex);
-      if (colorMode === 'theme' && themeHex) accentColor = themeHex;
-    }
+    // Phase 93f: the colour is also reported from the theme editor, so a store behind a password
+    // (no shoppers yet) still gets its own colour in the admin preview once the seller adds the block.
+    var themeHex = themeButtonColor(productForm());
+    if (themeHex) reportThemeColor(String(wrap.getAttribute('data-shop') || ''), themeHex);
+    if (!isSample && colorMode === 'theme' && themeHex) accentColor = themeHex;
     // Phase 89: the box has its own Add to cart button; the theme's Add to cart, quantity and Buy it now hide.
     // Phase 93e: 'free' offers show the tiers view only: the shopper adds items to the cart as usual
     // and the cart shows the steps. So nothing is picked here and the theme's own Add to cart stays.

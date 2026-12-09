@@ -34,6 +34,7 @@ describe('live preview', () => {
     const opts = screen.getByTestId('tier-options');
     expect(opts.style.pointerEvents).toBe('none');
     expect(opts.querySelector('[aria-pressed="true"]')).toBeNull();
+    expect(screen.queryByTestId('row-radio')).toBeNull();
     expect(screen.queryByTestId('preview-cta')).toBeNull();
   });
 
