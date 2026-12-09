@@ -28,11 +28,12 @@ describe('live preview', () => {
     expect(screen.getByTestId('preview-cta').textContent).toContain('2,400');
   });
 
-  it('free offers show a banner with every offer and no button', () => {
+  it('free offers keep the layout, view only, with no button', () => {
     render(<TierPreview config={freeConfig} price={999} currencySymbol="₹" />);
-    const banner = screen.getByTestId('offer-banner');
-    expect(banner.textContent).toContain('Buy 2 get 1 free');
-    expect(banner.textContent).toContain('Buy 3 get 2 free');
+    expect(screen.queryByTestId('offer-banner')).toBeNull();
+    const opts = screen.getByTestId('tier-options');
+    expect(opts.style.pointerEvents).toBe('none');
+    expect(opts.querySelector('[aria-pressed="true"]')).toBeNull();
     expect(screen.queryByTestId('preview-cta')).toBeNull();
   });
 
