@@ -555,7 +555,7 @@
     var col = offer.colorMode === 'custom' ? custom : (themeHex() || custom);
     var root = document.documentElement.style;
     root.setProperty('--ccfbx-c', col);
-    root.setProperty('--ccfbx-t', 1.05 / (lum(col) + 0.05) >= 4.5 ? '#fff' : '#171A22');
+    root.setProperty('--ccfbx-t', 1.05 / (lum(col) + 0.05) >= 3 ? '#fff' : '#171A22');
   }
 
   function itemsHtml(cart) {

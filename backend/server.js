@@ -24,6 +24,7 @@ const storeRoutes = require('./routes/stores');
 const codRoutes = require('./routes/cod');
 const pushRouter = require('./routes/push');
 const proxyRouter = require('./routes/proxy');
+const { corsOptionsFor } = require('./utils/corsPolicy');
 const discountRouter = require('./routes/discounts');
 const ScheduledJob = require('./models/ScheduledJob');
 const FestivalQueue = require('./models/FestivalQueue');
@@ -68,21 +69,11 @@ const allowedOrigins = [
 ].filter(Boolean);
 
 // --- Middleware ------------------------------------------------------------
+// Phase 91b: see utils/corsPolicy.js. Shops on their own domain reach the storefront endpoints;
+// a rejected origin gets no CORS headers instead of a 500.
 app.use(
-  cors({
-    origin: function (origin, callback) {
-      // No origin = server-side request (App Proxy, curl, health checks) — always allow.
-      if (!origin) { callback(null, true); return; }
-      // Exact match against the explicit allow-list.
-      if (allowedOrigins.includes(origin)) { callback(null, true); return; }
-      // Allow any *.myshopify.com storefront so stores on the default subdomain
-      // work without listing each one — ccf-push.js makes direct backend calls
-      // from the storefront page (/api/events, /api/push/cart-activity, etc.).
-      if (/^https:\/\/[a-z0-9-]+\.myshopify\.com$/.test(origin)) { callback(null, true); return; }
-      console.warn('[cors] rejected origin:', origin);
-      callback(new Error('Not allowed by CORS'));
-    },
-    credentials: true,
+  cors((req, callback) => {
+    callback(null, corsOptionsFor(req.header('Origin'), req.path, allowedOrigins));
   })
 );
 

@@ -86,11 +86,11 @@
     return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   }
 
-  // Returns '#ffffff' or '#171A22', whichever meets >= 4.5:1 on bgHex.
+  // Returns '#ffffff' or '#171A22', whichever meets >= 3:1 on bgHex (bold labels and buttons; white wins on mid tones like #88764C).
   function pickReadableText(bgHex) {
     if (!ACCENT_RE.test(bgHex)) return '#ffffff';
     var lum = hexLuminance(bgHex);
-    return 1.05 / (lum + 0.05) >= 4.5 ? '#ffffff' : '#171A22';
+    return 1.05 / (lum + 0.05) >= 3 ? '#ffffff' : '#171A22';
   }
 
   // Returns the chip text colour (accent or #171A22) for chip on tint background.
@@ -161,12 +161,15 @@
   // Tell the app the colour once per visit, so the admin preview can show the shop's colours.
   function reportThemeColor(shop, hex) {
     try {
-      if (!shop || !hex || window.sessionStorage.getItem('ccf_theme_color') === hex) return;
-      window.sessionStorage.setItem('ccf_theme_color', hex);
+      // Key 'ccf_theme_color_ok' (not the old key): visits that failed before still report once.
+      if (!shop || !hex || window.sessionStorage.getItem('ccf_theme_color_ok') === hex) return;
       fetch('/apps/cartncodform/theme-color?shop=' + encodeURIComponent(shop), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ color: hex }),
+      }).then(function (r) {
+        // Marked sent only when it worked, so a failed report is tried again on the next page.
+        if (r && r.ok) window.sessionStorage.setItem('ccf_theme_color_ok', hex);
       }).catch(function () {});
     } catch (e) {}
   }
