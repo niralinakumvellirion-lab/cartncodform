@@ -158,7 +158,7 @@ function money(sym, n) {
   return sym + v.toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-function RowsPreview({ qt, tiers, accent, price, currencySymbol, sel: selProp, onSelect }) {
+function RowsPreview({ qt, tiers, accent, price, currencySymbol, sel: selProp, onSelect, viewOnly = false }) {
   const showSingle = qt.showSingle === true;
   const showCompareAt = qt.showCompareAt !== false;
   const showTotal = qt.showTotal !== false;
@@ -207,9 +207,11 @@ function RowsPreview({ qt, tiers, accent, price, currencySymbol, sel: selProp, o
                   {String(r.badge).slice(0, 20)}
                 </span>
               ) : null}
-              <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${on ? accent : '#C7CBD6'}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxSizing: 'border-box' }}>
+              {viewOnly ? null : (
+              <span aria-hidden="true" data-testid="row-radio" style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${on ? accent : '#C7CBD6'}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxSizing: 'border-box' }}>
                 {on ? <span style={{ width: 10, height: 10, borderRadius: '50%', background: accent }} /> : null}
               </span>
+              )}
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 800, color: '#171A22', flexWrap: 'wrap' }}>
                   {r.qty === 1 ? '1 item' : `${r.qty} items`}
@@ -508,7 +510,7 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
 
         <div data-testid="tier-options" aria-disabled={viewOnly || undefined} style={viewOnly ? { pointerEvents: 'none' } : undefined}>
         {layout === 'rows' ? (
-          <RowsPreview qt={qt} tiers={tiers} accent={accent} price={price} currencySymbol={currencySymbol} sel={viewOnly ? -1 : rowSel} onSelect={viewOnly ? () => {} : setRowSel} />
+          <RowsPreview qt={qt} tiers={tiers} accent={accent} price={price} currencySymbol={currencySymbol} sel={viewOnly ? -1 : rowSel} onSelect={viewOnly ? () => {} : setRowSel} viewOnly={viewOnly} />
         ) : layout === 'cards' ? (
           <div
             style={{
