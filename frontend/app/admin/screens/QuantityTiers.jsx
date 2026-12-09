@@ -112,6 +112,13 @@ export function productsFromPick(picked) {
  * Props: offer (flat offer from GET /api/offers, or null for a new one), shopDomain,
  *        onSaved(savedOffer), onBack()
  */
+// Phase 89b: cart progress bar templates the seller can pick (drawn by ccf-bxgy-cart.js).
+const PROGRESS_STYLES = [
+  { value: 'circles', label: 'Circles', hint: 'Buy 1, Buy 2, Buy 3 circles with what each one gives.' },
+  { value: 'boxed', label: 'Card with message', hint: 'A card with your heading, "Add 2 more to unlock…" and numbered steps.' },
+  { value: 'bar', label: 'Simple bar', hint: 'One line of text and a thin bar.' },
+];
+
 export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, themeColor = '' }) {
   const qt = offer || {};
   const offerId = qt.id || '';
@@ -153,6 +160,8 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
   const [colorMode, setColorMode] = useState(qt.colorMode === 'custom' ? 'custom' : 'theme');
   // Phase 89: the box has its own Add to cart; the theme's Add to cart, quantity and Buy it now hide.
   const [ownButton, setOwnButton] = useState(qt.ownButton !== false);
+  // Phase 89b: cart progress bar template.
+  const [progressStyle, setProgressStyle] = useState(PROGRESS_STYLES.some((p) => p.value === qt.progressStyle) ? qt.progressStyle : 'circles');
   // Phase 87: after an offer is turned on, the theme editor opens with the app embed already on.
   const [embedPrompt, setEmbedPrompt] = useState(false);
 
@@ -371,6 +380,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
         ? {
           freeItems: freeMode === 'products' ? { mode: 'products', products: freeProducts } : { mode: 'any' },
           progressColor: ACCENT_RE.test(progressColor) ? progressColor : '#16A34A',
+          progressStyle,
         }
         : {}),
     };
@@ -409,6 +419,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
     setProgressColor(ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : '#16A34A');
     setColorMode(qt.colorMode === 'custom' ? 'custom' : 'theme');
     setOwnButton(qt.ownButton !== false);
+    setProgressStyle(PROGRESS_STYLES.some((p) => p.value === qt.progressStyle) ? qt.progressStyle : 'circles');
     setFreeProducts(qt.freeItems && Array.isArray(qt.freeItems.products) ? qt.freeItems.products : []);
     setErrors({});
     setProductError('');
@@ -490,6 +501,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
       heading,
       accentColor: shownAccent,
       progressColor: shownProgress,
+      progressStyle,
       ownButton,
       layout,
       topLabel,
@@ -655,6 +667,31 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
                   </button>
                   {errors.freeProducts && <span style={styles.errorMsg}>{errors.freeProducts}</span>}
                 </div>
+              )}
+              {discountType === 'bxgy' && (
+                <fieldset style={{ ...styles.fieldset, marginTop: 12 }}>
+                  <legend style={styles.fieldLabel}>Cart progress bar template</legend>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
+                    {PROGRESS_STYLES.map((p) => (
+                      <button
+                        key={p.value}
+                        type="button"
+                        aria-pressed={progressStyle === p.value}
+                        aria-label={`Progress template ${p.label}`}
+                        onClick={() => setProgressStyle(p.value)}
+                        style={{
+                          textAlign: 'left', padding: '10px 12px', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', flexDirection: 'column', justifyContent: 'flex-start',
+                          background: progressStyle === p.value ? '#F1F5FF' : '#fff',
+                          border: `${progressStyle === p.value ? 2 : 1}px solid ${progressStyle === p.value ? '#2C6ECB' : '#D1D5DB'}`,
+                        }}
+                      >
+                        <span style={{ display: 'block', fontWeight: 700, fontSize: 13, color: '#171A22' }}>{p.label}</span>
+                        <span style={{ display: 'block', fontSize: 12, color: '#4A5062', marginTop: 2 }}>{p.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <span style={styles.hint}>See it in the live preview below.</span>
+                </fieldset>
               )}
               {discountType === 'bxgy' && colorMode === 'custom' && (
                 <label style={{ ...styles.fieldLabel, display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>

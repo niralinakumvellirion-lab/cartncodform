@@ -249,6 +249,23 @@
     '.ccfbx-step.on .ccfbx-dot{border-color:var(--ccfbx-c,#16A34A);background:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff)}' +
     '.ccfbx-lab{font-size:11px;margin-top:6px;color:#6B7280;font-weight:600;white-space:nowrap}' +
     '.ccfbx-step.on .ccfbx-lab{color:var(--ccfbx-c,#15803D)}' +
+    // Phase 89b templates. Empty divs get display:block (Dawn hides div:empty).
+    '.ccfbx-pbar{padding:10px 2px 6px}' +
+    '.ccfbx-pmsg{font-size:14px;font-weight:600;margin-bottom:8px;color:#111}' +
+    '.ccfbx-ptrack{display:block!important;height:8px;border-radius:999px;background:#E5E7EB;overflow:hidden}' +
+    '.ccfbx-pfill{display:block!important;height:100%;background:var(--ccfbx-c,#16A34A);border-radius:999px;transition:width .4s ease}' +
+    '.ccfbx-box{margin:8px 0 10px;padding:16px 18px 40px;border-radius:14px;border:1px solid color-mix(in srgb,var(--ccfbx-c,#16A34A) 25%,#fff);background:color-mix(in srgb,var(--ccfbx-c,#16A34A) 7%,#fff)}' +
+    '.ccfbx-bhead{display:flex;justify-content:space-between;align-items:center;gap:8px}' +
+    '.ccfbx-btitle{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ccfbx-c,#15803D)}' +
+    '.ccfbx-bcount{font-size:13px;color:#6B7280;white-space:nowrap}' +
+    '.ccfbx-bmsg{font-size:15px;font-weight:600;color:#111;margin:6px 0 16px}' +
+    '.ccfbx-btrack{display:block!important;position:relative;height:6px;border-radius:999px;background:#E5E7EB;margin:0 16px 0 0}' +
+    '.ccfbx-bfill{display:block!important;height:100%;border-radius:999px;background:var(--ccfbx-c,#16A34A);transition:width .4s ease}' +
+    '.ccfbx-bmark{position:absolute;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center}' +
+    '.ccfbx-bdot{width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid #E5E7EB;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#111;box-shadow:0 1px 2px rgba(0,0,0,.08)}' +
+    '.ccfbx-bmark.on .ccfbx-bdot{background:var(--ccfbx-c,#16A34A);border-color:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff)}' +
+    '.ccfbx-blab{position:absolute;top:34px;font-size:11px;font-weight:700;letter-spacing:.04em;color:#6B7280;white-space:nowrap}' +
+    '.ccfbx-bmark.on .ccfbx-blab{color:var(--ccfbx-c,#15803D)}' +
     '.ccfbx-items{margin-top:14px}' +
     '.ccfbx-item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #f1f1f1}' +
     '.ccfbx-item img,.ccfbx-card img{object-fit:cover;border-radius:8px;background:#f5f5f5}' +
@@ -435,7 +452,41 @@
    *   (Buy 1) No discount — (Buy 2) Get 1 free — (Buy 3) Get 2 free ...
    * Reached circles are green; the line fills up to the shopper's count.
    */
+  // ── Phase 89b: the seller picks the template — 'circles' (default), 'boxed' or 'bar' ──
+  function progressMessage(offer, paid) {
+    var next = null;
+    for (var i = 0; i < offer.tiers.length; i++) { if (paid < offer.tiers[i].minQty) { next = offer.tiers[i]; break; } }
+    var top = offer.tiers[offer.tiers.length - 1];
+    return next
+      ? 'Add ' + (next.minQty - paid) + ' more to unlock Buy ' + next.minQty + ', Get ' + next.freeQty + ' Free'
+      : 'Unlocked: Buy ' + top.minQty + ', Get ' + top.freeQty + ' Free';
+  }
+
+  function progressMsgHtml(offer, style) {
+    var paid = state.paid || 0;
+    var max = offer.tiers[offer.tiers.length - 1].minQty || 1;
+    var pct = Math.min(100, (paid / max) * 100);
+    var msg = progressMessage(offer, paid);
+    if (style === 'bar') {
+      return '<div class="ccfbx-pbar" role="img" aria-label="' + esc(msg) + '"><div class="ccfbx-pmsg">' + esc(msg) + '</div>' +
+        '<div class="ccfbx-ptrack"><div class="ccfbx-pfill" style="width:' + pct + '%"></div></div></div>';
+    }
+    var marks = offer.tiers.map(function (t) {
+      return '<div class="ccfbx-bmark' + (paid >= t.minQty ? ' on' : '') + '" style="left:' + ((t.minQty / max) * 100) + '%">' +
+        '<span class="ccfbx-bdot">' + t.minQty + '</span><span class="ccfbx-blab">' + t.freeQty + ' FREE</span></div>';
+    }).join('');
+    return '<div class="ccfbx-box" role="img" aria-label="' + esc(msg) + '">' +
+      '<div class="ccfbx-bhead"><span class="ccfbx-btitle">' + esc(offer.heading || 'Buy more, get free') + '</span>' +
+      '<span class="ccfbx-bcount">' + Math.min(paid, max) + ' / ' + max + '</span></div>' +
+      '<div class="ccfbx-bmsg">' + esc(msg) + '</div>' +
+      '<div class="ccfbx-btrack"><div class="ccfbx-bfill" style="width:' + pct + '%"></div>' + marks + '</div></div>';
+  }
+
   function progressHtml(offer) {
+    if (offer.progressStyle === 'boxed' || offer.progressStyle === 'bar') {
+      setColor(offer);
+      return progressMsgHtml(offer, offer.progressStyle);
+    }
     var paid = state.paid || 0;
     var steps = offer.tiers[0].minQty > 1 ? [{ q: 1, label: 'No discount' }] : [];
     offer.tiers.forEach(function (t) { steps.push({ q: t.minQty, label: 'Get ' + t.freeQty + ' free' }); });

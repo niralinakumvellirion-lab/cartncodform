@@ -332,3 +332,18 @@ describe('theme colours and own button (Phase 89)', () => {
     expect(screen.getByTestId('cart-progress-preview')).toHaveTextContent(/Buy \d/);
   });
 });
+
+describe('cart progress bar templates (Phase 89b)', () => {
+  it('the seller picks a template, the preview follows and it is saved', async () => {
+    apiSend.mockResolvedValue({ offer: { id: 'o1' }, synced: true });
+    renderTiers(true);
+    fireEvent.click(screen.getByLabelText('Buy X, get Y free'));
+    fireEvent.click(screen.getByLabelText('Any product in my store'));
+    fireEvent.click(screen.getByLabelText('Progress template Card with message'));
+    expect(screen.getByTestId('cart-progress-preview')).toHaveTextContent(/more to unlock|Unlocked/);
+    fireEvent.click(screen.getByLabelText('Progress template Simple bar'));
+    save();
+    await waitFor(() => expect(apiSend).toHaveBeenCalled());
+    expect(apiSend.mock.calls[0][2].progressStyle).toBe('bar');
+  });
+});
