@@ -293,9 +293,42 @@ describe('progress bar colour (Phase 87)', () => {
     renderTiers(true);
     fireEvent.click(screen.getByLabelText('Buy X, get Y free'));
     fireEvent.click(screen.getByLabelText('Any product in my store'));
+    fireEvent.click(screen.getByLabelText('Choose my own colours'));
     fireEvent.change(screen.getByLabelText('Progress bar colour'), { target: { value: '#dc2626' } });
     save();
     await waitFor(() => expect(apiSend).toHaveBeenCalled());
     expect(apiSend.mock.calls[0][2].progressColor).toBe('#dc2626');
+    expect(apiSend.mock.calls[0][2].colorMode).toBe('custom');
+  });
+});
+
+describe('theme colours and own button (Phase 89)', () => {
+  it('a new offer follows the store colours and shows only the box, and the preview shows its button', async () => {
+    apiSend.mockResolvedValue({ offer: { id: 'o1' }, synced: true });
+    renderTiers(true);
+    expect(screen.getByLabelText("Match my store's colours")).toBeChecked();
+    expect(screen.queryByLabelText('Accent colour picker')).not.toBeInTheDocument();
+    expect(screen.getByTestId('preview-cta')).toHaveTextContent('Add to cart');
+    fireEvent.change(screen.getByLabelText('Section heading'), { target: { value: 'Buy more, get free' } });
+    save();
+    await waitFor(() => expect(apiSend).toHaveBeenCalled());
+    expect(apiSend.mock.calls[0][2]).toMatchObject({ colorMode: 'theme', ownButton: true });
+  });
+
+  it('turning the own button off hides it in the preview and saves false', async () => {
+    apiSend.mockResolvedValue({ offer: { id: 'o1' }, synced: true });
+    renderTiers(true);
+    fireEvent.click(screen.getByLabelText('Show only this box on the product page'));
+    expect(screen.queryByTestId('preview-cta')).not.toBeInTheDocument();
+    save();
+    await waitFor(() => expect(apiSend).toHaveBeenCalled());
+    expect(apiSend.mock.calls[0][2].ownButton).toBe(false);
+  });
+
+  it('a Buy X get Y offer shows the cart progress bar in the preview', () => {
+    renderTiers(true);
+    fireEvent.click(screen.getByLabelText('Buy X, get Y free'));
+    fireEvent.click(screen.getByLabelText('Any product in my store'));
+    expect(screen.getByTestId('cart-progress-preview')).toHaveTextContent(/Buy \d/);
   });
 });

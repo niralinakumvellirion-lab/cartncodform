@@ -112,7 +112,7 @@ export function productsFromPick(picked) {
  * Props: offer (flat offer from GET /api/offers, or null for a new one), shopDomain,
  *        onSaved(savedOffer), onBack()
  */
-export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
+export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, themeColor = '' }) {
   const qt = offer || {};
   const offerId = qt.id || '';
 
@@ -149,6 +149,10 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
     () => (qt.freeItems && Array.isArray(qt.freeItems.products) ? qt.freeItems.products : [])
   );
   const [progressColor, setProgressColor] = useState(ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : '#16A34A');
+  // Phase 89: colours follow the shop's theme unless the seller picks their own.
+  const [colorMode, setColorMode] = useState(qt.colorMode === 'custom' ? 'custom' : 'theme');
+  // Phase 89: the box has its own Add to cart; the theme's Add to cart, quantity and Buy it now hide.
+  const [ownButton, setOwnButton] = useState(qt.ownButton !== false);
   // Phase 87: after an offer is turned on, the theme editor opens with the app embed already on.
   const [embedPrompt, setEmbedPrompt] = useState(false);
 
@@ -184,7 +188,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
   function applyPreset(preset) {
     const v = preset.values;
     if (v.layout) setLayout(v.layout);
-    if (v.accentColor) setAccentColor(v.accentColor);
+    if (v.accentColor) { setAccentColor(v.accentColor); setColorMode('custom'); }
     if (typeof v.topLabel === 'string') setTopLabel(v.topLabel);
     if (typeof v.showSingle === 'boolean') setShowSingle(v.showSingle);
     if (typeof v.showCompareAt === 'boolean') setShowCompareAt(v.showCompareAt);
@@ -340,6 +344,8 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
       enabled,
       heading: heading.trim().slice(0, 60),
       accentColor: ACCENT_RE.test(accentColor) ? accentColor : DEFAULT_ACCENT,
+      colorMode,
+      ownButton,
       layout,
       topLabel: topLabel.trim().slice(0, 40),
       footerNote: footerNote.trim().slice(0, 40),
@@ -401,6 +407,8 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
     setDiscountType(DISCOUNT_TYPES.some((d) => d.value === qt.discountType) || qt.discountType === 'bxgy' ? qt.discountType : 'percent');
     setFreeMode(qt.freeItems && qt.freeItems.mode === 'products' ? 'products' : 'any');
     setProgressColor(ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : '#16A34A');
+    setColorMode(qt.colorMode === 'custom' ? 'custom' : 'theme');
+    setOwnButton(qt.ownButton !== false);
     setFreeProducts(qt.freeItems && Array.isArray(qt.freeItems.products) ? qt.freeItems.products : []);
     setErrors({});
     setProductError('');
@@ -463,22 +471,26 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
   // ── Live preview ─────────────────────────────────────────────────────────────
 
   function previewTiers() {
-    const valid = tiers.filter(
-      (t) => Number.isInteger(Number(t.minQty)) && Number.isInteger(Number(t.percent))
-    );
+    const valid = tiers.filter((t) => Number.isInteger(Number(t.minQty)) && Number(t.minQty) > 0);
     return valid;
   }
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
   const accent = ACCENT_RE.test(accentColor) ? accentColor : DEFAULT_ACCENT;
+  // What shoppers see: the theme's button colour (once a product page has reported it) or the seller's pick.
+  const shopColor = ACCENT_RE.test(themeColor || '') ? themeColor : '#1A1A1A';
+  const shownAccent = colorMode === 'theme' ? shopColor : accent;
+  const shownProgress = colorMode === 'theme' ? shopColor : (ACCENT_RE.test(progressColor) ? progressColor : '#16A34A');
 
   // Build a config-shaped object from live state for the preview component
   const previewConfig = {
     quantityTiers: {
       tiers: previewTiers(),
       heading,
-      accentColor: accent,
+      accentColor: shownAccent,
+      progressColor: shownProgress,
+      ownButton,
       layout,
       topLabel,
       footerNote,
@@ -644,7 +656,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
                   {errors.freeProducts && <span style={styles.errorMsg}>{errors.freeProducts}</span>}
                 </div>
               )}
-              {discountType === 'bxgy' && (
+              {discountType === 'bxgy' && colorMode === 'custom' && (
                 <label style={{ ...styles.fieldLabel, display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
                   Progress bar colour
                   <input
@@ -873,6 +885,36 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
           />
           {errors.heading && <span style={styles.errorMsg}>{errors.heading}</span>}
         </label>
+        <fieldset style={styles.fieldset}>
+          <legend style={styles.fieldLabel}>Colours</legend>
+          <label style={styles.radioLabel}>
+            <input
+              type="radio"
+              name="colorMode"
+              checked={colorMode === 'theme'}
+              onChange={() => setColorMode('theme')}
+              aria-label="Match my store's colours"
+            />
+            Match my store&apos;s colours (automatic)
+          </label>
+          <span style={styles.hint}>
+            The box, its button and the cart progress bar use your theme&apos;s button colour
+            {ACCENT_RE.test(themeColor || '')
+              ? <> <span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 3, background: themeColor, verticalAlign: 'middle' }} aria-hidden="true" /> {themeColor}</>
+              : ' (found when a product page with the box is opened)'}.
+          </span>
+          <label style={styles.radioLabel}>
+            <input
+              type="radio"
+              name="colorMode"
+              checked={colorMode === 'custom'}
+              onChange={() => setColorMode('custom')}
+              aria-label="Choose my own colours"
+            />
+            Choose my own colours
+          </label>
+        </fieldset>
+        {colorMode === 'custom' && (
         <label style={styles.fieldLabel}>Accent colour
           <div style={styles.colorRow}>
             <input
@@ -892,6 +934,21 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack }) {
             />
           </div>
           {errors.accentColor && <span style={styles.errorMsg}>{errors.accentColor}</span>}
+        </label>
+        )}
+        <label style={{ ...styles.radioLabel, alignItems: 'flex-start' }}>
+          <input
+            type="checkbox"
+            checked={ownButton}
+            onChange={(e) => setOwnButton(e.target.checked)}
+            aria-label="Show only this box on the product page"
+          />
+          <span>
+            Show only this box on the product page
+            <span style={{ ...styles.hint, display: 'block' }}>
+              Hides your theme&apos;s Add to cart, quantity and Buy it now. The box gets its own Add to cart button.
+            </span>
+          </span>
         </label>
         <fieldset style={styles.fieldset}>
           <legend style={styles.fieldLabel}>Layout</legend>

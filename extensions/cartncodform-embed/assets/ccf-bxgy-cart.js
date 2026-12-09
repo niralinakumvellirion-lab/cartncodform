@@ -246,7 +246,7 @@
     '.ccfbx-step{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;width:64px;text-align:center}' +
     '.ccfbx-dot{width:46px;height:46px;border-radius:50%;border:2px solid #D1D5DB;background:#fff;color:#6B7280;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;line-height:1.1;padding:0 4px;transition:all .3s}' +
     '.ccfbx-step.next .ccfbx-dot{border-color:var(--ccfbx-c,#16A34A);color:var(--ccfbx-c,#16A34A)}' +
-    '.ccfbx-step.on .ccfbx-dot{border-color:var(--ccfbx-c,#16A34A);background:var(--ccfbx-c,#16A34A);color:#fff}' +
+    '.ccfbx-step.on .ccfbx-dot{border-color:var(--ccfbx-c,#16A34A);background:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff)}' +
     '.ccfbx-lab{font-size:11px;margin-top:6px;color:#6B7280;font-weight:600;white-space:nowrap}' +
     '.ccfbx-step.on .ccfbx-lab{color:var(--ccfbx-c,#15803D)}' +
     '.ccfbx-items{margin-top:14px}' +
@@ -257,12 +257,12 @@
     '.ccfbx-v{color:#6B7280;font-size:12px}' +
     '.ccfbx-p{font-size:13px;font-weight:700;text-align:right;white-space:nowrap}' +
     '.ccfbx-s{text-decoration:line-through;color:#9CA3AF;font-weight:400;font-size:12px;display:block}' +
-    '.ccfbx-free{background:#16A34A;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;margin-left:4px}' +
+    '.ccfbx-free{background:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff);border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;margin-left:4px}' +
     '.ccfbx-qty{display:inline-flex;align-items:center;border:1px solid #ddd;border-radius:6px;margin-top:4px}' +
     '.ccfbx-qty button{background:none;border:0;width:24px;height:24px;cursor:pointer;font-size:14px}' +
     '.ccfbx-qty span{min-width:20px;text-align:center;font-size:12px}' +
     '.ccfbx-rm{background:none;border:0;color:#6B7280;font-size:12px;text-decoration:underline;cursor:pointer;padding:0;margin-left:8px}' +
-    '.ccfbx-banner{margin:14px 0 8px;padding:8px 10px;border-radius:10px;background:#F0FDF4;color:#15803D;font-size:13px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px}' +
+    '.ccfbx-banner{margin:14px 0 8px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--ccfbx-c,#16A34A) 10%,#fff);color:var(--ccfbx-c,#15803D);font-size:13px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px}' +
     '.ccfbx-banner.locked{background:#FEF3C7;color:#92400E}' +
     '.ccfbx-more{background:none;border:0;color:#111;font-weight:700;cursor:pointer;font-size:13px;white-space:nowrap;text-decoration:underline}' +
     '.ccfbx-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}' +
@@ -279,20 +279,20 @@
     '.ccfbx-tiers{display:grid;gap:8px}' +
     '.ccfbx-tier{position:relative;border:1.5px solid #D1D5DB;border-radius:10px;padding:12px 6px 8px;text-align:center;display:flex;flex-direction:column;gap:2px;font-size:12px;background:#fff}' +
     '.ccfbx-tier b{font-size:14px}' +
-    '.ccfbx-tier span{color:#15803D;font-weight:600}' +
-    '.ccfbx-tier i{font-style:normal;font-size:11px;color:#15803D}' +
-    '.ccfbx-tier.on{border-color:#16A34A;background:#F0FDF4}' +
-    '.ccfbx-badge{position:absolute;top:-9px;left:50%;transform:translateX(-50%);background:#4F46E5;color:#fff!important;border-radius:999px;padding:1px 8px;font-size:10px!important;white-space:nowrap}' +
+    '.ccfbx-tier span{color:var(--ccfbx-c,#15803D);font-weight:600}' +
+    '.ccfbx-tier i{font-style:normal;font-size:11px;color:var(--ccfbx-c,#15803D)}' +
+    '.ccfbx-tier.on{border-color:var(--ccfbx-c,#16A34A);background:color-mix(in srgb,var(--ccfbx-c,#16A34A) 10%,#fff)}' +
+    '.ccfbx-badge{position:absolute;top:-9px;left:50%;transform:translateX(-50%);background:var(--ccfbx-c,#4F46E5);color:var(--ccfbx-t,#fff)!important;border-radius:999px;padding:1px 8px;font-size:10px!important;white-space:nowrap}' +
     '.ccfbx-card{border:1px solid #eee;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;font-size:12px}' +
     '.ccfbx-card img{width:100%;aspect-ratio:1/1}' +
     '.ccfbx-card b{font-size:12px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
-    '.ccfbx-add{background:#16A34A;color:#fff;border:0;border-radius:6px;padding:8px;font-weight:700;cursor:pointer;font-size:12px}' +
+    '.ccfbx-add{background:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff);border:0;border-radius:6px;padding:8px;font-weight:700;cursor:pointer;font-size:12px}' +
     '.ccfbx-add.buy{background:#111}' +
     '.ccfbx-link{display:flex;flex-direction:column;gap:6px;color:inherit;text-decoration:none}' +
     '.ccfbx-add[disabled]{background:#D1D5DB;color:#6B7280;cursor:default}' +
     '.ccfbx-chips{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px}' +
-    '.ccfbx-chip{border:1px dashed #16A34A;color:#15803D;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600}' +
-    '.ccfbx-chip.on{background:#16A34A;color:#fff;border-style:solid}' +
+    '.ccfbx-chip{border:1px dashed var(--ccfbx-c,#16A34A);color:var(--ccfbx-c,#15803D);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600}' +
+    '.ccfbx-chip.on{background:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff);border-style:solid}' +
     '.ccfbx-foot{border-top:1px solid #eee;padding:12px 16px}' +
     '.ccfbx-tot{display:flex;justify-content:space-between;font-size:15px;font-weight:700;margin-bottom:10px}' +
     '.ccfbx-go{display:block;width:100%;text-align:center;background:#111;color:#fff;border:0;border-radius:8px;padding:13px;font-size:15px;font-weight:700;cursor:pointer;text-decoration:none}' +
@@ -452,9 +452,50 @@
       return '<div class="ccfbx-step' + cls + '"><div class="ccfbx-dot">Buy ' + st.q + '</div>' +
         '<div class="ccfbx-lab">' + esc(st.label) + '</div></div>';
     }).join('');
-    var col = /^#[0-9A-Fa-f]{6}$/.test(String(offer.progressColor || '')) ? offer.progressColor : '#16A34A';
-    return '<div class="ccfbx-prog" style="--ccfbx-c:' + col + '" role="img" aria-label="' + esc('Bought ' + paid + '. ' + steps.map(function (st) { return 'Buy ' + st.q + ': ' + st.label; }).join(', ')) + '">' +
+    setColor(offer);
+    return '<div class="ccfbx-prog" role="img" aria-label="' + esc('Bought ' + paid + '. ' + steps.map(function (st) { return 'Buy ' + st.q + ': ' + st.label; }).join(', ')) + '">' +
       '<div class="ccfbx-steps"><div class="ccfbx-line"><div class="ccfbx-fill" style="width:' + fill + '%"></div></div>' + dots + '</div></div>';
+  }
+
+  // ── Phase 89: colours follow the shop's theme ('theme', default) or the seller's pick ('custom') ──
+  function rgbHex(str) {
+    var m = String(str || '').match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+%?))?/i);
+    if (!m) return null;
+    if (m[4] !== undefined) {
+      var a = m[4].indexOf('%') !== -1 ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+      if (!(a >= 0.5)) return null;
+    }
+    return '#' + [m[1], m[2], m[3]].map(function (n) {
+      var h = Math.max(0, Math.min(255, parseInt(n, 10))).toString(16);
+      return h.length === 1 ? '0' + h : h;
+    }).join('').toUpperCase();
+  }
+  function lum(hex) {
+    function ch(i) { var c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+    return 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5);
+  }
+  function usable(hex) { return !!hex && /^#[0-9A-F]{6}$/i.test(hex) && lum(hex) < 0.85; }
+  var themeHexCache;
+  function themeHex() {
+    if (themeHexCache !== undefined) return themeHexCache;
+    themeHexCache = null;
+    try {
+      var v = getComputedStyle(document.body).getPropertyValue('--color-button').trim();
+      if (/^\d+\s*,\s*\d+\s*,\s*\d+$/.test(v) && usable(rgbHex('rgb(' + v + ')'))) return (themeHexCache = rgbHex('rgb(' + v + ')'));
+      var els = document.querySelectorAll('[name="checkout"], .cart__checkout-button, form[action*="/cart/add"] [type="submit"], .shopify-payment-button__button--unbranded');
+      for (var i = 0; i < els.length; i++) {
+        var c = rgbHex(getComputedStyle(els[i]).backgroundColor);
+        if (usable(c)) return (themeHexCache = c);
+      }
+    } catch (e) {}
+    return themeHexCache;
+  }
+  function setColor(offer) {
+    var custom = /^#[0-9A-Fa-f]{6}$/.test(String(offer.progressColor || '')) ? offer.progressColor : '#16A34A';
+    var col = offer.colorMode === 'custom' ? custom : (themeHex() || custom);
+    var root = document.documentElement.style;
+    root.setProperty('--ccfbx-c', col);
+    root.setProperty('--ccfbx-t', 1.05 / (lum(col) + 0.05) >= 4.5 ? '#fff' : '#171A22');
   }
 
   function itemsHtml(cart) {
@@ -491,7 +532,7 @@
       }).join('') + '</div>'
       : '';
     var price = unlocked
-      ? '<span class="ccfbx-pr"><span class="ccfbx-s" style="display:inline">' + money(v.price) + '</span> <b style="display:inline;color:#15803D">' + money(0) + '</b></span>'
+      ? '<span class="ccfbx-pr"><span class="ccfbx-s" style="display:inline">' + money(v.price) + '</span> <b style="display:inline;color:var(--ccfbx-c,#15803D)">' + money(0) + '</b></span>'
       : '<span class="ccfbx-pr">' + money(v.price) + '</span>';
     // Locked: the shopper can still buy it at its price (it counts toward the offer when the offer covers it).
     return '<div class="ccfbx-card">' + head + price + '<div class="ccfbx-opt">' + sel + '</div>' +
