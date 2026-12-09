@@ -687,8 +687,12 @@
       return progressMsgHtml(offer, offer.progressStyle);
     }
     var paid = state.paid || 0;
+    var same = isSameFree(offer);
     var steps = offer.tiers[0].minQty > 1 ? [{ q: 1, label: 'No discount' }] : [];
-    offer.tiers.forEach(function (t) { steps.push({ q: t.minQty, label: 'Get ' + t.freeQty + ' free' }); });
+    // Phase 93c: same-product offers name each step as the box does ("Buy 2 get 1" at 3 items).
+    offer.tiers.forEach(function (t) {
+      steps.push({ q: t.minQty, label: same ? 'Buy ' + (t.minQty - t.freeQty) + ' get ' + t.freeQty : 'Get ' + t.freeQty + ' free' });
+    });
     var at = -1;
     steps.forEach(function (st, i) { if (paid >= st.q) at = i; });
     var fill = 0;
@@ -697,8 +701,7 @@
       if (at < steps.length - 1) part = (paid - steps[at].q) / (steps[at + 1].q - steps[at].q);
       fill = Math.min(100, ((at + Math.max(0, Math.min(1, part))) / (steps.length - 1)) * 100);
     }
-    // Phase 93: same-product offers count every item in the cart, so their circles say "3 items", as the box does.
-    var same = isSameFree(offer);
+    // Phase 93: same-product offers count every item in the cart, so their circles say "3 items".
     var dotText = function (q) { return same ? (q === 1 ? '1 item' : q + ' items') : 'Buy ' + q; };
     var dots = steps.map(function (st, i) {
       var cls = i <= at ? ' on' : i === at + 1 ? ' next' : '';
