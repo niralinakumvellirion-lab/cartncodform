@@ -138,8 +138,10 @@ router.get('/discount-config', async (req, res) => {
     // Phase 85: the tier widget sends product_id and gets that product's offer (or the all-products offer).
     // An offers problem must not take the popup settings down with it.
     let productOffer = null;
+    let allOffers = [];
     try {
       const offers = await loadOffers(shop, found || { offersMigratedAt: true });
+      allOffers = offers || [];
       productOffer = offerForProduct(offers, req.query.product_id);
     } catch (offerErr) {
       console.error('[proxy] discount-config offers error:', offerErr.message);
@@ -220,7 +222,7 @@ router.get('/discount-config', async (req, res) => {
         offerText: String((doc.birthdayDiscount && doc.birthdayDiscount.offerText) || '').trim().slice(0, 120),
         consentText: String((doc.birthdayDiscount && doc.birthdayDiscount.consentText) || "We'll use your birthday only to send you a birthday offer.").slice(0, 200),
       },
-      quantityTiers: publicOffer(productOffer),
+      quantityTiers: publicOffer(productOffer, allOffers),
       popupCopy: (function () {
         const pc = doc.popupCopy || {};
         const KEYS = [

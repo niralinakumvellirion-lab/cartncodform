@@ -111,6 +111,17 @@ describe('cart progress bar template (Phase 89b)', () => {
     const all = publicOffer({ _id: 'y', enabled: true, target: { mode: 'all', products: [] }, volume: { discountType: 'free', tiers: [{ minQty: 3, freeQty: 1 }] } });
     expect(all.targetMode).toBe('all');
     const bx = publicOffer({ _id: 'z', enabled: true, target: { mode: 'all', products: [] }, volume: { discountType: 'bxgy', tiers: [{ minQty: 2, freeQty: 1 }] } });
-    expect(bx.targetIds).toBeUndefined();
+    expect(bx.targetMode).toBe('all');
+  });
+  test('cart offers say which products count: picked ones, or all but other offers picks (phase 92e)', () => {
+    const shoes = { _id: 'a', enabled: true, target: { mode: 'all', products: [] }, volume: { discountType: 'bxgy', tiers: [{ minQty: 2, freeQty: 1 }] } };
+    const kada = { _id: 'b', enabled: true, target: { mode: 'products', products: [{ id: '77' }] }, volume: { discountType: 'amount', tiers: [{ minQty: 2, amount: 5 }] } };
+    const off = { _id: 'c', enabled: false, target: { mode: 'products', products: [{ id: '88' }] }, volume: { discountType: 'amount', tiers: [{ minQty: 2, amount: 5 }] } };
+    const pub = publicOffer(shoes, [shoes, kada, off]);
+    expect(pub.targetMode).toBe('all');
+    expect(pub.excludeIds).toEqual(['77']);
+    expect(publicOffer(shoes).excludeIds).toEqual([]);
+    const picked = publicOffer({ ...shoes, target: { mode: 'products', products: [{ id: '5' }] } }, [kada]);
+    expect(picked.targetIds).toEqual(['5']);
   });
 });
