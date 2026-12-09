@@ -220,6 +220,13 @@
       '.ccf-qt-cta:focus-visible{outline:2px solid ' + accentColor + ';outline-offset:3px}',
       '.ccf-qt-cta[disabled]{opacity:.55;cursor:not-allowed;filter:none}',
       '[data-ccf-hide]{display:none !important}',
+      // ── Phase 93d: offer banner for Buy X get Y free (nothing to pick; the theme's Add to cart stays) ──
+      '.ccf-qt-bn{border:1.5px dashed ' + accentColor + ';background:' + tint + ';border-radius:14px;padding:14px 16px}',
+      '.ccf-qt-bn-head{font-size:16px;font-weight:800;color:#171A22;margin:0 0 10px;line-height:1.3}',
+      '.ccf-qt-bn-list{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}',
+      '.ccf-qt-bn-item{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid ' + accentColor + '55;border-radius:999px;padding:7px 14px;font-size:14px;font-weight:700;color:#171A22}',
+      '.ccf-qt-bn-tag{background:' + accentColor + ';color:' + badgeText + ';border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700}',
+      '.ccf-qt-bn-note{font-size:12px;color:#4A5062;margin:10px 0 0}',
       // ── Heading row ──
       '.ccf-qt-heading-row{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-bottom:10px}',
       '.ccf-qt-heading{font-size:17px;font-weight:800;color:#171A22;font-family:inherit;margin:0;line-height:1.3}',
@@ -337,7 +344,10 @@
       if (colorMode === 'theme' && themeHex) accentColor = themeHex;
     }
     // Phase 89: the box has its own Add to cart button; the theme's Add to cart, quantity and Buy it now hide.
-    var ownButton = config.ownButton !== false && !isSample;
+    // Phase 93d: 'free' offers show a banner, not quantity options: the shopper adds items to the cart
+    // as usual and the cart shows the steps. So the theme's own Add to cart and quantity stay.
+    var banner = config.discountType === 'free';
+    var ownButton = config.ownButton !== false && !isSample && !banner;
     var heading = String(config.heading || 'Buy more, save more');
     var layout = (config.layout === 'list' || config.layout === 'rows') ? config.layout : 'cards';
     // Rows-only extras
@@ -378,8 +388,8 @@
 
     // "Buy 3", or "Buy 1 get 1" for free-unit tiers.
     function buyText(tier) {
-      if (isFree) return 'Buy ' + (tier.minQty - (Number(tier.freeQty) || 0)) + ' get ' + (Number(tier.freeQty) || 0);
-      if (isPick) return 'Buy ' + tier.minQty + ' get ' + (Number(tier.freeQty) || 0);
+      if (isFree) return 'Buy ' + (tier.minQty - (Number(tier.freeQty) || 0)) + ' get ' + (Number(tier.freeQty) || 0) + ' free';
+      if (isPick) return 'Buy ' + tier.minQty + ' get ' + (Number(tier.freeQty) || 0) + ' free';
       return 'Buy ' + tier.minQty;
     }
 
@@ -508,10 +518,47 @@
 
     // ── Render ────────────────────────────────────────────────────────────────
 
+    function renderBanner() {
+      var box = document.createElement('div');
+      box.className = 'ccf-qt-bn';
+      box.setAttribute('role', 'note');
+      var head = document.createElement('p');
+      head.className = 'ccf-qt-bn-head';
+      head.textContent = heading;
+      box.appendChild(head);
+      var list = document.createElement('ul');
+      list.className = 'ccf-qt-bn-list';
+      tiers.forEach(function (tier) {
+        var li = document.createElement('li');
+        li.className = 'ccf-qt-bn-item';
+        li.appendChild(document.createTextNode(buyText(tier)));
+        if (tier.badge) {
+          var tag = document.createElement('span');
+          tag.className = 'ccf-qt-bn-tag';
+          tag.textContent = String(tier.badge).slice(0, 20);
+          li.appendChild(tag);
+        }
+        list.appendChild(li);
+      });
+      box.appendChild(list);
+      var note = document.createElement('p');
+      note.className = 'ccf-qt-bn-note';
+      note.textContent = 'Add items to your cart. The free items come off automatically.';
+      box.appendChild(note);
+      wrap.appendChild(box);
+      if (isSample) {
+        var cap = document.createElement('div');
+        cap.className = 'ccf-qt-sample-note';
+        cap.textContent = 'Sample preview';
+        wrap.appendChild(cap);
+      }
+    }
+
     function render() {
       wrap.innerHTML = '';
       wrap.className = 'ccf-qt-wrap';
       cardEls = [];
+      if (banner) { renderBanner(); return; }
 
       // Heading row: heading + "Discount applied at checkout" note
       var headingRow = document.createElement('div');
@@ -1081,6 +1128,7 @@
       if (typeof newQty !== 'number' || !isFinite(newQty) || newQty < 1) return;
       currentQty = Math.floor(newQty);
       syncCodLinks(currentQty);
+      if (banner) return;
       if (layout === 'rows' || pickerVisible()) {
         // Rows show the total for the chosen quantity, and the picker needs one row per item,
         // so redraw instead of only moving the highlight.

@@ -105,7 +105,30 @@ const SPLIT_CSS =
   '@container (min-width: 1000px){' +
   '.qt-split{display:grid;grid-template-columns:360px minmax(0,1fr);align-items:start}' +
   '.qt-solo{grid-template-columns:minmax(0,1fr)}' +
-  '.qt-preview{position:sticky;top:72px;max-height:calc(100vh - 84px);overflow-y:auto;scrollbar-width:thin;border-radius:8px}}';
+  // Phase 93d: the preview never scrolls on its own; only the settings scroll past it.
+  '.qt-preview{position:sticky;top:16px;border-radius:8px}}';
+
+/**
+ * Phase 93d: "Buy 2 get 1 free" written for the seller in the subtitle of free-item tiers.
+ * Only an empty subtitle or one we wrote (or the old "Pay for 2, get 1 Free" style) is replaced,
+ * so a seller's own words stay.
+ */
+const AUTO_SUB = /^\s*(buy \d+ get \d+( free)?|pay for \d+,? get \d+( free)?)\s*$/i;
+export function autoSubtitle(tier, kind) {
+  const f = Number(tier.freeQty) || 0;
+  if (kind === 'free') return `Buy ${Math.max(0, (Number(tier.minQty) || 0) - f)} get ${f} free`;
+  if (kind === 'bxgy') return `Buy ${Number(tier.minQty) || 0} get ${f} free`;
+  return '';
+}
+export function withAutoSubtitles(rows, kind) {
+  if (kind !== 'free' && kind !== 'bxgy') return rows;
+  return rows.map((t) => {
+    const cur = String(t.subtitle || '');
+    if (cur && !AUTO_SUB.test(cur)) return t;
+    const sub = autoSubtitle(t, kind);
+    return sub === cur ? t : { ...t, subtitle: sub };
+  });
+}
 
 /** Picked products from Shopify's resource picker → [{ id (numeric), title, image }]. */
 export function productsFromPick(picked) {
@@ -163,6 +186,8 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
   const [discountType, setDiscountType] = useState(
     DISCOUNT_TYPES.some((d) => d.value === qt.discountType) || qt.discountType === 'bxgy' ? qt.discountType : 'percent'
   );
+  const kindRef = useRef(discountType);
+  kindRef.current = discountType;
   const [freeMode, setFreeMode] = useState(
     qt.freeItems && qt.freeItems.mode === 'products' ? 'products' : 'any'
   );
@@ -205,6 +230,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
     } else {
       setTiers((prev) => prev.map((t, i) => (Number(t.percent) > 0 ? t : { ...t, percent: (i + 1) * 5 })));
     }
+    if (next === 'free' || next === 'bxgy') setTiers((rows) => withAutoSubtitles(rows, next));
     setErrors((e) => ({ ...e, tiers: undefined }));
   }
 
@@ -230,7 +256,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
     setTiers((prev) => {
       const next = prev.map((t) => ({ ...t }));
       next[i] = { ...next[i], [field]: value };
-      return next;
+      return field === 'minQty' || field === 'freeQty' ? withAutoSubtitles(next, kindRef.current) : next;
     });
     setErrors((e) => ({ ...e, tiers: undefined }));
   }, []);
@@ -242,10 +268,10 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
       const lastPct = prev.length ? Number(prev[prev.length - 1].percent) || 0 : 0;
       const lastAmt = prev.length ? Number(prev[prev.length - 1].amount) || 0 : 0;
       const lastFree = prev.length ? Number(prev[prev.length - 1].freeQty) || 0 : 0;
-      return [...prev, {
+      return withAutoSubtitles([...prev, {
         minQty: lastQty + (lastFree ? 2 : 1), percent: lastPct + 5, amount: lastAmt + 100, freeQty: lastFree + 1,
         badge: '', subtitle: '',
-      }];
+      }], kindRef.current);
     });
   }, []);
 
