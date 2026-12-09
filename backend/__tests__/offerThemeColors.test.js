@@ -104,4 +104,13 @@ describe('cart progress bar template (Phase 89b)', () => {
     const pct = publicOffer({ _id: 'y', enabled: true, volume: { discountType: 'percent', tiers: [{ minQty: 2, percent: 10 }] } });
     expect(pct.progressStyle).toBeUndefined();
   });
+  test('"same product free" offers tell the cart which products count (phase 92b)', () => {
+    const picked = publicOffer({ _id: 'x', enabled: true, target: { mode: 'products', products: [{ id: '11' }, { id: '22' }] }, volume: { discountType: 'free', tiers: [{ minQty: 3, freeQty: 1 }] } });
+    expect(picked.targetMode).toBe('products');
+    expect(picked.targetIds).toEqual(['11', '22']);
+    const all = publicOffer({ _id: 'y', enabled: true, target: { mode: 'all', products: [] }, volume: { discountType: 'free', tiers: [{ minQty: 3, freeQty: 1 }] } });
+    expect(all.targetMode).toBe('all');
+    const bx = publicOffer({ _id: 'z', enabled: true, target: { mode: 'all', products: [] }, volume: { discountType: 'bxgy', tiers: [{ minQty: 2, freeQty: 1 }] } });
+    expect(bx.targetIds).toBeUndefined();
+  });
 });

@@ -332,6 +332,11 @@ function publicOffer(offer) {
     ownButton: v.ownButton !== false,
     tiers: publicTiers(v.tiers),
     ...(normalizeDiscountType(v.discountType) === 'bxgy' ? { freeItems: publicFreeItems(v.freeItems) } : {}),
+    // Phase 92b: "same product free" offers list the offer's products in the cart ("View more product").
+    ...(normalizeDiscountType(v.discountType) === 'free' ? {
+      targetMode: offer.target && offer.target.mode === 'products' ? 'products' : 'all',
+      targetIds: offer.target && offer.target.mode === 'products' ? (offer.target.products || []).map((p) => String(p.id)) : [],
+    } : {}),
     ...(['bxgy', 'free'].includes(normalizeDiscountType(v.discountType)) ? {
       progressColor: /^#[0-9A-Fa-f]{6}$/.test(String(v.progressColor || '')) ? v.progressColor : '#16A34A',
       progressStyle: PROGRESS_STYLES.includes(v.progressStyle) ? v.progressStyle : 'circles',
