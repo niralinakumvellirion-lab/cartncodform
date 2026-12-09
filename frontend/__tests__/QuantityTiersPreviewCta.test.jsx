@@ -30,6 +30,9 @@ describe('live preview button and cart circles', () => {
     expect(bar.textContent).toContain('1 item');
     expect(bar.textContent).toContain('3 items');
     expect(bar.textContent).toContain('5 items');
-    expect(bar.textContent).not.toContain('Buy 3');
+    expect(bar.textContent).not.toContain('Buy 5');
+    // Phase 93c: the words under the steps match the box ("Buy 2 get 1").
+    expect(bar.textContent).toContain('Buy 2 get 1');
+    expect(bar.textContent).toContain('Buy 3 get 2');
   });
 });

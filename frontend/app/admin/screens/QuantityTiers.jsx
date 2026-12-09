@@ -93,13 +93,19 @@ export function buyQty(tier) {
 
 export const MAX_OFFER_PRODUCTS = 50;
 
-// Phase 93b: two columns; the preview sticks below the Unsaved changes bar (sticky at 8px, ~52px tall).
+// Phase 93b/93c: preview on the left (stays on screen while the settings scroll), settings on the right.
+// Decided by the space this screen really has (container query), not the window: the admin page can be
+// narrower than the window. Without room for both, the preview comes first, above the settings.
 const SPLIT_CSS =
-  '.qt-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,440px);gap:16px;align-items:start}' +
-  '.qt-solo{grid-template-columns:minmax(0,1fr)}' +
+  '.qt-cq{container-type:inline-size}' +
+  '.qt-split{display:flex;flex-direction:column;gap:16px}' +
   '.qt-form{display:flex;flex-direction:column;gap:16px;min-width:0}' +
-  '.qt-preview{position:sticky;top:72px;max-height:calc(100vh - 84px);overflow-y:auto;border-radius:8px}' +
-  '@media (max-width:960px){.qt-split{grid-template-columns:minmax(0,1fr)}.qt-preview{order:-1;position:static;max-height:none;overflow:visible}}';
+  '.qt-preview{order:-1;min-width:0}' +
+  // Two columns only with room for the tiers table beside a 360px preview (settings ≥ 624px).
+  '@container (min-width: 1000px){' +
+  '.qt-split{display:grid;grid-template-columns:360px minmax(0,1fr);align-items:start}' +
+  '.qt-solo{grid-template-columns:minmax(0,1fr)}' +
+  '.qt-preview{position:sticky;top:72px;max-height:calc(100vh - 84px);overflow-y:auto;scrollbar-width:thin;border-radius:8px}}';
 
 /** Picked products from Shopify's resource picker → [{ id (numeric), title, image }]. */
 export function productsFromPick(picked) {
@@ -572,6 +578,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
       {/* ── Phase 93b: settings on the left, live preview on the right that stays on screen while the
           seller scrolls (on a narrow screen the preview comes first, above the settings) ── */}
       <style>{SPLIT_CSS}</style>
+      <div className="qt-cq">
       <div className={enabled ? 'qt-split' : 'qt-split qt-solo'}>
       <div className="qt-form">
       {/* ── Offer name + where it applies ── */}
@@ -1115,6 +1122,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
           </div>
         </aside>
       )}
+      </div>
       </div>
       {embedPrompt && (
         <div role="dialog" aria-modal="true" aria-label="Turn on in your theme" data-testid="embed-overlay" style={styles.overlay}>

@@ -248,10 +248,14 @@ function RowsPreview({ qt, tiers, accent, price, currencySymbol, sel: selProp, o
 // ── Cart progress bar (Buy X, pick Y free) ───────────────────────────────────
 // Same steps as the storefront cart (ccf-bxgy-cart.js progressHtml): "Buy 1 / No discount", then one
 // circle per tier. Shown with 1 item bought, so the next circle is highlighted.
-export function cartSteps(tiers) {
+export function cartSteps(tiers, sameFree = false) {
   const list = (tiers || []).filter((t) => Number(t.minQty) > 0);
   const steps = list.length && Number(list[0].minQty) > 1 ? [{ q: 1, label: 'No discount' }] : [];
-  list.forEach((t) => steps.push({ q: Number(t.minQty), label: `Get ${Number(t.freeQty) || 0} free` }));
+  // Phase 93c: same-product offers name each step as the box does ("Buy 2 get 1" at 3 items).
+  list.forEach((t) => {
+    const f = Number(t.freeQty) || 0;
+    steps.push({ q: Number(t.minQty), label: sameFree ? `Buy ${Number(t.minQty) - f} get ${f}` : `Get ${f} free` });
+  });
   return steps;
 }
 
@@ -311,7 +315,7 @@ function MessageProgress({ tiers, color, paid, style, heading, sameFree }) {
 }
 
 export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles', heading = '', sameFree = false }) {
-  const steps = cartSteps(tiers);
+  const steps = cartSteps(tiers, sameFree);
   if (!steps.length) return null;
   if (style === 'boxed' || style === 'bar') {
     return (
