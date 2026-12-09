@@ -11,6 +11,11 @@
  * offers picked: changing one offer can change another offer's settings.
  *
  * A sync failure never fails the save: each offer stores lastSyncError and the admin shows it.
+ *
+ * Phase 90: Shopify runs a custom (early-access) app's discount function only on Shopify Plus. When it
+ * refuses ("Shop must be on a Shopify Plus plan..."), the shop switches to Shopify's built-in automatic
+ * discounts (utils/nativeDiscounts.js), one per tier, which work on every plan. Store.offerDiscountMode
+ * remembers it; each sync deletes the offer's old built-in discounts and creates fresh ones.
  */
 
 const Store = require('../models/Store');
@@ -19,13 +24,18 @@ const { API_VERSION, refreshAccessTokenIfNeeded } = require('../utils/shopify');
 const { hasFreeShipping, sanitizeCombinesWith } = require('../utils/quantityTiers');
 const { functionConfig, discountTitle } = require('../utils/offers');
 const { loadOffers } = require('./offers');
+const { ALL_PRODUCTS_HANDLE, isPlusRequiredError, nativeDiscountInputs, needsAllCollection } = require('../utils/nativeDiscounts');
+
+const STORE_FIELDS = 'shopDomain accessToken accessTokenExpiresAt refreshToken refreshTokenExpiresAt onlineAccessToken onlineTokenExpiresAt offerDiscountMode allProductsCollectionId';
+
+async function getStoreAndToken(shopDomain) {
+  const store = await Store.findOne({ shopDomain }).select(STORE_FIELDS).lean();
+  if (!store || !store.accessToken) throw new Error('Store not connected');
+  return { store, token: await refreshAccessTokenIfNeeded(store) };
+}
 
 async function getToken(shopDomain) {
-  const store = await Store.findOne({ shopDomain })
-    .select('shopDomain accessToken accessTokenExpiresAt refreshToken refreshTokenExpiresAt onlineAccessToken onlineTokenExpiresAt')
-    .lean();
-  if (!store || !store.accessToken) throw new Error('Store not connected');
-  return refreshAccessTokenIfNeeded(store);
+  return (await getStoreAndToken(shopDomain)).token;
 }
 
 async function gql(shopDomain, token, query, variables) {
@@ -134,6 +144,66 @@ async function deleteDiscount(shopDomain, token, discountId) {
   if (err && !isMissingDiscountError({ message: err })) throw new Error(err);
 }
 
+// ── Built-in discounts (Phase 90) ────────────────────────────────────────────
+
+/** A hidden smart collection holding every product: Buy X get Y needs a list, "all products" is not allowed. */
+async function findOrCreateAllCollection(shopDomain, token) {
+  const found = await gql(shopDomain, token, `
+    query($h: String!) { collectionByIdentifier(identifier: { handle: $h }) { id } }
+  `, { h: ALL_PRODUCTS_HANDLE });
+  const existing = found && found.data && found.data.collectionByIdentifier;
+  if (existing && existing.id) return existing.id;
+  const data = await gql(shopDomain, token, `
+    mutation($input: CollectionInput!) {
+      collectionCreate(input: $input) { collection { id } userErrors { field message } }
+    }
+  `, { input: {
+    title: 'ShopiReachBoost - all products',
+    handle: ALL_PRODUCTS_HANDLE,
+    ruleSet: { appliedDisjunctively: false, rules: [{ column: 'TITLE', relation: 'NOT_CONTAINS', condition: 'zz-srb-never-zz' }] },
+  } });
+  const payload = data && data.data && data.data.collectionCreate;
+  const err = userErrorOf(payload);
+  if (err) throw new Error(`Could not create the all-products collection: ${err}`);
+  const id = payload && payload.collection && payload.collection.id;
+  if (!id) throw new Error('collectionCreate returned no id');
+  return id;
+}
+
+async function createNativeDiscount(shopDomain, token, kind, input) {
+  const name = kind === 'bxgy' ? 'discountAutomaticBxgyCreate' : 'discountAutomaticBasicCreate';
+  const arg = kind === 'bxgy' ? 'automaticBxgyDiscount' : 'automaticBasicDiscount';
+  const type = kind === 'bxgy' ? 'DiscountAutomaticBxgyInput' : 'DiscountAutomaticBasicInput';
+  const data = await gql(shopDomain, token, `
+    mutation($d: ${type}!) {
+      ${name}(${arg}: $d) { automaticDiscountNode { id } userErrors { field message } }
+    }
+  `, { d: input });
+  const payload = data && data.data && data.data[name];
+  const err = userErrorOf(payload);
+  if (err) throw new Error(err);
+  const id = payload && payload.automaticDiscountNode && payload.automaticDiscountNode.id;
+  if (!id) throw new Error(`${name} returned no id`);
+  return id;
+}
+
+/** Replace the offer's built-in discounts. Returns { synced, discountId: '', nativeIds, error? }; never throws. */
+async function syncNative(shopDomain, token, offer, getCollectionId) {
+  const nativeIds = [];
+  try {
+    for (const id of offer.nativeDiscountIds || []) await deleteDiscount(shopDomain, token, id);
+    if (offer.discountId) await deleteDiscount(shopDomain, token, offer.discountId);
+    if (!offer.enabled) return { synced: true, discountId: '', nativeIds };
+    const allCollectionId = needsAllCollection(offer) ? await getCollectionId() : '';
+    const inputs = nativeDiscountInputs(offer, { allCollectionId });
+    if (!inputs.length) throw new Error('No tier can be made into a Shopify discount');
+    for (const { kind, input } of inputs) nativeIds.push(await createNativeDiscount(shopDomain, token, kind, input));
+    return { synced: true, discountId: '', nativeIds };
+  } catch (err) {
+    return { synced: false, discountId: '', nativeIds, error: String(err.message || 'Sync failed').slice(0, 300) };
+  }
+}
+
 /** Sync one offer. Returns { synced, discountId?, error? }; never throws. */
 async function syncOne(shopDomain, token, offer, offers, getFnId) {
   try {
@@ -154,9 +224,11 @@ async function syncOne(shopDomain, token, offer, offers, getFnId) {
     } else {
       discountId = await createDiscount(shopDomain, token, input);
     }
-    return { synced: true, discountId };
+    // Back on our function (e.g. the shop moved to Plus): drop the built-in copies so nothing doubles up.
+    for (const id of offer.nativeDiscountIds || []) await deleteDiscount(shopDomain, token, id);
+    return { synced: true, discountId, ...((offer.nativeDiscountIds || []).length ? { nativeIds: [] } : {}) };
   } catch (err) {
-    return { synced: false, error: String(err.message || 'Sync failed').slice(0, 300) };
+    return { synced: false, error: String(err.message || 'Sync failed').slice(0, 300), plusRequired: isPlusRequiredError(err) };
   }
 }
 
@@ -169,8 +241,9 @@ async function syncOffers(shopDomain) {
   if (offers.length === 0) return { synced: true, results: [] };
 
   let token;
+  let store;
   try {
-    token = await getToken(shopDomain);
+    ({ store, token } = await getStoreAndToken(shopDomain));
   } catch (err) {
     const error = String(err.message || 'Store not connected');
     await Offer.updateMany({ shopDomain }, { $set: { lastSyncError: error } }).catch(() => {});
@@ -180,12 +253,31 @@ async function syncOffers(shopDomain) {
   let fnIdPromise = null;
   const getFnId = () => { fnIdPromise = fnIdPromise || getFunctionId(shopDomain, token); return fnIdPromise; };
 
+  let native = store.offerDiscountMode === 'native';
+  let collectionPromise = null;
+  const getCollectionId = () => {
+    collectionPromise = collectionPromise || (store.allProductsCollectionId
+      ? Promise.resolve(store.allProductsCollectionId)
+      : findOrCreateAllCollection(shopDomain, token).then(async (id) => {
+        await Store.updateOne({ shopDomain }, { $set: { allProductsCollectionId: id } }).catch(() => {});
+        return id;
+      }));
+    return collectionPromise;
+  };
+
   const results = [];
   for (const offer of offers) {
-    const r = await syncOne(shopDomain, token, offer, offers, getFnId);
+    let r = native ? null : await syncOne(shopDomain, token, offer, offers, getFnId);
+    if (r && !r.synced && r.plusRequired) {
+      native = true;
+      console.warn('[offerSync] discount function needs Shopify Plus - using Shopify built-in discounts');
+      await Store.updateOne({ shopDomain }, { $set: { offerDiscountMode: 'native' } }).catch(() => {});
+    }
+    if (native) r = await syncNative(shopDomain, token, offer, getCollectionId);
     const set = r.synced
       ? { discountId: r.discountId || '', lastSyncAt: new Date(), lastSyncError: '' }
       : { lastSyncError: r.error };
+    if (r.nativeIds) set.nativeDiscountIds = r.nativeIds;
     await Offer.updateOne({ _id: offer._id }, { $set: set }).catch(() => {});
     results.push({ offerId: String(offer._id), synced: r.synced, ...(r.error ? { error: r.error } : {}) });
   }
@@ -193,11 +285,12 @@ async function syncOffers(shopDomain) {
   return { synced: !failed, results, ...(failed ? { error: failed.error } : {}) };
 }
 
-/** Delete a removed offer's Shopify discount. Throws on a real failure (missing discount is fine). */
-async function removeOfferDiscount(shopDomain, discountId) {
-  if (!discountId) return;
+/** Delete a removed offer's Shopify discounts. Throws on a real failure (missing discount is fine). */
+async function removeOfferDiscount(shopDomain, discountId, nativeIds) {
+  const ids = [discountId, ...(nativeIds || [])].filter(Boolean);
+  if (!ids.length) return;
   const token = await getToken(shopDomain);
-  await deleteDiscount(shopDomain, token, discountId);
+  for (const id of ids) await deleteDiscount(shopDomain, token, id);
 }
 
 module.exports = { syncOffers, removeOfferDiscount };
