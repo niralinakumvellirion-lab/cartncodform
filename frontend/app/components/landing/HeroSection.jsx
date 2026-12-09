@@ -70,7 +70,7 @@ export default function HeroSection({ onOpenInstall }) {
                 <div className="flex text-amber-400 text-xs">
                   ★★★★★
                 </div>
-                <span className="text-[11px] text-gray-400">• 14-Day Free Trial • No Coding Required</span>
+                <span className="text-[11px] text-gray-400">• 30-Day Free Trial • No Coding Required</span>
               </div>
             </div>
           </div>
