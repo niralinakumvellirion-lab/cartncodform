@@ -74,6 +74,61 @@
   function isFreeLine(it) { return !!(it.properties && it.properties._ccf_free); }
   function isGiftLine(it) { return !!(it.properties && it.properties._ccf_gift); }
 
+  // Phase 92d: Shopify keeps a free unit on its own line (it splits a line a discount only partly covers),
+  // so a product bought and picked free shows twice. We keep the free line right under its paid twin,
+  // labelled FREE, and a product already picked free cannot be added again as a paid one from our list.
+  function freeInCart(pid) {
+    return ((state.cart && state.cart.items) || []).some(function (it) { return isFreeLine(it) && String(it.product_id) === String(pid); });
+  }
+
+  /** Cart lines in display order: each free line right after the paid line of the same product. */
+  function displayOrder(items) {
+    var out = [];
+    var free = items.filter(isFreeLine);
+    items.forEach(function (it) {
+      if (isFreeLine(it)) return;
+      out.push(it);
+      for (var i = 0; i < free.length; i++) {
+        if (free[i] && String(free[i].product_id) === String(it.product_id)) { out.push(free[i]); free[i] = null; }
+      }
+    });
+    free.forEach(function (f) { if (f) out.push(f); });
+    return out;
+  }
+
+  /** Same order and a FREE tag in the theme's own cart rows (Dawn: drawer and /cart page). */
+  function arrangeThemeRows() {
+    var items = (state.cart && state.cart.items) || [];
+    if (!items.length || !items.some(isFreeLine)) return;
+    [['#CartDrawer-Item-', 'cart-drawer'], ['#CartItem-', 'body']].forEach(function (pair) {
+      var rows = [];
+      for (var i = 0; i < items.length; i++) {
+        var row = document.querySelector(pair[0] + (i + 1));
+        if (!row) return;
+        // Only when the theme drew the same cart we read (same variant in the same place).
+        var a = row.querySelector('a[href*="variant="]');
+        var m = a && /variant=(\d+)/.exec(a.getAttribute('href'));
+        if (m && m[1] !== String(items[i].variant_id)) return;
+        rows.push(row);
+      }
+      var parent = rows[0].parentNode;
+      if (rows.some(function (x) { return x.parentNode !== parent; })) return;
+      displayOrder(items).forEach(function (it) {
+        var row = rows[items.indexOf(it)];
+        if (parent.lastElementChild !== row) parent.appendChild(row);
+        if (isFreeLine(it) && !row.querySelector('.ccfbx-freetag')) {
+          var name = row.querySelector('.cart-item__name') || row.querySelector('a[href*="/products/"]');
+          if (name) {
+            var tag = document.createElement('span');
+            tag.className = 'ccfbx-freetag';
+            tag.textContent = 'FREE';
+            name.insertAdjacentElement('afterend', tag);
+          }
+        }
+      });
+    });
+  }
+
   /** Paid units in the offer (all its products together) and the picked free units. */
   function counts(cart, offer) {
     var paidIds = {};
@@ -432,6 +487,7 @@
     '.ccfbx-add.buy{background:#111}' +
     '.ccfbx-link{display:flex;flex-direction:column;gap:6px;color:inherit;text-decoration:none}' +
     '.ccfbx-add[disabled]{background:#D1D5DB;color:#6B7280;cursor:default}' +
+    '.ccfbx-freetag{display:inline-block;margin:4px 0 2px 6px;padding:2px 8px;border-radius:999px;background:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff);font-size:11px;font-weight:800;letter-spacing:.04em;line-height:1.5;vertical-align:middle}' +
     '.ccfbx-chips{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px}' +
     '.ccfbx-chip{border:1px dashed var(--ccfbx-c,#16A34A);color:var(--ccfbx-c,#15803D);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600}' +
     '.ccfbx-chip.on{background:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff);border-style:solid}' +
@@ -528,6 +584,7 @@
           return !h.top[0].querySelector(':scope > .ccfbx-inl.top') || !h.bottom[0].querySelector(':scope > .ccfbx-inl.bottom');
         });
         if (missing) renderInline();
+        arrangeThemeRows();
       }, 80);
     }).observe(document.body, { childList: true, subtree: true });
   }
@@ -682,7 +739,7 @@
 
   function itemsHtml(cart) {
     if (!cart || !cart.items || !cart.items.length) return '<p class="ccfbx-v" style="text-align:center;margin:18px 0">Your cart is empty.</p>';
-    return '<div class="ccfbx-items">' + cart.items.map(function (it) {
+    return '<div class="ccfbx-items">' + displayOrder(cart.items).map(function (it) {
       var free = isFreeLine(it);
       var img = it.image ? '<img src="' + esc(it.image) + '" alt="" width="56" height="56">' : '';
       var variant = it.variant_title && it.variant_title !== 'Default Title' ? '<span class="ccfbx-v">' + esc(it.variant_title) + '</span>' : '';
@@ -720,7 +777,9 @@
     return '<div class="ccfbx-card">' + head + price + '<div class="ccfbx-opt">' + sel + '</div>' +
       (unlocked
         ? '<button type="button" class="ccfbx-add" data-add="' + esc(p.id) + '">Get it free</button>'
-        : '<button type="button" class="ccfbx-add buy" data-buy="' + esc(p.id) + '">Add to cart</button>') + '</div>';
+        : freeInCart(p.id)
+          ? '<button type="button" class="ccfbx-add" disabled>Already free in your cart</button>'
+          : '<button type="button" class="ccfbx-add buy" data-buy="' + esc(p.id) + '">Add to cart</button>') + '</div>';
   }
 
   /** Free products to pick (banner, cards, View more) and the offer steps. */
@@ -756,7 +815,7 @@
   }
 
   function render() {
-    if (renderInline()) return;
+    if (renderInline()) { arrangeThemeRows(); return; }
     if (!root || !state.open) return;
     var offer = state.offer;
     var cart = state.cart;
