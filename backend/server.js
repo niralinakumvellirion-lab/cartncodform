@@ -196,10 +196,12 @@ app.use('/apps/cartncodform/size-finder', require('./routes/sizeFinderProxy'));
 app.use('/apps/cartncodform/restock', require('./routes/restockProxy'));
 app.use('/apps/cartncodform/price-drop', require('./routes/priceDropProxy'));
 app.use('/apps/cartncodform/game', require('./routes/playWinProxy'));
+app.use('/apps/cartncodform/sticky-cart', require('./routes/stickyCartProxy'));
 app.use('/apps/cartncodform', proxyRouter);
 app.use('/api/size-finder', require('./routes/sizeFinder'));
 app.use('/api/restock', require('./routes/restock'));
 app.use('/api/price-drop', require('./routes/priceDrop'));
+app.use('/api/sticky-cart', require('./routes/stickyCart'));
 app.use('/api/money', require('./routes/money'));
 // Public unsubscribe endpoint — no requireAuth, has its own rate limiter.
 const unsubscribeRouter = require('./routes/unsubscribe');
