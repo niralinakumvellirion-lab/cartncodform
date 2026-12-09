@@ -139,9 +139,9 @@ export function kindOf(qt) {
 export function buyLabel(tier, discountType) {
   if (discountType === 'free') {
     const f = Number(tier.freeQty) || 0;
-    return `Buy ${Number(tier.minQty) - f} get ${f}`;
+    return `Buy ${Number(tier.minQty) - f} get ${f} free`;
   }
-  if (discountType === 'bxgy') return `Buy ${tier.minQty} get ${Number(tier.freeQty) || 0}`;
+  if (discountType === 'bxgy') return `Buy ${tier.minQty} get ${Number(tier.freeQty) || 0} free`;
   return `Buy ${tier.minQty}`;
 }
 
@@ -250,13 +250,23 @@ function RowsPreview({ qt, tiers, accent, price, currencySymbol, sel: selProp, o
 // circle per tier. Shown with 1 item bought, so the next circle is highlighted.
 export function cartSteps(tiers, sameFree = false) {
   const list = (tiers || []).filter((t) => Number(t.minQty) > 0);
-  const steps = list.length && Number(list[0].minQty) > 1 ? [{ q: 1, label: 'No discount' }] : [];
-  // Phase 93c: same-product offers name each step as the box does ("Buy 2 get 1" at 3 items).
-  list.forEach((t) => {
-    const f = Number(t.freeQty) || 0;
-    steps.push({ q: Number(t.minQty), label: sameFree ? `Buy ${Number(t.minQty) - f} get ${f}` : `Get ${f} free` });
-  });
+  // Phase 93d: same-product offers put the bought count in the circle ("Buy 2") and the reward
+  // under it ("Get 1 free"), like the other offers. 3 items = buy 2, get 1 free.
+  const buyOf = (t) => (sameFree ? Number(t.minQty) - (Number(t.freeQty) || 0) : Number(t.minQty));
+  const steps = list.length && buyOf(list[0]) > 1 ? [{ q: 1, label: 'No discount' }] : [];
+  list.forEach((t) => steps.push({ q: buyOf(t), label: `Get ${Number(t.freeQty) || 0} free` }));
   return steps;
+}
+
+/**
+ * Items the shopper has bought, for the circles. Same-product offers count every item in the cart,
+ * free ones too, so the free items already earned are taken off: 3 items with "buy 2 get 1" = bought 2.
+ */
+export function boughtCount(tiers, items, sameFree = false) {
+  if (!sameFree) return items;
+  let free = 0;
+  (tiers || []).forEach((t) => { if (Number(t.minQty) > 0 && items >= Number(t.minQty)) free = Number(t.freeQty) || 0; });
+  return items - free;
 }
 
 /** Same text as the storefront cart (ccf-bxgy-cart.js progressMessage). */
@@ -325,8 +335,9 @@ export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles',
       </div>
     );
   }
+  const bought = boughtCount(tiers, paid, sameFree);
   let at = -1;
-  steps.forEach((st, i) => { if (paid >= st.q) at = i; });
+  steps.forEach((st, i) => { if (bought >= st.q) at = i; });
   const fill = at < 0 || steps.length < 2 ? 0 : Math.min(100, (at / (steps.length - 1)) * 100);
   const onText = pickReadableText(color);
   return (
@@ -347,9 +358,9 @@ export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles',
                   border: `2px solid ${on || next ? color : '#D1D5DB'}`,
                   background: on ? color : '#fff',
                   color: on ? onText : next ? color : '#6B7280',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: sameFree ? 10 : 11, fontWeight: 700, lineHeight: 1.1,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, lineHeight: 1.1,
                 }}>
-                  {sameFree ? (st.q === 1 ? '1 item' : `${st.q} items`) : `Buy ${st.q}`}
+                  {`Buy ${st.q}`}
                 </div>
                 <div style={{ fontSize: 11, marginTop: 6, color: on ? color : '#6B7280', fontWeight: 600, whiteSpace: 'nowrap' }}>{st.label}</div>
               </div>
@@ -367,6 +378,28 @@ export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles',
  * Pure-presentational preview of the quantity-tier widget.
  * Props: config (full DiscountConfig doc), price (number), currencySymbol (string)
  */
+/**
+ * Phase 93d: 'free' offers show a banner on the product page (same as ccf-tiers.js renderBanner):
+ * every offer at a glance, nothing to pick. The shop's own Add to cart stays; the cart shows the steps.
+ */
+export function OfferBanner({ tiers, heading, accent }) {
+  const tagText = pickReadableText(accent);
+  return (
+    <div data-testid="offer-banner" role="note" style={{ border: `1.5px dashed ${accent}`, background: `${accent}1A`, borderRadius: 14, padding: '14px 16px' }}>
+      <p style={{ fontSize: 16, fontWeight: 800, margin: '0 0 10px', color: '#171A22', wordBreak: 'break-word' }}>{heading}</p>
+      <ul style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: 0, padding: 0, listStyle: 'none' }}>
+        {tiers.map((t, i) => (
+          <li key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#fff', border: `1px solid ${accent}55`, borderRadius: 999, padding: '7px 14px', fontSize: 14, fontWeight: 700, color: '#171A22' }}>
+            {buyLabel(t, 'free')}
+            {t.badge ? <span style={{ background: accent, color: tagText, borderRadius: 999, padding: '2px 8px', fontSize: 11, fontWeight: 700 }}>{String(t.badge).slice(0, 20)}</span> : null}
+          </li>
+        ))}
+      </ul>
+      <p style={{ fontSize: 12, color: '#4A5062', margin: '10px 0 0' }}>Add items to your cart. The free items come off automatically.</p>
+    </div>
+  );
+}
+
 export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
   const qt = (config && config.quantityTiers) || {};
 
@@ -479,6 +512,7 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
         <p style={{ fontSize: 18, fontWeight: 800, margin: '0 0 14px', color: '#171A22' }}>
           {currencySymbol}{price.toLocaleString('en-IN')}
         </p>
+        {discountType === 'free' ? null : (
         <p
           style={{
             fontSize: 14,
@@ -490,8 +524,11 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
         >
           {heading}
         </p>
+        )}
 
-        {layout === 'rows' ? (
+        {discountType === 'free' ? (
+          <OfferBanner tiers={tiers} heading={heading} accent={accent} />
+        ) : layout === 'rows' ? (
           <RowsPreview qt={qt} tiers={tiers} accent={accent} price={price} currencySymbol={currencySymbol} sel={rowSel} onSelect={setRowSel} />
         ) : layout === 'cards' ? (
           <div
@@ -612,7 +649,7 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
             })}
           </div>
         )}
-        {qt.ownButton !== false ? (
+        {qt.ownButton !== false && discountType !== 'free' ? (
           <button
             type="button"
             data-testid="preview-cta"
