@@ -93,6 +93,69 @@
     });
   }
 
+  // ── Phase 92: confetti when the cart reaches a new step ───────────────────────
+  // Remembered per offer for the visit (sessionStorage), so a page reload or the cart page does not
+  // fire it again; only going UP a step does. Removing items lowers the mark, so adding back fires again.
+  function reachedCount(tiers, paid) {
+    var n = 0;
+    tiers.forEach(function (t) { if (t.minQty <= paid) n++; });
+    return n;
+  }
+
+  function celebrateIfUnlocked(offer, paid) {
+    var key = 'ccfbx_reached_' + (offer.offerId || 'x');
+    var now = reachedCount(offer.tiers, paid);
+    var before = null;
+    try { before = window.sessionStorage.getItem(key); } catch (e) {}
+    try { window.sessionStorage.setItem(key, String(now)); } catch (e) {}
+    // First look at this cart in the visit: only remember, no confetti for a cart that was already full.
+    if (before === null) return;
+    if (now > Number(before)) confetti();
+  }
+
+  function confetti() {
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      var cv = document.createElement('canvas');
+      cv.setAttribute('aria-hidden', 'true');
+      cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2147483647';
+      document.body.appendChild(cv);
+      var dpr = Math.min(2, window.devicePixelRatio || 1);
+      var W = window.innerWidth, H = window.innerHeight;
+      cv.width = W * dpr; cv.height = H * dpr;
+      var ctx = cv.getContext('2d');
+      ctx.scale(dpr, dpr);
+      var main = getComputedStyle(document.documentElement).getPropertyValue('--ccfbx-c').trim() || '#16A34A';
+      var colors = [main, '#FFC83D', '#FF5A5F', '#3DA5FF', '#7BD88F', '#FFFFFF'];
+      var parts = [];
+      for (var i = 0; i < 160; i++) {
+        var fromLeft = i % 2 === 0;
+        parts.push({
+          x: fromLeft ? W * 0.1 : W * 0.9, y: H * 0.75,
+          vx: (fromLeft ? 1 : -1) * (3 + Math.random() * 7), vy: -(10 + Math.random() * 9),
+          r: 4 + Math.random() * 5, a: Math.random() * Math.PI, va: (Math.random() - 0.5) * 0.3,
+          c: colors[i % colors.length], round: Math.random() < 0.3,
+        });
+      }
+      var start = null, LIFE = 2600;
+      function frame(ts) {
+        if (start === null) start = ts;
+        var t = ts - start;
+        ctx.clearRect(0, 0, W, H);
+        ctx.globalAlpha = t > LIFE - 600 ? Math.max(0, (LIFE - t) / 600) : 1;
+        parts.forEach(function (p) {
+          p.vy += 0.32; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.a += p.va;
+          ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c;
+          if (p.round) { ctx.beginPath(); ctx.arc(0, 0, p.r / 2, 0, Math.PI * 2); ctx.fill(); }
+          else ctx.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2);
+          ctx.restore();
+        });
+        if (t < LIFE) window.requestAnimationFrame(frame); else cv.remove();
+      }
+      window.requestAnimationFrame(frame);
+    } catch (e) {}
+  }
+
   function reachedTier(tiers, paid) {
     var best = null;
     tiers.forEach(function (t) { if (t.minQty <= paid) best = t; });
@@ -209,6 +272,7 @@
       return counts(cart, offer).then(function (c) {
         var tier = reachedTier(offer.tiers, c.paid);
         var allowed = tier ? Number(tier.freeQty) || 0 : 0;
+        celebrateIfUnlocked(offer, c.paid);
         state.paid = c.paid;
         state.picked = c.picked;
         state.allowed = allowed;
