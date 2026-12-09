@@ -198,7 +198,25 @@
   function isSameFree(offer) { return !!offer && offer.discountType === 'free'; }
 
   function loadPool(offer) {
-    if (isSameFree(offer)) { state.moreDone = true; return Promise.resolve([]); }
+    // 'free' offers: the offer's own products (picked ones, or any product for "all products").
+    if (isSameFree(offer) && offer.targetMode === 'products') {
+      var want = {};
+      (offer.targetIds || []).forEach(function (id) { want[String(id)] = 1; });
+      var found = [];
+      var page = 1;
+      var next = function () {
+        return getJSON('/products.json?limit=250&page=' + page).then(function (d) {
+          var list = d.products || [];
+          list.forEach(function (p) { if (want[String(p.id)]) found.push(fromProductsJson(p)); });
+          if (list.length === 250 && page < 4 && found.length < Object.keys(want).length) { page += 1; return next(); }
+          return null;
+        });
+      };
+      return next().catch(function () {}).then(function () {
+        state.moreDone = true;
+        return found.filter(function (p) { return p.variants.length; });
+      });
+    }
     var fi = offer.freeItems || { mode: 'any' };
     if (fi.mode === 'products') {
       return Promise.all(fi.products.filter(function (p) { return p.handle; }).map(function (p) {
@@ -668,16 +686,17 @@
   /** Free products to pick (banner, cards, View more) and the offer steps. */
   function pickerHtml() {
     var offer = state.offer;
-    if (isSameFree(offer)) return '';
+    var same = isSameFree(offer);
     var left = Math.max(0, (state.allowed || 0) - (state.picked || 0));
-    var unlocked = left > 0;
+    // 'free' offers have nothing to pick: every card is a normal Add to cart.
+    var unlocked = !same && left > 0;
     var pool = state.pool.filter(function (p) { return inPool(offer, p.id); });
     var html = '';
     if (pool.length) {
       var next = nextTier(offer.tiers, state.paid || 0);
       var bannerText = unlocked
         ? 'Pick ' + left + ' free item' + (left > 1 ? 's' : '') + ' below'
-        : next ? 'Buy ' + (next.minQty - (state.paid || 0)) + ' more to get ' + next.freeQty + ' free' : 'You picked your free items';
+        : next ? 'Buy ' + (next.minQty - (state.paid || 0)) + ' more to get ' + next.freeQty + ' free' : (same ? 'Best offer unlocked' : 'You picked your free items');
       var showMoreBtn = !state.showMore && (pool.length > 2 || !state.moreDone);
       html += '<div class="ccfbx-banner' + (unlocked ? '' : ' locked') + '"><span>' + esc(bannerText) + '</span>' +
         (showMoreBtn ? '<button type="button" class="ccfbx-more" data-more>View more product ›</button>' : '') + '</div>';
@@ -691,7 +710,7 @@
       Math.min(4, offer.tiers.length) + ',1fr)">' + offer.tiers.map(function (t) {
       var on = (state.paid || 0) >= t.minQty;
       return '<div class="ccfbx-tier' + (on ? ' on' : '') + '">' + (t.badge ? '<span class="ccfbx-badge">' + esc(t.badge) + '</span>' : '') +
-        '<b>Buy ' + t.minQty + '</b><span>Get ' + t.freeQty + ' free</span>' + (on ? '<i>✓ Unlocked</i>' : '') + '</div>';
+        (same ? '<b>' + t.minQty + ' items</b>' : '<b>Buy ' + t.minQty + '</b>') + '<span>Get ' + t.freeQty + ' free</span>' + (on ? '<i>✓ Unlocked</i>' : '') + '</div>';
     }).join('') + '</div>';
     return html;
   }
