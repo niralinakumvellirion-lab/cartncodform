@@ -103,6 +103,74 @@
     return lighter / darker >= 4.5 ? accentHex : '#171A22';
   }
 
+  // ── Theme colour (Phase 89) ─────────────────────────────────────────────────
+  // The tier box takes the colour of the shop's own main button, so it looks like part of the theme.
+
+  function rgbToHex(str) {
+    var m = String(str || '').match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+%?))?/i);
+    if (!m) return null;
+    if (m[4] !== undefined) {
+      var a = m[4].indexOf('%') !== -1 ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+      if (!(a >= 0.5)) return null; // transparent / outline buttons tell us nothing
+    }
+    return '#' + [m[1], m[2], m[3]].map(function (n) {
+      var h = Math.max(0, Math.min(255, parseInt(n, 10))).toString(16);
+      return h.length === 1 ? '0' + h : h;
+    }).join('').toUpperCase();
+  }
+
+  // White or near-white is a page background, not a brand colour.
+  function usableColor(hex) {
+    return !!hex && ACCENT_RE.test(hex) && hexLuminance(hex) < 0.85;
+  }
+
+  // Dawn-style themes expose the button colour as "--color-button: 18, 18, 18"; otherwise read the
+  // painted background of Buy it now / Add to cart / the cart's Check out button.
+  function themeButtonColor(form) {
+    var scope = form || document.body;
+    try {
+      var v = getComputedStyle(scope).getPropertyValue('--color-button').trim();
+      if (/^\d+\s*,\s*\d+\s*,\s*\d+$/.test(v)) {
+        var hex = rgbToHex('rgb(' + v + ')');
+        if (usableColor(hex)) return hex;
+      }
+    } catch (e) {}
+    var sels = [
+      '.shopify-payment-button__button--unbranded',
+      '[type="submit"][name="add"]',
+      'button[type="submit"]',
+    ];
+    for (var i = 0; i < sels.length; i++) {
+      var el = (form && form.querySelector(sels[i])) || null;
+      if (!el) continue;
+      try {
+        var c = rgbToHex(getComputedStyle(el).backgroundColor);
+        if (usableColor(c)) return c;
+      } catch (e) {}
+    }
+    var co = document.querySelector('[name="checkout"], .cart__checkout-button');
+    if (co) {
+      try {
+        var cc = rgbToHex(getComputedStyle(co).backgroundColor);
+        if (usableColor(cc)) return cc;
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  // Tell the app the colour once per visit, so the admin preview can show the shop's colours.
+  function reportThemeColor(shop, hex) {
+    try {
+      if (!shop || !hex || window.sessionStorage.getItem('ccf_theme_color') === hex) return;
+      window.sessionStorage.setItem('ccf_theme_color', hex);
+      fetch('/apps/cartncodform/theme-color?shop=' + encodeURIComponent(shop), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ color: hex }),
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
   // ── Variant price fetch ────────────────────────────────────────────────────
 
   var priceCache = Object.create(null);
@@ -142,6 +210,12 @@
       '.ccf-qt-wrap *,.ccf-qt-wrap *::before,.ccf-qt-wrap *::after{box-sizing:border-box}',
       // ── Wrapper ──
       '.ccf-qt-wrap{margin:16px 0;font-family:inherit;container-type:inline-size;container-name:ccf-qt}',
+      // ── Phase 89: own Add to cart button; theme buttons it replaces ──
+      '.ccf-qt-cta{display:block;width:100%;margin:14px 0 0;padding:14px 18px;border:0;border-radius:999px;background:' + accentColor + ';color:' + badgeText + ';font:inherit;font-size:16px;font-weight:700;letter-spacing:.02em;cursor:pointer;text-transform:none;min-height:48px;line-height:1.3}',
+      '.ccf-qt-cta:hover{filter:brightness(1.08)}',
+      '.ccf-qt-cta:focus-visible{outline:2px solid ' + accentColor + ';outline-offset:3px}',
+      '.ccf-qt-cta[disabled]{opacity:.55;cursor:not-allowed;filter:none}',
+      '[data-ccf-hide]{display:none !important}',
       // ── Heading row ──
       '.ccf-qt-heading-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:12px}',
       '.ccf-qt-heading{font-size:16px;font-weight:800;color:#171A22;font-family:inherit;margin:0}',
@@ -250,6 +324,15 @@
 
     var tiers = config.tiers;
     var accentColor = ACCENT_RE.test(config.accentColor || '') ? config.accentColor : '#4F46E5';
+    // Phase 89: 'theme' (default) follows the shop's own button colour; 'custom' keeps the seller's pick.
+    var colorMode = config.colorMode === 'custom' ? 'custom' : 'theme';
+    if (!isSample) {
+      var themeHex = themeButtonColor(productForm());
+      if (themeHex) reportThemeColor(String(wrap.getAttribute('data-shop') || ''), themeHex);
+      if (colorMode === 'theme' && themeHex) accentColor = themeHex;
+    }
+    // Phase 89: the box has its own Add to cart button; the theme's Add to cart, quantity and Buy it now hide.
+    var ownButton = config.ownButton !== false && !isSample;
     var heading = String(config.heading || 'Buy more, save more');
     var layout = (config.layout === 'list' || config.layout === 'rows') ? config.layout : 'cards';
     // Rows-only extras
@@ -577,6 +660,79 @@
         try { qtyInput.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
       }
       syncCodLinks(newQty);
+      updateCta();
+    }
+
+    // ── Phase 89: the box's own Add to cart ──────────────────────────────────
+    // The theme's Add to cart, quantity box and Buy it now are hidden; our button sets the tier quantity
+    // and presses the theme's (hidden) Add to cart, so the theme still adds the item and opens its cart.
+    var ctaEl = null;
+
+    function themeSubmit() {
+      var form = productForm();
+      return form ? (form.querySelector('[type="submit"][name="add"]') || form.querySelector('[type="submit"]')) : null;
+    }
+
+    function hideThemeButtons() {
+      if (!ownButton) return;
+      var form = productForm();
+      if (!form) return;
+      var els = form.querySelectorAll('[type="submit"], .shopify-payment-button');
+      for (var i = 0; i < els.length; i++) els[i].setAttribute('data-ccf-hide', '1');
+      var q = findQtyInput();
+      if (q && q.getAttribute('data-ccf-qty') !== '1') {
+        var box = q.closest('.product-form__quantity, .product__quantity, .quantity-selector, .product-form__input--quantity') ||
+          q.closest('quantity-input, .quantity');
+        if (box && !box.contains(wrap)) box.setAttribute('data-ccf-hide', '1');
+      }
+    }
+
+    function updateCta() {
+      if (!ctaEl) return;
+      var b = themeSubmit();
+      var soldOut = !!(b && (b.disabled || b.getAttribute('aria-disabled') === 'true'));
+      var label;
+      if (soldOut) {
+        label = String((b && b.textContent) || '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Sold out';
+      } else {
+        label = 'Add to cart';
+        if (variantPricePaise !== null) label += ' · ' + formatMoney(totalMinor(currentQty, pickTier(tiers, currentQty)));
+      }
+      ctaEl.textContent = label;
+      ctaEl.disabled = soldOut;
+    }
+
+    function appendCta() {
+      ctaEl = null;
+      if (!ownButton || !themeSubmit()) return;
+      hideThemeButtons();
+      ctaEl = document.createElement('button');
+      ctaEl.type = 'button';
+      ctaEl.className = 'ccf-qt-cta';
+      ctaEl.addEventListener('click', function () {
+        var b = themeSubmit();
+        if (!b || b.disabled) return;
+        setQty(currentQty);
+        b.click();
+      });
+      wrap.appendChild(ctaEl);
+      updateCta();
+    }
+
+    var baseRender = render;
+    render = function () { baseRender(); appendCta(); };
+
+    // Themes redraw the product form on a variant change (Dawn): hide the new buttons again and
+    // refresh our label (sold out / price). Changes inside our own box are ignored.
+    if (ownButton && typeof MutationObserver === 'function') {
+      var watchRoot = (productForm() && (productForm().closest('section, .shopify-section, main'))) || document.body;
+      var pending = false;
+      new MutationObserver(function (muts) {
+        var outside = muts.some(function (m) { return !wrap.contains(m.target); });
+        if (!outside || pending) return;
+        pending = true;
+        setTimeout(function () { pending = false; hideThemeButtons(); updateCta(); }, 30);
+      }).observe(watchRoot, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'aria-disabled'] });
     }
 
     function renderRows() {
@@ -933,6 +1089,7 @@
         btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
       });
       updateSavings();
+      updateCta();
     }
 
     // ── Variant price update ──────────────────────────────────────────────────

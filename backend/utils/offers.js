@@ -37,9 +37,22 @@ const DEFAULT_VOLUME = {
   tiers: DEFAULT_TIERS,
   freeItems: { mode: 'any', products: [] },
   progressColor: '#16A34A',
+  colorMode: 'theme',
+  ownButton: true,
 };
 
 const VOLUME_KEYS = Object.keys(DEFAULT_VOLUME);
+
+/**
+ * 'theme' or 'custom'. Offers saved before Phase 89 have no colorMode: they follow the theme unless the
+ * seller had changed the accent colour away from the old default (the cart bar colour is days old, so it
+ * does not count).
+ */
+function colorModeOf(v) {
+  if (v && (v.colorMode === 'theme' || v.colorMode === 'custom')) return v.colorMode;
+  const accent = String((v && v.accentColor) || DEFAULT_ACCENT).toUpperCase();
+  return accent === DEFAULT_ACCENT.toUpperCase() ? 'theme' : 'custom';
+}
 
 /** "123" or "gid://shopify/Product/123" → "123"; anything else → ''. */
 function productNumericId(raw) {
@@ -138,6 +151,8 @@ function sanitizeOffer(raw, base) {
     combinesWith: sanitizeCombinesWith(bv.combinesWith),
     tiers: Array.isArray(bv.tiers) ? bv.tiers : DEFAULT_TIERS,
     progressColor: /^#[0-9A-Fa-f]{6}$/.test(String(bv.progressColor || '')) ? bv.progressColor : '#16A34A',
+    colorMode: colorModeOf(bv),
+    ownButton: bv.ownButton !== false,
     freeItems: bv.freeItems && bv.freeItems.mode === 'products'
       ? { mode: 'products', products: bv.freeItems.products || [] }
       : { mode: 'any', products: [] },
@@ -159,6 +174,14 @@ function sanitizeOffer(raw, base) {
   if (src.progressColor !== undefined) {
     if (!/^#[0-9A-Fa-f]{6}$/.test(String(src.progressColor || ''))) throw new Error('progressColor must be a #RRGGBB colour');
     volume.progressColor = src.progressColor;
+  }
+  if (src.colorMode !== undefined) {
+    if (!['theme', 'custom'].includes(src.colorMode)) throw new Error('colorMode must be "theme" or "custom"');
+    volume.colorMode = src.colorMode;
+  }
+  if (src.ownButton !== undefined) {
+    if (typeof src.ownButton !== 'boolean') throw new Error('ownButton must be true or false');
+    volume.ownButton = src.ownButton;
   }
 
   // The discount type and the tier values belong together, so a type change must come with its tiers.
@@ -297,6 +320,8 @@ function publicOffer(offer) {
     heading: String(v.heading || 'Buy more, save more').slice(0, 60),
     accentColor: /^#[0-9A-Fa-f]{6}$/.test(String(v.accentColor || '')) ? v.accentColor : DEFAULT_ACCENT,
     ...publicTierDisplay(v),
+    colorMode: colorModeOf(v),
+    ownButton: v.ownButton !== false,
     tiers: publicTiers(v.tiers),
     ...(normalizeDiscountType(v.discountType) === 'bxgy' ? {
       freeItems: publicFreeItems(v.freeItems),
@@ -328,6 +353,7 @@ function toApi(offer) {
       products: (offer.target && offer.target.products) || [],
     },
     ...VOLUME_KEYS.reduce((acc, k) => { acc[k] = v[k]; return acc; }, {}),
+    colorMode: colorModeOf((offer && offer.volume) || {}),
     discountId: offer.discountId || '',
     lastSyncAt: offer.lastSyncAt || null,
     lastSyncError: offer.lastSyncError || '',
@@ -353,6 +379,7 @@ function fromQuantityTiers(qt) {
 }
 
 module.exports = {
+  colorModeOf,
   MAX_OFFERS, MAX_PRODUCTS, MAX_CONFIG_BYTES, DEFAULT_VOLUME, DEFAULT_TIERS,
   productNumericId, sanitizeTarget, sanitizeFreeItems, sanitizeOffer, findConflict, offerForProduct,
   functionConfig, discountTitle, publicOffer, toApi, fromQuantityTiers, NO_OFFER,

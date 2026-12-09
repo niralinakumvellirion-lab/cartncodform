@@ -241,6 +241,55 @@ function RowsPreview({ qt, tiers, accent, price, currencySymbol }) {
   );
 }
 
+// ── Cart progress bar (Buy X, pick Y free) ───────────────────────────────────
+// Same steps as the storefront cart (ccf-bxgy-cart.js progressHtml): "Buy 1 / No discount", then one
+// circle per tier. Shown with 1 item bought, so the next circle is highlighted.
+export function cartSteps(tiers) {
+  const list = (tiers || []).filter((t) => Number(t.minQty) > 0);
+  const steps = list.length && Number(list[0].minQty) > 1 ? [{ q: 1, label: 'No discount' }] : [];
+  list.forEach((t) => steps.push({ q: Number(t.minQty), label: `Get ${Number(t.freeQty) || 0} free` }));
+  return steps;
+}
+
+export function CartProgressPreview({ tiers, color, paid = 1 }) {
+  const steps = cartSteps(tiers);
+  if (!steps.length) return null;
+  let at = -1;
+  steps.forEach((st, i) => { if (paid >= st.q) at = i; });
+  const fill = at < 0 || steps.length < 2 ? 0 : Math.min(100, (at / (steps.length - 1)) * 100);
+  const onText = pickReadableText(color);
+  return (
+    <div data-testid="cart-progress-preview" style={{ marginTop: 16 }}>
+      <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 6px', color: '#171A22' }}>In the cart</p>
+      <div style={{ background: '#fff', borderRadius: 12, padding: '14px 10px 10px', border: '1px solid #E1E4EA' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', position: 'relative' }}>
+          <div style={{ position: 'absolute', top: 21, left: 24, right: 24, height: 3, background: '#E5E7EB', borderRadius: 3 }}>
+            <div style={{ width: `${fill}%`, height: '100%', background: color, borderRadius: 3 }} />
+          </div>
+          {steps.map((st, i) => {
+            const on = i <= at;
+            const next = i === at + 1;
+            return (
+              <div key={st.q} style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', width: 64, textAlign: 'center' }}>
+                <div style={{
+                  width: 46, height: 46, borderRadius: '50%', boxSizing: 'border-box',
+                  border: `2px solid ${on || next ? color : '#D1D5DB'}`,
+                  background: on ? color : '#fff',
+                  color: on ? onText : next ? color : '#6B7280',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, lineHeight: 1.1,
+                }}>
+                  Buy {st.q}
+                </div>
+                <div style={{ fontSize: 11, marginTop: 6, color: on ? color : '#6B7280', fontWeight: 600, whiteSpace: 'nowrap' }}>{st.label}</div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── TierPreview ───────────────────────────────────────────────────────────────
 
 /**
@@ -252,11 +301,7 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
 
   const rawTiers =
     Array.isArray(qt.tiers) && qt.tiers.length >= 1 && qt.tiers.length <= 4
-      ? qt.tiers.filter(
-          (t) =>
-            Number.isInteger(Number(t.minQty)) &&
-            Number.isInteger(Number(t.percent)),
-        )
+      ? qt.tiers.filter((t) => Number.isInteger(Number(t.minQty)) && Number(t.minQty) > 0)
       : [];
   const tiers = rawTiers.length > 0 ? rawTiers : FALLBACK_TIERS;
 
@@ -490,7 +535,23 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
             })}
           </div>
         )}
+        {qt.ownButton !== false ? (
+          <button
+            type="button"
+            data-testid="preview-cta"
+            style={{
+              display: 'block', width: '100%', marginTop: 14, padding: '13px 18px', border: 0, borderRadius: 999,
+              background: accent, color: badgeTextColor, fontFamily: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'default',
+            }}
+          >
+            Add to cart · {money(currencySymbol, bundleTotal(price, Number((tiers[sel] || tiers[0]).minQty), tiers[sel] || tiers[0], discountType))}
+          </button>
+        ) : null}
       </div>
+
+      {discountType === 'bxgy' ? (
+        <CartProgressPreview tiers={tiers} color={ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : accent} />
+      ) : null}
 
       <p style={{ fontSize: 12, color: '#4A5062', marginTop: 8, marginBottom: 0 }}>
         Prices shown are examples. On the real page each card uses the
