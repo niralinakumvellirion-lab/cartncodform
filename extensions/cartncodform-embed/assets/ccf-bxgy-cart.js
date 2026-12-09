@@ -434,6 +434,7 @@
     '.ccfbx-fill{display:block!important;height:100%;background:var(--ccfbx-c,#16A34A);border-radius:3px;transition:width .4s ease}' +
     '.ccfbx-step{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;width:64px;text-align:center}' +
     '.ccfbx-dot{width:46px;height:46px;border-radius:50%;border:2px solid #D1D5DB;background:#fff;color:#6B7280;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;line-height:1.1;padding:0 4px;transition:all .3s}' +
+    '.ccfbx-dot.it{font-size:10px;letter-spacing:-.01em}' +
     '.ccfbx-step.next .ccfbx-dot{border-color:var(--ccfbx-c,#16A34A);color:var(--ccfbx-c,#16A34A)}' +
     '.ccfbx-step.on .ccfbx-dot{border-color:var(--ccfbx-c,#16A34A);background:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff)}' +
     '.ccfbx-lab{font-size:11px;margin-top:6px;color:#6B7280;font-weight:600;white-space:nowrap}' +
@@ -696,13 +697,16 @@
       if (at < steps.length - 1) part = (paid - steps[at].q) / (steps[at + 1].q - steps[at].q);
       fill = Math.min(100, ((at + Math.max(0, Math.min(1, part))) / (steps.length - 1)) * 100);
     }
+    // Phase 93: same-product offers count every item in the cart, so their circles say "3 items", as the box does.
+    var same = isSameFree(offer);
+    var dotText = function (q) { return same ? (q === 1 ? '1 item' : q + ' items') : 'Buy ' + q; };
     var dots = steps.map(function (st, i) {
       var cls = i <= at ? ' on' : i === at + 1 ? ' next' : '';
-      return '<div class="ccfbx-step' + cls + '"><div class="ccfbx-dot">Buy ' + st.q + '</div>' +
+      return '<div class="ccfbx-step' + cls + '"><div class="ccfbx-dot' + (same ? ' it' : '') + '">' + dotText(st.q) + '</div>' +
         '<div class="ccfbx-lab">' + esc(st.label) + '</div></div>';
     }).join('');
     setColor(offer);
-    return '<div class="ccfbx-prog" role="img" aria-label="' + esc('Bought ' + paid + '. ' + steps.map(function (st) { return 'Buy ' + st.q + ': ' + st.label; }).join(', ')) + '">' +
+    return '<div class="ccfbx-prog" role="img" aria-label="' + esc('Bought ' + paid + '. ' + steps.map(function (st) { return dotText(st.q) + ': ' + st.label; }).join(', ')) + '">' +
       '<div class="ccfbx-steps"><div class="ccfbx-line"><div class="ccfbx-fill" style="width:' + fill + '%"></div></div>' + dots + '</div></div>';
   }
 
@@ -806,7 +810,7 @@
       var next = nextTier(offer.tiers, state.paid || 0);
       var bannerText = unlocked
         ? 'Pick ' + left + ' free item' + (left > 1 ? 's' : '') + ' below'
-        : next ? 'Buy ' + (next.minQty - (state.paid || 0)) + ' more to get ' + next.freeQty + ' free' : (same ? 'Best offer unlocked' : 'You picked your free items');
+        : next ? (same ? 'Add ' : 'Buy ') + (next.minQty - (state.paid || 0)) + ' more to get ' + next.freeQty + ' free' : (same ? 'Best offer unlocked' : 'You picked your free items');
       var showMoreBtn = !state.showMore && (pool.length > 2 || !state.moreDone);
       html += '<div class="ccfbx-banner' + (unlocked ? '' : ' locked') + '"><span>' + esc(bannerText) + '</span>' +
         (showMoreBtn ? '<button type="button" class="ccfbx-more" data-more>View more product ›</button>' : '') + '</div>';
