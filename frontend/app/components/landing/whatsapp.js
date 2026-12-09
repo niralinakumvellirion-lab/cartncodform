@@ -1,9 +1,11 @@
 // One place for the seller-facing WhatsApp contact on the marketing site.
-// Every "Contact us", "Pricing" and "App setup" button opens a chat with this number.
+// The app is not open for self-serve installs yet, so every "Get early access",
+// "Pricing", "Setup" and "Contact" button opens a chat with this number.
 export const WHATSAPP_NUMBER = '919898825976'; // +91 98988 25976
 export const WHATSAPP_DISPLAY = '+91 98988 25976';
 
 const MESSAGES = {
+  access: 'Hi ShopiReachBoost team, I would like early access to the app for my Shopify store.',
   contact: 'Hi ShopiReachBoost team, I have a question about the app.',
   pricing: 'Hi ShopiReachBoost team, please share the pricing for my Shopify store.',
   setup: 'Hi ShopiReachBoost team, please help me set up the app on my Shopify store.',
