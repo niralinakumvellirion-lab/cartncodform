@@ -377,11 +377,11 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
         ...(t.gift && t.gift.variantId ? { gift: t.gift } : {}),
       })),
       ...(discountType === 'bxgy'
-        ? {
-          freeItems: freeMode === 'products' ? { mode: 'products', products: freeProducts } : { mode: 'any' },
-          progressColor: ACCENT_RE.test(progressColor) ? progressColor : '#16A34A',
-          progressStyle,
-        }
+        ? { freeItems: freeMode === 'products' ? { mode: 'products', products: freeProducts } : { mode: 'any' } }
+        : {}),
+      // Phase 91: the cart progress bar shows for both "Buy X, get Y free" kinds.
+      ...(discountType === 'bxgy' || discountType === 'free'
+        ? { progressColor: ACCENT_RE.test(progressColor) ? progressColor : '#16A34A', progressStyle }
         : {}),
     };
   }
@@ -668,7 +668,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
                   {errors.freeProducts && <span style={styles.errorMsg}>{errors.freeProducts}</span>}
                 </div>
               )}
-              {discountType === 'bxgy' && (
+              {(discountType === 'bxgy' || discountType === 'free') && (
                 <fieldset style={{ ...styles.fieldset, marginTop: 12 }}>
                   <legend style={styles.fieldLabel}>Cart progress bar template</legend>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
@@ -693,7 +693,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
                   <span style={styles.hint}>See it in the live preview below.</span>
                 </fieldset>
               )}
-              {discountType === 'bxgy' && colorMode === 'custom' && (
+              {(discountType === 'bxgy' || discountType === 'free') && colorMode === 'custom' && (
                 <label style={{ ...styles.fieldLabel, display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
                   Progress bar colour
                   <input

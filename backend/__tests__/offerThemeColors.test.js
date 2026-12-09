@@ -96,4 +96,12 @@ describe('cart progress bar template (Phase 89b)', () => {
     const pub = publicOffer({ _id: 'x', enabled: true, volume: { discountType: 'bxgy', tiers: BX, progressStyle: 'bar' } });
     expect(pub.progressStyle).toBe('bar');
   });
+
+  test('"same product free" offers get the cart bar template too (phase 91); % offers do not', () => {
+    const free = publicOffer({ _id: 'x', enabled: true, volume: { discountType: 'free', tiers: [{ minQty: 3, freeQty: 1 }], progressStyle: 'boxed' } });
+    expect(free.progressStyle).toBe('boxed');
+    expect(free.freeItems).toBeUndefined();
+    const pct = publicOffer({ _id: 'y', enabled: true, volume: { discountType: 'percent', tiers: [{ minQty: 2, percent: 10 }] } });
+    expect(pct.progressStyle).toBeUndefined();
+  });
 });
