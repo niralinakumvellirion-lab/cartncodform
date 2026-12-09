@@ -15,13 +15,13 @@ function hexLuminance(hex) {
 }
 
 /**
- * Returns '#ffffff' or '#171A22', whichever meets >= 4.5:1 contrast on bgHex.
+ * Returns '#ffffff' or '#171A22', whichever meets >= 3:1 contrast on bgHex (bold labels; white wins on mid tones).
  * Falls back to '#ffffff' on invalid input.
  */
 export function pickReadableText(bgHex) {
   if (!ACCENT_RE.test(bgHex)) return '#ffffff';
   const lum = hexLuminance(bgHex);
-  return 1.05 / (lum + 0.05) >= 4.5 ? '#ffffff' : '#171A22';
+  return 1.05 / (lum + 0.05) >= 3 ? '#ffffff' : '#171A22';
 }
 
 function chipTextOnTint(accentHex) {
