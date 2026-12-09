@@ -8,7 +8,8 @@ export const metadata = {
   description:
     'Multi-store Shopify platform to recover abandoned carts and accept Cash on Delivery orders.',
   icons: {
-    icon: '/favicon.svg',
+    icon: [{ url: '/favicon.ico', sizes: 'any' }, { url: '/logo.png', type: 'image/png' }],
+    apple: '/apple-touch-icon.png',
   },
 };
 

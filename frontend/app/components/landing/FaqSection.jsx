@@ -28,7 +28,15 @@ export default function FaqSection() {
     },
     {
       q: 'Is there a free trial?',
-      a: 'Yes! Every store gets a 30-day full-featured free trial, then $10/month billed through Shopify. You can install the app, test real behavioral triggers, experience the live recovery engine, and review the AI weekly narrative completely risk-free.',
+      a: 'Yes! Every store gets a 30-day free trial, billed safely through Shopify after that. For plan prices, message us on WhatsApp at +91 98988 25976 and we will share the right plan for your store. You can install the app, test real behavioral triggers, experience the live recovery engine, and review the AI weekly narrative completely risk-free.',
+    },
+    {
+      q: 'Can your team set up the app on my store?',
+      a: 'Yes. Tap "Get Setup Help" in the Pricing & Setup section (or the green WhatsApp button) and our team will help you switch on the COD form, offers, games, size finder and push notifications on your theme.',
+    },
+    {
+      q: 'Which features are included?',
+      a: 'COD form, COD to prepaid offer, upsell and quantity offers, cart progress bar, sticky add to cart, Play & win games, Find my size with AI try-on, product reviews, back in stock and price drop alerts, web push, email templates and the AI decision brain. All in one app.',
     },
   ];
 
