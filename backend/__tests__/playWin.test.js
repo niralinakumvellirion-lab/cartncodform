@@ -321,6 +321,57 @@ describe('Tap the product (phase 83f)', () => {
   });
 });
 
+describe('Fly the bag (phase 99)', () => {
+  test('settings: default 5/10/15/20 gaps; 1 to 4 levels; more gaps must give more', () => {
+    const ok = g.sanitizeSettings({ ...ON });
+    expect(ok.settings.flyPrizes).toEqual([{ gaps: 5, percent: 5 }, { gaps: 10, percent: 10 }, { gaps: 15, percent: 15 }, { gaps: 20, percent: 20 }]);
+    expect(g.sanitizeSettings({ ...ON, flyPrizes: [{ gaps: 12, percent: 8 }, { gaps: 4, percent: 3 }] }).settings.flyPrizes).toEqual([{ gaps: 4, percent: 3 }, { gaps: 12, percent: 8 }]);
+    expect(g.sanitizeSettings({ ...ON, flyPrizes: [] }).ok).toBe(false);
+    expect(g.sanitizeSettings({ ...ON, flyPrizes: [1, 2, 3, 4, 5].map((n) => ({ gaps: n, percent: n })) }).ok).toBe(false);
+    expect(g.sanitizeSettings({ ...ON, flyPrizes: [{ gaps: 5, percent: 10 }, { gaps: 10, percent: 10 }] }).error).toMatch(/bigger discount/);
+    expect(g.sanitizeSettings({ ...ON, flyPrizes: [{ gaps: 5, percent: 5 }, { gaps: 5, percent: 9 }] }).error).toMatch(/different number/);
+    expect(g.sanitizeSettings({ ...ON, flyPrizes: [{ gaps: 51, percent: 5 }] }).ok).toBe(false);
+    expect(g.sanitizeSettings({ ...ON, flyPrizes: [{ gaps: 5, percent: 31 }] }).ok).toBe(false);
+  });
+
+  test('flyMaxGaps grows with real play time; flyPrizeFor picks the highest level reached', () => {
+    expect(g.flyMaxGaps(4000)).toBe(0);
+    expect(g.flyMaxGaps(5000)).toBe(1);
+    expect(g.flyMaxGaps(5000 + 9 * 1100)).toBe(10);
+    expect(g.flyMaxGaps(10 * 60 * 1000)).toBe(g.FLY_MAX_GAPS);
+    const L = [{ gaps: 5, percent: 5 }, { gaps: 10, percent: 10 }];
+    expect([g.flyPrizeFor(4, L), g.flyPrizeFor(5, L), g.flyPrizeFor(9, L), g.flyPrizeFor(30, L)]).toEqual([0, 5, 5, 10]);
+  });
+
+  test('a round: gaps are capped by play time and the top level; the storefront gets the levels', async () => {
+    expect(g.GAMES.fly.kind).toBe('fly');
+    await store();
+    await config({ game: 'fly', flyPrizes: [{ gaps: 5, percent: 5 }, { gaps: 10, percent: 10 }, { gaps: 20, percent: 20 }] });
+    const sf = await g.storefrontConfig(SHOP);
+    expect(sf).toMatchObject({ game: 'fly', topPercent: 20, duration: 0 });
+    expect(sf.flyPrizes).toHaveLength(3);
+    const start = await g.startRound({ shop: SHOP, sessionId: SESSION });
+    expect(start.body).toMatchObject({ game: 'fly', duration: 0 });
+    // 20 gaps claimed after 8 s: only 3 are possible -> no prize.
+    const fast = await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: start.body.roundId, score: 20, now: later(8000) });
+    expect(fast.body).toEqual({ ok: true, score: 3, percent: 0 });
+    // finish is idempotent
+    expect((await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: start.body.roundId, score: 20, now: later(60000) })).body).toEqual({ ok: true, score: 3, percent: 0 });
+    const s2 = await g.startRound({ shop: SHOP, sessionId: SESSION });
+    expect((await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: s2.body.roundId, score: 12, now: later(25000) })).body).toEqual({ ok: true, score: 12, percent: 10 });
+    const s3 = await g.startRound({ shop: SHOP, sessionId: SESSION });
+    expect((await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: s3.body.roundId, score: 99, now: later(120000) })).body).toEqual({ ok: true, score: 20, percent: 20 });
+  });
+
+  test('bad score and expired rounds are refused', async () => {
+    await store();
+    await config({ game: 'fly' });
+    const start = await g.startRound({ shop: SHOP, sessionId: SESSION });
+    expect((await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: start.body.roundId, score: -1, now: later(30000) })).status).toBe(400);
+    expect((await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: start.body.roundId, score: 5, now: later(11 * 60 * 1000) })).status).toBe(400);
+  });
+});
+
 describe('claim', () => {
   test('makes a one-time percent code and saves the email with consent', async () => {
     await store();

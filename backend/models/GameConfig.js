@@ -13,6 +13,8 @@ const gameConfigSchema = new mongoose.Schema({
   // Phase 83d "Find the product": the seller's discount per level and for the small card.
   cardLevels: { type: new mongoose.Schema({ easy: Number, normal: Number, hard: Number }, { _id: false }), default: undefined },
   cardSmall: { type: Number, default: undefined },
+  // Phase 99 "Fly the bag": gaps passed -> discount, 1 to 4 levels.
+  flyPrizes: { type: [{ _id: false, gaps: Number, percent: Number }], default: undefined },
   codeDays: { type: Number, default: 7 },
   playsPerDay: { type: Number, default: 3 },
   updatedAt: { type: Date, default: Date.now },

@@ -6,7 +6,7 @@ import ThemeBlockSetup from '../components/ThemeBlockSetup';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
 import { useCurrency } from '../components/money';
 import { shopMoney } from './BackInStock';
-import PlayWinPreview, { ITEMS, topPercent, GAMES, gameInfo, isLuck, luckWord, isCards, cardLevelsOf, cardSmallOf, skillSeconds } from './PlayWinPreview';
+import PlayWinPreview, { ITEMS, topPercent, GAMES, gameInfo, isLuck, luckWord, isCards, cardLevelsOf, cardSmallOf, skillSeconds, isFly, flyPrizesOf, flyTop } from './PlayWinPreview';
 
 /** Phase 83d — same checks as the server for the card game's discounts. '' = fine. */
 export function cardsProblem(levels, small, maxPercent = 30) {
@@ -16,6 +16,21 @@ export function cardsProblem(levels, small, maxPercent = 30) {
   if (!(v[3] < v[0])) return 'The small card must be less than the Easy discount.';
   return '';
 }
+/** Phase 99 — same checks as the server for Fly the bag levels. '' = fine. */
+export const FLY_MAX_LEVELS = 4;
+export const FLY_MAX_GAPS = 50;
+export function flyProblem(levels, maxPercent = 30) {
+  if (!levels.length || levels.length > FLY_MAX_LEVELS) return `Add 1 to ${FLY_MAX_LEVELS} levels.`;
+  if (!levels.every((l) => Number.isInteger(l.gaps) && l.gaps >= 1 && l.gaps <= FLY_MAX_GAPS)) return `Gaps must be 1 to ${FLY_MAX_GAPS}.`;
+  if (!levels.every((l) => Number.isInteger(l.percent) && l.percent >= 1 && l.percent <= maxPercent)) return `Discounts must be 1 to ${maxPercent}%.`;
+  const sorted = [...levels].sort((a, b) => a.gaps - b.gaps);
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i].gaps === sorted[i - 1].gaps) return 'Each level needs a different number of gaps.';
+    if (sorted[i].percent <= sorted[i - 1].percent) return 'More gaps must give a bigger discount.';
+  }
+  return '';
+}
+export const flySummary = (levels) => [...levels].sort((a, b) => a.gaps - b.gaps).map((l) => `${l.gaps} gaps → ${l.percent}%`).join(' · ');
 export const cardsSummary = (l, sm) => `Easy ${l.easy}% · Normal ${l.normal}% · Hard ${l.hard}% · small card ${sm}%`;
 
 const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
@@ -97,8 +112,10 @@ export default function PlayWinScreen({ shop }) {
   const cards = isCards(settings.game);
   const cl = cardLevelsOf(settings);
   const cs = cardSmallOf(settings);
-  const problem = cards ? cardsProblem(cl, cs, limits.maxPercent) : prizeProblem(settings.prizes, limits.maxScore, limits.maxPercent);
-  const top = cards ? cl.hard : topPercent(settings.prizes);
+  const fly = isFly(settings.game);
+  const fl = flyPrizesOf(settings);
+  const problem = cards ? cardsProblem(cl, cs, limits.maxPercent) : fly ? flyProblem(fl, limits.maxPercent) : prizeProblem(settings.prizes, limits.maxScore, limits.maxPercent);
+  const top = cards ? cl.hard : fly ? flyTop(fl) : topPercent(settings.prizes);
   const themeHref = addProductBlockUrl(shop, 'play-win');
   const itemName = (ITEMS.find(([k]) => k === settings.item) || ITEMS[0])[2];
   const luck = isLuck(settings.game);
@@ -118,6 +135,16 @@ export default function PlayWinScreen({ shop }) {
   function removeLevel(i) {
     set({ prizes: settings.prizes.filter((_, j) => j !== i) });
   }
+  function setFly(i, patch) {
+    set({ flyPrizes: fl.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
+  }
+  function addFly() {
+    const last = fl[fl.length - 1] || { gaps: 0, percent: 0 };
+    set({ flyPrizes: [...fl, { gaps: Math.min(FLY_MAX_GAPS, last.gaps + 5), percent: Math.min(limits.maxPercent, last.percent + 5) }] });
+  }
+  function removeFly(i) {
+    set({ flyPrizes: fl.filter((_, j) => j !== i) });
+  }
   function discard() {
     setSettings(JSON.parse(savedJson));
     setError('');
@@ -128,7 +155,7 @@ export default function PlayWinScreen({ shop }) {
     setSaving(true);
     setError('');
     try {
-      const clean = { ...settings, prizes: [...settings.prizes].sort((a, b) => a.minScore - b.minScore), cardLevels: cl, cardSmall: cs };
+      const clean = { ...settings, prizes: [...settings.prizes].sort((a, b) => a.minScore - b.minScore), cardLevels: cl, cardSmall: cs, flyPrizes: [...fl].sort((a, b) => a.gaps - b.gaps) };
       const d = await apiSend(`/api/play-win/${shop}`, 'PUT', clean);
       setData(d);
       setSettings(d.settings);
@@ -146,9 +173,9 @@ export default function PlayWinScreen({ shop }) {
   }
 
   const sections = [
-    { id: 'game', icon: 'game', title: 'Choose a game', summary: `${gInfo[2]} · ${cards ? 'harder levels win more' : luck ? `every ${luckWord(settings.game).noun} wins` : `${skillSeconds(settings.game)}-second skill game`}` },
+    { id: 'game', icon: 'game', title: 'Choose a game', summary: `${gInfo[2]} · ${cards ? 'harder levels win more' : fly ? 'more gaps win more' : luck ? `every ${luckWord(settings.game).noun} wins` : `${skillSeconds(settings.game)}-second skill game`}` },
     { id: 'look', icon: 'game', title: 'Game look', summary: `${itemName} · ${settings.accentColor} · “${settings.buttonText}” button` },
-    { id: 'prizes', icon: 'gift', title: 'Prizes', summary: `${cards ? cardsSummary(cl, cs) : prizeSummary(settings.prizes, luck)} · code works ${settings.codeDays} day${settings.codeDays === 1 ? '' : 's'}` },
+    { id: 'prizes', icon: 'gift', title: 'Prizes', summary: `${cards ? cardsSummary(cl, cs) : fly ? flySummary(fl) : prizeSummary(settings.prizes, luck)} · code works ${settings.codeDays} day${settings.codeDays === 1 ? '' : 's'}` },
     { id: 'live', icon: 'pin', title: 'Where it shows', summary: 'Product page, under the price' },
   ];
 
@@ -215,6 +242,25 @@ export default function PlayWinScreen({ shop }) {
               <span><input type="number" min={1} max={limits.maxPercent} value={cs} onChange={(e) => set({ cardSmall: Number(e.target.value) })} style={{ ...ui.input, width: 70 }} aria-label="Small card discount" />%</span>
             </label>
           </div>
+        </>) : fly ? (<>
+          <p className="pw-help" style={{ margin: '0 0 10px' }}>Shoppers tap to fly the bag through the gaps. It starts easy and gets a little harder. The more gaps they pass, the bigger the discount.</p>
+          <div className="pw-levels" data-testid="pw-fly-levels">
+            {fl.map((l, i) => (
+              <div key={i} className="pw-level">
+                <label>Gaps
+                  <input type="number" min={1} max={FLY_MAX_GAPS} value={l.gaps} onChange={(e) => setFly(i, { gaps: Number(e.target.value) })} style={{ ...ui.input, width: 80 }} aria-label={`Level ${i + 1} gaps`} />
+                </label>
+                <span className="pw-arrow" aria-hidden="true">→</span>
+                <label>Extra off
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <input type="number" min={1} max={limits.maxPercent} value={l.percent} onChange={(e) => setFly(i, { percent: Number(e.target.value) })} style={{ ...ui.input, width: 70 }} aria-label={`Level ${i + 1} discount`} />%
+                  </span>
+                </label>
+                {fl.length > 1 && <button type="button" className="pw-remove" onClick={() => removeFly(i)} aria-label={`Remove level ${i + 1}`}>Remove</button>}
+              </div>
+            ))}
+          </div>
+          {fl.length < FLY_MAX_LEVELS && <button type="button" className="pw-link" onClick={addFly}>+ Add a level</button>}
         </>) : (<>
         <p className="pw-help" style={{ margin: '0 0 10px' }}>{luck
           ? `Every ${luckWord(settings.game).noun} wins one of these. The smallest discount comes up most often, the biggest rarely (with 3 levels: about 6 in 10, 3 in 10 and 1 in 10).`
@@ -288,7 +334,7 @@ export default function PlayWinScreen({ shop }) {
                 <span className={`pw-badge${enabled ? ' is-on' : ''}`}>{enabled ? 'On' : 'Off'}</span>
                 {!dirty && message && <span style={ui.ok} role="status">✓ {message}</span>}
               </div>
-              <p className="pw-sub">{luck ? `A quick ${luckWord(settings.game).long} on your product page. Every ${luckWord(settings.game).noun} wins an extra discount for paying online, after the shopper leaves their email.` : `A ${skillSeconds(settings.game)}-second game on your product page. Shoppers win an extra discount for paying online and leave their email.`}</p>
+              <p className="pw-sub">{fly ? 'A tap-to-fly game on your product page. The more gaps shoppers pass, the bigger the extra discount for paying online; the code goes into their cart by itself.' : luck ? `A quick ${luckWord(settings.game).long} on your product page. Every ${luckWord(settings.game).noun} wins an extra discount for paying online, after the shopper leaves their email.` : `A ${skillSeconds(settings.game)}-second game on your product page. Shoppers win an extra discount for paying online and leave their email.`}</p>
             </div>
             {allowed && (
               <label className="pw-switchwrap">
@@ -319,7 +365,7 @@ export default function PlayWinScreen({ shop }) {
               <h2 className="pw-cardtitle">Set up in 3 steps</h2>
               <ol className="pw-checks">
                 <li className="is-done"><span className="pw-mark" aria-hidden="true">✓</span><span className="pw-checklabel">Turn on Play & win<span className="pw-sr"> (done)</span></span></li>
-                <li className="is-done"><span className="pw-mark" aria-hidden="true">✓</span><span className="pw-checklabel">Choose the prizes<span className="pw-sr"> (done)</span><span className="pw-help">{cards ? cardsSummary(cl, cs) : prizeSummary(settings.prizes, luck)}. Change them in “Prizes”.</span></span></li>
+                <li className="is-done"><span className="pw-mark" aria-hidden="true">✓</span><span className="pw-checklabel">Choose the prizes<span className="pw-sr"> (done)</span><span className="pw-help">{cards ? cardsSummary(cl, cs) : fly ? flySummary(fl) : prizeSummary(settings.prizes, luck)}. Change them in “Prizes”.</span></span></li>
                 <li>
                   <span className="pw-mark" aria-hidden="true">3</span>
                   <span className="pw-checklabel">Add Play & win to your product page<span className="pw-help">Do this once in your theme editor, then click Save there.</span></span>

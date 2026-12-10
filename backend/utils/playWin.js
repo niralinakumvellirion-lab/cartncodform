@@ -46,6 +46,7 @@ const GAMES = Object.freeze({
   gift: Object.freeze({ kind: 'luck', durationS: 0, minMs: 2500 }), // phase 83c
   cards: Object.freeze({ kind: 'cards', durationS: 0, minMs: 2500 }), // phase 83d: "Find the product"
   tap: Object.freeze({ kind: 'skill', durationS: 20, minMs: 17 * 1000 }), // phase 83f: "Tap the product", 20 s
+  fly: Object.freeze({ kind: 'fly', durationS: 0, minMs: 0 }), // phase 99: "Fly the bag", no time limit
 });
 const GAME_KEYS = Object.freeze(Object.keys(GAMES));
 
@@ -81,6 +82,29 @@ function planShuffle(level, rand = Math.random) {
 const gameOf = (key) => GAMES[key] || GAMES.catch;
 
 /**
+ * Phase 99 — "Fly the bag": tap to keep a bag flying through gaps between posts; each gap passed counts, and the
+ * seller's levels turn gaps into a discount (e.g. 5 gaps → 5%, 20 gaps → 20%). The browser reports the gaps, so the
+ * server caps them by how long the round really lasted: the countdown plus the first post's flight take about
+ * FLY_FIRST_MS, and each later gap at least FLY_GAP_MS even at the top speed (with some slack).
+ */
+const FLY_FIRST_MS = 5000;
+const FLY_GAP_MS = 1100;
+const FLY_MAX_GAPS = 50;
+const FLY_MAX_LEVELS = 4;
+/** Most gaps a round of this length can really pass. */
+function flyMaxGaps(elapsedMs) {
+  const t = Number(elapsedMs) || 0;
+  if (t < FLY_FIRST_MS) return 0;
+  return Math.min(FLY_MAX_GAPS, 1 + Math.floor((t - FLY_FIRST_MS) / FLY_GAP_MS));
+}
+/** Highest fly level reached; 0 = no prize. */
+function flyPrizeFor(gaps, levels) {
+  let percent = 0;
+  for (const l of levels || []) if (gaps >= l.gaps) percent = Math.max(percent, l.percent);
+  return percent;
+}
+
+/**
  * Luck games: every play wins; the smallest discount comes up most often. Weights by number of levels:
  * 1 → 100; 2 → 70/30; 3 → 60/30/10 (prizes sorted low → high). rand() in [0, 1).
  */
@@ -111,6 +135,12 @@ const DEFAULTS = Object.freeze({
   playsPerDay: 3,
   cardLevels: Object.freeze({ easy: 5, normal: 10, hard: 15 }),
   cardSmall: 3,
+  flyPrizes: Object.freeze([
+    Object.freeze({ gaps: 5, percent: 5 }),
+    Object.freeze({ gaps: 10, percent: 10 }),
+    Object.freeze({ gaps: 15, percent: 15 }),
+    Object.freeze({ gaps: 20, percent: 20 }),
+  ]),
 });
 const TEXT_MAX = { title: 50, buttonText: 20 };
 
@@ -180,6 +210,24 @@ function sanitizeSettings(input) {
   if (!(small < easy)) return { ok: false, error: 'The small card must be less than the Easy discount.' };
   s.cardLevels = { easy, normal, hard };
   s.cardSmall = small;
+
+  // Phase 99: Fly the bag levels (more gaps = a bigger discount).
+  const fl = Array.isArray(src.flyPrizes) ? src.flyPrizes : DEFAULTS.flyPrizes;
+  if (fl.length < 1 || fl.length > FLY_MAX_LEVELS) return { ok: false, error: `Add 1 to ${FLY_MAX_LEVELS} Fly the bag levels.` };
+  const fly = [];
+  for (const l of fl) {
+    const gaps = intIn(l && l.gaps, 1, FLY_MAX_GAPS);
+    const percent = intIn(l && l.percent, 1, PERCENT_MAX);
+    if (gaps == null) return { ok: false, error: `Gaps must be 1 to ${FLY_MAX_GAPS}.` };
+    if (percent == null) return { ok: false, error: `Discounts must be 1 to ${PERCENT_MAX}%.` };
+    fly.push({ gaps, percent });
+  }
+  fly.sort((a, b) => a.gaps - b.gaps);
+  for (let i = 1; i < fly.length; i++) {
+    if (fly[i].gaps === fly[i - 1].gaps) return { ok: false, error: 'Each Fly the bag level needs a different number of gaps.' };
+    if (fly[i].percent <= fly[i - 1].percent) return { ok: false, error: 'More gaps must give a bigger discount.' };
+  }
+  s.flyPrizes = fly;
   return { ok: true, settings: s };
 }
 
@@ -189,8 +237,8 @@ function publicSettings(doc) {
   for (const k of Object.keys(DEFAULTS)) {
     const v = d[k];
     out[k] = v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)
-      ? (k === 'prizes' ? DEFAULTS.prizes.map((p) => ({ ...p })) : k === 'cardLevels' ? { ...DEFAULTS.cardLevels } : DEFAULTS[k])
-      : (k === 'prizes' ? v.map((p) => ({ minScore: p.minScore, percent: p.percent })) : k === 'cardLevels' ? { easy: v.easy, normal: v.normal, hard: v.hard } : v);
+      ? (k === 'prizes' ? DEFAULTS.prizes.map((p) => ({ ...p })) : k === 'flyPrizes' ? DEFAULTS.flyPrizes.map((p) => ({ ...p })) : k === 'cardLevels' ? { ...DEFAULTS.cardLevels } : DEFAULTS[k])
+      : (k === 'prizes' ? v.map((p) => ({ minScore: p.minScore, percent: p.percent })) : k === 'flyPrizes' ? v.map((p) => ({ gaps: p.gaps, percent: p.percent })) : k === 'cardLevels' ? { easy: v.easy, normal: v.normal, hard: v.hard } : v);
   }
   return out;
 }
@@ -255,10 +303,11 @@ async function storefrontConfig(shopDomain) {
     buttonText: s.buttonText,
     accentColor: s.accentColor,
     prizes: s.prizes,
-    topPercent: s.game === 'cards' ? s.cardLevels.hard : Math.max(...s.prizes.map((p) => p.percent)),
+    topPercent: s.game === 'cards' ? s.cardLevels.hard : s.game === 'fly' ? Math.max(...s.flyPrizes.map((p) => p.percent)) : Math.max(...s.prizes.map((p) => p.percent)),
     // Phase 83d: each level's discount and number of swaps, and the small card.
     levels: Object.fromEntries(Object.keys(CARD_LEVELS).map((k) => [k, { percent: s.cardLevels[k], swaps: CARD_LEVELS[k].swaps }])),
     cardSmall: s.cardSmall,
+    flyPrizes: s.flyPrizes, // phase 99
     duration: gameOf(s.game).durationS,
     codeDays: s.codeDays,
   };
@@ -311,6 +360,19 @@ async function finishRound({ shop, sessionId, roundId, score, pick, now = new Da
     const pct = !st.enabled ? 0 : card === 'product' ? st.cardLevels[lvl] : card === 'small' ? st.cardSmall : 0;
     await GameRound.updateOne({ _id: round._id, finishedAt: null }, { $set: { finishedAt: now, score: 0, percent: pct, pick: slot } });
     return { status: 200, body: { ok: true, score: 0, percent: pct, card, layout: round.cards } };
+  }
+  if (round.game === 'fly') {
+    // Phase 99: gaps passed, capped by how long the round really lasted and by the top level.
+    const elapsedFly = now.getTime() - round.startedAt.getTime();
+    if (elapsedFly > MAX_ROUND_MS) return fail(400, 'This round has expired. Play again!');
+    const raw = Number(score);
+    if (!Number.isFinite(raw) || raw < 0) return fail(400, 'Bad score');
+    const sf = await getSettings(shop);
+    const top = Math.max(...sf.flyPrizes.map((l) => l.gaps));
+    const gaps = Math.min(Math.floor(raw), flyMaxGaps(elapsedFly), top);
+    const pct = sf.enabled ? flyPrizeFor(gaps, sf.flyPrizes) : 0;
+    await GameRound.updateOne({ _id: round._id, finishedAt: null }, { $set: { finishedAt: now, score: gaps, percent: pct } });
+    return { status: 200, body: { ok: true, score: gaps, percent: pct } };
   }
   const g = gameOf(round.game);
   const elapsed = now.getTime() - round.startedAt.getTime();
@@ -604,5 +666,6 @@ module.exports = {
   DEFAULTS, ITEMS, DURATION_S, MAX_SCORE, PERCENT_MAX, CODE_PREFIX,
   sanitizeSettings, publicSettings, getSettings, saveSettings, gameAllowed, prizeFor,
   storefrontConfig, startRound, finishRound, claimCode, GAMES, GAME_KEYS, pickLuckPrize, CARD_LEVELS, planShuffle, cardMinMs,
+  flyMaxGaps, flyPrizeFor, FLY_MAX_GAPS, FLY_MAX_LEVELS,
   recordGameCodeUse, cleanupExpiredGameCodes, gameStats, _resetRateLimits,
 };
