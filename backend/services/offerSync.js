@@ -24,7 +24,7 @@ const { API_VERSION, refreshAccessTokenIfNeeded } = require('../utils/shopify');
 const { hasFreeShipping, sanitizeCombinesWith } = require('../utils/quantityTiers');
 const { functionConfig, discountTitle } = require('../utils/offers');
 const { loadOffers } = require('./offers');
-const { ALL_PRODUCTS_HANDLE, isPlusRequiredError, nativeDiscountInputs, needsAllCollection } = require('../utils/nativeDiscounts');
+const { ALL_PRODUCTS_HANDLE, isPlusRequiredError, nativeDiscountInputs, needsAllCollection, sharedUnitPrice, productGids } = require('../utils/nativeDiscounts');
 
 const STORE_FIELDS = 'shopDomain accessToken accessTokenExpiresAt refreshToken refreshTokenExpiresAt onlineAccessToken onlineTokenExpiresAt offerDiscountMode allProductsCollectionId';
 
@@ -187,6 +187,24 @@ async function createNativeDiscount(shopDomain, token, kind, input) {
   return id;
 }
 
+/**
+ * Phase 96b: the one price all products of a set-price offer share, read from Shopify (price ranges).
+ * Picked products only: with "all products" the prices cannot be checked, so it asks to pick them.
+ */
+async function bundleUnitPrice(shopDomain, token, offer) {
+  if (!(offer.target && offer.target.mode === 'products')) {
+    throw new Error('"Buy N for a set price" on this store needs picked products (all with the same price), not all products.');
+  }
+  const json = await gql(shopDomain, token,
+    'query($ids:[ID!]!){nodes(ids:$ids){... on Product{id priceRangeV2{minVariantPrice{amount} maxVariantPrice{amount}}}}}',
+    { ids: productGids(offer.target.products) });
+  const nodes = ((json && json.data && json.data.nodes) || []).filter((n) => n && n.priceRangeV2);
+  return sharedUnitPrice(nodes.map((n) => ({
+    min: Number(n.priceRangeV2.minVariantPrice.amount),
+    max: Number(n.priceRangeV2.maxVariantPrice.amount),
+  })));
+}
+
 /** Replace the offer's built-in discounts. Returns { synced, discountId: '', nativeIds, error? }; never throws. */
 async function syncNative(shopDomain, token, offer, getCollectionId) {
   const nativeIds = [];
@@ -195,7 +213,9 @@ async function syncNative(shopDomain, token, offer, getCollectionId) {
     if (offer.discountId) await deleteDiscount(shopDomain, token, offer.discountId);
     if (!offer.enabled) return { synced: true, discountId: '', nativeIds };
     const allCollectionId = needsAllCollection(offer) ? await getCollectionId() : '';
-    const inputs = nativeDiscountInputs(offer, { allCollectionId });
+    const isBundle = !!(offer.volume && offer.volume.discountType === 'bundle');
+    const unitPrice = isBundle ? await bundleUnitPrice(shopDomain, token, offer) : undefined;
+    const inputs = nativeDiscountInputs(offer, { allCollectionId, unitPrice });
     if (!inputs.length) throw new Error('No tier can be made into a Shopify discount');
     for (const { kind, input } of inputs) nativeIds.push(await createNativeDiscount(shopDomain, token, kind, input));
     return { synced: true, discountId: '', nativeIds };

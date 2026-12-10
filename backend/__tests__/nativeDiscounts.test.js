@@ -113,6 +113,36 @@ describe('nativeDiscountInputs', () => {
 });
 
 describe('syncOffers fallback', () => {
+  // Phase 96b: "2 for 999" on a store without our function → reads the prices, "2 items, 201 off".
+  const bundleOffer = () => offer({
+    target: { mode: 'products', products: [{ id: '7' }, { id: '8' }] },
+    volume: { discountType: 'bundle', tiers: [{ minQty: 2, price: 999 }], combinesWith: {} },
+  });
+  const priced = (a, b2) => (b) => (/nodes\(ids/.test(b.query)
+    ? { data: { nodes: [a, b2].map((p, i) => ({ id: `gid://shopify/Product/${7 + i}`, priceRangeV2: { minVariantPrice: { amount: String(p) }, maxVariantPrice: { amount: String(p) } } })) } }
+    : reply(b));
+
+  test('set price, same-price products → built-in "2 items, 201 off"', async () => {
+    storeIs({ offerDiscountMode: 'native' });
+    loadOffers.mockResolvedValue([bundleOffer()]);
+    shopify(priced('600.0', '600.0'));
+    const r = await syncOffers(SHOP);
+    expect(r.synced).toBe(true);
+    const made = call(/discountAutomaticBasicCreate/);
+    expect(made).toHaveLength(1);
+    expect(Object.values(made[0].variables).find((v) => v && v.customerGets).customerGets.value).toEqual({ discountAmount: { amount: '201.00', appliesOnEachItem: false } });
+  });
+
+  test('set price, different prices → no discount and a clear error for the seller', async () => {
+    storeIs({ offerDiscountMode: 'native' });
+    loadOffers.mockResolvedValue([bundleOffer()]);
+    shopify(priced('600.0', '800.0'));
+    const r = await syncOffers(SHOP);
+    expect(r.synced).toBe(false);
+    expect(call(/discountAutomaticBasicCreate/)).toHaveLength(0);
+    expect(Offer.updateOne.mock.calls[0][1].$set.lastSyncError).toMatch(/same price/);
+  });
+
   test('function refused for Plus → shop switches to built-in discounts, one per tier, ids saved', async () => {
     loadOffers.mockResolvedValue([offer()]);
     shopify(reply);
