@@ -1,9 +1,9 @@
 import GamesPlayground from './GamesPlayground';
 import SizePlayground from './SizePlayground';
 import Icon from './icons';
-import { Swatch, Card, ProductArt, TierBox, CartProgress } from './previews';
+import { Swatch, Card, ProductArt } from './previews';
 import PhoneFrame from './PhoneFrame';
-import { CodScreen, LockScreen } from './screens';
+import { OfferScreen, CodScreen, LockScreen } from './screens';
 
 // Five chapters of one shopper's visit. Each one shows a service at the moment it helps.
 function Chapter({ n, kicker, title, text, points, children, flip = false, wide = false, id }) {
@@ -78,30 +78,10 @@ export default function Journey() {
         text="Quantity offers, buy X get Y free and bundles sit right on the product page, in your theme’s colours. In the cart, a progress bar shows how close the next saving is."
         points={['Buy more save more, buy 2 get 1 free, bundles', 'Cart progress bar with a small celebration when a step unlocks', 'Ready-made offer templates to start from']}
       >
-        <Swatch tone="indigo" className="p-6 sm:p-10">
-          <div className="grid gap-4 sm:grid-cols-[1.1fr_0.9fr]">
-            <Card className="p-5">
-              <p className="text-[13px] text-stone-500">Muslin cotton lehenga choli</p>
-              <p className="mt-0.5 text-[15px] font-medium text-stone-900">Buy more, save more</p>
-              <div className="mt-3">
-                <TierBox picked={1} />
-              </div>
-              <div className="mt-4 rounded-md bg-brand py-2.5 text-center text-[13px] font-medium text-white">Add 2 to cart</div>
-            </Card>
-            <div className="space-y-4">
-              <Card className="p-4">
-                <p className="text-[12px] text-stone-500">Your cart</p>
-                <div className="mt-2">
-                  <CartProgress />
-                </div>
-              </Card>
-              <Card className="p-4">
-                <p className="inline-block rounded bg-[#F3E3C3] px-2 py-0.5 text-[11px] text-[#8C3B1F]">Offer</p>
-                <p className="mt-2 text-[15px] font-medium text-stone-900">Buy 2 dupattas, get 1 free</p>
-                <p className="mt-1 text-[12px] text-stone-600">The free one is added in the cart</p>
-              </Card>
-            </div>
-          </div>
+        <Swatch tone="indigo" className="flex justify-center px-6 py-10 sm:px-10">
+          <PhoneFrame width={300}>
+            <OfferScreen />
+          </PhoneFrame>
         </Swatch>
       </Chapter>
 
