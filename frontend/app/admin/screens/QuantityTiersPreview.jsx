@@ -82,6 +82,7 @@ export function buildRowOptions(tiers, showSingle) {
     percent: Number(t.percent) || 0,
     amount: Number(t.amount) || 0,
     freeQty: Number(t.freeQty) || 0,
+    price: Number(t.price) || 0,
     discounted: true,
     badge: t.badge || '',
     subtitle: t.subtitle || '',
@@ -105,6 +106,12 @@ export function bundleTotal(price, qty, tier, discountType) {
   if (discountType === 'amount') return Math.max(0, Math.round((full - (Number(tier.amount) || 0)) * 100) / 100);
   if (discountType === 'free') return Math.round(price * Math.max(0, qty - (Number(tier.freeQty) || 0)) * 100) / 100;
   if (discountType === 'bxgy') return full;
+  if (discountType === 'bundle') {
+    // Phase 96: one set-price bundle of `qty` items (never above full price).
+    const set = Number(tier.price) || 0;
+    const n = Number(tier.minQty != null ? tier.minQty : tier.qty);
+    return n === qty && set > 0 ? Math.min(full, set) : full;
+  }
   return Math.round(discountedUnitPrice(price, Number(tier.percent) || 0) * qty * 100) / 100;
 }
 
@@ -132,7 +139,7 @@ const PERK_STYLE = { display: 'block', fontSize: 12, fontWeight: 700, color: '#0
 
 /** Normalised price kind of an offer: 'percent' (default), 'amount' or 'free'. */
 export function kindOf(qt) {
-  return qt && ['amount', 'free', 'bxgy'].includes(qt.discountType) ? qt.discountType : 'percent';
+  return qt && ['amount', 'free', 'bxgy', 'bundle'].includes(qt.discountType) ? qt.discountType : 'percent';
 }
 
 /** "Buy 3", or "Buy 1 get 1" for free-unit tiers (same text as the storefront widget). */
@@ -149,6 +156,7 @@ export function buyLabel(tier, discountType) {
 export function offLabel(tier, discountType, currencySymbol, upper) {
   if (discountType === 'free' || discountType === 'bxgy') return `${Number(tier.freeQty) || 0}${upper ? ' FREE' : ' free'}`;
   if (discountType === 'amount') return (upper ? 'SAVE ' : 'Save ') + money(currencySymbol, Number(tier.amount) || 0);
+  if (discountType === 'bundle') return (upper ? 'FOR ' : 'for ') + money(currencySymbol, Number(tier.price) || 0);
   return `${tier.percent}${upper ? '% OFF' : '% off'}`;
 }
 
@@ -250,13 +258,17 @@ function RowsPreview({ qt, tiers, accent, price, currencySymbol, sel: selProp, o
 // ── Cart progress bar (Buy X, pick Y free) ───────────────────────────────────
 // Same steps as the storefront cart (ccf-bxgy-cart.js progressHtml): "Buy 1 / No discount", then one
 // circle per tier. Shown with 1 item bought, so the next circle is highlighted.
-export function cartSteps(tiers, sameFree = false) {
+export function cartSteps(tiers, sameFree = false, bundleSym = null) {
   const list = (tiers || []).filter((t) => Number(t.minQty) > 0);
   // Phase 93d: same-product offers put the bought count in the circle ("Buy 2") and the reward
   // under it ("Get 1 free"), like the other offers. 3 items = buy 2, get 1 free.
   const buyOf = (t) => (sameFree ? Number(t.minQty) - (Number(t.freeQty) || 0) : Number(t.minQty));
   const steps = list.length && buyOf(list[0]) > 1 ? [{ q: 1, label: 'No discount' }] : [];
-  list.forEach((t) => steps.push({ q: buyOf(t), label: `Get ${Number(t.freeQty) || 0} free` }));
+  // Phase 96: "Buy N for a set price" — the price under the circle (bundleSym = currency symbol).
+  list.forEach((t) => steps.push({
+    q: buyOf(t),
+    label: bundleSym != null ? money(bundleSym, Number(t.price) || 0) : `Get ${Number(t.freeQty) || 0} free`,
+  }));
   return steps;
 }
 
@@ -272,11 +284,16 @@ export function boughtCount(tiers, items, sameFree = false) {
 }
 
 /** Same text as the storefront cart (ccf-bxgy-cart.js progressMessage). */
-export function progressMessage(tiers, paid, sameFree = false) {
+export function progressMessage(tiers, paid, sameFree = false, bundleSym = null) {
   const list = (tiers || []).filter((t) => Number(t.minQty) > 0);
   if (!list.length) return '';
   const next = list.find((t) => paid < Number(t.minQty));
   const top = list[list.length - 1];
+  if (bundleSym != null) {
+    return next
+      ? `Add ${Number(next.minQty) - paid} more to get ${next.minQty} for ${money(bundleSym, Number(next.price) || 0)}`
+      : `Unlocked: ${top.minQty} for ${money(bundleSym, Number(top.price) || 0)}`;
+  }
   if (sameFree) {
     return next
       ? `Add ${Number(next.minQty) - paid} more to get ${Number(next.freeQty) || 0} Free`
@@ -287,11 +304,11 @@ export function progressMessage(tiers, paid, sameFree = false) {
     : `Unlocked: Buy ${top.minQty}, Get ${Number(top.freeQty) || 0} Free`;
 }
 
-function MessageProgress({ tiers, color, paid, style, heading, sameFree }) {
+function MessageProgress({ tiers, color, paid, style, heading, sameFree, bundleSym = null }) {
   const list = (tiers || []).filter((t) => Number(t.minQty) > 0);
   const max = Number(list[list.length - 1].minQty) || 1;
   const pct = Math.min(100, (paid / max) * 100);
-  const msg = progressMessage(list, paid, sameFree);
+  const msg = progressMessage(list, paid, sameFree, bundleSym);
   if (style === 'bar') {
     return (
       <div style={{ background: '#fff', borderRadius: 12, padding: '12px 14px', border: '1px solid #E1E4EA' }}>
@@ -306,7 +323,7 @@ function MessageProgress({ tiers, color, paid, style, heading, sameFree }) {
   return (
     <div style={{ borderRadius: 14, padding: '16px 18px 42px', border: `1px solid ${color}40`, background: `${color}12` }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: 13, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color }}>{heading || 'Buy more, get free'}</span>
+        <span style={{ fontSize: 13, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color }}>{heading || (bundleSym != null ? 'Mix & match' : 'Buy more, get free')}</span>
         <span style={{ fontSize: 13, color: '#6B7280' }}>{Math.min(paid, max)} / {max}</span>
       </div>
       <div style={{ fontSize: 15, fontWeight: 600, color: '#111', margin: '6px 0 16px' }}>{msg}</div>
@@ -317,7 +334,7 @@ function MessageProgress({ tiers, color, paid, style, heading, sameFree }) {
           return (
             <div key={t.minQty} style={{ position: 'absolute', top: '50%', left: `${(Number(t.minQty) / max) * 100}%`, transform: 'translate(-50%,-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
               <span style={{ width: 30, height: 30, boxSizing: 'border-box', borderRadius: '50%', background: on ? color : '#fff', border: `2px solid ${on ? color : '#E5E7EB'}`, color: on ? onText : '#111', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800 }}>{t.minQty}</span>
-              <span style={{ position: 'absolute', top: 34, fontSize: 11, fontWeight: 700, color: on ? color : '#6B7280', whiteSpace: 'nowrap' }}>{Number(t.freeQty) || 0} FREE</span>
+              <span style={{ position: 'absolute', top: 34, fontSize: 11, fontWeight: 700, color: on ? color : '#6B7280', whiteSpace: 'nowrap' }}>{bundleSym != null ? money(bundleSym, Number(t.price) || 0) : `${Number(t.freeQty) || 0} FREE`}</span>
             </div>
           );
         })}
@@ -326,14 +343,14 @@ function MessageProgress({ tiers, color, paid, style, heading, sameFree }) {
   );
 }
 
-export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles', heading = '', sameFree = false }) {
-  const steps = cartSteps(tiers, sameFree);
+export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles', heading = '', sameFree = false, bundleSym = null }) {
+  const steps = cartSteps(tiers, sameFree, bundleSym);
   if (!steps.length) return null;
   if (style === 'boxed' || style === 'bar') {
     return (
       <div data-testid="cart-progress-preview" style={{ marginTop: 16 }}>
         <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 6px', color: '#171A22' }}>In the cart</p>
-        <MessageProgress tiers={tiers} color={color} paid={paid} style={style} heading={heading} sameFree={sameFree} />
+        <MessageProgress tiers={tiers} color={color} paid={paid} style={style} heading={heading} sameFree={sameFree} bundleSym={bundleSym} />
       </div>
     );
   }
@@ -398,7 +415,7 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
   const discountType = kindOf(qt);
 
   // Phase 93e: 'free' offers show the same cards / rows / list, view only: nothing selected or clickable.
-  const viewOnly = discountType === 'free';
+  const viewOnly = discountType === 'free' || discountType === 'bundle';
   const [selState, setSelState] = useState(() => defaultSelectedIdx(tiers));
   const sel = viewOnly ? -1 : selState;
   const setSel = viewOnly ? () => {} : setSelState;
@@ -645,8 +662,8 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
         ) : null}
       </div>
 
-      {discountType === 'bxgy' || discountType === 'free' ? (
-        <CartProgressPreview tiers={tiers} color={ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : accent} style={qt.progressStyle} heading={heading} sameFree={discountType === 'free'} />
+      {discountType === 'bxgy' || discountType === 'free' || discountType === 'bundle' ? (
+        <CartProgressPreview tiers={tiers} color={ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : accent} style={qt.progressStyle} heading={heading} sameFree={discountType === 'free'} bundleSym={discountType === 'bundle' ? currencySymbol : null} />
       ) : null}
 
       <p style={{ fontSize: 12, color: '#4A5062', marginTop: 8, marginBottom: 0 }}>

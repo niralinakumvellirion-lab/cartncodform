@@ -868,6 +868,15 @@ ${poColors ? `  /* post-order colour overrides */
     if (!tier) return full;
     if (QT.discountType === 'amount') return Math.max(0, Math.round((full - (Number(tier.amount) || 0)) * 100) / 100);
     if (QT.discountType === 'free') return Math.round(price * Math.max(0, qty - (Number(tier.freeQty) || 0)) * 100) / 100;
+    if (QT.discountType === 'bundle') {
+      // Biggest set-price bundle first, again and again; leftovers at their own price (Phase 96).
+      var ts = (QT.tiers || []).slice().sort(function (a, b) { return a.minQty - b.minQty; });
+      var left = qty, sum = 0;
+      for (var bi = ts.length - 1; bi >= 0 && left > 0;) {
+        if (ts[bi].minQty <= left) { sum += Math.min(Number(ts[bi].price) || 0, price * ts[bi].minQty); left -= ts[bi].minQty; } else bi -= 1;
+      }
+      return Math.round((sum + price * left) * 100) / 100;
+    }
     return Math.round(qtDiscountedUnit(price, tier.percent) * qty * 100) / 100;
   }
 
@@ -906,6 +915,8 @@ ${poColors ? `  /* post-order colour overrides */
       priceLine.innerHTML = '';
       var t = document.createTextNode(QT.discountType === 'free'
         ? qty + ' × ' + qtFmtRs(price) + ' = ' + qtFmtRs(total) + ' — ' + (Number(tier.freeQty) || 0) + ' free'
+        : QT.discountType === 'bundle'
+        ? qty + ' × ' + qtFmtRs(price) + ' = ' + qtFmtRs(total) + ' — bundle price'
         : QT.discountType === 'amount'
         ? qty + ' × ' + qtFmtRs(price) + ' = ' + qtFmtRs(total) + ' — ' + qtFmtRs(Number(tier.amount) || 0) + ' off'
         : qty + ' × ' + qtFmtRs(qtDiscountedUnit(price, tier.percent)) + ' = ' + qtFmtRs(total) +
@@ -1294,7 +1305,7 @@ router.post('/cod-order', async (req, res) => {
           const perks = perksFor(qt.tiers, cleanQty);
           tierDiscount = {
             percent: Number(tier.percent) || 0,
-            amount: tierSaving(cleanPrice, cleanQty, tier, qt.discountType),
+            amount: tierSaving(cleanPrice, cleanQty, tier, qt.discountType, qt.tiers),
             freeShipping: perks.freeShipping,
             freeGift: perks.gift ? String(perks.gift.title || 'Free gift').slice(0, 60) : '',
           };
