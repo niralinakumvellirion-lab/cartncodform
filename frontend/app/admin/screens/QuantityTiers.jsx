@@ -96,11 +96,6 @@ export const MAX_OFFER_PRODUCTS = 50;
 
 // Phase 99: the cart's "You saved ₹N" banner.
 export const DEFAULT_SAVINGS_BANNER = { enabled: true, text: 'You saved {amount}', style: 'solid', bgColor: '#16A34A', textColor: '#FFFFFF', popper: true };
-export const BANNER_STYLES = [
-  { value: 'solid', label: 'Solid' },
-  { value: 'gradient', label: 'Gradient' },
-  { value: 'pill', label: 'Pill' },
-];
 
 // Phase 93b/93c: preview on the left (stays on screen while the settings scroll), settings on the right.
 // Decided by the space this screen really has (container query), not the window: the admin page can be
@@ -203,7 +198,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
   const [freeProducts, setFreeProducts] = useState(
     () => (qt.freeItems && Array.isArray(qt.freeItems.products) ? qt.freeItems.products : [])
   );
-  const [progressColor, setProgressColor] = useState(ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : '#16A34A');
+  const [progressColor, setProgressColor] = useState(ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : '#1A1A1A');
   // Phase 89: colours follow the shop's theme unless the seller picks their own.
   const [colorMode, setColorMode] = useState(qt.colorMode === 'custom' ? 'custom' : 'theme');
   // Phase 89: the box has its own Add to cart; the theme's Add to cart, quantity and Buy it now hide.
@@ -451,7 +446,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
       // Phase 91: the cart progress bar shows for both "Buy X, get Y free" kinds.
       ...(discountType === 'bxgy' || discountType === 'free' || discountType === 'bundle'
         ? {
-          progressColor: ACCENT_RE.test(progressColor) ? progressColor : '#16A34A',
+          progressColor: ACCENT_RE.test(progressColor) ? progressColor : '#1A1A1A',
           progressStyle,
           savingsBanner: {
             ...savingsBanner,
@@ -494,7 +489,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
     setTiers(initTiers(qt.tiers));
     setDiscountType(DISCOUNT_TYPES.some((d) => d.value === qt.discountType) || qt.discountType === 'bxgy' ? qt.discountType : 'percent');
     setFreeMode(qt.freeItems && qt.freeItems.mode === 'products' ? 'products' : 'any');
-    setProgressColor(ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : '#16A34A');
+    setProgressColor(ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : '#1A1A1A');
     setColorMode(qt.colorMode === 'custom' ? 'custom' : 'theme');
     setOwnButton(qt.ownButton !== false);
     setProgressStyle(PROGRESS_STYLES.some((p) => p.value === qt.progressStyle) ? qt.progressStyle : 'circles');
@@ -571,7 +566,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
   // What shoppers see: the theme's button colour (once a product page has reported it) or the seller's pick.
   const shopColor = ACCENT_RE.test(themeColor || '') ? themeColor : '#1A1A1A';
   const shownAccent = colorMode === 'theme' ? shopColor : accent;
-  const shownProgress = colorMode === 'theme' ? shopColor : (ACCENT_RE.test(progressColor) ? progressColor : '#16A34A');
+  const shownProgress = colorMode === 'theme' ? shopColor : (ACCENT_RE.test(progressColor) ? progressColor : '#1A1A1A');
 
   // Build a config-shaped object from live state for the preview component
   const previewConfig = {
@@ -791,7 +786,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
                   Progress bar colour
                   <input
                     type="color"
-                    value={ACCENT_RE.test(progressColor) ? progressColor : '#16A34A'}
+                    value={ACCENT_RE.test(progressColor) ? progressColor : '#1A1A1A'}
                     onChange={(e) => setProgressColor(e.target.value)}
                     aria-label="Progress bar colour"
                     style={{ width: 36, height: 28, padding: 0, border: '1px solid #D1D5DB', borderRadius: 6, background: '#fff' }}
@@ -820,28 +815,6 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
                       <span style={styles.hint}>{'{amount}'} becomes the money saved, e.g. ₹201. Shows once the shopper saves something.</span>
                       {errors.banner && <span style={styles.errorMsg}>{errors.banner}</span>}
                     </label>
-                    <div role="group" aria-label="Banner design" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 12 }}>
-                      {BANNER_STYLES.map((d) => (
-                        <button
-                          key={d.value}
-                          type="button"
-                          aria-pressed={savingsBanner.style === d.value}
-                          aria-label={`Banner design ${d.label}`}
-                          onClick={() => setBanner({ style: d.value })}
-                          style={{
-                            padding: 8, borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', background: '#fff',
-                            border: `${savingsBanner.style === d.value ? 2 : 1}px solid ${savingsBanner.style === d.value ? '#2C6ECB' : '#D1D5DB'}`,
-                          }}
-                        >
-                          <span style={{
-                            display: 'block', padding: '6px 4px', fontSize: 11, fontWeight: 700, color: savingsBanner.textColor,
-                            borderRadius: d.value === 'pill' ? 999 : 6,
-                            background: d.value === 'gradient' ? `linear-gradient(120deg, ${savingsBanner.bgColor}, #0B3D1F)` : savingsBanner.bgColor,
-                          }}>You saved ₹201</span>
-                          <span style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#171A22', marginTop: 6 }}>{d.label}</span>
-                        </button>
-                      ))}
-                    </div>
                     <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
                       {[['bgColor', 'Banner colour'], ['textColor', 'Text colour']].map(([k, l]) => (
                         <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#374151', fontWeight: 500 }}>
