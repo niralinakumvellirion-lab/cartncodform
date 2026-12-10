@@ -66,7 +66,7 @@ const offerSchema = new mongoose.Schema({
     },
     tiers: { type: [tierSchema], default: [] },
     // Phase 87: colour of the cart progress bar (Buy X, pick Y free).
-    progressColor: { type: String, default: '#16A34A' },
+    progressColor: { type: String, default: '#1A1A1A' },
     // Phase 89: 'theme' = the storefront takes the colours of the shop's own buttons; 'custom' = accentColor/progressColor.
     colorMode: { type: String, default: 'theme', enum: ['theme', 'custom'] },
     // Phase 89b: cart progress bar template — 'circles' (Buy N / Get M free), 'boxed' (card with a

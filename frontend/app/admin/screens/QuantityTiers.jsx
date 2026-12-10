@@ -198,7 +198,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
   const [freeProducts, setFreeProducts] = useState(
     () => (qt.freeItems && Array.isArray(qt.freeItems.products) ? qt.freeItems.products : [])
   );
-  const [progressColor, setProgressColor] = useState(ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : '#16A34A');
+  const [progressColor, setProgressColor] = useState(ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : '#1A1A1A');
   // Phase 89: colours follow the shop's theme unless the seller picks their own.
   const [colorMode, setColorMode] = useState(qt.colorMode === 'custom' ? 'custom' : 'theme');
   // Phase 89: the box has its own Add to cart; the theme's Add to cart, quantity and Buy it now hide.
@@ -446,7 +446,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
       // Phase 91: the cart progress bar shows for both "Buy X, get Y free" kinds.
       ...(discountType === 'bxgy' || discountType === 'free' || discountType === 'bundle'
         ? {
-          progressColor: ACCENT_RE.test(progressColor) ? progressColor : '#16A34A',
+          progressColor: ACCENT_RE.test(progressColor) ? progressColor : '#1A1A1A',
           progressStyle,
           savingsBanner: {
             ...savingsBanner,
@@ -489,7 +489,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
     setTiers(initTiers(qt.tiers));
     setDiscountType(DISCOUNT_TYPES.some((d) => d.value === qt.discountType) || qt.discountType === 'bxgy' ? qt.discountType : 'percent');
     setFreeMode(qt.freeItems && qt.freeItems.mode === 'products' ? 'products' : 'any');
-    setProgressColor(ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : '#16A34A');
+    setProgressColor(ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : '#1A1A1A');
     setColorMode(qt.colorMode === 'custom' ? 'custom' : 'theme');
     setOwnButton(qt.ownButton !== false);
     setProgressStyle(PROGRESS_STYLES.some((p) => p.value === qt.progressStyle) ? qt.progressStyle : 'circles');
@@ -566,7 +566,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
   // What shoppers see: the theme's button colour (once a product page has reported it) or the seller's pick.
   const shopColor = ACCENT_RE.test(themeColor || '') ? themeColor : '#1A1A1A';
   const shownAccent = colorMode === 'theme' ? shopColor : accent;
-  const shownProgress = colorMode === 'theme' ? shopColor : (ACCENT_RE.test(progressColor) ? progressColor : '#16A34A');
+  const shownProgress = colorMode === 'theme' ? shopColor : (ACCENT_RE.test(progressColor) ? progressColor : '#1A1A1A');
 
   // Build a config-shaped object from live state for the preview component
   const previewConfig = {
@@ -786,7 +786,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
                   Progress bar colour
                   <input
                     type="color"
-                    value={ACCENT_RE.test(progressColor) ? progressColor : '#16A34A'}
+                    value={ACCENT_RE.test(progressColor) ? progressColor : '#1A1A1A'}
                     onChange={(e) => setProgressColor(e.target.value)}
                     aria-label="Progress bar colour"
                     style={{ width: 36, height: 28, padding: 0, border: '1px solid #D1D5DB', borderRadius: 6, background: '#fff' }}

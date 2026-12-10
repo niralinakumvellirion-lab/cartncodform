@@ -364,7 +364,7 @@ export function SavingsBannerPreview({ banner, amount = '₹201' }) {
   // Phase 99b: one plain rectangle, the popper right after the text.
   return (
     <div data-testid="savings-banner" role="status" style={{
-      display: 'flex', alignItems: 'center', gap: 6, margin: '12px 0 2px', padding: '10px 12px',
+      display: 'flex', alignItems: 'center', gap: 6, margin: '8px 0 0', padding: '6px 10px',
       borderRadius: 4, background: bg, color: fg, fontSize: 14, fontWeight: 600, lineHeight: 1.3,
     }}>
       <span>{parts.map((p, i) => (<span key={i}>{p}{i < parts.length - 1 ? <b style={{ fontWeight: 700 }}>{amount}</b> : null}</span>))}</span>
