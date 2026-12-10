@@ -189,20 +189,34 @@ async function createNativeDiscount(shopDomain, token, kind, input) {
 
 /**
  * Phase 96b: the one price all products of a set-price offer share, read from Shopify (price ranges).
- * Picked products only: with "all products" the prices cannot be checked, so it asks to pick them.
+ * Picked products: those. All products (Phase 99c): every active product, page by page.
  */
+const MAX_PRICE_PAGES = 20; // 5,000 products
 async function bundleUnitPrice(shopDomain, token, offer) {
-  if (!(offer.target && offer.target.mode === 'products')) {
-    throw new Error('"Buy N for a set price" on this store needs picked products (all with the same price), not all products.');
-  }
-  const json = await gql(shopDomain, token,
-    'query($ids:[ID!]!){nodes(ids:$ids){... on Product{id priceRangeV2{minVariantPrice{amount} maxVariantPrice{amount}}}}}',
-    { ids: productGids(offer.target.products) });
-  const nodes = ((json && json.data && json.data.nodes) || []).filter((n) => n && n.priceRangeV2);
-  return sharedUnitPrice(nodes.map((n) => ({
+  const ranges = [];
+  const add = (n) => n && n.priceRangeV2 && ranges.push({
     min: Number(n.priceRangeV2.minVariantPrice.amount),
     max: Number(n.priceRangeV2.maxVariantPrice.amount),
-  })));
+  });
+  if (offer.target && offer.target.mode === 'products') {
+    const json = await gql(shopDomain, token,
+      'query($ids:[ID!]!){nodes(ids:$ids){... on Product{id priceRangeV2{minVariantPrice{amount} maxVariantPrice{amount}}}}}',
+      { ids: productGids(offer.target.products) });
+    ((json && json.data && json.data.nodes) || []).forEach(add);
+  } else {
+    let after = null;
+    for (let page = 0; page < MAX_PRICE_PAGES; page++) {
+      const json = await gql(shopDomain, token,
+        'query($after:String){products(first:250,after:$after,query:"status:active"){pageInfo{hasNextPage endCursor} nodes{id priceRangeV2{minVariantPrice{amount} maxVariantPrice{amount}}}}}',
+        { after });
+      const conn = json && json.data && json.data.products;
+      if (!conn) throw new Error('Could not read the product prices from Shopify');
+      (conn.nodes || []).forEach(add);
+      if (!(conn.pageInfo && conn.pageInfo.hasNextPage)) break;
+      after = conn.pageInfo.endCursor;
+    }
+  }
+  return sharedUnitPrice(ranges);
 }
 
 /** Replace the offer's built-in discounts. Returns { synced, discountId: '', nativeIds, error? }; never throws. */
