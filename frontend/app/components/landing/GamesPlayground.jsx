@@ -53,7 +53,7 @@ h1{margin:6px 0 0;font-size:20px;line-height:1.3;font-weight:500}
 function pageDoc(game) {
   const cfg = {
     game,
-    item: 'kurti',
+    item: 'gift',
     title: 'Play & win extra off',
     accentColor: '#F5C518',
     prizes: PRIZES,
@@ -66,13 +66,13 @@ function pageDoc(game) {
     + '<link rel="stylesheet" href="https://cdn.shopify.com/static/fonts/inter/v4/styles.css">'
     + `<style>${PAGE_CSS}</style></head><body>`
     + `<div class="hd">${ic('M4 7h16M4 12h16M4 17h16')}<b>My store</b><span class="cart">${ic('M6 7h12l-1 13H7L6 7zM9 7a3 3 0 016 0')}<i>2</i></span></div>`
-    + '<div class="ph" style="background:url(/landing/kurti.svg) center/cover"><span class="tag">17% off</span><div class="dots"><span></span><span></span><span></span><span></span></div></div>'
+    + '<div class="ph"><span class="tag">17% off</span><div class="dots"><span></span><span></span><span></span><span></span></div></div>'
     + '<div class="in">'
     + '<div class="br">My store</div>'
     + '<div class="rt"><b>★★★★★</b> 4.6 · 41 reviews</div>'
     + '<div class="pr">₹2,499<s>₹2,999</s><em>17% off</em></div>'
     + '<div class="tx">Inclusive of all taxes</div>'
-    + `<div id="ccf-pw-root" data-shop="preview" data-shop-name="My store" data-product-image="/landing/kurti.svg" data-demo="1" data-demo-config="${esc(JSON.stringify(cfg))}"></div>`
+    + `<div id="ccf-pw-root" data-shop="preview" data-shop-name="My store" data-product-image="/landing/play-icon.svg" data-demo="1" data-demo-config="${esc(JSON.stringify(cfg))}"></div>`
     + '<div class="lb">Size <u>Find my size</u></div>'
     + '<div class="sz"><span>S</span><span class="on">M</span><span>L</span><span class="x">XL</span></div>'
     + '<div class="bt add">Add to cart</div><div class="bt buy">Buy with Cash on Delivery</div>'

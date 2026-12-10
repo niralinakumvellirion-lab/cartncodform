@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <!-- Play & win icon for the landing page game demo: a gift box line icon on the brand colour. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#4338CA"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="28" fill="url(#g)"/>
+  <g fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="28" y="50" width="64" height="16" rx="4"/>
+    <path d="M33 66v20a6 6 0 0 0 6 6h42a6 6 0 0 0 6-6V66"/>
+    <path d="M60 50v42"/>
+    <path d="M60 50c-4-10-10-17-17-17a8 8 0 0 0 0 17"/>
+    <path d="M60 50c4-10 10-17 17-17a8 8 0 0 1 0 17"/>
+  </g>
+</svg>
