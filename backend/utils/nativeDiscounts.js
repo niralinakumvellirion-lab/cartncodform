@@ -75,6 +75,10 @@ function nativeDiscountInputs(offer, opts = {}) {
   const base = discountTitle(offer);
   const out = [];
 
+  // Phase 96: Shopify's built-in discounts cannot set "N items for a price"; only our function can.
+  if (type === 'bundle') {
+    throw new Error('"Buy N for a set price" needs the app\'s discount function, which Shopify runs for this store only on Shopify Plus. Use another offer type.');
+  }
   for (const t of tiers) {
     const minQty = Number(t.minQty);
     const freeQty = Number(t.freeQty) || 0;
