@@ -40,6 +40,21 @@ export const TEMPLATES = [
     },
   },
   {
+    key: 'bundle',
+    title: 'Mix & match set price',
+    text: 'Any N items for one price. Shoppers mix products and the cart shows the next price to unlock.',
+    example: ['Any 2 for ₹999', 'Any 3 for ₹1,399'],
+    offer: {
+      name: 'Mix & match',
+      heading: 'Mix & match',
+      discountType: 'bundle',
+      tiers: [
+        { minQty: 2, price: 999, percent: 0, badge: '', subtitle: '' },
+        { minQty: 3, price: 1399, percent: 0, badge: 'Best value', subtitle: '' },
+      ],
+    },
+  },
+  {
     key: 'shipping',
     title: 'Quantity breaks + free shipping',
     text: 'A discount on each step, and free delivery on the bigger ones.',

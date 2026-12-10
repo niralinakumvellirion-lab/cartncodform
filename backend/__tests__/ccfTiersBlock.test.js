@@ -616,6 +616,19 @@ describe('ccf-tiers.js Buy X get Y free tiers (Phase 86)', () => {
     expect(document.getElementById('ccf-qt-styles').textContent).toContain('.ccf-qt-view .ccf-qt-radio{display:none}');
     expect(document.querySelector('[data-ccf-hide]')).toBeNull();
   });
+
+  // Phase 96: "Buy N for a set price" — view only too, with the set price on each step.
+  test.each(['cards', 'rows', 'list'])('%s layout: set-price offer, view only', async (layout) => {
+    await load({ layout: layout, discountType: 'bundle', tiers: [
+      { minQty: 2, percent: 0, price: 799, badge: '' }, { minQty: 3, percent: 0, price: 1099, badge: '' },
+    ] });
+    const wrap = document.getElementById('ccf-qt-root');
+    expect(wrap.className).toContain('ccf-qt-view');
+    expect(document.querySelector('.ccf-qt-cta')).toBeNull();
+    expect(wrap.textContent).toMatch(/799/);
+    expect(wrap.textContent).toMatch(/1,?099/);
+    expect(wrap.textContent).not.toMatch(/NaN|undefined/);
+  });
 });
 
 // ── Tier perks (Phase 2b) ─────────────────────────────────────────────────────
