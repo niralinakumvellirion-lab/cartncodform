@@ -21,6 +21,7 @@ export function whereText(offer) {
 
 /** What kind of offer it is, for the list: "Buy X, get Y free" or "Buy more, save more". */
 export function kindText(offer) {
+  if (offer && offer.discountType === 'bundle') return 'Buy N for a set price';
   return offer && (offer.discountType === 'free' || offer.discountType === 'bxgy') ? 'Buy X, get Y free' : 'Buy more, save more';
 }
 
@@ -32,6 +33,7 @@ export function tiersText(offer) {
       if (offer.discountType === 'free') return `Buy ${t.minQty - t.freeQty}, get ${t.freeQty} free`;
       if (offer.discountType === 'bxgy') return `Buy ${t.minQty}, pick ${t.freeQty} free`;
       if (offer.discountType === 'amount') return `Buy ${t.minQty}, save ${t.amount}`;
+      if (offer.discountType === 'bundle') return `Any ${t.minQty} for ${t.price}`;
       return `Buy ${t.minQty}, ${t.percent}% off`;
     })
     .join(' · ');

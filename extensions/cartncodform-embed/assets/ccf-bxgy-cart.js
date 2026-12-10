@@ -64,7 +64,7 @@
       offerCache[id] = getJSON('/apps/cartncodform/discount-config?shop=' + encodeURIComponent(shop) + '&product_id=' + encodeURIComponent(id))
         .then(function (cfg) {
           var qt = cfg && cfg.quantityTiers;
-          return qt && qt.enabled && (qt.discountType === 'bxgy' || qt.discountType === 'free') && qt.tiers && qt.tiers.length ? qt : null;
+          return qt && qt.enabled && (qt.discountType === 'bxgy' || qt.discountType === 'free' || qt.discountType === 'bundle') && qt.tiers && qt.tiers.length ? qt : null;
         })
         .catch(function () { return null; });
     }
@@ -300,10 +300,17 @@
   }
 
   function isSameFree(offer) { return !!offer && offer.discountType === 'free'; }
+  // Phase 96: "Buy N for a set price" — the cart lists the offer's products to add; nothing is free.
+  function isBundle(offer) { return !!offer && offer.discountType === 'bundle'; }
+  /** Set price of a bundle tier in the cart's currency, minor units. */
+  function bundleCents(t) {
+    var rate = Number(window.Shopify && window.Shopify.currency && window.Shopify.currency.rate) || 1;
+    return Math.round((Number(t.price) || 0) * rate * 100);
+  }
 
   function loadPool(offer) {
     // 'free' offers: the offer's own products (picked ones, or any product for "all products").
-    if (isSameFree(offer) && offer.targetMode === 'products') {
+    if ((isSameFree(offer) || isBundle(offer)) && offer.targetMode === 'products') {
       var want = {};
       (offer.targetIds || []).forEach(function (id) { want[String(id)] = 1; });
       var found = [];
@@ -650,6 +657,11 @@
     var next = null;
     for (var i = 0; i < offer.tiers.length; i++) { if (paid < offer.tiers[i].minQty) { next = offer.tiers[i]; break; } }
     var top = offer.tiers[offer.tiers.length - 1];
+    if (isBundle(offer)) {
+      return next
+        ? 'Add ' + (next.minQty - paid) + ' more to get ' + next.minQty + ' for ' + money(bundleCents(next))
+        : 'Unlocked: ' + top.minQty + ' for ' + money(bundleCents(top));
+    }
     // 'free': the count includes the free units (3 items = pay 2, get 1).
     if (isSameFree(offer)) {
       return next
@@ -672,10 +684,10 @@
     }
     var marks = offer.tiers.map(function (t) {
       return '<div class="ccfbx-bmark' + (paid >= t.minQty ? ' on' : '') + '" style="left:' + ((t.minQty / max) * 100) + '%">' +
-        '<span class="ccfbx-bdot">' + t.minQty + '</span><span class="ccfbx-blab">' + t.freeQty + ' FREE</span></div>';
+        '<span class="ccfbx-bdot">' + t.minQty + '</span><span class="ccfbx-blab">' + (isBundle(offer) ? esc(money(bundleCents(t))) : t.freeQty + ' FREE') + '</span></div>';
     }).join('');
     return '<div class="ccfbx-box" role="img" aria-label="' + esc(msg) + '">' +
-      '<div class="ccfbx-bhead"><span class="ccfbx-btitle">' + esc(offer.heading || 'Buy more, get free') + '</span>' +
+      '<div class="ccfbx-bhead"><span class="ccfbx-btitle">' + esc(offer.heading || (isBundle(offer) ? 'Mix & match' : 'Buy more, get free')) + '</span>' +
       '<span class="ccfbx-bcount">' + Math.min(paid, max) + ' / ' + max + '</span></div>' +
       '<div class="ccfbx-bmsg">' + esc(msg) + '</div>' +
       '<div class="ccfbx-btrack"><div class="ccfbx-bfill" style="width:' + pct + '%"></div>' + marks + '</div></div>';
@@ -698,7 +710,9 @@
       bought = paid - earned;
     }
     var steps = buyOf(offer.tiers[0]) > 1 ? [{ q: 1, label: 'No discount' }] : [];
-    offer.tiers.forEach(function (t) { steps.push({ q: buyOf(t), label: 'Get ' + t.freeQty + ' free' }); });
+    offer.tiers.forEach(function (t) {
+      steps.push({ q: buyOf(t), label: isBundle(offer) ? money(bundleCents(t)) : 'Get ' + t.freeQty + ' free' });
+    });
     var at = -1;
     steps.forEach(function (st, i) { if (bought >= st.q) at = i; });
     var fill = 0;
@@ -808,7 +822,8 @@
   /** Free products to pick (banner, cards, View more) and the offer steps. */
   function pickerHtml() {
     var offer = state.offer;
-    var same = isSameFree(offer);
+    var bundle = isBundle(offer);
+    var same = isSameFree(offer) || bundle;
     var left = Math.max(0, (state.allowed || 0) - (state.picked || 0));
     // 'free' offers have nothing to pick: every card is a normal Add to cart.
     var unlocked = !same && left > 0;
@@ -818,6 +833,8 @@
       var next = nextTier(offer.tiers, state.paid || 0);
       var bannerText = unlocked
         ? 'Pick ' + left + ' free item' + (left > 1 ? 's' : '') + ' below'
+        : bundle
+          ? (next ? 'Add ' + (next.minQty - (state.paid || 0)) + ' more to get ' + next.minQty + ' for ' + money(bundleCents(next)) : 'Best price unlocked · add more for another set')
         : next ? (same ? 'Add ' : 'Buy ') + (next.minQty - (state.paid || 0)) + ' more to get ' + next.freeQty + ' free' : (same ? 'Best offer unlocked' : 'You picked your free items');
       var showMoreBtn = !state.showMore && (pool.length > 2 || !state.moreDone);
       html += '<div class="ccfbx-banner' + (unlocked ? '' : ' locked') + '"><span>' + esc(bannerText) + '</span>' +
@@ -828,11 +845,13 @@
     }
 
     // Discount steps as cards, like on the product page: buy more to get more.
-    html += '<p class="ccfbx-sub">Buy more, get more free</p><div class="ccfbx-tiers" style="grid-template-columns:repeat(' +
+    html += '<p class="ccfbx-sub">' + (bundle ? 'Mix &amp; match any of these' : 'Buy more, get more free') + '</p><div class="ccfbx-tiers" style="grid-template-columns:repeat(' +
       Math.min(4, offer.tiers.length) + ',1fr)">' + offer.tiers.map(function (t) {
       var on = (state.paid || 0) >= t.minQty;
       return '<div class="ccfbx-tier' + (on ? ' on' : '') + '">' + (t.badge ? '<span class="ccfbx-badge">' + esc(t.badge) + '</span>' : '') +
-        '<b>Buy ' + (same ? t.minQty - t.freeQty : t.minQty) + '</b>' + '<span>Get ' + t.freeQty + ' free</span>' + (on ? '<i>✓ Unlocked</i>' : '') + '</div>';
+        (bundle
+          ? '<b>Buy ' + t.minQty + '</b><span>for ' + esc(money(bundleCents(t))) + '</span>'
+          : '<b>Buy ' + (same ? t.minQty - t.freeQty : t.minQty) + '</b>' + '<span>Get ' + t.freeQty + ' free</span>') + (on ? '<i>✓ Unlocked</i>' : '') + '</div>';
     }).join('') + '</div>';
     return html;
   }

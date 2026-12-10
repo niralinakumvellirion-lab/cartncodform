@@ -71,6 +71,7 @@ export const DISCOUNT_TYPES = [
   { value: 'percent', label: '% off each item' },
   { value: 'amount', label: 'Flat amount off the bundle' },
   { value: 'free', label: 'Buy X, get Y free' },
+  { value: 'bundle', label: 'Buy N for a set price' },
 ];
 
 // Phase 87: where the free items of "Buy X, get Y free" come from. 'same' keeps the Phase 86 kind
@@ -218,6 +219,11 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
       }));
     } else if (next === 'free' && prev === 'bxgy') {
       setTiers((rows) => rows.map((t) => ({ ...t, minQty: Number(t.minQty) + (Number(t.freeQty) || 0) })));
+    } else if (next === 'bundle') {
+      // Phase 96: 2 for 999, 3 for 1399, ... until the seller types their own prices.
+      setTiers((rows) => rows.map((t, i) => (Number(t.price) > 0 && Number(t.minQty) >= 2
+        ? t
+        : { ...t, minQty: Math.max(2, Number(t.minQty) || 0, i + 2), price: 999 + i * 400 })));
     } else if (next === 'amount') {
       setTiers((prev) => prev.map((t, i) => (Number(t.amount) > 0 ? t : { ...t, amount: (i + 1) * 100 })));
     } else if (next === 'free') {
@@ -268,8 +274,10 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
       const lastPct = prev.length ? Number(prev[prev.length - 1].percent) || 0 : 0;
       const lastAmt = prev.length ? Number(prev[prev.length - 1].amount) || 0 : 0;
       const lastFree = prev.length ? Number(prev[prev.length - 1].freeQty) || 0 : 0;
+      const lastPrice = prev.length ? Number(prev[prev.length - 1].price) || 0 : 0;
       return withAutoSubtitles([...prev, {
         minQty: lastQty + (lastFree ? 2 : 1), percent: lastPct + 5, amount: lastAmt + 100, freeQty: lastFree + 1,
+        price: lastPrice ? lastPrice + 400 : 999,
         badge: '', subtitle: '',
       }], kindRef.current);
     });
@@ -363,6 +371,9 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
           errs.tiers = `Row ${i + 1}: discount must be an integer between 1 and 80`;
         if (discountType === 'amount' && (!Number.isFinite(amt) || amt < 1 || amt > 1000000))
           errs.tiers = `Row ${i + 1}: amount off must be between 1 and 1,000,000`;
+        const setPrice = Number(tiers[i].price);
+        if (discountType === 'bundle' && (!Number.isFinite(setPrice) || setPrice < 1 || setPrice > 1000000))
+          errs.tiers = `Row ${i + 1}: set price must be between 1 and 1,000,000`;
         const free = Number(tiers[i].freeQty);
         if (discountType === 'free' && (!Number.isInteger(free) || free < 1 || free >= qty))
           errs.tiers = `Row ${i + 1}: buy at least 1 and get at least 1 free`;
@@ -376,6 +387,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
           if (qty <= Number(tiers[i - 1].minQty)) errs.tiers = 'Minimum quantities must strictly increase row by row';
           if (discountType === 'percent' && pct <= Number(tiers[i - 1].percent)) errs.tiers = 'Discounts must strictly increase row by row';
           if (discountType === 'amount' && amt <= Number(tiers[i - 1].amount)) errs.tiers = 'Amounts off must strictly increase row by row';
+          if (discountType === 'bundle' && setPrice <= Number(tiers[i - 1].price)) errs.tiers = 'More items must cost more: set prices go up row by row';
           if ((discountType === 'free' || discountType === 'bxgy') && free <= Number(tiers[i - 1].freeQty)) errs.tiers = 'Free items must go up row by row';
         }
       }
@@ -408,19 +420,22 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
         minQty: Number(t.minQty),
         ...(discountType === 'amount'
           ? { amount: Math.round(Number(t.amount) * 100) / 100 }
+          : discountType === 'bundle'
+            ? { price: Math.round(Number(t.price) * 100) / 100 }
           : discountType === 'free' || discountType === 'bxgy'
             ? { freeQty: Number(t.freeQty) }
             : { percent: Number(t.percent) }),
         badge: String(t.badge || '').slice(0, 20),
         subtitle: String(t.subtitle || '').trim().slice(0, 40),
-        ...(t.freeShipping ? { freeShipping: true } : {}),
-        ...(t.gift && t.gift.variantId ? { gift: t.gift } : {}),
+        // Phase 96: set-price bundles have no extra rewards (the checkout only applies the price).
+        ...(t.freeShipping && discountType !== 'bundle' ? { freeShipping: true } : {}),
+        ...(t.gift && t.gift.variantId && discountType !== 'bundle' ? { gift: t.gift } : {}),
       })),
       ...(discountType === 'bxgy'
         ? { freeItems: freeMode === 'products' ? { mode: 'products', products: freeProducts } : { mode: 'any' } }
         : {}),
       // Phase 91: the cart progress bar shows for both "Buy X, get Y free" kinds.
-      ...(discountType === 'bxgy' || discountType === 'free'
+      ...(discountType === 'bxgy' || discountType === 'free' || discountType === 'bundle'
         ? { progressColor: ACCENT_RE.test(progressColor) ? progressColor : '#16A34A', progressStyle }
         : {}),
     };
@@ -677,8 +692,14 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
               {opt.label}
             </label>
           ))}
-          {typeGroup(discountType) === 'free' && (
-            <div role="radiogroup" aria-label="Free item" style={{ margin: '8px 0 0 22px' }}>
+          {(typeGroup(discountType) === 'free' || discountType === 'bundle') && (
+            <div role={discountType === 'bundle' ? 'group' : 'radiogroup'} aria-label={discountType === 'bundle' ? 'Set price' : 'Free item'} style={{ margin: '8px 0 0 22px' }}>
+              {discountType === 'bundle' ? (
+                <span style={styles.hint}>
+                  Example: any 2 for 999, any 3 for 1,399. Shoppers can mix the offer&apos;s products; the cart shows
+                  the steps and these products to add. Prices are in your store&apos;s currency.
+                </span>
+              ) : (<>
               <p style={{ ...styles.fieldLabel, margin: '0 0 6px' }}>Free item</p>
               {FREE_ITEM_CHOICES.map((c) => {
                 const cur = discountType === 'free' ? 'same' : freeMode;
@@ -692,6 +713,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
               <span style={styles.hint}>
                 {(FREE_ITEM_CHOICES.find((c) => c.value === (discountType === 'free' ? 'same' : freeMode)) || {}).hint}
               </span>
+              </>)}
               {discountType === 'bxgy' && freeMode === 'products' && (
                 <div aria-label="Free products" style={{ marginTop: 8 }}>
                   {freeProducts.map((p) => (
@@ -714,7 +736,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
                   {errors.freeProducts && <span style={styles.errorMsg}>{errors.freeProducts}</span>}
                 </div>
               )}
-              {(discountType === 'bxgy' || discountType === 'free') && (
+              {(discountType === 'bxgy' || discountType === 'free' || discountType === 'bundle') && (
                 <fieldset style={{ ...styles.fieldset, marginTop: 12 }}>
                   <legend style={styles.fieldLabel}>Cart progress bar template</legend>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
@@ -739,7 +761,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
                   <span style={styles.hint}>See it in the live preview below.</span>
                 </fieldset>
               )}
-              {(discountType === 'bxgy' || discountType === 'free') && colorMode === 'custom' && (
+              {(discountType === 'bxgy' || discountType === 'free' || discountType === 'bundle') && colorMode === 'custom' && (
                 <label style={{ ...styles.fieldLabel, display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
                   Progress bar colour
                   <input
@@ -764,8 +786,8 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
           <thead>
             <tr>
               {[
-                typeGroup(discountType) === 'free' ? 'Buy' : 'Buy at least',
-                typeGroup(discountType) === 'free' ? 'Get free' : discountType === 'amount' ? 'Amount off' : 'Discount (%)',
+                typeGroup(discountType) === 'free' || discountType === 'bundle' ? 'Buy' : 'Buy at least',
+                typeGroup(discountType) === 'free' ? 'Get free' : discountType === 'amount' ? 'Amount off' : discountType === 'bundle' ? 'Set price' : 'Discount (%)',
                 'Badge', 'Subtitle', '',
               ].map((h) => (
                 <th key={h} style={styles.th}>{h}</th>
@@ -833,6 +855,16 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
                       style={styles.numInput}
                       aria-label={`Tier ${i + 1} free quantity`}
                     />
+                  ) : discountType === 'bundle' ? (
+                    <input
+                      type="number"
+                      min={1}
+                      step="0.01"
+                      value={tier.price}
+                      onChange={(e) => updateTier(i, 'price', Number(e.target.value))}
+                      style={{ ...styles.numInput, width: 100 }}
+                      aria-label={`Tier ${i + 1} set price`}
+                    />
                   ) : discountType === 'amount' ? (
                     <input
                       type="number"
@@ -895,7 +927,8 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
         )}
       </div>
 
-      {/* ── Extra rewards per tier ── */}
+      {/* ── Extra rewards per tier (not for set-price bundles) ── */}
+      {discountType !== 'bundle' && (
       <div style={styles.card} aria-label="Extra rewards">
         <p style={styles.sectionLabel}>Extra rewards (optional)</p>
         <p style={styles.hint}>
@@ -934,6 +967,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
         ))}
         {giftError && <p style={styles.errorMsg}>{giftError}</p>}
       </div>
+      )}
 
       {/* ── Look and wording ── */}
       <div style={styles.card}>

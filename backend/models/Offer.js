@@ -15,6 +15,7 @@ const tierSchema = new mongoose.Schema({
   percent:  { type: Number, required: true },   // 0 when discountType is 'amount'
   amount:   { type: Number, default: 0 },
   freeQty:  { type: Number, default: 0 },        // units free when discountType is 'free' (Phase 86)
+  price:    { type: Number, default: 0 },        // set price of minQty items when discountType is 'bundle' (Phase 96)
   freeShipping: { type: Boolean, default: false },
   gift: {
     type: new mongoose.Schema({
@@ -51,7 +52,7 @@ const offerSchema = new mongoose.Schema({
     heading:      { type: String,  default: 'Buy more, save more' },
     accentColor:  { type: String,  default: '#4F46E5' },
     layout:       { type: String,  default: 'cards', enum: ['cards', 'list', 'rows'] },
-    discountType: { type: String,  default: 'percent', enum: ['percent', 'amount', 'free', 'bxgy'] },
+    discountType: { type: String,  default: 'percent', enum: ['percent', 'amount', 'free', 'bxgy', 'bundle'] },
     topLabel:      { type: String,  default: '' },
     footerNote:    { type: String,  default: '' },
     showCompareAt: { type: Boolean, default: true },
