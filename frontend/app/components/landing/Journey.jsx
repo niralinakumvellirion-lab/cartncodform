@@ -1,4 +1,5 @@
 import GamesPlayground from './GamesPlayground';
+import SizePlayground from './SizePlayground';
 import Icon from './icons';
 import { Swatch, Card, ProductArt, TierBox, CartProgress } from './previews';
 import PhoneFrame from './PhoneFrame';
@@ -8,7 +9,7 @@ import { CodScreen, LockScreen } from './screens';
 function Chapter({ n, kicker, title, text, points, children, flip = false, wide = false, id }) {
   return (
     <section id={id} className="scroll-mt-20 border-b border-stone-200">
-      <div className={`mx-auto grid max-w-6xl items-center gap-12 px-5 py-20 sm:px-8 lg:gap-20 lg:py-28 ${wide ? 'lg:grid-cols-[0.8fr_1.5fr] lg:gap-14' : flip ? 'lg:grid-cols-[1.15fr_1fr]' : 'lg:grid-cols-[1fr_1.15fr]'}`}>
+      <div className={`mx-auto grid max-w-6xl items-center gap-12 px-5 py-20 sm:px-8 lg:gap-20 lg:py-28 ${wide ? (flip ? 'lg:grid-cols-[1.5fr_0.8fr] lg:gap-14' : 'lg:grid-cols-[0.8fr_1.5fr] lg:gap-14') : flip ? 'lg:grid-cols-[1.15fr_1fr]' : 'lg:grid-cols-[1fr_1.15fr]'}`}>
         <div className={flip ? 'lg:order-2' : ''}>
           <p className="flex items-baseline gap-3 text-sm text-stone-500">
             <span className="font-display text-[28px] leading-none text-stone-300">{n}</span>
@@ -57,44 +58,14 @@ export default function Journey() {
         id="chapter-2"
         n="02"
         flip
+        wide
         kicker="She browses"
         title="Answer “will it fit?” before she asks"
         text="The size finder asks for height and weight and gives the right size, with AI try-on pictures. Photo reviews from other buyers do the rest."
         points={['Size charts for lehenga, chaniya choli, kurti, dress and shirt', 'AI try-on pictures on your own products', 'Star ratings, photo reviews and a verified owner badge']}
       >
-        <Swatch tone="leaf" className="p-6 sm:p-10">
-          <div className="grid gap-4 sm:grid-cols-[1fr_0.9fr] sm:items-start">
-            <Card className="p-5">
-              <p className="text-[15px] font-medium text-stone-900">Find my size</p>
-              <p className="mt-1 text-[12px] text-stone-500">Enter your height and weight</p>
-              <div className="mt-3 grid grid-cols-2 gap-2 text-[13px]">
-                <div className="rounded-md border border-stone-200 px-3 py-2"><p className="text-[10px] text-stone-500">Height</p>5′ 4″</div>
-                <div className="rounded-md border border-stone-200 px-3 py-2"><p className="text-[10px] text-stone-500">Weight</p>58 kg</div>
-              </div>
-              <div className="mt-4 flex items-center gap-4 rounded-lg bg-[#DDE7DF] p-4">
-                <p className="font-display text-[56px] leading-none text-stone-900">M</p>
-                <div className="text-[12px] leading-snug text-stone-700">
-                  <p className="font-medium text-stone-900">Your size</p>
-                  <p>Blouse fits your bust</p>
-                  <p>Chaniya touches the floor at your height</p>
-                </div>
-              </div>
-            </Card>
-            <div className="space-y-3 sm:mt-10">
-              <Card className="overflow-hidden">
-                <ProductArt tone="rose" className="h-24" />
-                <div className="p-3.5 text-[12px]">
-                  <p className="text-[#C9822B]">★★★★★</p>
-                  <p className="mt-1 text-stone-800">“Fit was perfect with the size it suggested. Mirror work is lovely.”</p>
-                  <p className="mt-1.5 text-stone-500">Neha K. · Verified owner</p>
-                </div>
-              </Card>
-              <Card className="flex items-center gap-3 p-3 text-[12px] text-stone-700">
-                <span className="rounded-md bg-stone-900 px-2 py-1 text-[10px] text-white">AI</span>
-                Try-on picture ready for size M
-              </Card>
-            </div>
-          </div>
+        <Swatch tone="leaf" className="p-5 sm:p-8">
+          <SizePlayground />
         </Swatch>
       </Chapter>
 

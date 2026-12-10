@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "sync:game": "node scripts/syncGame.js"
+    "sync:game": "node scripts/syncGame.js",
+    "sync:size": "node scripts/syncSize.js"
   },
   "dependencies": {
     "@shopify/app-bridge-react": "^4.2.13",
