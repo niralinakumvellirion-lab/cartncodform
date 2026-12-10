@@ -5,10 +5,10 @@ import PhoneFrame from './PhoneFrame';
 import { CodScreen, LockScreen } from './screens';
 
 // Five chapters of one shopper's visit. Each one shows a service at the moment it helps.
-function Chapter({ n, kicker, title, text, points, children, flip = false, id }) {
+function Chapter({ n, kicker, title, text, points, children, flip = false, wide = false, id }) {
   return (
     <section id={id} className="scroll-mt-20 border-b border-stone-200">
-      <div className={`mx-auto grid max-w-6xl items-center gap-12 px-5 py-20 sm:px-8 lg:gap-20 lg:py-28 ${flip ? 'lg:grid-cols-[1.15fr_1fr]' : 'lg:grid-cols-[1fr_1.15fr]'}`}>
+      <div className={`mx-auto grid max-w-6xl items-center gap-12 px-5 py-20 sm:px-8 lg:gap-20 lg:py-28 ${wide ? 'lg:grid-cols-[0.8fr_1.5fr] lg:gap-14' : flip ? 'lg:grid-cols-[1.15fr_1fr]' : 'lg:grid-cols-[1fr_1.15fr]'}`}>
         <div className={flip ? 'lg:order-2' : ''}>
           <p className="flex items-baseline gap-3 text-sm text-stone-500">
             <span className="font-display text-[28px] leading-none text-stone-300">{n}</span>
@@ -37,6 +37,7 @@ export default function Journey() {
       {/* 01 Arrives: Play and win */}
       <Chapter
         id="chapter-1"
+        wide
         n="01"
         kicker="The shopper arrives"
         title="Give a new visitor something to play for"
