@@ -67,3 +67,5 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .lp-anim, .lp-anim * { animation: none !important; transition: none !important; }
 }
+@keyframes slideInRightA { from { transform: translateX(90px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes slideInRightB { from { transform: translateX(90px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }

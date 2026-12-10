@@ -1,17 +1,8 @@
 import { whatsappLink, WhatsAppIcon } from './whatsapp';
 import Icon from './icons';
-import PhoneFrame from './PhoneFrame';
-import { GameScreen, SizeScreen, OfferScreen, CodScreen, LockScreen } from './screens';
+import HeroCarousel from './HeroCarousel';
 
-// One shopper's visit in five real-size phone screens: the page's signature.
-const STEPS = [
-  { n: '01', label: 'Arrives', screen: <GameScreen /> },
-  { n: '02', label: 'Picks a size', screen: <SizeScreen /> },
-  { n: '03', label: 'Adds one more', screen: <OfferScreen /> },
-  { n: '04', label: 'Orders', screen: <CodScreen /> },
-  { n: '05', label: 'Comes back', screen: <LockScreen />, lock: true },
-];
-
+// One shopper's visit in five real-size phone screens (HeroCarousel): the page's signature.
 export default function Hero() {
   return (
     <section className="border-b border-stone-200">
@@ -53,27 +44,9 @@ export default function Hero() {
         </div>
       </div>
 
-      {/* Journey strip: scrolls sideways on phones */}
-      <div className="mx-auto mt-14 max-w-6xl pb-16 lg:pb-24">
-        <div className="flex snap-x gap-5 overflow-x-auto px-5 pb-4 pt-1 sm:px-8 lg:justify-between lg:overflow-visible">
-          {STEPS.map((s, i) => (
-            <a
-              key={s.n}
-              href={`#chapter-${i + 1}`}
-              className={`group shrink-0 snap-start ${i % 2 === 1 ? 'lg:mt-10' : ''}`}
-            >
-              <div className="lp-anim" style={{ animation: `phoneFloat 6s ease-in-out ${i * 0.7}s infinite` }}>
-                <PhoneFrame width={196} mode={s.lock ? 'lock' : 'browser'}>
-                  {s.screen}
-                </PhoneFrame>
-              </div>
-              <p className="mt-3 flex items-baseline gap-2 text-[14px] text-stone-900">
-                <span className="font-display text-[18px] text-stone-400">{s.n}</span>
-                <span className="group-hover:underline underline-offset-4">{s.label}</span>
-              </p>
-            </a>
-          ))}
-        </div>
+      {/* Journey strip: the phones slide one place at a time */}
+      <div className="mx-auto mt-14 max-w-6xl px-5 pb-16 sm:px-8 lg:pb-24">
+        <HeroCarousel />
       </div>
     </section>
   );
