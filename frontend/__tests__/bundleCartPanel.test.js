@@ -91,7 +91,8 @@ test('savings banner shows the money saved, in the seller colours, with the popp
   const b = document.querySelector('[data-ccf-bxgy] .ccfbx-save');
   expect(b).not.toBeNull();
   expect(b.textContent).toMatch(/You saved ₹\s?201/);
-  expect(b.className).toContain('s-pill');
+  // Plain rectangle: popper right after the text, inside the banner.
+  expect(b.lastElementChild.className).toBe('ccfbx-pop');
   expect(b.getAttribute('style')).toContain('--sb-bg:#0A7D3B');
   expect(b.getAttribute('style')).toContain('--sb-t:#FFFFFF');
   expect(b.querySelector('.ccfbx-pop svg')).not.toBeNull();

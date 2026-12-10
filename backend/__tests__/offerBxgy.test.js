@@ -71,7 +71,7 @@ describe('bxgy progress bar colour', () => {
     const o = sanitizeOffer({ name: 'B', enabled: true, discountType: 'bxgy', tiers: TIERS, progressColor: '#DC2626' });
     expect(o.volume.progressColor).toBe('#DC2626');
     expect(publicOffer(o).progressColor).toBe('#DC2626');
-    expect(sanitizeOffer({}).volume.progressColor).toBe('#16A34A');
+    expect(sanitizeOffer({}).volume.progressColor).toBe('#1A1A1A');
     expect(() => sanitizeOffer({ progressColor: 'red' })).toThrow(/progressColor/);
   });
 });
