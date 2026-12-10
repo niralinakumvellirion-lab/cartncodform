@@ -22,10 +22,10 @@ const PRIZES = [
   { minScore: 400, percent: 15 },
 ];
 
-const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 // A mobile product page of a sample store, with the app's Play & win block under the price.
-const PAGE_CSS = `
+export const PAGE_CSS = `
 *{box-sizing:border-box}html{scrollbar-width:none}::-webkit-scrollbar{display:none}html,body{margin:0;background:#fff;color:#1c1917;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 .hd{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;height:52px;padding:0 16px;background:#fff;border-bottom:1px solid #eee}
 .hd b{font-size:16px;letter-spacing:.14em;text-transform:uppercase;font-weight:600}
