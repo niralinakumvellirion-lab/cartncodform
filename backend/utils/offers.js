@@ -40,6 +40,7 @@ const DEFAULT_VOLUME = {
   colorMode: 'theme',
   ownButton: true,
   progressStyle: 'circles',
+  savingsBanner: { enabled: true, text: 'You saved {amount}', style: 'solid', bgColor: '#16A34A', textColor: '#FFFFFF', popper: true },
 };
 
 const VOLUME_KEYS = Object.keys(DEFAULT_VOLUME);
@@ -50,6 +51,34 @@ const VOLUME_KEYS = Object.keys(DEFAULT_VOLUME);
  * does not count).
  */
 const PROGRESS_STYLES = ['circles', 'boxed', 'bar'];
+
+// Phase 99: the "You saved ₹N" banner under the cart progress bar. {amount} is replaced in the cart.
+const BANNER_STYLES = ['solid', 'gradient', 'pill'];
+const HEX6 = /^#[0-9A-Fa-f]{6}$/;
+function savingsBannerOf(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const text = String(r.text == null ? '' : r.text).trim().slice(0, 60);
+  return {
+    enabled: r.enabled !== false,
+    text: text || 'You saved {amount}',
+    style: BANNER_STYLES.includes(r.style) ? r.style : 'solid',
+    bgColor: HEX6.test(String(r.bgColor || '')) ? r.bgColor : '#16A34A',
+    textColor: HEX6.test(String(r.textColor || '')) ? r.textColor : '#FFFFFF',
+    popper: r.popper !== false,
+  };
+}
+/** Strict version for saving: bad values are refused (→ 400), not replaced. */
+function sanitizeSavingsBanner(raw) {
+  if (!raw || typeof raw !== 'object') throw new Error('savingsBanner must be an object');
+  const text = String(raw.text == null ? '' : raw.text).trim();
+  if (!text) throw new Error('savingsBanner.text must not be empty');
+  if (text.length > 60) throw new Error('savingsBanner.text must be 60 characters or fewer');
+  if (raw.style !== undefined && !BANNER_STYLES.includes(raw.style)) throw new Error('savingsBanner.style must be "solid", "gradient" or "pill"');
+  for (const k of ['bgColor', 'textColor']) {
+    if (raw[k] !== undefined && !HEX6.test(String(raw[k]))) throw new Error(`savingsBanner.${k} must be a #RRGGBB colour`);
+  }
+  return savingsBannerOf({ ...raw, text });
+}
 
 function colorModeOf(v) {
   if (v && (v.colorMode === 'theme' || v.colorMode === 'custom')) return v.colorMode;
@@ -157,6 +186,7 @@ function sanitizeOffer(raw, base) {
     colorMode: colorModeOf(bv),
     ownButton: bv.ownButton !== false,
     progressStyle: PROGRESS_STYLES.includes(bv.progressStyle) ? bv.progressStyle : 'circles',
+    savingsBanner: savingsBannerOf(bv.savingsBanner),
     freeItems: bv.freeItems && bv.freeItems.mode === 'products'
       ? { mode: 'products', products: bv.freeItems.products || [] }
       : { mode: 'any', products: [] },
@@ -183,6 +213,7 @@ function sanitizeOffer(raw, base) {
     if (!PROGRESS_STYLES.includes(src.progressStyle)) throw new Error('progressStyle must be "circles", "boxed" or "bar"');
     volume.progressStyle = src.progressStyle;
   }
+  if (src.savingsBanner !== undefined) volume.savingsBanner = sanitizeSavingsBanner(src.savingsBanner);
   if (src.colorMode !== undefined) {
     if (!['theme', 'custom'].includes(src.colorMode)) throw new Error('colorMode must be "theme" or "custom"');
     volume.colorMode = src.colorMode;
@@ -357,6 +388,7 @@ function publicOffer(offer, offers) {
     ...(CART_OFFER_TYPES.includes(normalizeDiscountType(v.discountType)) ? {
       progressColor: /^#[0-9A-Fa-f]{6}$/.test(String(v.progressColor || '')) ? v.progressColor : '#16A34A',
       progressStyle: PROGRESS_STYLES.includes(v.progressStyle) ? v.progressStyle : 'circles',
+      savingsBanner: savingsBannerOf(v.savingsBanner),
     } : {}),
   };
 }
@@ -384,6 +416,7 @@ function toApi(offer) {
       products: (offer.target && offer.target.products) || [],
     },
     ...VOLUME_KEYS.reduce((acc, k) => { acc[k] = v[k]; return acc; }, {}),
+    savingsBanner: savingsBannerOf(v.savingsBanner),
     colorMode: colorModeOf((offer && offer.volume) || {}),
     discountId: offer.discountId || '',
     lastSyncAt: offer.lastSyncAt || null,
@@ -414,4 +447,5 @@ module.exports = {
   MAX_OFFERS, MAX_PRODUCTS, MAX_CONFIG_BYTES, DEFAULT_VOLUME, DEFAULT_TIERS,
   productNumericId, sanitizeTarget, sanitizeFreeItems, sanitizeOffer, findConflict, offerForProduct,
   functionConfig, discountTitle, publicOffer, toApi, fromQuantityTiers, NO_OFFER,
+  savingsBannerOf, sanitizeSavingsBanner,
 };

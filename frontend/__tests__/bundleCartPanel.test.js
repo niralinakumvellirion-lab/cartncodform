@@ -66,8 +66,34 @@ test('after Add to cart: circles with set prices, next step, the offer products 
   expect(text).not.toContain('Bag');
   expect(text).not.toContain('Get it free');
 
+  // Nothing saved yet: no banner.
+  expect(panel.querySelector('.ccfbx-save')).toBeNull();
+
   panel.querySelector('[data-buy="2"]').click();
   await wait(400);
   expect(adds).toEqual([{ id: 21, quantity: 1 }]);
   expect(panel.textContent).toMatch(/Add 1 more to get 3 for ₹\s?1,399/);
+});
+
+// Phase 99: "You saved ₹N" in a green banner with white text and a party popper.
+test('savings banner shows the money saved, in the seller colours, with the popper', async () => {
+  window.sessionStorage.clear();
+  delete window.__ccfBxgyCart;
+  document.body.innerHTML = '';
+  OFFER.savingsBanner = { enabled: true, text: 'You saved {amount}', style: 'pill', bgColor: '#0A7D3B', textColor: '#FFFFFF', popper: true };
+  setup([
+    { key: 'a', product_id: 1, quantity: 1, price: 60000, original_line_price: 60000, final_line_price: 49950, product_title: 'Kurta', properties: {} },
+    { key: 'b', product_id: 2, quantity: 1, price: 60000, original_line_price: 60000, final_line_price: 49950, product_title: 'Dupatta', properties: {} },
+  ]);
+  await window.fetch('/cart/add.js', { method: 'POST', body: JSON.stringify({ items: [{ id: 21, quantity: 1 }] }) });
+  cart.items.pop();
+  await wait(400);
+  const b = document.querySelector('[data-ccf-bxgy] .ccfbx-save');
+  expect(b).not.toBeNull();
+  expect(b.textContent).toMatch(/You saved ₹\s?201/);
+  expect(b.className).toContain('s-pill');
+  expect(b.getAttribute('style')).toContain('--sb-bg:#0A7D3B');
+  expect(b.getAttribute('style')).toContain('--sb-t:#FFFFFF');
+  expect(b.querySelector('.ccfbx-pop svg')).not.toBeNull();
+  expect(document.getElementById('ccfbx-style') || document.querySelector('style')).toBeTruthy();
 });

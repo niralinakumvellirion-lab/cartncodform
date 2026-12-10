@@ -94,6 +94,14 @@ export function buyQty(tier) {
 
 export const MAX_OFFER_PRODUCTS = 50;
 
+// Phase 99: the cart's "You saved ₹N" banner.
+export const DEFAULT_SAVINGS_BANNER = { enabled: true, text: 'You saved {amount}', style: 'solid', bgColor: '#16A34A', textColor: '#FFFFFF', popper: true };
+export const BANNER_STYLES = [
+  { value: 'solid', label: 'Solid' },
+  { value: 'gradient', label: 'Gradient' },
+  { value: 'pill', label: 'Pill' },
+];
+
 // Phase 93b/93c: preview on the left (stays on screen while the settings scroll), settings on the right.
 // Decided by the space this screen really has (container query), not the window: the admin page can be
 // narrower than the window. Without room for both, the preview comes first, above the settings.
@@ -201,6 +209,9 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
   // Phase 89: the box has its own Add to cart; the theme's Add to cart, quantity and Buy it now hide.
   const [ownButton, setOwnButton] = useState(qt.ownButton !== false);
   // Phase 89b: cart progress bar template.
+  // Phase 99: "You saved ₹N" banner under the cart progress bar (green, white text, party popper).
+  const [savingsBanner, setSavingsBanner] = useState(() => ({ ...DEFAULT_SAVINGS_BANNER, ...(qt.savingsBanner || {}) }));
+  const setBanner = (patch) => setSavingsBanner((b) => ({ ...b, ...patch }));
   const [progressStyle, setProgressStyle] = useState(PROGRESS_STYLES.some((p) => p.value === qt.progressStyle) ? qt.progressStyle : 'circles');
   // Phase 87: after an offer is turned on, the theme editor opens with the app embed already on.
   const [embedPrompt, setEmbedPrompt] = useState(false);
@@ -356,6 +367,9 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
     if (discountType === 'bxgy' && freeMode === 'products' && freeProducts.length === 0) errs.freeProducts = 'Pick at least one free product';
     if (!heading.trim()) errs.heading = 'Heading is required';
     if (heading.trim().length > 60) errs.heading = 'Max 60 characters';
+    if (['bxgy', 'free', 'bundle'].includes(discountType) && savingsBanner.enabled && !String(savingsBanner.text || '').trim()) {
+      errs.banner = 'Write the banner text, e.g. You saved {amount}';
+    }
     if (!ACCENT_RE.test(accentColor)) errs.accentColor = 'Must be a valid #RRGGBB hex colour';
     if (tiers.length < 1 || tiers.length > 4) {
       errs.tiers = '1 to 4 tiers required';
@@ -436,7 +450,16 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
         : {}),
       // Phase 91: the cart progress bar shows for both "Buy X, get Y free" kinds.
       ...(discountType === 'bxgy' || discountType === 'free' || discountType === 'bundle'
-        ? { progressColor: ACCENT_RE.test(progressColor) ? progressColor : '#16A34A', progressStyle }
+        ? {
+          progressColor: ACCENT_RE.test(progressColor) ? progressColor : '#16A34A',
+          progressStyle,
+          savingsBanner: {
+            ...savingsBanner,
+            text: String(savingsBanner.text || '').trim().slice(0, 60),
+            bgColor: ACCENT_RE.test(savingsBanner.bgColor) ? savingsBanner.bgColor : '#16A34A',
+            textColor: ACCENT_RE.test(savingsBanner.textColor) ? savingsBanner.textColor : '#FFFFFF',
+          },
+        }
         : {}),
     };
   }
@@ -475,6 +498,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
     setColorMode(qt.colorMode === 'custom' ? 'custom' : 'theme');
     setOwnButton(qt.ownButton !== false);
     setProgressStyle(PROGRESS_STYLES.some((p) => p.value === qt.progressStyle) ? qt.progressStyle : 'circles');
+    setSavingsBanner({ ...DEFAULT_SAVINGS_BANNER, ...(qt.savingsBanner || {}) });
     setFreeProducts(qt.freeItems && Array.isArray(qt.freeItems.products) ? qt.freeItems.products : []);
     setErrors({});
     setProductError('');
@@ -557,6 +581,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
       accentColor: shownAccent,
       progressColor: shownProgress,
       progressStyle,
+      savingsBanner,
       ownButton,
       layout,
       topLabel,
@@ -773,6 +798,70 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
                   />
                   <span style={styles.hint}>The circles and line in the cart.</span>
                 </label>
+              )}
+              {(discountType === 'bxgy' || discountType === 'free' || discountType === 'bundle') && (
+                <fieldset aria-label="Savings banner" style={{ ...styles.fieldset, marginTop: 12 }}>
+                  <legend style={styles.fieldLabel}>Savings banner</legend>
+                  <label style={styles.radioLabel}>
+                    <input type="checkbox" checked={savingsBanner.enabled} onChange={(e) => setBanner({ enabled: e.target.checked })} />
+                    Show &quot;You saved&quot; under the progress bar
+                  </label>
+                  {savingsBanner.enabled && (<>
+                    <label style={{ ...styles.fieldLabel, marginTop: 8 }}>
+                      Banner text
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={savingsBanner.text}
+                        onChange={(e) => setBanner({ text: e.target.value })}
+                        style={styles.textInput}
+                        aria-label="Banner text"
+                      />
+                      <span style={styles.hint}>{'{amount}'} becomes the money saved, e.g. ₹201. Shows once the shopper saves something.</span>
+                      {errors.banner && <span style={styles.errorMsg}>{errors.banner}</span>}
+                    </label>
+                    <div role="group" aria-label="Banner design" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 12 }}>
+                      {BANNER_STYLES.map((d) => (
+                        <button
+                          key={d.value}
+                          type="button"
+                          aria-pressed={savingsBanner.style === d.value}
+                          aria-label={`Banner design ${d.label}`}
+                          onClick={() => setBanner({ style: d.value })}
+                          style={{
+                            padding: 8, borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', background: '#fff',
+                            border: `${savingsBanner.style === d.value ? 2 : 1}px solid ${savingsBanner.style === d.value ? '#2C6ECB' : '#D1D5DB'}`,
+                          }}
+                        >
+                          <span style={{
+                            display: 'block', padding: '6px 4px', fontSize: 11, fontWeight: 700, color: savingsBanner.textColor,
+                            borderRadius: d.value === 'pill' ? 999 : 6,
+                            background: d.value === 'gradient' ? `linear-gradient(120deg, ${savingsBanner.bgColor}, #0B3D1F)` : savingsBanner.bgColor,
+                          }}>You saved ₹201</span>
+                          <span style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#171A22', marginTop: 6 }}>{d.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+                      {[['bgColor', 'Banner colour'], ['textColor', 'Text colour']].map(([k, l]) => (
+                        <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#374151', fontWeight: 500 }}>
+                          {l}
+                          <input
+                            type="color"
+                            value={ACCENT_RE.test(savingsBanner[k]) ? savingsBanner[k] : '#16A34A'}
+                            onChange={(e) => setBanner({ [k]: e.target.value.toUpperCase() })}
+                            aria-label={l}
+                            style={{ width: 36, height: 28, padding: 0, border: '1px solid #D1D5DB', borderRadius: 6, background: '#fff' }}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    <label style={{ ...styles.radioLabel, marginTop: 10 }}>
+                      <input type="checkbox" checked={savingsBanner.popper} onChange={(e) => setBanner({ popper: e.target.checked })} />
+                      Party popper with confetti when the saving goes up
+                    </label>
+                  </>)}
+                </fieldset>
               )}
             </div>
           )}
