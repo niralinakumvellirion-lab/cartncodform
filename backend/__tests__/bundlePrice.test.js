@@ -8,7 +8,7 @@
 const { run, bundleGroups: fnGroups } = require('../../extensions/quantity-tier-discount/src/run');
 const QT = require('../utils/quantityTiers');
 const { publicOffer } = require('../utils/offers');
-const { nativeDiscountInputs } = require('../utils/nativeDiscounts');
+const { nativeDiscountInputs, sharedUnitPrice } = require('../utils/nativeDiscounts');
 
 const TIERS = [{ minQty: 2, price: 999 }, { minQty: 3, price: 1399 }];
 
@@ -118,7 +118,29 @@ describe('storefront config and built-in fallback', () => {
     expect(p.targetMode).toBe('all');
     expect(p.progressStyle).toBe('circles');
   });
-  test('built-in discounts refuse it with a clear message', () => {
-    expect(() => nativeDiscountInputs(offer, { allCollectionId: 'x' })).toThrow(/set price/);
+  test('built-in discounts need the shared price', () => {
+    expect(() => nativeDiscountInputs(offer, { allCollectionId: 'x' })).toThrow(/same price/);
+  });
+
+  // Phase 96b: stores without our function (custom app, no Plus) get "N items, X off" when prices match.
+  test('built-in copy: 2 for 999 at 600 each = 201 off, minimum 2 items, picked products', () => {
+    const picked = { ...offer, target: { mode: 'products', products: [{ id: '7' }, { id: '8' }] } };
+    const out = nativeDiscountInputs(picked, { unitPrice: 600 });
+    expect(out).toHaveLength(1);
+    expect(out[0].kind).toBe('basic');
+    expect(out[0].input.minimumRequirement).toEqual({ quantity: { greaterThanOrEqualToQuantity: '2' } });
+    expect(out[0].input.customerGets.value).toEqual({ discountAmount: { amount: '201.00', appliesOnEachItem: false } });
+    expect(out[0].input.customerGets.items.products.productsToAdd).toEqual(['gid://shopify/Product/7', 'gid://shopify/Product/8']);
+  });
+
+  test('a set price at or above full price makes no discount', () => {
+    expect(nativeDiscountInputs(offer, { unitPrice: 400 })).toEqual([]);
+  });
+
+  test('sharedUnitPrice: one price, or a clear error', () => {
+    expect(sharedUnitPrice([{ min: 600, max: 600 }, { min: 600, max: 600 }])).toBe(600);
+    expect(() => sharedUnitPrice([{ min: 600, max: 600 }, { min: 800, max: 800 }])).toThrow(/same price/);
+    expect(() => sharedUnitPrice([{ min: 600, max: 700 }])).toThrow(/sizes/);
+    expect(() => sharedUnitPrice([])).toThrow(/at least one/);
   });
 });
