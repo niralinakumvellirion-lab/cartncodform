@@ -14,8 +14,7 @@ function ProductPage({ imageH = 412 }) {
         </div>
       </div>
       <div className="px-[18px] pt-[16px]">
-        <p className="text-[13px] uppercase tracking-[0.08em] text-stone-500">Rangrez Studio</p>
-        <p className="mt-[6px] text-[21px] leading-[1.25] text-stone-900">Muslin cotton Navratri lehenga choli with mirror work</p>
+        <p className="text-[13px] uppercase tracking-[0.08em] text-stone-500">My store</p>
         <p className="mt-[10px] text-[21px] text-stone-900">
           ₹2,499 <span className="ml-[6px] text-[16px] text-stone-400 line-through">₹2,999</span>
           <span className="ml-[8px] text-[15px] text-[#2F5D50]">17% off</span>

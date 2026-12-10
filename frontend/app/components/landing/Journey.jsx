@@ -167,7 +167,7 @@ export default function Journey() {
             </PhoneFrame>
             <div className="space-y-4">
               <Card className="p-5">
-                <p className="text-[11px] text-stone-500">From Rangrez Studio</p>
+                <p className="text-[11px] text-stone-500">From My store</p>
                 <p className="mt-1 text-[15px] font-medium text-stone-900">You left something in your cart</p>
                 <div className="mt-3 flex gap-3">
                   <ProductArt tone="marigold" className="h-14 w-14 shrink-0 rounded-md" />
