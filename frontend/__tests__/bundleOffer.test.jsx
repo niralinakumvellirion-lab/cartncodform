@@ -83,13 +83,12 @@ describe('savings banner', () => {
     apiSend.mockResolvedValue({ synced: true, offer: {} });
     renderEditor({ discountType: 'bundle', tiers: [{ minQty: 2, price: 999 }] });
     fireEvent.change(screen.getByLabelText('Banner text'), { target: { value: 'Woohoo, {amount} saved' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Banner design Gradient' }));
     fireEvent.click(screen.getByLabelText('Party popper with confetti when the saving goes up'));
     expect(screen.getByTestId('savings-banner')).toHaveTextContent('Woohoo, ₹201 saved');
     expect(screen.queryByTestId('savings-popper')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalled());
-    expect(apiSend.mock.calls[0][2].savingsBanner).toMatchObject({ enabled: true, text: 'Woohoo, {amount} saved', style: 'gradient', popper: false, bgColor: '#16A34A', textColor: '#FFFFFF' });
+    expect(apiSend.mock.calls[0][2].savingsBanner).toMatchObject({ enabled: true, text: 'Woohoo, {amount} saved', popper: false, bgColor: '#16A34A', textColor: '#FFFFFF' });
   });
 
   test('empty text is caught before saving', () => {

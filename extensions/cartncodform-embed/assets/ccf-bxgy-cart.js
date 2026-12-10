@@ -521,11 +521,10 @@
     '.ccfbx-view{display:block;text-align:center;margin-top:8px;font-size:13px;color:#374151}' +
     '.ccfbx-busy{opacity:.6;pointer-events:none}' +
     // Phase 99: savings banner.
-    '.ccfbx-save{position:relative;display:flex!important;align-items:center;margin:10px 0 6px;padding:12px 48px 12px 14px;border-radius:12px;background:var(--sb-bg,#16A34A);color:var(--sb-t,#fff);font-size:15px;font-weight:600;line-height:1.3;box-shadow:0 4px 14px rgba(0,0,0,.12);animation:ccfbxSaveIn .35s ease}' +
-    '.ccfbx-save b{font-weight:800}' +
-    '.ccfbx-save.s-pill{border-radius:999px;justify-content:center;text-align:center;padding:10px 48px}' +
-    '.ccfbx-save.s-gradient{box-shadow:0 6px 18px rgba(0,0,0,.18)}' +
-    '.ccfbx-pop{position:absolute;top:-16px;right:-4px;width:38px;height:38px;display:block!important;transform-origin:20% 90%;filter:drop-shadow(0 2px 2px rgba(0,0,0,.2))}' +
+    '.ccfbx-save{display:flex!important;align-items:center;gap:6px;margin:10px 0 6px;padding:10px 12px;border-radius:4px;background:var(--sb-bg,#16A34A);color:var(--sb-t,#fff);font-size:14px;font-weight:600;line-height:1.3;animation:ccfbxSaveIn .3s ease}' +
+    '.ccfbx-save b{font-weight:700}' +
+    '.ccfbx-pop{flex:0 0 auto;width:22px;height:22px;display:inline-block!important;transform-origin:20% 90%}' +
+    '.ccfbx-pop svg{width:22px;height:22px}' +
     '.ccfbx-pop svg{display:block}' +
     '.ccfbx-pop.fire{animation:ccfbxPop .6s cubic-bezier(.3,1.6,.5,1)}' +
     '@keyframes ccfbxPop{0%{transform:scale(1) rotate(0)}30%{transform:scale(1.35) rotate(-18deg)}60%{transform:scale(.95) rotate(8deg)}100%{transform:scale(1) rotate(0)}}' +
@@ -734,11 +733,6 @@
       popper: b.popper !== false,
     };
   }
-  function darker(hex, k) {
-    var n = parseInt(hex.slice(1), 16);
-    var f = function (v) { return ('0' + Math.max(0, Math.round(v * (1 - k))).toString(16)).slice(-2); };
-    return '#' + f(n >> 16 & 255) + f(n >> 8 & 255) + f(n & 255);
-  }
   // A party popper: a striped cone (triangle) with sparks, drawn in SVG.
   var POPPER_SVG = '<svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">' +
     '<path d="M6 36 L16 12 L28 24 Z" fill="#FFC83D" stroke="#B7791F" stroke-width="1.2" stroke-linejoin="round"/>' +
@@ -750,8 +744,8 @@
     var saved = cartSaved(state.cart);
     if (!b.enabled || !(saved > 0)) return '';
     var text = esc(b.text).replace(/\{amount\}/g, '<b>' + esc(money(saved)) + '</b>');
-    var bg = b.style === 'gradient' ? 'linear-gradient(120deg,' + b.bg + ',' + darker(b.bg, 0.28) + ')' : b.bg;
-    return '<div class="ccfbx-save s-' + b.style + '" role="status" data-saved="' + saved + '" style="--sb-bg:' + bg + ';--sb-t:' + b.fg + '">' +
+    // Phase 99b: one plain rectangle, the popper right after the text (the seller's sketch).
+    return '<div class="ccfbx-save" role="status" data-saved="' + saved + '" style="--sb-bg:' + b.bg + ';--sb-t:' + b.fg + '">' +
       '<span class="ccfbx-save-t">' + text + '</span>' +
       (b.popper ? '<span class="ccfbx-pop">' + POPPER_SVG + '</span>' : '') + '</div>';
   }

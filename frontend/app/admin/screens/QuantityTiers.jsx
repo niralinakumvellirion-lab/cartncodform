@@ -96,11 +96,6 @@ export const MAX_OFFER_PRODUCTS = 50;
 
 // Phase 99: the cart's "You saved ₹N" banner.
 export const DEFAULT_SAVINGS_BANNER = { enabled: true, text: 'You saved {amount}', style: 'solid', bgColor: '#16A34A', textColor: '#FFFFFF', popper: true };
-export const BANNER_STYLES = [
-  { value: 'solid', label: 'Solid' },
-  { value: 'gradient', label: 'Gradient' },
-  { value: 'pill', label: 'Pill' },
-];
 
 // Phase 93b/93c: preview on the left (stays on screen while the settings scroll), settings on the right.
 // Decided by the space this screen really has (container query), not the window: the admin page can be
@@ -820,28 +815,6 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
                       <span style={styles.hint}>{'{amount}'} becomes the money saved, e.g. ₹201. Shows once the shopper saves something.</span>
                       {errors.banner && <span style={styles.errorMsg}>{errors.banner}</span>}
                     </label>
-                    <div role="group" aria-label="Banner design" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 12 }}>
-                      {BANNER_STYLES.map((d) => (
-                        <button
-                          key={d.value}
-                          type="button"
-                          aria-pressed={savingsBanner.style === d.value}
-                          aria-label={`Banner design ${d.label}`}
-                          onClick={() => setBanner({ style: d.value })}
-                          style={{
-                            padding: 8, borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', background: '#fff',
-                            border: `${savingsBanner.style === d.value ? 2 : 1}px solid ${savingsBanner.style === d.value ? '#2C6ECB' : '#D1D5DB'}`,
-                          }}
-                        >
-                          <span style={{
-                            display: 'block', padding: '6px 4px', fontSize: 11, fontWeight: 700, color: savingsBanner.textColor,
-                            borderRadius: d.value === 'pill' ? 999 : 6,
-                            background: d.value === 'gradient' ? `linear-gradient(120deg, ${savingsBanner.bgColor}, #0B3D1F)` : savingsBanner.bgColor,
-                          }}>You saved ₹201</span>
-                          <span style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#171A22', marginTop: 6 }}>{d.label}</span>
-                        </button>
-                      ))}
-                    </div>
                     <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
                       {[['bgColor', 'Banner colour'], ['textColor', 'Text colour']].map(([k, l]) => (
                         <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#374151', fontWeight: 500 }}>
