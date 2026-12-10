@@ -37,6 +37,7 @@ const PAGE_CSS = `
 .dots{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:1;display:flex;gap:6px}.dots span{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.85)}.dots span:first-child{background:#1c1917}
 .in{padding:16px 16px 28px}
 .br{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#78716c}
+.br+.rt{margin-top:6px}
 h1{margin:6px 0 0;font-size:20px;line-height:1.3;font-weight:500}
 .rt{margin-top:8px;font-size:13px;color:#57534e}.rt b{color:#C9822B;font-weight:400;letter-spacing:1px}
 .pr{margin-top:10px;font-size:22px;font-weight:600}.pr s{margin-left:8px;font-size:15px;font-weight:400;color:#a8a29e}.pr em{margin-left:8px;font-size:14px;font-style:normal;font-weight:500;color:#2F5D50}
@@ -64,15 +65,14 @@ function pageDoc(game) {
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<link rel="stylesheet" href="https://cdn.shopify.com/static/fonts/inter/v4/styles.css">'
     + `<style>${PAGE_CSS}</style></head><body>`
-    + `<div class="hd">${ic('M4 7h16M4 12h16M4 17h16')}<b>Rangrez Studio</b><span class="cart">${ic('M6 7h12l-1 13H7L6 7zM9 7a3 3 0 016 0')}<i>2</i></span></div>`
+    + `<div class="hd">${ic('M4 7h16M4 12h16M4 17h16')}<b>My store</b><span class="cart">${ic('M6 7h12l-1 13H7L6 7zM9 7a3 3 0 016 0')}<i>2</i></span></div>`
     + '<div class="ph"><span class="tag">17% off</span><div class="dots"><span></span><span></span><span></span><span></span></div></div>'
     + '<div class="in">'
-    + '<div class="br">Rangrez Studio</div>'
-    + '<h1>Muslin cotton Navratri lehenga choli with mirror work</h1>'
+    + '<div class="br">My store</div>'
     + '<div class="rt"><b>★★★★★</b> 4.6 · 41 reviews</div>'
     + '<div class="pr">₹2,499<s>₹2,999</s><em>17% off</em></div>'
     + '<div class="tx">Inclusive of all taxes</div>'
-    + `<div id="ccf-pw-root" data-shop="preview" data-shop-name="Rangrez Studio" data-demo="1" data-demo-config="${esc(JSON.stringify(cfg))}"></div>`
+    + `<div id="ccf-pw-root" data-shop="preview" data-shop-name="My store" data-demo="1" data-demo-config="${esc(JSON.stringify(cfg))}"></div>`
     + '<div class="lb">Size <u>Find my size</u></div>'
     + '<div class="sz"><span>S</span><span class="on">M</span><span>L</span><span class="x">XL</span></div>'
     + '<div class="bt add">Add to cart</div><div class="bt buy">Buy with Cash on Delivery</div>'
