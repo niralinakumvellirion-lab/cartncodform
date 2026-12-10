@@ -7,7 +7,8 @@ const DEFAULT_ACCENT = '#4F46E5';
 // flat 'amount' off the whole bundle (e.g. Buy 2, save ₹200), or 'free' units (Buy 1 get 1 free:
 // minQty is the total units, freeQty of them cost nothing — Phase 86). One type per tier set.
 // 'bxgy' (Phase 87): buy minQty items, then pick freeQty items from a free-item pool (line property _ccf_free).
-const DISCOUNT_TYPES = ['percent', 'amount', 'free', 'bxgy'];
+// 'bundle' (Phase 96): Buy N for a set price (tier.price, shop currency) — any of the offer's products, mixed.
+const DISCOUNT_TYPES = ['percent', 'amount', 'free', 'bxgy', 'bundle'];
 const MAX_AMOUNT = 1000000;
 
 function normalizeDiscountType(val) {
@@ -55,6 +56,13 @@ function sanitizeTiers(raw, discountType = 'percent') {
       if (i > 0 && freeQty <= out[i - 1].freeQty)
         throw new Error('tiers[].freeQty must be strictly ascending');
       tier = { minQty, percent: 0, freeQty, badge: badge.slice(0, 20), subtitle: subtitle.slice(0, 40) };
+    } else if (type === 'bundle') {
+      const price = Math.round(Number(t.price) * 100) / 100;
+      if (!Number.isFinite(price) || price < 1 || price > MAX_AMOUNT)
+        throw new Error(`tiers[${i}].price must be between 1 and ${MAX_AMOUNT}`);
+      if (i > 0 && price <= out[i - 1].price)
+        throw new Error('tiers[].price must go up row by row (more items cost more)');
+      tier = { minQty, percent: 0, price, badge: badge.slice(0, 20), subtitle: subtitle.slice(0, 40) };
     } else if (type === 'bxgy') {
       const freeQty = Number(t.freeQty);
       if (!Number.isInteger(freeQty) || freeQty < 1 || freeQty > 20)
@@ -130,15 +138,34 @@ function discountedUnitPrice(price, percent) {
 }
 
 /**
+ * 'bundle' (Phase 96): how `qty` items split into set-price bundles. The biggest bundle that fits is
+ * taken first, again and again; items left over (fewer than the smallest bundle) pay their own price.
+ * Same rule in the checkout function (run.js bundleGroups), the cart bar and the widget.
+ * Returns { groups: [tier, ...], left }.
+ */
+function bundleGroups(tiers, qty) {
+  const list = (Array.isArray(tiers) ? tiers : []).filter((t) => t && Number(t.minQty) >= 1)
+    .slice().sort((a, b) => Number(a.minQty) - Number(b.minQty));
+  let left = Math.max(0, Math.floor(Number(qty) || 0));
+  const groups = [];
+  for (let i = list.length - 1; i >= 0 && left > 0;) {
+    const n = Number(list[i].minQty);
+    if (n <= left) { groups.push(list[i]); left -= n; } else i -= 1;
+  }
+  return { groups, left };
+}
+
+/**
  * Price of `qty` items under `tier` (2 dp). The single rule every copy follows
  * (checkout function, COD page, widget, admin preview):
  *   'amount'  → max(0, price × qty − amount)        (flat off the bundle)
  *   'free'    → price × max(0, qty − freeQty)         (freeQty units cost nothing)
  *   'bxgy'    → price × qty                           (the free items are other lines, picked in the cart)
  *   'percent' → discountedUnitPrice(price, %) × qty (rounded per item, as before)
+ *   'bundle'  → set-price bundles (bundleGroups over allTiers, or `tier` alone), never above full price
  *   no tier   → price × qty
  */
-function tierTotal(price, qty, tier, discountType) {
+function tierTotal(price, qty, tier, discountType, allTiers) {
   const p = Number(price) || 0;
   const q = Math.max(0, Math.floor(Number(qty) || 0));
   const full = Math.round(p * q * 100) / 100;
@@ -148,6 +175,12 @@ function tierTotal(price, qty, tier, discountType) {
     return Math.max(0, Math.round((full - (Number(tier.amount) || 0)) * 100) / 100);
   }
   if (type === 'bxgy') return full;
+  if (type === 'bundle') {
+    const { groups, left } = bundleGroups(Array.isArray(allTiers) && allTiers.length ? allTiers : [tier], q);
+    let total = Math.round(p * left * 100) / 100;
+    for (const g of groups) total += Math.min(Number(g.price) || 0, Math.round(p * Number(g.minQty) * 100) / 100);
+    return Math.round(total * 100) / 100;
+  }
   if (type === 'free') {
     const paid = Math.max(0, q - Math.max(0, Math.floor(Number(tier.freeQty) || 0)));
     return Math.round(p * paid * 100) / 100;
@@ -156,11 +189,11 @@ function tierTotal(price, qty, tier, discountType) {
 }
 
 /** Money saved on `qty` items under `tier` (2 dp, never negative). */
-function tierSaving(price, qty, tier, discountType) {
+function tierSaving(price, qty, tier, discountType, allTiers) {
   const p = Number(price) || 0;
   const q = Math.max(0, Math.floor(Number(qty) || 0));
   const full = Math.round(p * q * 100) / 100;
-  return Math.max(0, Math.round((full - tierTotal(p, q, tier, discountType)) * 100) / 100);
+  return Math.max(0, Math.round((full - tierTotal(p, q, tier, discountType, allTiers)) * 100) / 100);
 }
 
 /**
@@ -257,6 +290,7 @@ function publicTiers(tiers) {
       };
       if (Number(t.amount) > 0) out.amount = Number(t.amount);
       if (Number(t.freeQty) > 0) out.freeQty = Number(t.freeQty);
+      if (Number(t.price) > 0) out.price = Number(t.price);
       if (t.freeShipping === true) out.freeShipping = true;
       const vid = t.gift && variantNumericId(t.gift.variantId);
       if (vid) {
@@ -271,6 +305,6 @@ function publicTiers(tiers) {
 module.exports = {
   sanitizeTiers, pickTier, discountedUnitPrice, sanitizeAccentColor, DEFAULT_ACCENT,
   LAYOUTS, normalizeLayout, sanitizeTierDisplay, publicTierDisplay, publicTiers,
-  DISCOUNT_TYPES, normalizeDiscountType, tierTotal, tierSaving,
+  DISCOUNT_TYPES, normalizeDiscountType, tierTotal, tierSaving, bundleGroups,
   sanitizeGift, variantNumericId, hasFreeShipping, perksFor, sanitizeCombinesWith, COMBINE_KEYS,
 };

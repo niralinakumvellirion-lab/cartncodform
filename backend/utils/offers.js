@@ -194,7 +194,7 @@ function sanitizeOffer(raw, base) {
 
   // The discount type and the tier values belong together, so a type change must come with its tiers.
   if (src.discountType !== undefined) {
-    if (!DISCOUNT_TYPES.includes(src.discountType)) throw new Error('discountType must be "percent", "amount", "free" or "bxgy"');
+    if (!DISCOUNT_TYPES.includes(src.discountType)) throw new Error('discountType must be "percent", "amount", "free", "bxgy" or "bundle"');
     if (src.tiers === undefined && src.discountType !== volume.discountType)
       throw new Error('discountType must be sent together with tiers');
     volume.discountType = src.discountType;
@@ -336,6 +336,9 @@ function offerCoverage(offer, offers) {
   return { targetMode: 'all', targetIds: [], excludeIds };
 }
 
+// Offers with the cart progress bar: Buy X get Y free (both kinds) and Buy N for a set price (Phase 96).
+const CART_OFFER_TYPES = ['bxgy', 'free', 'bundle'];
+
 function publicOffer(offer, offers) {
   if (!offer || !offer.enabled || !hasTiers(offer)) return { ...NO_OFFER, ...publicTierDisplay({}) };
   const v = offer.volume;
@@ -350,8 +353,8 @@ function publicOffer(offer, offers) {
     tiers: publicTiers(v.tiers),
     ...(normalizeDiscountType(v.discountType) === 'bxgy' ? { freeItems: publicFreeItems(v.freeItems) } : {}),
     // Phase 92b/92e: cart offers send which products count (the cart lists them and labels the others).
-    ...(['bxgy', 'free'].includes(normalizeDiscountType(v.discountType)) ? offerCoverage(offer, offers) : {}),
-    ...(['bxgy', 'free'].includes(normalizeDiscountType(v.discountType)) ? {
+    ...(CART_OFFER_TYPES.includes(normalizeDiscountType(v.discountType)) ? offerCoverage(offer, offers) : {}),
+    ...(CART_OFFER_TYPES.includes(normalizeDiscountType(v.discountType)) ? {
       progressColor: /^#[0-9A-Fa-f]{6}$/.test(String(v.progressColor || '')) ? v.progressColor : '#16A34A',
       progressStyle: PROGRESS_STYLES.includes(v.progressStyle) ? v.progressStyle : 'circles',
     } : {}),

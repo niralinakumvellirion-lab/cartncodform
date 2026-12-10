@@ -192,6 +192,72 @@ function bxgyCandidates(input, config) {
 }
 
 /**
+ * 'bundle' (Phase 96): how n items split into set-price bundles — the biggest bundle that fits first,
+ * again and again. Same rule as backend/utils/quantityTiers.bundleGroups. Returns [tier, ...].
+ */
+function bundleGroups(tiers, n) {
+  const list = (tiers || []).filter((t) => t && Number(t.minQty) >= 1)
+    .slice().sort((a, b) => Number(a.minQty) - Number(b.minQty));
+  let left = Math.max(0, Math.floor(Number(n) || 0));
+  const groups = [];
+  for (let i = list.length - 1; i >= 0 && left > 0;) {
+    const q = Number(list[i].minQty);
+    if (q <= left) { groups.push(list[i]); left -= q; } else i -= 1;
+  }
+  return groups;
+}
+
+/**
+ * 'bundle' (Phase 96): Buy N for a set price. Every covered item in the cart counts (products mixed).
+ * Items are bundled dearest first, so the shopper gets the biggest saving; each bundle saves
+ * (its items' prices − the set price), never below 0. One candidate with the whole saving, spread
+ * by Shopify over the bundled units, so it never clashes with itself on a line.
+ */
+function bundleCandidates(input, config) {
+  const lines = (input && input.cart && input.cart.lines) || [];
+  const rate = Number(input && input.presentmentCurrencyRate) || 1;
+  const currency = (input && input.cart && input.cart.cost && input.cart.cost.subtotalAmount &&
+    input.cart.cost.subtotalAmount.currencyCode) || '';
+  const units = [];
+  for (const line of lines) {
+    if (!line.merchandise || line.merchandise.__typename !== 'ProductVariant') continue;
+    if (isGiftLine(line) || isFreeLine(line)) continue;
+    if (!coversProduct(config, line.merchandise.product.id)) continue;
+    const cents = Math.round(Number(line.cost && line.cost.amountPerQuantity && line.cost.amountPerQuantity.amount) * 100);
+    if (!Number.isFinite(cents) || cents <= 0) continue;
+    for (let k = 0; k < (Number(line.quantity) || 0); k++) units.push({ id: line.id, cents });
+  }
+  units.sort((a, b) => b.cents - a.cents);
+  const groups = bundleGroups(config.tiers, units.length);
+  let pos = 0;
+  let offCents = 0;
+  const qtyByLine = Object.create(null);
+  const order = [];
+  let shown = null;
+  for (const tier of groups) {
+    const n = Number(tier.minQty);
+    const part = units.slice(pos, pos + n);
+    pos += n;
+    const sum = part.reduce((a, u) => a + u.cents, 0);
+    const priceCents = Math.round(Number(tier.price) * rate * 100);
+    const off = sum - priceCents;
+    if (!(priceCents > 0) || off <= 0) continue;
+    offCents += off;
+    if (!shown) shown = { n, price: Math.round(Number(tier.price) * rate * 100) / 100 };
+    for (const u of part) {
+      if (!qtyByLine[u.id]) { qtyByLine[u.id] = 0; order.push(u.id); }
+      qtyByLine[u.id] += 1;
+    }
+  }
+  if (offCents <= 0) return [];
+  return [{
+    targets: order.map((id) => ({ cartLine: { id, quantity: qtyByLine[id] } })),
+    value: { fixedAmount: { amount: (offCents / 100).toFixed(2), appliesToEachItem: false } },
+    message: `Buy ${shown.n} for ${formatAmount(shown.price, currency)}`,
+  }];
+}
+
+/**
  * Shopify Function entry point for cart.lines.discounts.generate.run.
  * - Each product that reaches a tier gets that tier's % or flat amount on its lines.
  * - If a reached tier has a free gift and the cart holds that gift (as a gift line),
@@ -201,6 +267,12 @@ function bxgyCandidates(input, config) {
 function run(input) {
   const config = readConfig(input);
   if (!config) return noDiscount();
+
+  if (config.discountType === 'bundle') {
+    const c = bundleCandidates(input, config);
+    if (c.length === 0) return noDiscount();
+    return { operations: [{ productDiscountsAdd: { candidates: c, selectionStrategy: 'ALL' } }] };
+  }
 
   if (config.discountType === 'bxgy') {
     const c = bxgyCandidates(input, config);
@@ -323,4 +395,6 @@ module.exports = {
   coversProduct,
   freeUnits,
   bxgyCandidates,
+  bundleGroups,
+  bundleCandidates,
 };
