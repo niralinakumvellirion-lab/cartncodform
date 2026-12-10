@@ -10,6 +10,9 @@
  *   amount  → "Amount off products": tier.amount off the items together, minimum tier.minQty items
  *   free    → "Buy X get Y": buy minQty - freeQty, get freeQty of the same products free
  *   bxgy    → "Buy X get Y": buy minQty, get freeQty free from the free-item pool
+ *   bundle  → "Amount off products": (unit price × minQty − set price) off, minimum minQty items.
+ *             Exact only when all the offer's products share one price (Phase 96b): offerSync checks
+ *             that and passes opts.unitPrice. The saving applies once per order.
  *
  * Not covered here (function only): free shipping and free gift perks on a tier.
  */
@@ -75,9 +78,29 @@ function nativeDiscountInputs(offer, opts = {}) {
   const base = discountTitle(offer);
   const out = [];
 
-  // Phase 96: Shopify's built-in discounts cannot set "N items for a price"; only our function can.
+  // Phase 96b: "N for a set price" as "N items, X off" — only when all the offer's products share one price.
   if (type === 'bundle') {
-    throw new Error('"Buy N for a set price" needs the app\'s discount function, which Shopify runs for this store only on Shopify Plus. Use another offer type.');
+    const unit = Number(opts.unitPrice);
+    if (!(unit > 0)) throw new Error('"Buy N for a set price" needs all the offer\'s products to have the same price.');
+    for (const t of tiers) {
+      const minQty = Number(t.minQty);
+      const off = Math.round((unit * minQty - (Number(t.price) || 0)) * 100) / 100;
+      if (!(off > 0)) continue;
+      out.push({
+        kind: 'basic',
+        input: {
+          title: `${base} · ${minQty} for ${Number(t.price)}`.slice(0, 255),
+          startsAt,
+          combinesWith,
+          minimumRequirement: { quantity: { greaterThanOrEqualToQuantity: String(minQty) } },
+          customerGets: {
+            value: { discountAmount: { amount: off.toFixed(2), appliesOnEachItem: false } },
+            items: targetItems(offer, { ...opts, allowAll: false }),
+          },
+        },
+      });
+    }
+    return out;
   }
   for (const t of tiers) {
     const minQty = Number(t.minQty);
@@ -121,4 +144,21 @@ function nativeDiscountInputs(offer, opts = {}) {
   return out;
 }
 
-module.exports = { ALL_PRODUCTS_HANDLE, isPlusRequiredError, nativeDiscountInputs, needsAllCollection, productGids };
+/**
+ * Phase 96b: the one price every product shares, from their price ranges [{ min, max }] (shop currency).
+ * Throws a clear message when the products (or a product's sizes) have different prices.
+ */
+function sharedUnitPrice(ranges) {
+  const list = (ranges || []).filter(Boolean);
+  if (!list.length) throw new Error('"Buy N for a set price" needs at least one product.');
+  const first = Number(list[0].min);
+  for (const r of list) {
+    if (Number(r.min) !== first || Number(r.max) !== first) {
+      throw new Error('"Buy N for a set price" on this store needs all the offer\'s products (and their sizes) to have the same price.');
+    }
+  }
+  if (!(first > 0)) throw new Error('"Buy N for a set price" needs products with a price.');
+  return first;
+}
+
+module.exports = { sharedUnitPrice, ALL_PRODUCTS_HANDLE, isPlusRequiredError, nativeDiscountInputs, needsAllCollection, productGids };
