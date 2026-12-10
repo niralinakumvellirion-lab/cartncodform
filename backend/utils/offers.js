@@ -36,7 +36,7 @@ const DEFAULT_VOLUME = {
   combinesWith: { productDiscounts: false, orderDiscounts: false, shippingDiscounts: false },
   tiers: DEFAULT_TIERS,
   freeItems: { mode: 'any', products: [] },
-  progressColor: '#16A34A',
+  progressColor: '#1A1A1A',
   colorMode: 'theme',
   ownButton: true,
   progressStyle: 'circles',
@@ -182,7 +182,7 @@ function sanitizeOffer(raw, base) {
     variantPicker: bv.variantPicker === true,
     combinesWith: sanitizeCombinesWith(bv.combinesWith),
     tiers: Array.isArray(bv.tiers) ? bv.tiers : DEFAULT_TIERS,
-    progressColor: /^#[0-9A-Fa-f]{6}$/.test(String(bv.progressColor || '')) ? bv.progressColor : '#16A34A',
+    progressColor: /^#[0-9A-Fa-f]{6}$/.test(String(bv.progressColor || '')) ? bv.progressColor : '#1A1A1A',
     colorMode: colorModeOf(bv),
     ownButton: bv.ownButton !== false,
     progressStyle: PROGRESS_STYLES.includes(bv.progressStyle) ? bv.progressStyle : 'circles',
@@ -386,7 +386,7 @@ function publicOffer(offer, offers) {
     // Phase 92b/92e: cart offers send which products count (the cart lists them and labels the others).
     ...(CART_OFFER_TYPES.includes(normalizeDiscountType(v.discountType)) ? offerCoverage(offer, offers) : {}),
     ...(CART_OFFER_TYPES.includes(normalizeDiscountType(v.discountType)) ? {
-      progressColor: /^#[0-9A-Fa-f]{6}$/.test(String(v.progressColor || '')) ? v.progressColor : '#16A34A',
+      progressColor: /^#[0-9A-Fa-f]{6}$/.test(String(v.progressColor || '')) ? v.progressColor : '#1A1A1A',
       progressStyle: PROGRESS_STYLES.includes(v.progressStyle) ? v.progressStyle : 'circles',
       savingsBanner: savingsBannerOf(v.savingsBanner),
     } : {}),
