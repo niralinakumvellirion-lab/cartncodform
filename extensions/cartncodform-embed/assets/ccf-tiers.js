@@ -342,7 +342,8 @@
     // Phase 89: the box has its own Add to cart button; the theme's Add to cart, quantity and Buy it now hide.
     // Phase 93e: 'free' offers show the tiers view only: the shopper adds items to the cart as usual
     // and the cart shows the steps. So nothing is picked here and the theme's own Add to cart stays.
-    var banner = config.discountType === 'free';
+    // Phase 96: "Buy N for a set price" too (products mix in the cart, so nothing is picked here).
+    var banner = config.discountType === 'free' || config.discountType === 'bundle';
     var ownButton = config.ownButton !== false && !isSample && !banner;
     var heading = String(config.heading || 'Buy more, save more');
     var layout = (config.layout === 'list' || config.layout === 'rows') ? config.layout : 'cards';
@@ -358,6 +359,12 @@
     var isFree = config.discountType === 'free';
     // 'bxgy' (Phase 87): buy tier.minQty, then pick tier.freeQty free items in the cart panel.
     var isPick = config.discountType === 'bxgy';
+    // 'bundle' (Phase 96): tier.minQty items for tier.price (shop currency), any of the offer's products.
+    var isBundle = config.discountType === 'bundle';
+    function bundleMinor(tier) {
+      var rate = Number(window.Shopify && window.Shopify.currency && window.Shopify.currency.rate) || 1;
+      return Math.round((Number(tier.price) || 0) * rate * 100);
+    }
 
     // Flat amount in the shopper's currency, in minor units (paise / cents).
     function amountMinor(tier) {
@@ -372,12 +379,21 @@
       if (isAmount) return Math.max(0, full - amountMinor(tier));
       if (isFree) return variantPricePaise * Math.max(0, qty - (Number(tier.freeQty) || 0));
       if (isPick) return full;
+      if (isBundle) {
+        // Biggest bundle first, again and again; leftovers at their own price (quantityTiers.bundleGroups).
+        var left = qty, sum = 0;
+        for (var bi = tiers.length - 1; bi >= 0 && left > 0;) {
+          if (tiers[bi].minQty <= left) { sum += Math.min(bundleMinor(tiers[bi]), variantPricePaise * tiers[bi].minQty); left -= tiers[bi].minQty; } else bi -= 1;
+        }
+        return sum + variantPricePaise * left;
+      }
       return Math.round(discountedUnitPricePaise(variantPricePaise, tier.percent)) * qty;
     }
 
     // "10% off" / "10% OFF", or "Save ₹200" / "SAVE ₹200" for flat tiers.
     function offText(tier, upper) {
       if (isFree || isPick) return (Number(tier.freeQty) || 0) + (upper ? ' FREE' : ' free');
+      if (isBundle) return (upper ? 'FOR ' : 'for ') + formatMoney(bundleMinor(tier));
       if (isAmount) return (upper ? 'SAVE ' : 'Save ') + formatMoney(amountMinor(tier));
       return tier.percent + (upper ? '% OFF' : '% off');
     }
@@ -386,6 +402,7 @@
     function buyText(tier) {
       if (isFree) return 'Buy ' + (tier.minQty - (Number(tier.freeQty) || 0)) + ' get ' + (Number(tier.freeQty) || 0) + ' free';
       if (isPick) return 'Buy ' + tier.minQty + ' get ' + (Number(tier.freeQty) || 0) + ' free';
+      if (isBundle) return 'Buy ' + tier.minQty + ' for ' + formatMoney(bundleMinor(tier));
       return 'Buy ' + tier.minQty;
     }
 
