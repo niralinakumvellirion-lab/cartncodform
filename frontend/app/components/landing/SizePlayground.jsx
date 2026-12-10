@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import PhoneFrame from './PhoneFrame';
 import { PAGE_CSS } from './GamesPlayground';
 
@@ -19,6 +19,8 @@ fieldset{border:0;margin:16px 0 0;padding:0}legend{padding:0;font-size:13px;font
 button.bt{width:100%;font:inherit;font-size:15px;font-weight:600;cursor:pointer;background:#fff;color:#1c1917}
 button.bt.ok{background:#2F5D50;border-color:#2F5D50;color:#fff}
 #ccf-sf-root{margin-top:12px}
+.tapdot{position:fixed;z-index:2147483647;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(79,70,229,.28);border:2px solid rgba(79,70,229,.75);pointer-events:none;animation:tap .7s ease-out forwards}
+@keyframes tap{0%{transform:scale(.4);opacity:0}30%{transform:scale(1);opacity:1}100%{transform:scale(1.25);opacity:0}}
 `;
 
 // Answers the size finder's calls to the app (/apps/cartncodform/size-finder/...) with the same maths the server uses.
@@ -90,26 +92,96 @@ const STEPS = [
   ['Get the size', 'Close, recommended and roomy sizes, then add to cart in one tap.'],
 ];
 
+// The demo that plays by itself: the same taps a shopper makes, with a finger mark on each one.
+// It stops for good the moment the seller touches the phone, so they can carry on by hand.
+const AUTO = [
+  [1600, /^Find my ideal size/],
+  [1500, /^Woman/],
+  [2600, /^Continue$/],
+  [1500, /^Balanced/],
+  [800, /^Continue$/],
+  [6200, /^Add to cart$/],
+  [3200, null], // start again
+];
+
+function useAutoplay(frameRef, round, auto, onLoop) {
+  useEffect(() => {
+    if (!auto) return undefined;
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    let stopped = false;
+    let timer;
+    const doc = () => frameRef.current && frameRef.current.contentDocument;
+    const tap = (el) => {
+      const d = doc();
+      const r = el.getBoundingClientRect();
+      const dot = d.createElement('div');
+      dot.className = 'tapdot';
+      dot.style.left = `${r.left + r.width / 2}px`;
+      dot.style.top = `${r.top + r.height / 2}px`;
+      d.body.appendChild(dot);
+      setTimeout(() => dot.remove(), 800);
+    };
+    const step = (i) => {
+      if (stopped) return;
+      const [ms, re] = AUTO[i];
+      timer = setTimeout(() => {
+        if (stopped) return;
+        if (!re) { onLoop(); return; }
+        const d = doc();
+        const btn = d && [...d.querySelectorAll('button')].find((b) => re.test(b.textContent.trim()));
+        if (btn) {
+          tap(btn);
+          setTimeout(() => { if (!stopped) btn.click(); }, 260);
+        }
+        step(i + 1);
+      }, ms);
+    };
+    step(0);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [frameRef, round, auto, onLoop]);
+}
+
 export default function SizePlayground() {
   const [round, setRound] = useState(0);
+  const [auto, setAuto] = useState(true);
+  const frameRef = useRef(null);
+  const loopRef = useRef(() => setRound((r) => r + 1));
+  useAutoplay(frameRef, round, auto, loopRef.current);
+  // A real touch or key press inside the phone hands it over to the seller.
+  const onLoad = () => {
+    const d = frameRef.current && frameRef.current.contentDocument;
+    if (!d) return;
+    const mine = (e) => { if (e.isTrusted) setAuto(false); };
+    d.addEventListener('pointerdown', mine, true);
+    d.addEventListener('keydown', mine, true);
+  };
   return (
     <div className="grid gap-8 md:grid-cols-[auto_1fr] md:items-center">
       <div className="flex flex-col items-center">
         <PhoneFrame width={290}>
           <iframe
             key={round}
+            ref={frameRef}
+            onLoad={onLoad}
             title="Find my size on a product page, clickable demo"
             srcDoc={pageDoc()}
             className="h-full w-full border-0 bg-white"
           />
         </PhoneFrame>
-        <button
-          type="button"
-          onClick={() => setRound((r) => r + 1)}
-          className="mt-4 text-[13px] text-stone-700 underline decoration-stone-300 underline-offset-4 hover:decoration-stone-700"
-        >
-          Reset the page
-        </button>
+        {auto ? (
+          <p className="mt-4 flex items-center gap-2 text-[13px] text-stone-700">
+            <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#2F5D50] opacity-60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-[#2F5D50]" /></span>
+            Playing by itself. Tap the phone to try it.
+          </p>
+        ) : (
+          <button
+            type="button"
+            onClick={() => { setAuto(true); setRound((r) => r + 1); }}
+            className="mt-4 text-[13px] text-stone-700 underline decoration-stone-300 underline-offset-4 hover:decoration-stone-700"
+          >
+            Watch the demo again
+          </button>
+        )}
       </div>
       <div>
         <p className="text-[15px] font-medium text-stone-900">Try it in the phone</p>

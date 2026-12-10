@@ -62,9 +62,11 @@ export default function Hero() {
               href={`#chapter-${i + 1}`}
               className={`group shrink-0 snap-start ${i % 2 === 1 ? 'lg:mt-10' : ''}`}
             >
-              <PhoneFrame width={196} mode={s.lock ? 'lock' : 'browser'}>
-                {s.screen}
-              </PhoneFrame>
+              <div className="lp-anim" style={{ animation: `phoneFloat 6s ease-in-out ${i * 0.7}s infinite` }}>
+                <PhoneFrame width={196} mode={s.lock ? 'lock' : 'browser'}>
+                  {s.screen}
+                </PhoneFrame>
+              </div>
               <p className="mt-3 flex items-baseline gap-2 text-[14px] text-stone-900">
                 <span className="font-display text-[18px] text-stone-400">{s.n}</span>
                 <span className="group-hover:underline underline-offset-4">{s.label}</span>
