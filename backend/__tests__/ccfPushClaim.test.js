@@ -671,3 +671,56 @@ describe('unlock sheet: Google sign-in and mobile look (phase 105)', () => {
     expect(n.style.background).not.toContain('gradient');
   });
 });
+
+describe('popup shows once per shopper (phase 105b)', () => {
+  const $ = (id) => document.getElementById(id);
+  afterEach(() => { delete window.Notification; });
+  function page() {
+    window.Notification = { permission: 'default' };
+    return loadProductPage();
+  }
+
+  test('seen once, it does not come back on a later visit (new session)', () => {
+    let t = page();
+    t.showSoftPrompt('page_load', null);
+    expect($('ccf-push-prompt')).not.toBeNull();
+    sessionStorage.clear();
+    document.body.innerHTML = '';
+    t.showSoftPrompt('page_load', null);
+    expect($('ccf-push-prompt')).toBeNull();
+  });
+
+  test('opening the unlock window counts as the popup', () => {
+    const t = page();
+    t.openUnlockSheet('line', 15);
+    document.getElementById('ccf-unlock-close').click();
+    t.showSoftPrompt('page_load', null);
+    expect($('ccf-push-prompt')).toBeNull();
+  });
+
+  test('Google sign-in in the unlock window stops the popup for good', () => {
+    const t = page();
+    t.setGoogleOn(true);
+    t.openUnlockSheet('line', 15);
+    let opened = '';
+    window.open = jest.fn((u) => { opened = u; return {}; });
+    $('ccf-unlock-google').click();
+    const nonce = new URL(opened).searchParams.get('nonce');
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://api.shopireachboost.com',
+      data: { type: 'ccf-google', nonce, ok: true, email: 'asha@example.com', name: 'Asha K' },
+    }));
+    document.body.innerHTML = '';
+    sessionStorage.clear();
+    t.showSoftPrompt('page_load', null);
+    expect($('ccf-push-prompt')).toBeNull();
+    expect(localStorage.getItem('ccf_known_email')).toContain('asha@example.com');
+  });
+
+  test('a shopper who already left an email never gets the popup', () => {
+    const t = page();
+    localStorage.setItem('ccf_known_email', JSON.stringify({ email: 'a@b.co', ts: 1 }));
+    t.showSoftPrompt('page_load', null);
+    expect($('ccf-push-prompt')).toBeNull();
+  });
+});
