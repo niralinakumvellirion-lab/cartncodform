@@ -55,8 +55,12 @@ describe('product-page box', () => {
     const t = loadProductPage();
     t.injectProductNudge();
     expect(nudge()).not.toBeNull();
-    expect(nudge().textContent).toContain('Unlock 15% off this order');
-    expect(document.getElementById('ccf-nudge-email')).not.toBeNull();
+    // Phase 100: a price line first; the email field lives in the sheet it opens.
+    expect(nudge().textContent).toContain('15% off this order');
+    expect(nudge().textContent).toContain('Unlock this price');
+    nudge().click();
+    expect(document.getElementById('ccf-unlock-sheet')).not.toBeNull();
+    expect(document.getElementById('ccf-unlock-email')).not.toBeNull();
   });
 
   test('code already unlocked (another tab, no session flag): shows the code, no email field', () => {
@@ -84,7 +88,7 @@ describe('product-page box', () => {
     expect(t.getClaim()).toBeNull();
     expect(localStorage.getItem('ccf_claimed_discount')).toBeNull();
     t.injectProductNudge();
-    expect(nudge().textContent).toContain('Unlock 15% off this order');
+    expect(nudge().textContent).toContain('Unlock this price');
   });
 
   test('the code is escaped in the box', () => {
@@ -126,5 +130,135 @@ describe('remembering the claim', () => {
     const saved = JSON.parse(localStorage.getItem('ccf_claimed_discount'));
     expect(saved.exp).toBeGreaterThanOrEqual(before + 3 * 86400000);
     expect(saved.exp).toBeLessThan(before + 3 * 86400000 + 5000);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 100 — Unlock your price
+// ---------------------------------------------------------------------------
+function addVariants(selected, variants) {
+  const el = document.createElement('script');
+  el.type = 'application/json';
+  el.id = 'ccf-unlock-variants';
+  el.textContent = JSON.stringify({ selected, variants });
+  document.body.appendChild(el);
+}
+
+describe('unlock your price', () => {
+  afterEach(() => { delete window.Notification; delete window.Shopify; });
+
+  test('shows the real was / now price from the variant data', () => {
+    const t = loadProductPage();
+    addVariants(11, [{ id: 11, price: 149900 }, { id: 12, price: 199900 }]);
+    t.injectProductNudge();
+    const txt = nudge().textContent.replace(/\s+/g, ' ');
+    expect(txt).toContain('1,499');
+    expect(txt).toContain('1,274');   // 149900 * 0.85 = 127415 -> ₹1,274.15
+    expect(t.unlockPrices(15).nowMinor).toBe(127415);
+  });
+
+  test('follows the variant the shopper picked', () => {
+    const t = loadProductPage();
+    document.querySelector('form').setAttribute('action', '/cart/add');
+    const input = document.createElement('input');
+    input.name = 'id'; input.value = '12';
+    document.querySelector('form').appendChild(input);
+    addVariants(11, [{ id: 11, price: 100000 }, { id: 12, price: 200000 }]);
+    expect(t.unlockPrices(10).nowMinor).toBe(180000);
+  });
+
+  test('no line when the seller turned unlock off', () => {
+    const t = loadProductPage();
+    t.setDiscountConfig({ ...DISCOUNT_CONFIG, unlock: { enabled: false } });
+    t.injectProductNudge();
+    expect(nudge()).toBeNull();
+  });
+
+  test('no line when no rule can be used (push only, push not possible here)', () => {
+    const t = loadProductPage();
+    t.setDiscountConfig({ ...DISCOUNT_CONFIG, emailDiscount: { enabled: false, percentage: 15 }, pushDiscount: { enabled: true, percentage: 10 } });
+    t.injectProductNudge();
+    expect(nudge()).toBeNull();
+  });
+
+  test('push subscribers only get the email path in the sheet', () => {
+    window.Notification = { permission: 'granted' };
+    const t = loadProductPage();
+    t.setDiscountConfig({ ...DISCOUNT_CONFIG, pushDiscount: { enabled: true, percentage: 10 } });
+    t.openUnlockSheet('line', 15);
+    expect(document.getElementById('ccf-unlock-email-btn')).not.toBeNull();
+    expect(document.getElementById('ccf-unlock-push-btn')).toBeNull();
+  });
+
+  test('closing the sheet stops the soft trigger for this session', () => {
+    const t = loadProductPage();
+    t.openUnlockSheet('line', 15);
+    document.getElementById('ccf-unlock-close').click();
+    expect(document.getElementById('ccf-unlock-sheet')).toBeNull();
+    expect(sessionStorage.getItem('ccf_unlock_skip')).toBe('1');
+  });
+
+  test('an invalid email is not sent', () => {
+    const t = loadProductPage();
+    const f = jest.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
+    window.fetch = f;
+    t.openUnlockSheet('line', 15);
+    document.getElementById('ccf-unlock-email').value = 'nope';
+    document.getElementById('ccf-unlock-email-btn').click();
+    expect(document.getElementById('ccf-unlock-hint').style.display).toBe('');
+    expect(f).not.toHaveBeenCalledWith(expect.stringContaining('generate-discount'), expect.anything());
+  });
+
+  test('a valid email mints a code and swaps the line for "Your price"', async () => {
+    const t = loadProductPage();
+    addVariants(11, [{ id: 11, price: 100000 }]);
+    t.injectProductNudge();
+    const f = jest.fn((url) => Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve(String(url).indexOf('generate-discount') !== -1
+        ? { code: 'EMAIL_ABC123', percentage: 15, expiryDays: 7 }
+        : { token: 'cart-1?key=x' }),
+    }));
+    window.fetch = f;
+    t.openUnlockSheet('line', 15);
+    document.getElementById('ccf-unlock-email').value = 'shopper@example.com';
+    document.getElementById('ccf-unlock-email-btn').click();
+    await new Promise((r) => setTimeout(r, 20));
+    const call = f.mock.calls.find((c) => String(c[0]).indexOf('generate-discount') !== -1);
+    const body = JSON.parse(call[1].body);
+    expect(body).toMatchObject({ action: 'email', email: 'shopper@example.com', cartToken: 'cart-1' });
+    expect(document.getElementById('ccf-unlock-sheet').textContent).toContain('EMAIL_ABC123');
+    expect(nudge().getAttribute('data-ccf-claimed')).toBe('1');
+    expect(nudge().textContent).toContain('Your price');
+    expect(t.getClaim()).toMatchObject({ code: 'EMAIL_ABC123' });
+  });
+});
+
+describe('first-touch ad source', () => {
+  test('keeps utm + click kind, never the click id', () => {
+    const t = loadProductPage();
+    window.history.pushState({}, '', '/products/choli?utm_source=facebook&utm_medium=paid_social&utm_campaign=diwali&fbclid=SECRET123');
+    t.captureFirstTouch();
+    const ft = t.firstTouch();
+    expect(ft).toMatchObject({ source: 'facebook', medium: 'paid_social', campaign: 'diwali', clickType: 'fbclid', landingType: 'product' });
+    expect(localStorage.getItem('ccf_first_touch')).not.toContain('SECRET123');
+    window.history.pushState({}, '', '/');
+  });
+
+  test('the first source wins over a later one', () => {
+    const t = loadProductPage();
+    window.history.pushState({}, '', '/?utm_source=google&gclid=1');
+    t.captureFirstTouch();
+    window.history.pushState({}, '', '/?utm_source=instagram');
+    t.captureFirstTouch();
+    expect(t.firstTouch().source).toBe('google');
+    window.history.pushState({}, '', '/');
+  });
+
+  test('plain visits store nothing', () => {
+    const t = loadProductPage();
+    window.history.pushState({}, '', '/products/x');
+    t.captureFirstTouch();
+    expect(t.firstTouch()).toBeUndefined();
   });
 });

@@ -168,6 +168,17 @@ router.post('/', async (req, res) => {
         pushToken: token || null,
       }, { lastSeenAt: new Date() })
         .then((profile) => {
+          // Phase 100 — store the first ad/landing source once; never overwrite.
+          if (profile?._id && !(profile.firstTouch && profile.firstTouch.at)) {
+            const { sanitizeFirstTouch } = require('../utils/firstTouch');
+            const ft = sanitizeFirstTouch(body.firstTouch);
+            if (ft) {
+              Profile.updateOne(
+                { _id: profile._id, 'firstTouch.at': null },
+                { $set: { firstTouch: ft } }
+              ).catch((err) => console.error('[events] firstTouch save error:', err.message));
+            }
+          }
           if (profile?._id) {
             computeSignalsForProfile(profile._id, shop)
               .then(() => {
