@@ -30,8 +30,8 @@ const req = (query) => ({ query, protocol: 'https', headers: { host: 'api.exampl
 beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(console, 'error').mockImplementation(() => {});
-  process.env.GOOGLE_CLIENT_ID = 'cid.apps.googleusercontent.com';
-  process.env.GOOGLE_CLIENT_SECRET = 'secret';
+  process.env.SHOPPER_GOOGLE_CLIENT_ID = 'cid.apps.googleusercontent.com';
+  process.env.SHOPPER_GOOGLE_CLIENT_SECRET = 'secret';
   process.env.BACKEND_URL = 'https://api.example.com';
   Store.findOne.mockReturnValue({ select: () => ({ lean: () => Promise.resolve({ shopDomain: SHOP }) }) });
 });
@@ -75,7 +75,7 @@ describe('GET /start', () => {
     res = mockRes();
     await start(req({ shop: SHOP, origin: 'https://store.com', nonce: 'abcdefgh12' }), res);
     expect(res.statusCode).toBe(404);
-    delete process.env.GOOGLE_CLIENT_ID;
+    delete process.env.SHOPPER_GOOGLE_CLIENT_ID;
     res = mockRes();
     await start(req({ shop: SHOP, origin: 'https://store.com', nonce: 'abcdefgh12' }), res);
     expect(res.statusCode).toBe(503);
@@ -136,6 +136,16 @@ describe('GET /callback', () => {
 
 test('googleConfigured follows the env', () => {
   expect(router.googleConfigured()).toBe(true);
-  delete process.env.GOOGLE_CLIENT_SECRET;
+  delete process.env.SHOPPER_GOOGLE_CLIENT_SECRET;
   expect(router.googleConfigured()).toBe(false);
+});
+
+test('the staff login client (GOOGLE_CLIENT_ID) alone does not turn the shopper button on', () => {
+  delete process.env.SHOPPER_GOOGLE_CLIENT_ID;
+  delete process.env.SHOPPER_GOOGLE_CLIENT_SECRET;
+  process.env.GOOGLE_CLIENT_ID = 'staff-client';
+  process.env.GOOGLE_CLIENT_SECRET = 'staff-secret';
+  expect(router.googleConfigured()).toBe(false);
+  delete process.env.GOOGLE_CLIENT_ID;
+  delete process.env.GOOGLE_CLIENT_SECRET;
 });

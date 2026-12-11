@@ -8,7 +8,8 @@
  * included), so no per-store Google setup. The profile is saved here, on the
  * server, so the seller gets the name and email even if the page closes.
  *
- * Needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET; without them the popup
+ * Needs SHOPPER_GOOGLE_CLIENT_ID and SHOPPER_GOOGLE_CLIENT_SECRET (own names:
+ * GOOGLE_CLIENT_ID is the platform staff login's client); without them the popup
  * never shows the button (popup-config googleSignIn:false) and these routes
  * answer 503. Never logs the email, name or tokens.
  */
@@ -22,8 +23,12 @@ const SHOP_RE = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
 const NONCE_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const STATE_MAX_AGE_MS = 10 * 60 * 1000;
 
+// Phase 104b: the shopper sign-in has its own Google client, apart from the
+// platform staff login (which owns GOOGLE_CLIENT_ID).
+function clientId() { return process.env.SHOPPER_GOOGLE_CLIENT_ID || ''; }
+function clientSecret() { return process.env.SHOPPER_GOOGLE_CLIENT_SECRET || ''; }
 function googleConfigured() {
-  return !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+  return !!(clientId() && clientSecret());
 }
 
 function backendUrl(req) {
@@ -31,7 +36,7 @@ function backendUrl(req) {
 }
 
 function stateSecret() {
-  return process.env.GOOGLE_STATE_SECRET || process.env.GOOGLE_CLIENT_SECRET || process.env.SHOPIFY_API_SECRET || '';
+  return process.env.GOOGLE_STATE_SECRET || clientSecret() || process.env.SHOPIFY_API_SECRET || '';
 }
 
 // https origin only (no path), as the storefront's window.location.origin.
@@ -94,7 +99,7 @@ router.get('/start', async (req, res) => {
     return res.status(500).send('Please try again.');
   }
   const params = new URLSearchParams({
-    client_id: process.env.GOOGLE_CLIENT_ID,
+    client_id: clientId(),
     redirect_uri: `${backendUrl(req)}/auth/google/callback`,
     response_type: 'code',
     scope: 'openid email profile',
@@ -116,8 +121,8 @@ router.get('/callback', async (req, res) => {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         code: String(req.query.code),
-        client_id: process.env.GOOGLE_CLIENT_ID,
-        client_secret: process.env.GOOGLE_CLIENT_SECRET,
+        client_id: clientId(),
+        client_secret: clientSecret(),
         redirect_uri: `${backendUrl(req)}/auth/google/callback`,
         grant_type: 'authorization_code',
       }).toString(),
@@ -127,7 +132,7 @@ router.get('/callback', async (req, res) => {
     // Google checks the ID token's signature and expiry here.
     const infoRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(tokens.id_token)}`);
     const info = await infoRes.json();
-    if (!info || info.aud !== process.env.GOOGLE_CLIENT_ID) return fail('google_error');
+    if (!info || info.aud !== clientId()) return fail('google_error');
     if (!info.email || String(info.email_verified) !== 'true') return fail('email_not_verified');
     const email = String(info.email).trim().toLowerCase().slice(0, 254);
     const name = String(info.name || [info.given_name, info.family_name].filter(Boolean).join(' ') || '')
