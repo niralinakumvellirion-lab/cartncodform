@@ -62,6 +62,15 @@ const discountConfigSchema = new mongoose.Schema({
     enabled: { type: Boolean, default: false },
   },
 
+  // Phase 100 — "Unlock your price" line on product pages. Shows only when a
+  // push or email discount is on. stackWithOffers: the unlock code combines
+  // with the seller's product offers (tiers, set prices).
+  unlock: {
+    enabled: { type: Boolean, default: true },
+    headline: { type: String, default: '', maxlength: 80 },
+    stackWithOffers: { type: Boolean, default: true },
+  },
+
   // Birthday capture: show a birthday form via different entry points.
   birthdayCapture: {
     popup: {

@@ -23,6 +23,8 @@ const ACTIONS = ['push', 'email', 'phone', 'both', 'whatsapp', 'birthday'];
 const _waRateMap = {};
 const _WA_RATE_WINDOW = 60 * 1000; // 1 minute
 const _WA_RATE_LIMIT = 30;
+// Phase 100: the same limiter also guards push / email code minting (the
+// generate endpoints are public behind the App Proxy signature).
 function _waRateCheck(ip, shop, sessionId) {
   const key = (ip || '') + '|' + (shop || '') + '|' + (sessionId || '');
   const now = Date.now();
@@ -51,6 +53,7 @@ function defaultConfig(shop) {
     bothDiscount: { enabled: false, percentage: 20, maxUses: 100, expiryDays: 7, prefix: 'VIP', offerText: '' },
     offerHeadline: 'Get a discount on your first order!',
     whatsappCapture: { enabled: false },
+    unlock: { enabled: true, headline: '', stackWithOffers: true },
     birthdayCapture: {
       popup: { enabled: false },
       banner: { enabled: false, text: '', buttonText: 'Get my gift', dismissDays: 7, bgColor: '#3730A3', textColor: 'auto', highlight: true },
@@ -149,6 +152,29 @@ function sanitizeRule(input, fallbackPrefix) {
     offerText: typeof r.offerText === 'string'
       ? r.offerText.trim().slice(0, OFFER_TEXT_MAX)
       : '',
+  };
+}
+
+/**
+ * Phase 100 — which other discounts an unlock code may stack with.
+ * Stacks with the seller's product offers (quantity tiers, set prices) and
+ * free shipping unless the seller turned stacking off; never with another
+ * order-level discount.
+ */
+function unlockCombinesWith(config) {
+  const stack = !(config && config.unlock && config.unlock.stackWithOffers === false);
+  return { productDiscounts: stack, orderDiscounts: false, shippingDiscounts: true };
+}
+
+/** Phase 100 — public unlock settings for the storefront (no secrets, no PII). */
+function publicUnlock(doc) {
+  const u = (doc && doc.unlock) || {};
+  const pct = (r) => (r && r.enabled && r.percentage > 0 ? r.percentage : 0);
+  const best = Math.max(pct(doc && doc.pushDiscount), pct(doc && doc.emailDiscount));
+  return {
+    enabled: u.enabled !== false && best > 0,
+    headline: String(u.headline || '').replace(/[\x00-\x1F\x7F]/g, '').trim().slice(0, 80),
+    stackWithOffers: u.stackWithOffers !== false,
   };
 }
 
@@ -261,6 +287,11 @@ async function generateDiscount(shopDomain, body = {}, opts = {}) {
     return { success: true, whatsapp: true };
   }
 
+  // Phase 100: push / email codes are rate limited like WhatsApp captures.
+  if (opts.ip && !_waRateCheck(opts.ip, shop, opts.sessionId || '')) {
+    return { code: null, error: 'Too many requests' };
+  }
+
   const [config, store] = await Promise.all([
     DiscountConfig.findOne({ shopDomain: shop }),
     Store.findOne({ shopDomain: shop }).select(TOKEN_FIELDS),
@@ -327,7 +358,10 @@ async function generateDiscount(shopDomain, body = {}, opts = {}) {
         items: { all: true },
       },
       appliesOncePerCustomer: true,
-      usageLimit: cfg.maxUses || 100,
+      // Phase 100: each code is minted for one shopper, so it works once.
+      // A shared code would hand the discount to people we can't reach.
+      usageLimit: 1,
+      combinesWith: unlockCombinesWith(config),
       // Required as of the 2024-10+ discounts schema: eligibility now goes
       // through `context` (the legacy `customerSelection` field is
       // deprecated). Omitting it is what produces Shopify's userErrors
@@ -399,7 +433,9 @@ async function generateDiscount(shopDomain, body = {}, opts = {}) {
   const email = body.email ? String(body.email).trim() : '';
   const phone = body.phone ? String(body.phone).trim() : '';
   const cartToken = body.cartToken ? String(body.cartToken).trim() : null;
-  if (email || phone) {
+  // Phase 100: a push-only unlock still links its code to the browser's
+  // profile (session / cart), so the seller knows who holds it.
+  if (email || phone || body.sessionId || cartToken) {
     try {
       const { upsertProfile } = require('../services/profileService');
       upsertProfile(
@@ -418,6 +454,10 @@ async function generateDiscount(shopDomain, body = {}, opts = {}) {
                 'channels.email.capturedAt': new Date(),
               }
             : {}),
+          'unlock.code': code,
+          'unlock.percentage': cfg.percentage || 0,
+          'unlock.action': action,
+          'unlock.unlockedAt': new Date(),
           lastSeenAt: new Date(),
         }
       ).catch((err) => {
@@ -514,6 +554,15 @@ router.patch('/:shopDomain/config', requireAuth, requireStoreOwner, async (req, 
     }
     if (req.body.whatsappCapture && typeof req.body.whatsappCapture.enabled === 'boolean') {
       set['whatsappCapture.enabled'] = req.body.whatsappCapture.enabled;
+    }
+    // Phase 100 — "Unlock your price" on product pages.
+    if (req.body.unlock && typeof req.body.unlock === 'object') {
+      const u = req.body.unlock;
+      if (typeof u.enabled === 'boolean') set['unlock.enabled'] = u.enabled;
+      if (typeof u.stackWithOffers === 'boolean') set['unlock.stackWithOffers'] = u.stackWithOffers;
+      if (typeof u.headline === 'string') {
+        set['unlock.headline'] = u.headline.replace(/[\x00-\x1F\x7F]/g, '').trim().slice(0, 80);
+      }
     }
     if (req.body.birthdayCapture && typeof req.body.birthdayCapture === 'object') {
       const bc = req.body.birthdayCapture;
@@ -708,3 +757,5 @@ router.post('/:shopDomain/generate', async (req, res) => {
 module.exports = router;
 module.exports.generateDiscount = generateDiscount;
 module.exports.defaultConfig = defaultConfig;
+module.exports.unlockCombinesWith = unlockCombinesWith;
+module.exports.publicUnlock = publicUnlock;
