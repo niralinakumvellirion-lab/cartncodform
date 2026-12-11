@@ -1,8 +1,8 @@
 import { whatsappLink, WhatsAppIcon } from './whatsapp';
 import Icon from './icons';
-import HeroCarousel from './HeroCarousel';
+import WaveStream from './WaveStream';
 
-// One shopper's visit in five real-size phone screens (HeroCarousel): the page's signature.
+// One shopper's visit in five real-size phone screens (WaveStream): the page's signature.
 export default function Hero() {
   return (
     <section className="border-b border-stone-200">
@@ -44,9 +44,9 @@ export default function Hero() {
         </div>
       </div>
 
-      {/* Journey strip: the phones swap places */}
-      <div className="mx-auto mt-14 max-w-6xl pb-16 lg:pb-24">
-        <HeroCarousel />
+      {/* Journey strip: the phones move right to left on a wave, edge to edge */}
+      <div className="mt-14 pb-16 lg:pb-24">
+        <WaveStream />
       </div>
     </section>
   );
