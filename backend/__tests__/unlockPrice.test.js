@@ -92,6 +92,39 @@ describe('unlock codes', () => {
   });
 });
 
+// Phase 103 — contact number + WhatsApp from the unlock sheet.
+describe('unlock contact number', () => {
+  test('the contact number is saved as E.164 on the profile', async () => {
+    await generateDiscount(SHOP, { action: 'email', email: 'a@b.co', phone: '98765 43210', source: 'unlock' });
+    const [, ids, updates] = upsertProfile.mock.calls[0];
+    expect(ids.phone).toBe('+919876543210');
+    expect(updates['unlock.phone']).toBe('+919876543210');
+  });
+
+  test('an invalid contact number is dropped, not stored raw', async () => {
+    await generateDiscount(SHOP, { action: 'email', email: 'a@b.co', phone: '12', source: 'unlock' });
+    const [, ids, updates] = upsertProfile.mock.calls[0];
+    expect(ids.phone).toBeNull();
+    expect(updates['unlock.phone']).toBeUndefined();
+  });
+
+  test('WhatsApp given on the sheet is saved even with the popup WhatsApp flag off', async () => {
+    await generateDiscount(SHOP, {
+      action: 'email', email: 'a@b.co', phone: '9876543210',
+      whatsappPhone: '9876543210', whatsappConsent: true, source: 'unlock',
+    });
+    expect(upsertProfile).toHaveBeenCalledTimes(2);
+    const [, , wa] = upsertProfile.mock.calls[1];
+    expect(wa['channels.whatsapp.phone']).toBe('+919876543210');
+    expect(wa['channels.whatsapp.source']).toBe('unlock');
+  });
+
+  test('outside the unlock sheet the WhatsApp flag still decides', async () => {
+    await generateDiscount(SHOP, { action: 'email', email: 'a@b.co', whatsappPhone: '9876543210', whatsappConsent: true });
+    expect(upsertProfile).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('publicUnlock', () => {
   test('on by default when a capture discount is on', () => {
     expect(publicUnlock({ emailDiscount: ON })).toEqual({ enabled: true, headline: '', stackWithOffers: true });

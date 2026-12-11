@@ -431,7 +431,13 @@ async function generateDiscount(shopDomain, body = {}, opts = {}) {
   // Best-effort: attach the captured email/phone to a profile. Never blocks
   // the response and never logs the PII.
   const email = body.email ? String(body.email).trim() : '';
-  const phone = body.phone ? String(body.phone).trim() : '';
+  // Phase 103: the unlock sheet sends a contact number; keep it as E.164
+  // (an invalid one is dropped, never stored raw).
+  const fromUnlock = body.source === 'unlock';
+  let phone = body.phone ? String(body.phone).trim() : '';
+  if (phone && fromUnlock) {
+    try { phone = require('../utils/phone').normalizePhone(phone, body.phoneCountry || 'IN') || ''; } catch (e) { phone = ''; }
+  }
   const cartToken = body.cartToken ? String(body.cartToken).trim() : null;
   // Phase 100: a push-only unlock still links its code to the browser's
   // profile (session / cart), so the seller knows who holds it.
@@ -454,6 +460,7 @@ async function generateDiscount(shopDomain, body = {}, opts = {}) {
                 'channels.email.capturedAt': new Date(),
               }
             : {}),
+          ...(phone && fromUnlock ? { 'unlock.phone': phone } : {}),
           'unlock.code': code,
           'unlock.percentage': cfg.percentage || 0,
           'unlock.action': action,
@@ -473,7 +480,9 @@ async function generateDiscount(shopDomain, body = {}, opts = {}) {
   const waPhone = body.whatsappPhone ? String(body.whatsappPhone).trim() : '';
   const waConsent = body.whatsappConsent === true;
   const waFlagOn = !!(config && config.whatsappCapture && config.whatsappCapture.enabled);
-  if (waPhone && waConsent && waFlagOn) {
+  // Phase 103: on the unlock sheet the shopper gives their WhatsApp number
+  // themselves (ticked box / own field), so it is saved without the popup flag.
+  if (waPhone && waConsent && (waFlagOn || fromUnlock)) {
     try {
       const { normalizePhone } = require('../utils/phone');
       const { upsertProfile: upsertWa } = require('../services/profileService');
@@ -491,7 +500,7 @@ async function generateDiscount(shopDomain, body = {}, opts = {}) {
           {
             'channels.whatsapp.phone': normalized,
             'channels.whatsapp.consentedAt': new Date(),
-            'channels.whatsapp.source': 'popup',
+            'channels.whatsapp.source': fromUnlock ? 'unlock' : 'popup',
             lastSeenAt: new Date(),
           }
         ).catch((err) => {

@@ -226,11 +226,16 @@ describe('unlock your price', () => {
     window.fetch = f;
     t.openUnlockSheet('line', 15);
     document.getElementById('ccf-unlock-email').value = 'shopper@example.com';
+    document.getElementById('ccf-unlock-phone').value = '98765 43210';
+    document.getElementById('ccf-unlock-wa-same').checked = true;
     document.getElementById('ccf-unlock-email-btn').click();
     await new Promise((r) => setTimeout(r, 20));
     const call = f.mock.calls.find((c) => String(c[0]).indexOf('generate-discount') !== -1);
     const body = JSON.parse(call[1].body);
-    expect(body).toMatchObject({ action: 'email', email: 'shopper@example.com', cartToken: 'cart-1' });
+    expect(body).toMatchObject({
+      action: 'email', email: 'shopper@example.com', cartToken: 'cart-1',
+      phone: '9876543210', whatsappPhone: '9876543210', whatsappConsent: true, source: 'unlock',
+    });
     const sheet = document.getElementById('ccf-unlock-sheet').textContent;
     expect(sheet).not.toContain('EMAIL_ABC123');
     expect(sheet).toContain('Applied automatically');
@@ -380,5 +385,82 @@ describe('unlock: placement and auto-apply', () => {
     expect(txt).toContain('applied automatically');
     expect(txt).toContain('No code needed');
     expect(txt).not.toMatch(/send (my|your) .*code/i);
+  });
+});
+
+// Phase 103 — contact number + "WhatsApp same as contact" on the unlock sheet.
+describe('unlock: contact number and WhatsApp', () => {
+  function openSheet() {
+    const t = loadProductPage();
+    const f = jest.fn((url) => Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve(String(url).indexOf('generate-discount') !== -1
+        ? { code: 'EMAIL_P', percentage: 15, expiryDays: 7 } : {}),
+    }));
+    window.fetch = f;
+    t.openUnlockSheet('line', 15);
+    return f;
+  }
+  const $ = (id) => document.getElementById(id);
+  const mintBody = (f) => {
+    const c = f.mock.calls.find((x) => String(x[0]).indexOf('generate-discount') !== -1);
+    return c ? JSON.parse(c[1].body) : null;
+  };
+
+  test('the sheet shows email, contact number and the WhatsApp box', () => {
+    openSheet();
+    expect($('ccf-unlock-email')).not.toBeNull();
+    expect($('ccf-unlock-phone').getAttribute('type')).toBe('tel');
+    expect($('ccf-unlock-wa-same').type).toBe('checkbox');
+    expect($('ccf-unlock-sheet').textContent).toContain('My WhatsApp number is the same as my contact number');
+  });
+
+  test('the contact number is required', async () => {
+    const f = openSheet();
+    $('ccf-unlock-email').value = 'a@b.co';
+    $('ccf-unlock-email-btn').click();
+    await new Promise((r) => setTimeout(r, 10));
+    expect($('ccf-unlock-hint').textContent).toBe('Enter a valid contact number.');
+    expect(mintBody(f)).toBeNull();
+  });
+
+  test('ticking the box hides the WhatsApp field and uses the contact number', async () => {
+    const f = openSheet();
+    $('ccf-unlock-wa-same').checked = true;
+    $('ccf-unlock-wa-same').dispatchEvent(new Event('change'));
+    expect($('ccf-unlock-wa').style.display).toBe('none');
+    $('ccf-unlock-email').value = 'a@b.co';
+    $('ccf-unlock-phone').value = '+91 98765-43210';
+    $('ccf-unlock-email-btn').click();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mintBody(f)).toMatchObject({ phone: '+919876543210', whatsappPhone: '+919876543210', whatsappConsent: true });
+  });
+
+  test('unticked: a different WhatsApp number is sent; empty means no WhatsApp', async () => {
+    let f = openSheet();
+    $('ccf-unlock-email').value = 'a@b.co';
+    $('ccf-unlock-phone').value = '9876543210';
+    $('ccf-unlock-wa').value = '9123456780';
+    $('ccf-unlock-email-btn').click();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mintBody(f)).toMatchObject({ phone: '9876543210', whatsappPhone: '9123456780', whatsappConsent: true });
+
+    f = openSheet();
+    $('ccf-unlock-email').value = 'a@b.co';
+    $('ccf-unlock-phone').value = '9876543210';
+    $('ccf-unlock-email-btn').click();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mintBody(f)).toMatchObject({ whatsappPhone: null, whatsappConsent: false });
+  });
+
+  test('an invalid WhatsApp number is caught before sending', async () => {
+    const f = openSheet();
+    $('ccf-unlock-email').value = 'a@b.co';
+    $('ccf-unlock-phone').value = '9876543210';
+    $('ccf-unlock-wa').value = '123';
+    $('ccf-unlock-email-btn').click();
+    await new Promise((r) => setTimeout(r, 10));
+    expect($('ccf-unlock-hint').textContent).toContain('valid WhatsApp number');
+    expect(mintBody(f)).toBeNull();
   });
 });
