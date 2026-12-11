@@ -125,6 +125,17 @@ router.get('/popup-config', async (req, res) => {
 //   https://{shop}/apps/cartncodform/discount-config?shop={shop}
 // Public — the App Proxy signature is the auth (hard-enforced).
 // ---------------------------------------------------------------------------
+// Phase 101b — the seller's Popup on/off (Store.popup.enabled). A lookup
+// problem keeps the popup on rather than breaking the config response.
+async function popupEnabledFor(shop) {
+  try {
+    const s = await Store.findOne({ shopDomain: shop }).select('popup.enabled').lean();
+    return !(s && s.popup && s.popup.enabled === false);
+  } catch (e) {
+    return true;
+  }
+}
+
 router.get('/discount-config', async (req, res) => {
   if (!verifyProxySignature(req.query)) {
     console.warn('[proxy] Invalid or missing App Proxy signature on /discount-config — rejecting');
@@ -133,7 +144,11 @@ router.get('/discount-config', async (req, res) => {
 
   try {
     const shop = String(req.query.shop || '').trim().toLowerCase();
-    const found = await DiscountConfig.findOne({ shopDomain: shop }).lean();
+    // Phase 101b: the Popup switch also hides the birthday banner, which reads only this config.
+    const [found, popupEnabled] = await Promise.all([
+      DiscountConfig.findOne({ shopDomain: shop }).lean(),
+      popupEnabledFor(shop),
+    ]);
     const doc = found || defaultConfig(shop);
     // Phase 85: the tier widget sends product_id and gets that product's offer (or the all-products offer).
     // An offers problem must not take the popup settings down with it.
@@ -166,6 +181,7 @@ router.get('/discount-config', async (req, res) => {
       offerHeadline: doc.offerHeadline || 'Get a discount on your first order!',
       whatsappCapture: { enabled: !!(doc.whatsappCapture && doc.whatsappCapture.enabled) },
       unlock: publicUnlock(doc),
+      popupEnabled,
       birthdayCapture: {
         popup: { enabled: !!(doc.birthdayCapture && doc.birthdayCapture.popup && doc.birthdayCapture.popup.enabled) },
         banner: (function() {
