@@ -4167,6 +4167,29 @@
     'margin-left:0', 'margin-right:0'];
   function ccfNarrow() { return (window.innerWidth || 1024) < 480; }
 
+  // Phase 105c — a light streak sweeps across "Unlock this price" every few
+  // seconds, plus a soft glow pulse. Off for shoppers who prefer less motion.
+  function ccfInjectShineStyles() {
+    if (document.getElementById('ccf-shine-styles')) return;
+    var st = document.createElement('style');
+    st.id = 'ccf-shine-styles';
+    st.textContent =
+      '.ccf-unlock-cta{position:relative;overflow:hidden;display:inline-block;isolation:isolate;' +
+        'animation:ccfCtaGlow 2.8s ease-in-out infinite}' +
+      '.ccf-unlock-cta::before{content:"";position:absolute;top:-20%;bottom:-20%;left:-60%;width:45%;' +
+        'background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.15) 30%,rgba(255,255,255,.75) 50%,rgba(255,255,255,.15) 70%,rgba(255,255,255,0) 100%);' +
+        'transform:skewX(-20deg);animation:ccfCtaShine 2.8s ease-in-out infinite;pointer-events:none;z-index:1}' +
+      '.ccf-unlock-cta::after{content:"";position:absolute;inset:0;border-radius:inherit;' +
+        'box-shadow:inset 0 1px 0 rgba(255,255,255,.35);pointer-events:none}' +
+      '@keyframes ccfCtaShine{0%{left:-60%}45%{left:130%}100%{left:130%}}' +
+      '@keyframes ccfCtaGlow{0%,100%{box-shadow:0 0 0 0 rgba(0,0,0,0),0 2px 6px rgba(0,0,0,.12)}' +
+        '50%{box-shadow:0 0 0 4px rgba(255,255,255,.0),0 4px 16px var(--ccf-glow,rgba(79,70,229,.45))}}' +
+      '#ccf-product-nudge:hover .ccf-unlock-cta{filter:brightness(1.08)}' +
+      '@media (prefers-reduced-motion: reduce){.ccf-unlock-cta,.ccf-unlock-cta::before{animation:none}' +
+        '.ccf-unlock-cta::before{display:none}}';
+    (document.head || document.documentElement).appendChild(st);
+  }
+
   function ccfShowClaimedNudge(claim) {
     var box = document.createElement('div');
     box.id = 'ccf-product-nudge';
@@ -4255,11 +4278,13 @@
             ccfEscapeHtml(ccfUnlockSettings().headline || 'Your special price is waiting') + '</div>' +
         '</div>' +
         // Phase 105: flat button, small radius; on a phone it takes the full row.
-        '<span style="font-size:13px;font-weight:700;color:' + fgOn(accent) + ';background:' + accent + ';' +
+        '<span class="ccf-unlock-cta" style="font-size:13px;font-weight:700;color:' + fgOn(accent) + ';background:' + accent + ';' +
           'border-radius:6px;padding:9px 14px;white-space:nowrap;text-align:center;box-sizing:border-box;' +
+          (/^#[0-9a-f]{6}$/i.test(accent) ? '--ccf-glow:' + accent + '73;' : '') +
           (ccfNarrow() ? 'flex:1 1 100%;' : '') + '">Unlock this price</span>'
       );
     }
+    ccfInjectShineStyles();
     line.innerHTML = lineHTML();
     if (!ccfInsertUnderPrice(line)) return;
     try { trackEvent('unlock_line_shown', { pct: pct, hasPrice: !!prices }); } catch (e) {}
