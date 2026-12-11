@@ -480,3 +480,38 @@ test('unlock button: while waiting it keeps its label and dims, no spinner', () 
   expect(btn.disabled).toBe(true);
   expect(btn.style.opacity).toBe('0.6');
 });
+
+// Phase 103d — confetti when the price is unlocked.
+describe('unlock confetti', () => {
+  test('plays once the price is unlocked, canvas is click-through and behind the card', async () => {
+    const t = loadProductPage();
+    window.matchMedia = jest.fn(() => ({ matches: false }));
+    const noop = () => {};
+    HTMLCanvasElement.prototype.getContext = () => ({ scale: noop, clearRect: noop, save: noop, restore: noop, translate: noop, rotate: noop, fillRect: noop });
+    window.requestAnimationFrame = jest.fn();
+    window.fetch = jest.fn((url) => Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve(String(url).indexOf('generate-discount') !== -1
+        ? { code: 'EMAIL_C', percentage: 15, expiryDays: 7 } : {}),
+    }));
+    t.openUnlockSheet('line', 15);
+    document.getElementById('ccf-unlock-email').value = 'a@b.co';
+    document.getElementById('ccf-unlock-phone').value = '9876543210';
+    document.getElementById('ccf-unlock-email-btn').click();
+    await new Promise((r) => setTimeout(r, 20));
+    const cv = document.getElementById('ccf-unlock-confetti');
+    expect(cv).not.toBeNull();
+    expect(cv.style.pointerEvents).toBe('none');
+    // Behind the card, inside the sheet overlay.
+    expect(cv.parentNode.id).toBe('ccf-unlock-sheet');
+    expect(cv.nextElementSibling.style.zIndex).toBe('1');
+  });
+
+  test('skipped for shoppers who ask for reduced motion', () => {
+    const t = loadProductPage();
+    window.matchMedia = jest.fn(() => ({ matches: true }));
+    expect(t.unlockConfetti(document.body, '#4f46e5')).toBe(false);
+    expect(document.getElementById('ccf-unlock-confetti')).toBeNull();
+    delete window.matchMedia;
+  });
+});
