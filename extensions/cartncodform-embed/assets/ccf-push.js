@@ -4235,9 +4235,16 @@
         waInput.style.display = waSame.checked ? 'none' : '';
       });
     }
+    // Phase 103c: while waiting the button keeps its label and just dims
+    // (no spinner, no "Unlocking..." text).
     function busy(on) {
-      if (emailBtn) emailBtn.disabled = on;
-      if (pushBtn) pushBtn.disabled = on;
+      [emailBtn, pushBtn].forEach(function (b) {
+        if (!b) return;
+        b.disabled = on;
+        b.style.opacity = on ? '0.6' : '';
+        b.style.cursor = on ? 'default' : 'pointer';
+        if (on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy');
+      });
     }
     function failed(btn, label) {
       busy(false);
@@ -4281,7 +4288,6 @@
         if (waInput) waInput.style.borderColor = '#e5e7eb';
         if (hint) hint.style.display = 'none';
         busy(true);
-        ccfSetLabel(emailBtn, 'loader', 'Unlocking your price...');
         ccfMintUnlock('email', { email: raw, phone: phone, whatsappPhone: wa }, trigger).then(function (d) {
           if (d && d.code) {
             try { localStorage.setItem('ccf_known_email', JSON.stringify({ email: raw, ts: Date.now() })); } catch (e) {}
@@ -4294,7 +4300,6 @@
       var pushLabel = pushBtn.textContent;
       pushBtn.addEventListener('click', function () {
         busy(true);
-        ccfSetLabel(pushBtn, 'loader', 'Waiting for your OK...');
         window.CCFPush.subscribe().then(function () {
           try { localStorage.setItem(SUBSCRIBED_KEY, '1'); } catch (e) {}
           return ccfMintUnlock('push', {}, trigger);
