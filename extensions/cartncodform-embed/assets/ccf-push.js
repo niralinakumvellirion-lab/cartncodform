@@ -4350,6 +4350,90 @@
       });
   }
 
+  // Phase 103d — a short, quiet confetti burst when the price is unlocked:
+  // two side bursts from the popup's left and right edges and a light fall
+  // from above it, drawn behind the popup card. Thin flipping ribbons in the popup accent plus gold,
+  // green and soft grey; about 2.4s, fades out, skipped for reduced motion.
+  function ccfUnlockConfetti(card, accent) {
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+      var W = window.innerWidth, H = window.innerHeight;
+      var box = card && card.getBoundingClientRect ? card.getBoundingClientRect() : null;
+      if (!box || !box.width) box = { left: W * 0.3, right: W * 0.7, top: H * 0.3, bottom: H * 0.7, width: W * 0.4 };
+      var cv = document.createElement('canvas');
+      cv.id = 'ccf-unlock-confetti';
+      cv.setAttribute('aria-hidden', 'true');
+      // Behind the popup card (inside its overlay) so the message stays clear;
+      // on its own over the page when there is no overlay.
+      var host = card && card.parentNode && card.parentNode.id === 'ccf-unlock-sheet' ? card.parentNode : null;
+      cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:' +
+        (host ? '0' : '2147483647');
+      if (host) {
+        if (!card.style.position) card.style.position = 'relative';
+        card.style.zIndex = '1';
+        host.insertBefore(cv, card);
+      } else {
+        document.body.appendChild(cv);
+      }
+      var ctx = cv.getContext && cv.getContext('2d');
+      if (!ctx || !window.requestAnimationFrame) { cv.remove(); return true; }
+      var dpr = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = W * dpr; cv.height = H * dpr;
+      ctx.scale(dpr, dpr);
+      var colors = [accent || '#4f46e5', accent || '#4f46e5', '#F5C451', '#22C55E', '#E5E7EB', '#111827'];
+      var small = W < 640;
+      var parts = [];
+      function add(x, y, vx, vy) {
+        parts.push({
+          x: x, y: y, vx: vx, vy: vy,
+          w: 3 + Math.random() * 3, h: 7 + Math.random() * 6,
+          a: Math.random() * Math.PI, va: (Math.random() - 0.5) * 0.25,
+          flip: Math.random() * Math.PI, vf: 0.12 + Math.random() * 0.12,
+          c: colors[Math.floor(Math.random() * colors.length)]
+        });
+      }
+      var side = small ? 26 : 38;
+      var midY = box.top + Math.min(box.bottom - box.top, 400) * 0.35;
+      for (var i = 0; i < side; i++) {
+        // left edge, out to the left and up; right edge mirrored
+        add(box.left + 6, midY + Math.random() * 30, -(2 + Math.random() * 5), -(5 + Math.random() * 6));
+        add(box.right - 6, midY + Math.random() * 30, 2 + Math.random() * 5, -(5 + Math.random() * 6));
+      }
+      var top = small ? 30 : 46;
+      for (var j = 0; j < top; j++) {
+        add(box.left - 40 + Math.random() * (box.width + 80), -10 - Math.random() * 120,
+          (Math.random() - 0.5) * 1.2, 1 + Math.random() * 2);
+      }
+      var start = null, LIFE = 2400, FADE = 600;
+      function frame(ts) {
+        if (start === null) start = ts;
+        var t = ts - start;
+        ctx.clearRect(0, 0, W, H);
+        ctx.globalAlpha = t > LIFE - FADE ? Math.max(0, (LIFE - t) / FADE) : 1;
+        for (var k = 0; k < parts.length; k++) {
+          var p = parts[k];
+          p.vy = Math.min(p.vy + 0.16, 4.2);
+          p.vx *= 0.985;
+          p.x += p.vx + Math.sin(p.flip) * 0.4;
+          p.y += p.vy;
+          p.a += p.va;
+          p.flip += p.vf;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.a);
+          ctx.scale(1, Math.cos(p.flip));
+          ctx.fillStyle = p.c;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        }
+        if (t < LIFE) window.requestAnimationFrame(frame);
+        else if (cv.parentNode) cv.parentNode.removeChild(cv);
+      }
+      window.requestAnimationFrame(frame);
+      return true;
+    } catch (e) { return false; }
+  }
+
   function ccfUnlockDone(card, d, accent) {
     ccfSaveClaim(d);
     try {
@@ -4372,6 +4456,7 @@
       '</div>';
     var cont = document.getElementById('ccf-unlock-continue');
     if (cont) cont.addEventListener('click', function () { ccfCloseUnlockSheet(false); });
+    ccfUnlockConfetti(card, accent);
     // Swap the line for the "Your price" box.
     var line = document.getElementById('ccf-product-nudge');
     if (line && line.parentNode) line.parentNode.removeChild(line);
@@ -5301,6 +5386,7 @@
     window.__ccf_test.renderDiscountCode = renderDiscountCode;
     window.__ccf_test.setPopupConfig = function(v) { popupConfig = v; ccfPopupLoaded = true; };
     window.__ccf_test.autoApply = ccfAutoApply;
+    window.__ccf_test.unlockConfetti = ccfUnlockConfetti;
     window.__ccf_test.bannerCreate = ccfBannerCreate;
     window.__ccf_test.bannerApplyConfig = ccfBannerApplyConfig;
     window.__ccf_test.resolveBannerColors = ccfResolveBannerColors;
