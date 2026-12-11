@@ -319,6 +319,144 @@
     }
     return { email: email, waPhone: waPhone, waCountry: waCountry };
   }
+  // ============================================
+  // Phase 104 — MAIN POPUP: Google sign-in, contact number, WhatsApp box
+  // ============================================
+  // Added after any popup layout is built, around its email field:
+  //   [ Continue with Google ]  — only when the app has Google set up
+  //   or
+  //   [ email ]
+  //   [ Contact number ]
+  //   [ ] This is my WhatsApp number
+  // Google runs in a small window on our server (/auth/google), which saves
+  // the shopper's name + email for the seller and posts them back here.
+  var ccfGoogleOn = false;
+  var ccfGoogleName = '';
+  function ccfGoogleIcon() {
+    return '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" style="flex:none">' +
+      '<path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/>' +
+      '<path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>' +
+      '<path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/>' +
+      '<path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/>' +
+      '</svg>';
+  }
+  function ccfEnhanceCaptureFields(root) {
+    if (!root || !root.querySelector) return;
+    var email = root.querySelector('#ccf-email-input');
+    if (!email || !email.parentNode || root.querySelector('#ccf-contact-input')) return;
+    var fieldCss = email.getAttribute('style') || '';
+    var dark = fieldCss.indexOf('rgba(255,255,255') !== -1 || fieldCss.indexOf('rgba(255, 255, 255') !== -1;
+    var textCol = dark ? 'rgba(255,255,255,0.85)' : '#374151';
+    var parent = email.parentNode;
+
+    if (ccfGoogleOn) {
+      var g = document.createElement('button');
+      g.type = 'button';
+      g.id = 'ccf-google-btn';
+      g.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:10px;width:100%;' +
+        'padding:10px 14px;margin:0 0 8px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;' +
+        'border-radius:12px;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;box-sizing:border-box;';
+      g.innerHTML = ccfGoogleIcon() + '<span>Continue with Google</span>';
+      var or = document.createElement('div');
+      or.id = 'ccf-google-or';
+      or.style.cssText = 'text-align:center;font-size:12px;color:' + (dark ? 'rgba(255,255,255,0.6)' : '#9ca3af') + ';margin:0 0 8px;';
+      or.textContent = 'or';
+      parent.insertBefore(g, email);
+      parent.insertBefore(or, email);
+      g.addEventListener('click', function () { ccfGoogleSignIn(g, email); });
+    }
+
+    var c = document.createElement('input');
+    c.type = 'tel';
+    c.id = 'ccf-contact-input';
+    c.className = email.className || '';
+    c.setAttribute('autocomplete', 'tel');
+    c.setAttribute('inputmode', 'tel');
+    c.placeholder = 'Contact number';
+    c.setAttribute('style', fieldCss);
+    var lab = document.createElement('label');
+    lab.id = 'ccf-contact-wa-row';
+    lab.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:13px;color:' + textCol +
+      ';margin:0 0 8px;cursor:pointer;text-align:left;';
+    lab.innerHTML = '<input type="checkbox" id="ccf-contact-wa" style="width:16px;height:16px;margin:0;flex:none"/>' +
+      '<span>This is my WhatsApp number</span>';
+    var hint = document.createElement('div');
+    hint.id = 'ccf-contact-hint';
+    hint.style.cssText = 'display:none;font-size:12px;color:#dc2626;margin:-2px 0 8px;text-align:left;';
+    var after = email.nextSibling;
+    parent.insertBefore(c, after);
+    parent.insertBefore(lab, after);
+    parent.insertBefore(hint, after);
+  }
+  function ccfGoogleSignIn(btn, emailEl) {
+    var nonce = '';
+    var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    for (var i = 0; i < 24; i++) nonce += chars.charAt(Math.floor(Math.random() * chars.length));
+    var url = BACKEND_URL + '/auth/google/start?shop=' + encodeURIComponent(SHOP_DOMAIN) +
+      '&origin=' + encodeURIComponent(window.location.origin) + '&nonce=' + nonce;
+    var w = 480, h = 640;
+    var left = Math.max(0, (window.screenX || 0) + ((window.outerWidth || w) - w) / 2);
+    var top = Math.max(0, (window.screenY || 0) + ((window.outerHeight || h) - h) / 2);
+    var hint = document.getElementById('ccf-contact-hint');
+    var win = null;
+    try { win = window.open(url, 'ccf_google', 'width=' + w + ',height=' + h + ',left=' + left + ',top=' + top); } catch (e) {}
+    if (!win) {
+      if (hint) { hint.textContent = 'Please allow pop-ups to sign in with Google, or type your email.'; hint.style.display = ''; }
+      return;
+    }
+    try { trackEvent('google_signin_started', {}); } catch (e) {}
+    function onMsg(e) {
+      if (e.origin !== BACKEND_URL) return;
+      var d = e.data;
+      if (!d || d.type !== 'ccf-google' || d.nonce !== nonce) return;
+      window.removeEventListener('message', onMsg);
+      if (d.ok && d.email) {
+        emailEl.value = d.email;
+        emailEl.readOnly = true;
+        ccfGoogleName = d.name || '';
+        btn.disabled = true;
+        btn.style.cursor = 'default';
+        btn.style.borderColor = '#86efac';
+        btn.style.background = '#f0fdf4';
+        btn.style.color = '#166534';
+        btn.innerHTML = ccfGoogleIcon() + '<span>&#10003; ' + ccfEscapeHtml(d.name || d.email) + '</span>';
+        var or = document.getElementById('ccf-google-or');
+        if (or) or.style.display = 'none';
+        if (hint) hint.style.display = 'none';
+        try { trackEvent('google_signin_done', {}); } catch (e2) {}
+        var c = document.getElementById('ccf-contact-input');
+        if (c && !c.value) { try { c.focus(); } catch (e3) {} }
+      } else if (d.reason !== 'cancelled' && hint) {
+        hint.textContent = 'Google sign-in did not work. Please type your email.';
+        hint.style.display = '';
+      }
+    }
+    window.addEventListener('message', onMsg);
+  }
+  // The popup's contact number: { ok, phone, wa }. ok:false shows the hint.
+  // No contact field on this popup -> ok with nothing to add.
+  function ccfContactCheck() {
+    var c = document.getElementById('ccf-contact-input');
+    if (!c) return { ok: true, phone: null, wa: null };
+    var hint = document.getElementById('ccf-contact-hint');
+    var phone = ccfCleanPhone(c.value);
+    if (!phone) {
+      c.style.borderColor = '#dc2626';
+      try { c.focus(); } catch (e) {}
+      if (hint) { hint.textContent = 'Enter a valid contact number.'; hint.style.display = ''; }
+      return { ok: false, phone: null, wa: null };
+    }
+    c.style.borderColor = '';
+    if (hint) hint.style.display = 'none';
+    var box = document.getElementById('ccf-contact-wa');
+    return { ok: true, phone: phone, wa: box && box.checked ? phone : null };
+  }
+  function ccfAddContactToBody(body, ct) {
+    if (ct && ct.phone) { body.phone = ct.phone; body.source = 'popup'; }
+    if (ccfGoogleName) body.name = ccfGoogleName;
+    return body;
+  }
+
   // True when capture mode is on but push is unavailable or already denied.
   // Respects the same session guards as canPrompt().
   function canCaptureOnly() {
@@ -3402,6 +3540,9 @@
         }
       }
     }
+    // Phase 104: Google sign-in + contact number + WhatsApp box around the email field.
+    ccfEnhanceCaptureFields(wrap);
+
     // In capture-only mode (push unavailable or already denied) the Allow
     // button cannot do anything useful — hide it so offerBtn becomes the CTA.
     // Promote offerBtn to primary style by mirroring allow's inline style.
@@ -3434,6 +3575,10 @@
       var wcEl = document.getElementById('ccf-wa-country');
       var wpEl = document.getElementById('ccf-wa-phone');
       var wkEl = document.getElementById('ccf-wa-consent');
+      var ctEl = document.getElementById('ccf-contact-input');
+      var cwEl = document.getElementById('ccf-contact-wa');
+      if (ctEl) ctEl.disabled = disabled;
+      if (cwEl) cwEl.disabled = disabled;
       if (dEl) { dEl.disabled = disabled; dEl.style.opacity = disabled ? '0.6' : ''; dEl.style.cursor = disabled ? 'not-allowed' : ''; }
       if (oEl) { oEl.disabled = disabled; oEl.style.opacity = disabled ? '0.4' : ''; oEl.style.cursor = disabled ? 'not-allowed' : ''; }
       if (fBox) fBox.style.opacity = disabled ? '0.55' : '';
@@ -3498,6 +3643,10 @@
       // Read and validate the capture inputs BEFORE any teardown.
       var _cap = ccfReadCaptureInputs();
       var email = _cap.email, waPhone = _cap.waPhone, waCountry = _cap.waCountry;
+      // Phase 104: the email discount also needs the contact number.
+      var _ct = email ? ccfContactCheck() : { ok: true };
+      if (!_ct.ok) return;
+      if (_ct.wa && !waPhone) { waPhone = _ct.wa; waCountry = 'IN'; }
 
       var originalButtonText = allow.textContent;
       var originalButtonBg = allow.style.background;
@@ -3551,6 +3700,7 @@
                 var cartToken = cart.token ? cart.token.split('?')[0].trim() : null;
                 var capBody = { action: capAction, email: email, sessionId: getSessionId(), cartToken: cartToken };
                 if (waPhone) { capBody.whatsappPhone = waPhone; capBody.whatsappCountry = waCountry; capBody.whatsappConsent = true; }
+                ccfAddContactToBody(capBody, _ct);
                 return fetch('/apps/cartncodform/generate-discount?shop=' + encodeURIComponent(SHOP_DOMAIN), {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
@@ -3590,6 +3740,7 @@
             var denBody = { action: denAction, sessionId: getSessionId() };
             if (email) denBody.email = email;
             if (waPhone) { denBody.whatsappPhone = waPhone; denBody.whatsappCountry = waCountry; denBody.whatsappConsent = true; }
+            ccfAddContactToBody(denBody, _ct);
             fetch('/cart.js').then(function (r) { return r.json(); }).catch(function () { return { token: '' }; })
               .then(function (cart) {
                 denBody.cartToken = cart.token ? cart.token.split('?')[0].trim() : null;
@@ -3621,6 +3772,7 @@
                 var cartToken = cart.token ? cart.token.split('?')[0].trim() : null;
                 var subBody = { action: action, email: email, sessionId: getSessionId(), cartToken: cartToken };
                 if (waPhone) { subBody.whatsappPhone = waPhone; subBody.whatsappCountry = waCountry; subBody.whatsappConsent = true; }
+                ccfAddContactToBody(subBody, _ct);
                 return fetch('/apps/cartncodform/generate-discount?shop=' + encodeURIComponent(SHOP_DOMAIN), {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
@@ -3681,6 +3833,10 @@
         if (offerBtn.disabled) return; // Guard: ignore while busy
         var _ofCap = ccfReadCaptureInputs();
         var ofEmail = _ofCap.email, ofWaPhone = _ofCap.waPhone, ofWaCountry = _ofCap.waCountry;
+        // Phase 104: the email discount also needs the contact number.
+        var _oct = ofEmail ? ccfContactCheck() : { ok: true };
+        if (!_oct.ok) return;
+        if (_oct.wa && !ofWaPhone) { ofWaPhone = _oct.wa; ofWaCountry = 'IN'; }
 
         if (!ofEmail && !ofWaPhone) {
           // Show inline hint when neither input is valid
@@ -3730,6 +3886,7 @@
             var ofBody = { action: ofAction, sessionId: getSessionId(), cartToken: cartToken };
             if (ofEmail) ofBody.email = ofEmail;
             if (ofWaPhone) { ofBody.whatsappPhone = ofWaPhone; ofBody.whatsappCountry = ofWaCountry; ofBody.whatsappConsent = true; }
+            ccfAddContactToBody(ofBody, _oct);
             return fetch('/apps/cartncodform/generate-discount?shop=' + encodeURIComponent(SHOP_DOMAIN), {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -3791,6 +3948,7 @@
         if (data && data.mobilePopup && typeof data.mobilePopup === 'object') {
           mobilePopupConfig = data.mobilePopup;
         }
+        ccfGoogleOn = !!(data && data.googleSignIn);
         ccfPopupLoaded = true;
       })
       .catch(function () { ccfPopupLoaded = true; /* keep defaults */ });
@@ -5399,6 +5557,9 @@
     window.__ccf_test.renderDiscountCode = renderDiscountCode;
     window.__ccf_test.setPopupConfig = function(v) { popupConfig = v; ccfPopupLoaded = true; };
     window.__ccf_test.autoApply = ccfAutoApply;
+    window.__ccf_test.enhanceCaptureFields = ccfEnhanceCaptureFields;
+    window.__ccf_test.contactCheck = ccfContactCheck;
+    window.__ccf_test.setGoogleOn = function (v) { ccfGoogleOn = !!v; };
     window.__ccf_test.unlockConfetti = ccfUnlockConfetti;
     window.__ccf_test.bannerCreate = ccfBannerCreate;
     window.__ccf_test.bannerApplyConfig = ccfBannerApplyConfig;

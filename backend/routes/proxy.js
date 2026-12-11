@@ -109,6 +109,8 @@ router.get('/popup-config', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     return res.json({
       popup: (store && store.popup) || {},
+      // Phase 104: the popup shows "Continue with Google" only when it is set up.
+      googleSignIn: require('./googleSignIn').googleConfigured(),
       mobilePopup: (store && store.mobilePopup) || {},
     });
   } catch (err) {

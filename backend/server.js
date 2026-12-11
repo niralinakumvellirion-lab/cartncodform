@@ -147,6 +147,8 @@ const attributionLimiter = rateLimit({
 });
 
 app.use('/api/auth', authRoutes);
+// Phase 104: storefront "Continue with Google" (shopper-facing, no admin session).
+app.use('/auth/google', require('./routes/googleSignIn'));
 app.use('/api/app-config', require('./routes/appConfig'));
 app.use('/api/billing', require('./routes/billing'));
 app.use('/api/onboarding', require('./routes/onboarding'));
