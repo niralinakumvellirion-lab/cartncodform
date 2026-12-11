@@ -382,8 +382,9 @@ describe('unlock: placement and auto-apply', () => {
     const t = loadProductPage();
     t.openUnlockSheet('line', 15);
     const txt = document.getElementById('ccf-unlock-sheet').textContent;
-    expect(txt).toContain('applied automatically');
     expect(txt).toContain('No code needed');
+    // Phase 103b: short sheet, no long help line.
+    expect(txt).not.toContain('Enter your email');
     expect(txt).not.toMatch(/send (my|your) .*code/i);
   });
 });
@@ -412,7 +413,7 @@ describe('unlock: contact number and WhatsApp', () => {
     expect($('ccf-unlock-email')).not.toBeNull();
     expect($('ccf-unlock-phone').getAttribute('type')).toBe('tel');
     expect($('ccf-unlock-wa-same').type).toBe('checkbox');
-    expect($('ccf-unlock-sheet').textContent).toContain('My WhatsApp number is the same as my contact number');
+    expect($('ccf-unlock-sheet').textContent).toContain('This is my WhatsApp number');
   });
 
   test('the contact number is required', async () => {
