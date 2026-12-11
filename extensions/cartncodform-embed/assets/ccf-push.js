@@ -157,6 +157,7 @@
   // shows until the config has loaded; a failed load keeps the popup on.
   var ccfPopupLoaded = false;
   function ccfPopupOn() {
+    if (discountConfig && discountConfig.popupEnabled === false) return false;
     return ccfPopupLoaded && !(popupConfig && popupConfig.enabled === false);
   }
 
@@ -1543,6 +1544,8 @@
     try {
       var bc = data && data.birthdayCapture && data.birthdayCapture.banner;
       if (!bc || !bc.enabled) return false;
+      // Phase 101b: the seller's Popup switch is off -> no birthday banner either.
+      if (data.popupEnabled === false) return false;
       try { if (localStorage.getItem(CCF_BDAY_KEY)) return false; } catch (e) {}
       var dismissDays = Number(bc.dismissDays) || 7;
       try {
@@ -1717,9 +1720,15 @@
       var bc = data && data.birthdayCapture && data.birthdayCapture.banner;
       var bw = document.getElementById('ccf-bday-bar-wrap');
 
-      if (!bc || !bc.enabled) {
+      // Phase 101b: Popup switch off removes a banner drawn from the saved copy,
+      // and any birthday popup it opened.
+      if (!bc || !bc.enabled || data.popupEnabled === false) {
         if (bw && bw.parentNode) bw.parentNode.removeChild(bw);
         ccfBannerWrap = ccfBannerBar = ccfBannerTextEl = ccfBannerCtaBtn = ccfBannerShineEl = null;
+        if (data && data.popupEnabled === false) {
+          var bo = document.getElementById('ccf-bday-overlay');
+          if (bo && bo.parentNode) bo.parentNode.removeChild(bo);
+        }
         return;
       }
 
