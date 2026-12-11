@@ -3794,13 +3794,116 @@
 
   // Phase 35 — the product-page box for a shopper who already has a code: their code and a link that
   // applies it (Shopify's /discount/<code>), no form.
-  function ccfShowClaimedNudge(claim) {
-    var buyBtn = document.querySelector(
+  // ============================================
+  // Phase 100 — UNLOCK YOUR PRICE (product pages)
+  // ============================================
+  // A price line under the buy button: ~~₹1,499~~ ₹1,274 · Unlock this price.
+  // Tapping it (or a soft trigger: 20s on the page or half-way scroll, once
+  // per session) opens a sheet that asks where to send the code: email, or
+  // push notifications. The code is single use and tied to the shopper.
+  // The price shown is the theme's variant price minus the real capture %,
+  // so it is what the code takes off at checkout.
+
+  var CCF_UNLOCK_AUTO_KEY = 'ccf_unlock_auto';   // sessionStorage: soft trigger used
+  var CCF_UNLOCK_SKIP_KEY = 'ccf_unlock_skip';   // sessionStorage: shopper closed the sheet
+
+  function ccfUnlockSettings() {
+    var u = discountConfig && discountConfig.unlock;
+    return {
+      enabled: !(u && u.enabled === false),
+      headline: (u && typeof u.headline === 'string') ? u.headline.trim().slice(0, 80) : ''
+    };
+  }
+
+  // Already allowed push on this browser: no second push reward.
+  function ccfPushAlreadyOn() {
+    return ('Notification' in window) && Notification.permission === 'granted';
+  }
+  function ccfCanUnlockWithPush() {
+    if (!(ccfPct('pushDiscount') > 0)) return false;
+    if (ccfPushAlreadyOn()) return false;
+    return !!(window.CCFPush && window.CCFPush.canPush && window.CCFPush.canPush());
+  }
+  function ccfCanUnlockWithEmail() {
+    return ccfShowEmailField() && ccfFieldPct('emailDiscount') > 0;
+  }
+  // The % the line promises: the best one this shopper can actually get.
+  function ccfUnlockPct() {
+    var best = 0;
+    if (ccfCanUnlockWithEmail()) best = Math.max(best, ccfFieldPct('emailDiscount'));
+    if (ccfCanUnlockWithPush()) best = Math.max(best, ccfPct('pushDiscount'));
+    return best;
+  }
+
+  // Variant prices come from the embed (Liquid, shop currency minor units).
+  function ccfUnlockVariants() {
+    try {
+      var el = document.getElementById('ccf-unlock-variants');
+      var data = el ? JSON.parse(el.textContent || '{}') : null;
+      return (data && Array.isArray(data.variants)) ? data : null;
+    } catch (e) { return null; }
+  }
+  function ccfCurrentVariantId(data) {
+    try {
+      var input = document.querySelector('form[action*="/cart/add"] [name="id"]');
+      if (input && input.value) return String(input.value);
+      var fromUrl = new URLSearchParams(window.location.search).get('variant');
+      if (fromUrl) return String(fromUrl);
+    } catch (e) {}
+    return data && data.selected != null ? String(data.selected) : null;
+  }
+  // Price in the shopper's currency, minor units; null when unknown.
+  function ccfUnlockBasePrice() {
+    var data = ccfUnlockVariants();
+    if (!data) return null;
+    var id = ccfCurrentVariantId(data);
+    var v = null;
+    for (var i = 0; i < data.variants.length; i++) {
+      if (String(data.variants[i].id) === id) { v = data.variants[i]; break; }
+    }
+    if (!v) v = data.variants[0];
+    var minor = v ? Number(v.price) : NaN;
+    if (!(minor > 0)) return null;
+    var rate = Number(window.Shopify && window.Shopify.currency && window.Shopify.currency.rate) || 1;
+    return Math.round(minor * rate);
+  }
+  function ccfFormatMoney(minor) {
+    var currency = (window.Shopify && window.Shopify.currency && window.Shopify.currency.active) || 'INR';
+    var fraction = Math.round(minor) % 100 === 0 ? 0 : 2;
+    try {
+      return new Intl.NumberFormat('en-IN', {
+        style: 'currency', currency: currency,
+        minimumFractionDigits: fraction, maximumFractionDigits: fraction
+      }).format(minor / 100);
+    } catch (e) {
+      return currency + ' ' + (minor / 100).toFixed(2);
+    }
+  }
+  // { was, now } formatted, or null when the price can't be read.
+  function ccfUnlockPrices(pct) {
+    var base = ccfUnlockBasePrice();
+    if (!base || !(pct > 0)) return null;
+    var now = Math.round(base * (100 - pct) / 100);
+    return { was: ccfFormatMoney(base), now: ccfFormatMoney(now), nowMinor: now };
+  }
+
+  function ccfBuyButton() {
+    return document.querySelector(
       '.shopify-payment-button__button, ' +
       '[data-testid="Checkout-button"], ' +
       '.product-form__submit, button[name="add"]'
     );
-    if (!buyBtn) return;
+  }
+  function ccfInsertAfterBuy(el) {
+    var buyBtn = ccfBuyButton();
+    if (!buyBtn) return false;
+    var insertTarget = buyBtn.closest('form') || buyBtn.parentNode;
+    if (!insertTarget || !insertTarget.parentNode) return false;
+    insertTarget.parentNode.insertBefore(el, insertTarget.nextSibling);
+    return true;
+  }
+
+  function ccfShowClaimedNudge(claim) {
     var box = document.createElement('div');
     box.id = 'ccf-product-nudge';
     box.setAttribute('data-ccf-claimed', '1');
@@ -3810,215 +3913,373 @@
       'gap:10px', 'flex-wrap:wrap'
     ].join(';');
     var code = ccfEscapeHtml(claim.code);
-    var pctText = claim.pct > 0 ? ccfEscapeHtml(String(claim.pct)) + '% off' : 'Your discount';
+    var prices = ccfUnlockPrices(claim.pct);
+    var title = prices
+      ? 'Your price: <span id="ccf-unlock-now">' + ccfEscapeHtml(prices.now) + '</span>'
+      : (claim.pct > 0 ? ccfEscapeHtml(String(claim.pct)) + '% off' : 'Your discount') + ' is ready for you';
     box.innerHTML =
       '<div style="color:#16a34a;line-height:1">' + ccfIcon('gift', 22) + '</div>' +
       '<div style="flex:1;min-width:160px">' +
-        '<div style="font-size:14px;font-weight:700;color:#14532d">' + pctText + ' is ready for you</div>' +
+        '<div style="font-size:14px;font-weight:700;color:#14532d">' + title + '</div>' +
         '<div style="font-size:12px;color:#166534;margin-top:2px">Code <strong style="font-family:monospace;letter-spacing:1px">' +
           code + '</strong> · taken off at checkout</div>' +
       '</div>' +
       '<a href="/discount/' + encodeURIComponent(claim.code) + '?redirect=' +
-        encodeURIComponent(window.location.pathname) + '" style="font-size:13px;font-weight:700;color:#fff;' +
+        encodeURIComponent(window.location.pathname + window.location.search) + '" style="font-size:13px;font-weight:700;color:#fff;' +
         'background:#16a34a;border-radius:8px;padding:8px 12px;text-decoration:none">Apply to my order</a>';
-    var insertTarget = buyBtn.closest('form') || buyBtn.parentNode;
-    if (insertTarget && insertTarget.parentNode) {
-      insertTarget.parentNode.insertBefore(box, insertTarget.nextSibling);
+    if (ccfInsertAfterBuy(box) && prices) {
+      ccfWatchVariant(function () {
+        var p = ccfUnlockPrices(claim.pct);
+        var el = document.getElementById('ccf-unlock-now');
+        if (p && el) el.textContent = p.now;
+      });
     }
   }
 
-  // discount-feature: a standalone "unlock discount" component injected
-  // right under the Buy It Now button on product pages. No notification
-  // permission needed — the customer just enters email/phone to claim it.
-  // Independent of the popup — its own form, its own discount-generate call.
+  // Calls fn when the shopper picks another variant.
+  function ccfWatchVariant(fn) {
+    var last = ccfCurrentVariantId(ccfUnlockVariants());
+    function check() {
+      var id = ccfCurrentVariantId(ccfUnlockVariants());
+      if (id !== last) { last = id; fn(); }
+    }
+    document.addEventListener('change', function () { setTimeout(check, 50); }, true);
+    window.addEventListener('popstate', check);
+  }
+
   function injectProductNudge() {
     if (getPageType() !== 'product') return;
     if (document.getElementById('ccf-product-nudge')) return;
     if (!ccfDiscountEnabled()) return;
+    if (!ccfUnlockSettings().enabled) return;
 
-    // Don't show if this session already claimed a discount.
-    var discAlreadyClaimed = false;
-    try {
-      discAlreadyClaimed = sessionStorage.getItem('ccf_disc_redirected') === '1';
-    } catch(e) {}
     // Already has a code (this tab or any earlier one): show it, never ask again.
     var claim = ccfGetClaim();
     if (claim) { ccfShowClaimedNudge(claim); return; }
-    if (discAlreadyClaimed) return;
+    try { if (sessionStorage.getItem('ccf_disc_redirected') === '1') return; } catch (e) {}
     // Gave an email before but got no code (e.g. the discount was off then): don't ask again.
     if (ccfHasGivenEmail()) return;
 
-    // Real percentages only: ccfPct() is 0 for a disabled rule, so a number
-    // is never invented (no fallback constants). Nothing to honour = no nudge.
-    var emailPct = ccfFieldPct('emailDiscount');
-    var pushPct = ccfPct('pushDiscount');
-    var showEmail = ccfShowEmailField();
+    // Real percentages only: nothing to honour = no line.
+    var pct = ccfUnlockPct();
+    if (!(pct > 0)) return;
 
-    // Determine best discount to show.
-    var bestPct = pushPct;
-    var bestAction = 'push';
-    if (showEmail) {
-      bestPct = emailPct; bestAction = 'email';
-    }
-    if (!(bestPct > 0)) return;
-
-    // Same stylesheet the main popup uses (hover/focus states, the
-    // ccfNudgeSlideUp keyframe below) — the main popup never runs on
-    // product pages, so nothing else would inject it here.
     ccfInjectPopupStyles();
-
     var accent = popupConfig.accentColor || '#4f46e5';
+    var prices = ccfUnlockPrices(pct);
 
-    // Find Buy It Now button.
-    var buyBtn = document.querySelector(
-      '.shopify-payment-button__button, ' +
-      '[data-testid="Checkout-button"], ' +
-      '.product-form__submit, button[name="add"]'
-    );
-    if (!buyBtn) return;
-
-    var nudge = document.createElement('div');
-    nudge.id = 'ccf-product-nudge';
-    nudge.style.cssText = [
-      'margin-top:12px',
-      'border-radius:16px',
-      'border:1.5px solid ' + accent + '33',
-      'background:linear-gradient(135deg,#f8f9ff,#f0f4ff)',
-      'box-shadow:0 4px 16px rgba(79,70,229,0.08)',
-      'overflow:hidden',
+    var line = document.createElement('div');
+    line.id = 'ccf-product-nudge';
+    line.setAttribute('role', 'button');
+    line.setAttribute('tabindex', '0');
+    line.style.cssText = [
+      'margin-top:12px', 'border-radius:12px', 'border:1.5px solid ' + accent + '33',
+      'background:linear-gradient(135deg,#f8f9ff,#f0f4ff)', 'padding:12px 14px',
+      'display:flex', 'align-items:center', 'gap:10px', 'flex-wrap:wrap', 'cursor:pointer',
       'animation:ccfNudgeSlideUp 0.4s cubic-bezier(0.34,1.56,0.64,1)'
     ].join(';');
 
-    var formHTML =
-      '<div style="padding:16px">' +
-      '<div style="display:flex;align-items:center;gap:10px;' +
-      'margin-bottom:12px">' +
-      '<div style="color:#4f46e5;line-height:1">' + ccfIcon('tag', 24) + '</div>' +
-      '<div>' +
-      '<div style="font-size:14px;font-weight:700;color:#111827">' +
-      'Unlock ' + bestPct + '% off this order</div>' +
-      '<div style="font-size:12px;color:#6b7280">' +
-      ccfEscapeHtml(
-        ccfOfferText(showEmail ? 'emailDiscount' : 'pushDiscount') ||
-        (showEmail
-          ? 'Enter your details below to claim'
-          : 'Subscribe to notifications to claim')
-      ) +
-      '</div></div></div>';
-
-    if (showEmail) {
-      formHTML +=
-        '<input type="email" id="ccf-nudge-email" ' +
-        'placeholder="Your email address" ' +
-        'style="width:100%;padding:10px 14px;font-size:13px;' +
-        'border:1.5px solid #e5e7eb;border-radius:10px;' +
-        'box-sizing:border-box;margin-bottom:8px;' +
-        'background:#fff;font-family:inherit"/>';
+    function lineHTML() {
+      var p = ccfUnlockPrices(pct);
+      var priceHTML = p
+        ? '<span style="text-decoration:line-through;color:#6b7280;font-weight:500;margin-right:6px">' +
+            ccfEscapeHtml(p.was) + '</span>' +
+          '<span style="color:#111827;font-weight:800">' + ccfEscapeHtml(p.now) + '</span>'
+        : '<span style="color:#111827;font-weight:800">' + pct + '% off this order</span>';
+      return (
+        '<div style="color:' + accent + ';line-height:1">' + ccfIcon('lock', 20) + '</div>' +
+        '<div style="flex:1;min-width:150px;font-size:15px">' + priceHTML +
+          '<div style="font-size:12px;color:#6b7280;margin-top:2px">' +
+            ccfEscapeHtml(ccfUnlockSettings().headline || 'Your special price is waiting') + '</div>' +
+        '</div>' +
+        '<span style="font-size:13px;font-weight:700;color:#fff;background:' + accent + ';' +
+          'border-radius:8px;padding:8px 12px;white-space:nowrap">Unlock this price</span>'
+      );
     }
+    line.innerHTML = lineHTML();
+    if (!ccfInsertAfterBuy(line)) return;
+    try { trackEvent('unlock_line_shown', { pct: pct, hasPrice: !!prices }); } catch (e) {}
 
-    formHTML +=
-      '<button id="ccf-nudge-btn" ' +
-      'style="width:100%;padding:12px;font-size:14px;' +
-      'font-weight:700;color:#fff;' +
-      'background:linear-gradient(135deg,' + accent + ',' +
-      accent + 'dd);border:none;border-radius:12px;' +
-      'cursor:pointer;box-shadow:0 4px 12px ' + accent + '44;' +
-      'margin-bottom:8px;letter-spacing:0.3px;' +
-      'transition:all 0.2s ease">' +
-      ccfIcon('tag', 16, true) + 'Unlock ' + bestPct + '% off</button>' +
-      '<div style="text-align:center">' +
-      '<button onclick="document.getElementById(' +
-      '\'ccf-product-nudge\').style.display=\'none\'" ' +
-      'style="font-size:11px;color:#9ca3af;background:none;' +
-      'border:none;cursor:pointer">' +
-      'No thanks, skip discount</button></div>' +
-      '</div>';
-
-    nudge.innerHTML = formHTML;
-
-    var insertTarget = buyBtn.closest('form') || buyBtn.parentNode;
-    if (insertTarget && insertTarget.parentNode) {
-      insertTarget.parentNode.insertBefore(nudge, insertTarget.nextSibling);
-    }
-
-    var nudgeBtn = document.getElementById('ccf-nudge-btn');
-    if (!nudgeBtn) return;
-
-    nudgeBtn.addEventListener('click', function() {
-      var email = document.getElementById('ccf-nudge-email');
-      var emailVal = email ? email.value.trim() : '';
-
-      // When the offer shown is the EMAIL discount, an email is required to
-      // claim it — an empty submit would fall through to the push rule, which
-      // is a different (or disabled) percentage than the one on the button.
-      if (showEmail && !emailVal) {
-        if (email) { email.style.borderColor = '#dc2626'; email.focus(); }
-        return;
-      }
-
-      // Determine action based on what was entered.
-      var action = emailVal ? 'email' : 'push';
-
-      ccfSetLabel(nudgeBtn, 'loader', 'Getting your discount...');
-      nudgeBtn.disabled = true;
-
-      fetch('/apps/cartncodform/generate-discount?shop=' +
-        encodeURIComponent(SHOP_DOMAIN), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: action,
-          email: emailVal || null,
-          sessionId: getSessionId()
-        })
-      })
-      .then(function(r) { return r.json(); })
-      .then(function(d) {
-        if (d && d.code) {
-          nudge.innerHTML =
-            '<div style="padding:16px;text-align:center">' +
-            // Same fix as renderDiscountCode()'s unlocked view: flex+center
-            // instead of relying on the outer text-align, which some
-            // storefront themes' svg{display:block} reset would break.
-            '<div style="color:#16a34a;line-height:1;margin-bottom:8px;' +
-            'display:flex;justify-content:center">' + ccfIcon('gift', 32) + '</div>' +
-            '<div style="font-size:16px;font-weight:700;' +
-            'color:#111827;margin-bottom:6px">' +
-            (d.percentage ? d.percentage + '% off unlocked!' : 'Discount unlocked!') + '</div>' +
-            '<div style="background:linear-gradient(135deg,' +
-            '#f0f4ff,#e8edff);border:1.5px dashed #818cf8;' +
-            'border-radius:12px;padding:12px;margin:10px 0">' +
-            '<div style="font-size:10px;color:#6366f1;' +
-            'font-weight:700;letter-spacing:2px;margin-bottom:4px">' +
-            'YOUR DISCOUNT CODE</div>' +
-            '<div style="font-size:22px;font-weight:800;' +
-            'letter-spacing:3px;font-family:monospace;color:#4338ca">' +
-            d.code + '</div>' +
-            '</div>' +
-            '<a href="/discount/' + d.code +
-            '?redirect=' + encodeURIComponent(window.location.pathname) +
-            '" style="display:block;padding:12px;' +
-            'background:linear-gradient(135deg,#16a34a,#15803d);' +
-            'color:#fff;border-radius:12px;font-weight:700;' +
-            'font-size:14px;text-decoration:none;margin-top:8px">' +
-            (d.percentage ? 'Shop now with ' + d.percentage + '% off →' : 'Shop now with your discount →') + '</a>' +
-            '</div>';
-          ccfSaveClaim(d);
-          try {
-            sessionStorage.setItem('ccf_disc_redirected', '1');
-            sessionStorage.setItem('ccf_active_discount', d.code);
-            sessionStorage.setItem('ccf_active_pct', String(d.percentage));
-          } catch(e) {}
-        } else {
-          nudgeBtn.disabled = false;
-          ccfSetLabel(nudgeBtn, 'tag', 'Unlock ' + bestPct + '% off');
-        }
-      })
-      .catch(function() {
-        nudgeBtn.disabled = false;
-        ccfSetLabel(nudgeBtn, 'tag', 'Unlock ' + bestPct + '% off');
+    if (prices) {
+      ccfWatchVariant(function () {
+        var el = document.getElementById('ccf-product-nudge');
+        if (el && !el.getAttribute('data-ccf-claimed')) el.innerHTML = lineHTML();
       });
+    }
+
+    function open(trigger) { ccfOpenUnlockSheet(trigger, pct); }
+    line.addEventListener('click', function () { open('line'); });
+    line.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open('line'); }
     });
+
+    ccfUnlockSoftTriggers(function (trigger) { open(trigger); });
+  }
+
+  // Once per session: 20s of visible time on the page, or half-way scroll.
+  function ccfUnlockSoftTriggers(fire) {
+    try {
+      if (sessionStorage.getItem(CCF_UNLOCK_AUTO_KEY) || sessionStorage.getItem(CCF_UNLOCK_SKIP_KEY)) return;
+    } catch (e) {}
+    var done = false;
+    var remaining = 20000, startedAt = 0, timer = null;
+    function go(trigger) {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('scroll', onScroll);
+      if (ccfGetClaim() || document.getElementById('ccf-unlock-sheet')) return;
+      if (document.querySelector('#ccf-overlay, #ccf-bday-overlay')) return;
+      try { sessionStorage.setItem(CCF_UNLOCK_AUTO_KEY, '1'); } catch (e) {}
+      fire(trigger);
+    }
+    function start() {
+      if (timer || done) return;
+      startedAt = Date.now();
+      timer = setTimeout(function () { timer = null; go('dwell'); }, remaining);
+    }
+    function pause() {
+      if (!timer) return;
+      clearTimeout(timer); timer = null;
+      remaining = Math.max(0, remaining - (Date.now() - startedAt));
+    }
+    function onScroll() {
+      var h = document.documentElement.scrollHeight - window.innerHeight;
+      if (h > 200 && window.scrollY / h >= 0.5) go('scroll');
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') pause(); else start();
+    });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    if (document.visibilityState !== 'hidden') start();
+  }
+
+  function ccfCloseUnlockSheet(skipped) {
+    var s = document.getElementById('ccf-unlock-sheet');
+    if (s && s.parentNode) s.parentNode.removeChild(s);
+    if (skipped) { try { sessionStorage.setItem(CCF_UNLOCK_SKIP_KEY, '1'); } catch (e) {} }
+  }
+
+  // The reward-first sheet: "Your 15% is ready. Where should we send it?"
+  function ccfOpenUnlockSheet(trigger, pct) {
+    if (document.getElementById('ccf-unlock-sheet')) return;
+    var withEmail = ccfCanUnlockWithEmail();
+    var withPush = ccfCanUnlockWithPush();
+    if (!withEmail && !withPush) return;
+    ccfInjectPopupStyles();
+    var accent = popupConfig.accentColor || '#4f46e5';
+    var btnFg = fgOn(accent);
+    var emailPct = ccfFieldPct('emailDiscount');
+    var pushPct = ccfPct('pushDiscount');
+    var prices = ccfUnlockPrices(pct);
+    var mobile = window.innerWidth < 640;
+    try { trackEvent('unlock_sheet_opened', { trigger: trigger, pct: pct }); } catch (e) {}
+
+    var overlay = document.createElement('div');
+    overlay.id = 'ccf-unlock-sheet';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Unlock your price');
+    overlay.style.cssText = [
+      'position:fixed', 'inset:0', 'z-index:2147483646', 'background:rgba(17,24,39,0.45)',
+      'display:flex', 'justify-content:center', mobile ? 'align-items:flex-end' : 'align-items:center'
+    ].join(';');
+
+    var card = document.createElement('div');
+    card.style.cssText = [
+      'background:#fff', 'color:#111827', 'width:100%', 'max-width:400px', 'box-sizing:border-box',
+      'padding:20px 20px 16px', 'font-family:inherit', 'position:relative',
+      mobile ? 'border-radius:18px 18px 0 0' : 'border-radius:16px',
+      'box-shadow:0 12px 40px rgba(0,0,0,0.2)',
+      'animation:ccfNudgeSlideUp 0.35s cubic-bezier(0.34,1.56,0.64,1)'
+    ].join(';');
+
+    var inputCss = 'width:100%;padding:12px 14px;font-size:14px;border:1.5px solid #e5e7eb;' +
+      'border-radius:10px;box-sizing:border-box;margin-bottom:8px;background:#fff;color:#111827;font-family:inherit';
+    var primaryCss = 'width:100%;padding:13px;font-size:15px;font-weight:700;color:' + btnFg + ';' +
+      'background:' + accent + ';border:none;border-radius:12px;cursor:pointer;margin-bottom:8px;font-family:inherit';
+    var secondaryCss = 'width:100%;padding:12px;font-size:14px;font-weight:600;color:' + accent + ';' +
+      'background:#fff;border:1.5px solid ' + accent + ';border-radius:12px;cursor:pointer;margin-bottom:8px;font-family:inherit';
+
+    var html =
+      '<button type="button" id="ccf-unlock-close" aria-label="Close" style="position:absolute;top:10px;right:12px;' +
+        'background:none;border:none;font-size:22px;line-height:1;color:#9ca3af;cursor:pointer">&times;</button>' +
+      '<div style="color:' + accent + ';line-height:1;margin-bottom:8px">' + ccfIcon('gift', 28) + '</div>' +
+      '<div style="font-size:19px;font-weight:800;margin-bottom:4px">Your ' + pct + '% off is ready</div>' +
+      (prices
+        ? '<div style="font-size:14px;color:#374151;margin-bottom:4px">' +
+            '<span style="text-decoration:line-through;color:#9ca3af">' + ccfEscapeHtml(prices.was) + '</span> ' +
+            '<strong>' + ccfEscapeHtml(prices.now) + '</strong> on this product</div>'
+        : '') +
+      '<div style="font-size:13px;color:#6b7280;margin-bottom:14px">Where should we send your code?</div>' +
+      '<div id="ccf-unlock-body">';
+    if (withEmail) {
+      html +=
+        '<input type="email" id="ccf-unlock-email" autocomplete="email" inputmode="email" placeholder="Your email address" style="' + inputCss + '"/>' +
+        '<div id="ccf-unlock-hint" style="display:none;font-size:12px;color:#dc2626;margin:-4px 0 8px">Enter a valid email address.</div>' +
+        '<button type="button" id="ccf-unlock-email-btn" style="' + primaryCss + '">' +
+          'Send my ' + emailPct + '% code</button>';
+    }
+    if (withPush) {
+      html +=
+        (withEmail ? '<div style="text-align:center;font-size:12px;color:#9ca3af;margin:2px 0 8px">or</div>' : '') +
+        '<button type="button" id="ccf-unlock-push-btn" style="' + (withEmail ? secondaryCss : primaryCss) + '">' +
+          'Get ' + pushPct + '% off with deal alerts</button>';
+    }
+    html +=
+      '</div>' +
+      '<div style="font-size:11px;color:#9ca3af;text-align:center;margin-top:4px">One code per shopper. Works once.</div>';
+    card.innerHTML = html;
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+
+    function onKey(e) { if (e.key === 'Escape') { document.removeEventListener('keydown', onKey); ccfCloseUnlockSheet(true); } }
+    document.addEventListener('keydown', onKey);
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) ccfCloseUnlockSheet(true); });
+    document.getElementById('ccf-unlock-close').addEventListener('click', function () { ccfCloseUnlockSheet(true); });
+
+    var emailBtn = document.getElementById('ccf-unlock-email-btn');
+    var pushBtn = document.getElementById('ccf-unlock-push-btn');
+    function busy(on) {
+      if (emailBtn) emailBtn.disabled = on;
+      if (pushBtn) pushBtn.disabled = on;
+    }
+    function failed(btn, label) {
+      busy(false);
+      if (btn) btn.textContent = label;
+      var hint = document.getElementById('ccf-unlock-hint');
+      if (hint && btn === emailBtn) { hint.textContent = 'Something went wrong. Please try again.'; hint.style.display = ''; }
+    }
+
+    if (emailBtn) {
+      var emailLabel = emailBtn.textContent;
+      emailBtn.addEventListener('click', function () {
+        var input = document.getElementById('ccf-unlock-email');
+        var raw = input ? input.value.trim() : '';
+        var at = raw.indexOf('@');
+        var ok = at > 0 && raw.lastIndexOf('.') > at + 1;
+        var hint = document.getElementById('ccf-unlock-hint');
+        if (!ok) {
+          if (input) { input.style.borderColor = '#dc2626'; input.focus(); }
+          if (hint) { hint.textContent = 'Enter a valid email address.'; hint.style.display = ''; }
+          return;
+        }
+        if (hint) hint.style.display = 'none';
+        busy(true);
+        ccfSetLabel(emailBtn, 'loader', 'Getting your code...');
+        ccfMintUnlock('email', { email: raw }, trigger).then(function (d) {
+          if (d && d.code) {
+            try { localStorage.setItem('ccf_known_email', JSON.stringify({ email: raw, ts: Date.now() })); } catch (e) {}
+            ccfUnlockDone(card, d, accent);
+          } else failed(emailBtn, emailLabel);
+        }, function () { failed(emailBtn, emailLabel); });
+      });
+    }
+    if (pushBtn) {
+      var pushLabel = pushBtn.textContent;
+      pushBtn.addEventListener('click', function () {
+        busy(true);
+        ccfSetLabel(pushBtn, 'loader', 'Waiting for your OK...');
+        window.CCFPush.subscribe().then(function () {
+          try { localStorage.setItem(SUBSCRIBED_KEY, '1'); } catch (e) {}
+          return ccfMintUnlock('push', {}, trigger);
+        }).then(function (d) {
+          if (d && d.code) ccfUnlockDone(card, d, accent);
+          else failed(pushBtn, pushLabel);
+        }, function () {
+          // Denied or unsupported: offer email if we can, otherwise close.
+          busy(false);
+          if (pushBtn.parentNode) pushBtn.parentNode.removeChild(pushBtn);
+          if (!emailBtn) ccfCloseUnlockSheet(true);
+        });
+      });
+    }
+  }
+
+  // POSTs to the App Proxy; resolves with { code, percentage, expiryDays } or { code: null }.
+  function ccfMintUnlock(action, extra, trigger) {
+    return fetch('/cart.js').then(function (r) { return r.json(); }, function () { return {}; })
+      .then(function (cart) {
+        var body = {
+          action: action,
+          email: extra.email || null,
+          sessionId: getSessionId(),
+          cartToken: cart && cart.token ? String(cart.token).split('?')[0].trim() : null
+        };
+        return fetch('/apps/cartncodform/generate-discount?shop=' + encodeURIComponent(SHOP_DOMAIN), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+      })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        try { trackEvent(d && d.code ? 'unlock_claimed' : 'unlock_failed', { action: action, trigger: trigger }); } catch (e) {}
+        return d;
+      });
+  }
+
+  function ccfUnlockDone(card, d, accent) {
+    ccfSaveClaim(d);
+    try {
+      sessionStorage.setItem('ccf_disc_redirected', '1');
+      sessionStorage.setItem('ccf_active_discount', d.code);
+      sessionStorage.setItem('ccf_active_pct', String(d.percentage));
+    } catch (e) {}
+    var prices = ccfUnlockPrices(d.percentage);
+    var apply = '/discount/' + encodeURIComponent(d.code) + '?redirect=' +
+      encodeURIComponent(window.location.pathname + window.location.search);
+    card.innerHTML =
+      '<div style="text-align:center">' +
+      '<div style="color:#16a34a;line-height:1;margin-bottom:8px;display:flex;justify-content:center">' + ccfIcon('gift', 32) + '</div>' +
+      '<div style="font-size:18px;font-weight:800;margin-bottom:4px">' +
+        (prices ? 'Your price: ' + ccfEscapeHtml(prices.now) : (d.percentage ? d.percentage + '% off unlocked!' : 'Discount unlocked!')) +
+      '</div>' +
+      '<div style="background:#f0f4ff;border:1.5px dashed #818cf8;border-radius:12px;padding:12px;margin:12px 0">' +
+        '<div style="font-size:10px;color:#6366f1;font-weight:700;letter-spacing:2px;margin-bottom:4px">YOUR CODE</div>' +
+        '<div style="font-size:22px;font-weight:800;letter-spacing:3px;font-family:monospace;color:#4338ca">' + ccfEscapeHtml(d.code) + '</div>' +
+      '</div>' +
+      '<a href="' + apply + '" style="display:block;padding:13px;background:#16a34a;color:#fff;border-radius:12px;' +
+        'font-weight:700;font-size:15px;text-decoration:none">Apply my price &rarr;</a>' +
+      '</div>';
+    // Swap the line for the "Your price" box.
+    var line = document.getElementById('ccf-product-nudge');
+    if (line && line.parentNode) line.parentNode.removeChild(line);
+    var claim = ccfGetClaim();
+    if (claim) ccfShowClaimedNudge(claim);
+  }
+
+  // ============================================
+  // Phase 100 — FIRST-TOUCH AD SOURCE
+  // ============================================
+  // First landing source (utm_*, fbclid, gclid) kept for 30 days. Only the
+  // kind of click id is kept, never its value. Sent with every event batch;
+  // the backend stores it once per profile.
+  var CCF_FIRST_TOUCH_KEY = 'ccf_first_touch';
+  function ccfCaptureFirstTouch() {
+    try {
+      var existing = JSON.parse(localStorage.getItem(CCF_FIRST_TOUCH_KEY) || 'null');
+      if (existing && Date.now() - Number(existing.ts) < 30 * 24 * 60 * 60 * 1000) return;
+      var q = new URLSearchParams(window.location.search);
+      var clickType = q.get('fbclid') ? 'fbclid' : (q.get('gclid') ? 'gclid' : null);
+      var ft = {
+        source: (q.get('utm_source') || '').slice(0, 60),
+        medium: (q.get('utm_medium') || '').slice(0, 40),
+        campaign: (q.get('utm_campaign') || '').slice(0, 100),
+        clickType: clickType,
+        landingType: getPageType() || 'other',
+        ts: Date.now()
+      };
+      if (!ft.source && !ft.medium && !ft.campaign && !clickType) return;
+      localStorage.setItem(CCF_FIRST_TOUCH_KEY, JSON.stringify(ft));
+    } catch (e) {}
+  }
+  function ccfFirstTouch() {
+    try {
+      var ft = JSON.parse(localStorage.getItem(CCF_FIRST_TOUCH_KEY) || 'null');
+      if (ft && Date.now() - Number(ft.ts) < 30 * 24 * 60 * 60 * 1000) return ft;
+    } catch (e) {}
+    return undefined;
   }
 
   // Wire the four intent triggers. First one to fire wins (session guard).
@@ -4579,7 +4840,9 @@
       // job (if any) this session is currently attributed to, per
       // getAttributionJob() above. undefined is dropped by JSON.stringify,
       // so the key is simply absent when there's no active attribution.
-      ccf_job:    getAttributionJob() || undefined
+      ccf_job:    getAttributionJob() || undefined,
+      // Phase 100 — first ad / landing source (undefined = key absent).
+      firstTouch: ccfFirstTouch()
     });
 
     // Use sendBeacon for exit events (survives page unload).
@@ -4832,6 +5095,7 @@
   function start() {
     if (ccfStarted) return;
     ccfStarted = true;
+    ccfCaptureFirstTouch();
     trackCart();
     checkAndInit();
     initTracking();
@@ -4853,10 +5117,9 @@
     Promise.all([fetchPopupConfig(), fetchDiscountConfig()]).then(function () {
       initIntentTriggers();
 
-      // Inject product page discount nudge.
+      // Phase 100 — product page "Unlock your price" line. Runs for push
+      // subscribers too: they can still unlock with email (no second push reward).
       setTimeout(function() {
-        if (('Notification' in window) && Notification.permission === 'granted') return;
-        // already subscribed — no nudge needed
         injectProductNudge();
       }, 1000);
     });
@@ -4897,6 +5160,10 @@
     window.__ccf_test.injectBirthdayStyles = ccfInjectBirthdayStyles;
     window.__ccf_test.showSoftPrompt = showSoftPrompt;
     window.__ccf_test.injectProductNudge = injectProductNudge;
+    window.__ccf_test.openUnlockSheet = ccfOpenUnlockSheet;
+    window.__ccf_test.unlockPrices = ccfUnlockPrices;
+    window.__ccf_test.captureFirstTouch = ccfCaptureFirstTouch;
+    window.__ccf_test.firstTouch = ccfFirstTouch;
     window.__ccf_test.saveClaim = ccfSaveClaim;
     window.__ccf_test.getClaim = ccfGetClaim;
     window.__ccf_test.canPromptForDiscount = canPromptForDiscount;

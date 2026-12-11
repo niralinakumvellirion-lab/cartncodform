@@ -418,4 +418,47 @@ router.get('/:shopDomain/channels/:channel/items', requireAuth, requireStoreOwne
   }
 });
 
+/**
+ * Phase 100 — the query behind "From ads": profiles whose first visit came
+ * from a paid source in the date range, how many can be reached again
+ * (email, push or WhatsApp) and how many unlocked a price.
+ */
+function adVisitorQueries(shop, from, to) {
+  const base = { shopDomain: shop, 'firstTouch.paid': true, 'firstTouch.at': { $gte: from, $lte: to } };
+  return {
+    visitors: base,
+    reachable: {
+      ...base,
+      $or: [
+        { 'channels.email.address': { $nin: [null, ''] } },
+        { 'channels.push.subscribed': true },
+        { 'channels.whatsapp.phone': { $nin: [null, ''] } },
+      ],
+    },
+    unlocked: { ...base, 'unlock.code': { $nin: [null, ''] } },
+  };
+}
+
+/**
+ * GET /api/dashboard/:shopDomain/ad-visitors?from=&to=
+ * -> { visitors, reachable, unlocked }
+ */
+router.get('/:shopDomain/ad-visitors', requireAuth, requireStoreOwner, async (req, res) => {
+  try {
+    const shop = req.params.shopDomain.trim().toLowerCase();
+    const { from, to } = parseDateRange(req);
+    const q = adVisitorQueries(shop, from, to);
+    const [visitors, reachable, unlocked] = await Promise.all([
+      Profile.countDocuments(q.visitors),
+      Profile.countDocuments(q.reachable),
+      Profile.countDocuments(q.unlocked),
+    ]);
+    return res.json({ visitors, reachable, unlocked });
+  } catch (err) {
+    console.error('[dashboard] GET ad-visitors error:', err.message);
+    return res.status(500).json({ error: 'Failed to load ad visitors' });
+  }
+});
+
 module.exports = router;
+module.exports.adVisitorQueries = adVisitorQueries;

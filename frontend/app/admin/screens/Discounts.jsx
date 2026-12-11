@@ -346,6 +346,25 @@ function clampPct(v, fallback) {
 }
 
 // Only what PATCH /api/discounts/:shop/config accepts.
+const UNLOCK_HEADLINE_MAX = 80;
+
+/** Phase 100 — a small on/off switch, same look as the WhatsApp one. */
+function MiniSwitch({ on, label, onToggle }) {
+  return (
+    <div
+      role="switch"
+      aria-checked={!!on}
+      aria-label={label}
+      tabIndex={0}
+      onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onToggle(); } }}
+      onClick={onToggle}
+      style={{ width: 36, height: 20, borderRadius: 10, cursor: 'pointer', background: on ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+    >
+      <div style={{ position: 'absolute', top: 2, left: on ? 18 : 2, width: 16, height: 16, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
+    </div>
+  );
+}
+
 function buildPayload(config) {
   const out = { offerHeadline: config.offerHeadline || '' };
   for (const item of DISCOUNT_ITEMS) {
@@ -360,6 +379,13 @@ function buildPayload(config) {
     };
   }
   out.whatsappCapture = { enabled: !!(config.whatsappCapture && config.whatsappCapture.enabled) };
+  // Phase 100 — Unlock your price on product pages.
+  const un = config.unlock || {};
+  out.unlock = {
+    enabled: un.enabled !== false,
+    stackWithOffers: un.stackWithOffers !== false,
+    headline: String(un.headline || '').trim().slice(0, UNLOCK_HEADLINE_MAX),
+  };
   const PC_KEYS = ['emailPlaceholder','captureButton','subscribedTitle','subscribedSub',
     'unlockedTitle','unlockedSub','bdSub','bdButton','bdSkip','bdOkTitle','bdOkSub'];
   const pc = config.popupCopy || {};
@@ -485,7 +511,7 @@ function fgOn(hex) {
 
 // Phase 33 — which settings each tab saves.
 const TAB_KEYS = {
-  popup: ['offerHeadline', 'pushDiscount', 'emailDiscount', 'whatsappCapture', 'popupCopy'],
+  popup: ['offerHeadline', 'pushDiscount', 'emailDiscount', 'whatsappCapture', 'popupCopy', 'unlock'],
   birthday: ['birthdayCapture', 'birthdayDiscount'],
 };
 const TABS = [
@@ -1093,18 +1119,12 @@ export default function Discounts({ shop }) {
                         </div>
                       </div>
 
-                      {/* Max uses */}
+                      {/* Uses per code — Phase 100: every code is for one shopper and works once */}
                       <div>
-                        <div style={fieldLabelStyle}>Max uses</div>
-                        <input
-                          className="disc-input"
-                          type="number"
-                          min="1"
-                          max="10000"
-                          value={d.maxUses || item.defaults.maxUses}
-                          onChange={(e) => updateRule(item.key, { maxUses: Number(e.target.value) })}
-                          style={{ ...fieldStyle, width: 88 }}
-                        />
+                        <div style={fieldLabelStyle}>Uses per code</div>
+                        <div style={{ ...fieldStyle, width: 'auto', display: 'flex', alignItems: 'center', padding: '0 10px', background: '#f9fafb', color: '#4b5563' }} title="Each shopper gets their own code, so it can't be shared">
+                          1 per shopper
+                        </div>
                       </div>
 
                       {/* Expiry days */}
@@ -1266,6 +1286,86 @@ export default function Discounts({ shop }) {
               </div>
             </div>
           </div>
+
+          {/* Phase 100 — Unlock your price on product pages */}
+          {(() => {
+            const un = config.unlock || {};
+            const unOn = un.enabled !== false;
+            const stackOn = un.stackWithOffers !== false;
+            const setUn = (patch) => setConfig((c) => ({ ...c, unlock: { ...(c.unlock || {}), ...patch } }));
+            const pct = Math.max(
+              config.emailDiscount?.enabled ? Number(config.emailDiscount.percentage) || 0 : 0,
+              config.pushDiscount?.enabled ? Number(config.pushDiscount.percentage) || 0 : 0,
+            );
+            const was = 1499;
+            const now = Math.round(was * (100 - pct) / 100);
+            const unHeadline = un.headline || '';
+            return (
+              <div style={{ ...DS.card, marginBottom: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <Svg size={20} style={{ color: '#29845A', flexShrink: 0 }}>
+                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </Svg>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: DS.gray900 }}>Unlock your price on product pages</div>
+                    <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2, lineHeight: 1.5 }}>
+                      Shows the discounted price under the buy button. Shoppers unlock it by leaving their email or allowing notifications, so the discount only goes to people you can reach again. Great for ad visitors, who land on product pages.
+                    </div>
+                  </div>
+                  <MiniSwitch on={unOn} label="Unlock your price on product pages" onToggle={() => setUn({ enabled: !unOn })} />
+                </div>
+
+                {unOn && (
+                  <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    {pct > 0 ? (
+                      <div style={{ border: '1.5px solid #e5e7eb', background: '#f9fafb', borderRadius: 12, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }} aria-label="Preview">
+                        <div style={{ flex: 1, minWidth: 150, fontSize: 15 }}>
+                          <span style={{ textDecoration: 'line-through', color: '#6b7280', marginRight: 6 }}>₹{was.toLocaleString('en-IN')}</span>
+                          <b style={{ color: '#111827' }}>₹{now.toLocaleString('en-IN')}</b>
+                          <div style={{ fontSize: 12, color: '#6b7280', marginTop: 2 }}>{unHeadline || 'Your special price is waiting'}</div>
+                        </div>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', background: '#303030', borderRadius: 8, padding: '8px 12px' }}>Unlock this price</span>
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: 12, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 10px' }}>
+                        Turn on the email or notification discount above. The price line only shows when there is a real discount to unlock.
+                      </div>
+                    )}
+                    {pct > 0 && !config.emailDiscount?.enabled && (
+                      <div style={helperStyle}>
+                        Tip: also turn on the email discount. iPhone and Instagram / Facebook in-app browsers often can&apos;t show notifications, so email is their only way to unlock.
+                      </div>
+                    )}
+
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                        <span style={fieldLabelStyle}>Line under the price</span>
+                        <span style={counterStyle}>{unHeadline.length} / {UNLOCK_HEADLINE_MAX}</span>
+                      </div>
+                      <input
+                        className="disc-input"
+                        value={unHeadline}
+                        maxLength={UNLOCK_HEADLINE_MAX}
+                        onChange={(e) => setUn({ headline: e.target.value })}
+                        placeholder="Your special price is waiting"
+                        style={{ ...fieldStyle, height: 36, width: '100%' }}
+                      />
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: DS.gray900 }}>Add it on top of my offers</div>
+                        <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2, lineHeight: 1.5 }}>
+                          On: the unlock code also works with your bundle and quantity offers. Off: Shopify uses whichever discount is bigger.
+                        </div>
+                      </div>
+                      <MiniSwitch on={stackOn} label="Add the unlock discount on top of my offers" onToggle={() => setUn({ stackWithOffers: !stackOn })} />
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {popOn && (<>
           {/* Popup wording and colours */}

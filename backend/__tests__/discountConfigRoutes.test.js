@@ -110,6 +110,21 @@ describe('PATCH /:shopDomain/config', () => {
     const { update } = await run({ whatsappCapture: { enabled: 'yes' } });
     expect(update['whatsappCapture.enabled']).toBeUndefined();
   });
+
+  // Phase 100 — Unlock your price settings.
+  test('unlock settings are saved; headline cleaned and capped', async () => {
+    const { update } = await run({ unlock: { enabled: false, stackWithOffers: false, headline: ' Unlock\u0007 ' + 'y'.repeat(90) } });
+    expect(update['unlock.enabled']).toBe(false);
+    expect(update['unlock.stackWithOffers']).toBe(false);
+    expect(update['unlock.headline'].length).toBe(80);
+    expect(update['unlock.headline'].startsWith('Unlock y')).toBe(true);
+  });
+
+  test('unlock flags that are not booleans are ignored', async () => {
+    const { update } = await run({ unlock: { enabled: 'yes', stackWithOffers: 1 } });
+    expect(update['unlock.enabled']).toBeUndefined();
+    expect(update['unlock.stackWithOffers']).toBeUndefined();
+  });
 });
 
 describe('GET /discount-config (App Proxy)', () => {
