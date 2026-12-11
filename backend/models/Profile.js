@@ -12,6 +12,9 @@ const { Schema } = mongoose;
 const profileSchema = new Schema({
   shopDomain: { type: String, required: true, lowercase: true, trim: true },
 
+  // Phase 104: name from Google sign-in in the popup.
+  name: { type: String, default: null },
+
   identifiers: {
     customerId: { type: String, default: null },
     emails: [{ type: String, lowercase: true, trim: true }],
@@ -25,7 +28,7 @@ const profileSchema = new Schema({
     push: { subscribed: Boolean, lastToken: String, subscribedAt: Date },
     email: {
       address: String,
-      source: { type: String, enum: ['cod', 'form', 'checkout', 'popup', 'game'] },
+      source: { type: String, enum: ['cod', 'form', 'checkout', 'popup', 'game', 'google'] },
       capturedAt: { type: Date },
       consentedAt: { type: Date, default: null },
     },
