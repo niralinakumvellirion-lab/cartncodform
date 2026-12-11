@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import PhoneFrame from './PhoneFrame';
 
-// All six Play & win games on the marketing page. The phone shows a store's product page with the real
-// "Play & win" strip under the price (public/ccf-game.js in demo mode: no server calls, no real codes,
-// nothing saved). Tapping Play opens the game, exactly as a shopper would see it.
+// All seven Play & win games on the marketing page. The phone shows a store's product page with the real
+// "Play & win" strip under the price (public/landing/ccf-game.js, the newest game script, in demo mode: no
+// server calls, no real codes, nothing saved). Tapping Play opens the game, exactly as a shopper would see it.
+// On this page a win goes straight to the sample code (the email step is filled in for the visitor).
 // Same game setup as the admin preview (app/admin/screens/PlayWinPreview.jsx demoDoc).
 const GAMES = [
   { key: 'wheel', name: 'Spin the wheel', line: 'One spin, every spin wins.', kind: 'Luck' },
@@ -14,7 +15,14 @@ const GAMES = [
   { key: 'catch', name: 'Catch the product', line: 'Move the basket, catch the product. 30 seconds.', kind: 'Skill' },
   { key: 'tap', name: 'Tap the product', line: 'Tap it as it pops up, dodge the bombs. 20 seconds.', kind: 'Skill' },
   { key: 'cards', name: 'Find the product', line: 'Follow the product card as the cards shuffle.', kind: 'Skill' },
+  { key: 'fly', name: 'Fly the bag', line: 'Tap to fly through the gaps. More gaps, bigger discount.', kind: 'Skill' },
 ];
+
+// Demo only: when the game asks for an email, fill it in and go on, so the visitor sees the code.
+const SKIP_EMAIL = `(function(){var done=false;new MutationObserver(function(){var i=document.getElementById('ccf-pw-email');
+if(!i){done=false;return}if(done)return;done=true;i.value='you@example.com';var c=document.querySelector('.ccf-pw-consent input');
+if(c)c.checked=true;var b=[].slice.call(document.querySelectorAll('button')).filter(function(x){return /get my code/i.test(x.textContent)})[0];
+if(b)b.click()}).observe(document.documentElement,{childList:true,subtree:true})})();`;
 
 const PRIZES = [
   { minScore: 100, percent: 5 },
@@ -60,6 +68,7 @@ function pageDoc(game) {
     codeDays: 7,
     cardLevels: { easy: 5, normal: 10, hard: 15 },
     cardSmall: 3,
+    flyPrizes: [{ gaps: 5, percent: 5 }, { gaps: 10, percent: 10 }, { gaps: 15, percent: 15 }, { gaps: 20, percent: 20 }],
   };
   const ic = (d) => `<svg class="ic" viewBox="0 0 24 24"><path d="${d}"/></svg>`;
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -78,7 +87,7 @@ function pageDoc(game) {
     + '<div class="bt add">Add to cart</div><div class="bt buy">Buy with Cash on Delivery</div>'
     + '<ul class="pts"><li>Pure muslin cotton with hand mirror work</li><li>Free shipping on prepaid orders</li><li>Easy 7-day returns</li></ul>'
     + '</div>'
-    + '<script src="/ccf-game.js"></script></body></html>';
+    + `<script>${SKIP_EMAIL}</script><script src="/landing/ccf-game.js"></script></body></html>`;
 }
 
 export default function GamesPlayground() {

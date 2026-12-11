@@ -43,7 +43,7 @@ export default function Journey() {
         kicker="The shopper arrives"
         title="Give a new visitor something to play for"
         text="A short game greets new visitors and gives a real discount code. They stay longer, and you get their email in return."
-        points={['Six games: three of luck, three of skill', 'You choose the discount for each prize', 'Your product photo inside the game']}
+        points={['Seven games: three of luck, four of skill', 'You choose the discount for each prize', 'Your product photo inside the game']}
       >
         <Swatch tone="marigold" className="p-5 sm:p-8">
           <GamesPlayground />
