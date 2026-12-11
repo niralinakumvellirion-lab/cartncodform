@@ -343,7 +343,39 @@ function MessageProgress({ tiers, color, paid, style, heading, sameFree, bundleS
   );
 }
 
-export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles', heading = '', sameFree = false, bundleSym = null }) {
+/**
+ * Phase 99: the cart's "You saved ₹N" banner (same look as ccf-bxgy-cart.js savingsHtml), with the
+ * party popper at its top right. `amount` is an example saving.
+ */
+const POPPER = (
+  <svg viewBox="0 0 40 40" width="22" height="22" aria-hidden="true">
+    <path d="M6 36 L16 12 L28 24 Z" fill="#FFC83D" stroke="#B7791F" strokeWidth="1.2" strokeLinejoin="round" />
+    <path d="M9.5 28 L13 19.5 M12.5 31 L18 17.5 M16.5 32.5 L22.5 20" stroke="#FF5A5F" strokeWidth="2" strokeLinecap="round" />
+    <circle cx="31" cy="8" r="2.2" fill="#3DA5FF" /><circle cx="24" cy="5" r="1.8" fill="#FF5A5F" /><circle cx="35" cy="16" r="1.8" fill="#7BD88F" />
+    <path d="M21 11 l2-5 M27 14 l5-3 M26 19 l6 0" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
+export function SavingsBannerPreview({ banner, amount = '₹201' }) {
+  const b = banner || {};
+  if (b.enabled === false) return null;
+  const bg = ACCENT_RE.test(b.bgColor || '') ? b.bgColor : '#16A34A';
+  const fg = ACCENT_RE.test(b.textColor || '') ? b.textColor : '#FFFFFF';
+  const parts = String(b.text || 'You saved {amount}').split('{amount}');
+  // Phase 99b: one plain rectangle, the popper right after the text.
+  return (
+    <div data-testid="savings-banner" role="status" style={{
+      display: 'flex', alignItems: 'center', gap: 6, margin: '8px 0 0', padding: '6px 10px',
+      borderRadius: 4, background: bg, color: fg, fontSize: 14, fontWeight: 600, lineHeight: 1.3,
+    }}>
+      <span>{parts.map((p, i) => (<span key={i}>{p}{i < parts.length - 1 ? <b style={{ fontWeight: 700 }}>{amount}</b> : null}</span>))}</span>
+      {b.popper !== false ? (
+        <span data-testid="savings-popper" style={{ display: 'inline-flex', width: 22, height: 22 }}>{POPPER}</span>
+      ) : null}
+    </div>
+  );
+}
+
+export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles', heading = '', sameFree = false, bundleSym = null, banner = null }) {
   const steps = cartSteps(tiers, sameFree, bundleSym);
   if (!steps.length) return null;
   if (style === 'boxed' || style === 'bar') {
@@ -351,6 +383,7 @@ export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles',
       <div data-testid="cart-progress-preview" style={{ marginTop: 16 }}>
         <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 6px', color: '#171A22' }}>In the cart</p>
         <MessageProgress tiers={tiers} color={color} paid={paid} style={style} heading={heading} sameFree={sameFree} bundleSym={bundleSym} />
+        {banner ? <SavingsBannerPreview banner={banner} /> : null}
       </div>
     );
   }
@@ -387,6 +420,7 @@ export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles',
           })}
         </div>
       </div>
+      {banner ? <SavingsBannerPreview banner={banner} /> : null}
     </div>
   );
 }
@@ -663,7 +697,7 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
       </div>
 
       {discountType === 'bxgy' || discountType === 'free' || discountType === 'bundle' ? (
-        <CartProgressPreview tiers={tiers} color={ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : accent} style={qt.progressStyle} heading={heading} sameFree={discountType === 'free'} bundleSym={discountType === 'bundle' ? currencySymbol : null} />
+        <CartProgressPreview tiers={tiers} color={ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : accent} style={qt.progressStyle} heading={heading} sameFree={discountType === 'free'} bundleSym={discountType === 'bundle' ? currencySymbol : null} banner={qt.savingsBanner || { enabled: true }} />
       ) : null}
 
       <p style={{ fontSize: 12, color: '#4A5062', marginTop: 8, marginBottom: 0 }}>

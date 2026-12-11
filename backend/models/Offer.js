@@ -66,12 +66,21 @@ const offerSchema = new mongoose.Schema({
     },
     tiers: { type: [tierSchema], default: [] },
     // Phase 87: colour of the cart progress bar (Buy X, pick Y free).
-    progressColor: { type: String, default: '#16A34A' },
+    progressColor: { type: String, default: '#1A1A1A' },
     // Phase 89: 'theme' = the storefront takes the colours of the shop's own buttons; 'custom' = accentColor/progressColor.
     colorMode: { type: String, default: 'theme', enum: ['theme', 'custom'] },
     // Phase 89b: cart progress bar template — 'circles' (Buy N / Get M free), 'boxed' (card with a
     // "Add 2 more to unlock" line) or 'bar' (one line and a bar).
     progressStyle: { type: String, default: 'circles', enum: ['circles', 'boxed', 'bar'] },
+    // Phase 99: "You saved ₹N" banner under the cart progress bar, with a party popper and confetti.
+    savingsBanner: {
+      enabled:   { type: Boolean, default: true },
+      text:      { type: String, default: 'You saved {amount}' },
+      style:     { type: String, default: 'solid', enum: ['solid', 'gradient', 'pill'] },
+      bgColor:   { type: String, default: '#16A34A' },
+      textColor: { type: String, default: '#FFFFFF' },
+      popper:    { type: Boolean, default: true },
+    },
     // Phase 89: the tier box has its own Add to cart button and hides the theme's Add to cart, quantity and Buy it now.
     ownButton: { type: Boolean, default: true },
     // Phase 87, discountType 'bxgy': which products the shopper may pick for free.
