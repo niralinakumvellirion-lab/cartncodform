@@ -3501,7 +3501,7 @@ export default function Settings({ shop, mode = 'settings' }) {
           <div style={{ fontSize: 13, color: '#616161', marginTop: 2, lineHeight: 1.5 }}>
             {popupOn
               ? 'Shoppers see the sign-up popup and its discount on your store.'
-              : "Shoppers don't see the sign-up popup or its discount on your store."}
+              : "Shoppers don't see any popup on your store. Turn it on to choose the popup style."}
           </div>
           {switchError ? <div role="alert" style={{ fontSize: 12, color: '#DC2626', marginTop: 4 }}>{switchError}</div> : null}
         </div>
@@ -3613,7 +3613,8 @@ export default function Settings({ shop, mode = 'settings' }) {
         // sits unused.
         <div style={{ maxWidth: '960px', margin: '0 auto' }}>
           {popupMode ? popupSwitchCard : null}
-          {popupCard}
+          {/* Phase 101c: popup styles show only while the popup is on. */}
+          {!popupMode || popupOn ? popupCard : null}
         </div>
       ) : (
         <div className={isMobileView ? 'st-layout is-narrow' : 'st-layout'}>

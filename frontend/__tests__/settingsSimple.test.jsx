@@ -128,6 +128,11 @@ describe('Settings page', () => {
     expect(call[2]).toEqual({ enabled: false });
     expect(screen.getByText('Popup is off')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+    // Phase 101c: styles hide while off, come back when on.
+    expect(screen.queryByText('Popup customization')).toBeNull();
+    fireEvent.click(sw);
+    await waitFor(() => expect(sw).toHaveAttribute('aria-checked', 'true'));
+    expect(screen.getByText('Popup customization')).toBeInTheDocument();
   });
 
   it('Popup page shows "off" when the store saved it off', async () => {
@@ -138,6 +143,8 @@ describe('Settings page', () => {
     });
     render(<Settings shop={SHOP} mode="popup" />);
     expect(await screen.findByText('Popup is off')).toBeInTheDocument();
+    expect(screen.queryByText('Popup customization')).toBeNull();
+    expect(screen.queryByText('Choose a popup style')).toBeNull();
   });
 
   it('no "coming later" claims in the source', () => {
