@@ -44,8 +44,8 @@ export default function Hero() {
         </div>
       </div>
 
-      {/* Journey strip: the phones stream right to left, edge to edge */}
-      <div className="mt-14 pb-16 lg:pb-24">
+      {/* Journey strip: the phones swap places */}
+      <div className="mx-auto mt-14 max-w-6xl pb-16 lg:pb-24">
         <HeroCarousel />
       </div>
     </section>
