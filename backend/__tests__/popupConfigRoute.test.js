@@ -120,3 +120,20 @@ test('valid layouts (split, card) are passed through unchanged', async () => {
   expect(set['popup.layout']).toBe('split');
   expect(set['mobilePopup.layout']).toBe('card');
 });
+
+// Phase 101 — Popup on/off switch.
+test('enabled false is saved as popup.enabled', async () => {
+  const { res, set } = await run({ enabled: false });
+  expect(res.statusCode).toBe(200);
+  expect(set['popup.enabled']).toBe(false);
+});
+
+test('enabled true is saved; a non-boolean enabled is ignored', async () => {
+  const on = await run({ enabled: true });
+  expect(on.set['popup.enabled']).toBe(true);
+  jest.clearAllMocks();
+  Store.updateOne.mockResolvedValue({});
+  const bad = await run({ enabled: 'no', position: 'center' });
+  expect(bad.set['popup.enabled']).toBeUndefined();
+  expect(bad.set['popup.position']).toBe('center');
+});

@@ -1215,7 +1215,7 @@ export default function Discounts({ shop }) {
                 style={{ ...fieldStyle, height: 36, width: '100%' }}
               />
               <div style={helperStyle}>
-                The main heading shown at the top of the discount box. The popup headline and Allow / No thanks buttons are in Settings &rarr; Popup.
+                The main heading shown at the top of the discount box. The popup headline and Allow / No thanks buttons are on the Popup page.
               </div>
               <div style={{ ...helperStyle, marginTop: 4 }}>
                 Shown on the desktop popup (Classic, split layout). Phones and other styles use the fields below.
@@ -1688,7 +1688,7 @@ export default function Discounts({ shop }) {
                       )}
                       {previewColors._mobileDiverges && !coloursDisabled && (
                         <div style={{ fontSize: '11.5px', color: '#5A6070', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '6px 10px', marginBottom: 8 }}>
-                          Phone uses different colours (Settings &rarr; Popup &rarr; Mobile). Changing them here will update both.
+                          Phone uses different colours (Popup page &rarr; Mobile). Changing them here will update both.
                         </div>
                       )}
                       <div style={{ fontSize: '11.5px', color: '#5A6070', marginTop: 4 }}>

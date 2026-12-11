@@ -52,12 +52,13 @@ describe('summaries', () => {
 });
 
 describe('Settings page', () => {
-  it('four sections with summaries; no unsaved bar until something changes', async () => {
+  it('three sections with summaries (popup has its own page); no unsaved bar until something changes', async () => {
     await renderScreen();
     const card = screen.getByRole('region', { name: 'Settings sections' });
-    for (const t of ['Sign-up popup', 'Your voice', 'How often', 'Channels']) {
+    for (const t of ['Your voice', 'How often', 'Channels']) {
       expect(within(card).getByRole('button', { name: t })).toBeInTheDocument();
     }
+    expect(within(card).queryByRole('button', { name: 'Sign-up popup' })).toBeNull();
     expect(within(card).getByText('Push: 42 reachable browsers · Email: 17 addresses')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
     expect(screen.queryByText('Save settings')).toBeNull();
@@ -105,11 +106,38 @@ describe('Settings page', () => {
     expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeInTheDocument();
   });
 
-  it('Sign-up popup opens the customizer; its back arrow returns to the sections', async () => {
-    await renderScreen();
-    fireEvent.click(screen.getByRole('button', { name: 'Sign-up popup' }));
-    expect(screen.queryByRole('region', { name: 'Settings sections' })).toBeNull();
+  // Phase 101 — Popup page (mode="popup").
+  it('Popup page: heading, on/off switch and the customizer, no Settings sections', async () => {
+    render(<Settings shop={SHOP} mode="popup" />);
+    const sw = await screen.findByRole('switch', { name: 'Show the popup on my store' });
+    await waitFor(() => expect(sw).not.toBeDisabled());
+    expect(screen.getByRole('heading', { name: 'Popup' })).toBeInTheDocument();
+    expect(sw).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByText('Popup customization')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Settings sections' })).toBeNull();
+  });
+
+  it('Popup switch saves at once and does not show the unsaved bar', async () => {
+    render(<Settings shop={SHOP} mode="popup" />);
+    const sw = await screen.findByRole('switch', { name: 'Show the popup on my store' });
+    await waitFor(() => expect(sw).not.toBeDisabled());
+    fireEvent.click(sw);
+    await waitFor(() => expect(sw).toHaveAttribute('aria-checked', 'false'));
+    const call = apiSend.mock.calls.find(([u]) => u.endsWith('/popup'));
+    expect(call[1]).toBe('PATCH');
+    expect(call[2]).toEqual({ enabled: false });
+    expect(screen.getByText('Popup is off')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
+  });
+
+  it('Popup page shows "off" when the store saved it off', async () => {
+    apiGet.mockImplementation((url) => {
+      if (url.endsWith('/settings')) return Promise.resolve(JSON.parse(JSON.stringify(SETTINGS)));
+      if (url.endsWith('/popup')) return Promise.resolve({ popup: { styleId: 'classic', enabled: false }, mobilePopup: {} });
+      return Promise.resolve({});
+    });
+    render(<Settings shop={SHOP} mode="popup" />);
+    expect(await screen.findByText('Popup is off')).toBeInTheDocument();
   });
 
   it('no "coming later" claims in the source', () => {
