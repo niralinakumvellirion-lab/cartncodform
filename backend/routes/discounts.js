@@ -433,7 +433,8 @@ async function generateDiscount(shopDomain, body = {}, opts = {}) {
   const email = body.email ? String(body.email).trim() : '';
   // Phase 103: the unlock sheet sends a contact number; keep it as E.164
   // (an invalid one is dropped, never stored raw).
-  const fromUnlock = body.source === 'unlock';
+  // Phase 104: the main popup's contact number + "This is my WhatsApp number" too.
+  const fromUnlock = body.source === 'unlock' || body.source === 'popup';
   let phone = body.phone ? String(body.phone).trim() : '';
   if (phone && fromUnlock) {
     try { phone = require('../utils/phone').normalizePhone(phone, body.phoneCountry || 'IN') || ''; } catch (e) { phone = ''; }
@@ -461,6 +462,7 @@ async function generateDiscount(shopDomain, body = {}, opts = {}) {
               }
             : {}),
           ...(phone && fromUnlock ? { 'unlock.phone': phone } : {}),
+          ...(body.name && fromUnlock ? { name: String(body.name).trim().slice(0, 120) } : {}),
           'unlock.code': code,
           'unlock.percentage': cfg.percentage || 0,
           'unlock.action': action,
@@ -500,7 +502,7 @@ async function generateDiscount(shopDomain, body = {}, opts = {}) {
           {
             'channels.whatsapp.phone': normalized,
             'channels.whatsapp.consentedAt': new Date(),
-            'channels.whatsapp.source': fromUnlock ? 'unlock' : 'popup',
+            'channels.whatsapp.source': body.source === 'unlock' ? 'unlock' : 'popup',
             lastSeenAt: new Date(),
           }
         ).catch((err) => {

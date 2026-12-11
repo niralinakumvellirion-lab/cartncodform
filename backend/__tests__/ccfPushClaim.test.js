@@ -539,3 +539,71 @@ test('closing the popup moves the confetti over the page instead of removing it'
   expect(cv.parentNode).toBe(document.body);
   expect(cv.style.zIndex).toBe('2147483647');
 });
+
+// Phase 104 — main popup: Google sign-in, contact number, WhatsApp box.
+describe('main popup: Google sign-in and contact number', () => {
+  function popup(googleOn) {
+    window.Notification = { permission: 'default' };
+    const t = loadProductPage();
+    t.setGoogleOn(googleOn);
+    t.showSoftPrompt('page_load', null);
+    return t;
+  }
+  const $ = (id) => document.getElementById(id);
+  afterEach(() => { delete window.Notification; });
+
+  test('email popup gets a contact number and the WhatsApp box under the email', () => {
+    popup(false);
+    const email = $('ccf-email-input');
+    expect(email).not.toBeNull();
+    expect(email.nextElementSibling.id).toBe('ccf-contact-input');
+    expect($('ccf-contact-input').type).toBe('tel');
+    expect($('ccf-contact-wa-row').textContent).toBe('This is my WhatsApp number');
+    expect($('ccf-google-btn')).toBeNull();
+  });
+
+  test('with Google set up, "Continue with Google" sits above the email', () => {
+    popup(true);
+    const g = $('ccf-google-btn');
+    expect(g.textContent).toContain('Continue with Google');
+    expect(g.nextElementSibling.id).toBe('ccf-google-or');
+    expect($('ccf-google-or').nextElementSibling.id).toBe('ccf-email-input');
+  });
+
+  test('Google window result fills the email and shows the name', () => {
+    popup(true);
+    let opened = '';
+    window.open = jest.fn((u) => { opened = u; return {}; });
+    $('ccf-google-btn').click();
+    expect(opened).toContain('https://api.shopireachboost.com/auth/google/start?shop=');
+    const nonce = new URL(opened).searchParams.get('nonce');
+    // A message from another origin is ignored.
+    window.dispatchEvent(new MessageEvent('message', { origin: 'https://evil.com', data: { type: 'ccf-google', nonce, ok: true, email: 'x@evil.com' } }));
+    expect($('ccf-email-input').value).toBe('');
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://api.shopireachboost.com',
+      data: { type: 'ccf-google', nonce, ok: true, email: 'asha@example.com', name: 'Asha K' },
+    }));
+    expect($('ccf-email-input').value).toBe('asha@example.com');
+    expect($('ccf-email-input').readOnly).toBe(true);
+    expect($('ccf-google-btn').textContent).toContain('Asha K');
+    expect($('ccf-google-or').style.display).toBe('none');
+  });
+
+  test('pop-up blocked: asks to allow pop-ups or type the email', () => {
+    popup(true);
+    window.open = jest.fn(() => null);
+    $('ccf-google-btn').click();
+    expect($('ccf-contact-hint').textContent).toContain('allow pop-ups');
+  });
+
+  test('contact check: required, and the ticked box makes it the WhatsApp number', () => {
+    const t = popup(false);
+    expect(t.contactCheck().ok).toBe(false);
+    expect($('ccf-contact-hint').textContent).toBe('Enter a valid contact number.');
+    $('ccf-contact-input').value = '98765 43210';
+    expect(t.contactCheck()).toEqual({ ok: true, phone: '9876543210', wa: null });
+    $('ccf-contact-wa').checked = true;
+    expect(t.contactCheck()).toEqual({ ok: true, phone: '9876543210', wa: '9876543210' });
+  });
+});
