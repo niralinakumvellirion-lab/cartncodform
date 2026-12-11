@@ -3921,6 +3921,71 @@
     return true;
   }
 
+  // Phase 102 — the box sits right under the main product price (not the
+  // sticky bar, cards or recommendations). Falls back to under the buy button.
+  var CCF_MAIN_PRICE_SELECTORS = [
+    'product-price', '[id^="price-template"]', '.product__info-container .price',
+    '.product-single__price', '.product__price', '.product-info__price',
+    '.product .price', '.price'
+  ];
+  function ccfMainPrice() {
+    var main = document.querySelector('main') || document.body;
+    for (var i = 0; i < CCF_MAIN_PRICE_SELECTORS.length; i++) {
+      var list = main.querySelectorAll(CCF_MAIN_PRICE_SELECTORS[i]);
+      for (var j = 0; j < list.length; j++) {
+        var el = list[j];
+        if (el.closest('[class*="sticky"], .card, .card-wrapper, product-recommendations, ' +
+          '.product-recommendations, [id^="ccf-"], [class*="ccf"], [hidden], ' +
+          'dialog, .drawer, .quick-add-modal')) continue;
+        if (el.getClientRects && el.getClientRects().length === 0 && el.offsetParent === null &&
+          document.documentElement.getClientRects().length) continue;
+        return el;
+      }
+    }
+    return null;
+  }
+  function ccfInsertUnderPrice(el) {
+    var price = ccfMainPrice();
+    if (price && price.parentNode) {
+      price.parentNode.insertBefore(el, price.nextSibling);
+      return true;
+    }
+    return ccfInsertAfterBuy(el);
+  }
+
+  // Phase 102 — no code for the shopper to copy: the discount is put on the
+  // cart and on checkout for them. /discount/<code> sets Shopify's discount
+  // cookie (kept for checkout even with an empty cart); /cart/update.js puts
+  // it on the cart now, next to any codes already on it. Once per tab session.
+  var CCF_AUTO_APPLIED_KEY = 'ccf_auto_applied';
+  function ccfAutoApply(code) {
+    if (!code) return Promise.resolve(false);
+    try { if (sessionStorage.getItem(CCF_AUTO_APPLIED_KEY) === String(code)) return Promise.resolve(true); } catch (e) {}
+    var cookie = fetch('/discount/' + encodeURIComponent(code) + '?redirect=%2Fcart.js', { credentials: 'same-origin' })
+      .catch(function () {});
+    var cart = fetch('/cart.js', { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (c) {
+        var codes = [];
+        ((c && c.discount_codes) || []).forEach(function (x) {
+          if (x && x.code && x.applicable !== false && x.code !== code) codes.push(x.code);
+        });
+        codes.push(code);
+        return fetch('/cart/update.js', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ discount: codes.join(',') })
+        });
+      })
+      .catch(function () {});
+    return Promise.all([cookie, cart]).then(function () {
+      try { sessionStorage.setItem(CCF_AUTO_APPLIED_KEY, String(code)); } catch (e) {}
+      try { trackEvent('unlock_auto_applied', {}); } catch (e) {}
+      return true;
+    });
+  }
+
   function ccfShowClaimedNudge(claim) {
     var box = document.createElement('div');
     box.id = 'ccf-product-nudge';
@@ -3930,7 +3995,6 @@
       'background:#f0fdf4', 'padding:12px 14px', 'display:flex', 'align-items:center',
       'gap:10px', 'flex-wrap:wrap'
     ].join(';');
-    var code = ccfEscapeHtml(claim.code);
     var prices = ccfUnlockPrices(claim.pct);
     var title = prices
       ? 'Your price: <span id="ccf-unlock-now">' + ccfEscapeHtml(prices.now) + '</span>'
@@ -3939,13 +4003,11 @@
       '<div style="color:#16a34a;line-height:1">' + ccfIcon('gift', 22) + '</div>' +
       '<div style="flex:1;min-width:160px">' +
         '<div style="font-size:14px;font-weight:700;color:#14532d">' + title + '</div>' +
-        '<div style="font-size:12px;color:#166534;margin-top:2px">Code <strong style="font-family:monospace;letter-spacing:1px">' +
-          code + '</strong> · taken off at checkout</div>' +
-      '</div>' +
-      '<a href="/discount/' + encodeURIComponent(claim.code) + '?redirect=' +
-        encodeURIComponent(window.location.pathname + window.location.search) + '" style="font-size:13px;font-weight:700;color:#fff;' +
-        'background:#16a34a;border-radius:8px;padding:8px 12px;text-decoration:none">Apply to my order</a>';
-    if (ccfInsertAfterBuy(box) && prices) {
+        '<div style="font-size:12px;color:#166534;margin-top:2px">' +
+          '&#10003; Unlocked · applied automatically at checkout</div>' +
+      '</div>';
+    ccfAutoApply(claim.code);
+    if (ccfInsertUnderPrice(box) && prices) {
       ccfWatchVariant(function () {
         var p = ccfUnlockPrices(claim.pct);
         var el = document.getElementById('ccf-unlock-now');
@@ -4017,7 +4079,7 @@
       );
     }
     line.innerHTML = lineHTML();
-    if (!ccfInsertAfterBuy(line)) return;
+    if (!ccfInsertUnderPrice(line)) return;
     try { trackEvent('unlock_line_shown', { pct: pct, hasPrice: !!prices }); } catch (e) {}
 
     if (prices) {
@@ -4131,14 +4193,14 @@
             '<span style="text-decoration:line-through;color:#9ca3af">' + ccfEscapeHtml(prices.was) + '</span> ' +
             '<strong>' + ccfEscapeHtml(prices.now) + '</strong> on this product</div>'
         : '') +
-      '<div style="font-size:13px;color:#6b7280;margin-bottom:14px">Where should we send your code?</div>' +
+      '<div style="font-size:13px;color:#6b7280;margin-bottom:14px">Enter your email and your price is applied automatically.</div>' +
       '<div id="ccf-unlock-body">';
     if (withEmail) {
       html +=
         '<input type="email" id="ccf-unlock-email" autocomplete="email" inputmode="email" placeholder="Your email address" style="' + inputCss + '"/>' +
         '<div id="ccf-unlock-hint" style="display:none;font-size:12px;color:#dc2626;margin:-4px 0 8px">Enter a valid email address.</div>' +
         '<button type="button" id="ccf-unlock-email-btn" style="' + primaryCss + '">' +
-          'Send my ' + emailPct + '% code</button>';
+          'Unlock my ' + emailPct + '% off</button>';
     }
     if (withPush) {
       html +=
@@ -4148,7 +4210,7 @@
     }
     html +=
       '</div>' +
-      '<div style="font-size:11px;color:#9ca3af;text-align:center;margin-top:4px">One code per shopper. Works once.</div>';
+      '<div style="font-size:11px;color:#9ca3af;text-align:center;margin-top:4px">One special price per shopper. No code needed.</div>';
     card.innerHTML = html;
     overlay.appendChild(card);
     document.body.appendChild(overlay);
@@ -4186,7 +4248,7 @@
         }
         if (hint) hint.style.display = 'none';
         busy(true);
-        ccfSetLabel(emailBtn, 'loader', 'Getting your code...');
+        ccfSetLabel(emailBtn, 'loader', 'Unlocking your price...');
         ccfMintUnlock('email', { email: raw }, trigger).then(function (d) {
           if (d && d.code) {
             try { localStorage.setItem('ccf_known_email', JSON.stringify({ email: raw, ts: Date.now() })); } catch (e) {}
@@ -4247,21 +4309,20 @@
       sessionStorage.setItem('ccf_active_pct', String(d.percentage));
     } catch (e) {}
     var prices = ccfUnlockPrices(d.percentage);
-    var apply = '/discount/' + encodeURIComponent(d.code) + '?redirect=' +
-      encodeURIComponent(window.location.pathname + window.location.search);
+    ccfAutoApply(d.code);
     card.innerHTML =
       '<div style="text-align:center">' +
       '<div style="color:#16a34a;line-height:1;margin-bottom:8px;display:flex;justify-content:center">' + ccfIcon('gift', 32) + '</div>' +
       '<div style="font-size:18px;font-weight:800;margin-bottom:4px">' +
         (prices ? 'Your price: ' + ccfEscapeHtml(prices.now) : (d.percentage ? d.percentage + '% off unlocked!' : 'Discount unlocked!')) +
       '</div>' +
-      '<div style="background:#f0f4ff;border:1.5px dashed #818cf8;border-radius:12px;padding:12px;margin:12px 0">' +
-        '<div style="font-size:10px;color:#6366f1;font-weight:700;letter-spacing:2px;margin-bottom:4px">YOUR CODE</div>' +
-        '<div style="font-size:22px;font-weight:800;letter-spacing:3px;font-family:monospace;color:#4338ca">' + ccfEscapeHtml(d.code) + '</div>' +
-      '</div>' +
-      '<a href="' + apply + '" style="display:block;padding:13px;background:#16a34a;color:#fff;border-radius:12px;' +
-        'font-weight:700;font-size:15px;text-decoration:none">Apply my price &rarr;</a>' +
+      '<div style="font-size:14px;color:#166534;margin:8px 0 16px">&#10003; Applied automatically. ' +
+        'No code needed, you will see it at checkout.</div>' +
+      '<button type="button" id="ccf-unlock-continue" style="display:block;width:100%;padding:13px;background:#16a34a;color:#fff;' +
+        'border:0;border-radius:12px;font-weight:700;font-size:15px;cursor:pointer">Continue shopping</button>' +
       '</div>';
+    var cont = document.getElementById('ccf-unlock-continue');
+    if (cont) cont.addEventListener('click', function () { ccfCloseUnlockSheet(false); });
     // Swap the line for the "Your price" box.
     var line = document.getElementById('ccf-product-nudge');
     if (line && line.parentNode) line.parentNode.removeChild(line);
@@ -5190,6 +5251,7 @@
     window.__ccf_test.canPromptForDiscount = canPromptForDiscount;
     window.__ccf_test.renderDiscountCode = renderDiscountCode;
     window.__ccf_test.setPopupConfig = function(v) { popupConfig = v; ccfPopupLoaded = true; };
+    window.__ccf_test.autoApply = ccfAutoApply;
     window.__ccf_test.bannerCreate = ccfBannerCreate;
     window.__ccf_test.bannerApplyConfig = ccfBannerApplyConfig;
     window.__ccf_test.resolveBannerColors = ccfResolveBannerColors;
