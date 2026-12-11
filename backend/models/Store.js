@@ -82,6 +82,9 @@ const storeSchema = new mongoose.Schema({
 
   // --- popup-customizer: storefront soft push prompt appearance ---
   popup: {
+    // Phase 101 — seller's Popup on/off switch. Off: no sign-up popup and no
+    // popup / product-page discount on the storefront.
+    enabled: { type: Boolean, default: true },
     position: {
       type: String,
       enum: ['bottom-right', 'bottom-left', 'center', 'top-right', 'top-left'],
