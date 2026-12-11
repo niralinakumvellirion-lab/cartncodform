@@ -79,12 +79,12 @@ describe('Entry popup split layout — capture-only (Notification.permission=den
     await new Promise(r => setTimeout(r, 0));
     hook.setDiscountConfig(DISCOUNT_CONFIG);
     hook.setPopupConfig(POPUP_CONFIG);
-    try { sessionStorage.clear(); } catch (_) {}
+    try { sessionStorage.clear(); localStorage.clear(); } catch (_) {}
     hook.showSoftPrompt('page_load');
   });
 
   afterEach(() => {
-    try { sessionStorage.clear(); } catch (_) {}
+    try { sessionStorage.clear(); localStorage.clear(); } catch (_) {}
   });
 
   // Bug B: offerBtn gets display:none copied from allow's modified style attribute
@@ -125,13 +125,13 @@ describe('Entry popup split layout — capture-only (no Notification API)', () =
     await new Promise(r => setTimeout(r, 0));
     hook.setDiscountConfig(DISCOUNT_CONFIG);
     hook.setPopupConfig(POPUP_CONFIG);
-    try { sessionStorage.clear(); } catch (_) {}
+    try { sessionStorage.clear(); localStorage.clear(); } catch (_) {}
     hook.showSoftPrompt('page_load');
   });
 
   afterEach(() => {
     if (savedNotification) global.Notification = savedNotification;
-    try { sessionStorage.clear(); } catch (_) {}
+    try { sessionStorage.clear(); localStorage.clear(); } catch (_) {}
   });
 
   test('offerBtn visible when Notification API absent', () => {
@@ -160,12 +160,12 @@ describe('Entry popup split layout — push available (permission=default)', () 
     await new Promise(r => setTimeout(r, 0));
     hook.setDiscountConfig(DISCOUNT_CONFIG);
     hook.setPopupConfig(POPUP_CONFIG);
-    try { sessionStorage.clear(); } catch (_) {}
+    try { sessionStorage.clear(); localStorage.clear(); } catch (_) {}
     hook.showSoftPrompt('page_load');
   });
 
   afterEach(() => {
-    try { sessionStorage.clear(); } catch (_) {}
+    try { sessionStorage.clear(); localStorage.clear(); } catch (_) {}
   });
 
   test('allow button is visible when push available', () => {

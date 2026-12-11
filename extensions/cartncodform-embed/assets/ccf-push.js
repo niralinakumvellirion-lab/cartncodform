@@ -78,11 +78,16 @@
     return (m && m.title) || '';
   }
 
+  // Phase 105b: the popup shows once per shopper, not once per visit. The
+  // localStorage flag (per store) survives new tabs and later visits.
+  var PROMPT_SEEN_LS_KEY = 'ccf_popup_seen_' + SHOP_DOMAIN;
   function promptAlreadyShown() {
+    try { if (localStorage.getItem(PROMPT_SEEN_LS_KEY)) return true; } catch (e) {}
     try { return sessionStorage.getItem(PROMPT_SHOWN_KEY) === 'true'; } catch (e) { return false; }
   }
   function markPromptShown() {
     try { sessionStorage.setItem(PROMPT_SHOWN_KEY, 'true'); } catch (e) {}
+    try { localStorage.setItem(PROMPT_SEEN_LS_KEY, String(Date.now())); } catch (e) {}
   }
 
   function canPrompt() {
@@ -419,6 +424,9 @@
         emailEl.value = d.email;
         emailEl.readOnly = true;
         ccfGoogleName = d.name || '';
+        // Phase 105b: signed in = we know them; no more popups.
+        markPromptShown();
+        try { localStorage.setItem('ccf_known_email', JSON.stringify({ email: d.email, ts: Date.now() })); } catch (e4) {}
         btn.disabled = true;
         btn.style.cursor = 'default';
         btn.style.borderColor = '#86efac';
@@ -2182,6 +2190,9 @@
     // touching .permission, since it throws on browsers without support.
     // Phase 101: seller switched the popup off -> no popup, no popup discount.
     if (!ccfPopupOn()) return;
+    // Phase 105b: once per shopper — and never after they already gave their
+    // details (unlocked a price, signed in with Google, or left an email).
+    if (promptAlreadyShown() || ccfGetClaim() || ccfHasGivenEmail()) return;
     var isDiscountCapture = ccfDiscountEnabled() &&
       ('Notification' in window) && Notification.permission === 'granted';
     var isCaptureOnly = canCaptureOnly();
@@ -4322,6 +4333,8 @@
     var withEmail = ccfCanUnlockWithEmail();
     var withPush = ccfCanUnlockWithPush();
     if (!withEmail && !withPush) return;
+    // Phase 105b: the unlock window counts as this shopper's one popup.
+    markPromptShown();
     ccfInjectPopupStyles();
     var accent = popupConfig.accentColor || '#4f46e5';
     var btnFg = fgOn(accent);
