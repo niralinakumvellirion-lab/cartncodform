@@ -607,3 +607,67 @@ describe('main popup: Google sign-in and contact number', () => {
     expect(t.contactCheck()).toEqual({ ok: true, phone: '9876543210', wa: '9876543210' });
   });
 });
+
+describe('unlock sheet: Google sign-in and mobile look (phase 105)', () => {
+  const $ = (id) => document.getElementById(id);
+  function sheet(googleOn) {
+    const t = loadProductPage();
+    t.setGoogleOn(googleOn);
+    const f = jest.fn((url) => Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve(String(url).indexOf('generate-discount') !== -1
+        ? { code: 'EMAIL_G', percentage: 15, expiryDays: 7 } : {}),
+    }));
+    window.fetch = f;
+    t.openUnlockSheet('line', 15);
+    return { t, f };
+  }
+
+  test('no Google button when Google is not set up', () => {
+    sheet(false);
+    expect($('ccf-unlock-google')).toBeNull();
+  });
+
+  test('"Continue with Google" sits above the email, and fills email + name into the unlock', async () => {
+    const { f } = sheet(true);
+    const g = $('ccf-unlock-google');
+    expect(g.textContent).toContain('Continue with Google');
+    expect(g.nextElementSibling.id).toBe('ccf-unlock-google-or');
+    expect($('ccf-unlock-google-or').nextElementSibling.id).toBe('ccf-unlock-email');
+    let opened = '';
+    window.open = jest.fn((u) => { opened = u; return {}; });
+    g.click();
+    const nonce = new URL(opened).searchParams.get('nonce');
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://api.shopireachboost.com',
+      data: { type: 'ccf-google', nonce, ok: true, email: 'asha@example.com', name: 'Asha K' },
+    }));
+    expect($('ccf-unlock-email').value).toBe('asha@example.com');
+    expect($('ccf-unlock-google').textContent).toContain('Asha K');
+    expect($('ccf-unlock-google-or').style.display).toBe('none');
+    $('ccf-unlock-phone').value = '9876543210';
+    $('ccf-unlock-email-btn').click();
+    await new Promise((r) => setTimeout(r, 20));
+    const c = f.mock.calls.find((x) => String(x[0]).indexOf('generate-discount') !== -1);
+    expect(JSON.parse(c[1].body)).toMatchObject({ email: 'asha@example.com', name: 'Asha K', source: 'unlock' });
+  });
+
+  test('pop-up blocked shows the hint inside the unlock sheet', () => {
+    sheet(true);
+    window.open = jest.fn(() => null);
+    $('ccf-unlock-google').click();
+    expect($('ccf-unlock-hint').textContent).toContain('allow pop-ups');
+  });
+
+  test('the price box fills the column, small radius, no bounce animation', () => {
+    const t = loadProductPage();
+    t.setDiscountConfig({ ...DISCOUNT_CONFIG });
+    t.injectProductNudge();
+    const n = $('ccf-product-nudge');
+    expect(n.style.width).toBe('100%');
+    expect(n.style.boxSizing).toBe('border-box');
+    expect(n.style.borderRadius).toBe('8px');
+    expect(n.style.animation).toBe('');
+    expect(n.style.background).not.toContain('gradient');
+  });
+});

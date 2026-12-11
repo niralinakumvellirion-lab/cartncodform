@@ -388,7 +388,12 @@
     parent.insertBefore(lab, after);
     parent.insertBefore(hint, after);
   }
-  function ccfGoogleSignIn(btn, emailEl) {
+  // opts (Phase 105, unlock sheet): { hintId, orId, focusId } — defaults are the main popup's.
+  function ccfGoogleSignIn(btn, emailEl, opts) {
+    opts = opts || {};
+    var hintId = opts.hintId || 'ccf-contact-hint';
+    var orId = opts.orId || 'ccf-google-or';
+    var focusId = opts.focusId || 'ccf-contact-input';
     var nonce = '';
     var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
     for (var i = 0; i < 24; i++) nonce += chars.charAt(Math.floor(Math.random() * chars.length));
@@ -397,7 +402,7 @@
     var w = 480, h = 640;
     var left = Math.max(0, (window.screenX || 0) + ((window.outerWidth || w) - w) / 2);
     var top = Math.max(0, (window.screenY || 0) + ((window.outerHeight || h) - h) / 2);
-    var hint = document.getElementById('ccf-contact-hint');
+    var hint = document.getElementById(hintId);
     var win = null;
     try { win = window.open(url, 'ccf_google', 'width=' + w + ',height=' + h + ',left=' + left + ',top=' + top); } catch (e) {}
     if (!win) {
@@ -420,11 +425,11 @@
         btn.style.background = '#f0fdf4';
         btn.style.color = '#166534';
         btn.innerHTML = ccfGoogleIcon() + '<span>&#10003; ' + ccfEscapeHtml(d.name || d.email) + '</span>';
-        var or = document.getElementById('ccf-google-or');
+        var or = document.getElementById(orId);
         if (or) or.style.display = 'none';
         if (hint) hint.style.display = 'none';
         try { trackEvent('google_signin_done', {}); } catch (e2) {}
-        var c = document.getElementById('ccf-contact-input');
+        var c = document.getElementById(focusId);
         if (c && !c.value) { try { c.focus(); } catch (e3) {} }
       } else if (d.reason !== 'cancelled' && hint) {
         hint.textContent = 'Google sign-in did not work. Please type your email.';
@@ -4145,15 +4150,21 @@
     });
   }
 
+  // Phase 105 — the box fills the column like the theme's own blocks (same
+  // space on both sides, phone included) instead of shrinking to its text.
+  var CCF_UNLOCK_BOX_FIT = ['width:100%', 'max-width:100%', 'box-sizing:border-box', 'align-self:stretch',
+    'margin-left:0', 'margin-right:0'];
+  function ccfNarrow() { return (window.innerWidth || 1024) < 480; }
+
   function ccfShowClaimedNudge(claim) {
     var box = document.createElement('div');
     box.id = 'ccf-product-nudge';
     box.setAttribute('data-ccf-claimed', '1');
     box.style.cssText = [
-      'margin-top:12px', 'border-radius:12px', 'border:1.5px dashed #16a34a',
+      'margin-top:12px', 'border-radius:8px', 'border:1px solid #bbf7d0',
       'background:#f0fdf4', 'padding:12px 14px', 'display:flex', 'align-items:center',
       'gap:10px', 'flex-wrap:wrap'
-    ].join(';');
+    ].concat(CCF_UNLOCK_BOX_FIT).join(';');
     var prices = ccfUnlockPrices(claim.pct);
     var title = prices
       ? 'Your price: <span id="ccf-unlock-now">' + ccfEscapeHtml(prices.now) + '</span>'
@@ -4214,11 +4225,10 @@
     line.setAttribute('role', 'button');
     line.setAttribute('tabindex', '0');
     line.style.cssText = [
-      'margin-top:12px', 'border-radius:12px', 'border:1.5px solid ' + accent + '33',
-      'background:linear-gradient(135deg,#f8f9ff,#f0f4ff)', 'padding:12px 14px',
-      'display:flex', 'align-items:center', 'gap:10px', 'flex-wrap:wrap', 'cursor:pointer',
-      'animation:ccfNudgeSlideUp 0.4s cubic-bezier(0.34,1.56,0.64,1)'
-    ].join(';');
+      'margin-top:12px', 'border-radius:8px', 'border:1px solid ' + accent + '40',
+      'background:#f8f9ff', 'padding:12px 14px',
+      'display:flex', 'align-items:center', 'gap:10px', 'flex-wrap:wrap', 'cursor:pointer'
+    ].concat(CCF_UNLOCK_BOX_FIT).join(';');
 
     function lineHTML() {
       var p = ccfUnlockPrices(pct);
@@ -4233,8 +4243,10 @@
           '<div style="font-size:12px;color:#6b7280;margin-top:2px">' +
             ccfEscapeHtml(ccfUnlockSettings().headline || 'Your special price is waiting') + '</div>' +
         '</div>' +
-        '<span style="font-size:13px;font-weight:700;color:#fff;background:' + accent + ';' +
-          'border-radius:8px;padding:8px 12px;white-space:nowrap">Unlock this price</span>'
+        // Phase 105: flat button, small radius; on a phone it takes the full row.
+        '<span style="font-size:13px;font-weight:700;color:' + fgOn(accent) + ';background:' + accent + ';' +
+          'border-radius:6px;padding:9px 14px;white-space:nowrap;text-align:center;box-sizing:border-box;' +
+          (ccfNarrow() ? 'flex:1 1 100%;' : '') + '">Unlock this price</span>'
       );
     }
     line.innerHTML = lineHTML();
@@ -4333,17 +4345,17 @@
     card.style.cssText = [
       'background:#fff', 'color:#111827', 'width:100%', 'max-width:400px', 'box-sizing:border-box',
       'padding:20px 20px 16px', 'font-family:inherit', 'position:relative',
-      mobile ? 'border-radius:18px 18px 0 0' : 'border-radius:16px',
+      mobile ? 'border-radius:14px 14px 0 0' : 'border-radius:12px',
       'box-shadow:0 12px 40px rgba(0,0,0,0.2)',
       'animation:ccfNudgeSlideUp 0.35s cubic-bezier(0.34,1.56,0.64,1)'
     ].join(';');
 
     var inputCss = 'width:100%;padding:12px 14px;font-size:14px;border:1.5px solid #e5e7eb;' +
-      'border-radius:10px;box-sizing:border-box;margin-bottom:8px;background:#fff;color:#111827;font-family:inherit';
+      'border-radius:8px;box-sizing:border-box;margin-bottom:8px;background:#fff;color:#111827;font-family:inherit';
     var primaryCss = 'width:100%;padding:13px;font-size:15px;font-weight:700;color:' + btnFg + ';' +
-      'background:' + accent + ';border:none;border-radius:12px;cursor:pointer;margin-bottom:8px;font-family:inherit';
+      'background:' + accent + ';border:none;border-radius:8px;cursor:pointer;margin-bottom:8px;font-family:inherit';
     var secondaryCss = 'width:100%;padding:12px;font-size:14px;font-weight:600;color:' + accent + ';' +
-      'background:#fff;border:1.5px solid ' + accent + ';border-radius:12px;cursor:pointer;margin-bottom:8px;font-family:inherit';
+      'background:#fff;border:1.5px solid ' + accent + ';border-radius:8px;cursor:pointer;margin-bottom:8px;font-family:inherit';
 
     var html =
       '<button type="button" id="ccf-unlock-close" aria-label="Close" style="position:absolute;top:10px;right:12px;' +
@@ -4357,6 +4369,15 @@
         : '') +
       '<div id="ccf-unlock-body">';
     if (withEmail) {
+      // Phase 105: "Continue with Google" fills the email (same as the main popup).
+      if (ccfGoogleOn) {
+        html +=
+          '<button type="button" id="ccf-unlock-google" style="display:flex;align-items:center;justify-content:center;gap:10px;' +
+            'width:100%;padding:11px 14px;margin:0 0 8px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;' +
+            'border-radius:8px;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;box-sizing:border-box">' +
+            ccfGoogleIcon() + '<span>Continue with Google</span></button>' +
+          '<div id="ccf-unlock-google-or" style="text-align:center;font-size:12px;color:#9ca3af;margin:0 0 8px">or</div>';
+      }
       html +=
         '<input type="email" id="ccf-unlock-email" autocomplete="email" inputmode="email" placeholder="Your email address" style="' + inputCss + '"/>' +
         // Phase 103: contact number + "WhatsApp is the same" box (own field when unticked).
@@ -4389,6 +4410,13 @@
 
     var emailBtn = document.getElementById('ccf-unlock-email-btn');
     var pushBtn = document.getElementById('ccf-unlock-push-btn');
+    var gBtn = document.getElementById('ccf-unlock-google');
+    if (gBtn) {
+      gBtn.addEventListener('click', function () {
+        ccfGoogleSignIn(gBtn, document.getElementById('ccf-unlock-email'),
+          { hintId: 'ccf-unlock-hint', orId: 'ccf-unlock-google-or', focusId: 'ccf-unlock-phone' });
+      });
+    }
     var waSame = document.getElementById('ccf-unlock-wa-same');
     var waInput = document.getElementById('ccf-unlock-wa');
     if (waSame && waInput) {
@@ -4495,6 +4523,7 @@
           whatsappPhone: extra.whatsappPhone || null,
           whatsappConsent: !!extra.whatsappPhone,
           source: 'unlock',
+          name: ccfGoogleName || null,
           sessionId: getSessionId(),
           cartToken: cart && cart.token ? String(cart.token).split('?')[0].trim() : null
         };
@@ -4623,7 +4652,7 @@
       '<div style="font-size:14px;color:#166534;margin:8px 0 16px">&#10003; Applied automatically. ' +
         'No code needed, you will see it at checkout.</div>' +
       '<button type="button" id="ccf-unlock-continue" style="display:block;width:100%;padding:13px;background:#16a34a;color:#fff;' +
-        'border:0;border-radius:12px;font-weight:700;font-size:15px;cursor:pointer">Continue shopping</button>' +
+        'border:0;border-radius:8px;font-weight:700;font-size:15px;cursor:pointer">Continue shopping</button>' +
       '</div>';
     var cont = document.getElementById('ccf-unlock-continue');
     if (cont) cont.addEventListener('click', function () { ccfCloseUnlockSheet(false); });
