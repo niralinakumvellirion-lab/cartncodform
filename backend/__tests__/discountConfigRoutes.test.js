@@ -130,6 +130,27 @@ describe('PATCH /:shopDomain/config', () => {
 describe('GET /discount-config (App Proxy)', () => {
   const get = handlerFor(proxyRouter, '/discount-config', 'get');
 
+  // Phase 101b — the Popup switch reaches the birthday banner through this config.
+  test('popupEnabled follows Store.popup.enabled (off -> false; missing -> true)', async () => {
+    const Store = require('../models/Store');
+    DiscountConfig.findOne.mockReturnValue({ lean: () => Promise.resolve({}) });
+    Store.findOne.mockReturnValue({ select: () => ({ lean: () => Promise.resolve({ popup: { enabled: false } }) }) });
+    let res = mockRes();
+    await get({ query: { shop: SHOP } }, res);
+    expect(res.body.popupEnabled).toBe(false);
+
+    Store.findOne.mockReturnValue({ select: () => ({ lean: () => Promise.resolve({ popup: {} }) }) });
+    res = mockRes();
+    await get({ query: { shop: SHOP } }, res);
+    expect(res.body.popupEnabled).toBe(true);
+
+    Store.findOne.mockImplementation(() => { throw new Error('db down'); });
+    res = mockRes();
+    await get({ query: { shop: SHOP } }, res);
+    expect(res.body.popupEnabled).toBe(true);
+    Store.findOne.mockReset();
+  });
+
   test('returns offerText for push/email and enabled:false for stale phone/both', async () => {
     DiscountConfig.findOne.mockReturnValue({
       lean: () => Promise.resolve({
