@@ -63,16 +63,20 @@ describe('product-page box', () => {
     expect(document.getElementById('ccf-unlock-email')).not.toBeNull();
   });
 
-  test('code already unlocked (another tab, no session flag): shows the code, no email field', () => {
+  test('code already unlocked (another tab, no session flag): no code shown, applied for them', () => {
     const t = loadProductPage();
+    const f = jest.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ discount_codes: [] }) });
+    window.fetch = f;
     t.saveClaim({ code: 'EMAIL_REQUYO', percentage: 15, expiryDays: 7 });
     t.injectProductNudge();
     expect(nudge().getAttribute('data-ccf-claimed')).toBe('1');
     expect(nudge().textContent).toContain('15% off is ready for you');
-    expect(nudge().textContent).toContain('EMAIL_REQUYO');
+    expect(nudge().textContent).toContain('applied automatically');
+    // Phase 102: no code and no "apply" link for the shopper.
+    expect(nudge().textContent).not.toContain('EMAIL_REQUYO');
+    expect(nudge().querySelector('a')).toBeNull();
     expect(document.getElementById('ccf-nudge-email')).toBeNull();
-    const link = nudge().querySelector('a');
-    expect(link.getAttribute('href')).toBe('/discount/EMAIL_REQUYO?redirect=' + encodeURIComponent(window.location.pathname));
+    expect(f).toHaveBeenCalledWith('/discount/EMAIL_REQUYO?redirect=%2Fcart.js', expect.anything());
   });
 
   test('email given before but no code: no box at all', () => {
@@ -227,7 +231,13 @@ describe('unlock your price', () => {
     const call = f.mock.calls.find((c) => String(c[0]).indexOf('generate-discount') !== -1);
     const body = JSON.parse(call[1].body);
     expect(body).toMatchObject({ action: 'email', email: 'shopper@example.com', cartToken: 'cart-1' });
-    expect(document.getElementById('ccf-unlock-sheet').textContent).toContain('EMAIL_ABC123');
+    const sheet = document.getElementById('ccf-unlock-sheet').textContent;
+    expect(sheet).not.toContain('EMAIL_ABC123');
+    expect(sheet).toContain('Applied automatically');
+    // Phase 102: put on checkout (cookie) and on the cart, no code to copy.
+    expect(f).toHaveBeenCalledWith('/discount/EMAIL_ABC123?redirect=%2Fcart.js', expect.anything());
+    const upd = f.mock.calls.find((c) => c[0] === '/cart/update.js');
+    expect(JSON.parse(upd[1].body)).toEqual({ discount: 'EMAIL_ABC123' });
     expect(nudge().getAttribute('data-ccf-claimed')).toBe('1');
     expect(nudge().textContent).toContain('Your price');
     expect(t.getClaim()).toMatchObject({ code: 'EMAIL_ABC123' });
@@ -316,5 +326,59 @@ describe('popup switch: birthday banner', () => {
     t.showSoftPrompt('page_load', null);
     expect(document.getElementById('ccf-push-prompt')).toBeNull();
     delete window.Notification;
+  });
+});
+
+// Phase 102 — box under the main price; discount applied with no code.
+describe('unlock: placement and auto-apply', () => {
+  function pageWithPrice() {
+    const t = loadProductPage();
+    document.body.insertAdjacentHTML('afterbegin',
+      '<main><div class="product__info"><product-price id="main-price">$20.79</product-price>' +
+      '<div class="sticky-add-to-cart"><span class="price">$20.79</span></div></div></main>');
+    return t;
+  }
+
+  test('the line sits right under the main product price', () => {
+    const t = pageWithPrice();
+    t.injectProductNudge();
+    expect(document.getElementById('main-price').nextElementSibling).toBe(nudge());
+  });
+
+  test('no price element: falls back to under the buy button', () => {
+    const t = loadProductPage();
+    t.injectProductNudge();
+    expect(document.querySelector('form').nextElementSibling).toBe(nudge());
+  });
+
+  test('the "Your price" box also sits under the main price', () => {
+    const t = pageWithPrice();
+    t.saveClaim({ code: 'EMAIL_P1', percentage: 15, expiryDays: 7 });
+    t.injectProductNudge();
+    expect(document.getElementById('main-price').nextElementSibling).toBe(nudge());
+  });
+
+  test('auto-apply keeps codes already on the cart and runs once per tab', async () => {
+    const t = loadProductPage();
+    const f = jest.fn((url) => Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve({ discount_codes: [{ code: 'SALE10', applicable: true }, { code: 'DEAD', applicable: false }] }),
+    }));
+    window.fetch = f;
+    await t.autoApply('EMAIL_X');
+    const upd = f.mock.calls.find((c) => c[0] === '/cart/update.js');
+    expect(JSON.parse(upd[1].body)).toEqual({ discount: 'SALE10,EMAIL_X' });
+    f.mockClear();
+    await t.autoApply('EMAIL_X');
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  test('the sheet asks for no code: copy says it is applied automatically', () => {
+    const t = loadProductPage();
+    t.openUnlockSheet('line', 15);
+    const txt = document.getElementById('ccf-unlock-sheet').textContent;
+    expect(txt).toContain('applied automatically');
+    expect(txt).toContain('No code needed');
+    expect(txt).not.toMatch(/send (my|your) .*code/i);
   });
 });
