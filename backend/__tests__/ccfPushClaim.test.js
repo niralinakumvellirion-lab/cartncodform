@@ -515,3 +515,27 @@ describe('unlock confetti', () => {
     delete window.matchMedia;
   });
 });
+
+// Phase 103e — confetti keeps falling over the page after the popup closes.
+test('closing the popup moves the confetti over the page instead of removing it', async () => {
+  const t = loadProductPage();
+  window.matchMedia = jest.fn(() => ({ matches: false }));
+  const noop = () => {};
+  HTMLCanvasElement.prototype.getContext = () => ({ scale: noop, clearRect: noop, save: noop, restore: noop, translate: noop, rotate: noop, fillRect: noop });
+  window.requestAnimationFrame = jest.fn();
+  window.fetch = jest.fn((url) => Promise.resolve({
+    ok: true,
+    json: () => Promise.resolve(String(url).indexOf('generate-discount') !== -1
+      ? { code: 'EMAIL_D', percentage: 15, expiryDays: 7 } : {}),
+  }));
+  t.openUnlockSheet('line', 15);
+  document.getElementById('ccf-unlock-email').value = 'a@b.co';
+  document.getElementById('ccf-unlock-phone').value = '9876543210';
+  document.getElementById('ccf-unlock-email-btn').click();
+  await new Promise((r) => setTimeout(r, 20));
+  document.getElementById('ccf-unlock-continue').click();
+  expect(document.getElementById('ccf-unlock-sheet')).toBeNull();
+  const cv = document.getElementById('ccf-unlock-confetti');
+  expect(cv.parentNode).toBe(document.body);
+  expect(cv.style.zIndex).toBe('2147483647');
+});

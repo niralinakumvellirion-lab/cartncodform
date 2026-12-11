@@ -4139,6 +4139,9 @@
 
   function ccfCloseUnlockSheet(skipped) {
     var s = document.getElementById('ccf-unlock-sheet');
+    // Phase 103e: confetti still falling moves over the page instead of vanishing.
+    var cf = document.getElementById('ccf-unlock-confetti');
+    if (cf && s && cf.parentNode === s) { cf.style.zIndex = '2147483647'; document.body.appendChild(cf); }
     if (s && s.parentNode) s.parentNode.removeChild(s);
     if (skipped) { try { sessionStorage.setItem(CCF_UNLOCK_SKIP_KEY, '1'); } catch (e) {} }
   }
@@ -4350,10 +4353,14 @@
       });
   }
 
-  // Phase 103d — a short, quiet confetti burst when the price is unlocked:
-  // two side bursts from the popup's left and right edges and a light fall
-  // from above it, drawn behind the popup card. Thin flipping ribbons in the popup accent plus gold,
-  // green and soft grey; about 2.4s, fades out, skipped for reduced motion.
+  // Phase 103d/103e — confetti when the price is unlocked: a shower from the
+  // top of the whole product page plus two bursts from the popup's left and
+  // right edges. Ribbons in the popup accent plus gold, green and soft grey,
+  // a size that reads on a phone, about 5s with a 1s fade. While the popup is
+  // open it is drawn behind the card (message stays clear); when the popup
+  // closes it moves over the page and keeps falling. Skipped for reduced motion.
+  var CCF_CONFETTI_LIFE = 5000;
+  var CCF_CONFETTI_FADE = 1000;
   function ccfUnlockConfetti(card, accent) {
     try {
       if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
@@ -4363,8 +4370,6 @@
       var cv = document.createElement('canvas');
       cv.id = 'ccf-unlock-confetti';
       cv.setAttribute('aria-hidden', 'true');
-      // Behind the popup card (inside its overlay) so the message stays clear;
-      // on its own over the page when there is no overlay.
       var host = card && card.parentNode && card.parentNode.id === 'ccf-unlock-sheet' ? card.parentNode : null;
       cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:' +
         (host ? '0' : '2147483647');
@@ -4376,48 +4381,56 @@
         document.body.appendChild(cv);
       }
       var ctx = cv.getContext && cv.getContext('2d');
-      if (!ctx || !window.requestAnimationFrame) { cv.remove(); return true; }
+      if (!ctx || !window.requestAnimationFrame) {
+        setTimeout(function () { if (cv.parentNode) cv.parentNode.removeChild(cv); }, CCF_CONFETTI_LIFE);
+        return true;
+      }
       var dpr = Math.min(2, window.devicePixelRatio || 1);
       cv.width = W * dpr; cv.height = H * dpr;
       ctx.scale(dpr, dpr);
-      var colors = [accent || '#4f46e5', accent || '#4f46e5', '#F5C451', '#22C55E', '#E5E7EB', '#111827'];
+      var colors = [accent || '#4f46e5', accent || '#4f46e5', '#F5C451', '#F5C451', '#22C55E', '#E5E7EB', '#111827'];
       var small = W < 640;
       var parts = [];
-      function add(x, y, vx, vy) {
+      function add(x, y, vx, vy, delay) {
         parts.push({
-          x: x, y: y, vx: vx, vy: vy,
-          w: 3 + Math.random() * 3, h: 7 + Math.random() * 6,
-          a: Math.random() * Math.PI, va: (Math.random() - 0.5) * 0.25,
-          flip: Math.random() * Math.PI, vf: 0.12 + Math.random() * 0.12,
+          x: x, y: y, vx: vx, vy: vy, delay: delay || 0,
+          w: 7 + Math.random() * 5, h: 13 + Math.random() * 8,
+          a: Math.random() * Math.PI, va: (Math.random() - 0.5) * 0.18,
+          flip: Math.random() * Math.PI, vf: 0.07 + Math.random() * 0.08,
+          sway: 0.6 + Math.random() * 0.8,
           c: colors[Math.floor(Math.random() * colors.length)]
         });
       }
-      var side = small ? 26 : 38;
+      // Shower from the top of the page, across its full width, in waves.
+      var top = small ? 70 : 130;
+      for (var j = 0; j < top; j++) {
+        add(Math.random() * W, -20 - Math.random() * 60,
+          (Math.random() - 0.5) * 1.4, 1.2 + Math.random() * 1.8, Math.random() * 2200);
+      }
+      // Bursts from the popup's left and right edges.
+      var side = small ? 22 : 34;
       var midY = box.top + Math.min(box.bottom - box.top, 400) * 0.35;
       for (var i = 0; i < side; i++) {
-        // left edge, out to the left and up; right edge mirrored
-        add(box.left + 6, midY + Math.random() * 30, -(2 + Math.random() * 5), -(5 + Math.random() * 6));
-        add(box.right - 6, midY + Math.random() * 30, 2 + Math.random() * 5, -(5 + Math.random() * 6));
+        add(box.left + 8, midY + Math.random() * 30, -(2.5 + Math.random() * 5), -(6 + Math.random() * 6), Math.random() * 250);
+        add(box.right - 8, midY + Math.random() * 30, 2.5 + Math.random() * 5, -(6 + Math.random() * 6), Math.random() * 250);
       }
-      var top = small ? 30 : 46;
-      for (var j = 0; j < top; j++) {
-        add(box.left - 40 + Math.random() * (box.width + 80), -10 - Math.random() * 120,
-          (Math.random() - 0.5) * 1.2, 1 + Math.random() * 2);
-      }
-      var start = null, LIFE = 2400, FADE = 600;
+      var start = null;
       function frame(ts) {
         if (start === null) start = ts;
         var t = ts - start;
         ctx.clearRect(0, 0, W, H);
-        ctx.globalAlpha = t > LIFE - FADE ? Math.max(0, (LIFE - t) / FADE) : 1;
+        ctx.globalAlpha = t > CCF_CONFETTI_LIFE - CCF_CONFETTI_FADE
+          ? Math.max(0, (CCF_CONFETTI_LIFE - t) / CCF_CONFETTI_FADE) : 1;
         for (var k = 0; k < parts.length; k++) {
           var p = parts[k];
-          p.vy = Math.min(p.vy + 0.16, 4.2);
+          if (t < p.delay) continue;
+          p.vy = Math.min(p.vy + 0.12, 3.2);
           p.vx *= 0.985;
-          p.x += p.vx + Math.sin(p.flip) * 0.4;
+          p.x += p.vx + Math.sin(p.flip) * p.sway;
           p.y += p.vy;
           p.a += p.va;
           p.flip += p.vf;
+          if (p.y > H + 30) continue;
           ctx.save();
           ctx.translate(p.x, p.y);
           ctx.rotate(p.a);
@@ -4426,7 +4439,7 @@
           ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
           ctx.restore();
         }
-        if (t < LIFE) window.requestAnimationFrame(frame);
+        if (t < CCF_CONFETTI_LIFE && cv.isConnected !== false) window.requestAnimationFrame(frame);
         else if (cv.parentNode) cv.parentNode.removeChild(cv);
       }
       window.requestAnimationFrame(frame);
