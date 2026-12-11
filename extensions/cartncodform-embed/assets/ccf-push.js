@@ -4188,13 +4188,12 @@
       '<button type="button" id="ccf-unlock-close" aria-label="Close" style="position:absolute;top:10px;right:12px;' +
         'background:none;border:none;font-size:22px;line-height:1;color:#9ca3af;cursor:pointer">&times;</button>' +
       '<div style="color:' + accent + ';line-height:1;margin-bottom:8px">' + ccfIcon('gift', 28) + '</div>' +
-      '<div style="font-size:19px;font-weight:800;margin-bottom:4px">Your ' + pct + '% off is ready</div>' +
+      '<div style="font-size:19px;font-weight:800;margin-bottom:' + (prices ? '4px' : '14px') + '">Your ' + pct + '% off is ready</div>' +
       (prices
-        ? '<div style="font-size:14px;color:#374151;margin-bottom:4px">' +
+        ? '<div style="font-size:14px;color:#374151;margin-bottom:14px">' +
             '<span style="text-decoration:line-through;color:#9ca3af">' + ccfEscapeHtml(prices.was) + '</span> ' +
             '<strong>' + ccfEscapeHtml(prices.now) + '</strong> on this product</div>'
         : '') +
-      '<div style="font-size:13px;color:#6b7280;margin-bottom:14px">Enter your email and contact number. Your price is applied automatically.</div>' +
       '<div id="ccf-unlock-body">';
     if (withEmail) {
       html +=
@@ -4203,8 +4202,8 @@
         '<input type="tel" id="ccf-unlock-phone" autocomplete="tel" inputmode="tel" placeholder="Contact number" style="' + inputCss + '"/>' +
         '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#374151;margin:2px 0 10px;cursor:pointer;text-align:left">' +
           '<input type="checkbox" id="ccf-unlock-wa-same" style="width:16px;height:16px;margin:0;accent-color:' + accent + '"/>' +
-          '<span>My WhatsApp number is the same as my contact number</span></label>' +
-        '<input type="tel" id="ccf-unlock-wa" autocomplete="tel" inputmode="tel" placeholder="WhatsApp number (optional)" style="' + inputCss + '"/>' +
+          '<span>This is my WhatsApp number</span></label>' +
+        '<input type="tel" id="ccf-unlock-wa" autocomplete="tel" inputmode="tel" placeholder="WhatsApp number" style="' + inputCss + '"/>' +
         '<div id="ccf-unlock-hint" style="display:none;font-size:12px;color:#dc2626;margin:-4px 0 8px">Enter a valid email address.</div>' +
         '<button type="button" id="ccf-unlock-email-btn" style="' + primaryCss + '">' +
           'Unlock my ' + emailPct + '% off</button>';
@@ -4217,7 +4216,7 @@
     }
     html +=
       '</div>' +
-      '<div style="font-size:11px;color:#9ca3af;text-align:center;margin-top:4px">One special price per shopper. No code needed.</div>';
+      '<div style="font-size:11px;color:#9ca3af;text-align:center;margin-top:4px">No code needed</div>';
     card.innerHTML = html;
     overlay.appendChild(card);
     document.body.appendChild(overlay);
@@ -4275,7 +4274,7 @@
           wa = ccfCleanPhone(waInput.value);
           if (!wa) {
             waInput.style.borderColor = '#dc2626'; waInput.focus();
-            if (hint) { hint.textContent = 'Enter a valid WhatsApp number, or leave it empty.'; hint.style.display = ''; }
+            if (hint) { hint.textContent = 'Enter a valid WhatsApp number.'; hint.style.display = ''; }
             return;
           }
         }
