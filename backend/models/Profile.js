@@ -90,6 +90,25 @@ const profileSchema = new Schema({
     lastOfferYear: { type: Number, default: null },
   },
 
+  // Phase 100 — the latest "Unlock your price" code this shopper got.
+  unlock: {
+    code: { type: String, default: null },
+    percentage: { type: Number, default: null },
+    action: { type: String, default: null }, // 'push' | 'email'
+    unlockedAt: { type: Date, default: null },
+  },
+
+  // Phase 100 — where this shopper first came from (ad or not). Set once.
+  firstTouch: {
+    source: { type: String, default: null },   // utm_source, or 'facebook' / 'google' from a click id
+    medium: { type: String, default: null },
+    campaign: { type: String, default: null },
+    clickType: { type: String, default: null }, // 'fbclid' | 'gclid' | null
+    paid: { type: Boolean, default: false },
+    landingType: { type: String, default: null }, // 'product' | 'home' | ...
+    at: { type: Date, default: null },
+  },
+
   suppressed: { type: Boolean, default: false },
   lastSeenAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },

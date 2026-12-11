@@ -26,7 +26,7 @@ function tint(hex, alpha) {
   const [r, g, b] = m ? [m[1], m[2], m[3]].map((h) => parseInt(h, 16)) : [79, 70, 229];
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
-const { generateDiscount, defaultConfig } = require('./discounts');
+const { generateDiscount, defaultConfig, publicUnlock } = require('./discounts');
 const { resolvePostOrderColors } = require('../utils/postOrderColors');
 const { publicOffer, offerForProduct } = require('../utils/offers');
 const { loadOffers } = require('../services/offers');
@@ -165,6 +165,7 @@ router.get('/discount-config', async (req, res) => {
       bothDiscount: off(doc.bothDiscount),
       offerHeadline: doc.offerHeadline || 'Get a discount on your first order!',
       whatsappCapture: { enabled: !!(doc.whatsappCapture && doc.whatsappCapture.enabled) },
+      unlock: publicUnlock(doc),
       birthdayCapture: {
         popup: { enabled: !!(doc.birthdayCapture && doc.birthdayCapture.popup && doc.birthdayCapture.popup.enabled) },
         banner: (function() {
@@ -246,6 +247,7 @@ router.get('/discount-config', async (req, res) => {
       bothDiscount: { enabled: false, percentage: 0 },
       offerHeadline: 'Get a discount on your first order!',
       whatsappCapture: { enabled: false },
+      unlock: { enabled: false, headline: '', stackWithOffers: true },
       birthdayCapture: {
         popup: { enabled: false },
         banner: { enabled: false, text: '', buttonText: 'Get my gift', dismissDays: 7, bgColor: '#3730A3', textColor: 'auto', highlight: true },

@@ -12,6 +12,7 @@ import DateRangeFilter, { DATE_FILTERS, getDateRange } from '../components/DateR
 import { ChannelCard, ChannelDrawer } from './ChannelCards';
 import SetupGuideCard from '../components/SetupGuideCard';
 import MoneyCard from './MoneyCard';
+import AdVisitorsCard from './AdVisitorsCard';
 
 const DS = {
   page: {
@@ -1322,6 +1323,9 @@ export default function DashboardScreen({ shop }) {
 
           {/* MONEY EARNED — orders our messages brought back */}
           <MoneyCard shop={shop} />
+
+          {/* FROM ADS — Phase 100: ad visitors, reachable, unlocked */}
+          <AdVisitorsCard shop={shop} />
 
           {/* CHANNEL CARDS — Push / Email / WhatsApp */}
           <div style={{
