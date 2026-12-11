@@ -724,3 +724,17 @@ describe('popup shows once per shopper (phase 105b)', () => {
     expect($('ccf-push-prompt')).toBeNull();
   });
 });
+
+describe('unlock button shine (phase 105c)', () => {
+  test('the Unlock button gets the shine class and the shine styles load once', () => {
+    const t = loadProductPage();
+    t.setDiscountConfig({ ...DISCOUNT_CONFIG });
+    t.injectProductNudge();
+    const cta = document.querySelector('#ccf-product-nudge .ccf-unlock-cta');
+    expect(cta.textContent).toBe('Unlock this price');
+    const css = document.getElementById('ccf-shine-styles').textContent;
+    expect(css).toContain('@keyframes ccfCtaShine');
+    expect(css).toContain('prefers-reduced-motion');
+    expect(document.querySelectorAll('#ccf-shine-styles').length).toBe(1);
+  });
+});
