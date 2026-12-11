@@ -31,8 +31,15 @@ function googleConfigured() {
   return !!(clientId() && clientSecret());
 }
 
+// Phase 104c: Google comes back to the host the shopper's window used
+// (api.shopireachboost.com from the storefront), so the redirect URI matches
+// the one in the Google client even when BACKEND_URL names another host.
+// Always https; a host that doesn't look like one falls back to BACKEND_URL.
+const HOST_RE = /^[a-z0-9.-]+(:\d+)?$/i;
 function backendUrl(req) {
-  return (process.env.BACKEND_URL || `${req.protocol}://${req.headers.host}`).replace(/\/$/, '');
+  const host = String((req.headers && req.headers.host) || '').trim();
+  if (HOST_RE.test(host) && !/^(localhost|127\.)/.test(host)) return `https://${host}`;
+  return (process.env.BACKEND_URL || `${req.protocol}://${host}`).replace(/\/$/, '');
 }
 
 function stateSecret() {
