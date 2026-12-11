@@ -149,3 +149,10 @@ test('the staff login client (GOOGLE_CLIENT_ID) alone does not turn the shopper 
   delete process.env.GOOGLE_CLIENT_ID;
   delete process.env.GOOGLE_CLIENT_SECRET;
 });
+
+test('the callback goes back to the host the shopper used, over https, not BACKEND_URL', async () => {
+  process.env.BACKEND_URL = 'https://cartncodform-backend.onrender.com';
+  const res = mockRes();
+  await handler('/start')({ query: { shop: SHOP, origin: 'https://store.com', nonce: 'abcdefgh12' }, protocol: 'http', headers: { host: 'api.shopireachboost.com' } }, res);
+  expect(new URL(res.redirectUrl).searchParams.get('redirect_uri')).toBe('https://api.shopireachboost.com/auth/google/callback');
+});
