@@ -208,13 +208,18 @@
       if (el) {
         firing = false;
         try { window.sessionStorage.removeItem('ccfbx_confetti_at'); } catch (e) {}
+        // Phase 99: the savings banner's party popper plays it instead, when it is showing.
+        if (popperFor(el)) return;
         confetti(el);
       } else if (++tries < 17) setTimeout(look, 150);
       else firing = false;
     })();
   }
 
+  var lastConfetti = 0;
   function confetti(area) {
+    if (Date.now() - lastConfetti < 1500) return;
+    lastConfetti = Date.now();
     try {
       if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       var cv = document.createElement('canvas');
@@ -229,7 +234,7 @@
       cv.width = W * dpr; cv.height = H * dpr;
       var ctx = cv.getContext('2d');
       ctx.scale(dpr, dpr);
-      var main = getComputedStyle(document.documentElement).getPropertyValue('--ccfbx-c').trim() || '#16A34A';
+      var main = getComputedStyle(document.documentElement).getPropertyValue('--ccfbx-c').trim() || '#1A1A1A';
       var colors = [main, '#FFC83D', '#FF5A5F', '#3DA5FF', '#7BD88F', '#FFFFFF'];
       var parts = [];
       for (var i = 0; i < n; i++) {
@@ -417,6 +422,7 @@
               .then(function () { state.busy = false; return refresh(); });
           }
           render();
+          celebrateSaving(offer);
           if (state.changed && inlineHosts().length) { state.changed = false; refreshTheme(); }
           return null;
         });
@@ -438,31 +444,31 @@
     '.ccfbx-steps{display:flex;justify-content:space-between;position:relative}' +
     '.ccfbx-line{position:absolute;top:21px;left:24px;right:24px;height:3px;background:#E5E7EB;border-radius:3px}' +
     // Dawn hides empty divs (div:empty{display:none}): keep the bar's fill visible.
-    '.ccfbx-fill{display:block!important;height:100%;background:var(--ccfbx-c,#16A34A);border-radius:3px;transition:width .4s ease}' +
+    '.ccfbx-fill{display:block!important;height:100%;background:var(--ccfbx-c,#1A1A1A);border-radius:3px;transition:width .4s ease}' +
     '.ccfbx-step{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;width:64px;text-align:center}' +
     '.ccfbx-dot{width:46px;height:46px;border-radius:50%;border:2px solid #D1D5DB;background:#fff;color:#6B7280;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;line-height:1.1;padding:0 4px;transition:all .3s}' +
     '.ccfbx-dot.it{font-size:10px;letter-spacing:-.01em}' +
-    '.ccfbx-step.next .ccfbx-dot{border-color:var(--ccfbx-c,#16A34A);color:var(--ccfbx-c,#16A34A)}' +
-    '.ccfbx-step.on .ccfbx-dot{border-color:var(--ccfbx-c,#16A34A);background:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff)}' +
+    '.ccfbx-step.next .ccfbx-dot{border-color:var(--ccfbx-c,#1A1A1A);color:var(--ccfbx-c,#1A1A1A)}' +
+    '.ccfbx-step.on .ccfbx-dot{border-color:var(--ccfbx-c,#1A1A1A);background:var(--ccfbx-c,#1A1A1A);color:var(--ccfbx-t,#fff)}' +
     '.ccfbx-lab{font-size:11px;margin-top:6px;color:#6B7280;font-weight:600;white-space:nowrap}' +
-    '.ccfbx-step.on .ccfbx-lab{color:var(--ccfbx-c,#15803D)}' +
+    '.ccfbx-step.on .ccfbx-lab{color:var(--ccfbx-c,#1A1A1A)}' +
     // Phase 89b templates. Empty divs get display:block (Dawn hides div:empty).
     '.ccfbx-pbar{padding:10px 2px 6px}' +
     '.ccfbx-pmsg{font-size:14px;font-weight:600;margin-bottom:8px;color:#111}' +
     '.ccfbx-ptrack{display:block!important;height:8px;border-radius:999px;background:#E5E7EB;overflow:hidden}' +
-    '.ccfbx-pfill{display:block!important;height:100%;background:var(--ccfbx-c,#16A34A);border-radius:999px;transition:width .4s ease}' +
-    '.ccfbx-box{margin:8px 0 10px;padding:16px 18px 40px;border-radius:14px;border:1px solid color-mix(in srgb,var(--ccfbx-c,#16A34A) 25%,#fff);background:color-mix(in srgb,var(--ccfbx-c,#16A34A) 7%,#fff)}' +
+    '.ccfbx-pfill{display:block!important;height:100%;background:var(--ccfbx-c,#1A1A1A);border-radius:999px;transition:width .4s ease}' +
+    '.ccfbx-box{margin:8px 0 10px;padding:16px 18px 40px;border-radius:14px;border:1px solid color-mix(in srgb,var(--ccfbx-c,#1A1A1A) 25%,#fff);background:color-mix(in srgb,var(--ccfbx-c,#1A1A1A) 7%,#fff)}' +
     '.ccfbx-bhead{display:flex;justify-content:space-between;align-items:center;gap:8px}' +
-    '.ccfbx-btitle{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ccfbx-c,#15803D)}' +
+    '.ccfbx-btitle{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ccfbx-c,#1A1A1A)}' +
     '.ccfbx-bcount{font-size:13px;color:#6B7280;white-space:nowrap}' +
     '.ccfbx-bmsg{font-size:15px;font-weight:600;color:#111;margin:6px 0 16px}' +
     '.ccfbx-btrack{display:block!important;position:relative;height:6px;border-radius:999px;background:#E5E7EB;margin:0 16px 0 0}' +
-    '.ccfbx-bfill{display:block!important;height:100%;border-radius:999px;background:var(--ccfbx-c,#16A34A);transition:width .4s ease}' +
+    '.ccfbx-bfill{display:block!important;height:100%;border-radius:999px;background:var(--ccfbx-c,#1A1A1A);transition:width .4s ease}' +
     '.ccfbx-bmark{position:absolute;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center}' +
     '.ccfbx-bdot{width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid #E5E7EB;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#111;box-shadow:0 1px 2px rgba(0,0,0,.08)}' +
-    '.ccfbx-bmark.on .ccfbx-bdot{background:var(--ccfbx-c,#16A34A);border-color:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff)}' +
+    '.ccfbx-bmark.on .ccfbx-bdot{background:var(--ccfbx-c,#1A1A1A);border-color:var(--ccfbx-c,#1A1A1A);color:var(--ccfbx-t,#fff)}' +
     '.ccfbx-blab{position:absolute;top:34px;font-size:11px;font-weight:700;letter-spacing:.04em;color:#6B7280;white-space:nowrap}' +
-    '.ccfbx-bmark.on .ccfbx-blab{color:var(--ccfbx-c,#15803D)}' +
+    '.ccfbx-bmark.on .ccfbx-blab{color:var(--ccfbx-c,#1A1A1A)}' +
     '.ccfbx-items{margin-top:14px}' +
     '.ccfbx-item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #f1f1f1}' +
     '.ccfbx-item img,.ccfbx-card img{object-fit:cover;border-radius:8px;background:#f5f5f5}' +
@@ -471,12 +477,12 @@
     '.ccfbx-v{color:#6B7280;font-size:12px}' +
     '.ccfbx-p{font-size:13px;font-weight:700;text-align:right;white-space:nowrap}' +
     '.ccfbx-s{text-decoration:line-through;color:#9CA3AF;font-weight:400;font-size:12px;display:block}' +
-    '.ccfbx-free{background:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff);border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;margin-left:4px}' +
+    '.ccfbx-free{background:var(--ccfbx-c,#1A1A1A);color:var(--ccfbx-t,#fff);border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;margin-left:4px}' +
     '.ccfbx-qty{display:inline-flex;align-items:center;border:1px solid #ddd;border-radius:6px;margin-top:4px}' +
     '.ccfbx-qty button{background:none;border:0;width:24px;height:24px;cursor:pointer;font-size:14px}' +
     '.ccfbx-qty span{min-width:20px;text-align:center;font-size:12px}' +
     '.ccfbx-rm{background:none;border:0;color:#6B7280;font-size:12px;text-decoration:underline;cursor:pointer;padding:0;margin-left:8px}' +
-    '.ccfbx-banner{margin:14px 0 8px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--ccfbx-c,#16A34A) 10%,#fff);color:var(--ccfbx-c,#15803D);font-size:13px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px}' +
+    '.ccfbx-banner{margin:14px 0 8px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--ccfbx-c,#1A1A1A) 10%,#fff);color:var(--ccfbx-c,#1A1A1A);font-size:13px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px}' +
     '.ccfbx-banner.locked{background:#FEF3C7;color:#92400E}' +
     '.ccfbx-more{background:none;border:0;color:#111;font-weight:700;cursor:pointer;font-size:13px;white-space:nowrap;text-decoration:underline}' +
     '.ccfbx-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}' +
@@ -493,27 +499,37 @@
     '.ccfbx-tiers{display:grid;gap:8px}' +
     '.ccfbx-tier{position:relative;border:1.5px solid #D1D5DB;border-radius:10px;padding:12px 6px 8px;text-align:center;display:flex;flex-direction:column;gap:2px;font-size:12px;background:#fff}' +
     '.ccfbx-tier b{font-size:14px}' +
-    '.ccfbx-tier span{color:var(--ccfbx-c,#15803D);font-weight:600}' +
-    '.ccfbx-tier i{font-style:normal;font-size:11px;color:var(--ccfbx-c,#15803D)}' +
-    '.ccfbx-tier.on{border-color:var(--ccfbx-c,#16A34A);background:color-mix(in srgb,var(--ccfbx-c,#16A34A) 10%,#fff)}' +
+    '.ccfbx-tier span{color:var(--ccfbx-c,#1A1A1A);font-weight:600}' +
+    '.ccfbx-tier i{font-style:normal;font-size:11px;color:var(--ccfbx-c,#1A1A1A)}' +
+    '.ccfbx-tier.on{border-color:var(--ccfbx-c,#1A1A1A);background:color-mix(in srgb,var(--ccfbx-c,#1A1A1A) 10%,#fff)}' +
     '.ccfbx-badge{position:absolute;top:-9px;left:50%;transform:translateX(-50%);background:var(--ccfbx-c,#4F46E5);color:var(--ccfbx-t,#fff)!important;border-radius:999px;padding:1px 8px;font-size:10px!important;white-space:nowrap}' +
     '.ccfbx-card{border:1px solid #eee;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;font-size:12px}' +
     '.ccfbx-card img{width:100%;aspect-ratio:1/1}' +
     '.ccfbx-card b{font-size:12px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
-    '.ccfbx-add{background:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff);border:0;border-radius:6px;padding:8px;font-weight:700;cursor:pointer;font-size:12px}' +
+    '.ccfbx-add{background:var(--ccfbx-c,#1A1A1A);color:var(--ccfbx-t,#fff);border:0;border-radius:6px;padding:8px;font-weight:700;cursor:pointer;font-size:12px}' +
     '.ccfbx-add.buy{background:#111}' +
     '.ccfbx-link{display:flex;flex-direction:column;gap:6px;color:inherit;text-decoration:none}' +
     '.ccfbx-add[disabled]{background:#D1D5DB;color:#6B7280;cursor:default}' +
     '.ccfbx-nc{display:block;margin:2px 0 6px;font-size:11px;line-height:1.35;color:#6B7280}' +
-    '.ccfbx-freetag{display:inline-block;margin:4px 0 2px 6px;padding:2px 8px;border-radius:999px;background:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff);font-size:11px;font-weight:800;letter-spacing:.04em;line-height:1.5;vertical-align:middle}' +
+    '.ccfbx-freetag{display:inline-block;margin:4px 0 2px 6px;padding:2px 8px;border-radius:999px;background:var(--ccfbx-c,#1A1A1A);color:var(--ccfbx-t,#fff);font-size:11px;font-weight:800;letter-spacing:.04em;line-height:1.5;vertical-align:middle}' +
     '.ccfbx-chips{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px}' +
-    '.ccfbx-chip{border:1px dashed var(--ccfbx-c,#16A34A);color:var(--ccfbx-c,#15803D);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600}' +
-    '.ccfbx-chip.on{background:var(--ccfbx-c,#16A34A);color:var(--ccfbx-t,#fff);border-style:solid}' +
+    '.ccfbx-chip{border:1px dashed var(--ccfbx-c,#1A1A1A);color:var(--ccfbx-c,#1A1A1A);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600}' +
+    '.ccfbx-chip.on{background:var(--ccfbx-c,#1A1A1A);color:var(--ccfbx-t,#fff);border-style:solid}' +
     '.ccfbx-foot{border-top:1px solid #eee;padding:12px 16px}' +
     '.ccfbx-tot{display:flex;justify-content:space-between;font-size:15px;font-weight:700;margin-bottom:10px}' +
     '.ccfbx-go{display:block;width:100%;text-align:center;background:#111;color:#fff;border:0;border-radius:8px;padding:13px;font-size:15px;font-weight:700;cursor:pointer;text-decoration:none}' +
     '.ccfbx-view{display:block;text-align:center;margin-top:8px;font-size:13px;color:#374151}' +
-    '.ccfbx-busy{opacity:.6;pointer-events:none}';
+    '.ccfbx-busy{opacity:.6;pointer-events:none}' +
+    // Phase 99: savings banner.
+    '.ccfbx-save{display:flex!important;align-items:center;gap:6px;margin:8px 0 0;padding:6px 10px;border-radius:4px;background:var(--sb-bg,#16A34A);color:var(--sb-t,#fff);font-size:14px;font-weight:600;line-height:1.3;animation:ccfbxSaveIn .3s ease}' +
+    '.ccfbx-save b{font-weight:700}' +
+    '.ccfbx-pop{flex:0 0 auto;width:22px;height:22px;display:inline-block!important;transform-origin:20% 90%}' +
+    '.ccfbx-pop svg{width:22px;height:22px}' +
+    '.ccfbx-pop svg{display:block}' +
+    '.ccfbx-pop.fire{animation:ccfbxPop .6s cubic-bezier(.3,1.6,.5,1)}' +
+    '@keyframes ccfbxPop{0%{transform:scale(1) rotate(0)}30%{transform:scale(1.35) rotate(-18deg)}60%{transform:scale(.95) rotate(8deg)}100%{transform:scale(1) rotate(0)}}' +
+    '@keyframes ccfbxSaveIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}' +
+    '@media (prefers-reduced-motion:reduce){.ccfbx-save,.ccfbx-pop.fire{animation:none}}';
 
   CSS +=
     '.ccfbx-inl{font-family:inherit;color:#111}' +
@@ -578,7 +594,7 @@
     if (!hosts.length || !state.offer) return false;
     ensureStyle();
     var busy = state.busy ? ' ccfbx-busy-in' : '';
-    var top = '<div class="' + busy + '">' + progressHtml(state.offer) + '</div>';
+    var top = '<div class="' + busy + '">' + progressHtml(state.offer) + savingsHtml(state.offer) + '</div>';
     var bottom = '<div class="' + busy + '">' + pickerHtml() + '</div>';
     hosts.forEach(function (h) {
       place(h.top, 'top', top, h.extra);
@@ -693,6 +709,118 @@
       '<div class="ccfbx-btrack"><div class="ccfbx-bfill" style="width:' + pct + '%"></div>' + marks + '</div></div>';
   }
 
+  // ── Phase 99: "You saved ₹N" banner under the progress bar, with a party popper ─────────────
+  /** Money the shopper saves in this cart (minor units): the offer's discounts on the lines. */
+  function cartSaved(cart) {
+    if (!cart) return 0;
+    var lines = 0;
+    (cart.items || []).forEach(function (it) {
+      var full = it.original_line_price != null ? it.original_line_price : it.price * it.quantity;
+      var now = it.final_line_price != null ? it.final_line_price : full;
+      if (full > now) lines += full - now;
+    });
+    return Math.max(lines, Number(cart.total_discount) || 0);
+  }
+  function bannerOf(offer) {
+    var b = (offer && offer.savingsBanner) || {};
+    var hex = /^#[0-9A-F]{6}$/i;
+    return {
+      enabled: b.enabled !== false,
+      text: String(b.text || 'You saved {amount}').slice(0, 60),
+      style: b.style === 'gradient' || b.style === 'pill' ? b.style : 'solid',
+      bg: hex.test(b.bgColor || '') ? b.bgColor : '#16A34A',
+      fg: hex.test(b.textColor || '') ? b.textColor : '#FFFFFF',
+      popper: b.popper !== false,
+    };
+  }
+  // A party popper: a striped cone (triangle) with sparks, drawn in SVG.
+  var POPPER_SVG = '<svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">' +
+    '<path d="M6 36 L16 12 L28 24 Z" fill="#FFC83D" stroke="#B7791F" stroke-width="1.2" stroke-linejoin="round"/>' +
+    '<path d="M9.5 28 L13 19.5 M12.5 31 L18 17.5 M16.5 32.5 L22.5 20" stroke="#FF5A5F" stroke-width="2" stroke-linecap="round"/>' +
+    '<circle cx="31" cy="8" r="2.2" fill="#3DA5FF"/><circle cx="24" cy="5" r="1.8" fill="#FF5A5F"/><circle cx="35" cy="16" r="1.8" fill="#7BD88F"/>' +
+    '<path d="M21 11 l2-5 M27 14 l5-3 M26 19 l6 0" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
+  function savingsHtml(offer) {
+    var b = bannerOf(offer);
+    var saved = cartSaved(state.cart);
+    if (!b.enabled || !(saved > 0)) return '';
+    var text = esc(b.text).replace(/\{amount\}/g, '<b>' + esc(money(saved)) + '</b>');
+    // Phase 99b: one plain rectangle, the popper right after the text (the seller's sketch).
+    return '<div class="ccfbx-save" role="status" data-saved="' + saved + '" style="--sb-bg:' + b.bg + ';--sb-t:' + b.fg + '">' +
+      '<span class="ccfbx-save-t">' + text + '</span>' +
+      (b.popper ? '<span class="ccfbx-pop">' + POPPER_SVG + '</span>' : '') + '</div>';
+  }
+  /** The visible savings banner inside `area`, if its popper is on. */
+  function popperFor(area) {
+    var list = (area || document).querySelectorAll('.ccfbx-save');
+    for (var i = 0; i < list.length; i++) {
+      var pop = list[i].querySelector('.ccfbx-pop');
+      if (pop && pop.getBoundingClientRect().width > 0) { firePopper(pop, area); return true; }
+    }
+    return false;
+  }
+  // The popper bounces, shoots confetti out of its mouth, then the cart gets the usual confetti.
+  function firePopper(pop, area) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    pop.classList.remove('fire');
+    void pop.offsetWidth;
+    pop.classList.add('fire');
+    try {
+      var r = pop.getBoundingClientRect();
+      var ox = r.left + r.width * 0.55, oy = r.top + r.height * 0.4;
+      var cv = document.createElement('canvas');
+      cv.setAttribute('aria-hidden', 'true');
+      var W = window.innerWidth, H = window.innerHeight;
+      cv.style.cssText = 'position:fixed;inset:0;width:' + W + 'px;height:' + H + 'px;pointer-events:none;z-index:2147483647';
+      document.body.appendChild(cv);
+      var dpr = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = W * dpr; cv.height = H * dpr;
+      var ctx = cv.getContext('2d');
+      ctx.scale(dpr, dpr);
+      var colors = ['#FFC83D', '#FF5A5F', '#3DA5FF', '#7BD88F', '#FFFFFF', '#B57BFF'];
+      var parts = [];
+      for (var i = 0; i < 60; i++) {
+        // Up and to the left, in a cone, like out of a real popper.
+        var ang = (-150 + Math.random() * 80) * Math.PI / 180;
+        var sp = 5 + Math.random() * 7;
+        parts.push({ x: ox, y: oy, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r: 3 + Math.random() * 4,
+          a: Math.random() * 6, va: (Math.random() - 0.5) * 0.4, c: colors[i % colors.length], round: Math.random() < 0.35 });
+      }
+      var start = null, LIFE = 1600;
+      (function frame(ts) {
+        if (start === null) start = ts;
+        var t = ts - start;
+        ctx.clearRect(0, 0, W, H);
+        ctx.globalAlpha = t > LIFE - 400 ? Math.max(0, (LIFE - t) / 400) : 1;
+        parts.forEach(function (p) {
+          p.vy += 0.25; p.vx *= 0.98; p.x += p.vx; p.y += p.vy; p.a += p.va;
+          ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c;
+          if (p.round) { ctx.beginPath(); ctx.arc(0, 0, p.r / 2, 0, Math.PI * 2); ctx.fill(); }
+          else ctx.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2);
+          ctx.restore();
+        });
+        if (t < LIFE) window.requestAnimationFrame(frame); else cv.remove();
+      })(performance.now());
+    } catch (e) {}
+    var host = area || cartArea();
+    if (host) setTimeout(function () { confetti(host); }, 450);
+  }
+  /** After a redraw: the popper fires when the saving went up (remembered per offer for the visit). */
+  function celebrateSaving(offer) {
+    if (!offer) return;
+    var b = bannerOf(offer);
+    var saved = cartSaved(state.cart);
+    var key = 'ccfbx_saved_' + (offer.offerId || 'x');
+    var before = 0;
+    try { before = Number(window.sessionStorage.getItem(key)) || 0; window.sessionStorage.setItem(key, String(saved)); } catch (e) {}
+    if (!b.enabled || !b.popper || !(saved > before)) return;
+    try { window.sessionStorage.removeItem('ccfbx_confetti_at'); } catch (e) {}
+    var tries = 0;
+    (function look() {
+      if (popperFor(cartArea())) return;
+      if (++tries < 15) setTimeout(look, 150);
+    })();
+  }
+
   function progressHtml(offer) {
     if (offer.progressStyle === 'boxed' || offer.progressStyle === 'bar') {
       setColor(offer);
@@ -766,7 +894,7 @@
     return themeHexCache;
   }
   function setColor(offer) {
-    var custom = /^#[0-9A-Fa-f]{6}$/.test(String(offer.progressColor || '')) ? offer.progressColor : '#16A34A';
+    var custom = /^#[0-9A-Fa-f]{6}$/.test(String(offer.progressColor || '')) ? offer.progressColor : '#1A1A1A';
     var col = offer.colorMode === 'custom' ? custom : (themeHex() || custom);
     var root = document.documentElement.style;
     root.setProperty('--ccfbx-c', col);
@@ -807,7 +935,7 @@
       }).join('') + '</div>'
       : '';
     var price = unlocked
-      ? '<span class="ccfbx-pr"><span class="ccfbx-s" style="display:inline">' + money(v.price) + '</span> <b style="display:inline;color:var(--ccfbx-c,#15803D)">' + money(0) + '</b></span>'
+      ? '<span class="ccfbx-pr"><span class="ccfbx-s" style="display:inline">' + money(v.price) + '</span> <b style="display:inline;color:var(--ccfbx-c,#1A1A1A)">' + money(0) + '</b></span>'
       : '<span class="ccfbx-pr">' + money(v.price) + '</span>';
     // Locked: the shopper can still buy it at its price (it counts toward the offer when the offer covers it).
     return '<div class="ccfbx-card">' + head + price + '<div class="ccfbx-opt">' + sel + '</div>' +
@@ -863,7 +991,7 @@
     var cart = state.cart;
     var html = '<div class="ccfbx-back" data-close></div><aside class="ccfbx' + (state.busy ? ' ccfbx-busy' : '') + '" role="dialog" aria-modal="true" aria-label="Your cart">' +
       '<div class="ccfbx-head"><span>' + esc(offer.heading || 'Your cart') + '</span><button type="button" class="ccfbx-x" data-close aria-label="Close">×</button></div>' +
-      '<div class="ccfbx-body">' + progressHtml(offer) + itemsHtml(cart) + pickerHtml();
+      '<div class="ccfbx-body">' + progressHtml(offer) + savingsHtml(offer) + itemsHtml(cart) + pickerHtml();
 
     html += '</div><div class="ccfbx-foot"><div class="ccfbx-tot"><span>Total</span><span>' + money((cart && cart.total_price) || 0) + '</span></div>' +
       '<a class="ccfbx-go" href="/checkout">Checkout</a><a class="ccfbx-view" href="/cart">View cart</a></div></aside>';

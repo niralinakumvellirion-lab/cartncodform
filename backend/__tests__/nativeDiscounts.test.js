@@ -133,6 +133,30 @@ describe('syncOffers fallback', () => {
     expect(Object.values(made[0].variables).find((v) => v && v.customerGets).customerGets.value).toEqual({ discountAmount: { amount: '201.00', appliesOnEachItem: false } });
   });
 
+  // Phase 99c: "All products" reads every active product's price, page by page.
+  test('set price on all products, all at 999 → 2/3/4 tiers made, on the all-products collection', async () => {
+    storeIs({ offerDiscountMode: 'native', allProductsCollectionId: COLL });
+    loadOffers.mockResolvedValue([offer({
+      target: { mode: 'all', products: [] },
+      volume: { discountType: 'bundle', tiers: [{ minQty: 2, price: 1699 }, { minQty: 3, price: 2299 }, { minQty: 4, price: 2699 }], combinesWith: {} },
+    })]);
+    const node = (i) => ({ id: `gid://shopify/Product/${i}`, priceRangeV2: { minVariantPrice: { amount: '999.0' }, maxVariantPrice: { amount: '999.0' } } });
+    shopify((b) => {
+      if (/products\(first/.test(b.query)) {
+        return b.variables.after
+          ? { data: { products: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [node(3)] } } }
+          : { data: { products: { pageInfo: { hasNextPage: true, endCursor: 'c1' }, nodes: [node(1), node(2)] } } };
+      }
+      return reply(b);
+    });
+    const r = await syncOffers(SHOP);
+    expect(r.synced).toBe(true);
+    expect(call(/products\(first/)).toHaveLength(2);
+    const made = call(/discountAutomaticBasicCreate/).map((b) => Object.values(b.variables).find((v) => v && v.customerGets));
+    expect(made.map((m) => m.customerGets.value.discountAmount.amount)).toEqual(['299.00', '698.00', '1297.00']);
+    expect(made[0].customerGets.items).toEqual({ collections: { add: [COLL] } });
+  });
+
   test('set price, different prices → no discount and a clear error for the seller', async () => {
     storeIs({ offerDiscountMode: 'native' });
     loadOffers.mockResolvedValue([bundleOffer()]);

@@ -65,3 +65,37 @@ test('preview prices, offer list text and the template', () => {
   expect(tiersText(offer)).toBe('Any 2 for 999 · Any 3 for 1399');
   expect(TEMPLATES.find((t) => t.key === 'bundle').offer.discountType).toBe('bundle');
 });
+
+// Phase 99: "You saved ₹N" banner settings and preview.
+describe('savings banner', () => {
+  const { SavingsBannerPreview } = require('../app/admin/screens/QuantityTiersPreview');
+
+  test('preview: green, white text, amount bold, popper at the top right', () => {
+    render(<SavingsBannerPreview banner={{ enabled: true, text: 'You saved {amount}', style: 'solid', bgColor: '#16A34A', textColor: '#FFFFFF', popper: true }} />);
+    const b = screen.getByTestId('savings-banner');
+    expect(b).toHaveTextContent('You saved ₹201');
+    expect(b.style.background).toMatch(/rgb\(22, 163, 74\)|#16A34A/i);
+    expect(b.style.color).toMatch(/rgb\(255, 255, 255\)/);
+    expect(screen.getByTestId('savings-popper')).toBeInTheDocument();
+  });
+
+  test('editor: change text, design and popper, then Save sends them', async () => {
+    apiSend.mockResolvedValue({ synced: true, offer: {} });
+    renderEditor({ discountType: 'bundle', tiers: [{ minQty: 2, price: 999 }] });
+    fireEvent.change(screen.getByLabelText('Banner text'), { target: { value: 'Woohoo, {amount} saved' } });
+    fireEvent.click(screen.getByLabelText('Party popper with confetti when the saving goes up'));
+    expect(screen.getByTestId('savings-banner')).toHaveTextContent('Woohoo, ₹201 saved');
+    expect(screen.queryByTestId('savings-popper')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiSend).toHaveBeenCalled());
+    expect(apiSend.mock.calls[0][2].savingsBanner).toMatchObject({ enabled: true, text: 'Woohoo, {amount} saved', popper: false, bgColor: '#16A34A', textColor: '#FFFFFF' });
+  });
+
+  test('empty text is caught before saving', () => {
+    renderEditor({ discountType: 'bundle', tiers: [{ minQty: 2, price: 999 }] });
+    fireEvent.change(screen.getByLabelText('Banner text'), { target: { value: '  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('Write the banner text, e.g. You saved {amount}')).toBeInTheDocument();
+    expect(apiSend).not.toHaveBeenCalled();
+  });
+});
