@@ -465,3 +465,18 @@ describe('unlock: contact number and WhatsApp', () => {
     expect(mintBody(f)).toBeNull();
   });
 });
+
+// Phase 103c — no spinner or "Unlocking..." text while waiting.
+test('unlock button: while waiting it keeps its label and dims, no spinner', () => {
+  const t = loadProductPage();
+  window.fetch = jest.fn(() => new Promise(() => {}));
+  t.openUnlockSheet('line', 15);
+  document.getElementById('ccf-unlock-email').value = 'a@b.co';
+  document.getElementById('ccf-unlock-phone').value = '9876543210';
+  const btn = document.getElementById('ccf-unlock-email-btn');
+  btn.click();
+  expect(btn.textContent).toBe('Unlock my 15% off');
+  expect(btn.querySelector('svg')).toBeNull();
+  expect(btn.disabled).toBe(true);
+  expect(btn.style.opacity).toBe('0.6');
+});
