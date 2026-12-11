@@ -334,7 +334,7 @@ describe('unlock: placement and auto-apply', () => {
   function pageWithPrice() {
     const t = loadProductPage();
     document.body.insertAdjacentHTML('afterbegin',
-      '<main><div class="product__info"><product-price id="main-price">$20.79</product-price>' +
+      '<main><div class="product-details sticky-content--desktop"><product-price id="main-price">$20.79</product-price>' +
       '<div class="sticky-add-to-cart"><span class="price">$20.79</span></div></div></main>');
     return t;
   }
