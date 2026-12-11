@@ -4194,11 +4194,17 @@
             '<span style="text-decoration:line-through;color:#9ca3af">' + ccfEscapeHtml(prices.was) + '</span> ' +
             '<strong>' + ccfEscapeHtml(prices.now) + '</strong> on this product</div>'
         : '') +
-      '<div style="font-size:13px;color:#6b7280;margin-bottom:14px">Enter your email and your price is applied automatically.</div>' +
+      '<div style="font-size:13px;color:#6b7280;margin-bottom:14px">Enter your email and contact number. Your price is applied automatically.</div>' +
       '<div id="ccf-unlock-body">';
     if (withEmail) {
       html +=
         '<input type="email" id="ccf-unlock-email" autocomplete="email" inputmode="email" placeholder="Your email address" style="' + inputCss + '"/>' +
+        // Phase 103: contact number + "WhatsApp is the same" box (own field when unticked).
+        '<input type="tel" id="ccf-unlock-phone" autocomplete="tel" inputmode="tel" placeholder="Contact number" style="' + inputCss + '"/>' +
+        '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#374151;margin:2px 0 10px;cursor:pointer;text-align:left">' +
+          '<input type="checkbox" id="ccf-unlock-wa-same" style="width:16px;height:16px;margin:0;accent-color:' + accent + '"/>' +
+          '<span>My WhatsApp number is the same as my contact number</span></label>' +
+        '<input type="tel" id="ccf-unlock-wa" autocomplete="tel" inputmode="tel" placeholder="WhatsApp number (optional)" style="' + inputCss + '"/>' +
         '<div id="ccf-unlock-hint" style="display:none;font-size:12px;color:#dc2626;margin:-4px 0 8px">Enter a valid email address.</div>' +
         '<button type="button" id="ccf-unlock-email-btn" style="' + primaryCss + '">' +
           'Unlock my ' + emailPct + '% off</button>';
@@ -4223,6 +4229,13 @@
 
     var emailBtn = document.getElementById('ccf-unlock-email-btn');
     var pushBtn = document.getElementById('ccf-unlock-push-btn');
+    var waSame = document.getElementById('ccf-unlock-wa-same');
+    var waInput = document.getElementById('ccf-unlock-wa');
+    if (waSame && waInput) {
+      waSame.addEventListener('change', function () {
+        waInput.style.display = waSame.checked ? 'none' : '';
+      });
+    }
     function busy(on) {
       if (emailBtn) emailBtn.disabled = on;
       if (pushBtn) pushBtn.disabled = on;
@@ -4247,10 +4260,30 @@
           if (hint) { hint.textContent = 'Enter a valid email address.'; hint.style.display = ''; }
           return;
         }
+        if (input) input.style.borderColor = '#e5e7eb';
+        var phoneInput = document.getElementById('ccf-unlock-phone');
+        var phone = ccfCleanPhone(phoneInput ? phoneInput.value : '');
+        if (!phone) {
+          if (phoneInput) { phoneInput.style.borderColor = '#dc2626'; phoneInput.focus(); }
+          if (hint) { hint.textContent = 'Enter a valid contact number.'; hint.style.display = ''; }
+          return;
+        }
+        if (phoneInput) phoneInput.style.borderColor = '#e5e7eb';
+        var wa = null;
+        if (waSame && waSame.checked) wa = phone;
+        else if (waInput && waInput.value.trim()) {
+          wa = ccfCleanPhone(waInput.value);
+          if (!wa) {
+            waInput.style.borderColor = '#dc2626'; waInput.focus();
+            if (hint) { hint.textContent = 'Enter a valid WhatsApp number, or leave it empty.'; hint.style.display = ''; }
+            return;
+          }
+        }
+        if (waInput) waInput.style.borderColor = '#e5e7eb';
         if (hint) hint.style.display = 'none';
         busy(true);
         ccfSetLabel(emailBtn, 'loader', 'Unlocking your price...');
-        ccfMintUnlock('email', { email: raw }, trigger).then(function (d) {
+        ccfMintUnlock('email', { email: raw, phone: phone, whatsappPhone: wa }, trigger).then(function (d) {
           if (d && d.code) {
             try { localStorage.setItem('ccf_known_email', JSON.stringify({ email: raw, ts: Date.now() })); } catch (e) {}
             ccfUnlockDone(card, d, accent);
@@ -4279,6 +4312,12 @@
     }
   }
 
+  // Phase 103 — digits with an optional leading +, 10 to 15 digits; '' when not a phone.
+  function ccfCleanPhone(raw) {
+    var v = String(raw || '').trim().replace(/[\s().-]/g, '');
+    return /^\+?\d{10,15}$/.test(v) ? v : '';
+  }
+
   // POSTs to the App Proxy; resolves with { code, percentage, expiryDays } or { code: null }.
   function ccfMintUnlock(action, extra, trigger) {
     return fetch('/cart.js').then(function (r) { return r.json(); }, function () { return {}; })
@@ -4286,6 +4325,11 @@
         var body = {
           action: action,
           email: extra.email || null,
+          // Phase 103: contact + WhatsApp numbers from the sheet (backend checks them).
+          phone: extra.phone || null,
+          whatsappPhone: extra.whatsappPhone || null,
+          whatsappConsent: !!extra.whatsappPhone,
+          source: 'unlock',
           sessionId: getSessionId(),
           cartToken: cart && cart.token ? String(cart.token).split('?')[0].trim() : null
         };

@@ -95,6 +95,7 @@ const profileSchema = new Schema({
     code: { type: String, default: null },
     percentage: { type: Number, default: null },
     action: { type: String, default: null }, // 'push' | 'email'
+    phone: { type: String, default: null },  // Phase 103: contact number given on the sheet (E.164)
     unlockedAt: { type: Date, default: null },
   },
 
