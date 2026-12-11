@@ -6,7 +6,7 @@ import PhoneFrame from './PhoneFrame';
 // All seven Play & win games on the marketing page. The phone shows a store's product page with the real
 // "Play & win" strip under the price (public/landing/ccf-game.js, the newest game script, in demo mode: no
 // server calls, no real codes, nothing saved). Tapping Play opens the game, exactly as a shopper would see it.
-// On this page a win goes straight to the sample code (the email step is filled in for the visitor).
+// On this page a win goes straight to "Added to your cart" (email step filled in, no code shown).
 // Same game setup as the admin preview (app/admin/screens/PlayWinPreview.jsx demoDoc).
 const GAMES = [
   { key: 'wheel', name: 'Spin the wheel', line: 'One spin, every spin wins.', kind: 'Luck' },
@@ -17,6 +17,9 @@ const GAMES = [
   { key: 'cards', name: 'Find the product', line: 'Follow the product card as the cards shuffle.', kind: 'Skill' },
   { key: 'fly', name: 'Fly the bag', line: 'Tap to fly through the gaps. More gaps, bigger discount.', kind: 'Skill' },
 ];
+
+// Demo only: the win card shows no discount code (it goes into the cart by itself), just "Added to your cart".
+const NO_CODE_CSS = '.ccf-pw-code,.ccf-pw-code+p,.ccf-pw-code~.ccf-pw-err{display:none!important}';
 
 // Demo only: when the game asks for an email, fill it in and go on, so the visitor sees the code.
 const SKIP_EMAIL = `(function(){var done=false;new MutationObserver(function(){var i=document.getElementById('ccf-pw-email');
@@ -73,7 +76,7 @@ function pageDoc(game) {
   const ic = (d) => `<svg class="ic" viewBox="0 0 24 24"><path d="${d}"/></svg>`;
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<link rel="stylesheet" href="https://cdn.shopify.com/static/fonts/inter/v4/styles.css">'
-    + `<style>${PAGE_CSS}</style></head><body>`
+    + `<style>${PAGE_CSS}${NO_CODE_CSS}</style></head><body>`
     + `<div class="hd">${ic('M4 7h16M4 12h16M4 17h16')}<b>My store</b><span class="cart">${ic('M6 7h12l-1 13H7L6 7zM9 7a3 3 0 016 0')}<i>2</i></span></div>`
     + '<div class="ph"><span class="tag">17% off</span><div class="dots"><span></span><span></span><span></span><span></span></div></div>'
     + '<div class="in">'
