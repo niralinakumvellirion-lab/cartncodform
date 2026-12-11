@@ -289,3 +289,32 @@ describe('popup switch', () => {
     expect(nudge()).not.toBeNull();
   });
 });
+
+// Phase 101b — the Popup switch also hides the birthday banner.
+describe('popup switch: birthday banner', () => {
+  const BANNER = { birthdayCapture: { banner: { enabled: true, text: 'Birthday!', bgColor: '#3730A3' } }, birthdayDiscount: { percentage: 15 } };
+  const bar = () => document.getElementById('ccf-bday-bar-wrap');
+
+  test('popup off: the banner is not drawn', () => {
+    const t = loadProductPage();
+    expect(t.bannerCreate({ ...BANNER, popupEnabled: false })).toBe(false);
+    expect(bar()).toBeNull();
+  });
+
+  test('popup on: the banner is drawn; switching off removes it', () => {
+    const t = loadProductPage();
+    expect(t.bannerCreate({ ...BANNER, popupEnabled: true })).toBe(true);
+    expect(bar()).not.toBeNull();
+    t.bannerApplyConfig({ ...BANNER, popupEnabled: false });
+    expect(bar()).toBeNull();
+  });
+
+  test('popup off in the discount config also stops the sign-up popup', () => {
+    window.Notification = { permission: 'default' };
+    const t = loadProductPage();
+    t.setDiscountConfig({ ...DISCOUNT_CONFIG, popupEnabled: false });
+    t.showSoftPrompt('page_load', null);
+    expect(document.getElementById('ccf-push-prompt')).toBeNull();
+    delete window.Notification;
+  });
+});
