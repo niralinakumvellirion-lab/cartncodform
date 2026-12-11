@@ -3934,7 +3934,8 @@
       var list = main.querySelectorAll(CCF_MAIN_PRICE_SELECTORS[i]);
       for (var j = 0; j < list.length; j++) {
         var el = list[j];
-        if (el.closest('[class*="sticky"], .card, .card-wrapper, product-recommendations, ' +
+        // Only the sticky add-to-cart bar: Horizon's own product column is "sticky-content".
+        if (el.closest('.sticky-add-to-cart, sticky-add-to-cart, [class*="sticky-add-to-cart"], [class*="sticky-atc"], [class*="sticky-cart"], .card, .card-wrapper, product-recommendations, ' +
           '.product-recommendations, [id^="ccf-"], [class*="ccf"], [hidden], ' +
           'dialog, .drawer, .quick-add-modal')) continue;
         if (el.getClientRects && el.getClientRects().length === 0 && el.offsetParent === null &&
