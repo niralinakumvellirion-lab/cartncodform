@@ -153,6 +153,12 @@
   // popup-responsive: mobilePopupConfig holds the <=600px overrides.
   var popupConfig = {};
   var mobilePopupConfig = {};
+  // Phase 101 — the seller's Popup on/off switch. Nothing popup-related
+  // shows until the config has loaded; a failed load keeps the popup on.
+  var ccfPopupLoaded = false;
+  function ccfPopupOn() {
+    return ccfPopupLoaded && !(popupConfig && popupConfig.enabled === false);
+  }
 
   // discount-feature: which subscribe actions earn a Shopify discount code,
   // their percentages, and the offer headline. Fetched once (fetchDiscountConfig).
@@ -2022,6 +2028,8 @@
     // permission-state gate (there's no push permission left to ask for).
     // Feature-detect Notification first — canPrompt() does the same before
     // touching .permission, since it throws on browsers without support.
+    // Phase 101: seller switched the popup off -> no popup, no popup discount.
+    if (!ccfPopupOn()) return;
     var isDiscountCapture = ccfDiscountEnabled() &&
       ('Notification' in window) && Notification.permission === 'granted';
     var isCaptureOnly = canCaptureOnly();
@@ -3774,8 +3782,9 @@
         if (data && data.mobilePopup && typeof data.mobilePopup === 'object') {
           mobilePopupConfig = data.mobilePopup;
         }
+        ccfPopupLoaded = true;
       })
-      .catch(function () { /* keep defaults */ });
+      .catch(function () { ccfPopupLoaded = true; /* keep defaults */ });
   }
 
   // discount-feature: pull the shop's discount rules (enabled flags + %) and
@@ -3949,6 +3958,8 @@
 
   function injectProductNudge() {
     if (getPageType() !== 'product') return;
+    // Phase 101: popup switched off -> no product-page discount either.
+    if (!ccfPopupOn()) return;
     if (document.getElementById('ccf-product-nudge')) return;
     if (!ccfDiscountEnabled()) return;
     if (!ccfUnlockSettings().enabled) return;
@@ -4285,6 +4296,7 @@
   // Wire the four intent triggers. First one to fire wins (session guard).
   var ccfExitIntentBound = false;
   function initIntentTriggers() {
+    if (!ccfPopupOn()) return;
     var _canCapOnly = canCaptureOnly();
     if (!canPrompt() && !_canCapOnly) return;
 
@@ -5168,7 +5180,7 @@
     window.__ccf_test.getClaim = ccfGetClaim;
     window.__ccf_test.canPromptForDiscount = canPromptForDiscount;
     window.__ccf_test.renderDiscountCode = renderDiscountCode;
-    window.__ccf_test.setPopupConfig = function(v) { popupConfig = v; };
+    window.__ccf_test.setPopupConfig = function(v) { popupConfig = v; ccfPopupLoaded = true; };
     window.__ccf_test.bannerCreate = ccfBannerCreate;
     window.__ccf_test.bannerApplyConfig = ccfBannerApplyConfig;
     window.__ccf_test.resolveBannerColors = ccfResolveBannerColors;

@@ -810,6 +810,10 @@ router.patch('/:shopDomain/popup', requireAuth, requireStoreOwner, async (req, r
     if (Object.prototype.hasOwnProperty.call(req.body, 'mobileStyleOverride')) {
       set['popup.mobileStyleOverride'] = !!req.body.mobileStyleOverride;
     }
+    // Phase 101 — Popup on/off switch (booleans only).
+    if (typeof req.body.enabled === 'boolean') {
+      set['popup.enabled'] = req.body.enabled;
+    }
 
     // popup-responsive: merge mobilePopup fields individually, same as the
     // desktop popup.* fields above — a wholesale `set.mobilePopup = req.body

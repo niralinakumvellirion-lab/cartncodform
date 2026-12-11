@@ -2080,7 +2080,13 @@ function ClassicPreview({
   );
 }
 
-export default function Settings({ shop }) {
+/**
+ * Phase 101: mode 'popup' is the Popup page (its own menu item): the popup
+ * customizer plus an on/off switch. mode 'settings' (default) no longer shows
+ * the popup.
+ */
+export default function Settings({ shop, mode = 'settings' }) {
+  const popupMode = mode === 'popup';
   // Phase 59: unsaved-changes tracking + one section open at a time.
   const needBaseline = useRef(false);
   const [baseline, setBaseline] = useState(null);
@@ -2106,7 +2112,9 @@ export default function Settings({ shop }) {
   const [mobileImageChanged, setMobileImageChanged] = useState(false);
   const [pushCount, setPushCount] = useState(0);
   const [emailCount, setEmailCount] = useState(0);
-  const [showPopupCustomizer, setShowPopupCustomizer] = useState(false);
+  const [showPopupCustomizer, setShowPopupCustomizer] = useState(popupMode);
+  const [switchSaving, setSwitchSaving] = useState(false);
+  const [switchError, setSwitchError] = useState('');
   // popup-customizer-redesign: which of the two steps is showing (gallery
   // of style cards, or the editor for whichever one was clicked), and
   // which single compact row (if any) is in inline-edit mode. Re-opening
@@ -3286,13 +3294,13 @@ export default function Settings({ shop }) {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         gap: '12px', marginBottom: '16px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-          <button
+          {!popupMode && <button
             onClick={() => { setShowPopupCustomizer(false); setPopupEditorOpen(false); setHasVisitedEditor(false); }}
             style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px',
               color: '#9ca3af', padding: '0', lineHeight: 1, flexShrink: 0 }}
           >
             ←
-          </button>
+          </button>}
           <div>
             <div style={{ fontSize: '16px', fontWeight: '600', color: '#111827' }}>
               Popup customization
@@ -3460,9 +3468,61 @@ export default function Settings({ shop }) {
     </div>
   );
 
+  // Phase 101 — Popup on/off. Saves at once (not with the Save bar) and keeps
+  // the unsaved-changes baseline in step so it doesn't show as an edit.
+  const popupOn = popup.enabled !== false;
+  async function togglePopup() {
+    const next = !popupOn;
+    setSwitchSaving(true);
+    setSwitchError('');
+    try {
+      await apiSend(`/api/profiles/${encodeURIComponent(shop)}/popup`, 'PATCH', { enabled: next });
+      setPopup((p) => ({ ...p, enabled: next }));
+      setBaseline((b) => {
+        if (b === null) return b;
+        const o = JSON.parse(b);
+        o.popup = { ...(o.popup || {}), enabled: next };
+        return JSON.stringify(o);
+      });
+    } catch (e) {
+      setSwitchError(e.message || 'Could not change the popup');
+    } finally {
+      setSwitchSaving(false);
+    }
+  }
+
+  const popupSwitchCard = (
+    <section className="st-card" aria-label="Popup on or off" style={{ padding: 16, marginBottom: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 15, fontWeight: 650, color: '#303030' }}>
+            Popup is {popupOn ? 'on' : 'off'}
+          </div>
+          <div style={{ fontSize: 13, color: '#616161', marginTop: 2, lineHeight: 1.5 }}>
+            {popupOn
+              ? 'Shoppers see the sign-up popup and its discount on your store.'
+              : "Shoppers don't see the sign-up popup or its discount on your store."}
+          </div>
+          {switchError ? <div role="alert" style={{ fontSize: 12, color: '#DC2626', marginTop: 4 }}>{switchError}</div> : null}
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={popupOn}
+          aria-label="Show the popup on my store"
+          disabled={switchSaving || baseline === null}
+          onClick={togglePopup}
+          style={{ width: 44, height: 24, borderRadius: 12, border: 'none', padding: 0, cursor: switchSaving ? 'wait' : 'pointer', background: popupOn ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0, opacity: baseline === null ? 0.6 : 1 }}
+        >
+          <span style={{ position: 'absolute', top: 2, left: popupOn ? 22 : 2, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
+        </button>
+      </div>
+    </section>
+  );
+
   const sum = settingsSummaries({ voice, caps, quietHours, timezone, popup, pushCount, emailCount });
   const sections = [
-    { id: 'popup', icon: 'popup', title: 'Sign-up popup', summary: sum.popup, action: 'Customize', opens: () => { setShowPopupCustomizer(true); setPopupEditorOpen(false); } },
+    // Phase 101: the popup has its own page (menu: Popup), not a Settings section.
     { id: 'voice', icon: 'voice', title: 'Your voice', summary: sum.voice, action: 'Edit', help: 'Every message is written in this voice. Change it and everything changes.', body: voiceCard },
     { id: 'often', icon: 'clock', title: 'How often', summary: sum.often, action: 'Edit', help: 'Most customers hear from you far less than this. These are ceilings, not targets.', body: howOftenCard },
     { id: 'channels', icon: 'send', title: 'Channels', summary: sum.channels, action: 'View', body: channelsCard },
@@ -3511,10 +3571,12 @@ export default function Settings({ shop }) {
       )}
       <header className="st-head">
         <div className="st-titlerow">
-          <h1 className="st-h1">Settings</h1>
+          <h1 className="st-h1">{popupMode ? 'Popup' : 'Settings'}</h1>
           {!dirty && success && <span className="st-ok" role="status">✓ Saved</span>}
         </div>
-        <p className="st-help">Your sign-up popup, how messages sound and how often customers hear from you.</p>
+        <p className="st-help">{popupMode
+          ? 'The sign-up popup shoppers see on your store: turn it on or off, and choose how it looks on desktop and mobile.'
+          : 'How messages sound and how often customers hear from you.'}</p>
         {!dirty && error ? <p className="st-err" role="alert">{error}</p> : null}
       </header>
 
@@ -3549,7 +3611,10 @@ export default function Settings({ shop }) {
         // preview split, so it gets the full page width instead of being
         // squeezed into the narrow left column while the right column
         // sits unused.
-        <div style={{ maxWidth: '960px', margin: '0 auto' }}>{popupCard}</div>
+        <div style={{ maxWidth: '960px', margin: '0 auto' }}>
+          {popupMode ? popupSwitchCard : null}
+          {popupCard}
+        </div>
       ) : (
         <div className={isMobileView ? 'st-layout is-narrow' : 'st-layout'}>
           <section className="st-card" aria-label="Settings sections">

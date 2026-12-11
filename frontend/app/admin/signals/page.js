@@ -20,6 +20,7 @@ function SignalsContent() {
         <a href="/admin/messages" rel="messages">Messages</a>
         <a href="/admin/cod" rel="cod">Cash on delivery</a>
         <a href="/admin/discounts" rel="discounts">Discounts</a>
+        <a href="/admin/popup" rel="popup">Popup</a>
         <a href="/admin/size-finder" rel="size-finder">Find my size</a>
         <a href="/admin/sticky-cart" rel="sticky-cart">Sticky add to cart</a>
         <a href="/admin/back-in-stock" rel="back-in-stock">Back in stock</a>
