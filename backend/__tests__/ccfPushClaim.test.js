@@ -262,3 +262,30 @@ describe('first-touch ad source', () => {
     expect(t.firstTouch()).toBeUndefined();
   });
 });
+
+// Phase 101 — the seller's Popup on/off switch.
+describe('popup switch', () => {
+  afterEach(() => { delete window.Notification; });
+
+  test('popup off: no product-page discount line', () => {
+    const t = loadProductPage();
+    t.setPopupConfig({ accentColor: '#4f46e5', enabled: false });
+    t.injectProductNudge();
+    expect(nudge()).toBeNull();
+  });
+
+  test('popup off: the sign-up popup never opens', () => {
+    window.Notification = { permission: 'default' };
+    const t = loadProductPage();
+    t.setPopupConfig({ enabled: false });
+    t.showSoftPrompt('page_load', null);
+    expect(document.getElementById('ccf-push-prompt')).toBeNull();
+  });
+
+  test('popup on (or switch never saved): the line shows', () => {
+    const t = loadProductPage();
+    t.setPopupConfig({ accentColor: '#4f46e5', enabled: true });
+    t.injectProductNudge();
+    expect(nudge()).not.toBeNull();
+  });
+});
