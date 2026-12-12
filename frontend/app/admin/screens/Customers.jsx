@@ -48,7 +48,7 @@ function getRelativeTime(date) {
 }
 
 // Phase 106: wider, evenly gapped columns; header and rows share padding.
-const GRID_COLS = 'minmax(240px,2.4fr) 120px minmax(140px,1.3fr) 150px 120px 100px';
+const GRID_COLS = 'minmax(200px,2.2fr) 110px minmax(110px,1fr) 130px 110px 90px';
 const GRID_GAP = 16;
 const ROW_PAD = '0 20px';
 
