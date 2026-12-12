@@ -46,6 +46,21 @@ export const STYLE_ORDER = [
 // 'desktop'. ccf-push.js's ccfResolveStyle() mirrors this same list.
 export const MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card', 'coupon_sheet', 'offer_sheet'];
 
+// Phase 108h: one "Button effect" choice shared by every "Unlock offer" style.
+const BUTTON_EFFECT_FIELD = {
+  key: 'buttonEffect',
+  type: 'select',
+  label: 'Button effect',
+  options: [
+    { value: 'style', label: "Style's own" },
+    { value: 'none', label: 'None' },
+    { value: 'shine', label: 'Shine' },
+    { value: 'ring', label: 'Pulse ring' },
+    { value: 'bounce', label: 'Bounce' },
+    { value: 'wiggle', label: 'Wiggle' },
+  ],
+  default: 'style',
+};
 export const POPUP_STYLES = {
   classic: {
     id: 'classic',
@@ -388,8 +403,8 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#ffffff', textColor: '#111827', accentColor: '#111827' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [],
-    defaultValues: {},
+    extraFields: [BUTTON_EFFECT_FIELD],
+    defaultValues: { buttonEffect: 'style' },
   },
 
   offer_gift: {
@@ -401,8 +416,8 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#ffffff', textColor: '#111827', accentColor: '#e11d48' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [],
-    defaultValues: {},
+    extraFields: [BUTTON_EFFECT_FIELD],
+    defaultValues: { buttonEffect: 'style' },
   },
 
   offer_sheet: {
@@ -415,8 +430,8 @@ export const POPUP_STYLES = {
     layoutType: 'sheet',
     defaultColors: { bgColor: '#ffffff', textColor: '#111827', accentColor: '#2563eb' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [],
-    defaultValues: {},
+    extraFields: [BUTTON_EFFECT_FIELD],
+    defaultValues: { buttonEffect: 'style' },
   },
 
   offer_coupon: {
@@ -442,8 +457,9 @@ export const POPUP_STYLES = {
         ],
         default: 'medium',
       },
+      BUTTON_EFFECT_FIELD,
     ],
-    defaultValues: { borderSpeed: 'medium' },
+    defaultValues: { borderSpeed: 'medium', buttonEffect: 'style' },
   },
 
   offer_header: {
@@ -455,8 +471,8 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#ffffff', textColor: '#0f172a', accentColor: '#0284c7' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [],
-    defaultValues: {},
+    extraFields: [BUTTON_EFFECT_FIELD],
+    defaultValues: { buttonEffect: 'style' },
   },
 
   offer_editorial: {
@@ -468,8 +484,8 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#fffdf5', textColor: '#0a0a0a', accentColor: '#0a0a0a' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [],
-    defaultValues: {},
+    extraFields: [BUTTON_EFFECT_FIELD],
+    defaultValues: { buttonEffect: 'style' },
   },
 
   offer_mint: {
@@ -481,8 +497,8 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#f0fdf4', textColor: '#052e16', accentColor: '#16a34a' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [],
-    defaultValues: {},
+    extraFields: [BUTTON_EFFECT_FIELD],
+    defaultValues: { buttonEffect: 'style' },
   },
 
   offer_side: {
@@ -494,8 +510,8 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#ffffff', textColor: '#1e1b4b', accentColor: '#4f46e5' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [],
-    defaultValues: {},
+    extraFields: [BUTTON_EFFECT_FIELD],
+    defaultValues: { buttonEffect: 'style' },
   },
 
   gift_box: {

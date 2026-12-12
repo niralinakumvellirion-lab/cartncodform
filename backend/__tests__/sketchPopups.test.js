@@ -179,3 +179,23 @@ describe('Coupon border speed', () => {
     expect(march().style.animationName || march().style.animation).toMatch(/none/);
   });
 });
+
+// Phase 108h — seller-chosen Button effect on every Unlock offer style.
+describe('Button effect', () => {
+  const { sanitizeStyleFields } = require('../utils/popupStyles');
+  const cta = () => $('ccf-offer-btn');
+  test('valid values are saved, others dropped', () => {
+    expect(sanitizeStyleFields({ buttonEffect: 'bounce' })).toMatchObject({ buttonEffect: 'bounce' });
+    expect(sanitizeStyleFields({ buttonEffect: 'explode' })).not.toHaveProperty('buttonEffect');
+  });
+  test('default keeps the style own effect', () => {
+    show({ styleId: 'offer_mint' });
+    expect(cta().className).toContain('ccf-sk-ring');
+  });
+  test.each(IDS.filter((id) => id !== 'offer_sheet'))('%s follows the chosen effect', (id) => {
+    show({ styleId: id, styleFields: { buttonEffect: 'wiggle' } });
+    expect(cta().className).toContain('ccf-sk-wiggle');
+    show({ styleId: id, styleFields: { buttonEffect: 'none' } });
+    expect(cta().className).not.toMatch(/ccf-sk-(shine|ring|bounce|wiggle)/);
+  });
+});

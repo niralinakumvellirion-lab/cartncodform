@@ -1393,6 +1393,8 @@ const SKETCH_PREVIEW_CSS = [
   '.ccfp-lift{animation:ccfpLift 520ms ease both}@keyframes ccfpLift{0%{opacity:0;transform:translateY(24px) scale(.96)}100%{opacity:1;transform:none}}',
   '.ccfp-slidex{animation:ccfpSlide 560ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfpSlide{0%{opacity:0;transform:translateX(-110%)}75%{opacity:1;transform:translateX(8px)}100%{transform:none}}',
   '.ccfp-shine::after{content:"";position:absolute;top:0;left:-60%;width:45%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-18deg);animation:ccfpSh 2.8s ease-in-out 1s infinite;pointer-events:none}@keyframes ccfpSh{0%,35%{left:-60%}75%,100%{left:130%}}',
+  '.ccfp-bounce{animation:ccfpBounce 2.4s ease-in-out 1s infinite}@keyframes ccfpBounce{0%,60%,100%{transform:translateY(0)}20%{transform:translateY(-5px)}40%{transform:translateY(0)}50%{transform:translateY(-2px)}}',
+  '.ccfp-wiggle{animation:ccfpWiggle 3s ease-in-out 1s infinite}@keyframes ccfpWiggle{0%,70%,100%{transform:rotate(0)}75%{transform:rotate(-2deg)}80%{transform:rotate(2deg)}85%{transform:rotate(-1.5deg)}90%{transform:rotate(1deg)}}',
   '.ccfp-ring{animation:ccfpRing 2s ease-out 1s infinite}@keyframes ccfpRing{0%{box-shadow:0 0 0 0 var(--ccfp-ring)}100%{box-shadow:0 0 0 14px rgba(0,0,0,0)}}',
   '.ccfp-fall{position:absolute;top:-14px;width:6px;height:11px;border-radius:2px;animation:ccfpFall 2.6s linear infinite}@keyframes ccfpFall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(110px) rotate(300deg)}}',
   '.ccfp-float{animation:ccfpFloat 2.6s ease-in-out infinite}@keyframes ccfpFloat{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-6px) rotate(3deg)}}',
@@ -1869,7 +1871,11 @@ function StyleCardPreview({
     );
     const cardShadow = ed ? '8px 8px 0 #0a0a0a' : sheet ? '0 -12px 40px rgba(0,0,0,0.28)' : '0 24px 60px rgba(0,0,0,0.3)';
     const fx = { clean: 'pop', gift: 'drop', sheet: 'up', coupon: 'flip', header: 'unfold', editorial: 'offset', mint: 'lift', side: 'slidex' }[v];
-    const ctaFx = ed ? '' : v === 'mint' ? 'ccfp-ring' : 'ccfp-shine';
+    // Phase 108h: seller's Button effect, else the style's own.
+    const ownFx = ed ? '' : v === 'mint' ? 'ring' : 'shine';
+    const pickFx = (styleFields || {}).buttonEffect;
+    const fxName = !pickFx || pickFx === 'style' ? ownFx : pickFx === 'none' ? '' : pickFx;
+    const ctaFx = fxName ? 'ccfp-' + fxName : '';
     const lineCol = dark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.08)';
     const body = swapped ? (
       <UnlockedView styleId="gift_box" dark={dark} percentage={unlockedInfo.percentage}
