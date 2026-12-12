@@ -1345,7 +1345,7 @@ function giftIconSvg(kind, acc) {
   return `<svg width="60" height="58" viewBox="0 0 60 58" aria-hidden="true">${body}</svg>`;
 }
 // Phase 108p: which detail keys flash the button / the boxes in the preview.
-const HL_CTA_KEYS = ['buttonEffect', 'ofButtonText', 'ofButtonShape', 'editBtnShadow'];
+const HL_CTA_KEYS = ['buttonEffect', 'ofButtonText', 'ofButtonTextColor', 'ofButtonShape', 'editBtnShadow'];
 const HL_FIELD_KEYS = ['ofEmailLabel', 'ofPhoneLabel', 'ofWaLabel', 'ofFieldIcons'];
 const hexOr = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
 
@@ -2101,7 +2101,7 @@ function StyleCardPreview({
           <PreviewButton type="button" disabled={busy} onClick={step === 'prompt' ? onAllow : undefined}
             interactive={interactive} className={'ccf-style-focus ' + ctaFx}
             style={{ position: 'relative', overflow: 'hidden', display: 'block', width: '100%', height: 46, border: 'none',
-              borderRadius: btnR, background: acc, color: isDarkColor(acc) ? '#ffffff' : '#111827', fontSize: 15,
+              borderRadius: btnR, background: acc, color: hexOr(SF.ofButtonTextColor, isDarkColor(acc) ? '#ffffff' : '#111827'), fontSize: 15,
               fontWeight: 800, fontFamily: font, cursor: 'pointer',
               boxShadow: ed ? '3px 3px 0 ' + hexOr(SF.editBtnShadow, '#facc15') : '0 6px 16px rgba(0,0,0,0.18)', '--ccfp-ring': acc + '80' }}>
             {btnText}

@@ -78,6 +78,8 @@ const OFFER_SHARED_FIELDS = [
   { key: 'ofBgEffect', type: 'select', label: 'Background behind popup', default: 'off',
     options: [{ value: 'off', label: 'Plain dark' }, { value: 'rays', label: 'Sunburst rays' }] },
   { key: 'ofButtonText', type: 'text', label: 'Button text', default: 'Get my offer', maxLength: 30 },
+  // Phase 108z: button text colour (empty = white or dark, whichever reads on the button).
+  { key: 'ofButtonTextColor', type: 'color', label: 'Button text colour', default: '', autoInk: '_buttonColour' },
   { key: 'ofButtonShape', type: 'select', label: 'Button shape', default: 'rounded',
     options: [{ value: 'square', label: 'Square' }, { value: 'rounded', label: 'Rounded' }, { value: 'pill', label: 'Pill' }] },
   BUTTON_EFFECT_FIELD,
