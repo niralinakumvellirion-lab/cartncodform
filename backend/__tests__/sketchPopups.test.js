@@ -144,3 +144,16 @@ describe('Google chip and success confetti', () => {
     expect(document.getElementById('ccf-unlock-confetti')).not.toBeNull();
   });
 });
+
+// Phase 108e — one "Continue with G" pill, no "or" divider.
+test('Google is a single "Continue with" pill under the button', () => {
+  show({ styleId: 'offer_gift' });
+  const row = $('ccf-social-row');
+  expect(row.children.length).toBe(1);
+  expect($('ccf-google-or')).toBeNull();
+  const b = $('ccf-google-btn');
+  expect(b.textContent).toBe('Continue with');
+  expect(b.querySelector('svg')).not.toBeNull();
+  expect(b.style.borderRadius).toBe('999px');
+  expect(b.style.width).toBe('100%');
+});
