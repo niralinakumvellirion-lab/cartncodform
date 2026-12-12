@@ -47,7 +47,73 @@ function getRelativeTime(date) {
   return `${days} days ago`;
 }
 
-const GRID_COLS = 'minmax(180px,2fr) 100px minmax(100px,1fr) 90px 110px 70px';
+// Phase 106: wider, evenly gapped columns; header and rows share padding.
+const GRID_COLS = 'minmax(240px,2.4fr) 120px minmax(140px,1.3fr) 150px 120px 100px';
+const GRID_GAP = 16;
+const ROW_PAD = '0 20px';
+
+// Soft avatar colours, picked from the first letter so a person keeps theirs.
+const AVATAR_TONES = [
+  ['#e0e7ff', '#4338ca'], ['#dcfce7', '#15803d'], ['#fef3c7', '#b45309'],
+  ['#fce7f3', '#be185d'], ['#e0f2fe', '#0369a1'], ['#ede9fe', '#6d28d9'],
+];
+function avatarTone(letter) {
+  const code = (letter || 'A').toUpperCase().charCodeAt(0) || 65;
+  return AVATAR_TONES[code % AVATAR_TONES.length];
+}
+
+// One reach channel as a small, evenly sized chip (on = tinted, off = faint).
+function ReachChip({ on, label, tone = 'blue', onClick, children }) {
+  const tones = {
+    blue: { bg: '#eff6ff', border: '#bfdbfe', fg: '#1d4ed8' },
+    green: { bg: '#f0fdf4', border: '#bbf7d0', fg: '#15803d' },
+  };
+  const t = tones[tone];
+  const style = {
+    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+    width: 26, height: 26, borderRadius: 7, flexShrink: 0, padding: 0,
+    background: on ? t.bg : '#f9fafb',
+    border: `1px solid ${on ? t.border : '#f0f0f0'}`,
+    color: on ? t.fg : '#d1d5db',
+    cursor: onClick ? 'pointer' : 'default',
+  };
+  const svg = (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {children}
+    </svg>
+  );
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} title={label} aria-label={label} style={style}>{svg}</button>
+    );
+  }
+  return <span title={label} aria-label={label} role="img" style={style}>{svg}</span>;
+}
+
+function ReachCell({ customer, onWhatsapp }) {
+  const hasPush = !!customer.channels?.push?.subscribed;
+  const hasEmail = !!customer.channels?.email?.address;
+  const hasPhone = customer.identifiers?.phones?.length > 0;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <ReachChip on={hasPush} label={hasPush ? 'Push: subscribed' : 'Push: not subscribed'}>
+        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
+      </ReachChip>
+      <ReachChip on={hasEmail} label={hasEmail ? 'Email: yes' : 'Email: none'}>
+        <rect x="2" y="4" width="20" height="16" rx="2" /><polyline points="22,6 12,13 2,6" />
+      </ReachChip>
+      <ReachChip on={hasPhone} label={hasPhone ? 'Phone: yes' : 'Phone: none'}>
+        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
+      </ReachChip>
+      {customer.hasWhatsappReachable && (
+        <ReachChip on tone="green" label="Send WhatsApp" onClick={onWhatsapp}>
+          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+        </ReachChip>
+      )}
+    </div>
+  );
+}
 
 const FILTER_TABS = [
   { key: 'everyone', label: 'Everyone' },
@@ -859,7 +925,10 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
                 style={{
                   display: 'grid',
                   gridTemplateColumns: GRID_COLS,
-                  padding: '8px 16px',
+                  columnGap: GRID_GAP,
+                  alignItems: 'center',
+                  height: 40,
+                  padding: ROW_PAD,
                   borderBottom: '1px solid #E3E3E3',
                   background: '#F7F7F7',
                 }}
@@ -874,6 +943,8 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
                         color: '#616161',
                         textTransform: 'uppercase',
                         letterSpacing: '0.06em',
+                        whiteSpace: 'nowrap',
+                        textAlign: h === 'Spent' ? 'right' : 'left',
                       }}
                     >
                       {h}
@@ -900,11 +971,16 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
                   ? p.messages[p.messages.length - 1]
                   : null;
 
-                const name =
+                const contact =
                   getCustomerEmail(p) || p.channels?.whatsapp?.phone || p.identifiers?.phones?.[0] || null;
+                // Phase 106: a real name (Google sign-in / unlock) leads; the
+                // email or phone moves to the second line.
+                const realName = (p.name || '').trim() || null;
+                const name = realName || contact;
+                const isAnon = !name;
                 const displayName = name
                   ? name
-                  : `Anonymous shopper · #${p._id?.toString().slice(-5)}`;
+                  : 'Anonymous shopper';
 
                 const lastSeen = p.lastSeenAt
                   ? getRelativeTime(new Date(p.lastSeenAt))
@@ -1052,6 +1128,13 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
                   ? getRelativeTime(new Date(lastMsg.sentAt))
                   : 'Never';
 
+                const [toneBg, toneFg] = avatarTone(avatarInitial);
+                const subLine = [
+                  realName && contact ? contact : null,
+                  isAnon ? `#${p._id?.toString().slice(-5)}` : null,
+                  lastSeen ? `seen ${lastSeen}` : null,
+                ].filter(Boolean).join(' · ');
+
                 return (
                   <div
                     key={p._id}
@@ -1059,15 +1142,17 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
                     style={{
                       display: 'grid',
                       gridTemplateColumns: GRID_COLS,
+                      columnGap: GRID_GAP,
                       alignItems: 'center',
-                      padding: '10px 16px',
-                      borderBottom: '1px solid #f3f4f6',
+                      minHeight: 60,
+                      padding: ROW_PAD,
+                      borderBottom: '1px solid #f1f1f1',
                       cursor: 'pointer',
                       background: '#fff',
-                      transition: 'background 0.1s',
+                      transition: 'background 0.12s',
                     }}
                     onMouseEnter={(e) => {
-                      e.currentTarget.style.background = '#f9fafb';
+                      e.currentTarget.style.background = '#fafafa';
                     }}
                     onMouseLeave={(e) => {
                       e.currentTarget.style.background = '#fff';
@@ -1075,25 +1160,34 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
                   >
                     {/* CUSTOMER column */}
                     <div style={{ display: 'flex', alignItems: 'center',
-                                  gap: 10, minWidth: 0 }}>
+                                  gap: 12, minWidth: 0 }}>
                       <div style={{
                         width: 34, height: 34, borderRadius: '50%',
-                        background: '#F1F1F1', color: '#005BD3',
+                        background: isAnon ? '#f3f4f6' : toneBg,
+                        color: isAnon ? '#9ca3af' : toneFg,
                         display: 'flex', alignItems: 'center',
                         justifyContent: 'center', fontSize: 13,
                         fontWeight: 700, flexShrink: 0,
                       }}>
-                        {avatarInitial}
+                        {isAnon ? (
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
+                          </svg>
+                        ) : (realName || name).charAt(0).toUpperCase()}
                       </div>
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: '#111827',
+                        <div style={{ fontSize: 13, fontWeight: 600,
+                                      color: isAnon ? '#6b7280' : '#111827',
                                       overflow: 'hidden', textOverflow: 'ellipsis',
-                                      whiteSpace: 'nowrap' }}>
+                                      whiteSpace: 'nowrap', lineHeight: '18px' }}>
                           {displayName}
                         </div>
-                        {lastSeen && (
-                          <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 1 }}>
-                            seen {lastSeen}
+                        {subLine && (
+                          <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 2,
+                                        overflow: 'hidden', textOverflow: 'ellipsis',
+                                        whiteSpace: 'nowrap', lineHeight: '16px' }}>
+                            {subLine}
                           </div>
                         )}
                       </div>
@@ -1105,49 +1199,32 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
                     </div>
 
                     {/* MOST INTERESTED IN column */}
-                    <div style={{ fontSize: 12, color: '#374151',
+                    <div style={{ fontSize: 13, color: interestRaw ? '#374151' : '#c4c4c4',
                                   overflow: 'hidden', textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap', paddingRight: 8 }}>
+                                  whiteSpace: 'nowrap' }}>
                       {interestDisplay}
                     </div>
 
                     {/* REACH column */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <ReachIcons customer={p} />
-                      {p.hasWhatsappReachable && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            const wa = p.channels?.whatsapp;
-                            const purpose = (wa?.consentedAt && !wa?.optedOutAt) ? 'followup' : 'order';
-                            sendWhatsapp({ shopDomain: shop, profileId: String(p._id), purpose });
-                          }}
-                          aria-label="Send WhatsApp message"
-                          title="Send WhatsApp"
-                          style={{
-                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                            width: 24, height: 24, borderRadius: 6,
-                            background: '#dcfce7', border: '1px solid #86efac',
-                            cursor: 'pointer', padding: 0, flexShrink: 0,
-                          }}
-                        >
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
-                            stroke="#15803d" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"
-                            aria-hidden="true">
-                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                          </svg>
-                        </button>
-                      )}
-                    </div>
+                    <ReachCell
+                      customer={p}
+                      onWhatsapp={(e) => {
+                        e.stopPropagation();
+                        const wa = p.channels?.whatsapp;
+                        const purpose = (wa?.consentedAt && !wa?.optedOutAt) ? 'followup' : 'order';
+                        sendWhatsapp({ shopDomain: shop, profileId: String(p._id), purpose });
+                      }}
+                    />
 
                     {/* LAST MESSAGED column */}
-                    <div style={{ fontSize: 12, color: '#6b7280', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: 13, color: lastMsg ? '#374151' : '#9ca3af', whiteSpace: 'nowrap' }}>
                       {lastMessagedDisplay}
                     </div>
 
                     {/* SPENT column */}
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#111827',
-                                  display: 'flex', justifyContent: 'flex-end' }}>
+                    <div style={{ fontSize: 13, fontWeight: 600,
+                                  color: p.orders?.ltv > 0 ? '#111827' : '#c4c4c4',
+                                  textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
                       {p.orders?.ltv > 0 ? fmt(p.orders.ltv) : '—'}
                     </div>
                   </div>
