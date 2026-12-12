@@ -93,9 +93,9 @@ describe('ccfCopy — empty popupCopy falls back to byte-identical default', () 
     expect(copy()('emailPlaceholder', 'Your email', {})).toBe('Your email');
   });
 
-  test('captureButton → "Get my offer without notifications"', () => {
-    expect(copy()('captureButton', 'Get my offer without notifications', {}))
-      .toBe('Get my offer without notifications');
+  test('captureButton → "Get my offer"', () => {
+    expect(copy()('captureButton', 'Get my offer', {}))
+      .toBe('Get my offer');
   });
 
   test('unlockedTitle with {pct}=15 → "15% OFF Unlocked!"', () => {
@@ -144,7 +144,7 @@ test('ccfCopy returns custom text when popupCopy[key] is non-empty', () => {
     popupCopy: { captureButton: 'Grab discount', subscribedTitle: 'Woohoo!' },
   });
   const c = window.__ccf_test.ccfCopy;
-  expect(c('captureButton', 'Get my offer without notifications', {})).toBe('Grab discount');
+  expect(c('captureButton', 'Get my offer', {})).toBe('Grab discount');
   expect(c('subscribedTitle', 'Subscribed!', {})).toBe('Woohoo!');
 });
 
