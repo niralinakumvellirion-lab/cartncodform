@@ -933,7 +933,7 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
                   background: '#F7F7F7',
                 }}
               >
-                {['Customer', 'Stage', 'Most interested in', 'Reach', 'Last messaged', 'Spent'].map(
+                {['Customer', 'Stage', 'Interested in', 'Reach', 'Last messaged', 'Spent'].map(
                   (h) => (
                     <div
                       key={h}
@@ -944,7 +944,7 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
                         textTransform: 'uppercase',
                         letterSpacing: '0.06em',
                         whiteSpace: 'nowrap',
-                        textAlign: h === 'Spent' ? 'right' : 'left',
+                        textAlign: h === 'Spent' ? 'right' : 'left', overflow: 'hidden', textOverflow: 'ellipsis',
                       }}
                     >
                       {h}
