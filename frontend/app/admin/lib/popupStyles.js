@@ -32,6 +32,8 @@ export const STYLE_ORDER = [
   'classic', 'flash_sale', 'gift_reveal',
   'bottom_sheet', 'top_bar', 'story_card',
   'spotlight', 'noir', 'color_block',
+  // Phase 107
+  'gift_box', 'reward_card', 'coupon_sheet',
 ];
 
 // Style ids that only ever render on mobile — desktop's gallery hides
@@ -40,7 +42,7 @@ export const STYLE_ORDER = [
 // (a stale desktop styleId from before this style existed, a direct API
 // write, admin preview, etc.) so one is never rendered with device:
 // 'desktop'. ccf-push.js's ccfResolveStyle() mirrors this same list.
-export const MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card'];
+export const MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card', 'coupon_sheet'];
 
 export const POPUP_STYLES = {
   classic: {
@@ -372,7 +374,69 @@ export const POPUP_STYLES = {
       countdownSource: 'discount_expiry', countdownEndsAt: '',
     },
   },
+
+  // --- Phase 107: offer-first styles ------------------------------------
+  gift_box: {
+    id: 'gift_box',
+    name: 'Gift Box',
+    shortDescription: 'A gift box and confetti over a white card, with your discount in big numbers.',
+    bestFor: 'Any shop. The most eye-catching way to ask for an email.',
+    layoutType: 'card',
+    defaultColors: { bgColor: '#ffffff', textColor: '#1f2937', accentColor: '#f43f5e' },
+    supportedFields: [
+      'headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily',
+      'allowText', 'denyText', 'ctaStyle',
+    ],
+    extraFields: [
+      { key: 'giftEyebrow', type: 'text', label: 'Small line above the number', maxLength: 24, default: 'Save up to' },
+    ],
+    defaultValues: { giftEyebrow: 'Save up to' },
+  },
+
+  reward_card: {
+    id: 'reward_card',
+    name: 'Reward Card',
+    shortDescription: 'A festive red card with a coupon ticket and a gold claim button.',
+    bestFor: 'Festive sales, first-order offers and gifting shops.',
+    layoutType: 'card',
+    defaultColors: { bgColor: '#e11d48', textColor: '#ffffff', accentColor: '#f59e0b' },
+    supportedFields: [
+      'headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily',
+      'allowText', 'denyText', 'ctaStyle',
+    ],
+    extraFields: [
+      { key: 'rewardRibbon', type: 'text', label: 'Ribbon text', maxLength: 30, default: 'Your reward is ready' },
+    ],
+    defaultValues: { rewardRibbon: 'Your reward is ready' },
+  },
+
+  coupon_sheet: {
+    id: 'coupon_sheet',
+    name: 'Coupon Sheet',
+    mobileOnly: true,
+    shortDescription: 'Slides up from the bottom with a coupon ticket. Short, easy to fill with a thumb.',
+    bestFor: 'Phones. Keeps the page visible behind it.',
+    layoutType: 'card',
+    defaultColors: { bgColor: '#ffffff', textColor: '#111827', accentColor: '#e11d48' },
+    supportedFields: [
+      'headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily',
+      'allowText', 'denyText', 'ctaStyle',
+    ],
+    extraFields: [
+      { key: 'sheetRibbon', type: 'text', label: 'Ribbon text', maxLength: 30, default: 'Exclusive offer for you' },
+    ],
+    defaultValues: { sheetRibbon: 'Exclusive offer for you' },
+  },
 };
+
+// Phase 107 — "Match my store": the popup's button colour and font follow
+// the store's theme. An unset choice counts as "store" unless the seller had
+// already picked their own accent colour.
+export function resolveColorSource(popup) {
+  const v = popup && popup.colorSource;
+  if (v === 'store' || v === 'custom') return v;
+  return popup && popup.accentColor ? 'custom' : 'store';
+}
 
 export function getStyle(styleId) {
   return POPUP_STYLES[styleId] || POPUP_STYLES.classic;
