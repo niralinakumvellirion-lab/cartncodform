@@ -66,6 +66,11 @@ const BUTTON_EFFECT_FIELD = {
 // Phase 108p: every "Unlock offer" detail is the seller's. Shared rows
 // first come after each style's own rows (see offerExtra below).
 const OFFER_SHARED_FIELDS = [
+  // Phase 108s: the seller's discount moving round the border.
+  { key: 'ofBorder', type: 'select', label: 'Discount on border', default: 'text',
+    options: [{ value: 'text', label: 'Moving offer text' }, { value: 'ticker', label: 'Ticker bands' },
+      { value: 'runner', label: 'Light runner + badge' }, { value: 'off', label: 'Off' }] },
+  { key: 'ofBorderText', type: 'text', label: 'Border words (empty = your offer)', default: '', maxLength: 80 },
   { key: 'ofButtonText', type: 'text', label: 'Button text', default: 'Get my offer', maxLength: 30 },
   { key: 'ofButtonShape', type: 'select', label: 'Button shape', default: 'rounded',
     options: [{ value: 'square', label: 'Square' }, { value: 'rounded', label: 'Rounded' }, { value: 'pill', label: 'Pill' }] },
@@ -78,7 +83,7 @@ const OFFER_SHARED_FIELDS = [
 ];
 const TITLE_BAR_FIELD = { key: 'ofTitleBar', type: 'boolean', label: 'Line under title', default: true };
 const offerExtra = (own, noTitleBar) => [...own, ...OFFER_SHARED_FIELDS, ...(noTitleBar ? [] : [TITLE_BAR_FIELD])];
-const OFFER_DEFAULTS = { buttonEffect: 'style', ofButtonShape: 'rounded', ofFieldIcons: true, ofTitleBar: true };
+const OFFER_DEFAULTS = { ofBorder: 'text', buttonEffect: 'style', ofButtonShape: 'rounded', ofFieldIcons: true, ofTitleBar: true };
 const COLOR_FIELD = (key, label, def) => ({ key, type: 'color', label, default: def });
 const ONOFF = (key, label) => ({ key, type: 'boolean', label, default: true });
 export const POPUP_STYLES = {
