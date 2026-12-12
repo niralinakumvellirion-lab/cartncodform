@@ -3241,7 +3241,7 @@ export default function Settings({ shop, mode = 'settings' }) {
   }
 
   const deviceToggle = (
-    <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', background: '#f3f4f6',
+    <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', background: '#f3f4f6',
                   borderRadius: '10px', padding: '4px' }}>
       {[{ key: 'desktop', label: '🖥 Desktop' }, { key: 'mobile', label: '📱 Mobile' }].map((tab) => (
         <button
@@ -3446,9 +3446,6 @@ export default function Settings({ shop, mode = 'settings' }) {
   // editor's device toggle right above it already says which one this is.
   const popupPreviewCard = (
     <div>
-            <div style={{ fontSize: '12px', color: '#9ca3af', marginBottom: '10px' }}>
-              Live preview. Try it: type an email and press the button. Nothing is sent.
-            </div>
 
             {/* step-bar-replay-removed: the step bar and Replay button are
                 gone — clicking Allow below still drives previewStep through
@@ -3475,7 +3472,7 @@ export default function Settings({ shop, mode = 'settings' }) {
                 waFieldEnabled={previewShowWaField}
                 discountOfferText={previewDiscountOfferText}
                 discountOfferHeadline={discountRules.offerHeadline}
-                maxH={Math.max(220, Math.min(800, viewH - 230))}
+                maxH={Math.max(220, Math.min(800, viewH - 150))}
                 dismissedReason={previewStep === 'dismissed' || previewStep === 'closed'
                   ? (previewStep === 'closed' ? 'closed' : 'dismissed') : null}
                 previewProps={{
@@ -3502,7 +3499,7 @@ export default function Settings({ shop, mode = 'settings' }) {
                   waFieldEnabled={previewShowWaField}
                   discountOfferText={previewDiscountOfferText}
                   discountOfferHeadline={discountRules.offerHeadline}
-                  maxH={Math.max(260, Math.min(560, viewH - 230))}
+                  maxH={Math.max(260, Math.min(620, viewH - 150))}
                   dismissedReason={previewStep === 'dismissed' || previewStep === 'closed'
                     ? (previewStep === 'closed' ? 'closed' : 'dismissed') : null}
                   previewProps={{
@@ -3520,55 +3517,20 @@ export default function Settings({ shop, mode = 'settings' }) {
               </div>
             )}
 
-            {/* The one Save button while the customizer is open — pinned to
-                the bottom of the sticky right column. Same save-status-
-                banner-above-the-row treatment as saveCard, so a long error
-                here can't squash this button either. */}
-            <div
-              style={{
-                marginTop: '20px',
-                paddingTop: '16px',
-                borderTop: '1px solid #f3f4f6',
-              }}
-            >
+            {/* Phase 108n: Save lives in the top bar (Unsaved changes). */}
+            {!popupMode && <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid #f3f4f6' }}>
               {saveStatusBanner}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <button
-                  onClick={saveSettings}
-                  disabled={saving}
-                  style={{
-                    ...DS.btnPrimary,
-                    flex: 1,
-                    padding: '12px 24px',
-                    fontSize: '14px',
-                    background: saving ? DS.gray400 : DS.primary,
-                    cursor: saving ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  {saving ? 'Saving…' : 'Save'}
-                </button>
-              </div>
-            </div>
+              <button onClick={saveSettings} disabled={saving}
+                style={{ ...DS.btnPrimary, width: '100%', padding: '12px 24px', fontSize: '14px',
+                  background: saving ? DS.gray400 : DS.primary, cursor: saving ? 'not-allowed' : 'pointer' }}>
+                {saving ? 'Saving…' : 'Save'}
+              </button>
+            </div>}
     </div>
   );
 
   const popupEditorView = (
     <>
-      {/* Phase 107: a plain way back to every style. */}
-      <button type="button" onClick={() => setPopupEditorOpen(false)} className="ccf-style-focus"
-        aria-label="Back to all popup styles"
-        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px 6px 6px',
-          margin: '0 0 12px -6px', background: 'none', border: 'none', borderRadius: 8, cursor: 'pointer',
-          fontSize: 13, fontWeight: 600, color: '#303030', fontFamily: 'inherit' }}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
-        All styles
-        <span style={{ fontWeight: 500, color: '#9ca3af' }}>
-          · Editing {activeStyleId === 'classic'
-            ? `Classic — ${(popupDevice === 'desktop' ? (popup.layout || 'split') : 'card') === 'card' ? 'Card' : 'Split'}`
-            : (POPUP_STYLES[activeStyleId] || {}).name}
-        </span>
-      </button>
       {deviceToggle}
 
 
@@ -3800,9 +3762,7 @@ export default function Settings({ shop, mode = 'settings' }) {
             <div style={{ fontSize: '16px', fontWeight: '600', color: '#111827' }}>
               Popup customization
             </div>
-            <div style={{ fontSize: '12px', color: '#9ca3af' }}>
-              Changes save with the Save button at the top
-            </div>
+
           </div>
         </div>
         {/* style-button-header: replaces the old "← Back to styles" link
@@ -3987,17 +3947,13 @@ export default function Settings({ shop, mode = 'settings' }) {
   }
 
   const popupSwitchCard = (
-    <section className="st-card" aria-label="Popup on or off" style={{ padding: 16, marginBottom: 16 }}>
+    <section className="st-card" aria-label="Popup on or off" style={{ padding: '12px 16px', marginBottom: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 15, fontWeight: 650, color: '#303030' }}>
             Popup is {popupOn ? 'on' : 'off'}
           </div>
-          <div style={{ fontSize: 13, color: '#616161', marginTop: 2, lineHeight: 1.5 }}>
-            {popupOn
-              ? 'Shoppers see the sign-up popup and its discount on your store.'
-              : "Shoppers don't see any popup on your store. Turn it on to choose the popup style."}
-          </div>
+          {!popupOn && <div style={{ fontSize: 13, color: '#616161', marginTop: 2 }}>Turn it on to choose a style.</div>}
           {switchError ? <div role="alert" style={{ fontSize: 12, color: '#DC2626', marginTop: 4 }}>{switchError}</div> : null}
         </div>
         <button
@@ -4076,14 +4032,15 @@ export default function Settings({ shop, mode = 'settings' }) {
           </span>
         </div>
       )}
-      <header className="st-head">
-        <div className="st-titlerow">
+      {/* Phase 108n: the Popup page starts straight with its cards (sketch). */}
+      <header className="st-head" style={popupMode ? { marginBottom: 12 } : undefined}>
+        {!popupMode && <div className="st-titlerow">
           <h1 className="st-h1">{popupMode ? 'Popup' : 'Settings'}</h1>
           {!dirty && success && <span className="st-ok" role="status">✓ Saved</span>}
-        </div>
-        <p className="st-help">{popupMode
-          ? 'The sign-up popup shoppers see on your store: turn it on or off, and choose how it looks on desktop and mobile.'
-          : 'How messages sound and how often customers hear from you.'}</p>
+        </div>}
+        {popupMode && <h1 style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>Popup</h1>}
+        {popupMode && !dirty && success && <span className="st-ok" role="status">✓ Saved</span>}
+        {!popupMode && <p className="st-help">How messages sound and how often customers hear from you.</p>}
         {!dirty && error ? <p className="st-err" role="alert">{error}</p> : null}
       </header>
 
