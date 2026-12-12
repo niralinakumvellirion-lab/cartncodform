@@ -177,7 +177,7 @@ const storeSchema = new mongoose.Schema({
     // Phase 107: 'store' = button colour and font follow the store's theme;
     // 'custom' = the seller's own colours. '' (never chosen) = 'store'
     // unless the seller had already picked an accent colour.
-    colorSource: { type: String, enum: ['', 'store', 'custom'], default: '' },
+    colorSource: { type: String, enum: ['', 'store', 'custom', 'style'], default: '' },
     // When true, the Mobile tab uses mobilePopup.styleId/styleFields
     // instead of inheriting this (desktop) style. Lives on the desktop
     // subdoc since it's a single shop-level "should mobile diverge"

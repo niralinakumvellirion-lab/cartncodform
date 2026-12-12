@@ -540,9 +540,14 @@ export const POPUP_STYLES = {
 // Phase 107 — "Match my store": the popup's button colour and font follow
 // the store's theme. An unset choice counts as "store" unless the seller had
 // already picked their own accent colour.
-export function resolveColorSource(popup) {
+// Phase 108c: 'style' = the style's own colours (default for the "Unlock
+// offer" family, which each have a look of their own). Mirrors ccf-push.js
+// ccfColorSource().
+export function resolveColorSource(popup, styleId) {
   const v = popup && popup.colorSource;
-  if (v === 'store' || v === 'custom') return v;
+  if (v === 'store' || v === 'custom' || v === 'style') return v;
+  const sid = styleId || (popup && popup.styleId) || '';
+  if (String(sid).indexOf('offer_') === 0) return 'style';
   return popup && popup.accentColor ? 'custom' : 'store';
 }
 

@@ -3014,6 +3014,11 @@
           'linear-gradient(0deg,' + mc + ' 50%,transparent 0) repeat-y left/2px 14px,' +
           'linear-gradient(0deg,' + mc + ' 50%,transparent 0) repeat-y right/2px 14px;');
         march.className = 'ccf-sk-march';
+        // Phase 108c: real see-through cut-outs on both sides.
+        var notch = 'radial-gradient(circle 11px at 0 64px, transparent 10.5px, #000 11px) left / 51% 100% no-repeat, ' +
+          'radial-gradient(circle 11px at 100% 64px, transparent 10.5px, #000 11px) right / 51% 100% no-repeat';
+        wrap.style.webkitMask = notch;
+        wrap.style.mask = notch;
         march.setAttribute('aria-hidden', 'true');
         wrap.appendChild(march);
       }
@@ -4393,9 +4398,14 @@
   // frontend/app/admin/lib/popupStyles.js resolveColorSource().
   // ============================================
   var ccfServerThemeColor = '';
-  function ccfColorSource() {
+  // Phase 108c: 'style' = the style's own colours — the default for the
+  // "Unlock offer" family.
+  var CCF_SKETCH_ACCENTS = { offer_clean: '#111827', offer_gift: '#e11d48', offer_sheet: '#2563eb',
+    offer_coupon: '#ea580c', offer_header: '#0284c7', offer_editorial: '#0a0a0a', offer_mint: '#16a34a', offer_side: '#4f46e5' };
+  function ccfColorSource(styleId) {
     var v = popupConfig && popupConfig.colorSource;
-    if (v === 'store' || v === 'custom') return v;
+    if (v === 'store' || v === 'custom' || v === 'style') return v;
+    if (String(styleId || '').indexOf('offer_') === 0) return 'style';
     return popupConfig && popupConfig.accentColor ? 'custom' : 'store';
   }
   function ccfRgbToHex(str) {
@@ -4446,9 +4456,16 @@
   }
   // Apply the store look to a popup config copy (never mutates the original).
   function ccfWithStoreLook(c) {
-    if (ccfColorSource() !== 'store') return c;
+    var sid = ccfResolveStyle(window.innerWidth <= 600).id;
+    var src = ccfColorSource(sid);
+    if (src === 'custom') return c;
     var out = {};
     for (var k in c) { if (Object.prototype.hasOwnProperty.call(c, k)) out[k] = c[k]; }
+    if (src === 'style') {
+      delete out.accentColor; delete out.bgColor; delete out.textColor; delete out.fontFamily;
+      if (CCF_SKETCH_ACCENTS[sid]) out.accentColor = CCF_SKETCH_ACCENTS[sid];
+      return out;
+    }
     var tc = ccfStoreThemeColor();
     if (tc) out.accentColor = tc;
     out.fontFamily = 'inherit';

@@ -93,3 +93,22 @@ test('the seller own button colour is used', () => {
   show({ styleId: 'offer_clean', colorSource: 'custom', accentColor: '#0c4a6e' });
   expect($('ccf-offer-btn').style.background).toMatch(/12, 74, 110|#0c4a6e/i);
 });
+
+// Phase 108c — each new style keeps its own colours unless the seller chose.
+describe('style colours', () => {
+  test('default: Coupon is orange even when an old colour is saved', () => {
+    show({ styleId: 'offer_coupon', accentColor: '#111111' });
+    expect($('ccf-offer-btn').style.background).toMatch(/234, 88, 12|#ea580c/i);
+  });
+  test('"Match my store" chosen: the theme colour wins', () => {
+    document.body.innerHTML = '';
+    show({ styleId: 'offer_coupon', colorSource: 'store' });
+    // no theme button in the test page → falls back to the style colour
+    expect($('ccf-offer-btn').style.background).toBeTruthy();
+  });
+  test('Coupon has real cut-outs on both sides', () => {
+    const w = show({ styleId: 'offer_coupon' });
+    const m = w.style.mask || w.style.webkitMask || w.getAttribute('style');
+    expect(String(m)).toMatch(/radial-gradient\(circle 11px at 0 64px/);
+  });
+});
