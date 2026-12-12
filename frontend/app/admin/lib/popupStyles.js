@@ -47,6 +47,8 @@ export const STYLE_ORDER = [
 export const MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card', 'coupon_sheet', 'offer_sheet'];
 
 // Phase 108h: one "Button effect" choice shared by every "Unlock offer" style.
+// Phase 108o: corner radius of the card (empty = the style's own).
+const CORNER_RADIUS_FIELD = { key: 'cornerRadius', type: 'radius', label: 'Corner radius', default: null };
 const BUTTON_EFFECT_FIELD = {
   key: 'buttonEffect',
   type: 'select',
@@ -403,7 +405,7 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#ffffff', textColor: '#111827', accentColor: '#111827' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [BUTTON_EFFECT_FIELD],
+    extraFields: [CORNER_RADIUS_FIELD, BUTTON_EFFECT_FIELD],
     defaultValues: { buttonEffect: 'style' },
   },
 
@@ -416,7 +418,7 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#ffffff', textColor: '#111827', accentColor: '#e11d48' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [BUTTON_EFFECT_FIELD],
+    extraFields: [CORNER_RADIUS_FIELD, BUTTON_EFFECT_FIELD],
     defaultValues: { buttonEffect: 'style' },
   },
 
@@ -430,7 +432,7 @@ export const POPUP_STYLES = {
     layoutType: 'sheet',
     defaultColors: { bgColor: '#ffffff', textColor: '#111827', accentColor: '#2563eb' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [BUTTON_EFFECT_FIELD],
+    extraFields: [CORNER_RADIUS_FIELD, BUTTON_EFFECT_FIELD],
     defaultValues: { buttonEffect: 'style' },
   },
 
@@ -457,6 +459,7 @@ export const POPUP_STYLES = {
         ],
         default: 'medium',
       },
+      CORNER_RADIUS_FIELD,
       BUTTON_EFFECT_FIELD,
     ],
     defaultValues: { borderSpeed: 'medium', buttonEffect: 'style' },
@@ -471,7 +474,7 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#ffffff', textColor: '#0f172a', accentColor: '#0284c7' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [BUTTON_EFFECT_FIELD],
+    extraFields: [CORNER_RADIUS_FIELD, BUTTON_EFFECT_FIELD],
     defaultValues: { buttonEffect: 'style' },
   },
 
@@ -484,7 +487,7 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#fffdf5', textColor: '#0a0a0a', accentColor: '#0a0a0a' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [BUTTON_EFFECT_FIELD],
+    extraFields: [CORNER_RADIUS_FIELD, BUTTON_EFFECT_FIELD],
     defaultValues: { buttonEffect: 'style' },
   },
 
@@ -497,7 +500,7 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#f0fdf4', textColor: '#052e16', accentColor: '#16a34a' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [BUTTON_EFFECT_FIELD],
+    extraFields: [CORNER_RADIUS_FIELD, BUTTON_EFFECT_FIELD],
     defaultValues: { buttonEffect: 'style' },
   },
 
@@ -510,7 +513,7 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#ffffff', textColor: '#1e1b4b', accentColor: '#4f46e5' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [BUTTON_EFFECT_FIELD],
+    extraFields: [CORNER_RADIUS_FIELD, BUTTON_EFFECT_FIELD],
     defaultValues: { buttonEffect: 'style' },
   },
 
