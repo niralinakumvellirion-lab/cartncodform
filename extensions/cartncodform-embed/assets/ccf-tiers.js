@@ -222,6 +222,8 @@
       '[data-ccf-hide]{display:none !important}',
       // ── Phase 93e: 'free' offers show the same cards / rows / list, view only (nothing to pick) ──
       '.ccf-qt-view .ccf-qt-card{pointer-events:none;cursor:default}',
+      // Phase 108w: "Unlock your discount" stays tappable on view-only boxes.
+      '.ccf-qt-view .ccf-qt-card .ccf-qt-lock{pointer-events:auto;cursor:pointer}',
       '.ccf-qt-view .ccf-qt-radio{display:none}',
       // ── Heading row ──
       '.ccf-qt-heading-row{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-bottom:10px}',

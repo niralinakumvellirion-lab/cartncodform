@@ -62,6 +62,7 @@ const OFFER_SHARED = {
   ofBorder: { type: 'enum', values: ['text', 'ticker', 'runner', 'off'] },
   ofBorderText: { type: 'string', maxLength: 80 },
   ofBorderColor: COLOR,
+  ofBorderTextColor: COLOR, // Phase 108w
 };
 const offerFields = (own) => Object.assign({}, OFFER_SHARED, own || {});
 const STYLE_EXTRA_FIELDS = {
