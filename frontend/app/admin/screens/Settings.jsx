@@ -1435,6 +1435,8 @@ const SKETCH_PREVIEW_CSS = [
 // with a badge showing one offer at a time).
 function OfferBorder({ mode, words, color, radius, sheet, compact, children }) {
   const frameRef = useRef(null);
+  const tpRef = useRef(null);
+  const lenRef = useRef(0);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [idx, setIdx] = useState(0);
   const list = (words || []).filter(Boolean);
@@ -1447,6 +1449,20 @@ function OfferBorder({ mode, words, color, radius, sheet, compact, children }) {
     ro.observe(el);
     setSize({ w: el.offsetWidth, h: el.offsetHeight });
     return () => ro.disconnect();
+  }, [on, m]);
+  // Phase 108t: the words are moved by a frame timer (an <animate> added after load never starts).
+  useEffect(() => {
+    if (!on || m !== 'text' || typeof window === 'undefined' || !window.requestAnimationFrame) return undefined;
+    const t0 = Date.now();
+    let id = 0;
+    const step = () => {
+      if (tpRef.current && lenRef.current) {
+        tpRef.current.setAttribute('startOffset', (((Date.now() - t0) % 30000) / 30000 * lenRef.current).toFixed(1));
+      }
+      id = window.requestAnimationFrame(step);
+    };
+    id = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(id);
   }, [on, m]);
   useEffect(() => {
     if (!on || m !== 'runner' || list.length < 2) return undefined;
@@ -1468,15 +1484,15 @@ function OfferBorder({ mode, words, color, radius, sheet, compact, children }) {
         `H${x0 + rx} A${rx},${rx} 0 0 1 ${x0},${y1 - rx} V${y0 + rx} A${rx},${rx} 0 0 1 ${x0 + rx},${y0}`;
       const P = 2 * (x1 - x0) + 2 * (y1 - y0) - 8 * rx + 2 * Math.PI * rx;
       const n = Math.max(1, Math.round(P / (unit.length * 7.1)));
+      lenRef.current = P;
       svg = (
         <svg aria-hidden="true" width={w} height={h} viewBox={`0 0 ${w} ${h}`}
           style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none', overflow: 'visible' }}>
           <defs><path id="ccfp-border-path" d={`M${x0 + rx},${y0} ${seg} ${seg}`} /></defs>
           <text fill={ink} dominantBaseline="central"
             style={{ font: '700 9.5px system-ui,-apple-system,Segoe UI,sans-serif', letterSpacing: '0.16em', whiteSpace: 'pre' }}>
-            <textPath href="#ccfp-border-path" startOffset="0" textLength={P.toFixed(1)} lengthAdjust="spacing">
+            <textPath ref={tpRef} href="#ccfp-border-path" startOffset="0" textLength={P.toFixed(1)} lengthAdjust="spacing">
               {unit.repeat(n)}
-              <animate attributeName="startOffset" from="0" to={P.toFixed(1)} dur="30s" repeatCount="indefinite" />
             </textPath>
           </text>
         </svg>
