@@ -71,6 +71,9 @@ const OFFER_SHARED_FIELDS = [
     options: [{ value: 'text', label: 'Moving offer text' }, { value: 'ticker', label: 'Ticker bands' },
       { value: 'runner', label: 'Light runner + badge' }, { value: 'off', label: 'Off' }] },
   { key: 'ofBorderText', type: 'text', label: 'Border words (empty = your offer)', default: '', maxLength: 80 },
+  // Phase 108w: border band colour + the moving words' colour (empty = automatic).
+  { key: 'ofBorderColor', type: 'color', label: 'Border colour', default: '' },
+  { key: 'ofBorderTextColor', type: 'color', label: 'Border text colour', default: '', autoInk: 'ofBorderColor' },
   { key: 'ofButtonText', type: 'text', label: 'Button text', default: 'Get my offer', maxLength: 30 },
   { key: 'ofButtonShape', type: 'select', label: 'Button shape', default: 'rounded',
     options: [{ value: 'square', label: 'Square' }, { value: 'rounded', label: 'Rounded' }, { value: 'pill', label: 'Pill' }] },

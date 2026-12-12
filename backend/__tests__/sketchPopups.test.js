@@ -364,3 +364,42 @@ describe('collect-only Unlock offer popup', () => {
     expect(document.getElementById('ccf-push-prompt')).not.toBeNull();
   });
 });
+
+// Phase 108w — product page: popup after 3 s, again 10 s after each close,
+// until the shopper gives their details.
+describe('product page popup timing', () => {
+  const close = () => {
+    ['ccf-push-prompt', 'ccf-overlay'].forEach((id) => { const e = $(id); if (e) e.remove(); });
+  };
+  afterEach(() => { jest.useRealTimers(); window.ShopifyAnalytics.meta.page.pageType = 'home'; });
+  test('3 s first, then every 10 s after a close, stops once details are given', () => {
+    show({ styleId: 'offer_clean' });
+    close();
+    sessionStorage.clear();
+    jest.useFakeTimers();
+    window.ShopifyAnalytics.meta.page.pageType = 'product';
+    window.__ccf_test.productPopupLoop();
+    jest.advanceTimersByTime(2500);
+    expect($('ccf-push-prompt')).toBeNull();
+    jest.advanceTimersByTime(1000);
+    expect($('ccf-push-prompt')).not.toBeNull();
+    close();
+    jest.advanceTimersByTime(9000);
+    expect($('ccf-push-prompt')).toBeNull();
+    jest.advanceTimersByTime(1500);
+    expect($('ccf-push-prompt')).not.toBeNull();
+    close();
+    localStorage.setItem('ccf_details', '1');
+    jest.advanceTimersByTime(30000);
+    expect($('ccf-push-prompt')).toBeNull();
+  });
+  test('no timer when the popup is switched off', () => {
+    show({ styleId: 'offer_clean', enabled: false });
+    close();
+    jest.useFakeTimers();
+    window.ShopifyAnalytics.meta.page.pageType = 'product';
+    window.__ccf_test.productPopupLoop();
+    jest.advanceTimersByTime(15000);
+    expect($('ccf-push-prompt')).toBeNull();
+  });
+});
