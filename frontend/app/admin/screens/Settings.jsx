@@ -1377,6 +1377,8 @@ function CouponTicket({ pct, headline, subtext, accent, font, compact }) {
   );
 }
 
+// Phase 108g: Coupon border speed → seconds per loop (same in ccf-push.js).
+const COUPON_BORDER_SECONDS = { slow: 12, medium: 6, fast: 2 };
 // Phase 108c: real cut-outs on the coupon's sides (same in ccf-push.js).
 const COUPON_NOTCH_MASK = 'radial-gradient(circle 11px at 0 64px, transparent 10.5px, #000 11px) left / 51% 100% no-repeat, ' +
   'radial-gradient(circle 11px at 100% 64px, transparent 10.5px, #000 11px) right / 51% 100% no-repeat';
@@ -1955,7 +1957,9 @@ function StyleCardPreview({
             <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', paddingRight: 34 }}>{title}</div>
           </div>
         )}
-        {v === 'coupon' && <div aria-hidden="true" className="ccfp-march" style={{ position: 'absolute', inset: 6, borderRadius: 6, pointerEvents: 'none' }} />}
+        {v === 'coupon' && <div aria-hidden="true" className="ccfp-march" style={{ position: 'absolute', inset: 6, borderRadius: 6, pointerEvents: 'none',
+          ...(((styleFields || {}).borderSpeed) === 'off' ? { animation: 'none' }
+            : { animationDuration: (COUPON_BORDER_SECONDS[(styleFields || {}).borderSpeed] || 6) + 's' }) }} />}
         {v === 'side' && <div aria-hidden="true" className="ccfp-edge" style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 6,
           background: `linear-gradient(180deg, ${acc}, #06b6d4, ${acc})` }} />}
         {body}
