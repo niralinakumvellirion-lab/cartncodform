@@ -959,7 +959,7 @@
       '.ccf-sk-fall{position:absolute;top:-14px;width:6px;height:11px;border-radius:2px;animation:ccfSkFall 2.6s linear infinite}@keyframes ccfSkFall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(110px) rotate(300deg)}}',
       '.ccf-sk-float{animation:ccfSkFloat 2.6s ease-in-out infinite}@keyframes ccfSkFloat{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-6px) rotate(3deg)}}',
       '.ccf-sk-pulse{animation:ccfSkPulse 1.6s ease-in-out infinite}@keyframes ccfSkPulse{0%,100%{opacity:.5;width:44px}50%{opacity:1;width:60px}}',
-      '.ccf-sk-march{animation:ccfSkMarch 1s linear infinite}@keyframes ccfSkMarch{to{background-position:14px 0,-14px 100%,0 -14px,100% 14px}}',
+      '.ccf-sk-march{animation:ccfSkMarch 6s linear infinite}@keyframes ccfSkMarch{to{background-position:14px 0,-14px 100%,0 -14px,100% 14px}}',
       '.ccf-sk-flow{background-size:200% 200%!important;animation:ccfSkFlow 6s ease-in-out infinite}@keyframes ccfSkFlow{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}',
       '.ccf-sk-edge{background-size:100% 200%!important;animation:ccfSkEdge 3s linear infinite}@keyframes ccfSkEdge{to{background-position:0 -200%}}',
       '.ccf-sk-bar{animation:ccfSkBar 700ms ease 300ms both}@keyframes ccfSkBar{from{width:0}to{width:44px}}'
