@@ -3275,12 +3275,7 @@ export default function Settings({ shop, mode = 'settings' }) {
     <>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
         <div>
-          <div style={{ fontSize: '16px', fontWeight: '600', color: '#111827', marginBottom: '2px' }}>
-            Choose a popup style
-          </div>
-          <div style={{ fontSize: '12px', color: '#9ca3af', marginBottom: '16px' }}>
-            Each preview uses your current settings — pick one to edit it.
-          </div>
+          {/* Phase 108n: the card title already says what this is. */}
         </div>
         {hasVisitedEditor && (
           <button type="button" onClick={() => setPopupEditorOpen(true)} aria-label="Close style picker"
@@ -3588,7 +3583,7 @@ export default function Settings({ shop, mode = 'settings' }) {
                 ? <>Button colour and font follow your store theme <span aria-hidden="true" style={{ display: 'inline-block',
                     width: 10, height: 10, borderRadius: 3, background: storeThemeColor, verticalAlign: 'middle' }} /> {storeThemeColor}.</>
                 : 'Button colour and font follow your store theme. We pick it up the next time someone opens your store.')
-              : colorSource === 'style' ? 'The colours this style was designed with.' : 'You choose the colours below.'}
+              : colorSource === 'style' ? null : 'You choose the colours below.'}
           </div>
         </div>
         {colorSource === 'custom' && (
