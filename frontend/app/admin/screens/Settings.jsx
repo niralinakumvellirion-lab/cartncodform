@@ -3563,11 +3563,15 @@ export default function Settings({ shop, mode = 'settings' }) {
       {deviceToggle}
 
 
-      {/* TOP: large interactive live preview */}
-      <div style={{ background: '#f9fafb', border: '1px solid #f3f4f6', borderRadius: '12px',
-        padding: '16px', marginBottom: '20px' }}>
+      {/* Phase 108k: two columns on wide screens — the live preview stays
+          put on the left, only the details on the right scroll. Narrow
+          screens stack them as before (.ccf-editor-2col CSS below). */}
+      <div className="ccf-editor-2col">
+      <div className="ccf-editor-preview" style={{ background: '#f9fafb', border: '1px solid #f3f4f6', borderRadius: '12px',
+        padding: '16px' }}>
         {popupPreviewCard}
       </div>
+      <div className="ccf-editor-details" data-editor-details="1">
 
       {/* BELOW: compact settings. popup-customizer-2col: rows inside each
           group flow into two columns above ~900px (.ccf-settings-grid);
@@ -3742,6 +3746,8 @@ export default function Settings({ shop, mode = 'settings' }) {
           </div>
         </>
       )}
+      </div>
+      </div>
     </>
   );
 
@@ -4029,6 +4035,15 @@ export default function Settings({ shop, mode = 'settings' }) {
         'column-gap:24px;row-gap:0;}' +
         '.ccf-settings-full{grid-column:1/-1;}' +
         '@media (min-width:900px){.ccf-settings-grid{grid-template-columns:1fr 1fr;}}' +
+        // Phase 108k: editor = sticky preview left, scrolling details right.
+        '.ccf-editor-preview{margin-bottom:20px;}' +
+        '@media (min-width:960px){' +
+        '.ccf-editor-2col{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;' +
+        'height:calc(100vh - 32px);min-height:520px;position:sticky;top:16px;}' +
+        '.ccf-editor-preview{margin-bottom:0;overflow-y:auto;overscroll-behavior:contain;}' +
+        '.ccf-editor-details{overflow-y:auto;overscroll-behavior:contain;padding:0 8px 24px 0;}' +
+        '.ccf-editor-details .ccf-settings-grid{grid-template-columns:1fr;}' +
+        '.ccf-editor-details>:first-child{margin-top:0 !important;}}' +
         // pencil-removed: hover is now the only "this is editable" signal
         // on a TextEditRow, since the pencil icon is gone — a subtle tint
         // on the row plus the value text switching to accent blue. The
