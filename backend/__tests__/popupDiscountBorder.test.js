@@ -163,3 +163,59 @@ describe('store popup border', () => {
     expect(frame().querySelector('img')).toBeNull();
   });
 });
+
+// Phase 108z — rays clearly visible, every "Unlock offer" look, desktop and phone.
+describe('sunburst rays (phase 108z)', () => {
+  const OFFER_IDS = ['offer_clean', 'offer_gift', 'offer_sheet', 'offer_coupon', 'offer_header',
+    'offer_editorial', 'offer_mint', 'offer_side'];
+  const SETTINGS = fs.readFileSync(
+    path.resolve(__dirname, '../../frontend/app/admin/screens/Settings.jsx'), 'utf8');
+  const z = (el) => parseInt(el.style.zIndex, 10);
+  function checkLayer(w) {
+    const rays = document.getElementById('ccf-sk-rays');
+    const ov = document.getElementById('ccf-overlay');
+    expect(rays).not.toBeNull();
+    // over the dark backdrop, under the popup
+    expect(rays.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(z(w)).toBeGreaterThanOrEqual(z(rays));
+    if (ov) {
+      expect(ov.compareDocumentPosition(rays) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(z(rays)).toBeGreaterThanOrEqual(z(ov));
+    }
+  }
+  test.each(OFFER_IDS)('%s draws the rays on desktop', (id) => {
+    checkLayer(show({ styleId: id, styleFields: { ofBgEffect: 'rays' } }));
+  });
+  test.each(OFFER_IDS)('%s draws the rays on a phone', (id) => {
+    const w = show({ styleId: id, styleFields: { ofBgEffect: 'rays' } }, WORDS, 375);
+    expect(w).not.toBeNull();
+    checkLayer(w);
+  });
+  test('Plain dark draws no rays', () => {
+    show({ styleId: 'offer_sheet', styleFields: { ofBgEffect: 'off' } }, WORDS, 375);
+    expect(document.getElementById('ccf-sk-rays')).toBeNull();
+    show({ styleId: 'offer_coupon', styleFields: { ofBgEffect: 'off' } });
+    expect(document.getElementById('ccf-sk-rays')).toBeNull();
+  });
+  test('rays are strong enough to see over the dark backdrop', () => {
+    show({ styleId: 'offer_clean', styleFields: { ofBgEffect: 'rays' } });
+    const css = document.getElementById('ccf-sk-rays-styles').textContent;
+    const light = css.match(/repeating-conic-gradient\(rgba\(255,255,255,([0-9.]+)\)/);
+    expect(light).not.toBeNull();
+    expect(parseFloat(light[1])).toBeGreaterThanOrEqual(0.2);
+  });
+  test('admin preview draws the same rays as the store', () => {
+    show({ styleId: 'offer_clean', styleFields: { ofBgEffect: 'rays' } });
+    const css = document.getElementById('ccf-sk-rays-styles').textContent;
+    const bg = SETTINGS.match(/const CCF_RAYS_BG = '([^']+)'/)[1];
+    const mask = SETTINGS.match(/const CCF_RAYS_MASK = '([^']+)'/)[1];
+    expect(css).toContain(bg);
+    expect(css).toContain(mask);
+  });
+  test('admin draws the rays over the whole backdrop, for offer looks only', () => {
+    expect(SETTINGS).toMatch(/indexOf\('offer_'\) === 0 && \(styleFields \|\| \{\}\)\.ofBgEffect === 'rays'/);
+    expect(SETTINGS).toMatch(/<DeviceFrameThumb device=\{device\} spec=\{spec\} maxH=\{maxH\} rays=\{rays\}>/);
+    // not squeezed into a small box round the card any more
+    expect(SETTINGS).not.toMatch(/rgba\(17,17,17,0\.82\)/);
+  });
+});

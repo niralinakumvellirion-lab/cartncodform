@@ -932,7 +932,12 @@ function frameSpec(key, device, popupCfg, styleFields) {
 // overlay, popup) is laid out at native size inside a fixed viewport and then
 // scaled together with a single transform, so the popup can never be resized
 // independently of the mock page.
-function DeviceFrameThumb({ device, spec, children, maxH = 210 }) {
+// Phase 108z: sunburst rays over the dark backdrop, under the popup. Same
+// strings as ccf-push.js ccfSkRays (tested in popupDiscountBorder.test.js).
+const CCF_RAYS_BG = 'repeating-conic-gradient(rgba(255,255,255,0.26) 0deg 10deg,rgba(0,0,0,0.18) 10deg 20deg)';
+const CCF_RAYS_MASK = 'radial-gradient(circle,#000 0,#000 40%,rgba(0,0,0,0.6) 75%)';
+const CCF_RAYS_CSS = '.ccfp-rays{animation:ccfpRays 60s linear infinite}@keyframes ccfpRays{to{transform:translate(-50%,-50%) rotate(360deg)}}';
+function DeviceFrameThumb({ device, spec, children, maxH = 210, rays = false }) {
   const phone = device === 'mobile';
   const W = phone ? 410 : 1280;
   const H = phone ? 800 : 776;
@@ -1002,6 +1007,15 @@ function DeviceFrameThumb({ device, spec, children, maxH = 210 }) {
         <div style={{ position: 'absolute', inset: 0, background: `rgba(0,0,0,${spec.overlay.alpha})`,
           ...(spec.overlay.blur ? { backdropFilter: `blur(${spec.overlay.blur}px)`,
             WebkitBackdropFilter: `blur(${spec.overlay.blur}px)` } : {}) }} />
+      )}
+      {rays && (
+        <div data-ccfp-rays="1" aria-hidden="true" style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none',
+          ...(spec.overlay ? {} : { background: 'rgba(0,0,0,0.6)' }) }}>
+          <style>{CCF_RAYS_CSS}</style>
+          <div className="ccfp-rays" style={{ position: 'absolute', left: '50%', top: spec.anchor === 'bottom' ? '72%' : '50%',
+            width: Math.max(W, H) * 3, height: Math.max(W, H) * 3, transform: 'translate(-50%,-50%)',
+            background: CCF_RAYS_BG, WebkitMaskImage: CCF_RAYS_MASK, maskImage: CCF_RAYS_MASK }} />
+        </div>
       )}
       <div className="ccf-frame-pop" style={{ position: 'absolute', width: spec.width, ...anchorStyle }}>
         {children}
@@ -1074,7 +1088,9 @@ function FramedStyleThumb({ device, styleId, layout, cfg, styleFields, emailFiel
       discountOfferText={discountOfferText}
       discountOfferHeadline={discountOfferHeadline} {...previewProps} />
   );
-  return <DeviceFrameThumb device={device} spec={spec} maxH={maxH}>{popupEl}</DeviceFrameThumb>;
+  // Phase 108z: the rays fill the whole backdrop, like the store.
+  const rays = String(styleId).indexOf('offer_') === 0 && (styleFields || {}).ofBgEffect === 'rays';
+  return <DeviceFrameThumb device={device} spec={spec} maxH={maxH} rays={rays}>{popupEl}</DeviceFrameThumb>;
 }
 
 // A style-gallery card: a small, LIVE (not static) preview of the actual
@@ -1403,8 +1419,7 @@ const COUPON_NOTCH_MASK = 'radial-gradient(circle 11px at 0 64px, transparent 10
   'radial-gradient(circle 11px at 100% 64px, transparent 10.5px, #000 11px) right / 51% 100% no-repeat';
 // Phase 108: motion for the "Unlock offer" previews (store: ccfInjectSketchStyles).
 const SKETCH_PREVIEW_CSS = [
-  // Phase 108x: sunburst rays behind the popup.
-  '.ccfp-rays{animation:ccfpRays 60s linear infinite}@keyframes ccfpRays{to{transform:translate(-50%,-50%) rotate(360deg)}}',
+  CCF_RAYS_CSS, // Phase 108x/108z: sunburst rays behind the popup.
   '.ccfp-pop{animation:ccfpPop 520ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfpPop{0%{opacity:0;transform:scale(.7)}60%{opacity:1;transform:scale(1.04)}100%{transform:none}}',
   '.ccfp-drop{animation:ccfpDrop 640ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfpDrop{0%{opacity:0;transform:translateY(-120px)}60%{opacity:1;transform:translateY(10px)}100%{transform:none}}',
   '.ccfp-up{animation:ccfpUp 480ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfpUp{0%{transform:translateY(100%)}100%{transform:none}}',
@@ -2150,17 +2165,8 @@ function StyleCardPreview({
         {card}
       </OfferBorder>
     );
-    if (SF.ofBgEffect !== 'rays') return bordered;
-    // Phase 108x: the popup over turning sunburst rays (same as the store).
-    return (
-      <div data-ccfp-rays="1" style={{ position: 'relative', overflow: 'hidden', borderRadius: 12,
-        background: 'rgba(17,17,17,0.82)', padding: compact ? '14px 8px' : '28px 14px' }}>
-        <div aria-hidden="true" className="ccfp-rays" style={{ position: 'absolute', left: '50%', top: '50%',
-          width: '300%', aspectRatio: '1 / 1', transform: 'translate(-50%,-50%)', pointerEvents: 'none',
-          background: 'repeating-conic-gradient(rgba(255,255,255,0.14) 0deg 9deg, rgba(0,0,0,0) 9deg 18deg)' }} />
-        <div style={{ position: 'relative' }}>{bordered}</div>
-      </div>
-    );
+    // Phase 108z: sunburst rays are drawn by DeviceFrameThumb over the whole backdrop.
+    return bordered;
   }
 
   if (styleId === 'gift_box' || styleId === 'reward_card' || styleId === 'coupon_sheet') {

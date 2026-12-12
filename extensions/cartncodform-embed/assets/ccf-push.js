@@ -951,9 +951,11 @@
         st.id = 'ccf-sk-rays-styles';
         st.textContent = '@keyframes ccfSkRays{to{transform:translate(-50%,-50%) rotate(360deg)}}' +
           '.ccf-sk-rays-disc{position:absolute;width:300vmax;height:300vmax;transform:translate(-50%,-50%);' +
-          'background:repeating-conic-gradient(rgba(255,255,255,0.14) 0deg 9deg,rgba(0,0,0,0) 9deg 18deg);' +
+          // Phase 108z: thick, clearly visible rays (seller's reference);
+          // same strings as Settings.jsx CCF_RAYS_BG / CCF_RAYS_MASK.
+          'background:repeating-conic-gradient(rgba(255,255,255,0.26) 0deg 10deg,rgba(0,0,0,0.18) 10deg 20deg);' +
           'animation:ccfSkRays 60s linear infinite;' +
-          '-webkit-mask:radial-gradient(circle,#000 0,#000 35%,rgba(0,0,0,0.35) 70%);mask:radial-gradient(circle,#000 0,#000 35%,rgba(0,0,0,0.35) 70%)}';
+          '-webkit-mask:radial-gradient(circle,#000 0,#000 40%,rgba(0,0,0,0.6) 75%);mask:radial-gradient(circle,#000 0,#000 40%,rgba(0,0,0,0.6) 75%)}';
         (document.head || document.documentElement).appendChild(st);
       }
       var ov = document.getElementById('ccf-overlay');
