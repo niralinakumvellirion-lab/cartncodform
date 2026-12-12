@@ -4038,10 +4038,11 @@ export default function Settings({ shop, mode = 'settings' }) {
         // Phase 108k: editor = sticky preview left, scrolling details right.
         '.ccf-editor-preview{margin-bottom:20px;}' +
         '@media (min-width:960px){' +
-        '.ccf-editor-2col{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;' +
-        'height:calc(100vh - 32px);min-height:520px;position:sticky;top:16px;}' +
-        '.ccf-editor-preview{margin-bottom:0;overflow-y:auto;overscroll-behavior:contain;}' +
-        '.ccf-editor-details{overflow-y:auto;overscroll-behavior:contain;padding:0 8px 24px 0;}' +
+        // Phase 108l: the page scrolls normally; the preview is pinned
+        // (sticky) so it stays in view while the details move past it.
+        '.ccf-editor-2col{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start;}' +
+        '.ccf-editor-preview{margin-bottom:0;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto;}' +
+        '.ccf-editor-details{padding-bottom:24px;min-height:calc(100vh - 24px);}' +
         '.ccf-editor-details .ccf-settings-grid{grid-template-columns:1fr;}' +
         '.ccf-editor-details>:first-child{margin-top:0 !important;}}' +
         // pencil-removed: hover is now the only "this is editable" signal
