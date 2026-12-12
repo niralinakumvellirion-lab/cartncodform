@@ -90,7 +90,12 @@ describe('store popup border', () => {
     expect(f.nextSibling).toBe(w); // behind the card
     const tp = f.querySelector('textPath');
     expect(tp.textContent).toContain('MIX & MATCH  •  2 FOR ₹1,699');
-    expect(f.querySelector('animate').getAttribute('attributeName')).toBe('startOffset');
+    // Phase 108t: the words really move (a timer moves startOffset), and keep moving.
+    const at0 = Number(tp.getAttribute('startOffset'));
+    jest.advanceTimersByTime(3000);
+    const at1 = Number(tp.getAttribute('startOffset'));
+    expect(at1).toBeGreaterThan(at0);
+    expect(f.querySelector('animate')).toBeNull();
     expect(f.style.left).toBe('280px'); // 20px frame round the card
     expect(f.style.width).toBe('420px');
   });
@@ -100,6 +105,7 @@ describe('store popup border', () => {
     expect(runs).toHaveLength(2);
     expect(runs[1].className).toContain('ccf-sk-tickr');
     expect(runs[0].textContent).toContain('BEST VALUE');
+    expect(runs[0].style.animationDelay).toMatch(/^-?[0-9.]+s$/);
   });
   test('light runner + badge: the badge shows one offer at a time', () => {
     show({ styleId: 'offer_mint', styleFields: { ofBorder: 'runner' } });

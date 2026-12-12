@@ -803,7 +803,6 @@
       if (sheet && mode === 'text') mode = 'ticker';
       var BW = mode === 'runner' ? 4 : (mode === 'ticker' ? 24 : 20);
       var rad = parseFloat(wrap.style.borderRadius) || 0;
-      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       var unit = words.join('  \u2022  ') + '  \u2022  ';
       var NS = 'http://www.w3.org/2000/svg';
       var frame = document.createElement('div');
@@ -829,8 +828,16 @@
       if (!sheet) wrap.style.maxHeight = 'calc(100vh - ' + (24 + extra) + 'px)';
       else wrap.style.maxHeight = 'calc(88vh - ' + BW + 'px)';
       var lastKey = '';
+      // Phase 108t: always moves (slow and linear, it is the offer itself).
+      var curTp = null, curP = 0, tStart = Date.now();
+      (function glide() {
+        if (!frame.isConnected && Date.now() - tStart > 3000) return;
+        if (curTp && curP) curTp.setAttribute('startOffset', (((Date.now() - tStart) % 30000) / 30000 * curP).toFixed(1));
+        (window.requestAnimationFrame || function (cb) { return setTimeout(cb, 40); })(glide);
+      })();
       function build(w, h) {
         frame.innerHTML = '';
+        curTp = null;
         var fW = sheet ? w : w + 2 * BW, fH = sheet ? h + BW : h + 2 * BW;
         if (mode === 'text') {
           frame.style.background = col;
@@ -865,13 +872,9 @@
           var n = Math.max(1, Math.round(P / (unit.length * 7.1)));
           var s = ''; for (var i = 0; i < n; i++) s += unit;
           tp.textContent = s;
-          if (!reduce) {
-            var an = document.createElementNS(NS, 'animate');
-            an.setAttribute('attributeName', 'startOffset');
-            an.setAttribute('from', '0'); an.setAttribute('to', P.toFixed(1));
-            an.setAttribute('dur', '30s'); an.setAttribute('repeatCount', 'indefinite');
-            tp.appendChild(an);
-          }
+          // Phase 108t: moved by the page's frame timer (an <animate> added
+          // after load never starts in Chrome), so it keeps going after a resize.
+          curTp = tp; curP = P;
           text.appendChild(tp); svg.appendChild(text); frame.appendChild(svg);
         } else if (mode === 'ticker') {
           frame.style.background = col;
@@ -884,8 +887,9 @@
             band.style.cssText = 'position:absolute;left:0;right:0;' + (k ? 'bottom:0' : 'top:0') + ';height:' + BW + 'px;overflow:hidden;' +
               'color:' + ink + ';font:800 10.5px/' + BW + 'px system-ui,-apple-system,Segoe UI,sans-serif;letter-spacing:0.08em;white-space:pre;';
             var run = document.createElement('div');
-            run.className = reduce ? '' : 'ccf-sk-tick' + (k ? ' ccf-sk-tickr' : '');
+            run.className = 'ccf-sk-tick' + (k ? ' ccf-sk-tickr' : '');
             run.style.cssText = 'display:inline-block;white-space:pre;';
+            run.style.animationDelay = (-((Date.now() - tStart) % 18000) / 1000) + 's';
             run.textContent = u + u;
             band.appendChild(run);
             frame.appendChild(band);
@@ -895,7 +899,8 @@
           frame.style.borderRadius = sheet ? ((rad + BW) + 'px ' + (rad + BW) + 'px 0 0') : ((rad + BW) + 'px');
           var big = Math.ceil(Math.sqrt(fW * fW + fH * fH));
           var sp = document.createElement('div');
-          sp.className = reduce ? '' : 'ccf-sk-spin';
+          sp.className = 'ccf-sk-spin';
+          sp.style.animationDelay = (-((Date.now() - tStart) % 4500) / 1000) + 's';
           sp.style.cssText = 'position:absolute;left:50%;top:50%;width:' + big + 'px;height:' + big + 'px;margin:-' + (big / 2) + 'px 0 0 -' + (big / 2) + 'px;' +
             'background:conic-gradient(from 0deg,transparent 0 62%,' + col + ' 80%,#ffffff 86%,' + col + ' 92%,transparent 100%);';
           frame.appendChild(sp);
@@ -909,7 +914,8 @@
         if (Date.now() - t0 < 700) return;
         var r = wrap.getBoundingClientRect();
         if (!r.width) return;
-        var key = Math.round(r.width) + 'x' + Math.round(r.height);
+        // Rebuild only on a real size change (2px steps), so the motion never restarts.
+        var key = Math.round(r.width / 2) + 'x' + Math.round(r.height / 2);
         if (key !== lastKey) { lastKey = key; build(r.width, r.height); }
         frame.style.left = (sheet ? r.left : r.left - BW) + 'px';
         frame.style.top = (r.top - BW) + 'px';
@@ -921,7 +927,7 @@
           badge.style.top = (r.top - BW - 13) + 'px';
           badge.style.opacity = '1';
           // One offer at a time: next one every ~2.4s.
-          if (words.length > 1 && !reduce && ++ticks % 12 === 0) {
+          if (words.length > 1 && ++ticks % 12 === 0) {
             idx = (idx + 1) % words.length;
             badge.style.opacity = '0';
             setTimeout(function () { if (badge) { badge.textContent = words[idx]; badge.style.opacity = '1'; } }, 220);
