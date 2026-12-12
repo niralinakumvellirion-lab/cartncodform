@@ -56,7 +56,7 @@ const BUTTON_EFFECT_FIELD = {
   options: [
     { value: 'style', label: "Style's own" },
     { value: 'none', label: 'None' },
-    { value: 'shine', label: 'Shine' },
+    // Phase 108q: no separate "Shine" — it is the style's own effect.
     { value: 'ring', label: 'Pulse ring' },
     { value: 'bounce', label: 'Bounce' },
     { value: 'wiggle', label: 'Wiggle' },

@@ -3479,7 +3479,8 @@ export default function Settings({ shop, mode = 'settings' }) {
       const acc = rowAcc;
       const btnLabel = activeStyleFields.ofButtonText || 'Get my offer';
       const own = activeStyleId === 'offer_editorial' ? '' : activeStyleId === 'offer_mint' ? 'ring' : 'shine';
-      const cur = value || f.default;
+      // Phase 108q: an old saved "Shine" shows as Style's own.
+      const cur = value === 'shine' ? 'style' : (value || f.default);
       return (
         <div key={f.key} className="ccf-settings-full" style={{ ...rowShell, alignItems: 'flex-start' }}>
           <div style={rowLabelStyle}>{f.label}</div>

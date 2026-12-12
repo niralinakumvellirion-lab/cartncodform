@@ -152,6 +152,9 @@ describe('Google inside the email field', () => {
     expect(b.style.position).toBe('absolute');
     expect(b.style.right).toBe('6px');
     expect($('ccf-email-input').style.paddingRight).toBe('44px');
+    // Phase 108q: only the G logo, no "Continue with" words, also on phones.
+    expect(b.textContent.trim()).toBe('');
+    expect(b.style.width).toBe('32px');
   });
   test('first tap on the email field opens Google sign-in, only once', () => {
     show({ styleId: 'offer_gift' });
@@ -283,4 +286,12 @@ describe('seller details per style', () => {
     show({ styleId: 'offer_clean', mobileStyleOverride: true }, 375, { styleId: 'offer_sheet', styleFields: { sheetHandle: false } });
     expect(document.querySelector('.ccf-sk-pulse')).toBeNull();
   });
+});
+
+test('Phase 108q: on a phone the email field shows only the G logo', () => {
+  show({ styleId: 'offer_mint' }, 375);
+  const b = $('ccf-google-btn');
+  expect(b.textContent.trim()).toBe('');
+  expect(b.style.position).toBe('absolute');
+  expect(b.style.paddingTop).not.toBe('9px');
 });
