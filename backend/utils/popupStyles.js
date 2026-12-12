@@ -47,6 +47,19 @@ const MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card', 'coupon_
 const BUTTON_EFFECT = { type: 'enum', values: ['style', 'none', 'shine', 'ring', 'bounce', 'wiggle'] };
 // Phase 108o: corner radius of the "Unlock offer" card, in px.
 const CORNER_RADIUS = { type: 'number', min: 0, max: 32 };
+// Phase 108p: every detail of the "Unlock offer" popups is the seller's.
+const COLOR = { type: 'color' };
+const OFFER_SHARED = {
+  buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS,
+  ofButtonText: { type: 'string', maxLength: 30 },
+  ofButtonShape: { type: 'enum', values: ['square', 'rounded', 'pill'] },
+  ofEmailLabel: { type: 'string', maxLength: 30 },
+  ofPhoneLabel: { type: 'string', maxLength: 30 },
+  ofWaLabel: { type: 'string', maxLength: 40 },
+  ofFieldIcons: { type: 'boolean' },
+  ofTitleBar: { type: 'boolean' },
+};
+const offerFields = (own) => Object.assign({}, OFFER_SHARED, own || {});
 const STYLE_EXTRA_FIELDS = {
   classic: {},
   flash_sale: {
@@ -99,14 +112,20 @@ const STYLE_EXTRA_FIELDS = {
   },
   // Phase 108h: every "Unlock offer" style lets the seller pick the button
   // effect. Phase 108g: Coupon also has the dashed border speed.
-  offer_clean: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS },
-  offer_gift: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS },
-  offer_sheet: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS },
-  offer_coupon: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS, borderSpeed: { type: 'enum', values: ['off', 'slow', 'medium', 'fast'] } },
-  offer_header: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS },
-  offer_editorial: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS },
-  offer_mint: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS },
-  offer_side: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS },
+  offer_clean: offerFields({ cleanShadow: { type: 'enum', values: ['none', 'soft', 'strong'] } }),
+  offer_gift: offerFields({
+    giftIcon: { type: 'enum', values: ['gift', 'star', 'heart', 'tag', 'percent', 'crown'] },
+    giftBand: COLOR, giftConfetti: { type: 'boolean' },
+  }),
+  offer_sheet: offerFields({ sheetHandle: { type: 'boolean' } }),
+  offer_coupon: offerFields({
+    borderSpeed: { type: 'enum', values: ['off', 'slow', 'medium', 'fast'] },
+    couponDash: COLOR, couponCutouts: { type: 'boolean' },
+  }),
+  offer_header: offerFields({ headerColor: COLOR, headerTag: { type: 'string', maxLength: 24 }, headerFlow: { type: 'boolean' } }),
+  offer_editorial: offerFields({ editShadow: COLOR, editBtnShadow: COLOR }),
+  offer_mint: offerFields({ mintBorder: COLOR, mintFade: { type: 'boolean' } }),
+  offer_side: offerFields({ sideEdge: COLOR, sideEdge2: COLOR, sideMove: { type: 'boolean' } }),
 };
 
 function isValidStyleId(id) {
@@ -165,6 +184,8 @@ function sanitizeStyleFields(input) {
         out[key] = !!value;
       } else if (def.type === 'enum') {
         if (def.values.indexOf(value) !== -1) out[key] = value;
+      } else if (def.type === 'color') {
+        if (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value.trim())) out[key] = value.trim().toLowerCase();
       } else if (def.type === 'number') {
         const n = Number(value);
         if (value !== '' && value !== null && Number.isFinite(n)) out[key] = Math.max(def.min, Math.min(def.max, Math.round(n)));
