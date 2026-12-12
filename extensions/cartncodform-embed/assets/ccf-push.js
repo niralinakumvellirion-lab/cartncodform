@@ -144,11 +144,12 @@
   }
 
   var PROMPT_COPY = {
-    dwell: function (t) { return 'Get notified if ' + (t || 'this product') + ' goes on sale or comes back in stock.'; },
-    return_visit: function () { return "You've looked at this before. Want a reminder if the price drops?"; },
-    add_to_cart: function () { return 'Want a reminder if you leave something behind?'; },
-    exit_intent: function () { return 'Before you go — get notified about deals from this store?'; },
-    page_load: function () { return 'Get notified about deals and restocks from this store.'; }
+    // Phase 107b: short lines — phones show the popup in a small space.
+    dwell: function () { return 'Get price-drop alerts'; },
+    return_visit: function () { return 'Back again? Get price-drop alerts'; },
+    add_to_cart: function () { return "Don't lose your cart"; },
+    exit_intent: function () { return 'Wait! Grab your discount'; },
+    page_load: function () { return 'Get deals & restock alerts'; }
   };
 
   var promptAutoDismissTimer = null;
@@ -384,7 +385,7 @@
     lab.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:13px;color:' + textCol +
       ';margin:0 0 8px;cursor:pointer;text-align:left;';
     lab.innerHTML = '<input type="checkbox" id="ccf-contact-wa" style="width:16px;height:16px;margin:0;flex:none"/>' +
-      '<span>This is my WhatsApp number</span>';
+      '<span>This number is on WhatsApp</span>';
     var hint = document.createElement('div');
     hint.id = 'ccf-contact-hint';
     hint.style.cssText = 'display:none;font-size:12px;color:#dc2626;margin:-2px 0 8px;text-align:left;';
@@ -392,6 +393,31 @@
     parent.insertBefore(c, after);
     parent.insertBefore(lab, after);
     parent.insertBefore(hint, after);
+  }
+  // Phase 107b: phones get a short popup — no repeated "x% off" box when the
+  // email field already says it, no footer line, tighter fields and buttons.
+  function ccfCompactMobile(root) {
+    if (!root || !root.querySelector) return;
+    var email = root.querySelector('#ccf-email-input');
+    var badge = root.querySelector('.ccf-discount-badge');
+    if (badge && email && /%/.test(email.placeholder || '')) badge.parentNode.removeChild(badge);
+    var brand = root.querySelectorAll('.ccf-branding');
+    for (var i = 0; i < brand.length; i++) brand[i].style.display = 'none';
+    var head = root.querySelector('#ccf-prompt-text');
+    if (head) { head.style.marginBottom = '10px'; if (parseFloat(head.style.fontSize) > 20) head.style.fontSize = '20px'; }
+    var fields = root.querySelectorAll('input[type="email"], input[type="tel"], input[type="text"]');
+    for (var j = 0; j < fields.length; j++) {
+      fields[j].style.paddingTop = '10px'; fields[j].style.paddingBottom = '10px';
+      fields[j].style.marginBottom = '8px'; fields[j].style.fontSize = '16px';
+    }
+    var g = root.querySelector('#ccf-google-btn');
+    if (g) { g.style.paddingTop = '9px'; g.style.paddingBottom = '9px'; g.style.marginBottom = '6px'; }
+    var or = root.querySelector('#ccf-google-or');
+    if (or) or.style.marginBottom = '6px';
+    ['ccf-allow-btn', 'ccf-offer-btn'].forEach(function (id) {
+      var b = root.querySelector('#' + id);
+      if (b) { b.style.paddingTop = '11px'; b.style.paddingBottom = '11px'; b.style.marginBottom = '6px'; b.style.fontSize = '15px'; }
+    });
   }
   // opts (Phase 105, unlock sheet): { hintId, orId, focusId } — defaults are the main popup's.
   function ccfGoogleSignIn(btn, emailEl, opts) {
@@ -2288,7 +2314,7 @@
       var b = document.createElement('button');
       b.id = 'ccf-offer-btn';
       b.type = 'button';
-      var offerLabel = ccfCopy('captureButton', 'Get my offer without notifications', {});
+      var offerLabel = ccfCopy('captureButton', 'Get my offer', {});
       b.textContent = offerLabel;
       b.setAttribute('aria-label', offerLabel);
       b.style.cssText = 'display:block;width:100%;padding:13px;margin-bottom:8px;' +
@@ -2302,6 +2328,7 @@
     function buildBranding(styleStr) {
       var d = document.createElement('div');
       d.setAttribute('style', styleStr);
+      d.className = 'ccf-branding';
       d.textContent = 'Powered by ShopiReachBoost AI';
       return d;
     }
@@ -3310,7 +3337,7 @@
         imgWrap.className = 'ccf-img-wrap ccf-corner-dots';
         imgWrap.style.cssText = [
           'width:100%',
-          'height:' + (isMobile ? '160px' : '170px'),
+          'height:' + (isMobile ? '104px' : '170px'),
           'position:relative',
           'overflow:hidden',
           'flex-shrink:0'
@@ -3369,7 +3396,7 @@
         var gradientWrap = document.createElement('div');
         gradientWrap.style.cssText = [
           'width:100%',
-          'height:' + (isMobile ? '120px' : '130px'),
+          'height:' + (isMobile ? '64px' : '130px'),
           'background:linear-gradient(135deg,' +
             accent + ' 0%,' + accent + 'aa 50%,' + accent + '44 100%)',
           'display:flex',
@@ -3400,7 +3427,7 @@
         var gradientIcon = document.createElement('div');
         gradientIcon.style.cssText = 'color:#fff;line-height:1;z-index:1;' +
           'animation:ccfBounce 2s ease infinite';
-        gradientIcon.innerHTML = ccfIcon('bag', 36);
+        gradientIcon.innerHTML = ccfIcon('bag', isMobile ? 26 : 36);
         gradientWrap.appendChild(gradientIcon);
         wrap.appendChild(gradientWrap);
       }
@@ -3747,6 +3774,7 @@
     }
     // Phase 104: Google sign-in + contact number + WhatsApp box around the email field.
     ccfEnhanceCaptureFields(wrap);
+    if (isMobile) ccfCompactMobile(wrap);
 
     // In capture-only mode (push unavailable or already denied) the Allow
     // button cannot do anything useful — hide it so offerBtn becomes the CTA.
@@ -4692,7 +4720,7 @@
         '<input type="tel" id="ccf-unlock-phone" autocomplete="tel" inputmode="tel" placeholder="Contact number" style="' + inputCss + '"/>' +
         '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#374151;margin:2px 0 10px;cursor:pointer;text-align:left">' +
           '<input type="checkbox" id="ccf-unlock-wa-same" style="width:16px;height:16px;margin:0;accent-color:' + accent + '"/>' +
-          '<span>This is my WhatsApp number</span></label>' +
+          '<span>This number is on WhatsApp</span></label>' +
         '<input type="tel" id="ccf-unlock-wa" autocomplete="tel" inputmode="tel" placeholder="WhatsApp number" style="' + inputCss + '"/>' +
         '<div id="ccf-unlock-hint" style="display:none;font-size:12px;color:#dc2626;margin:-4px 0 8px">Enter a valid email address.</div>' +
         '<button type="button" id="ccf-unlock-email-btn" style="' + primaryCss + '">' +

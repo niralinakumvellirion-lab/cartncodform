@@ -413,7 +413,7 @@ describe('unlock: contact number and WhatsApp', () => {
     expect($('ccf-unlock-email')).not.toBeNull();
     expect($('ccf-unlock-phone').getAttribute('type')).toBe('tel');
     expect($('ccf-unlock-wa-same').type).toBe('checkbox');
-    expect($('ccf-unlock-sheet').textContent).toContain('This is my WhatsApp number');
+    expect($('ccf-unlock-sheet').textContent).toContain('This number is on WhatsApp');
   });
 
   test('the contact number is required', async () => {
@@ -558,7 +558,7 @@ describe('main popup: Google sign-in and contact number', () => {
     expect(email).not.toBeNull();
     expect(email.nextElementSibling.id).toBe('ccf-contact-input');
     expect($('ccf-contact-input').type).toBe('tel');
-    expect($('ccf-contact-wa-row').textContent).toBe('This is my WhatsApp number');
+    expect($('ccf-contact-wa-row').textContent).toBe('This number is on WhatsApp');
     expect($('ccf-google-btn')).toBeNull();
   });
 
@@ -736,5 +736,25 @@ describe('unlock button shine (phase 105c)', () => {
     expect(css).toContain('@keyframes ccfCtaShine');
     expect(css).toContain('prefers-reduced-motion');
     expect(document.querySelectorAll('#ccf-shine-styles').length).toBe(1);
+  });
+});
+
+// Phase 107b — the phone popup is short: no repeated "% off" box, no footer.
+describe('phone popup is compact', () => {
+  test('no discount badge or branding on phones, short default headline', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
+    const t = loadProductPage();
+    window.Notification = { permission: 'default' };
+    t.setPopupConfig({ accentColor: '#111111' });
+    t.showSoftPrompt('page_load', null);
+    const w = document.getElementById('ccf-push-prompt');
+    expect(w).not.toBeNull();
+    expect(w.querySelector('.ccf-discount-badge')).toBeNull();
+    expect(document.getElementById('ccf-email-input').placeholder).toMatch(/15% off/);
+    const brand = w.querySelector('.ccf-branding');
+    if (brand) expect(brand.style.display).toBe('none');
+    expect(document.getElementById('ccf-prompt-text').textContent).toBe('Get deals & restock alerts');
+    expect(w.textContent).not.toContain('without notifications');
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
   });
 });
