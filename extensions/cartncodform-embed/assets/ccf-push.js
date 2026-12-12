@@ -798,7 +798,7 @@
       ccfSkBorderRemove();
       ccfInjectBorderStyles();
       var col = ccfHex(F.ofBorderColor, wrap.getAttribute('data-ccf-sk-acc') || '#111827');
-      var ink = ccfIsDarkLuma(col) ? '#ffffff' : '#111827';
+      var ink = ccfHex(F.ofBorderTextColor, ccfIsDarkLuma(col) ? '#ffffff' : '#111827'); // Phase 108w
       var sheet = /\bccf-sk-sheet\b/.test(wrap.className);
       if (sheet && mode === 'text') mode = 'ticker';
       var BW = mode === 'runner' ? 4 : (mode === 'ticker' ? 24 : 20);
@@ -5235,6 +5235,36 @@
     });
   }
 
+  // Phase 108w: on a product page the main popup opens 3 seconds after the
+  // page loads, and again 10 seconds after each close, until the shopper
+  // gives their details. Clicking the price line or a tier box opens it too.
+  var CCF_PRODUCT_FIRST_MS = 3000;
+  var CCF_PRODUCT_AGAIN_MS = 10000;
+  function ccfProductDone() {
+    return ccfHasDetails() || !!ccfGetClaim() || ccfHasGivenEmail();
+  }
+  function ccfProductLoopOn() {
+    return getPageType() === 'product' && ccfPopupOn() && !ccfProductDone();
+  }
+  var ccfProductTimer = null;
+  function ccfProductPopupLoop() {
+    if (ccfProductTimer || !ccfProductLoopOn()) return;
+    var start = Date.now();
+    var shown = false;
+    var lastOpen = 0;
+    ccfProductTimer = setInterval(function () {
+      if (ccfProductDone() || !ccfPopupOn()) { clearInterval(ccfProductTimer); ccfProductTimer = null; return; }
+      var now = Date.now();
+      if (document.getElementById('ccf-push-prompt')) { shown = true; lastOpen = now; return; }
+      if (document.hidden) return;
+      var due = shown ? (now - lastOpen >= CCF_PRODUCT_AGAIN_MS) : (now - start >= CCF_PRODUCT_FIRST_MS);
+      if (!due) return;
+      ccfOpenMainPopup('product_auto');
+      if (document.getElementById('ccf-push-prompt')) { shown = true; lastOpen = now; }
+      else { clearInterval(ccfProductTimer); ccfProductTimer = null; } // popup can't show here
+    }, 500);
+  }
+
   // Phase 108v: the main popup, asked for by the price line or a tier box.
   function ccfOpenMainPopup(trigger) {
     if (document.getElementById('ccf-push-prompt')) return;
@@ -5723,7 +5753,8 @@
     // so this actually gates the PAGE_LOAD trigger below too, not just the
     // return-visit/dwell triggers that come after it.
     var pageType = getPageType();
-    // Phase 108v: the main popup shows on product pages too (one popup everywhere).
+    // Phase 108w: product pages have their own timing (ccfProductPopupLoop).
+    if (pageType === 'product' && ccfProductLoopOn()) return;
 
     // PAGE_LOAD trigger — fires on ANY [remaining, non-product] page after
     // DWELL_MS (1.5s) if the customer has no existing push subscription.
@@ -6546,6 +6577,7 @@
     // backend and silently never show the nudge).
     Promise.all([fetchPopupConfig(), fetchDiscountConfig()]).then(function () {
       initIntentTriggers();
+      ccfProductPopupLoop(); // Phase 108w
       ccfSyncDetailsAttr();
 
       // Phase 100 — product page "Unlock your price" line. Runs for push
@@ -6584,6 +6616,7 @@
   // test-only hook: exposed when window.__ccf_test is set BEFORE script load
   if (typeof window !== 'undefined' && window.__ccf_test) {
     window.__ccf_test.showBirthdayStep = ccfShowBirthdayStep;
+    window.__ccf_test.productPopupLoop = ccfProductPopupLoop; // Phase 108w
     window.__ccf_test.getDiscountConfig = function() { return discountConfig; };
     window.__ccf_test.setDiscountConfig = function(v) { discountConfig = v; };
     window.__ccf_test.CCF_BDAY_KEY = CCF_BDAY_KEY;

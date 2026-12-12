@@ -1433,7 +1433,7 @@ const SKETCH_PREVIEW_CSS = [
 // Mirrors ccf-push.js ccfSkBorder: 'text' (words glide round a slim frame),
 // 'ticker' (bands above and below), 'runner' (a light runs round the edge,
 // with a badge showing one offer at a time).
-function OfferBorder({ mode, words, color, radius, sheet, compact, children }) {
+function OfferBorder({ mode, words, color, textColor, radius, sheet, compact, children }) {
   const frameRef = useRef(null);
   const tpRef = useRef(null);
   const lenRef = useRef(0);
@@ -1470,7 +1470,7 @@ function OfferBorder({ mode, words, color, radius, sheet, compact, children }) {
     return () => clearInterval(t);
   }, [on, m, list.length]);
   if (!on) return children;
-  const ink = isDarkColor(color) ? '#ffffff' : '#111827';
+  const ink = textColor || (isDarkColor(color) ? '#ffffff' : '#111827');
   const unit = list.join('  \u2022  ') + '  \u2022  ';
   const outerW = compact ? undefined : '100%';
   if (m === 'text') {
@@ -2144,7 +2144,7 @@ function StyleCardPreview({
     const bMode = SF.ofBorder || 'text';
     const bWords = typeof SF.ofBorderText === 'string' && SF.ofBorderText.trim() ? [SF.ofBorderText.trim()] : borderOffer;
     return (
-      <OfferBorder mode={bMode} words={bWords} color={hexOr(SF.ofBorderColor, acc)} radius={cr} sheet={sheet} compact={compact}>
+      <OfferBorder mode={bMode} words={bWords} color={hexOr(SF.ofBorderColor, acc)} textColor={hexOr(SF.ofBorderTextColor, '')} radius={cr} sheet={sheet} compact={compact}>
         {card}
       </OfferBorder>
     );
@@ -3584,7 +3584,13 @@ export default function Settings({ shop, mode = 'settings' }) {
       || (POPUP_STYLES[activeStyleId].defaultColors || {}).accentColor || '#111827';
     // Phase 108p: colour rows (an empty default follows the button colour).
     if (f.type === 'color') {
-      return <ColorRow key={f.key} label={f.label} value={value} defaultValue={f.default || rowAcc} onChange={setField} />;
+      // Phase 108w: text colour with no pick reads well on the border colour.
+      let def = f.default || rowAcc;
+      if (f.autoInk) {
+        const under = getStyleFieldValue(POPUP_STYLES[activeStyleId], activeStyleFields, f.autoInk) || rowAcc;
+        def = isDarkColor(under) ? '#ffffff' : '#111827';
+      }
+      return <ColorRow key={f.key} label={f.label} value={value} defaultValue={def} onChange={setField} />;
     }
     // Phase 108p: pick the Gift Box icon by seeing it.
     if (f.type === 'icon') {
