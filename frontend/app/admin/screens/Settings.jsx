@@ -1691,7 +1691,8 @@ function StyleCardPreview({
         showRedirectingBadge={step === 'redirecting'} />
     );
     const closeStyle = dark ? { background: 'rgba(255,255,255,0.16)' } : {};
-    const photo = (h) => (
+    // Phase 107c: no image → no photo block, like the storefront.
+    const photo = (h) => !imageUrl ? null : (
       <div style={{ position: 'relative', height: h, background: imageUrl ? '#000' : `linear-gradient(135deg, ${accent}, ${proBg})`,
         overflow: 'hidden' }}>
         {imageUrl && (
@@ -1744,7 +1745,8 @@ function StyleCardPreview({
       const right = field('imageSide') === 'right';
       const panel = (
         <div style={{ position: 'relative', textAlign: 'left', boxSizing: 'border-box',
-          padding: compact ? '0 22px 22px' : '11% 7% 7%', marginTop: compact ? -34 : 0,
+          padding: !imageUrl ? (compact ? '34px 22px 22px' : '44px 40px 36px') : (compact ? '0 22px 22px' : '11% 7% 7%'),
+          marginTop: compact && imageUrl ? -34 : 0,
           display: 'flex', flexDirection: 'column', justifyContent: 'center', order: right ? 1 : 2 }}>
           {swapped ? unlocked : proForm(null, false)}
         </div>
@@ -1752,16 +1754,16 @@ function StyleCardPreview({
       return (
         <div style={{ position: 'relative', background: proBg, color: proFg, fontFamily: font, overflow: 'hidden',
           borderRadius: compact ? 20 : 18, boxShadow: '0 20px 50px rgba(0,0,0,0.3)',
-          width: compact ? 300 : '100%', maxWidth: 780,
-          ...(compact ? {} : { display: 'grid', gridTemplateColumns: right ? '54fr 46fr' : '46fr 54fr',
+          width: compact ? 300 : '100%', maxWidth: imageUrl ? 780 : 480,
+          ...(compact || !imageUrl ? {} : { display: 'grid', gridTemplateColumns: right ? '54fr 46fr' : '46fr 54fr',
             aspectRatio: '780 / 440' }) }}>
-          <div style={{ order: right ? 2 : 1, position: 'relative' }}>
+          {imageUrl && <div style={{ order: right ? 2 : 1, position: 'relative' }}>
             {photo(compact ? 168 : '100%')}
             {compact && (
               <div aria-hidden="true" style={{ position: 'absolute', inset: 0,
                 background: `linear-gradient(180deg, transparent 35%, ${proBg} 100%)` }} />
             )}
-          </div>
+          </div>}
           {panel}
           <ClosePreviewButton onClick={onDismiss} interactive={interactive} size={compact ? 36 : 30}
             top={10} right={10} background="rgba(255,255,255,0.16)" />
@@ -1793,11 +1795,13 @@ function StyleCardPreview({
     );
     return (
       <div style={{ position: 'relative', background: proBg, color: proFg, fontFamily: font, overflow: 'hidden',
-        borderRadius: 24, boxShadow: '0 20px 50px rgba(0,0,0,0.25)', width: compact ? 300 : '100%', maxWidth: 740,
-        ...(compact ? {} : { display: 'grid', gridTemplateColumns: '1fr 1fr', aspectRatio: '740 / 420' }) }}>
-        <div>{photo(compact ? 110 : '100%')}</div>
+        borderRadius: 24, boxShadow: '0 20px 50px rgba(0,0,0,0.25)', width: compact ? 300 : '100%',
+        maxWidth: imageUrl ? 740 : 460,
+        ...(compact || !imageUrl ? {} : { display: 'grid', gridTemplateColumns: '1fr 1fr', aspectRatio: '740 / 420' }) }}>
+        {imageUrl && <div>{photo(compact ? 110 : '100%')}</div>}
         <div style={{ position: 'relative', background: proBg, textAlign: 'left', boxSizing: 'border-box',
-          padding: compact ? '20px 22px 22px' : '7% 7%', marginTop: compact ? -18 : 0,
+          padding: !imageUrl ? (compact ? '30px 22px 22px' : '40px 36px') : (compact ? '20px 22px 22px' : '7% 7%'),
+          marginTop: compact && imageUrl ? -18 : 0,
           borderRadius: compact ? '24px 24px 0 0' : 0, display: 'flex', flexDirection: 'column',
           justifyContent: 'center' }}>
           {swapped ? unlocked : proForm(figure, true)}
@@ -2210,7 +2214,7 @@ function ClassicPreview({
                     boxShadow: '0 4px 16px rgba(0,0,0,0.08)', fontFamily: font,
                     maxWidth: device === 'mobile' ? 300 : 340 }}>
         <ClosePreviewButton onClick={onDismiss} interactive={interactive} />
-        {imageBox(device === 'mobile' ? 160 : 170, true)}
+        {imageUrl && imageBox(device === 'mobile' ? 104 : 170, true)}
         <div style={{ height: 3, background: `linear-gradient(90deg,${accent},${accent}88,transparent)` }} />
         <div style={{ padding: '20px 18px 18px', background: bg, color: fg }}>
           {swapped ? (
@@ -2306,18 +2310,19 @@ function ClassicPreview({
             Gift Reveal's 26x26/14px defaults. */}
         <ClosePreviewButton onClick={onDismiss} size={28} top={10} right={10} fontSize={16}
           background="rgba(0,0,0,0.4)" interactive={interactive} />
-        {imageBox(200)}
-        <div style={{ padding: '20px 18px', background: bg, color: fg }}>{contentInner}</div>
+        {imageUrl && imageBox(200)}
+        <div style={{ padding: imageUrl ? '20px 18px' : '24px 18px 20px', background: bg, color: fg }}>{contentInner}</div>
       </div>
     );
   }
   return (
     <div style={{ borderRadius: 12, overflow: 'hidden', position: 'relative', display: 'flex',
-                  minHeight: 320, boxShadow: '0 20px 60px rgba(0,0,0,0.3)', fontFamily: font }}>
+                  minHeight: imageUrl ? 320 : 0, maxWidth: imageUrl ? undefined : 420, margin: imageUrl ? undefined : '0 auto',
+                  boxShadow: '0 20px 60px rgba(0,0,0,0.3)', fontFamily: font }}>
       <ClosePreviewButton onClick={onDismiss} size={28} top={12} right={12} fontSize={16}
         background="rgba(0,0,0,0.4)" interactive={interactive} />
-      <div style={{ width: '45%', flexShrink: 0 }}>{imageBox('100%')}</div>
-      <div style={{ width: '55%', padding: '32px 28px', display: 'flex', flexDirection: 'column',
+      {imageUrl && <div style={{ width: '45%', flexShrink: 0 }}>{imageBox('100%')}</div>}
+      <div style={{ width: imageUrl ? '55%' : '100%', padding: '32px 28px', display: 'flex', flexDirection: 'column',
                     justifyContent: 'center', background: bg, color: fg }}>
         {contentInner}
       </div>

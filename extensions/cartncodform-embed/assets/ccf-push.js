@@ -2469,6 +2469,7 @@
       return c;
     }
     function ccfProPhoto(pal, heightCss, fadeCss) {
+      if (!cfg.imageUrl) return null; // Phase 107c: no image → details only
       var ph = document.createElement('div');
       ph.style.cssText = 'position:relative;overflow:hidden;' + heightCss + 'background:' +
         (cfg.imageUrl ? '#000' : ('linear-gradient(135deg,' + pal.accent + ',' + pal.bg + ')')) + ';';
@@ -2733,14 +2734,15 @@
       var nPhoto = ccfProPhoto(nPal, isMobile ? 'height:168px;' : 'order:' + (nRight ? 2 : 1) + ';',
         isMobile ? 'linear-gradient(180deg,transparent 35%,' + nPal.bg + ' 100%)'
           : 'linear-gradient(' + (nRight ? '270deg' : '90deg') + ',transparent 75%,' + nPal.bg + ' 100%)');
-      wrap.appendChild(nPhoto);
+      if (nPhoto) wrap.appendChild(nPhoto);
+      else if (!isMobile) { wrap.style.gridTemplateColumns = '1fr'; wrap.style.width = 'min(480px, calc(100vw - 48px))'; wrap.style.minHeight = '0'; }
       wrap.appendChild(buildProContent(nPal, {
         align: 'left', headSize: isMobile ? 26 : 34, subSize: isMobile ? 14 : 15,
         eyebrow: nF.badgeText,
         eyebrowStyle: 'border:1px solid ' + (nPal.dark ? '#e7c07d' : '#9a6b1f') + ';color:' +
           (nPal.dark ? '#e7c07d' : '#9a6b1f') + ';padding:4px 10px;border-radius:999px;',
         inputRadius: '12px', ctaLight: nPal.dark,
-        contentStyle: isMobile ? 'position:relative;padding:0 24px 24px;margin-top:-36px;'
+        contentStyle: isMobile ? (nPhoto ? 'position:relative;padding:0 24px 24px;margin-top:-36px;' : 'position:relative;padding:36px 24px 24px;')
           : 'position:relative;padding:48px 44px;display:flex;flex-direction:column;justify-content:center;order:' +
             (nRight ? 1 : 2) + ';'
       }));
@@ -2764,7 +2766,9 @@
       wrap.setAttribute('data-ccf-dark', cbPal.dark ? '1' : '0');
       overlay = ccfProOverlay(0.5, 0);
       var cbShort = window.innerHeight < 620;
-      wrap.appendChild(ccfProPhoto(cbPal, isMobile ? 'height:' + (cbShort ? '84' : '110') + 'px;' : 'order:1;', ''));
+      var cbPhoto = ccfProPhoto(cbPal, isMobile ? 'height:' + (cbShort ? '84' : '110') + 'px;' : 'order:1;', '');
+      if (cbPhoto) wrap.appendChild(cbPhoto);
+      else if (!isMobile) { wrap.style.gridTemplateColumns = '1fr'; wrap.style.width = 'min(460px, calc(100vw - 48px))'; wrap.style.minHeight = '0'; }
 
       var cbBefore = [];
       var cbPct = Math.max(ccfPct('pushDiscount'), ccfPct('emailDiscount'), ccfPct('bothDiscount'));
@@ -3391,46 +3395,8 @@
         imgWrap.appendChild(imgShape2);
 
         wrap.appendChild(imgWrap);
-      } else {
-        // No image — premium gradient placeholder instead of nothing.
-        var gradientWrap = document.createElement('div');
-        gradientWrap.style.cssText = [
-          'width:100%',
-          'height:' + (isMobile ? '64px' : '130px'),
-          'background:linear-gradient(135deg,' +
-            accent + ' 0%,' + accent + 'aa 50%,' + accent + '44 100%)',
-          'display:flex',
-          'align-items:center',
-          'justify-content:center',
-          'position:relative',
-          'overflow:hidden',
-          'flex-shrink:0'
-        ].join(';');
-
-        // Animated circles in the gradient.
-        ['70px 70px rgba(255,255,255,0.08)',
-         '120px 120px rgba(255,255,255,0.05)'].forEach(function (c, i) {
-          var circle = document.createElement('div');
-          var parts = c.split(' ');
-          circle.style.cssText = [
-            'position:absolute',
-            i === 0 ? 'top:-20px;right:-20px' : 'bottom:-40px;left:-40px',
-            'width:' + parts[0],
-            'height:' + parts[1],
-            'border-radius:50%',
-            'background:' + parts[2]
-          ].join(';');
-          gradientWrap.appendChild(circle);
-        });
-
-        // Store icon in the center.
-        var gradientIcon = document.createElement('div');
-        gradientIcon.style.cssText = 'color:#fff;line-height:1;z-index:1;' +
-          'animation:ccfBounce 2s ease infinite';
-        gradientIcon.innerHTML = ccfIcon('bag', isMobile ? 26 : 36);
-        gradientWrap.appendChild(gradientIcon);
-        wrap.appendChild(gradientWrap);
       }
+      // Phase 107c: no image → no placeholder band, only the details.
 
       // Subtle top accent line — right after the image, or at the very top
       // when there's no image. `accent` is already in scope (cfg.accentColor).
@@ -3669,7 +3635,9 @@
           'border:none;border-radius:50%;width:28px;height:28px;cursor:pointer;' +
           'font-size:16px;line-height:28px;text-align:center;z-index:10;');
 
-        wrap.appendChild(mImg);
+        // Phase 107c: no image set → just the details, no empty colour block.
+        if (imageUrl) wrap.appendChild(mImg);
+        else { mContent.style.paddingTop = '24px'; mHead.style.paddingRight = '30px'; }
         wrap.appendChild(mContent);
         wrap.appendChild(closeBtn);
 
@@ -3736,7 +3704,15 @@
           'border:none;border-radius:50%;width:28px;height:28px;cursor:pointer;' +
           'font-size:16px;line-height:28px;text-align:center;z-index:10;');
 
-        wrap.appendChild(leftPanel);
+        if (splitImgEl) {
+          wrap.appendChild(leftPanel);
+        } else {
+          // Phase 107c: no image → a single, narrower details card.
+          wrap.style.maxWidth = '420px';
+          rightPanel.style.width = '100%';
+          rightPanel.style.boxSizing = 'border-box';
+          splitHead.style.paddingRight = '30px';
+        }
         wrap.appendChild(rightPanel);
         wrap.appendChild(closeBtn);
       }

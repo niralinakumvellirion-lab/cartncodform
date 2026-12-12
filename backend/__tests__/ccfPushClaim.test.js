@@ -758,3 +758,31 @@ describe('phone popup is compact', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
   });
 });
+
+// Phase 107c — popup switched on with no image: only the details show.
+describe('popup without an image', () => {
+  const show = (w, cfg) => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
+    const t = loadProductPage();
+    window.Notification = { permission: 'default' };
+    t.setPopupConfig(cfg);
+    t.showSoftPrompt('page_load', null);
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+    return document.getElementById('ccf-push-prompt');
+  };
+  test('desktop split: no empty colour panel, one narrow card', () => {
+    const w = show(1024, { accentColor: '#111111' });
+    expect(w.innerHTML).not.toContain('#667eea');
+    expect(w.style.maxWidth).toBe('420px');
+    expect(document.getElementById('ccf-email-input')).not.toBeNull();
+  });
+  test('phone split: no empty colour block', () => {
+    const w = show(375, { accentColor: '#111111' });
+    expect(w.innerHTML).not.toContain('#667eea');
+    expect([...w.children].some((c) => c.style.height === '200px')).toBe(false);
+  });
+  test('with an image the photo still shows', () => {
+    const w = show(1024, { accentColor: '#111111', imageUrl: 'https://cdn.example.com/a.jpg' });
+    expect(w.querySelector('img[src="https://cdn.example.com/a.jpg"]')).not.toBeNull();
+  });
+});
