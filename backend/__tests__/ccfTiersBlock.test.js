@@ -1018,16 +1018,23 @@ describe('ccf-tiers.js follows "Find my size"', () => {
 });
 
 // Phase 108r — tier prices need the popup details.
-describe('Unlock prices note', () => {
-  test('shows when the seller asks for details and the shopper has not given them', () => {
+describe('Unlock your discount in every tier box', () => {
+  test('each tier box says "Unlock your discount" and opens the main popup', () => {
     localStorage.removeItem('ccf_details');
     setupDOM(makeConfig({ needsDetails: true }));
-    const lock = document.querySelector('.ccf-qt-lock');
-    expect(lock).not.toBeNull();
+    const cards = document.querySelectorAll('.ccf-qt-card');
+    const locks = document.querySelectorAll('.ccf-qt-lock');
+    expect(cards.length).toBeGreaterThan(1);
+    // Phase 108v: one in every tier box, no separate note.
+    cards.forEach((c) => expect(c.querySelector('.ccf-qt-lock').textContent).toBe('Unlock your discount'));
+    expect(locks.length).toBe(cards.length);
     let fired = false;
     document.addEventListener('ccf:open-offer', () => { fired = true; }, { once: true });
-    lock.querySelector('button').click();
+    const before = cards[1].getAttribute('aria-pressed');
+    locks[1].click();
     expect(fired).toBe(true);
+    // Opening the popup does not pick that quantity.
+    expect(document.querySelectorAll('.ccf-qt-card')[1].getAttribute('aria-pressed')).toBe(before);
   });
   test('hidden once details are saved, and when not asked', () => {
     localStorage.setItem('ccf_details', '1');
