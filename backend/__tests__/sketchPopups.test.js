@@ -303,6 +303,13 @@ describe('collect-only Unlock offer popup', () => {
     expect($('ccf-email-input')).not.toBeNull();
     expect($('ccf-email-input').placeholder).toBe('Email');
   });
+  test('seller picks the Get my offer text colour (Phase 108z)', () => {
+    show({ styleId: 'offer_mint', styleFields: { ofButtonTextColor: '#ffcc00' } });
+    expect($('ccf-offer-btn').style.color).toMatch(/255, 204, 0|#ffcc00/i);
+    const { sanitizeStyleFields } = require('../utils/popupStyles');
+    expect(sanitizeStyleFields({ ofButtonTextColor: '#FFCC00' })).toMatchObject({ ofButtonTextColor: '#ffcc00' });
+    expect(sanitizeStyleFields({ ofButtonTextColor: 'red' })).not.toHaveProperty('ofButtonTextColor');
+  });
   test('button text follows the preview rule: white on #16a34a', () => {
     show({ styleId: 'offer_mint' });
     expect($('ccf-offer-btn').style.color).toMatch(/255, 255, 255|#ffffff/i);
