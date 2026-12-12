@@ -458,7 +458,7 @@
       // Phase 108p: seller's button shape and (Editorial) button shadow colour.
       var btnR = { square: '2px', pill: '999px' }[F.ofButtonShape] || (ed ? '6px' : '8px');
       cta.style.cssText = 'display:block;width:100%;height:46px;margin:4px 0 0;padding:0 14px;border:none;' +
-        'border-radius:' + btnR + ';background:' + acc + ';color:' + (ccfIsDarkLuma(acc) ? '#ffffff' : '#111827') + ';font-size:15px;' +
+        'border-radius:' + btnR + ';background:' + acc + ';color:' + ccfHex(F.ofButtonTextColor, ccfIsDarkLuma(acc) ? '#ffffff' : '#111827') + ';font-size:15px;' + // Phase 108z: seller's text colour
         'font-weight:800;font-family:inherit;cursor:pointer;box-sizing:border-box;' +
         'box-shadow:' + (ed ? '3px 3px 0 ' + ccfHex(F.editBtnShadow, '#facc15') : '0 6px 16px rgba(0,0,0,0.18)') + ';';
       if (fx) cta.className = (cta.className ? cta.className + ' ' : '') + 'ccf-sk-' + fx;

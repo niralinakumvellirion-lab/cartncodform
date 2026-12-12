@@ -52,6 +52,7 @@ const COLOR = { type: 'color' };
 const OFFER_SHARED = {
   buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS,
   ofButtonText: { type: 'string', maxLength: 30 },
+  ofButtonTextColor: COLOR, // Phase 108z
   ofButtonShape: { type: 'enum', values: ['square', 'rounded', 'pill'] },
   ofEmailLabel: { type: 'string', maxLength: 30 },
   ofPhoneLabel: { type: 'string', maxLength: 30 },
