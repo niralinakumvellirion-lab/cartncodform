@@ -26,7 +26,7 @@ const { functionConfig, discountTitle } = require('../utils/offers');
 const { loadOffers } = require('./offers');
 const { ALL_PRODUCTS_HANDLE, isPlusRequiredError, nativeDiscountInputs, needsAllCollection, sharedUnitPrice, productGids } = require('../utils/nativeDiscounts');
 
-const STORE_FIELDS = 'shopDomain accessToken accessTokenExpiresAt refreshToken refreshTokenExpiresAt onlineAccessToken onlineTokenExpiresAt offerDiscountMode allProductsCollectionId';
+const STORE_FIELDS = 'shopDomain accessToken accessTokenExpiresAt refreshToken refreshTokenExpiresAt onlineAccessToken onlineTokenExpiresAt offerDiscountMode allProductsCollectionId popup.enabled popup.tiersNeedDetails';
 
 async function getStoreAndToken(shopDomain) {
   const store = await Store.findOne({ shopDomain }).select(STORE_FIELDS).lean();
@@ -239,13 +239,13 @@ async function syncNative(shopDomain, token, offer, getCollectionId) {
 }
 
 /** Sync one offer. Returns { synced, discountId?, error? }; never throws. */
-async function syncOne(shopDomain, token, offer, offers, getFnId) {
+async function syncOne(shopDomain, token, offer, offers, getFnId, opts) {
   try {
     if (!offer.enabled) {
       if (offer.discountId) await deactivateDiscount(shopDomain, token, offer.discountId);
       return { synced: true, discountId: offer.discountId || '' };
     }
-    const input = discountInput(offer, await getFnId(), functionConfig(offer, offers));
+    const input = discountInput(offer, await getFnId(), functionConfig(offer, offers, opts));
     let discountId = offer.discountId || '';
     if (discountId) {
       try {
@@ -288,6 +288,8 @@ async function syncOffers(shopDomain) {
   const getFnId = () => { fnIdPromise = fnIdPromise || getFunctionId(shopDomain, token); return fnIdPromise; };
 
   let native = store.offerDiscountMode === 'native';
+  // Phase 108r: tier discount only for shoppers who filled the popup (popup must be on).
+  const fnOpts = { needsDetails: !!(store.popup && store.popup.tiersNeedDetails && store.popup.enabled !== false) };
   let collectionPromise = null;
   const getCollectionId = () => {
     collectionPromise = collectionPromise || (store.allProductsCollectionId
@@ -301,7 +303,7 @@ async function syncOffers(shopDomain) {
 
   const results = [];
   for (const offer of offers) {
-    let r = native ? null : await syncOne(shopDomain, token, offer, offers, getFnId);
+    let r = native ? null : await syncOne(shopDomain, token, offer, offers, getFnId, fnOpts);
     if (r && !r.synced && r.plusRequired) {
       native = true;
       console.warn('[offerSync] discount function needs Shopify Plus - using Shopify built-in discounts');

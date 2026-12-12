@@ -1,6 +1,9 @@
 query CartInput {
   presentmentCurrencyRate
   cart {
+    detailsAttr: attribute(key: "_ccf_details") {
+      value
+    }
     cost {
       subtotalAmount {
         currencyCode

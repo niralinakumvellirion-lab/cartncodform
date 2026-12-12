@@ -1,5 +1,8 @@
 query DeliveryInput {
   cart {
+    detailsAttr: attribute(key: "_ccf_details") {
+      value
+    }
     deliveryGroups {
       id
     }
