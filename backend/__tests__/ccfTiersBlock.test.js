@@ -1036,6 +1036,12 @@ describe('Unlock your discount in every tier box', () => {
     // Opening the popup does not pick that quantity.
     expect(document.querySelectorAll('.ccf-qt-card')[1].getAttribute('aria-pressed')).toBe(before);
   });
+  test('Unlock your discount stays tappable on view-only boxes (Phase 108w)', () => {
+    localStorage.removeItem('ccf_details');
+    setupDOM(makeConfig({ needsDetails: true }));
+    const css = Array.from(document.querySelectorAll('style')).map((x) => x.textContent).join('');
+    expect(css).toContain('.ccf-qt-view .ccf-qt-card .ccf-qt-lock{pointer-events:auto');
+  });
   test('hidden once details are saved, and when not asked', () => {
     localStorage.setItem('ccf_details', '1');
     setupDOM(makeConfig({ needsDetails: true }));
