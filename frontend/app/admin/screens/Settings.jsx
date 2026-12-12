@@ -906,6 +906,7 @@ function frameSpec(key, device, popupCfg, styleFields) {
       gift_box: { anchor: 'center', width: 380, overlay: { alpha: 0.5 } },
       reward_card: { anchor: 'center', width: 380, overlay: { alpha: 0.5 } },
     };
+    if (String(key).indexOf('offer_') === 0) return { anchor: 'center', width: 380, overlay: { alpha: 0.5 } };
     return spec[key] || { anchor: 'center', width: 340 };
   }
   const spec = {
@@ -921,7 +922,9 @@ function frameSpec(key, device, popupCfg, styleFields) {
     gift_box: { anchor: 'center', width: 330, compact: true, overlay: { alpha: 0.5 } },
     reward_card: { anchor: 'center', width: 330, compact: true, overlay: { alpha: 0.5 } },
     coupon_sheet: { anchor: 'bottom', width: 390, flush: true, overlay: { alpha: 0.4 } },
+    offer_sheet: { anchor: 'bottom', width: 390, flush: true, overlay: { alpha: 0.4 } },
   };
+  if (!spec[key] && String(key).indexOf('offer_') === 0) return { anchor: 'center', width: 330, overlay: { alpha: 0.5 } };
   return spec[key] || { anchor: 'center', width: 300 };
 }
 
@@ -1141,10 +1144,10 @@ function GalleryCard({ card, selected, mobileOnly, previewNode, onClick }) {
 // (invalid HTML, hydration warning) — interactive=false renders a plain,
 // unclickable <span> instead. The full-size editor preview keeps the real
 // <button> (interactive defaults to true).
-function ClosePreviewButton({ dark, onClick, size = 26, top = 12, right = 12, fontSize = 14, background, color, interactive = true }) {
+function ClosePreviewButton({ dark, onClick, size = 26, top = 12, right = 12, fontSize = 14, background, color, radius = '50%', interactive = true }) {
   const bg = background || (dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.35)');
   const sharedStyle = { position: 'absolute', top, right, background: bg,
-    color: color || '#fff', border: 'none', borderRadius: '50%', width: size, height: size, fontSize,
+    color: color || '#fff', border: 'none', borderRadius: radius, width: size, height: size, fontSize,
     lineHeight: size + 'px', fontFamily: 'inherit', textAlign: 'center', zIndex: 10 };
   if (!interactive) {
     return <span aria-hidden="true" style={{ ...sharedStyle, cursor: 'default' }}>×</span>;
@@ -1373,6 +1376,28 @@ function CouponTicket({ pct, headline, subtext, accent, font, compact }) {
     </div>
   );
 }
+
+// Phase 108: motion for the "Unlock offer" previews (store: ccfInjectSketchStyles).
+const SKETCH_PREVIEW_CSS = [
+  '.ccfp-pop{animation:ccfpPop 520ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfpPop{0%{opacity:0;transform:scale(.7)}60%{opacity:1;transform:scale(1.04)}100%{transform:none}}',
+  '.ccfp-drop{animation:ccfpDrop 640ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfpDrop{0%{opacity:0;transform:translateY(-120px)}60%{opacity:1;transform:translateY(10px)}100%{transform:none}}',
+  '.ccfp-up{animation:ccfpUp 480ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfpUp{0%{transform:translateY(100%)}100%{transform:none}}',
+  '.ccfp-flip{animation:ccfpFlip 620ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfpFlip{0%{opacity:0;transform:perspective(700px) rotateX(85deg)}70%{opacity:1;transform:perspective(700px) rotateX(-8deg)}100%{transform:none}}',
+  '.ccfp-unfold{transform-origin:50% 0;animation:ccfpUnfold 520ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfpUnfold{0%{opacity:0;transform:scaleY(.2)}100%{opacity:1;transform:none}}',
+  '.ccfp-offset{animation:ccfpOffset 640ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfpOffset{0%{opacity:0;transform:translateY(40px);box-shadow:0 0 0 #0a0a0a}55%{opacity:1;transform:translate(4px,4px);box-shadow:0 0 0 #0a0a0a}100%{transform:none;box-shadow:8px 8px 0 #0a0a0a}}',
+  '.ccfp-lift{animation:ccfpLift 520ms ease both}@keyframes ccfpLift{0%{opacity:0;transform:translateY(24px) scale(.96)}100%{opacity:1;transform:none}}',
+  '.ccfp-slidex{animation:ccfpSlide 560ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfpSlide{0%{opacity:0;transform:translateX(-110%)}75%{opacity:1;transform:translateX(8px)}100%{transform:none}}',
+  '.ccfp-shine::after{content:"";position:absolute;top:0;left:-60%;width:45%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-18deg);animation:ccfpSh 2.8s ease-in-out 1s infinite;pointer-events:none}@keyframes ccfpSh{0%,35%{left:-60%}75%,100%{left:130%}}',
+  '.ccfp-ring{animation:ccfpRing 2s ease-out 1s infinite}@keyframes ccfpRing{0%{box-shadow:0 0 0 0 var(--ccfp-ring)}100%{box-shadow:0 0 0 14px rgba(0,0,0,0)}}',
+  '.ccfp-fall{position:absolute;top:-14px;width:6px;height:11px;border-radius:2px;animation:ccfpFall 2.6s linear infinite}@keyframes ccfpFall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(110px) rotate(300deg)}}',
+  '.ccfp-float{animation:ccfpFloat 2.6s ease-in-out infinite}@keyframes ccfpFloat{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-6px) rotate(3deg)}}',
+  '.ccfp-pulse{animation:ccfpPulse 1.6s ease-in-out infinite}@keyframes ccfpPulse{0%,100%{opacity:.5;width:44px}50%{opacity:1;width:60px}}',
+  '.ccfp-march{background:linear-gradient(90deg,#fdba74 50%,transparent 0) repeat-x top/14px 2px,linear-gradient(90deg,#fdba74 50%,transparent 0) repeat-x bottom/14px 2px,linear-gradient(0deg,#fdba74 50%,transparent 0) repeat-y left/2px 14px,linear-gradient(0deg,#fdba74 50%,transparent 0) repeat-y right/2px 14px;animation:ccfpMarch 1s linear infinite}@keyframes ccfpMarch{to{background-position:14px 0,-14px 100%,0 -14px,100% 14px}}',
+  '.ccfp-flow{background-size:200% 200%!important;animation:ccfpFlow 6s ease-in-out infinite}@keyframes ccfpFlow{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}',
+  '.ccfp-edge{background-size:100% 200%!important;animation:ccfpEdge 3s linear infinite}@keyframes ccfpEdge{to{background-position:0 -200%}}',
+  '.ccfp-bar{animation:ccfpBar 700ms ease 300ms both}@keyframes ccfpBar{from{width:0}to{width:44px}}',
+  '@media (prefers-reduced-motion:reduce){[class*=ccfp-],[class*=ccfp-]::after{animation:none!important}}',
+].join('\n');
 
 function StyleCardPreview({
   styleId, cfg, styleFields, emailFieldEnabled, waFieldEnabled, compact,
@@ -1813,6 +1838,132 @@ function StyleCardPreview({
   }
 
   // --- Phase 107: Gift Box / Reward Card / Coupon Sheet ----------------
+  if (styleId.indexOf('offer_') === 0) {
+    // Phase 108: mirrors ccf-push.js's "Unlock offer" branch (same details,
+    // eight looks; Google under the button, × closes, no "No thanks").
+    const v = styleId.slice(6);
+    const dc = style.defaultColors || {};
+    const bg = cfg.bgColor || dc.bgColor;
+    const fg = cfg.textColor || dc.textColor;
+    const acc = accent;
+    const dark = isDarkColor(bg);
+    const ed = v === 'editorial';
+    const sheet = v === 'sheet';
+    const r = ed ? 6 : 8;
+    const title = cfg.headline || 'Unlock offer';
+    const field = {
+      width: '100%', height: 42, padding: '0 14px 0 38px', fontSize: 13.5, boxSizing: 'border-box',
+      borderRadius: r, fontFamily: font, marginBottom: 10, color: fg,
+      border: '1px solid ' + (ed ? '#0a0a0a' : dark ? 'rgba(255,255,255,0.2)' : '#e5e7eb'),
+      background: v === 'gift' ? '#f3f4f6' : dark ? 'rgba(255,255,255,0.08)' : '#ffffff',
+    };
+    const icon = (d) => (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+        style={{ position: 'absolute', left: 13, top: 13, opacity: 0.55 }}><path d={d} /></svg>
+    );
+    const cardShadow = ed ? '8px 8px 0 #0a0a0a' : sheet ? '0 -12px 40px rgba(0,0,0,0.28)' : '0 24px 60px rgba(0,0,0,0.3)';
+    const fx = { clean: 'pop', gift: 'drop', sheet: 'up', coupon: 'flip', header: 'unfold', editorial: 'offset', mint: 'lift', side: 'slidex' }[v];
+    const ctaFx = ed ? '' : v === 'mint' ? 'ccfp-ring' : 'ccfp-shine';
+    const lineCol = dark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.08)';
+    const body = swapped ? (
+      <UnlockedView styleId="gift_box" dark={dark} percentage={unlockedInfo.percentage}
+        expiryDays={unlockedInfo.expiryDays} code={unlockedInfo.code}
+        showRedirectingBadge={step === 'redirecting'} />
+    ) : (
+      <>
+        {v !== 'header' && (
+          <div style={{ position: 'relative', fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em',
+            paddingBottom: 10, paddingRight: 34, marginBottom: 14, borderBottom: '1px solid ' + lineCol }}>
+            {title}
+            <span aria-hidden="true" className="ccfp-bar" style={{ position: 'absolute', left: 0, bottom: -2, width: 44,
+              height: 3, borderRadius: 3, background: acc }} />
+          </div>
+        )}
+        {subtext && <div style={{ fontSize: 13, opacity: 0.75, margin: '-4px 0 14px' }}>{subtext}</div>}
+        {emailFieldEnabled && (
+          <div style={{ position: 'relative' }}>
+            {icon('M3 7l9 6 9-6M5 5h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z')}
+            <PreviewInput google={false} value={email} onChange={(e) => onEmailChange(e.target.value)}
+              placeholder={`Email${emailHint}`} interactive={interactive} style={field} />
+          </div>
+        )}
+        {emailFieldEnabled && (
+          <>
+            <div style={{ position: 'relative' }}>
+              {icon('M9 2h6a2 2 0 012 2v16a2 2 0 01-2 2H9a2 2 0 01-2-2V4a2 2 0 012-2zM11 18h2')}
+              <PreviewInput google={false} placeholder="Contact no" interactive={false} style={field} />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, opacity: 0.85, marginBottom: 12 }}>
+              <span aria-hidden="true" style={{ width: 15, height: 15, borderRadius: 3, border: '1.5px solid currentColor', opacity: 0.6 }} />
+              This is my WhatsApp no
+            </div>
+          </>
+        )}
+        {busy ? (
+          <StatusCard step={step} accent={acc} font={font} />
+        ) : (
+          <PreviewButton type="button" disabled={busy} onClick={step === 'prompt' ? onAllow : undefined}
+            interactive={interactive} className={'ccf-style-focus ' + ctaFx}
+            style={{ position: 'relative', overflow: 'hidden', display: 'block', width: '100%', height: 46, border: 'none',
+              borderRadius: r, background: acc, color: isDarkColor(acc) ? '#ffffff' : '#111827', fontSize: 15,
+              fontWeight: 800, fontFamily: font, cursor: 'pointer',
+              boxShadow: ed ? '3px 3px 0 #facc15' : '0 6px 16px rgba(0,0,0,0.18)', '--ccfp-ring': acc + '80' }}>
+            Get my offer
+          </PreviewButton>
+        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14 }}>
+          <span style={{ flex: 1, height: 1, background: lineCol }} />
+          <span style={{ fontSize: 12, fontWeight: 600, opacity: 0.65 }}>or</span>
+          <span aria-label="Continue with Google" style={{ width: 44, height: 44, borderRadius: 8, background: '#fff',
+            border: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'center',
+            boxShadow: '0 2px 6px rgba(0,0,0,0.08)' }}>{GOOGLE_G}</span>
+          <span style={{ flex: 1, height: 1, background: lineCol }} />
+        </div>
+      </>
+    );
+    return (
+      <div key={styleId} className={'ccfp-' + fx} style={{ position: 'relative', boxSizing: 'border-box', fontFamily: font, color: fg,
+        width: sheet ? '100%' : compact ? 300 : '100%', maxWidth: sheet ? undefined : 380, margin: '0 auto', textAlign: 'left',
+        background: v === 'mint' ? `linear-gradient(180deg, ${bg}, #ffffff 60%)` : bg,
+        border: ed ? '2px solid #0a0a0a' : v === 'mint' ? '1px solid #bbf7d0' : 'none',
+        borderRadius: sheet ? '14px 14px 0 0' : ed ? 8 : 10, overflow: 'hidden',
+        padding: sheet ? '12px 22px 22px' : v === 'side' ? '22px 22px 20px 28px' : '22px 22px 20px', boxShadow: cardShadow }}>
+        <style>{SKETCH_PREVIEW_CSS}</style>
+        {v === 'gift' && (
+          <div aria-hidden="true" style={{ position: 'relative', height: 84, margin: '-22px -22px 30px',
+            background: 'radial-gradient(circle at 20% 30%, rgba(255,255,255,0.12) 0 1.5px, transparent 2.5px) 0 0/16px 16px, linear-gradient(160deg,#2e2873,#141139)' }}>
+            <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+              {[[24, '#fbbf24', 0], [70, acc, 0.5], [120, '#38bdf8', 1], [180, '#34d399', 1.5], [230, '#fbbf24', 0.8], [290, acc, 1.2]].map(([l, c, d]) => (
+                <span key={l} className="ccfp-fall" style={{ left: l, background: c, animationDelay: d + 's' }} />
+              ))}
+            </div>
+            <div className="ccfp-float" style={{ position: 'absolute', left: '50%', bottom: -28, marginLeft: -30 }}>
+              <svg width="60" height="58" viewBox="0 0 60 58"><rect x="0" y="14" width="60" height="15" rx="4" fill={shade(acc, 0.25)} />
+                <rect x="5" y="28" width="50" height="30" rx="6" fill={acc} /><rect x="25" y="14" width="10" height="44" fill="#fbbf24" />
+                <path d="M30 14c-6-12-20-14-18-4 1 5 10 5 18 4zM30 14c6-12 20-14 18-4-1 5-10 5-18 4z" fill="none" stroke="#fbbf24" strokeWidth="4" /></svg>
+            </div>
+          </div>
+        )}
+        {sheet && <div aria-hidden="true" className="ccfp-pulse" style={{ width: 44, height: 5, borderRadius: 5, background: '#cbd5e1', margin: '0 auto 14px' }} />}
+        {v === 'header' && (
+          <div className="ccfp-flow" style={{ margin: '-22px -22px 16px', padding: '24px 22px 20px', color: '#fff',
+            background: `linear-gradient(120deg, ${shade(acc, -0.25)}, ${acc}, ${shade(acc, 0.3)}, ${shade(acc, -0.25)})` }}>
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.14em', opacity: 0.85, marginBottom: 4 }}>EXCLUSIVE</div>
+            <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', paddingRight: 34 }}>{title}</div>
+          </div>
+        )}
+        {v === 'coupon' && <div aria-hidden="true" className="ccfp-march" style={{ position: 'absolute', inset: 6, borderRadius: 6, pointerEvents: 'none' }} />}
+        {v === 'side' && <div aria-hidden="true" className="ccfp-edge" style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 6,
+          background: `linear-gradient(180deg, ${acc}, #06b6d4, ${acc})` }} />}
+        {body}
+        <ClosePreviewButton onClick={onDismiss} interactive={interactive} size={30} top={sheet ? 10 : 14} right={sheet ? 12 : 14}
+          radius={6} background={v === 'gift' || v === 'header' ? 'rgba(255,255,255,0.2)' : (dark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.08)')}
+          color={v === 'gift' || v === 'header' || dark ? '#ffffff' : fg} />
+      </div>
+    );
+  }
+
   if (styleId === 'gift_box' || styleId === 'reward_card' || styleId === 'coupon_sheet') {
     const dc = style.defaultColors || {};
     const bg = cfg.bgColor || dc.bgColor;
@@ -3023,13 +3174,17 @@ export default function Settings({ shop, mode = 'settings' }) {
   // The popup card is either the compact "Customize popup" trigger or the
   // full customizer panel, depending on showPopupCustomizer.
   const GALLERY_CARDS = [
-    // Phase 107: newest, offer-first styles lead the gallery.
+    // Phase 108: the "Unlock offer" family leads — same details, eight looks.
+    ...['offer_clean', 'offer_gift', 'offer_sheet', 'offer_coupon', 'offer_header', 'offer_editorial', 'offer_mint', 'offer_side']
+      .map((id) => ({ key: id, styleId: id, layout: null, name: POPUP_STYLES[id].name,
+        desc: POPUP_STYLES[id].shortDescription, isNew: true })),
+    // Phase 107: offer-first styles.
     { key: 'gift_box', styleId: 'gift_box', layout: null, name: POPUP_STYLES.gift_box.name,
-      desc: POPUP_STYLES.gift_box.shortDescription, isNew: true },
+      desc: POPUP_STYLES.gift_box.shortDescription },
     { key: 'reward_card', styleId: 'reward_card', layout: null, name: POPUP_STYLES.reward_card.name,
-      desc: POPUP_STYLES.reward_card.shortDescription, isNew: true },
+      desc: POPUP_STYLES.reward_card.shortDescription },
     { key: 'coupon_sheet', styleId: 'coupon_sheet', layout: null, name: POPUP_STYLES.coupon_sheet.name,
-      desc: POPUP_STYLES.coupon_sheet.shortDescription, isNew: true },
+      desc: POPUP_STYLES.coupon_sheet.shortDescription },
     { key: 'classic-split', styleId: 'classic', layout: 'split', name: 'Classic — Split',
       desc: 'Image beside your message. Full control over every field.' },
     { key: 'classic-card', styleId: 'classic', layout: 'card', name: 'Classic — Card',

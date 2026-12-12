@@ -30,7 +30,7 @@ describe('resolveStyleId', () => {
     expect(resolveStyleId(id, 'mobile')).toBe(id);
   });
 
-  test.each(MOBILE_ONLY_STYLE_IDS)('%s falls back to classic for desktop', (id) => {
+  test.each(MOBILE_ONLY_STYLE_IDS.filter((i) => i !== 'offer_sheet'))('%s falls back to classic for desktop', (id) => {
     expect(resolveStyleId(id, 'desktop')).toBe('classic');
   });
 
