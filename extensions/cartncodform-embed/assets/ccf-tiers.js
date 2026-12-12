@@ -555,30 +555,11 @@
       // Phase 108r: seller gives these prices only after the popup details.
       var needsDet = false;
       try { needsDet = !!(config && config.needsDetails) && localStorage.getItem('ccf_details') !== '1'; } catch (e) { needsDet = false; }
-      if (needsDet) {
-        var lock = document.createElement('div');
-        lock.className = 'ccf-qt-lock';
-        lock.setAttribute('role', 'note');
-        lock.style.cssText = 'display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:10px 12px;border-radius:10px;' +
-          'background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;font-size:13px;line-height:1.35;';
-        var lt = document.createElement('span');
-        lt.style.cssText = 'flex:1;min-width:0;';
-        lt.textContent = 'Share your details to unlock these prices.';
-        var lb = document.createElement('button');
-        lb.type = 'button';
-        lb.className = 'ccf-qt-unlock-btn';
-        lb.textContent = 'Unlock prices';
-        lb.style.cssText = 'flex:none;border:none;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:700;' +
-          'cursor:pointer;background:#ea580c;color:#ffffff;font-family:inherit;';
-        lb.addEventListener('click', function () {
-          try { document.dispatchEvent(new CustomEvent('ccf:open-offer')); } catch (e) {}
-        });
-        lock.appendChild(lt); lock.appendChild(lb);
-        wrap.appendChild(lock);
-      }
+      // Phase 108v: no separate note; every tier box says "Unlock your discount" (lockBoxes).
 
       if (layout === 'rows') {
         renderRows();
+        if (needsDet) lockBoxes();
         return;
       }
 
@@ -696,6 +677,36 @@
         sampleNote.className = 'ccf-qt-sample-note';
         sampleNote.textContent = 'Sample preview — shown only in the theme editor';
         wrap.appendChild(sampleNote);
+      }
+      if (needsDet) lockBoxes();
+    }
+
+    // Phase 108v: tier prices wait for the popup details. Each tier box gets an
+    // "Unlock your discount" button that opens the store's main popup.
+    function lockBoxes() {
+      var boxes = wrap.querySelectorAll('.ccf-qt-card');
+      for (var i = 0; i < boxes.length; i++) {
+        var box = boxes[i];
+        if (box.getAttribute('data-min-qty') === '1') continue; // the plain 1-item row has no discount
+        var u = document.createElement('span');
+        u.className = 'ccf-qt-lock';
+        u.setAttribute('role', 'button');
+        u.setAttribute('tabindex', '0');
+        u.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:6px;width:100%;box-sizing:border-box;' +
+          'margin-top:8px;padding:7px 10px;border-radius:8px;background:' + accentColor + ';color:' + pickReadableText(accentColor) + ';' +
+          'font-size:12px;font-weight:800;line-height:1.2;cursor:pointer;white-space:nowrap;flex-basis:100%;';
+        u.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" ' +
+          'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/>' +
+          '<path d="M8 11V7a4 4 0 018 0v4"/></svg>';
+        u.appendChild(document.createTextNode('Unlock your discount'));
+        var open = function (e) {
+          e.preventDefault(); e.stopPropagation();
+          try { document.dispatchEvent(new CustomEvent('ccf:open-offer')); } catch (x) {}
+        };
+        u.addEventListener('click', open);
+        u.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') open(e); });
+        if (box.querySelector('.ccf-qt-row-main, .ccf-qt-list-left')) box.style.flexWrap = 'wrap';
+        box.appendChild(u);
       }
     }
 

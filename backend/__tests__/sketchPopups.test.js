@@ -329,6 +329,33 @@ describe('collect-only Unlock offer popup', () => {
     expect(localStorage.getItem('ccf_details')).toBe('1');
     expect(calls.some(([u, o]) => u === '/cart/update.js' && /_ccf_details/.test(o.body))).toBe(true);
   });
+  test('on a product page, saved details also unlock the product price (no second window)', async () => {
+    show({ styleId: 'offer_mint' });
+    window.ShopifyAnalytics.meta.page.pageType = 'product';
+    window.__ccf_test.setDiscountConfig({
+      emailDiscount: { enabled: true, percentage: 15 }, pushDiscount: { enabled: false, percentage: 0 },
+      phoneDiscount: { enabled: false, percentage: 0 }, bothDiscount: { enabled: false, percentage: 0 },
+      whatsappCapture: { enabled: false }, birthdayCapture: { popup: { enabled: false } },
+      unlock: { enabled: true, headline: '', stackWithOffers: true },
+    });
+    const calls = [];
+    global.fetch = jest.fn((u, o) => {
+      calls.push([u, o]);
+      if (u === '/cart.js') return Promise.resolve({ json: () => Promise.resolve({ token: 'c1', attributes: {} }) });
+      const b = o && o.body ? JSON.parse(o.body) : {};
+      return Promise.resolve({ json: () => Promise.resolve(b.action === 'collect'
+        ? { success: true, collected: true, code: null } : { code: 'UNL15', percentage: 15, expiryDays: 7 }) });
+    });
+    $('ccf-email-input').value = 'asha@example.com';
+    $('ccf-contact-input').value = '9876543210';
+    $('ccf-offer-btn').click();
+    for (let r = 0; r < 4; r++) { for (let i = 0; i < 12; i++) await Promise.resolve(); await new Promise((x) => setTimeout(x, 0)); }
+    const gens = calls.filter(([u]) => /generate-discount/.test(u)).map(([, o]) => JSON.parse(o.body));
+    expect(gens[0].action).toBe('collect');
+    expect(gens[1]).toMatchObject({ action: 'email', email: 'asha@example.com', source: 'unlock' });
+    expect(document.getElementById('ccf-unlock-sheet')).toBeNull();
+    window.ShopifyAnalytics.meta.page.pageType = 'home';
+  });
   test('the tier box "Unlock prices" opens the popup again', () => {
     show({ styleId: 'offer_mint' });
     document.getElementById('ccf-push-prompt').remove();

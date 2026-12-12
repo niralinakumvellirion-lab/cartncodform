@@ -59,8 +59,24 @@ describe('product-page box', () => {
     expect(nudge().textContent).toContain('15% off this order');
     expect(nudge().textContent).toContain('Unlock this price');
     nudge().click();
-    expect(document.getElementById('ccf-unlock-sheet')).not.toBeNull();
-    expect(document.getElementById('ccf-unlock-email')).not.toBeNull();
+    // Phase 108v: the store's main popup opens, never the separate unlock window.
+    expect(document.getElementById('ccf-unlock-sheet')).toBeNull();
+    expect(document.getElementById('ccf-push-prompt')).not.toBeNull();
+  });
+  test('details already given in the main popup: the price unlocks with no window', async () => {
+    const t = loadProductPage();
+    localStorage.setItem('ccf_details', '1');
+    localStorage.setItem('ccf_known_email', JSON.stringify({ email: 'a@b.co', ts: Date.now() }));
+    const f = jest.fn((url) => Promise.resolve({ ok: true, json: () => Promise.resolve(
+      String(url).indexOf('generate-discount') !== -1 ? { code: 'UNL15', percentage: 15, expiryDays: 7 } : {}) }));
+    window.fetch = f;
+    t.injectProductNudge();
+    await new Promise((r) => setTimeout(r, 20));
+    const c = f.mock.calls.find((x) => String(x[0]).indexOf('generate-discount') !== -1);
+    expect(JSON.parse(c[1].body)).toMatchObject({ action: 'email', email: 'a@b.co', source: 'unlock' });
+    expect(document.getElementById('ccf-unlock-sheet')).toBeNull();
+    expect(nudge()).not.toBeNull();
+    expect(nudge().getAttribute('data-ccf-claimed')).not.toBeNull();
   });
 
   test('code already unlocked (another tab, no session flag): no code shown, applied for them', () => {
