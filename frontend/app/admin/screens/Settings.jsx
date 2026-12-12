@@ -3173,39 +3173,12 @@ export default function Settings({ shop, mode = 'settings' }) {
 
   // The popup card is either the compact "Customize popup" trigger or the
   // full customizer panel, depending on showPopupCustomizer.
-  const GALLERY_CARDS = [
-    // Phase 108: the "Unlock offer" family leads — same details, eight looks.
-    ...['offer_clean', 'offer_gift', 'offer_sheet', 'offer_coupon', 'offer_header', 'offer_editorial', 'offer_mint', 'offer_side']
-      .map((id) => ({ key: id, styleId: id, layout: null, name: POPUP_STYLES[id].name,
-        desc: POPUP_STYLES[id].shortDescription, isNew: true })),
-    // Phase 107: offer-first styles.
-    { key: 'gift_box', styleId: 'gift_box', layout: null, name: POPUP_STYLES.gift_box.name,
-      desc: POPUP_STYLES.gift_box.shortDescription },
-    { key: 'reward_card', styleId: 'reward_card', layout: null, name: POPUP_STYLES.reward_card.name,
-      desc: POPUP_STYLES.reward_card.shortDescription },
-    { key: 'coupon_sheet', styleId: 'coupon_sheet', layout: null, name: POPUP_STYLES.coupon_sheet.name,
-      desc: POPUP_STYLES.coupon_sheet.shortDescription },
-    { key: 'classic-split', styleId: 'classic', layout: 'split', name: 'Classic — Split',
-      desc: 'Image beside your message. Full control over every field.' },
-    { key: 'classic-card', styleId: 'classic', layout: 'card', name: 'Classic — Card',
-      desc: 'A compact bottom-corner toast.' },
-    { key: 'flash_sale', styleId: 'flash_sale', layout: null, name: POPUP_STYLES.flash_sale.name,
-      desc: POPUP_STYLES.flash_sale.shortDescription },
-    { key: 'gift_reveal', styleId: 'gift_reveal', layout: null, name: POPUP_STYLES.gift_reveal.name,
-      desc: POPUP_STYLES.gift_reveal.shortDescription },
-    { key: 'bottom_sheet', styleId: 'bottom_sheet', layout: null, name: POPUP_STYLES.bottom_sheet.name,
-      desc: POPUP_STYLES.bottom_sheet.shortDescription },
-    { key: 'top_bar', styleId: 'top_bar', layout: null, name: POPUP_STYLES.top_bar.name,
-      desc: POPUP_STYLES.top_bar.shortDescription },
-    { key: 'story_card', styleId: 'story_card', layout: null, name: POPUP_STYLES.story_card.name,
-      desc: POPUP_STYLES.story_card.shortDescription },
-    { key: 'spotlight', styleId: 'spotlight', layout: null, name: POPUP_STYLES.spotlight.name,
-      desc: POPUP_STYLES.spotlight.shortDescription },
-    { key: 'noir', styleId: 'noir', layout: null, name: POPUP_STYLES.noir.name,
-      desc: POPUP_STYLES.noir.shortDescription },
-    { key: 'color_block', styleId: 'color_block', layout: null, name: POPUP_STYLES.color_block.name,
-      desc: POPUP_STYLES.color_block.shortDescription },
-  ];
+  // Phase 108b: the gallery offers only the "Unlock offer" family. Older
+  // styles still render on the storefront for shops that saved one.
+  const GALLERY_CARDS = ['offer_clean', 'offer_gift', 'offer_sheet', 'offer_coupon', 'offer_header',
+    'offer_editorial', 'offer_mint', 'offer_side']
+    .map((id) => ({ key: id, styleId: id, layout: null, name: POPUP_STYLES[id].name,
+      desc: POPUP_STYLES[id].shortDescription }));
 
   // Same image-upload handler as before (canvas resize/compress to keep the
   // PATCH body small) — unchanged, just relocated into the compact ImageRow.
