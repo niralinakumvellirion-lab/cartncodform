@@ -1,0 +1,134 @@
+/**
+ * @jest-environment jsdom
+ *
+ * Phase 108s — the seller's discount moves round the "Unlock offer" popup's
+ * border: moving text, ticker bands, or a light runner with a badge.
+ */
+'use strict';
+
+const path = require('path');
+const fs = require('fs');
+
+const SCRIPT = fs.readFileSync(
+  path.resolve(__dirname, '../../extensions/cartncodform-embed/assets/ccf-push.js'), 'utf8');
+const { borderOfferWords, pickBorderOffer } = require('../utils/borderOffer');
+const { sanitizeStyleFields } = require('../utils/popupStyles');
+
+const WORDS = ['MIX & MATCH', '2 FOR ₹1,699', '3 FOR ₹2,299', 'BEST VALUE', '4 FOR ₹2,699'];
+
+function setWidth(w) { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); }
+function show(popup, words = WORDS, width = 1024) {
+  localStorage.clear(); sessionStorage.clear();
+  setWidth(width);
+  window.__ccf_test = {};
+  document.head.innerHTML = '';
+  document.body.innerHTML = '<div id="ccf-embed-root" data-shop="t.myshopify.com"></div>';
+  window.ShopifyAnalytics = { meta: { page: { pageType: 'home' } } };
+  // eslint-disable-next-line no-new-func
+  new Function(SCRIPT)();
+  const t = window.__ccf_test;
+  t.setDiscountConfig({
+    emailDiscount: { enabled: false, percentage: 15 }, pushDiscount: { enabled: false, percentage: 0 },
+    phoneDiscount: { enabled: false, percentage: 0 }, bothDiscount: { enabled: false, percentage: 0 },
+    whatsappCapture: { enabled: false }, birthdayCapture: { popup: { enabled: false } },
+    borderOffer: words,
+  });
+  t.setPopupConfig(popup);
+  t.setGoogleOn(true);
+  t.showSoftPrompt('page_load', null);
+  setWidth(1024);
+  const w = document.getElementById('ccf-push-prompt');
+  if (w) w.getBoundingClientRect = () => ({ left: 300, top: 120, width: 380, height: 330, right: 680, bottom: 450 });
+  jest.advanceTimersByTime(1000);
+  return w;
+}
+const frame = () => document.getElementById('ccf-sk-frame');
+
+beforeAll(() => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+});
+beforeEach(() => { jest.useFakeTimers(); window.Notification = { permission: 'default' }; });
+afterEach(() => { jest.useRealTimers(); document.body.innerHTML = ''; });
+
+describe('offer words (backend)', () => {
+  test('bundle offer: heading, prices and badge, shop currency', () => {
+    const offer = { enabled: true, volume: { heading: 'Mix & match', discountType: 'bundle',
+      tiers: [{ minQty: 2, price: 1699 }, { minQty: 3, price: 2299, badge: 'Best value' }, { minQty: 4, price: 2699 }] } };
+    expect(borderOfferWords(offer, 'INR')).toEqual(WORDS);
+  });
+  test('percent, amount and free offers; default heading left out', () => {
+    const v = (discountType, tiers) => ({ enabled: true, volume: { heading: 'Buy more, save more', discountType, tiers } });
+    expect(borderOfferWords(v('percent', [{ minQty: 2, percent: 10 }]), 'INR')).toEqual(['BUY 2, GET 10% OFF']);
+    expect(borderOfferWords(v('amount', [{ minQty: 3, amount: 200 }]), 'INR')).toEqual(['BUY 3, SAVE ₹200']);
+    expect(borderOfferWords(v('free', [{ minQty: 3, freeQty: 1 }]), 'INR')).toEqual(['BUY 2 GET 1 FREE']);
+    expect(borderOfferWords(v('bxgy', [{ minQty: 2, freeQty: 1 }]), 'INR')).toEqual(['BUY 2 GET 1 FREE']);
+  });
+  test('an off offer or no offer shows nothing', () => {
+    expect(borderOfferWords({ enabled: false, volume: { tiers: [{ minQty: 2, percent: 10 }] } })).toEqual([]);
+    expect(borderOfferWords(null)).toEqual([]);
+    expect(pickBorderOffer(null, [{ enabled: false, volume: { tiers: [{}] } }])).toBeNull();
+  });
+  test('the page offer wins, else the first live one', () => {
+    const a = { enabled: true, volume: { tiers: [{ minQty: 2 }] } };
+    const b = { enabled: true, volume: { tiers: [{ minQty: 3 }] } };
+    expect(pickBorderOffer(b, [a])).toBe(b);
+    expect(pickBorderOffer(null, [{ enabled: false }, a])).toBe(a);
+  });
+  test('seller choices are saved only when valid', () => {
+    expect(sanitizeStyleFields({ ofBorder: 'runner', ofBorderText: ' Sale ', ofBorderColor: '#FF0000' }))
+      .toMatchObject({ ofBorder: 'runner', ofBorderText: 'Sale', ofBorderColor: '#ff0000' });
+    expect(sanitizeStyleFields({ ofBorder: 'spin' })).not.toHaveProperty('ofBorder');
+  });
+});
+
+describe('store popup border', () => {
+  test('default is moving text: words glide round a slim frame', () => {
+    const w = show({ styleId: 'offer_clean' });
+    const f = frame();
+    expect(f).not.toBeNull();
+    expect(f.nextSibling).toBe(w); // behind the card
+    const tp = f.querySelector('textPath');
+    expect(tp.textContent).toContain('MIX & MATCH  •  2 FOR ₹1,699');
+    expect(f.querySelector('animate').getAttribute('attributeName')).toBe('startOffset');
+    expect(f.style.left).toBe('280px'); // 20px frame round the card
+    expect(f.style.width).toBe('420px');
+  });
+  test('ticker bands: one above, one below, moving opposite ways', () => {
+    show({ styleId: 'offer_gift', styleFields: { ofBorder: 'ticker' } });
+    const runs = frame().querySelectorAll('.ccf-sk-tick');
+    expect(runs).toHaveLength(2);
+    expect(runs[1].className).toContain('ccf-sk-tickr');
+    expect(runs[0].textContent).toContain('BEST VALUE');
+  });
+  test('light runner + badge: the badge shows one offer at a time', () => {
+    show({ styleId: 'offer_mint', styleFields: { ofBorder: 'runner' } });
+    expect(frame().querySelector('.ccf-sk-spin')).not.toBeNull();
+    const b = document.getElementById('ccf-sk-badge');
+    expect(b.textContent).toBe('MIX & MATCH');
+    jest.advanceTimersByTime(2600);
+    expect(b.textContent).toBe('2 FOR ₹1,699');
+  });
+  test('off, or no saved offer: no border', () => {
+    show({ styleId: 'offer_clean', styleFields: { ofBorder: 'off' } });
+    expect(frame()).toBeNull();
+    show({ styleId: 'offer_clean' }, []);
+    expect(frame()).toBeNull();
+  });
+  test("the seller's own words replace the offer", () => {
+    show({ styleId: 'offer_clean', styleFields: { ofBorderText: 'DIWALI SALE' } });
+    expect(frame().querySelector('textPath').textContent).toContain('DIWALI SALE');
+    expect(frame().querySelector('textPath').textContent).not.toContain('MIX');
+  });
+  test('the border goes when the popup closes', () => {
+    const w = show({ styleId: 'offer_clean', styleFields: { ofBorder: 'runner' } });
+    w.parentNode.removeChild(w);
+    jest.advanceTimersByTime(400);
+    expect(frame()).toBeNull();
+    expect(document.getElementById('ccf-sk-badge')).toBeNull();
+  });
+  test('words are text, never markup', () => {
+    show({ styleId: 'offer_clean', styleFields: { ofBorder: 'ticker' } }, ['<img src=x onerror=alert(1)>']);
+    expect(frame().querySelector('img')).toBeNull();
+  });
+});

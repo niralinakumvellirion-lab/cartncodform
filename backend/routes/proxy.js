@@ -30,6 +30,7 @@ const { generateDiscount, defaultConfig, publicUnlock } = require('./discounts')
 const { resolvePostOrderColors } = require('../utils/postOrderColors');
 const { publicOffer, offerForProduct } = require('../utils/offers');
 const { loadOffers } = require('../services/offers');
+const { borderOfferWords, pickBorderOffer } = require('../utils/borderOffer');
 const { resolveProductBoxColors } = require('../utils/productBoxColors');
 
 /**
@@ -139,6 +140,15 @@ async function popupEnabledFor(shop) {
     return true;
   }
 }
+// Phase 108s: shop currency for the popup border's prices.
+async function currencyFor(shop) {
+  try {
+    const s = await Store.findOne({ shopDomain: shop }).select('currencyCode').lean();
+    return (s && s.currencyCode) || 'INR';
+  } catch (e) {
+    return 'INR';
+  }
+}
 // Phase 108r: tier prices need the popup details (popup on + seller's choice).
 async function tiersNeedDetailsFor(shop) {
   try {
@@ -158,10 +168,11 @@ router.get('/discount-config', async (req, res) => {
   try {
     const shop = String(req.query.shop || '').trim().toLowerCase();
     // Phase 101b: the Popup switch also hides the birthday banner, which reads only this config.
-    const [found, popupEnabled, needsDetails] = await Promise.all([
+    const [found, popupEnabled, needsDetails, currency] = await Promise.all([
       DiscountConfig.findOne({ shopDomain: shop }).lean(),
       popupEnabledFor(shop),
       tiersNeedDetailsFor(shop),
+      currencyFor(shop),
     ]);
     const doc = found || defaultConfig(shop);
     // Phase 85: the tier widget sends product_id and gets that product's offer (or the all-products offer).
@@ -254,6 +265,8 @@ router.get('/discount-config', async (req, res) => {
         consentText: String((doc.birthdayDiscount && doc.birthdayDiscount.consentText) || "We'll use your birthday only to send you a birthday offer.").slice(0, 200),
       },
       quantityTiers: { ...publicOffer(productOffer, allOffers), ...(needsDetails ? { needsDetails: true } : {}) },
+      // Phase 108s: the seller's offer, as the words that move round the popup border.
+      borderOffer: borderOfferWords(pickBorderOffer(productOffer, allOffers), currency),
       popupCopy: (function () {
         const pc = doc.popupCopy || {};
         const KEYS = [

@@ -761,13 +761,24 @@ const { sanitizeStyleFields, isValidStyleId, normalizeStyleId, normalizeLayout }
 router.get('/:shopDomain/popup', requireAuth, requireStoreOwner, async (req, res) => {
   try {
     const shop = req.params.shopDomain.trim().toLowerCase();
-    const store = await Store.findOne({ shopDomain: shop }, 'popup mobilePopup themeColor');
+    const store = await Store.findOne({ shopDomain: shop }, 'popup mobilePopup themeColor currencyCode');
     if (!store) return res.status(404).json({ error: 'Store not found' });
+    // Phase 108s: the words the popup border shows (the seller's live tier offer).
+    let borderOffer = [];
+    try {
+      const { loadOffers } = require('../services/offers');
+      const { borderOfferWords, pickBorderOffer } = require('../utils/borderOffer');
+      const offers = await loadOffers(shop, { offersMigratedAt: true });
+      borderOffer = borderOfferWords(pickBorderOffer(null, offers), store.currencyCode || 'INR');
+    } catch (e) {
+      borderOffer = [];
+    }
     return res.json({
       popup: store.popup || {},
       mobilePopup: store.mobilePopup || {},
       // Phase 107: the store's own button colour, for "Match my store".
       themeColor: store.themeColor || '',
+      borderOffer,
     });
   } catch (err) {
     console.error('[profiles] GET popup error:', err.message);

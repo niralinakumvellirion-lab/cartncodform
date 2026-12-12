@@ -58,6 +58,10 @@ const OFFER_SHARED = {
   ofWaLabel: { type: 'string', maxLength: 40 },
   ofFieldIcons: { type: 'boolean' },
   ofTitleBar: { type: 'boolean' },
+  // Phase 108s: the seller's discount moving round the border.
+  ofBorder: { type: 'enum', values: ['text', 'ticker', 'runner', 'off'] },
+  ofBorderText: { type: 'string', maxLength: 80 },
+  ofBorderColor: COLOR,
 };
 const offerFields = (own) => Object.assign({}, OFFER_SHARED, own || {});
 const STYLE_EXTRA_FIELDS = {
