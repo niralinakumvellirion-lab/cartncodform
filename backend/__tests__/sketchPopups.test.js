@@ -410,3 +410,28 @@ describe('product page popup timing', () => {
     expect($('ccf-push-prompt')).toBeNull();
   });
 });
+
+// Phase 109a — heading / subtitle saved only on the Mobile tab.
+describe('heading and subtitle from the Mobile tab', () => {
+  test('a computer popup with no heading of its own shows the Mobile tab text', () => {
+    show({ styleId: 'offer_coupon', headline: '', subtext: '' },
+      1024, { styleId: 'classic', headline: 'Save Up To ₹1,297', subtext: 'Terms and condition apply' });
+    const txt = $('ccf-push-prompt').textContent;
+    expect(txt).toContain('Save Up To ₹1,297');
+    expect(txt).toContain('Terms and condition apply');
+    expect(txt).not.toContain('Unlock offer');
+  });
+  test("the computer's own heading wins", () => {
+    show({ styleId: 'offer_coupon', headline: 'Desk title', subtext: '' },
+      1024, { styleId: 'classic', headline: 'Phone title', subtext: 'Phone sub' });
+    const txt = $('ccf-push-prompt').textContent;
+    expect(txt).toContain('Desk title');
+    expect(txt).not.toContain('Phone title');
+    expect(txt).toContain('Phone sub');
+  });
+  test('a phone shows its own text', () => {
+    show({ styleId: 'offer_coupon', headline: '', subtext: '' },
+      375, { styleId: 'classic', headline: 'Save Up To ₹1,297', subtext: 'Terms and condition apply' });
+    expect($('ccf-push-prompt').textContent).toContain('Save Up To ₹1,297');
+  });
+});
