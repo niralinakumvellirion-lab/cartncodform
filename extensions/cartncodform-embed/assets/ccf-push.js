@@ -3035,6 +3035,10 @@
           'linear-gradient(0deg,' + mc + ' 50%,transparent 0) repeat-y left/2px 14px,' +
           'linear-gradient(0deg,' + mc + ' 50%,transparent 0) repeat-y right/2px 14px;');
         march.className = 'ccf-sk-march';
+        // Phase 108g: seller-chosen speed (off / slow / medium / fast).
+        var bSpeed = (ccfStyle.fields || {}).borderSpeed;
+        if (bSpeed === 'off') march.style.animation = 'none';
+        else march.style.animationDuration = ({ slow: 12, medium: 6, fast: 2 }[bSpeed] || 6) + 's';
         // Phase 108c: real see-through cut-outs on both sides.
         var notch = 'radial-gradient(circle 11px at 0 64px, transparent 10.5px, #000 11px) left / 51% 100% no-repeat, ' +
           'radial-gradient(circle 11px at 100% 64px, transparent 10.5px, #000 11px) right / 51% 100% no-repeat';

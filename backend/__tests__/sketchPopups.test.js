@@ -157,3 +157,25 @@ test('Google is a single "Continue with" pill under the button', () => {
   expect(b.style.borderRadius).toBe('999px');
   expect(b.style.width).toBe('100%');
 });
+
+// Phase 108g — seller-controlled Coupon border speed.
+describe('Coupon border speed', () => {
+  const { sanitizeStyleFields } = require('../utils/popupStyles');
+  const march = () => document.querySelector('.ccf-sk-march');
+  test('saved value is kept only when valid', () => {
+    expect(sanitizeStyleFields({ borderSpeed: 'fast' })).toMatchObject({ borderSpeed: 'fast' });
+    expect(sanitizeStyleFields({ borderSpeed: 'turbo' })).not.toHaveProperty('borderSpeed');
+  });
+  test('default is medium (6s)', () => {
+    show({ styleId: 'offer_coupon' });
+    expect(march().style.animationDuration).toBe('6s');
+  });
+  test('slow, fast and off follow the setting', () => {
+    show({ styleId: 'offer_coupon', styleFields: { borderSpeed: 'slow' } });
+    expect(march().style.animationDuration).toBe('12s');
+    show({ styleId: 'offer_coupon', styleFields: { borderSpeed: 'fast' } });
+    expect(march().style.animationDuration).toBe('2s');
+    show({ styleId: 'offer_coupon', styleFields: { borderSpeed: 'off' } });
+    expect(march().style.animationName || march().style.animation).toMatch(/none/);
+  });
+});

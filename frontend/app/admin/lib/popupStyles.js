@@ -428,8 +428,22 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#fff7ed', textColor: '#1c1917', accentColor: '#ea580c' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [],
-    defaultValues: {},
+    // Phase 108g: seller controls the moving dashed border.
+    extraFields: [
+      {
+        key: 'borderSpeed',
+        type: 'select',
+        label: 'Dashed border speed',
+        options: [
+          { value: 'off', label: 'Off (still)' },
+          { value: 'slow', label: 'Slow' },
+          { value: 'medium', label: 'Medium' },
+          { value: 'fast', label: 'Fast' },
+        ],
+        default: 'medium',
+      },
+    ],
+    defaultValues: { borderSpeed: 'medium' },
   },
 
   offer_header: {

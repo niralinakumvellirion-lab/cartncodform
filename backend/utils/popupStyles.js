@@ -95,7 +95,9 @@ const STYLE_EXTRA_FIELDS = {
     sheetRibbon: { type: 'string', maxLength: 30 },
   },
   // Phase 108 — the "Unlock offer" family has no extra fields.
-  offer_clean: {}, offer_gift: {}, offer_sheet: {}, offer_coupon: {},
+  offer_clean: {}, offer_gift: {}, offer_sheet: {},
+  // Phase 108g: how fast the Coupon's dashed border moves.
+  offer_coupon: { borderSpeed: { type: 'enum', values: ['off', 'slow', 'medium', 'fast'] } },
   offer_header: {}, offer_editorial: {}, offer_mint: {}, offer_side: {},
 };
 
