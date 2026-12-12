@@ -222,3 +222,65 @@ describe('Button effect', () => {
     expect(cta().className).not.toMatch(/ccf-sk-(shine|ring|bounce|wiggle)/);
   });
 });
+
+// Phase 108p — every detail of every "Unlock offer" popup is the seller's.
+describe('seller details per style', () => {
+  const { sanitizeStyleFields } = require('../utils/popupStyles');
+  test('colours must be #RRGGBB; texts trimmed; shapes and icons from the list', () => {
+    const out = sanitizeStyleFields({ giftBand: '#AA0011', couponDash: 'red', ofButtonText: '  Claim now  ',
+      ofButtonShape: 'pill', giftIcon: 'crown', ofFieldIcons: false, headerTag: '' });
+    expect(out).toMatchObject({ giftBand: '#aa0011', ofButtonText: 'Claim now', ofButtonShape: 'pill',
+      giftIcon: 'crown', ofFieldIcons: false, headerTag: '' });
+    expect(out).not.toHaveProperty('couponDash');
+    expect(sanitizeStyleFields({ giftIcon: 'skull', ofButtonShape: 'blob' })).toEqual({});
+  });
+  test('shared: button text, shape, box texts, no icons, no title line', () => {
+    show({ styleId: 'offer_mint', styleFields: { ofButtonText: 'Claim now', ofButtonShape: 'pill',
+      ofEmailLabel: 'Your mail', ofPhoneLabel: 'Mobile', ofWaLabel: 'WhatsApp me', ofFieldIcons: false, ofTitleBar: false } });
+    expect($('ccf-offer-btn').textContent).toBe('Claim now');
+    expect($('ccf-offer-btn').style.borderRadius).toBe('999px');
+    expect($('ccf-email-input').placeholder).toMatch(/^Your mail/);
+    expect($('ccf-contact-input').placeholder).toBe('Mobile');
+    expect($('ccf-contact-wa-row').textContent).toBe('WhatsApp me');
+    expect($('ccf-email-input').style.paddingLeft).toBe('14px');
+    expect(document.querySelector('.ccf-sk-bar')).toBeNull();
+  });
+  test('Gift Box: icon, banner colour, confetti off', () => {
+    show({ styleId: 'offer_gift', styleFields: { giftIcon: 'heart', giftBand: '#7c2d12', giftConfetti: false } });
+    const svg = document.querySelector('.ccf-sk-float svg');
+    expect(svg.innerHTML).toMatch(/M30 54S4 38/);
+    expect(document.querySelectorAll('.ccf-sk-fall').length).toBe(0);
+    // jsdom drops gradient backgrounds; the colour goes in via ccfHex.
+    expect(SCRIPT).toMatch(/linear-gradient\(160deg,' \+\s*ccfHex\(skF\.giftBand, '#2e2873'\)/);
+  });
+  test('Coupon: dash colour, cut-outs off', () => {
+    const w = show({ styleId: 'offer_coupon', styleFields: { couponDash: '#123456', couponCutouts: false } });
+    expect(SCRIPT).toMatch(/var mc = ccfHex\(skF\.couponDash, '#fdba74'\)/);
+    expect(String(w.style.mask || '')).not.toMatch(/radial-gradient/);
+  });
+  test('Colour Header: colour, small text, still', () => {
+    show({ styleId: 'offer_header', styleFields: { headerColor: '#7e22ce', headerTag: 'DIWALI', headerFlow: false } });
+    expect(document.querySelector('.ccf-sk-flow')).toBeNull();
+    expect(document.body.innerHTML).toMatch(/DIWALI/);
+    expect(document.body.innerHTML).toMatch(/#7e22ce/);
+  });
+  test('Editorial shadows, Mint border, Side edge, Clean shadow, Sheet handle', () => {
+    let w = show({ styleId: 'offer_editorial', styleFields: { editShadow: '#dc2626', editBtnShadow: '#2563eb' } });
+    expect(w.getAttribute('style')).toMatch(/8px 8px 0 (#dc2626|rgb\(220, 38, 38\))/);
+    expect($('ccf-offer-btn').getAttribute('style')).toMatch(/3px 3px 0 (#2563eb|rgb\(37, 99, 235\))/);
+    document.body.innerHTML = '';
+    w = show({ styleId: 'offer_mint', styleFields: { mintBorder: '#0ea5e9', mintFade: false } });
+    expect(w.getAttribute('style')).toMatch(/#0ea5e9|rgb\(14, 165, 233\)/);
+    expect(w.getAttribute('style')).not.toMatch(/#ffffff 60%/);
+    document.body.innerHTML = '';
+    show({ styleId: 'offer_side', styleFields: { sideEdge: '#111111', sideEdge2: '#eeeeee', sideMove: false } });
+    expect(document.querySelector('.ccf-sk-edge')).toBeNull();
+    expect(document.body.innerHTML).toMatch(/#eeeeee|rgb\(238, 238, 238\)/);
+    document.body.innerHTML = '';
+    w = show({ styleId: 'offer_clean', styleFields: { cleanShadow: 'none' } });
+    expect(w.style.boxShadow).toBe('none');
+    document.body.innerHTML = '';
+    show({ styleId: 'offer_clean', mobileStyleOverride: true }, 375, { styleId: 'offer_sheet', styleFields: { sheetHandle: false } });
+    expect(document.querySelector('.ccf-sk-pulse')).toBeNull();
+  });
+});

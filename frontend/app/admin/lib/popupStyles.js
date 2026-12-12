@@ -63,6 +63,24 @@ const BUTTON_EFFECT_FIELD = {
   ],
   default: 'style',
 };
+// Phase 108p: every "Unlock offer" detail is the seller's. Shared rows
+// first come after each style's own rows (see offerExtra below).
+const OFFER_SHARED_FIELDS = [
+  { key: 'ofButtonText', type: 'text', label: 'Button text', default: 'Get my offer', maxLength: 30 },
+  { key: 'ofButtonShape', type: 'select', label: 'Button shape', default: 'rounded',
+    options: [{ value: 'square', label: 'Square' }, { value: 'rounded', label: 'Rounded' }, { value: 'pill', label: 'Pill' }] },
+  BUTTON_EFFECT_FIELD,
+  CORNER_RADIUS_FIELD,
+  { key: 'ofEmailLabel', type: 'text', label: 'Email box text', default: 'Email', maxLength: 30 },
+  { key: 'ofPhoneLabel', type: 'text', label: 'Phone box text', default: 'Contact no', maxLength: 30 },
+  { key: 'ofWaLabel', type: 'text', label: 'WhatsApp line', default: 'This is my WhatsApp no', maxLength: 40 },
+  { key: 'ofFieldIcons', type: 'boolean', label: 'Icons in boxes', default: true },
+];
+const TITLE_BAR_FIELD = { key: 'ofTitleBar', type: 'boolean', label: 'Line under title', default: true };
+const offerExtra = (own, noTitleBar) => [...own, ...OFFER_SHARED_FIELDS, ...(noTitleBar ? [] : [TITLE_BAR_FIELD])];
+const OFFER_DEFAULTS = { buttonEffect: 'style', ofButtonShape: 'rounded', ofFieldIcons: true, ofTitleBar: true };
+const COLOR_FIELD = (key, label, def) => ({ key, type: 'color', label, default: def });
+const ONOFF = (key, label) => ({ key, type: 'boolean', label, default: true });
 export const POPUP_STYLES = {
   classic: {
     id: 'classic',
@@ -405,8 +423,9 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#ffffff', textColor: '#111827', accentColor: '#111827' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [CORNER_RADIUS_FIELD, BUTTON_EFFECT_FIELD],
-    defaultValues: { buttonEffect: 'style' },
+    extraFields: offerExtra([{ key: 'cleanShadow', type: 'select', label: 'Shadow', default: 'soft',
+      options: [{ value: 'none', label: 'None' }, { value: 'soft', label: 'Soft' }, { value: 'strong', label: 'Strong' }] }]),
+    defaultValues: { ...OFFER_DEFAULTS },
   },
 
   offer_gift: {
@@ -418,8 +437,14 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#ffffff', textColor: '#111827', accentColor: '#e11d48' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [CORNER_RADIUS_FIELD, BUTTON_EFFECT_FIELD],
-    defaultValues: { buttonEffect: 'style' },
+    extraFields: offerExtra([
+      { key: 'giftIcon', type: 'icon', label: 'Gift icon', default: 'gift',
+        options: [{ value: 'gift', label: 'Gift' }, { value: 'star', label: 'Star' }, { value: 'heart', label: 'Heart' },
+          { value: 'tag', label: 'Tag' }, { value: 'percent', label: 'Percent' }, { value: 'crown', label: 'Crown' }] },
+      COLOR_FIELD('giftBand', 'Banner colour', '#2e2873'),
+      ONOFF('giftConfetti', 'Falling confetti'),
+    ]),
+    defaultValues: { ...OFFER_DEFAULTS },
   },
 
   offer_sheet: {
@@ -432,8 +457,8 @@ export const POPUP_STYLES = {
     layoutType: 'sheet',
     defaultColors: { bgColor: '#ffffff', textColor: '#111827', accentColor: '#2563eb' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [CORNER_RADIUS_FIELD, BUTTON_EFFECT_FIELD],
-    defaultValues: { buttonEffect: 'style' },
+    extraFields: offerExtra([ONOFF('sheetHandle', 'Drag handle')]),
+    defaultValues: { ...OFFER_DEFAULTS },
   },
 
   offer_coupon: {
@@ -446,7 +471,7 @@ export const POPUP_STYLES = {
     defaultColors: { bgColor: '#fff7ed', textColor: '#1c1917', accentColor: '#ea580c' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
     // Phase 108g: seller controls the moving dashed border.
-    extraFields: [
+    extraFields: offerExtra([
       {
         key: 'borderSpeed',
         type: 'select',
@@ -459,10 +484,10 @@ export const POPUP_STYLES = {
         ],
         default: 'medium',
       },
-      CORNER_RADIUS_FIELD,
-      BUTTON_EFFECT_FIELD,
-    ],
-    defaultValues: { borderSpeed: 'medium', buttonEffect: 'style' },
+      COLOR_FIELD('couponDash', 'Dashed border colour', '#fdba74'),
+      ONOFF('couponCutouts', 'Side cut-outs'),
+    ]),
+    defaultValues: { ...OFFER_DEFAULTS, borderSpeed: 'medium' },
   },
 
   offer_header: {
@@ -474,8 +499,12 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#ffffff', textColor: '#0f172a', accentColor: '#0284c7' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [CORNER_RADIUS_FIELD, BUTTON_EFFECT_FIELD],
-    defaultValues: { buttonEffect: 'style' },
+    extraFields: offerExtra([
+      COLOR_FIELD('headerColor', 'Header colour', null),
+      { key: 'headerTag', type: 'text', label: 'Small text above title', default: 'EXCLUSIVE', maxLength: 24 },
+      ONOFF('headerFlow', 'Moving header colour'),
+    ], true),
+    defaultValues: { ...OFFER_DEFAULTS },
   },
 
   offer_editorial: {
@@ -487,8 +516,11 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#fffdf5', textColor: '#0a0a0a', accentColor: '#0a0a0a' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [CORNER_RADIUS_FIELD, BUTTON_EFFECT_FIELD],
-    defaultValues: { buttonEffect: 'style' },
+    extraFields: offerExtra([
+      COLOR_FIELD('editShadow', 'Card shadow colour', '#0a0a0a'),
+      COLOR_FIELD('editBtnShadow', 'Button shadow colour', '#facc15'),
+    ]),
+    defaultValues: { ...OFFER_DEFAULTS },
   },
 
   offer_mint: {
@@ -500,8 +532,8 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#f0fdf4', textColor: '#052e16', accentColor: '#16a34a' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [CORNER_RADIUS_FIELD, BUTTON_EFFECT_FIELD],
-    defaultValues: { buttonEffect: 'style' },
+    extraFields: offerExtra([COLOR_FIELD('mintBorder', 'Border colour', '#bbf7d0'), ONOFF('mintFade', 'Fade to white')]),
+    defaultValues: { ...OFFER_DEFAULTS },
   },
 
   offer_side: {
@@ -513,8 +545,12 @@ export const POPUP_STYLES = {
     layoutType: 'card',
     defaultColors: { bgColor: '#ffffff', textColor: '#1e1b4b', accentColor: '#4f46e5' },
     supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
-    extraFields: [CORNER_RADIUS_FIELD, BUTTON_EFFECT_FIELD],
-    defaultValues: { buttonEffect: 'style' },
+    extraFields: offerExtra([
+      COLOR_FIELD('sideEdge', 'Edge colour', null),
+      COLOR_FIELD('sideEdge2', 'Edge second colour', '#06b6d4'),
+      ONOFF('sideMove', 'Moving edge'),
+    ]),
+    defaultValues: { ...OFFER_DEFAULTS },
   },
 
   gift_box: {

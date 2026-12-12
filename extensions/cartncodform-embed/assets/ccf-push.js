@@ -421,18 +421,21 @@
     var fx = root.getAttribute('data-ccf-sk-fx') || '';
     var id = root.getAttribute('data-ccf-style') || '';
     var cta = offerEl || allowEl;
+    var F = root.__ccfF || {};
     if (offerEl && allowEl) allowEl.style.display = 'none';
     if (denyEl) denyEl.style.display = 'none';
     var brand = root.querySelectorAll('.ccf-branding');
     for (var i = 0; i < brand.length; i++) brand[i].style.display = 'none';
     if (cta) {
-      cta.textContent = ccfCopy('captureButton', 'Get my offer', {});
+      cta.textContent = F.ofButtonText || ccfCopy('captureButton', 'Get my offer', {});
       cta.setAttribute('aria-label', cta.textContent);
       var ed = id === 'offer_editorial';
+      // Phase 108p: seller's button shape and (Editorial) button shadow colour.
+      var btnR = { square: '2px', pill: '999px' }[F.ofButtonShape] || (ed ? '6px' : '8px');
       cta.style.cssText = 'display:block;width:100%;height:46px;margin:4px 0 0;padding:0 14px;border:none;' +
-        'border-radius:' + (ed ? '6px' : '8px') + ';background:' + acc + ';color:' + fgOn(acc) + ';font-size:15px;' +
+        'border-radius:' + btnR + ';background:' + acc + ';color:' + fgOn(acc) + ';font-size:15px;' +
         'font-weight:800;font-family:inherit;cursor:pointer;box-sizing:border-box;' +
-        'box-shadow:' + (ed ? '3px 3px 0 #facc15' : '0 6px 16px rgba(0,0,0,0.18)') + ';';
+        'box-shadow:' + (ed ? '3px 3px 0 ' + ccfHex(F.editBtnShadow, '#facc15') : '0 6px 16px rgba(0,0,0,0.18)') + ';';
       if (fx) cta.className = (cta.className ? cta.className + ' ' : '') + 'ccf-sk-' + fx;
       if (fx === 'ring') cta.style.setProperty('--ccf-sk-ring', acc + '80');
     }
@@ -441,9 +444,11 @@
     Object.keys(icons).forEach(function (fid) {
       var f = root.querySelector('#' + fid);
       if (!f || !f.parentNode) return;
-      f.placeholder = fid === 'ccf-email-input' ? f.placeholder.replace(/^Your email/, 'Email') : 'Contact no';
+      var noIc = F.ofFieldIcons === false;
+      f.placeholder = fid === 'ccf-email-input' ? f.placeholder.replace(/^(Your email|Email)/, F.ofEmailLabel || 'Email')
+        : (F.ofPhoneLabel || 'Contact no');
       f.style.height = '44px';
-      f.style.paddingLeft = '40px';
+      f.style.paddingLeft = noIc ? '14px' : '40px';
       f.style.borderRadius = id === 'offer_editorial' ? '6px' : '8px';
       f.style.marginBottom = '10px';
       var box = document.createElement('div');
@@ -455,10 +460,10 @@
       ic.style.cssText = 'position:absolute;left:14px;top:14px;display:flex;opacity:0.55;pointer-events:none;';
       ic.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
         'stroke-linecap="round" stroke-linejoin="round"><path d="' + icons[fid] + '"/></svg>';
-      box.appendChild(ic);
+      if (!noIc) box.appendChild(ic);
     });
     var wa = root.querySelector('#ccf-contact-wa-row span');
-    if (wa) wa.textContent = 'This is my WhatsApp no';
+    if (wa) wa.textContent = F.ofWaLabel || 'This is my WhatsApp no';
     // Phase 108o: Google sits inside the email field (right). Tapping the
     // email field opens Google sign-in once; if the shopper closes it they
     // can still type. The G stays there to try again.
@@ -705,6 +710,24 @@
   // WCAG relative luminance then contrast ratio vs white → '#FFFFFF' or '#171A22'.
   // Parity-tested with backend/utils/bannerColors.js resolveBannerColors.
   // Phase 107: lighten (amt > 0) or darken (amt < 0) a #RRGGBB colour.
+  // Phase 108p: seller colour if valid #RRGGBB, else the default.
+  function ccfHex(v, d) { return /^#[0-9a-f]{6}$/i.test(v || '') ? v : d; }
+  // Phase 108p: Gift Box icon choices (60×58). Colours are validated hex.
+  function ccfGiftIconSvg(kind, acc) {
+    var gold = '#fbbf24';
+    var body = {
+      star: '<path d="M30 3l8 17 18 2-13 12 4 18-17-9-17 9 4-18L4 22l18-2z" fill="' + acc + '" stroke="' + gold + '" stroke-width="3" stroke-linejoin="round"/>',
+      heart: '<path d="M30 54S4 38 4 20C4 10 12 4 20 4c5 0 8 3 10 6 2-3 5-6 10-6 8 0 16 6 16 16 0 18-26 34-26 34z" fill="' + acc + '" stroke="' + gold + '" stroke-width="3"/>',
+      tag: '<path d="M8 6h22l24 24-24 24L6 30V8a2 2 0 012-2z" fill="' + acc + '" stroke="' + gold + '" stroke-width="3" stroke-linejoin="round"/><circle cx="18" cy="18" r="5" fill="#ffffff"/>',
+      percent: '<circle cx="30" cy="29" r="26" fill="' + acc + '" stroke="' + gold + '" stroke-width="3"/><circle cx="21" cy="20" r="5" fill="#ffffff"/>' +
+        '<circle cx="39" cy="38" r="5" fill="#ffffff"/><path d="M40 17L20 41" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>',
+      crown: '<path d="M6 46L4 14l14 12L30 6l12 20 14-12-2 32z" fill="' + gold + '" stroke="' + ccfShade(gold, -0.3) + '" stroke-width="2" stroke-linejoin="round"/>' +
+        '<rect x="6" y="46" width="48" height="8" rx="3" fill="' + acc + '"/><circle cx="30" cy="30" r="5" fill="' + acc + '"/>'
+    }[kind] || ('<rect x="0" y="14" width="60" height="15" rx="4" fill="' + ccfShade(acc, 0.25) + '"/>' +
+      '<rect x="5" y="28" width="50" height="30" rx="6" fill="' + acc + '"/><rect x="25" y="14" width="10" height="44" fill="' + gold + '"/>' +
+      '<path d="M30 14c-6-12-20-14-18-4 1 5 10 5 18 4zM30 14c6-12 20-14 18-4-1 5-10 5-18 4z" fill="none" stroke="' + gold + '" stroke-width="4"/>');
+    return '<svg width="60" height="58" viewBox="0 0 60 58" aria-hidden="true">' + body + '</svg>';
+  }
   function ccfShade(hex, amt) {
     if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return hex;
     var n = parseInt(hex.slice(1), 16);
@@ -2984,6 +3007,9 @@
       }[skId];
       var skPal = ccfProPalette(SK[0], SK[1], SK[2]);
       var skAcc = /^#[0-9a-f]{6}$/i.test(skPal.accent || '') ? skPal.accent : SK[2];
+      // Phase 108p: the seller's details for this look.
+      var skF = ccfStyle.fields || {};
+      wrap.__ccfF = skF;
       if (!cfg.headline) headline = 'Unlock offer';
       skPal.inputBg = skPal.dark ? 'rgba(255,255,255,0.08)' : (skId === 'gift' ? '#f3f4f6' : '#ffffff');
       skPal.inputBorder = skId === 'editorial' ? '#0a0a0a' : (skPal.dark ? 'rgba(255,255,255,0.2)' : '#e5e7eb');
@@ -2993,7 +3019,10 @@
       wrap.setAttribute('data-ccf-style', ccfStyle.id);
       wrap.setAttribute('data-ccf-social', 'row');
       wrap.setAttribute('data-ccf-dark', skPal.dark ? '1' : '0');
-      var skBg = skId === 'mint' ? 'linear-gradient(180deg,' + skPal.bg + ',#ffffff 60%)' : skPal.bg;
+      var skBg = skId === 'mint' && skF.mintFade !== false ? 'linear-gradient(180deg,' + skPal.bg + ',#ffffff 60%)' : skPal.bg;
+      var skShadow = skId === 'editorial' ? '8px 8px 0 ' + ccfHex(skF.editShadow, '#0a0a0a')
+        : skId === 'clean' && skF.cleanShadow === 'none' ? 'none'
+          : skId === 'clean' && skF.cleanShadow === 'strong' ? '0 30px 80px rgba(0,0,0,0.55)' : '0 24px 60px rgba(0,0,0,0.35)';
       // Phase 108o: seller's corner radius, else the look's own.
       var skRadIn = (ccfStyle.fields || {}).cornerRadius;
       var skRad = (typeof skRadIn === 'number' && isFinite(skRadIn)) ? Math.max(0, Math.min(32, skRadIn))
@@ -3006,8 +3035,8 @@
           : 'top:50%;left:50%;transform:translate(-50%,-50%);width:' + (isMobile ? 'min(340px, calc(100vw - 32px))' : '380px') +
             ';max-height:calc(100vh - 24px);overflow-y:auto;overflow-x:hidden;border-radius:' + skRad + 'px' +
             ';padding:22px ' + skPadX + 'px ' + (skId === 'side' ? '' : '') + '20px' + (skId === 'side' ? ' ' + (skPadX + 6) + 'px' : '') +
-            ';box-shadow:' + (skId === 'editorial' ? '8px 8px 0 #0a0a0a' : '0 24px 60px rgba(0,0,0,0.35)'),
-        skId === 'editorial' ? 'border:2px solid #0a0a0a' : (skId === 'mint' ? 'border:1px solid #bbf7d0' : '')
+            ';box-shadow:' + skShadow,
+        skId === 'editorial' ? 'border:2px solid #0a0a0a' : (skId === 'mint' ? 'border:1px solid ' + ccfHex(skF.mintBorder, '#bbf7d0') : '')
       ].join(';');
       overlay = ccfProOverlay(skSheet ? 0.4 : 0.5, 2);
       var skPre = [];
@@ -3020,19 +3049,18 @@
       if (skId === 'gift') {
         var gBandH = 84;
         var band = skMk('div', 'position:relative;height:' + gBandH + 'px;margin:-22px -' + skPadX + 'px 30px;overflow:hidden;' +
-          'background:radial-gradient(circle at 20% 30%, rgba(255,255,255,0.12) 0 1.5px, transparent 2.5px) 0 0/16px 16px,linear-gradient(160deg,#2e2873,#141139);');
+          'background:radial-gradient(circle at 20% 30%, rgba(255,255,255,0.12) 0 1.5px, transparent 2.5px) 0 0/16px 16px,linear-gradient(160deg,' +
+          ccfHex(skF.giftBand, '#2e2873') + ',' + ccfShade(ccfHex(skF.giftBand, '#2e2873'), -0.55) + ');');
         band.setAttribute('aria-hidden', 'true');
         [[24, '#fbbf24', 0], [70, skAcc, 0.5], [120, '#38bdf8', 1], [180, '#34d399', 1.5], [230, '#fbbf24', 0.8], [150, '#a78bfa', 1.9], [290, skAcc, 1.2]]
           .forEach(function (c) {
+            if (skF.giftConfetti === false) return;
             var f = skMk('span', 'left:' + c[0] + 'px;background:' + c[1] + ';animation-delay:' + c[2] + 's;');
             f.className = 'ccf-sk-fall';
             band.appendChild(f);
           });
         var gift = skMk('div', 'position:absolute;left:50%;bottom:-26px;margin-left:-30px;width:60px;height:58px;' +
-          'filter:drop-shadow(0 8px 10px rgba(0,0,0,0.25));',
-          '<svg width="60" height="58" viewBox="0 0 60 58" aria-hidden="true"><rect x="0" y="14" width="60" height="15" rx="4" fill="' + ccfShade(skAcc, 0.25) + '"/>' +
-          '<rect x="5" y="28" width="50" height="30" rx="6" fill="' + skAcc + '"/><rect x="25" y="14" width="10" height="44" fill="#fbbf24"/>' +
-          '<path d="M30 14c-6-12-20-14-18-4 1 5 10 5 18 4zM30 14c6-12 20-14 18-4-1 5-10 5-18 4z" fill="none" stroke="#fbbf24" stroke-width="4"/></svg>');
+          'filter:drop-shadow(0 8px 10px rgba(0,0,0,0.25));', ccfGiftIconSvg(skF.giftIcon, skAcc));
         gift.className = 'ccf-sk-float';
         var bandWrap = skMk('div', 'position:relative;');
         bandWrap.appendChild(band);
@@ -3042,17 +3070,19 @@
         gift.style.position = 'static'; gift.style.marginLeft = '0';
         bandWrap.appendChild(giftHolder);
         skPre.push(bandWrap);
-      } else if (skSheet) {
+      } else if (skSheet && skF.sheetHandle !== false) {
         var hdl = skMk('div', 'width:44px;height:5px;border-radius:5px;background:#cbd5e1;margin:0 auto 14px;');
         hdl.className = 'ccf-sk-pulse';
         hdl.setAttribute('aria-hidden', 'true');
         skPre.push(hdl);
       } else if (skId === 'header') {
-        var hb = skMk('div', 'margin:-22px -' + skPadX + 'px 16px;padding:24px ' + skPadX + 'px 20px;color:#ffffff;' +
-          'background:linear-gradient(120deg,' + ccfShade(skAcc, -0.25) + ',' + skAcc + ',' + ccfShade(skAcc, 0.3) + ',' + ccfShade(skAcc, -0.25) + ');');
-        hb.className = 'ccf-sk-flow';
+        var hc = ccfHex(skF.headerColor, skAcc);
+        var hb = skMk('div', 'margin:-22px -' + skPadX + 'px 16px;padding:24px ' + skPadX + 'px 20px;color:' + fgOn(hc) + ';' +
+          'background:linear-gradient(120deg,' + ccfShade(hc, -0.25) + ',' + hc + ',' + ccfShade(hc, 0.3) + ',' + ccfShade(hc, -0.25) + ');');
+        if (skF.headerFlow !== false) hb.className = 'ccf-sk-flow';
         var hbE = skMk('div', 'font-size:11px;font-weight:700;letter-spacing:0.14em;opacity:0.85;margin-bottom:4px;');
-        hbE.textContent = 'EXCLUSIVE';
+        hbE.textContent = typeof skF.headerTag === 'string' ? skF.headerTag : 'EXCLUSIVE';
+        if (!hbE.textContent) hbE.style.display = 'none';
         var hbT = skMk('div', 'font-size:24px;font-weight:800;letter-spacing:-0.02em;line-height:1.15;padding-right:34px;');
         hbT.id = 'ccf-prompt-text';
         hbT.textContent = headline;
@@ -3064,7 +3094,7 @@
         before: skPre, inputRadius: skId === 'editorial' ? '6px' : '8px', noHeadline: skId === 'header'
       });
       if (skId === 'coupon') {
-        var mc = '#fdba74';
+        var mc = ccfHex(skF.couponDash, '#fdba74');
         var march = skMk('div', 'position:absolute;inset:6px;border-radius:6px;pointer-events:none;background:' +
           'linear-gradient(90deg,' + mc + ' 50%,transparent 0) repeat-x top/14px 2px,' +
           'linear-gradient(90deg,' + mc + ' 50%,transparent 0) repeat-x bottom/14px 2px,' +
@@ -3078,21 +3108,22 @@
         // Phase 108c: real see-through cut-outs on both sides.
         var notch = 'radial-gradient(circle 11px at 0 64px, transparent 10.5px, #000 11px) left / 51% 100% no-repeat, ' +
           'radial-gradient(circle 11px at 100% 64px, transparent 10.5px, #000 11px) right / 51% 100% no-repeat';
-        wrap.style.webkitMask = notch;
-        wrap.style.mask = notch;
+        if (skF.couponCutouts !== false) { wrap.style.webkitMask = notch; wrap.style.mask = notch; }
         march.setAttribute('aria-hidden', 'true');
         wrap.appendChild(march);
       }
       if (skId === 'side') {
+        var e1 = ccfHex(skF.sideEdge, skAcc), e2 = ccfHex(skF.sideEdge2, '#06b6d4');
         var edge = skMk('div', 'position:absolute;left:0;top:0;bottom:0;width:6px;background:linear-gradient(180deg,' +
-          skAcc + ',#06b6d4,' + skAcc + ');');
-        edge.className = 'ccf-sk-edge';
+          e1 + ',' + e2 + ',' + e1 + ');');
+        if (skF.sideMove !== false) edge.className = 'ccf-sk-edge';
         edge.setAttribute('aria-hidden', 'true');
         wrap.appendChild(edge);
       }
       wrap.appendChild(skBody);
       // Title underline with a short accent bar (not on the header look).
       var skHead = skId === 'header' ? null : skBody.querySelector('#ccf-prompt-text');
+      if (skHead && skF.ofTitleBar === false) { skHead.style.paddingRight = '34px'; skHead = null; }
       if (skHead) {
         skHead.style.position = 'relative';
         skHead.style.paddingBottom = '10px';
