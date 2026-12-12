@@ -307,7 +307,7 @@ function offerForProduct(offers, productId) {
  *   target { mode:'all', exclude:[ids] }       — every product except those picked by other ON offers
  * Throws when it would be too big for the function.
  */
-function functionConfig(offer, offers) {
+function functionConfig(offer, offers, opts) {
   const v = offer.volume || {};
   let target;
   if (offer.target && offer.target.mode === 'products') {
@@ -327,6 +327,8 @@ function functionConfig(offer, offers) {
     tiers: Array.isArray(v.tiers) ? v.tiers : [],
     target,
     ...(normalizeDiscountType(v.discountType) === 'bxgy' ? { freeItems: functionFreeItems(v.freeItems) } : {}),
+    // Phase 108r: only carts marked _ccf_details=1 (popup filled) get it.
+    ...(opts && opts.needsDetails ? { needsDetails: true } : {}),
   });
   if (Buffer.byteLength(json, 'utf8') > MAX_CONFIG_BYTES)
     throw new Error('This offer has too many products and tiers for Shopify. Pick fewer products.');

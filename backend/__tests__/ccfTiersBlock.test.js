@@ -1016,3 +1016,25 @@ describe('ccf-tiers.js follows "Find my size"', () => {
     expect(vals).toEqual(['Red', 'L', 'Blue', 'L']);
   });
 });
+
+// Phase 108r — tier prices need the popup details.
+describe('Unlock prices note', () => {
+  test('shows when the seller asks for details and the shopper has not given them', () => {
+    localStorage.removeItem('ccf_details');
+    setupDOM(makeConfig({ needsDetails: true }));
+    const lock = document.querySelector('.ccf-qt-lock');
+    expect(lock).not.toBeNull();
+    let fired = false;
+    document.addEventListener('ccf:open-offer', () => { fired = true; }, { once: true });
+    lock.querySelector('button').click();
+    expect(fired).toBe(true);
+  });
+  test('hidden once details are saved, and when not asked', () => {
+    localStorage.setItem('ccf_details', '1');
+    setupDOM(makeConfig({ needsDetails: true }));
+    expect(document.querySelector('.ccf-qt-lock')).toBeNull();
+    localStorage.removeItem('ccf_details');
+    setupDOM(makeConfig({}));
+    expect(document.querySelector('.ccf-qt-lock')).toBeNull();
+  });
+});

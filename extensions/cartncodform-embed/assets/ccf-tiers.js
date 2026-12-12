@@ -552,6 +552,31 @@
 
       wrap.appendChild(headingRow);
 
+      // Phase 108r: seller gives these prices only after the popup details.
+      var needsDet = false;
+      try { needsDet = !!(config && config.needsDetails) && localStorage.getItem('ccf_details') !== '1'; } catch (e) { needsDet = false; }
+      if (needsDet) {
+        var lock = document.createElement('div');
+        lock.className = 'ccf-qt-lock';
+        lock.setAttribute('role', 'note');
+        lock.style.cssText = 'display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:10px 12px;border-radius:10px;' +
+          'background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;font-size:13px;line-height:1.35;';
+        var lt = document.createElement('span');
+        lt.style.cssText = 'flex:1;min-width:0;';
+        lt.textContent = 'Share your details to unlock these prices.';
+        var lb = document.createElement('button');
+        lb.type = 'button';
+        lb.className = 'ccf-qt-unlock-btn';
+        lb.textContent = 'Unlock prices';
+        lb.style.cssText = 'flex:none;border:none;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:700;' +
+          'cursor:pointer;background:#ea580c;color:#ffffff;font-family:inherit;';
+        lb.addEventListener('click', function () {
+          try { document.dispatchEvent(new CustomEvent('ccf:open-offer')); } catch (e) {}
+        });
+        lock.appendChild(lt); lock.appendChild(lb);
+        wrap.appendChild(lock);
+      }
+
       if (layout === 'rows') {
         renderRows();
         return;
@@ -1230,6 +1255,10 @@
 
     // "Find my size" picked a size: every item in the per-item picker switches to that size
     // (keeping its colour), when such a variant exists.
+    // Phase 108r: details saved in the popup → drop the "Unlock prices" note.
+    document.addEventListener('ccf:details-saved', function () {
+      if (wrap.querySelector('.ccf-qt-lock')) render();
+    });
     document.addEventListener('ccf:size-selected', function (e) {
       var d = e.detail || {};
       if (!pickerOn || !product || !Array.isArray(product.options) || d.value == null) return;

@@ -1913,10 +1913,17 @@ function StyleCardPreview({
     const fxName = !pickFx || pickFx === 'style' ? ownFx : pickFx === 'none' ? '' : pickFx;
     const ctaFx = fxName ? 'ccfp-' + fxName : '';
     const lineCol = dark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.08)';
+    // Phase 108r: details saved, no code — same thank-you as ccf-push.js ccfOfferThanks.
     const body = swapped ? (
-      <UnlockedView styleId="gift_box" dark={dark} percentage={unlockedInfo.percentage}
-        expiryDays={unlockedInfo.expiryDays} code={unlockedInfo.code}
-        showRedirectingBadge={step === 'redirecting'} />
+      <div role="status" style={{ textAlign: 'center', padding: '18px 4px 8px' }}>
+        <div style={{ width: 56, height: 56, borderRadius: '50%', margin: '0 auto 14px', display: 'flex',
+          alignItems: 'center', justifyContent: 'center', background: acc }}>
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={isDarkColor(acc) ? '#ffffff' : '#111827'}
+            strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
+        </div>
+        <div style={{ fontSize: 20, fontWeight: 800, marginBottom: 6 }}>You’re all set!</div>
+        <div style={{ fontSize: 14, opacity: 0.75 }}>Thanks — we’ve saved your details.</div>
+      </div>
     ) : (
       <>
         {v !== 'header' && (
@@ -2857,7 +2864,9 @@ export default function Settings({ shop, mode = 'settings' }) {
   const [previewEmail, setPreviewEmail] = useState('');
 
   // ccfDiscountEnabled()/ccfShowEmailField()/ccfShowWhatsappField() equivalents.
-  const previewShowEmailField = discountRules.email.enabled;
+  // Phase 108r: "Unlock offer" popups always ask for the email and never give a code.
+  const previewIsOffer = (POPUP_STYLES[activeStyleId] || {}).family === 'offer';
+  const previewShowEmailField = previewIsOffer || discountRules.email.enabled;
   const previewShowWaField = !!(discountRules.whatsappCapture?.enabled);
   // ccf-push.js: Top Bar never shows a discount (no room for the unlocked
   // state). Computed here (not just inside the preview's button-label logic)
@@ -2876,10 +2885,10 @@ export default function Settings({ shop, mode = 'settings' }) {
   const rulePct = (r) => (r && r.enabled && r.percentage) ? r.percentage : 0;
   // A code is minted only when the selected action's rule is enabled; else the
   // storefront closes after subscribing ("no discount configured").
-  const previewMintsCode = activeStyleId !== 'top_bar' && !!previewRule.enabled;
+  const previewMintsCode = previewIsOffer || (activeStyleId !== 'top_bar' && !!previewRule.enabled);
   // ccfFieldPct('emailDiscount'): the "(get N% off)" hint on the email input.
   const previewEmailPct = rulePct(discountRules.email);
-  const previewEmailHint = previewEmailPct ? ` (get ${previewEmailPct}% off)` : '';
+  const previewEmailHint = previewEmailPct && !previewIsOffer ? ` (get ${previewEmailPct}% off)` : '';
   // Colour Block's figure: max over the real enabled rules (ccf-push cbPct).
   const previewOfferPct = Math.max(rulePct(discountRules.push), rulePct(discountRules.email));
   const previewUnlockedInfo = {
@@ -4047,6 +4056,27 @@ export default function Settings({ shop, mode = 'settings' }) {
     }
   }
 
+  // Phase 108r: tier discount only for shoppers who filled the popup. Saves at once.
+  const tiersNeedDetails = popup.tiersNeedDetails === true;
+  async function toggleTiersNeedDetails() {
+    const next = !tiersNeedDetails;
+    setSwitchSaving(true);
+    setSwitchError('');
+    try {
+      await apiSend(`/api/profiles/${encodeURIComponent(shop)}/popup`, 'PATCH', { tiersNeedDetails: next });
+      setPopup((p) => ({ ...p, tiersNeedDetails: next }));
+      setBaseline((b) => {
+        if (b === null) return b;
+        const o = JSON.parse(b);
+        o.popup = { ...(o.popup || {}), tiersNeedDetails: next };
+        return JSON.stringify(o);
+      });
+    } catch (e) {
+      setSwitchError(e.message || 'Could not change the setting');
+    } finally {
+      setSwitchSaving(false);
+    }
+  }
   const popupSwitchCard = (
     <section className="st-card" aria-label="Popup on or off" style={{ padding: '12px 16px', marginBottom: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -4069,6 +4099,22 @@ export default function Settings({ shop, mode = 'settings' }) {
           <span style={{ position: 'absolute', top: 2, left: popupOn ? 22 : 2, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
         </button>
       </div>
+      {popupOn && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10, paddingTop: 10, borderTop: '1px solid #f1f1f1' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: '#303030' }}>Tier discount only after popup details</div>
+            <div style={{ fontSize: 12, color: '#616161', marginTop: 2 }}>
+              {tiersNeedDetails ? 'Shoppers fill the popup first, then the tier prices apply.' : 'Tier prices apply for every shopper.'}
+            </div>
+          </div>
+          <button type="button" role="switch" aria-checked={tiersNeedDetails}
+            aria-label="Tier discount only after popup details"
+            disabled={switchSaving || baseline === null} onClick={toggleTiersNeedDetails}
+            style={{ width: 44, height: 24, borderRadius: 12, border: 'none', padding: 0, cursor: switchSaving ? 'wait' : 'pointer', background: tiersNeedDetails ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0, opacity: baseline === null ? 0.6 : 1 }}>
+            <span style={{ position: 'absolute', top: 2, left: tiersNeedDetails ? 22 : 2, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
+          </button>
+        </div>
+      )}
     </section>
   );
 
