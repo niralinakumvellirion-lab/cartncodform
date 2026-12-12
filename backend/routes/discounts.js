@@ -13,7 +13,7 @@ const { syncOffers } = require('../services/offerSync');
 
 // The four storefront actions that can earn a discount code, and the
 // DiscountConfig sub-doc key each maps to. 'birthday' is poller-only.
-const ACTIONS = ['push', 'email', 'phone', 'both', 'whatsapp', 'birthday'];
+const ACTIONS = ['push', 'email', 'phone', 'both', 'whatsapp', 'birthday', 'collect'];
 
 // In-memory rate limiter for the 'whatsapp' action.
 // Key: ip|shop|sessionId — sessionId differentiates visitors sharing a
@@ -285,6 +285,38 @@ async function generateDiscount(shopDomain, body = {}, opts = {}) {
       { 'channels.whatsapp.phone': normalized, 'channels.whatsapp.consentedAt': new Date(), 'channels.whatsapp.source': 'popup', lastSeenAt: new Date() }
     ).catch(() => {});
     return { success: true, whatsapp: true };
+  }
+
+  // Phase 108r: the "Unlock offer" popups only collect details — no code is
+  // ever made. Saves email / contact number / WhatsApp to the profile.
+  if (action === 'collect') {
+    if (opts.ip && !_waRateCheck(opts.ip, shop, opts.sessionId || '')) {
+      return { code: null, error: 'Too many requests' };
+    }
+    const cEmailRaw = body.email ? String(body.email).trim().toLowerCase().slice(0, 254) : '';
+    const cEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cEmailRaw) ? cEmailRaw : '';
+    const { normalizePhone } = require('../utils/phone');
+    let cPhone = '';
+    try { cPhone = body.phone ? (normalizePhone(String(body.phone).trim(), body.phoneCountry || 'IN') || '') : ''; } catch (e) { cPhone = ''; }
+    let cWa = '';
+    if (body.whatsappConsent === true && body.whatsappPhone) {
+      try { cWa = normalizePhone(String(body.whatsappPhone).trim(), body.whatsappCountry || 'IN') || ''; } catch (e) { cWa = ''; }
+    }
+    if (!cEmail && !cPhone && !cWa) return { code: null, error: 'Nothing to save' };
+    const cCart = body.cartToken ? String(body.cartToken).trim() : null;
+    const { upsertProfile } = require('../services/profileService');
+    upsertProfile(
+      shop,
+      { email: cEmail || null, phone: cPhone || cWa || null, sessionId: body.sessionId || null, cartToken: cCart },
+      {
+        ...(cEmail ? { 'channels.email.address': cEmail, 'channels.email.source': 'popup', 'channels.email.capturedAt': new Date() } : {}),
+        ...(cPhone ? { 'unlock.phone': cPhone } : {}),
+        ...(cWa ? { 'channels.whatsapp.phone': cWa, 'channels.whatsapp.consentedAt': new Date(), 'channels.whatsapp.source': 'popup' } : {}),
+        ...(body.name ? { name: String(body.name).trim().slice(0, 120) } : {}),
+        lastSeenAt: new Date(),
+      }
+    ).catch((err) => { console.error('[discount] collect upsertProfile failed for', shop, err.message); });
+    return { success: true, collected: true, code: null };
   }
 
   // Phase 100: push / email codes are rate limited like WhatsApp captures.

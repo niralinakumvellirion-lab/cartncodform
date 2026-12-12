@@ -59,7 +59,7 @@ describe.each(IDS.filter((i) => i !== 'offer_sheet'))('%s', (id) => {
     const w = show({ styleId: id });
     expect(w.getAttribute('data-ccf-style')).toBe(id);
     expect($('ccf-prompt-text').textContent).toBe('Unlock offer');
-    expect($('ccf-email-input').placeholder).toBe('Email (get 15% off)');
+    expect($('ccf-email-input').placeholder).toBe('Email'); // Phase 108r: no "% off" — collect only
     expect($('ccf-contact-input').placeholder).toBe('Contact no');
     expect($('ccf-contact-wa-row').textContent).toBe('This is my WhatsApp no');
     expect(visible($('ccf-offer-btn'))).toBe(true);
@@ -294,4 +294,46 @@ test('Phase 108q: on a phone the email field shows only the G logo', () => {
   expect(b.textContent.trim()).toBe('');
   expect(b.style.position).toBe('absolute');
   expect(b.style.paddingTop).not.toBe('9px');
+});
+
+// Phase 108r — "Unlock offer" popups collect details only (no code, no "% off").
+describe('collect-only Unlock offer popup', () => {
+  test('email box shows with no "% off" even when the popup discount is on', () => {
+    show({ styleId: 'offer_mint' });
+    expect($('ccf-email-input')).not.toBeNull();
+    expect($('ccf-email-input').placeholder).toBe('Email');
+  });
+  test('button text follows the preview rule: white on #16a34a', () => {
+    show({ styleId: 'offer_mint' });
+    expect($('ccf-offer-btn').style.color).toMatch(/255, 255, 255|#ffffff/i);
+  });
+  test('Get my offer saves details (action collect), thanks, marks the cart', async () => {
+    show({ styleId: 'offer_mint' });
+    const calls = [];
+    global.fetch = jest.fn((u, o) => {
+      calls.push([u, o]);
+      if (u === '/cart.js') return Promise.resolve({ json: () => Promise.resolve({ token: 'c1', attributes: {} }) });
+      return Promise.resolve({ json: () => Promise.resolve({ success: true, collected: true, code: null }) });
+    });
+    $('ccf-email-input').value = 'asha@example.com';
+    $('ccf-contact-input').value = '9876543210';
+    $('ccf-offer-btn').click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    const gen = calls.find(([u]) => /generate-discount/.test(u));
+    expect(JSON.parse(gen[1].body).action).toBe('collect');
+    expect($('ccf-offer-thanks')).not.toBeNull();
+    expect($('ccf-offer-thanks').textContent).toMatch(/all set/);
+    expect(document.body.textContent).not.toMatch(/[A-Z]+_[A-Z0-9]{6}/);
+    expect(localStorage.getItem('ccf_details')).toBe('1');
+    expect(calls.some(([u, o]) => u === '/cart/update.js' && /_ccf_details/.test(o.body))).toBe(true);
+  });
+  test('the tier box "Unlock prices" opens the popup again', () => {
+    show({ styleId: 'offer_mint' });
+    document.getElementById('ccf-push-prompt').remove();
+    const ov = document.getElementById('ccf-overlay'); if (ov) ov.remove();
+    document.dispatchEvent(new CustomEvent('ccf:open-offer'));
+    expect(document.getElementById('ccf-push-prompt')).not.toBeNull();
+  });
 });
