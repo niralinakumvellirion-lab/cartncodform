@@ -63,6 +63,17 @@ describe('product-page box', () => {
     expect(document.getElementById('ccf-unlock-sheet')).toBeNull();
     expect(document.getElementById('ccf-push-prompt')).not.toBeNull();
   });
+  test('the line comes back if the theme redraws the price (Phase 108y)', () => {
+    jest.useFakeTimers();
+    const t = loadProductPage();
+    t.injectProductNudge();
+    expect(nudge()).not.toBeNull();
+    nudge().remove();
+    t.keepProductLine();
+    jest.advanceTimersByTime(1100);
+    expect(nudge()).not.toBeNull();
+    jest.useRealTimers();
+  });
   test('details already given in the main popup: the price unlocks with no window', async () => {
     const t = loadProductPage();
     localStorage.setItem('ccf_details', '1');
@@ -95,11 +106,12 @@ describe('product-page box', () => {
     expect(f).toHaveBeenCalledWith('/discount/EMAIL_REQUYO?redirect=%2Fcart.js', expect.anything());
   });
 
-  test('email given before but no code: no box at all', () => {
+  test('email given before but no code: the line still shows (Phase 108y)', () => {
     const t = loadProductPage();
     localStorage.setItem('ccf_known_email', JSON.stringify({ email: 'a@b.co', ts: Date.now() }));
     t.injectProductNudge();
-    expect(nudge()).toBeNull();
+    expect(nudge()).not.toBeNull();
+    expect(nudge().textContent).toContain('Unlock this price');
   });
 
   test('an expired code is forgotten and the offer can be asked again', () => {
