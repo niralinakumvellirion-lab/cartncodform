@@ -3475,7 +3475,7 @@ export default function Settings({ shop, mode = 'settings' }) {
                 waFieldEnabled={previewShowWaField}
                 discountOfferText={previewDiscountOfferText}
                 discountOfferHeadline={discountRules.offerHeadline}
-                maxH={Math.max(220, Math.min(800, viewH - 200))}
+                maxH={Math.max(220, Math.min(800, viewH - 230))}
                 dismissedReason={previewStep === 'dismissed' || previewStep === 'closed'
                   ? (previewStep === 'closed' ? 'closed' : 'dismissed') : null}
                 previewProps={{
@@ -3502,7 +3502,7 @@ export default function Settings({ shop, mode = 'settings' }) {
                   waFieldEnabled={previewShowWaField}
                   discountOfferText={previewDiscountOfferText}
                   discountOfferHeadline={discountRules.offerHeadline}
-                  maxH={Math.max(260, Math.min(560, viewH - 200))}
+                  maxH={Math.max(260, Math.min(560, viewH - 230))}
                   dismissedReason={previewStep === 'dismissed' || previewStep === 'closed'
                     ? (previewStep === 'closed' ? 'closed' : 'dismissed') : null}
                   previewProps={{
@@ -4051,7 +4051,9 @@ export default function Settings({ shop, mode = 'settings' }) {
         // (sticky) so it stays in view while the details move past it.
         '.ccf-editor-2col{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start;}' +
         '.ccf-editor-preview{margin-bottom:0;position:sticky;top:12px;}' +
-        '.ccf-editor-details{padding-bottom:24px;min-height:calc(100vh - 24px);}' +
+        // min-height: a full screen, so the pinned preview never slides up
+        // at the end of the page (sticky stops at its container's bottom).
+        '.ccf-editor-details{padding-bottom:24px;min-height:100vh;}' +
         '.ccf-editor-details .ccf-settings-grid{grid-template-columns:1fr;}' +
         '.ccf-editor-details>:first-child{margin-top:0 !important;}}' +
         // pencil-removed: hover is now the only "this is editable" signal
