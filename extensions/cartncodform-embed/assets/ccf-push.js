@@ -532,6 +532,24 @@
         btn.innerHTML = ccfGoogleIcon() + '<span>&#10003; ' + ccfEscapeHtml(d.name || d.email) + '</span>';
         var or = document.getElementById(orId);
         if (or) or.style.display = 'none';
+        // Phase 108d: in the "Unlock offer" popups the icon button becomes a
+        // one-line chip: G · Signed in as <name> · ✓ (ellipsis if long).
+        var sRow = btn.parentNode && btn.parentNode.id === 'ccf-social-row' ? btn.parentNode : null;
+        if (sRow) {
+          sRow.innerHTML = '';
+          sRow.style.justifyContent = 'center';
+          btn.removeAttribute('title');
+          btn.setAttribute('aria-label', 'Signed in with Google as ' + (d.name || d.email));
+          btn.style.cssText = 'display:flex;align-items:center;gap:8px;width:100%;max-width:100%;height:42px;' +
+            'padding:0 12px;box-sizing:border-box;border-radius:8px;border:1px solid #bbf7d0;background:#f0fdf4;' +
+            'color:#166534;font-size:13px;font-family:inherit;cursor:default;min-width:0;';
+          btn.innerHTML = ccfGoogleIcon() +
+            '<span style="flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
+            'Signed in as <b style="font-weight:700">' + ccfEscapeHtml(d.name || d.email) + '</b></span>' +
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="3" ' +
+            'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M5 12l5 5L20 7"/></svg>';
+          sRow.appendChild(btn);
+        }
         if (hint) hint.style.display = 'none';
         try { trackEvent('google_signin_done', {}); } catch (e2) {}
         var c = document.getElementById(focusId);
@@ -1239,6 +1257,14 @@
 
     // Always show the code inside the popup.
     renderDiscountCode(d, action, productHandle, style);
+    // Phase 108d: celebrate — the same confetti as the unlock box.
+    try {
+      var cw = document.getElementById('ccf-push-prompt');
+      if (cw) {
+        var cAcc = cw.getAttribute('data-ccf-sk-acc') || (popupConfig && popupConfig.accentColor) || '#4f46e5';
+        ccfUnlockConfetti(cw, cAcc);
+      }
+    } catch (e) {}
   }
 
   // Birthday capture — shared form renderer and entry-point wrappers.
