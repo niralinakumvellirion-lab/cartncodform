@@ -776,6 +776,178 @@
   }
   // Phase 108p: seller colour if valid #RRGGBB, else the default.
   function ccfHex(v, d) { return /^#[0-9a-f]{6}$/i.test(v || '') ? v : d; }
+  // Phase 108s: the seller's saved discount moves round the "Unlock offer"
+  // popup's border. mode: 'text' (words glide round a slim frame), 'ticker'
+  // (bands above and below), 'runner' (a light runs round the edge, with a
+  // badge showing one offer at a time) or 'off'. A separate fixed layer
+  // behind the card (#ccf-sk-frame) so none of the card's code changes; it
+  // follows the card's size and goes when the card goes.
+  var CCF_SK_BORDER_MODES = ['text', 'ticker', 'runner'];
+  function ccfBorderWords(F) {
+    var own = typeof F.ofBorderText === 'string' ? F.ofBorderText.trim().slice(0, 80) : '';
+    if (own) return [own];
+    var w = discountConfig && Array.isArray(discountConfig.borderOffer) ? discountConfig.borderOffer : [];
+    return w.filter(function (x) { return typeof x === 'string' && x.trim(); }).slice(0, 10);
+  }
+  function ccfSkBorder(wrap) {
+    try {
+      var F = wrap.__ccfF || {};
+      var mode = F.ofBorder === 'off' ? 'off' : (CCF_SK_BORDER_MODES.indexOf(F.ofBorder) !== -1 ? F.ofBorder : 'text');
+      var words = ccfBorderWords(F);
+      if (mode === 'off' || !words.length) return null;
+      ccfSkBorderRemove();
+      ccfInjectBorderStyles();
+      var col = ccfHex(F.ofBorderColor, wrap.getAttribute('data-ccf-sk-acc') || '#111827');
+      var ink = ccfIsDarkLuma(col) ? '#ffffff' : '#111827';
+      var sheet = /\bccf-sk-sheet\b/.test(wrap.className);
+      if (sheet && mode === 'text') mode = 'ticker';
+      var BW = mode === 'runner' ? 4 : (mode === 'ticker' ? 24 : 20);
+      var rad = parseFloat(wrap.style.borderRadius) || 0;
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var unit = words.join('  \u2022  ') + '  \u2022  ';
+      var NS = 'http://www.w3.org/2000/svg';
+      var frame = document.createElement('div');
+      frame.id = 'ccf-sk-frame';
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;box-sizing:border-box;opacity:0;' +
+        'transition:opacity 300ms ease;overflow:hidden;font-family:inherit;';
+      wrap.parentNode.insertBefore(frame, wrap);
+      var badge = null;
+      if (mode === 'runner') {
+        badge = document.createElement('div');
+        badge.id = 'ccf-sk-badge';
+        badge.setAttribute('aria-hidden', 'true');
+        badge.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;height:26px;padding:0 14px;' +
+          'border-radius:999px;background:' + col + ';color:' + ink + ';font:800 11px/26px ' + 'system-ui,-apple-system,Segoe UI,sans-serif;' +
+          'letter-spacing:0.06em;white-space:nowrap;box-shadow:0 6px 14px rgba(0,0,0,0.22);transform:translateX(-50%);opacity:0;' +
+          'transition:opacity 300ms ease;max-width:calc(100vw - 40px);overflow:hidden;text-overflow:ellipsis;';
+        badge.textContent = words[0];
+        document.body.appendChild(badge);
+      }
+      // Keep the card on screen with the frame round it.
+      var extra = 2 * BW + (badge ? 14 : 0);
+      if (!sheet) wrap.style.maxHeight = 'calc(100vh - ' + (24 + extra) + 'px)';
+      else wrap.style.maxHeight = 'calc(88vh - ' + BW + 'px)';
+      var lastKey = '';
+      function build(w, h) {
+        frame.innerHTML = '';
+        var fW = sheet ? w : w + 2 * BW, fH = sheet ? h + BW : h + 2 * BW;
+        if (mode === 'text') {
+          frame.style.background = col;
+          frame.style.borderRadius = (rad + BW) + 'px';
+          var rx = Math.max(2, rad + BW / 2), x0 = BW / 2, y0 = BW / 2, x1 = fW - BW / 2, y1 = fH - BW / 2;
+          var seg = 'H' + (x1 - rx) + ' A' + rx + ',' + rx + ' 0 0 1 ' + x1 + ',' + (y0 + rx) + ' V' + (y1 - rx) +
+            ' A' + rx + ',' + rx + ' 0 0 1 ' + (x1 - rx) + ',' + y1 + ' H' + (x0 + rx) + ' A' + rx + ',' + rx + ' 0 0 1 ' + x0 + ',' + (y1 - rx) +
+            ' V' + (y0 + rx) + ' A' + rx + ',' + rx + ' 0 0 1 ' + (x0 + rx) + ',' + y0;
+          var P = 2 * (x1 - x0) + 2 * (y1 - y0) - 8 * rx + 2 * Math.PI * rx;
+          var svg = document.createElementNS(NS, 'svg');
+          svg.setAttribute('width', fW); svg.setAttribute('height', fH);
+          svg.setAttribute('viewBox', '0 0 ' + fW + ' ' + fH);
+          svg.style.cssText = 'position:absolute;left:0;top:0;overflow:visible;';
+          var pid = 'ccf-sk-rp';
+          var path = document.createElementNS(NS, 'path');
+          path.setAttribute('id', pid);
+          // The loop drawn twice, so the words travel on without a gap.
+          path.setAttribute('d', 'M' + (x0 + rx) + ',' + y0 + ' ' + seg + ' ' + seg);
+          path.setAttribute('fill', 'none');
+          var defs = document.createElementNS(NS, 'defs');
+          defs.appendChild(path); svg.appendChild(defs);
+          var text = document.createElementNS(NS, 'text');
+          text.setAttribute('fill', ink);
+          text.setAttribute('dominant-baseline', 'central');
+          text.style.cssText = 'font:700 9.5px system-ui,-apple-system,Segoe UI,sans-serif;letter-spacing:0.16em;white-space:pre;';
+          var tp = document.createElementNS(NS, 'textPath');
+          tp.setAttribute('href', '#' + pid);
+          tp.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#' + pid);
+          tp.setAttribute('startOffset', '0');
+          tp.setAttribute('textLength', P.toFixed(1));
+          tp.setAttribute('lengthAdjust', 'spacing');
+          var n = Math.max(1, Math.round(P / (unit.length * 7.1)));
+          var s = ''; for (var i = 0; i < n; i++) s += unit;
+          tp.textContent = s;
+          if (!reduce) {
+            var an = document.createElementNS(NS, 'animate');
+            an.setAttribute('attributeName', 'startOffset');
+            an.setAttribute('from', '0'); an.setAttribute('to', P.toFixed(1));
+            an.setAttribute('dur', '30s'); an.setAttribute('repeatCount', 'indefinite');
+            tp.appendChild(an);
+          }
+          text.appendChild(tp); svg.appendChild(text); frame.appendChild(svg);
+        } else if (mode === 'ticker') {
+          frame.style.background = col;
+          frame.style.borderRadius = sheet ? (rad + 'px ' + rad + 'px 0 0') : (Math.min(rad, 14) + 'px');
+          var reps = Math.max(1, Math.ceil(fW / Math.max(60, unit.length * 7)));
+          var u = ''; for (var j = 0; j < reps; j++) u += unit;
+          [0, 1].forEach(function (k) {
+            if (k === 1 && sheet) return;
+            var band = document.createElement('div');
+            band.style.cssText = 'position:absolute;left:0;right:0;' + (k ? 'bottom:0' : 'top:0') + ';height:' + BW + 'px;overflow:hidden;' +
+              'color:' + ink + ';font:800 10.5px/' + BW + 'px system-ui,-apple-system,Segoe UI,sans-serif;letter-spacing:0.08em;white-space:pre;';
+            var run = document.createElement('div');
+            run.className = reduce ? '' : 'ccf-sk-tick' + (k ? ' ccf-sk-tickr' : '');
+            run.style.cssText = 'display:inline-block;white-space:pre;';
+            run.textContent = u + u;
+            band.appendChild(run);
+            frame.appendChild(band);
+          });
+        } else {
+          frame.style.background = 'rgba(148,163,184,0.35)';
+          frame.style.borderRadius = sheet ? ((rad + BW) + 'px ' + (rad + BW) + 'px 0 0') : ((rad + BW) + 'px');
+          var big = Math.ceil(Math.sqrt(fW * fW + fH * fH));
+          var sp = document.createElement('div');
+          sp.className = reduce ? '' : 'ccf-sk-spin';
+          sp.style.cssText = 'position:absolute;left:50%;top:50%;width:' + big + 'px;height:' + big + 'px;margin:-' + (big / 2) + 'px 0 0 -' + (big / 2) + 'px;' +
+            'background:conic-gradient(from 0deg,transparent 0 62%,' + col + ' 80%,#ffffff 86%,' + col + ' 92%,transparent 100%);';
+          frame.appendChild(sp);
+        }
+        return { fW: fW, fH: fH };
+      }
+      var idx = 0, ticks = 0, t0 = Date.now();
+      var timer = setInterval(function () {
+        if (!wrap.isConnected) { ccfSkBorderRemove(); return; }
+        // Wait for the card's entrance to finish, so the frame lands on the still card.
+        if (Date.now() - t0 < 700) return;
+        var r = wrap.getBoundingClientRect();
+        if (!r.width) return;
+        var key = Math.round(r.width) + 'x' + Math.round(r.height);
+        if (key !== lastKey) { lastKey = key; build(r.width, r.height); }
+        frame.style.left = (sheet ? r.left : r.left - BW) + 'px';
+        frame.style.top = (r.top - BW) + 'px';
+        frame.style.width = (sheet ? r.width : r.width + 2 * BW) + 'px';
+        frame.style.height = (sheet ? r.height + BW : r.height + 2 * BW) + 'px';
+        frame.style.opacity = '1';
+        if (badge) {
+          badge.style.left = (r.left + r.width / 2) + 'px';
+          badge.style.top = (r.top - BW - 13) + 'px';
+          badge.style.opacity = '1';
+          // One offer at a time: next one every ~2.4s.
+          if (words.length > 1 && !reduce && ++ticks % 12 === 0) {
+            idx = (idx + 1) % words.length;
+            badge.style.opacity = '0';
+            setTimeout(function () { if (badge) { badge.textContent = words[idx]; badge.style.opacity = '1'; } }, 220);
+          }
+        }
+      }, 200);
+      ccfSkBorderRemove.timer = timer;
+      return frame;
+    } catch (e) { return null; }
+  }
+  function ccfSkBorderRemove() {
+    ['ccf-sk-frame', 'ccf-sk-badge'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    });
+    if (ccfSkBorderRemove.timer) { clearInterval(ccfSkBorderRemove.timer); ccfSkBorderRemove.timer = null; }
+  }
+  function ccfInjectBorderStyles() {
+    if (document.getElementById('ccf-sk-border-styles')) return;
+    var st = document.createElement('style');
+    st.id = 'ccf-sk-border-styles';
+    st.textContent = '.ccf-sk-tick{animation:ccfSkTick 18s linear infinite}.ccf-sk-tickr{animation-direction:reverse}' +
+      '@keyframes ccfSkTick{to{transform:translateX(-50%)}}' +
+      '.ccf-sk-spin{animation:ccfSkSpin 4.5s linear infinite}@keyframes ccfSkSpin{to{transform:rotate(360deg)}}';
+    document.head.appendChild(st);
+  }
   // Phase 108p: Gift Box icon choices (60×58). Colours are validated hex.
   function ccfGiftIconSvg(kind, acc) {
     var gold = '#fbbf24';
@@ -4177,7 +4349,10 @@
     } else if (isCaptureOnly && allow) {
       allow.style.display = 'none';
     }
-    if (CCF_SKETCH_STYLE_IDS.indexOf(ccfStyle.id) !== -1) ccfSketchFinish(wrap, allow, offerBtn, deny);
+    if (CCF_SKETCH_STYLE_IDS.indexOf(ccfStyle.id) !== -1) {
+      ccfSketchFinish(wrap, allow, offerBtn, deny);
+      ccfSkBorder(wrap);
+    }
 
     // Top Bar never shows a discount — no room for the unlocked-code reveal
     // state in a slim bar, and no #ccf-content-section swap target is built
@@ -4211,6 +4386,7 @@
 
     function cleanup() {
       ccfOfferMode = false;
+      ccfSkBorderRemove();
       if (promptAutoDismissTimer) { clearTimeout(promptAutoDismissTimer); promptAutoDismissTimer = null; }
       if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
       var ov = document.getElementById('ccf-overlay');
