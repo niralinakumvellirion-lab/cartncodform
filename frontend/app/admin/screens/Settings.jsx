@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useMemo, useId } from 'react';
 import { Banner, Button } from '@shopify/polaris';
 import { apiGet, apiSend, BACKEND_URL } from '../../../lib/api';
-import { POPUP_STYLES, STYLE_ORDER, getStyle, getStyleFieldValue, resolveStyleId, MOBILE_ONLY_STYLE_IDS } from '../lib/popupStyles';
+import { POPUP_STYLES, STYLE_ORDER, getStyle, getStyleFieldValue, resolveStyleId, MOBILE_ONLY_STYLE_IDS, resolveColorSource } from '../lib/popupStyles';
 
 const DS = {
   page: {
@@ -903,6 +903,8 @@ function frameSpec(key, device, popupCfg, styleFields) {
       spotlight: { anchor: 'center', width: styleFields.shape === 'oval' ? 520 : 460, overlay: { alpha: 0.45, blur: 3 } },
       noir: { anchor: 'center', width: 780, overlay: { alpha: 0.5 } },
       color_block: { anchor: 'center', width: 740, overlay: { alpha: 0.5 } },
+      gift_box: { anchor: 'center', width: 380, overlay: { alpha: 0.5 } },
+      reward_card: { anchor: 'center', width: 380, overlay: { alpha: 0.5 } },
     };
     return spec[key] || { anchor: 'center', width: 340 };
   }
@@ -916,6 +918,9 @@ function frameSpec(key, device, popupCfg, styleFields) {
     spotlight: { anchor: 'center', width: 358, compact: true, overlay: { alpha: 0.45, blur: 3 } },
     noir: { anchor: 'center', width: 358, compact: true, overlay: { alpha: 0.5 } },
     color_block: { anchor: 'center', width: 358, compact: true, overlay: { alpha: 0.5 } },
+    gift_box: { anchor: 'center', width: 330, compact: true, overlay: { alpha: 0.5 } },
+    reward_card: { anchor: 'center', width: 330, compact: true, overlay: { alpha: 0.5 } },
+    coupon_sheet: { anchor: 'bottom', width: 390, flush: true, overlay: { alpha: 0.4 } },
   };
   return spec[key] || { anchor: 'center', width: 300 };
 }
@@ -1095,6 +1100,12 @@ function GalleryCard({ card, selected, mobileOnly, previewNode, onClick }) {
         <div style={{ fontSize: 12, fontWeight: 700, color: '#111827', display: 'flex',
           alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           {card.name}
+          {card.isNew && (
+            <span style={{ fontSize: 9, fontWeight: 700, color: '#ffffff', background: '#16a34a',
+              borderRadius: 999, padding: '1px 7px', letterSpacing: '0.04em' }}>
+              NEW
+            </span>
+          )}
           {mobileOnly && (
             <span style={{ fontSize: 9, fontWeight: 700, color: '#005BD3', background: '#F1F1F1',
               border: '1px solid #E3E3E3', borderRadius: 999, padding: '1px 6px', letterSpacing: '0.02em' }}>
@@ -1159,16 +1170,47 @@ function PreviewButton({ interactive = true, style, children, ...rest }) {
   return <button {...rest} style={style}>{children}</button>;
 }
 
-function PreviewInput({ interactive = true, value, placeholder, style, onChange, ...rest }) {
-  if (!interactive) {
-    return (
-      <div aria-hidden="true" style={{ ...style, boxSizing: 'border-box', display: 'flex',
-        alignItems: 'center', color: value ? style.color : '#9ca3af' }}>
-        {value || placeholder}
+// Phase 107: the live popup shows "Continue with Google" above the email
+// field (phase 104), so every preview shows it too. Never a real button here.
+const GOOGLE_G = (
+  <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true" style={{ flexShrink: 0 }}>
+    <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.7 17.7 9.5 24 9.5z" />
+    <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 7-10.3 7-17.7z" />
+    <path fill="#FBBC05" d="M10.5 28.6c-.5-1.5-.8-3-.8-4.6s.3-3.1.8-4.6l-7.9-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.7l7.9-6.1z" />
+    <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.1 1.4-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z" />
+  </svg>
+);
+function PreviewGoogle({ style = {} }) {
+  const h = typeof style.height === 'number' ? style.height : 42;
+  return (
+    <>
+      <div aria-hidden="true" data-preview-google="1" style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, width: '100%',
+        height: h, boxSizing: 'border-box', borderRadius: style.borderRadius ?? 10,
+        background: '#ffffff', border: '1px solid #dadce0', color: '#1f1f1f',
+        fontSize: Math.min(14, (typeof style.fontSize === 'number' ? style.fontSize : 13)),
+        fontWeight: 600, fontFamily: style.fontFamily || 'inherit', lineHeight: 1.2,
+      }}>
+        {GOOGLE_G}<span>Continue with Google</span>
       </div>
-    );
-  }
-  return <input value={value} placeholder={placeholder} onChange={onChange} style={style} {...rest} />;
+      <div aria-hidden="true" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0',
+        fontSize: 11, color: style.color || 'inherit', opacity: 0.55 }}>
+        <span style={{ flex: 1, height: 1, background: 'currentColor', opacity: 0.35 }} />or
+        <span style={{ flex: 1, height: 1, background: 'currentColor', opacity: 0.35 }} />
+      </div>
+    </>
+  );
+}
+
+function PreviewInput({ interactive = true, value, placeholder, style, onChange, google = true, ...rest }) {
+  const field = !interactive ? (
+    <div aria-hidden="true" style={{ ...style, boxSizing: 'border-box', display: 'flex',
+      alignItems: 'center', color: value ? style.color : '#9ca3af' }}>
+      {value || placeholder}
+    </div>
+  ) : <input value={value} placeholder={placeholder} onChange={onChange} style={style} {...rest} />;
+  if (!google) return field;
+  return <><PreviewGoogle style={style} />{field}</>;
 }
 
 // Mirrors ccf-push.js ccfBuildWhatsappFields layout.
@@ -1268,6 +1310,70 @@ function OfferButton({ interactive, accent, fg, font, compact }) {
   );
 }
 
+// --- Phase 107 art: kept in step with ccf-push.js ccfGiftBoxSvg / ccfTicket.
+function shade(hex, amt) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const f = (c) => Math.max(0, Math.min(255, Math.round(c + (amt < 0 ? c : 255 - c) * amt)));
+  const r = f((n >> 16) & 255), g = f((n >> 8) & 255), b = f(n & 255);
+  return '#' + [r, g, b].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+function GiftBoxArt({ accent = '#f43f5e', size = 100 }) {
+  const dark = shade(accent, -0.25);
+  return (
+    <svg width={size} height={size} viewBox="0 0 120 120" aria-hidden="true"
+      style={{ display: 'block', filter: 'drop-shadow(0 10px 14px rgba(0,0,0,0.28))' }}>
+      <path d="M60 34c-8-16-30-20-30-6 0 9 16 10 30 6z" fill="#fbbf24" />
+      <path d="M60 34c8-16 30-20 30-6 0 9-16 10-30 6z" fill="#f59e0b" />
+      <rect x="22" y="50" width="76" height="58" rx="6" fill={accent} />
+      <rect x="22" y="50" width="76" height="14" fill={dark} opacity="0.35" />
+      <rect x="16" y="34" width="88" height="22" rx="5" fill={accent} />
+      <rect x="16" y="50" width="88" height="6" fill={dark} opacity="0.3" />
+      <rect x="53" y="34" width="14" height="74" fill="#fbbf24" />
+    </svg>
+  );
+}
+function GiftConfetti({ accent = '#f43f5e' }) {
+  const bits = [
+    ['M18 30l10-6 4 9', '#fbbf24'], ['M250 26l12 4-4 10', accent], ['M60 80l8 10', '#38bdf8'],
+    ['M290 70l-10 8', '#fbbf24'], ['M34 64h10', accent], ['M226 92l12-2', '#a78bfa'],
+    ['M110 22l6 8', '#34d399'], ['M200 40l8-8', '#fbbf24'],
+  ];
+  return (
+    <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true"
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
+      {bits.map(([d, c], i) => <path key={i} d={d} stroke={c} strokeWidth="4" strokeLinecap="round" fill="none" />)}
+      <circle cx="84" cy="40" r="5" fill="none" stroke="#fbbf24" strokeWidth="3" />
+      <circle cx="268" cy="104" r="4" fill={accent} />
+      <circle cx="140" cy="96" r="3" fill="#fff" opacity="0.7" />
+    </svg>
+  );
+}
+function CouponTicket({ pct, headline, subtext, accent, font, compact }) {
+  const notch = { position: 'absolute', top: '50%', width: 18, height: 18, borderRadius: '50%',
+    background: 'rgba(0,0,0,0.18)', transform: 'translateY(-50%)' };
+  return (
+    <div style={{ position: 'relative', display: 'flex', alignItems: 'stretch', background: '#fffaf2',
+      color: '#1f2937', borderRadius: 14, overflow: 'hidden', fontFamily: font, textAlign: 'left',
+      boxShadow: '0 6px 16px rgba(0,0,0,0.12)', minHeight: compact ? 70 : 78 }}>
+      {pct ? (
+        <div style={{ flex: '0 0 34%', display: 'flex', flexDirection: 'column', alignItems: 'center',
+          justifyContent: 'center', color: accent, borderRight: `2px dashed ${accent}55`, padding: '8px 4px' }}>
+          <div style={{ fontSize: compact ? 28 : 32, fontWeight: 900, lineHeight: 1, letterSpacing: '-0.03em' }}>{pct}%</div>
+          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.12em' }}>OFF</div>
+        </div>
+      ) : null}
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '10px 14px' }}>
+        <div style={{ fontSize: compact ? 14 : 15, fontWeight: 800, lineHeight: 1.25 }}>{headline}</div>
+        {subtext ? <div style={{ fontSize: 12, color: '#6b7280', marginTop: 3 }}>{subtext}</div> : null}
+      </div>
+      <span aria-hidden="true" style={{ ...notch, left: -9 }} />
+      <span aria-hidden="true" style={{ ...notch, right: -9 }} />
+    </div>
+  );
+}
+
 function StyleCardPreview({
   styleId, cfg, styleFields, emailFieldEnabled, waFieldEnabled, compact,
   step = 'prompt', email = '', onEmailChange, onAllow, onDismiss, wantsDiscount, unlockedInfo,
@@ -1278,6 +1384,9 @@ function StyleCardPreview({
   const accent = cfg.accentColor || (style.defaultColors && style.defaultColors.accentColor) || '#4f46e5';
   const headline = cfg.headline || {
     flash_sale: 'Flash Sale — limited time!',
+    gift_box: 'off your first order',
+    reward_card: 'Unlock your welcome gift',
+    coupon_sheet: 'Claim your discount',
     gift_reveal: "You've got a gift waiting",
   }[styleId] || 'Get notified about deals';
   const subtext = cfg.subtext || '';
@@ -1541,7 +1650,7 @@ function StyleCardPreview({
                 background: inputBg, color: proFg, boxSizing: 'border-box', fontFamily: font,
                 lineHeight: 1.2 }} />
             {lockIcon && (
-              <span style={{ position: 'absolute', right: 14, top: 13, color: proFg, opacity: 0.5,
+              <span style={{ position: 'absolute', right: 14, bottom: 14, color: proFg, opacity: 0.5,
                 display: 'flex' }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                   strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1695,6 +1804,142 @@ function StyleCardPreview({
         </div>
         <ClosePreviewButton onClick={onDismiss} interactive={interactive} size={compact ? 36 : 30}
           top={10} right={10} />
+      </div>
+    );
+  }
+
+  // --- Phase 107: Gift Box / Reward Card / Coupon Sheet ----------------
+  if (styleId === 'gift_box' || styleId === 'reward_card' || styleId === 'coupon_sheet') {
+    const dc = style.defaultColors || {};
+    const bg = cfg.bgColor || dc.bgColor;
+    const fg = cfg.textColor || dc.textColor;
+    const dark = isDarkColor(bg);
+    const pct = wantsDiscount ? offerPct : 0;
+    const isGift = styleId === 'gift_box';
+    const isReward = styleId === 'reward_card';
+    const inputStyle = {
+      width: '100%', height: compact ? 42 : 46, padding: '0 16px', fontSize: 14, boxSizing: 'border-box',
+      borderRadius: 999, fontFamily: font, lineHeight: 1.2, marginBottom: 10,
+      border: isReward ? '1px solid rgba(255,255,255,0.0)' : '1px solid #e5e7eb',
+      background: isGift ? '#f1f3f5' : '#ffffff', color: '#111827',
+    };
+    const form = (
+      <>
+        {emailFieldEnabled && (
+          <PreviewInput value={email} onChange={(e) => onEmailChange(e.target.value)}
+            placeholder={`Your email${emailHint}`} interactive={interactive} style={inputStyle} />
+        )}
+        {waFieldEnabled && (
+          <WaRow interactive={interactive} font={font} compact={compact}
+            inputBg={inputStyle.background} inputFg="#111827" inputBorder={inputStyle.border}
+            borderRadius={999} fieldPad="0 16px" fieldFontSize={14} fieldHeight={inputStyle.height} />
+        )}
+        {busy ? (
+          <StatusCard step={step} accent={accent} font={font} />
+        ) : (
+          <PreviewButton {...allowBtnCommon} interactive={interactive}
+            style={{ ...allowBtnCommon.style, fontSize: 15, padding: 14, borderRadius: 999,
+              ...(isReward ? { boxShadow: '0 8px 20px rgba(0,0,0,0.18)' } : {}) }}>
+            <AllowButtonLabel step={step} allowText={allowText} wantsDiscount={wantsDiscount} />
+          </PreviewButton>
+        )}
+        {(emailFieldEnabled || waFieldEnabled) && (
+          <OfferButton interactive={interactive} accent={isReward ? '#ffffff' : accent} fg={fg} font={font} compact={compact} />
+        )}
+        <PreviewButton type="button" onClick={onDismiss} className="ccf-style-focus" interactive={interactive}
+          style={{ ...denyLinkStyle(fg), opacity: isReward ? 0.85 : 0.7, fontSize: 12, fontWeight: 700,
+            textDecoration: 'underline', letterSpacing: '0.04em' }}>
+          {denyText}
+        </PreviewButton>
+      </>
+    );
+    const unlocked = (
+      <UnlockedView styleId={styleId} dark={dark} percentage={unlockedInfo.percentage}
+        expiryDays={unlockedInfo.expiryDays} code={unlockedInfo.code}
+        showRedirectingBadge={step === 'redirecting'} />
+    );
+
+    if (isGift) {
+      const eyebrow = field('giftEyebrow');
+      return (
+        <div style={{ position: 'relative', width: compact ? 300 : '100%', maxWidth: 380, margin: '0 auto',
+          fontFamily: font, color: fg, textAlign: 'center' }}>
+          <div style={{ position: 'relative', height: compact ? 104 : 118, borderRadius: '22px 22px 0 0',
+            background: `radial-gradient(circle at 20% 30%, rgba(255,255,255,0.08) 0 2px, transparent 3px) 0 0/22px 22px, linear-gradient(160deg, #26215c, #151236)`,
+            overflow: 'hidden' }}>
+            <GiftConfetti accent={accent} />
+          </div>
+          <div style={{ position: 'absolute', top: compact ? 30 : 36, left: '50%', transform: 'translateX(-50%)', zIndex: 2 }}>
+            <GiftBoxArt accent={accent} size={compact ? 92 : 104} />
+          </div>
+          <div style={{ position: 'relative', background: bg, borderRadius: '0 0 22px 22px',
+            padding: compact ? '40px 22px 18px' : '46px 28px 20px', boxShadow: '0 24px 60px rgba(15,12,50,0.35)' }}>
+            {swapped ? unlocked : (
+              <>
+                {pct ? (
+                  <>
+                    {eyebrow ? <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 2 }}>{eyebrow}</div> : null}
+                    <div style={{ fontSize: compact ? 50 : 58, fontWeight: 900, lineHeight: 1.05, color: accent,
+                      letterSpacing: '-0.03em' }}>{pct}%</div>
+                  </>
+                ) : null}
+                <div style={{ fontSize: pct ? 16 : 20, fontWeight: pct ? 600 : 800, margin: '2px 0 14px' }}>{headline}</div>
+                {subtext && <div style={{ fontSize: 13, opacity: 0.7, margin: '-6px 0 14px' }}>{subtext}</div>}
+                {form}
+              </>
+            )}
+          </div>
+          <ClosePreviewButton onClick={onDismiss} interactive={interactive} size={30} top={10} right={10}
+            background="rgba(255,255,255,0.16)" color="#ffffff" />
+        </div>
+      );
+    }
+
+    const ribbon = isReward ? field('rewardRibbon') : field('sheetRibbon');
+    const ticket = (
+      <CouponTicket pct={pct} headline={headline} subtext={subtext} accent={isReward ? bg : accent}
+        font={font} compact={compact} />
+    );
+    if (isReward) {
+      return (
+        <div style={{ position: 'relative', width: compact ? 300 : '100%', maxWidth: 380, margin: '0 auto',
+          borderRadius: 22, overflow: 'hidden', fontFamily: font, color: fg, textAlign: 'center',
+          background: `radial-gradient(120% 60% at 50% 0%, rgba(255,255,255,0.22), transparent 60%), linear-gradient(170deg, ${bg}, ${shade(bg, -0.28)})`,
+          boxShadow: '0 24px 60px rgba(0,0,0,0.3)', padding: compact ? '20px 20px 16px' : '24px 24px 18px' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 800,
+            letterSpacing: '0.08em', textTransform: 'uppercase', padding: '6px 14px', borderRadius: 999,
+            background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.35)', marginBottom: 14 }}>
+            <span aria-hidden="true">✦</span>{ribbon}<span aria-hidden="true">✦</span>
+          </div>
+          {swapped ? <div style={{ background: '#fff', borderRadius: 16, padding: 12 }}><UnlockedView styleId={styleId} dark={false}
+            percentage={unlockedInfo.percentage} expiryDays={unlockedInfo.expiryDays} code={unlockedInfo.code}
+            showRedirectingBadge={step === 'redirecting'} /></div> : (
+            <>
+              <div style={{ marginBottom: 16 }}>{ticket}</div>
+              {form}
+            </>
+          )}
+          <ClosePreviewButton onClick={onDismiss} interactive={interactive} size={28} top={10} right={10}
+            background="rgba(255,255,255,0.18)" color="#ffffff" />
+        </div>
+      );
+    }
+    // coupon_sheet (phones): bottom sheet with a handle and a coupon ticket
+    return (
+      <div style={{ position: 'relative', width: '100%', background: bg, color: fg, fontFamily: font,
+        borderRadius: '22px 22px 0 0', padding: '10px 20px 18px', boxSizing: 'border-box', textAlign: 'center',
+        boxShadow: '0 -12px 40px rgba(0,0,0,0.22)' }}>
+        <div aria-hidden="true" style={{ width: 40, height: 4, borderRadius: 4, background: '#d1d5db', margin: '0 auto 12px' }} />
+        {swapped ? unlocked : (
+          <>
+            <div style={{ display: 'inline-block', fontSize: 11, fontWeight: 800, letterSpacing: '0.08em',
+              textTransform: 'uppercase', color: accent, background: `${accent}14`, padding: '5px 12px',
+              borderRadius: 999, marginBottom: 12 }}>{ribbon}</div>
+            <div style={{ marginBottom: 14 }}>{ticket}</div>
+            {form}
+          </>
+        )}
+        <ClosePreviewButton onClick={onDismiss} interactive={interactive} size={28} top={10} right={12} />
       </div>
     );
   }
@@ -2105,6 +2350,8 @@ export default function Settings({ shop, mode = 'settings' }) {
   // popup-responsive: separate mobile (<=600px) override config + device tab.
   const [mobilePopup, setMobilePopup] = useState({});
   const [popupDevice, setPopupDevice] = useState('desktop');
+  // Phase 107: the store's own button colour (seen on the storefront).
+  const [storeThemeColor, setStoreThemeColor] = useState('');
   // settings-image-skip: tracks whether the merchant uploaded/removed/pasted
   // a new image this session, so saveSettings() only re-sends the (large)
   // base64 imageUrl when it actually changed instead of on every save.
@@ -2216,6 +2463,7 @@ export default function Settings({ shop, mode = 'settings' }) {
         const fixLayout = (o) => (o && o.layout === 'banner' ? { ...o, layout: 'card' } : o);
         setPopup(fixLayout(pop.value?.popup) || {});
         setMobilePopup(fixLayout(pop.value?.mobilePopup) || {});
+        setStoreThemeColor(/^#[0-9A-Fa-f]{6}$/.test(pop.value?.themeColor || '') ? pop.value.themeColor : '');
       }
       if (ps.status === 'fulfilled') {
         setPushCount(ps.value?.attemptedLast7d || 0);
@@ -2307,6 +2555,12 @@ export default function Settings({ shop, mode = 'settings' }) {
   // selects — same fields, different state.
   const activePopup = popupDevice === 'desktop' ? popup : mobilePopup;
   const setActivePopup = popupDevice === 'desktop' ? setPopup : setMobilePopup;
+  // Phase 107: "Match my store" — previews show the store's button colour
+  // and font, exactly as ccf-push.js applies them on the storefront.
+  const colorSource = resolveColorSource(popup);
+  const withStoreLook = (c) => (colorSource === 'store'
+    ? { ...c, ...(storeThemeColor ? { accentColor: storeThemeColor } : {}), fontFamily: 'inherit' }
+    : c);
   // settings-image-skip: mark whichever config's image was just touched
   // (upload, remove, or paste-URL — all three mutate activePopup.imageUrl).
   const markImageChanged = () =>
@@ -2764,6 +3018,13 @@ export default function Settings({ shop, mode = 'settings' }) {
   // The popup card is either the compact "Customize popup" trigger or the
   // full customizer panel, depending on showPopupCustomizer.
   const GALLERY_CARDS = [
+    // Phase 107: newest, offer-first styles lead the gallery.
+    { key: 'gift_box', styleId: 'gift_box', layout: null, name: POPUP_STYLES.gift_box.name,
+      desc: POPUP_STYLES.gift_box.shortDescription, isNew: true },
+    { key: 'reward_card', styleId: 'reward_card', layout: null, name: POPUP_STYLES.reward_card.name,
+      desc: POPUP_STYLES.reward_card.shortDescription, isNew: true },
+    { key: 'coupon_sheet', styleId: 'coupon_sheet', layout: null, name: POPUP_STYLES.coupon_sheet.name,
+      desc: POPUP_STYLES.coupon_sheet.shortDescription, isNew: true },
     { key: 'classic-split', styleId: 'classic', layout: 'split', name: 'Classic — Split',
       desc: 'Image beside your message. Full control over every field.' },
     { key: 'classic-card', styleId: 'classic', layout: 'card', name: 'Classic — Card',
@@ -2899,7 +3160,7 @@ export default function Settings({ shop, mode = 'settings' }) {
             // <button> too — see ClosePreviewButton's interactive prop.
             interactive: false,
           };
-          const galleryCfg = popupDevice === 'mobile' ? mergeConfig(popup, mobilePopup) : popup;
+          const galleryCfg = withStoreLook(popupDevice === 'mobile' ? mergeConfig(popup, mobilePopup) : popup);
           const previewNode = (
             <FramedStyleThumb device={popupDevice} styleId={c.styleId} layout={c.layout}
               cfg={galleryCfg} styleFields={activeStyleFields} emailFieldEnabled={previewShowEmailField}
@@ -2982,8 +3243,7 @@ export default function Settings({ shop, mode = 'settings' }) {
   const popupPreviewCard = (
     <div>
             <div style={{ fontSize: '12px', color: '#9ca3af', marginBottom: '10px' }}>
-              Click Allow to walk through the real flow — nothing here ever
-              contacts the backend or asks for a real permission.
+              Live preview. Try it: type an email and press the button. Nothing is sent.
             </div>
 
             {/* step-bar-replay-removed: the step bar and Replay button are
@@ -3005,7 +3265,7 @@ export default function Settings({ shop, mode = 'settings' }) {
                 device="desktop"
                 styleId={activeStyleId}
                 layout={popup.layout || 'split'}
-                cfg={popup}
+                cfg={withStoreLook(popup)}
                 styleFields={activeStyleFields}
                 emailFieldEnabled={previewShowEmailField}
                 waFieldEnabled={previewShowWaField}
@@ -3027,18 +3287,18 @@ export default function Settings({ shop, mode = 'settings' }) {
                 }}
               />
             ) : (
-              <div style={{ maxWidth: 340, margin: '0 auto' }}>
+              <div style={{ maxWidth: 290, margin: '0 auto' }}>
                 <FramedStyleThumb
                   device="mobile"
                   styleId={activeStyleId}
                   layout="card"
-                  cfg={mergeConfig(popup, mobilePopup)}
+                  cfg={withStoreLook(mergeConfig(popup, mobilePopup))}
                   styleFields={activeStyleFields}
                   emailFieldEnabled={previewShowEmailField}
                   waFieldEnabled={previewShowWaField}
                   discountOfferText={previewDiscountOfferText}
                   discountOfferHeadline={discountRules.offerHeadline}
-                  maxH={640}
+                  maxH={560}
                   dismissedReason={previewStep === 'dismissed' || previewStep === 'closed'
                     ? (previewStep === 'closed' ? 'closed' : 'dismissed') : null}
                   previewProps={{
@@ -3090,17 +3350,23 @@ export default function Settings({ shop, mode = 'settings' }) {
 
   const popupEditorView = (
     <>
-      {/* header-style-button: the style name + change-style control now
-          lives in the outer card header (next to "Popup customization"),
-          not here — see popupCard below. */}
+      {/* Phase 107: a plain way back to every style. */}
+      <button type="button" onClick={() => setPopupEditorOpen(false)} className="ccf-style-focus"
+        aria-label="Back to all popup styles"
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 10px 6px 6px',
+          margin: '0 0 12px -6px', background: 'none', border: 'none', borderRadius: 8, cursor: 'pointer',
+          fontSize: 13, fontWeight: 600, color: '#303030', fontFamily: 'inherit' }}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+        All styles
+        <span style={{ fontWeight: 500, color: '#9ca3af' }}>
+          · Editing {activeStyleId === 'classic'
+            ? `Classic — ${(popupDevice === 'desktop' ? (popup.layout || 'split') : 'card') === 'card' ? 'Card' : 'Split'}`
+            : (POPUP_STYLES[activeStyleId] || {}).name}
+        </span>
+      </button>
       {deviceToggle}
 
-      {popupDevice === 'mobile' && (
-        <div style={{ fontSize: '12px', color: '#005BD3', background: '#F1F1F1', borderRadius: '8px',
-          padding: '10px 12px', marginBottom: '16px' }}>
-          Mobile layout: image stacks above content automatically.
-        </div>
-      )}
 
       {/* TOP: large interactive live preview */}
       <div style={{ background: '#f9fafb', border: '1px solid #f3f4f6', borderRadius: '12px',
@@ -3142,9 +3408,24 @@ export default function Settings({ shop, mode = 'settings' }) {
             options={[{ value: 'split', label: 'Split' }, { value: 'card', label: 'Card' }]}
             onChange={(v) => setActivePopup((p) => ({ ...p, layout: v }))} />
         )}
-        <ColorRow label={POPUP_STYLES[activeStyleId]?.fieldLabels?.accentColor || 'Accent'} value={activePopup.accentColor}
-          defaultValue={(POPUP_STYLES[activeStyleId].defaultColors || {}).accentColor || '#4f46e5'}
-          onChange={(v) => setActivePopup((p) => ({ ...p, accentColor: v }))} />
+        <div className="ccf-settings-full">
+          <PillsRow label="Colours" value={colorSource}
+            options={[{ value: 'store', label: 'Match my store' }, { value: 'custom', label: 'My own colours' }]}
+            onChange={(v) => setPopup((p) => ({ ...p, colorSource: v }))} />
+          <div style={{ fontSize: 12, color: '#6b7280', margin: '-2px 0 10px' }}>
+            {colorSource === 'store'
+              ? (storeThemeColor
+                ? <>Button colour and font follow your store theme <span aria-hidden="true" style={{ display: 'inline-block',
+                    width: 10, height: 10, borderRadius: 3, background: storeThemeColor, verticalAlign: 'middle' }} /> {storeThemeColor}.</>
+                : 'Button colour and font follow your store theme. We pick it up the next time someone opens your store.')
+              : 'You choose the colours below.'}
+          </div>
+        </div>
+        {colorSource === 'custom' && (
+          <ColorRow label={POPUP_STYLES[activeStyleId]?.fieldLabels?.accentColor || 'Button colour'} value={activePopup.accentColor}
+            defaultValue={(POPUP_STYLES[activeStyleId].defaultColors || {}).accentColor || '#4f46e5'}
+            onChange={(v) => setActivePopup((p) => ({ ...p, accentColor: v }))} />
+        )}
         {(POPUP_STYLES[activeStyleId].supportedFields || []).includes('bgColor') && (
           <ColorRow label="Background" value={activePopup.bgColor}
             defaultValue={(POPUP_STYLES[activeStyleId].defaultColors || {}).bgColor || '#ffffff'}
@@ -3155,7 +3436,7 @@ export default function Settings({ shop, mode = 'settings' }) {
             defaultValue={(POPUP_STYLES[activeStyleId].defaultColors || {}).textColor || '#111827'}
             onChange={(v) => setActivePopup((p) => ({ ...p, textColor: v, textMode: 'custom' }))} />
         )}
-        <SelectRow label="Font" value={activePopup.fontFamily || 'inherit'}
+        {colorSource === 'custom' && <SelectRow label="Font" value={activePopup.fontFamily || 'inherit'}
           options={[
             { value: 'inherit', label: 'Store default' },
             { value: "'Arial', sans-serif", label: 'Arial' },
@@ -3166,7 +3447,7 @@ export default function Settings({ shop, mode = 'settings' }) {
             { value: "'Playfair Display', serif", label: 'Playfair Display' },
             { value: "'Montserrat', sans-serif", label: 'Montserrat' },
           ]}
-          onChange={(v) => setActivePopup((p) => ({ ...p, fontFamily: v }))} />
+          onChange={(v) => setActivePopup((p) => ({ ...p, fontFamily: v }))} />}
         <RadiusRow label="Border radius" value={activePopup.borderRadius ?? 12}
           onChange={(v) => setActivePopup((p) => ({ ...p, borderRadius: v }))} />
         {activeStyleId === 'classic' && (
@@ -3330,7 +3611,7 @@ export default function Settings({ shop, mode = 'settings' }) {
           >
             <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%',
               background: 'rgba(255,255,255,0.85)', flexShrink: 0 }} />
-            Popup theme
+            Change style
             <span aria-hidden="true" style={{ fontSize: 10, color: 'rgba(255,255,255,0.75)' }}>▾</span>
           </button>
         )}

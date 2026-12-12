@@ -20,7 +20,9 @@
 
 const STYLE_IDS = ['classic', 'flash_sale', 'gift_reveal',
   'bottom_sheet', 'top_bar', 'story_card',
-  'spotlight', 'noir', 'color_block'];
+  'spotlight', 'noir', 'color_block',
+  // Phase 107: gift box card, red-envelope reward card, phone coupon sheet.
+  'gift_box', 'reward_card', 'coupon_sheet'];
 
 // Ids that used to exist and may still be saved on old documents. A PATCH
 // that carries one is normalized to 'classic' instead of being dropped, so
@@ -31,7 +33,7 @@ const REMOVED_STYLE_IDS = ['full_takeover'];
 // frontend/app/admin/lib/popupStyles.js's MOBILE_ONLY_STYLE_IDS. Exported
 // for tests/consumers that want to assert device-gating without needing
 // the full frontend registry.
-const MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card'];
+const MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card', 'coupon_sheet'];
 
 // Per-style extra-field definitions, used only to sanitize incoming
 // styleFields: { key: 'boolean' | 'string' | { type: 'string', maxLength } }.
@@ -79,6 +81,16 @@ const STYLE_EXTRA_FIELDS = {
     offerFigure: { type: 'string', maxLength: 12 },
     countdownSource: { type: 'enum', values: ['discount_expiry', 'fixed_date'] },
     countdownEndsAt: { type: 'string', maxLength: 40 },
+  },
+  // Phase 107 — keys distinct per style (styleFields is one flat bag).
+  gift_box: {
+    giftEyebrow: { type: 'string', maxLength: 24 },
+  },
+  reward_card: {
+    rewardRibbon: { type: 'string', maxLength: 30 },
+  },
+  coupon_sheet: {
+    sheetRibbon: { type: 'string', maxLength: 30 },
   },
 };
 

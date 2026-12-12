@@ -564,6 +564,15 @@
 
   // WCAG relative luminance then contrast ratio vs white → '#FFFFFF' or '#171A22'.
   // Parity-tested with backend/utils/bannerColors.js resolveBannerColors.
+  // Phase 107: lighten (amt > 0) or darken (amt < 0) a #RRGGBB colour.
+  function ccfShade(hex, amt) {
+    if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return hex;
+    var n = parseInt(hex.slice(1), 16);
+    var f = function (c) { return Math.max(0, Math.min(255, Math.round(c + (amt < 0 ? c : 255 - c) * amt))); };
+    return '#' + [f((n >> 16) & 255), f((n >> 8) & 255), f(n & 255)].map(function (x) {
+      return ('0' + x.toString(16)).slice(-2);
+    }).join('');
+  }
   function fgOn(hex) {
     var rgb = ccfParseHex(hex);
     if (!rgb) return '#FFFFFF';
@@ -710,8 +719,9 @@
 
   // mobile-only styles (audits/mobile-popup-styles-proposal.txt) — mirrors
   // frontend/app/admin/lib/popupStyles.js's MOBILE_ONLY_STYLE_IDS exactly.
-  var CCF_MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card'];
-  var CCF_KNOWN_STYLE_IDS = ['flash_sale', 'gift_reveal', 'spotlight', 'noir', 'color_block']
+  var CCF_MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card', 'coupon_sheet'];
+  var CCF_KNOWN_STYLE_IDS = ['flash_sale', 'gift_reveal', 'spotlight', 'noir', 'color_block',
+    'gift_box', 'reward_card']
     .concat(CCF_MOBILE_ONLY_STYLE_IDS);
 
   // popup-style: resolve which style + extra fields are actually in force.
@@ -2232,6 +2242,7 @@
     // ================================================================
     var cfg = isMobile ? (mobilePopupConfig || {}) : (popupConfig || {});
     if (isMobile) cfg = ccfMergeConfig(popupConfig || {}, mobilePopupConfig || {});
+    cfg = ccfWithStoreLook(cfg); // Phase 107
     // popup-mobile debug: which config are we using and does it carry an image?
     console.log('[CCF] device:', isMobile ? 'mobile' : 'desktop',
       '| layout:', cfg.layout,
@@ -2374,13 +2385,16 @@
         c.appendChild(eb);
       }
       (o.before || []).forEach(function (el) { c.appendChild(el); });
+      // Phase 107: a style can show the headline itself (inside its coupon).
+      if (!o.noHeadline) {
       var hd = document.createElement('div');
       hd.id = 'ccf-prompt-text';
-      hd.style.cssText = 'font-size:' + o.headSize + 'px;font-weight:700;line-height:1.12;' +
-        'letter-spacing:-0.02em;margin-bottom:12px;';
+      hd.style.cssText = 'font-size:' + o.headSize + 'px;font-weight:' + (o.headWeight || 700) + ';line-height:1.12;' +
+        'letter-spacing:-0.02em;margin-bottom:' + (o.headGap || 12) + 'px;';
       hd.textContent = headline;
       c.appendChild(hd);
-      if (cfg.subtext) {
+      }
+      if (cfg.subtext && !o.noHeadline) {
         var sb = document.createElement('div');
         sb.style.cssText = 'font-size:' + o.subSize + 'px;line-height:1.5;opacity:0.75;margin-bottom:20px;';
         sb.textContent = cfg.subtext;
@@ -2761,6 +2775,181 @@
           : 'position:relative;padding:44px 40px;display:flex;flex-direction:column;justify-content:center;order:2;'
       }));
       wrap.appendChild(buildProClose(cbPal, 'top:12px;right:12px;', isMobile));
+
+    } else if (ccfStyle.id === 'gift_box' || ccfStyle.id === 'reward_card' || ccfStyle.id === 'coupon_sheet') {
+      // ---------- Phase 107: Gift Box / Reward Card / Coupon Sheet. Kept in
+      // step with Settings.jsx (GiftBoxArt / CouponTicket / StyleCardPreview). ----------
+      var ofF = ccfStyle.fields || {};
+      var ofDefs = {
+        gift_box: ['#ffffff', '#1f2937', '#f43f5e', 'off your first order'],
+        reward_card: ['#e11d48', '#ffffff', '#f59e0b', 'Unlock your welcome gift'],
+        coupon_sheet: ['#ffffff', '#111827', '#e11d48', 'Claim your discount']
+      }[ccfStyle.id];
+      var ofPal = ccfProPalette(ofDefs[0], ofDefs[1], ofDefs[2]);
+      if (!cfg.headline) headline = ofDefs[3];
+      var ofPct = ccfDiscountEnabled() ? Math.max(ccfPct('pushDiscount'), ccfPct('emailDiscount'), ccfPct('bothDiscount')) : 0;
+      var ofSafe = function (h, d) { return /^#[0-9a-f]{6}$/i.test(h || '') ? h : d; };
+      var ofAccent = ofSafe(ofPal.accent, ofDefs[2]);
+      var ofIsGift = ccfStyle.id === 'gift_box';
+      var ofIsReward = ccfStyle.id === 'reward_card';
+      ofPal.inputBg = ofIsGift ? '#f1f3f5' : '#ffffff';
+      ofPal.inputBorder = ofIsReward ? 'rgba(255,255,255,0)' : '#e5e7eb';
+      overlay = ccfProOverlay(ccfStyle.id === 'coupon_sheet' ? 0.4 : 0.55, 0);
+      wrap.classList.add('layout-pro');
+      wrap.setAttribute('data-ccf-dark', ofPal.dark ? '1' : '0');
+      wrap.setAttribute('data-ccf-style', ccfStyle.id);
+
+      var ofTicket = function (tone) {
+        var t = document.createElement('div');
+        t.style.cssText = 'position:relative;display:flex;align-items:stretch;background:#fffaf2;color:#1f2937;' +
+          'border-radius:14px;overflow:hidden;text-align:left;box-shadow:0 6px 16px rgba(0,0,0,0.12);min-height:' +
+          (isMobile ? 70 : 78) + 'px;margin-bottom:16px;';
+        if (ofPct) {
+          var tl = document.createElement('div');
+          tl.style.cssText = 'flex:0 0 34%;display:flex;flex-direction:column;align-items:center;justify-content:center;' +
+            'color:' + tone + ';border-right:2px dashed ' + tone + '55;padding:8px 4px;';
+          var tp = document.createElement('div');
+          tp.style.cssText = 'font-size:' + (isMobile ? 28 : 32) + 'px;font-weight:900;line-height:1;letter-spacing:-0.03em;';
+          tp.textContent = ofPct + '%';
+          var to = document.createElement('div');
+          to.style.cssText = 'font-size:11px;font-weight:800;letter-spacing:0.12em;';
+          to.textContent = 'OFF';
+          tl.appendChild(tp); tl.appendChild(to); t.appendChild(tl);
+        }
+        var tr = document.createElement('div');
+        tr.style.cssText = 'flex:1;display:flex;flex-direction:column;justify-content:center;padding:10px 14px;';
+        var th = document.createElement('div');
+        th.id = 'ccf-prompt-text';
+        th.style.cssText = 'font-size:' + (isMobile ? 14 : 15) + 'px;font-weight:800;line-height:1.25;';
+        th.textContent = headline;
+        tr.appendChild(th);
+        if (cfg.subtext) {
+          var ts = document.createElement('div');
+          ts.style.cssText = 'font-size:12px;color:#6b7280;margin-top:3px;';
+          ts.textContent = cfg.subtext;
+          tr.appendChild(ts);
+        }
+        t.appendChild(tr);
+        ['left:-9px', 'right:-9px'].forEach(function (side) {
+          var nt = document.createElement('span');
+          nt.style.cssText = 'position:absolute;top:50%;' + side + ';width:18px;height:18px;border-radius:50%;' +
+            'background:rgba(0,0,0,0.18);transform:translateY(-50%);';
+          t.appendChild(nt);
+        });
+        return t;
+      };
+      var ofRibbon = function (txt, css) {
+        var rb = document.createElement('div');
+        rb.style.cssText = css;
+        rb.textContent = String(txt || '').slice(0, 30);
+        return rb;
+      };
+      var ofOpts = function (before, extra) {
+        var o = { align: 'center', headSize: 16, subSize: 13, before: before, inputRadius: '999px', denyDotted: false };
+        for (var ek in extra) { if (Object.prototype.hasOwnProperty.call(extra, ek)) o[ek] = extra[ek]; }
+        return o;
+      };
+
+      if (ofIsGift) {
+        wrap.style.cssText = [
+          'position:fixed', 'top:50%', 'left:50%', 'transform:translate(-50%,-50%)',
+          'width:min(380px, calc(100vw - 32px))', 'max-height:calc(100vh - 24px)', 'overflow-y:auto', 'overflow-x:hidden',
+          'border-radius:22px', 'color:' + ofPal.fg, 'z-index:2147483647', 'font-family:' + ofPal.font,
+          'text-align:center', 'box-shadow:0 24px 60px rgba(15,12,50,0.35)'
+        ].join(';');
+        var gbH = isMobile ? 104 : 118;
+        var gBand = document.createElement('div');
+        gBand.style.cssText = 'position:relative;height:' + gbH + 'px;border-radius:22px 22px 0 0;overflow:hidden;' +
+          'background:radial-gradient(circle at 20% 30%, rgba(255,255,255,0.08) 0 2px, transparent 3px) 0 0/22px 22px,' +
+          'linear-gradient(160deg,#26215c,#151236);';
+        // static markup; the only variable is a validated #RRGGBB colour
+        gBand.innerHTML = '<svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true" ' +
+          'style="position:absolute;inset:0;width:100%;height:100%"><g fill="none" stroke-width="4" stroke-linecap="round">' +
+          '<path d="M18 30l10-6 4 9" stroke="#fbbf24"/><path d="M250 26l12 4-4 10" stroke="' + ofAccent + '"/>' +
+          '<path d="M60 80l8 10" stroke="#38bdf8"/><path d="M290 70l-10 8" stroke="#fbbf24"/>' +
+          '<path d="M34 64h10" stroke="' + ofAccent + '"/><path d="M226 92l12-2" stroke="#a78bfa"/>' +
+          '<path d="M110 22l6 8" stroke="#34d399"/><path d="M200 40l8-8" stroke="#fbbf24"/></g>' +
+          '<circle cx="84" cy="40" r="5" fill="none" stroke="#fbbf24" stroke-width="3"/>' +
+          '<circle cx="268" cy="104" r="4" fill="' + ofAccent + '"/><circle cx="140" cy="96" r="3" fill="#fff" opacity="0.7"/></svg>';
+        wrap.appendChild(gBand);
+        var gArt = document.createElement('div');
+        var gSz = isMobile ? 92 : 104;
+        gArt.style.cssText = 'position:absolute;top:' + (isMobile ? 30 : 36) + 'px;left:50%;transform:translateX(-50%);z-index:2;' +
+          'animation:ccfRise 420ms cubic-bezier(0.2,0.8,0.2,1) both;';
+        var gDark = ccfShade(ofAccent, -0.25);
+        gArt.innerHTML = '<svg width="' + gSz + '" height="' + gSz + '" viewBox="0 0 120 120" aria-hidden="true" ' +
+          'style="display:block;filter:drop-shadow(0 10px 14px rgba(0,0,0,0.28))">' +
+          '<path d="M60 34c-8-16-30-20-30-6 0 9 16 10 30 6z" fill="#fbbf24"/>' +
+          '<path d="M60 34c8-16 30-20 30-6 0 9-16 10-30 6z" fill="#f59e0b"/>' +
+          '<rect x="22" y="50" width="76" height="58" rx="6" fill="' + ofAccent + '"/>' +
+          '<rect x="22" y="50" width="76" height="14" fill="' + gDark + '" opacity="0.35"/>' +
+          '<rect x="16" y="34" width="88" height="22" rx="5" fill="' + ofAccent + '"/>' +
+          '<rect x="16" y="50" width="88" height="6" fill="' + gDark + '" opacity="0.3"/>' +
+          '<rect x="53" y="34" width="14" height="74" fill="#fbbf24"/></svg>';
+        wrap.appendChild(gArt);
+        var gBefore = [];
+        if (ofPct) {
+          var gEy = ofF.giftEyebrow === undefined ? 'Save up to' : ofF.giftEyebrow;
+          if (gEy) {
+            var gEyEl = document.createElement('div');
+            gEyEl.style.cssText = 'font-size:15px;font-weight:700;margin-bottom:2px;';
+            gEyEl.textContent = String(gEy).slice(0, 24);
+            gBefore.push(gEyEl);
+          }
+          var gFig = document.createElement('div');
+          gFig.style.cssText = 'font-size:' + (isMobile ? 50 : 58) + 'px;font-weight:900;line-height:1.05;' +
+            'letter-spacing:-0.03em;color:' + ofAccent + ';';
+          gFig.textContent = ofPct + '%';
+          gBefore.push(gFig);
+        }
+        var gBody = buildProContent(ofPal, ofOpts(gBefore, {
+          headSize: ofPct ? 16 : 20, headWeight: ofPct ? 600 : 800, headGap: 14,
+          contentStyle: 'position:relative;background:' + ofPal.bg + ';border-radius:0 0 22px 22px;' +
+            'padding:' + (isMobile ? '40px 22px 18px' : '46px 28px 20px') + ';'
+        }));
+        wrap.appendChild(gBody);
+        wrap.appendChild(buildProClose(ofPal, 'top:10px;right:10px;', true));
+      } else if (ofIsReward) {
+        var rBg = ofSafe(ofPal.bg, '#e11d48');
+        wrap.style.cssText = [
+          'position:fixed', 'top:50%', 'left:50%', 'transform:translate(-50%,-50%)',
+          'width:min(380px, calc(100vw - 32px))', 'max-height:calc(100vh - 24px)', 'overflow-y:auto', 'overflow-x:hidden',
+          'border-radius:22px', 'color:' + ofPal.fg, 'z-index:2147483647', 'font-family:' + ofPal.font,
+          'text-align:center', 'box-sizing:border-box', 'padding:' + (isMobile ? '20px 20px 16px' : '24px 24px 18px'),
+          'background:radial-gradient(120% 60% at 50% 0%, rgba(255,255,255,0.22), transparent 60%),' +
+            'linear-gradient(170deg,' + rBg + ',' + ccfShade(rBg, -0.28) + ')',
+          'box-shadow:0 24px 60px rgba(0,0,0,0.3)'
+        ].join(';');
+        var rRib = ofRibbon('\u2726 ' + String(ofF.rewardRibbon === undefined ? 'Your reward is ready' : ofF.rewardRibbon).slice(0, 26) + ' \u2726',
+          'display:inline-block;font-size:12px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;' +
+          'padding:6px 14px;border-radius:999px;background:rgba(255,255,255,0.16);border:1px solid rgba(255,255,255,0.35);margin-bottom:14px;');
+        var rBody = buildProContent(ofPal, ofOpts([rRib, ofTicket(rBg)], { noHeadline: true }));
+        wrap.appendChild(rBody);
+        wrap.appendChild(buildProClose(ofPal, 'top:10px;right:10px;', true));
+      } else {
+        // coupon_sheet — phones only (ccfResolveStyle keeps it off desktop)
+        wrap.style.cssText = [
+          'position:fixed', 'left:0', 'right:0', 'bottom:0', 'max-height:88vh', 'overflow-y:auto',
+          'border-radius:22px 22px 0 0', 'background:' + ofPal.bg, 'color:' + ofPal.fg,
+          'z-index:2147483647', 'font-family:' + ofPal.font, 'text-align:center', 'box-sizing:border-box',
+          'padding:10px 20px calc(18px + env(safe-area-inset-bottom, 0px))',
+          'box-shadow:0 -12px 40px rgba(0,0,0,0.22)'
+        ].join(';');
+        wrap.classList.remove('layout-pro');
+        wrap.classList.add('layout-sheet');
+        var csHandle = document.createElement('div');
+        csHandle.setAttribute('aria-hidden', 'true');
+        csHandle.style.cssText = 'width:40px;height:4px;border-radius:4px;background:#d1d5db;margin:0 auto 12px;';
+        var csRib = ofRibbon(ofF.sheetRibbon === undefined ? 'Exclusive offer for you' : ofF.sheetRibbon,
+          'display:inline-block;font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;' +
+          'color:' + ofAccent + ';background:' + ofAccent + '14;padding:5px 12px;border-radius:999px;margin-bottom:12px;');
+        var csBody = buildProContent(ofPal, ofOpts([csHandle, csRib, ofTicket(ofAccent)], { noHeadline: true }));
+        wrap.appendChild(csBody);
+        wrap.appendChild(buildProClose(ofPal, 'top:8px;right:12px;', false));
+      }
+      // The CTA's text colour follows its own background (gold, store colour...).
+      if (allow && !cfg.buttonTextColor) allow.style.color = fgOn(ofAccent);
+      if (allow) { allow.style.borderRadius = '999px'; }
 
     } else if (ccfStyle.id === 'bottom_sheet') {
       // ---------- POPUP STYLE: Bottom Sheet — anchored to the viewport's
@@ -3953,6 +4142,85 @@
   // popup-customizer: pull the merchant's appearance config from the App Proxy
   // (same origin as the store — Shopify signs & appends `shop` automatically).
   // Any failure leaves popupConfig = {} so showSoftPrompt uses its defaults.
+  // ============================================
+  // Phase 107 — "Match my store": the popup's button colour and font follow
+  // the store theme unless the seller picked their own colours. Mirrors
+  // frontend/app/admin/lib/popupStyles.js resolveColorSource().
+  // ============================================
+  var ccfServerThemeColor = '';
+  function ccfColorSource() {
+    var v = popupConfig && popupConfig.colorSource;
+    if (v === 'store' || v === 'custom') return v;
+    return popupConfig && popupConfig.accentColor ? 'custom' : 'store';
+  }
+  function ccfRgbToHex(str) {
+    var m = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+))?/.exec(str || '');
+    if (!m) return null;
+    if (m[4] !== undefined && parseFloat(m[4]) < 0.5) return null;
+    return '#' + [m[1], m[2], m[3]].map(function (n) {
+      return ('0' + Math.min(255, +n).toString(16)).slice(-2);
+    }).join('').toUpperCase();
+  }
+  function ccfUsableBrand(hex) {
+    if (!hex || !/^#[0-9A-F]{6}$/i.test(hex)) return false;
+    var n = parseInt(hex.slice(1), 16);
+    var l = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+    return l < 0.85;
+  }
+  // The theme's main button colour: CSS variables first (Dawn, Horizon and
+  // friends), then the painted colour of a real buy / checkout button.
+  function ccfDetectThemeColor() {
+    try {
+      var root = getComputedStyle(document.body);
+      var vars = ['--color-button', '--color-primary-button-background', '--color-button-background', '--button-background'];
+      for (var i = 0; i < vars.length; i++) {
+        var v = root.getPropertyValue(vars[i]).trim();
+        if (!v) continue;
+        var hex = /^\d+\s*,\s*\d+\s*,\s*\d+$/.test(v) ? ccfRgbToHex('rgb(' + v + ')')
+          : (/^#[0-9a-f]{6}$/i.test(v) ? v.toUpperCase() : ccfRgbToHex(v));
+        if (ccfUsableBrand(hex)) return hex;
+      }
+      var sels = ['.shopify-payment-button__button--unbranded', 'button[name="add"]', '.product-form__submit',
+        '[name="checkout"]', '.button--primary', '.btn--primary', 'button.button', 'a.button'];
+      for (var j = 0; j < sels.length; j++) {
+        var els = document.querySelectorAll(sels[j]);
+        for (var k = 0; k < els.length && k < 4; k++) {
+          if (els[k].closest && els[k].closest('[id^="ccf-"]')) continue;
+          var c = ccfRgbToHex(getComputedStyle(els[k]).backgroundColor);
+          if (ccfUsableBrand(c)) return c;
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+  function ccfStoreThemeColor() {
+    var live = ccfDetectThemeColor();
+    if (live) { try { localStorage.setItem('ccf_theme_color', live); } catch (e) {} return live; }
+    try { var c = localStorage.getItem('ccf_theme_color'); if (ccfUsableBrand(c)) return c; } catch (e) {}
+    return ccfServerThemeColor || null;
+  }
+  // Apply the store look to a popup config copy (never mutates the original).
+  function ccfWithStoreLook(c) {
+    if (ccfColorSource() !== 'store') return c;
+    var out = {};
+    for (var k in c) { if (Object.prototype.hasOwnProperty.call(c, k)) out[k] = c[k]; }
+    var tc = ccfStoreThemeColor();
+    if (tc) out.accentColor = tc;
+    out.fontFamily = 'inherit';
+    return out;
+  }
+  // Tell the app the colour once per visit so the admin preview matches.
+  function ccfReportThemeColor() {
+    var hex = ccfDetectThemeColor();
+    if (!hex || hex === ccfServerThemeColor) return;
+    try { if (sessionStorage.getItem('ccf_theme_color_ok') === hex) return; } catch (e) {}
+    fetch(window.location.origin + '/apps/cartncodform/theme-color?shop=' + encodeURIComponent(SHOP_DOMAIN), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ color: hex })
+    }).then(function (r) {
+      if (r && r.ok) { try { sessionStorage.setItem('ccf_theme_color_ok', hex); } catch (e) {} }
+    }).catch(function () {});
+  }
+
   function fetchPopupConfig() {
     var url = window.location.origin + '/apps/cartncodform/popup-config';
     return fetchWithTimeout(url, 3000)
@@ -3965,7 +4233,9 @@
           mobilePopupConfig = data.mobilePopup;
         }
         ccfGoogleOn = !!(data && data.googleSignIn);
+        if (data && /^#[0-9A-Fa-f]{6}$/.test(data.themeColor || '')) ccfServerThemeColor = data.themeColor.toUpperCase();
         ccfPopupLoaded = true;
+        try { ccfReportThemeColor(); } catch (e) {}
       })
       .catch(function () { ccfPopupLoaded = true; /* keep defaults */ });
   }
@@ -4251,7 +4521,7 @@
     if (!(pct > 0)) return;
 
     ccfInjectPopupStyles();
-    var accent = popupConfig.accentColor || '#4f46e5';
+    var accent = ccfWithStoreLook(popupConfig || {}).accentColor || '#4f46e5';
     var prices = ccfUnlockPrices(pct);
 
     var line = document.createElement('div');
@@ -4361,7 +4631,7 @@
     // Phase 105b: the unlock window counts as this shopper's one popup.
     markPromptShown();
     ccfInjectPopupStyles();
-    var accent = popupConfig.accentColor || '#4f46e5';
+    var accent = ccfWithStoreLook(popupConfig || {}).accentColor || '#4f46e5';
     var btnFg = fgOn(accent);
     var emailPct = ccfFieldPct('emailDiscount');
     var pushPct = ccfPct('pushDiscount');
@@ -5623,6 +5893,7 @@
     window.__ccf_test.canPromptForDiscount = canPromptForDiscount;
     window.__ccf_test.renderDiscountCode = renderDiscountCode;
     window.__ccf_test.setPopupConfig = function(v) { popupConfig = v; ccfPopupLoaded = true; };
+    window.__ccf_test.setMobilePopupConfig = function(v) { mobilePopupConfig = v; };
     window.__ccf_test.autoApply = ccfAutoApply;
     window.__ccf_test.enhanceCaptureFields = ccfEnhanceCaptureFields;
     window.__ccf_test.contactCheck = ccfContactCheck;

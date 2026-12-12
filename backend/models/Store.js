@@ -168,10 +168,15 @@ const storeSchema = new mongoose.Schema({
       // is treated as unknown -> classic by resolveStyleId()/ccfResolveStyle().
       enum: ['classic', 'flash_sale', 'gift_reveal',
         'bottom_sheet', 'top_bar', 'story_card',
-        'spotlight', 'noir', 'color_block'],
+        'spotlight', 'noir', 'color_block',
+        'gift_box', 'reward_card', 'coupon_sheet'],
       default: 'classic',
     },
     styleFields: { type: mongoose.Schema.Types.Mixed, default: {} },
+    // Phase 107: 'store' = button colour and font follow the store's theme;
+    // 'custom' = the seller's own colours. '' (never chosen) = 'store'
+    // unless the seller had already picked an accent colour.
+    colorSource: { type: String, enum: ['', 'store', 'custom'], default: '' },
     // When true, the Mobile tab uses mobilePopup.styleId/styleFields
     // instead of inheriting this (desktop) style. Lives on the desktop
     // subdoc since it's a single shop-level "should mobile diverge"
@@ -233,7 +238,8 @@ const storeSchema = new mongoose.Schema({
       type: String,
       enum: ['classic', 'flash_sale', 'gift_reveal',
         'bottom_sheet', 'top_bar', 'story_card',
-        'spotlight', 'noir', 'color_block'],
+        'spotlight', 'noir', 'color_block',
+        'gift_box', 'reward_card', 'coupon_sheet'],
       default: 'classic',
     },
     styleFields: { type: mongoose.Schema.Types.Mixed, default: {} },
