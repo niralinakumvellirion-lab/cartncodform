@@ -955,6 +955,8 @@
       '#ccf-push-prompt.ccf-sk-lift{animation:ccfSkLift 520ms ease both}@keyframes ccfSkLift{0%{opacity:0;transform:' + C + ' translateY(24px) scale(.96)}100%{opacity:1;transform:' + C + '}}',
       '#ccf-push-prompt.ccf-sk-slidex{animation:ccfSkSlide 560ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfSkSlide{0%{opacity:0;transform:' + C + ' translateX(-120vw)}75%{opacity:1;transform:' + C + ' translateX(8px)}100%{transform:' + C + '}}',
       '.ccf-sk-shine{position:relative;overflow:hidden}.ccf-sk-shine::after{content:"";position:absolute;top:0;left:-60%;width:45%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-18deg);animation:ccfSkSh 2.8s ease-in-out 1s infinite;pointer-events:none}@keyframes ccfSkSh{0%,35%{left:-60%}75%,100%{left:130%}}',
+      '.ccf-sk-bounce{animation:ccfSkBounce 2.4s ease-in-out 1s infinite}@keyframes ccfSkBounce{0%,60%,100%{transform:translateY(0)}20%{transform:translateY(-5px)}40%{transform:translateY(0)}50%{transform:translateY(-2px)}}',
+      '.ccf-sk-wiggle{animation:ccfSkWiggle 3s ease-in-out 1s infinite}@keyframes ccfSkWiggle{0%,70%,100%{transform:rotate(0)}75%{transform:rotate(-2deg)}80%{transform:rotate(2deg)}85%{transform:rotate(-1.5deg)}90%{transform:rotate(1deg)}}',
       '.ccf-sk-ring{animation:ccfSkRing 2s ease-out 1s infinite}@keyframes ccfSkRing{0%{box-shadow:0 0 0 0 var(--ccf-sk-ring,rgba(22,163,74,.5))}100%{box-shadow:0 0 0 14px rgba(0,0,0,0)}}',
       '.ccf-sk-fall{position:absolute;top:-14px;width:6px;height:11px;border-radius:2px;animation:ccfSkFall 2.6s linear infinite}@keyframes ccfSkFall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(110px) rotate(300deg)}}',
       '.ccf-sk-float{animation:ccfSkFloat 2.6s ease-in-out infinite}@keyframes ccfSkFloat{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-6px) rotate(3deg)}}',
@@ -3074,7 +3076,9 @@
       skClose.style.lineHeight = skClose.style.width;
       if (skId === 'gift' || skId === 'header') skClose.style.background = 'rgba(255,255,255,0.2)';
       wrap.appendChild(skClose);
-      wrap.setAttribute('data-ccf-sk-fx', SK[4]);
+      // Phase 108h: seller's Button effect, else the style's own.
+      var skPick = (ccfStyle.fields || {}).buttonEffect;
+      wrap.setAttribute('data-ccf-sk-fx', !skPick || skPick === 'style' ? SK[4] : skPick === 'none' ? '' : skPick);
       wrap.setAttribute('data-ccf-sk-acc', skAcc);
 
     } else if (ccfStyle.id === 'gift_box' || ccfStyle.id === 'reward_card' || ccfStyle.id === 'coupon_sheet') {

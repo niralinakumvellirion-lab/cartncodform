@@ -44,6 +44,7 @@ const MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card', 'coupon_
 // validates against the UNION of every registered style's fields, not just
 // the currently-selected style, so a field that belongs to a style the
 // shop isn't using right now is still preserved rather than stripped.
+const BUTTON_EFFECT = { type: 'enum', values: ['style', 'none', 'shine', 'ring', 'bounce', 'wiggle'] };
 const STYLE_EXTRA_FIELDS = {
   classic: {},
   flash_sale: {
@@ -94,11 +95,16 @@ const STYLE_EXTRA_FIELDS = {
   coupon_sheet: {
     sheetRibbon: { type: 'string', maxLength: 30 },
   },
-  // Phase 108 — the "Unlock offer" family has no extra fields.
-  offer_clean: {}, offer_gift: {}, offer_sheet: {},
-  // Phase 108g: how fast the Coupon's dashed border moves.
-  offer_coupon: { borderSpeed: { type: 'enum', values: ['off', 'slow', 'medium', 'fast'] } },
-  offer_header: {}, offer_editorial: {}, offer_mint: {}, offer_side: {},
+  // Phase 108h: every "Unlock offer" style lets the seller pick the button
+  // effect. Phase 108g: Coupon also has the dashed border speed.
+  offer_clean: { buttonEffect: BUTTON_EFFECT },
+  offer_gift: { buttonEffect: BUTTON_EFFECT },
+  offer_sheet: { buttonEffect: BUTTON_EFFECT },
+  offer_coupon: { buttonEffect: BUTTON_EFFECT, borderSpeed: { type: 'enum', values: ['off', 'slow', 'medium', 'fast'] } },
+  offer_header: { buttonEffect: BUTTON_EFFECT },
+  offer_editorial: { buttonEffect: BUTTON_EFFECT },
+  offer_mint: { buttonEffect: BUTTON_EFFECT },
+  offer_side: { buttonEffect: BUTTON_EFFECT },
 };
 
 function isValidStyleId(id) {
