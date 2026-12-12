@@ -54,8 +54,8 @@ const ROW_PAD = '0 20px';
 
 // Soft avatar colours, picked from the first letter so a person keeps theirs.
 const AVATAR_TONES = [
-  ['#e0e7ff', '#4338ca'], ['#dcfce7', '#15803d'], ['#fef3c7', '#b45309'],
-  ['#fce7f3', '#be185d'], ['#e0f2fe', '#0369a1'], ['#ede9fe', '#6d28d9'],
+  ['#dbeafe', '#1d4ed8'], ['#dcfce7', '#15803d'], ['#fef3c7', '#b45309'],
+  ['#fce7f3', '#be185d'], ['#e0f2fe', '#0369a1'], ['#ccfbf1', '#0f766e'],
 ];
 function avatarTone(letter) {
   const code = (letter || 'A').toUpperCase().charCodeAt(0) || 65;

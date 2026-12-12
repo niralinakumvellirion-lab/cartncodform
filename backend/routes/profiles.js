@@ -761,11 +761,13 @@ const { sanitizeStyleFields, isValidStyleId, normalizeStyleId, normalizeLayout }
 router.get('/:shopDomain/popup', requireAuth, requireStoreOwner, async (req, res) => {
   try {
     const shop = req.params.shopDomain.trim().toLowerCase();
-    const store = await Store.findOne({ shopDomain: shop }, 'popup mobilePopup');
+    const store = await Store.findOne({ shopDomain: shop }, 'popup mobilePopup themeColor');
     if (!store) return res.status(404).json({ error: 'Store not found' });
     return res.json({
       popup: store.popup || {},
       mobilePopup: store.mobilePopup || {},
+      // Phase 107: the store's own button colour, for "Match my store".
+      themeColor: store.themeColor || '',
     });
   } catch (err) {
     console.error('[profiles] GET popup error:', err.message);
@@ -809,6 +811,10 @@ router.patch('/:shopDomain/popup', requireAuth, requireStoreOwner, async (req, r
     }
     if (Object.prototype.hasOwnProperty.call(req.body, 'mobileStyleOverride')) {
       set['popup.mobileStyleOverride'] = !!req.body.mobileStyleOverride;
+    }
+    // Phase 107: colours follow the store theme, or the seller's own.
+    if (req.body.colorSource === 'store' || req.body.colorSource === 'custom') {
+      set['popup.colorSource'] = req.body.colorSource;
     }
     // Phase 101 — Popup on/off switch (booleans only).
     if (typeof req.body.enabled === 'boolean') {

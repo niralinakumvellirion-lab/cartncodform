@@ -102,13 +102,15 @@ router.get('/popup-config', async (req, res) => {
 
   try {
     const shop = String(req.query.shop || '').trim().toLowerCase();
-    const store = await Store.findOne({ shopDomain: shop }).select('popup mobilePopup');
+    const store = await Store.findOne({ shopDomain: shop }).select('popup mobilePopup themeColor');
 
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cache-Control', 'no-store');
     return res.json({
       popup: (store && store.popup) || {},
+      // Phase 107: last button colour seen on the store, for "Match my store".
+      themeColor: (store && store.themeColor) || '',
       // Phase 104: the popup shows "Continue with Google" only when it is set up.
       googleSignIn: require('./googleSignIn').googleConfigured(),
       mobilePopup: (store && store.mobilePopup) || {},
