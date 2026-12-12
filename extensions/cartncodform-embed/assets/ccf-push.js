@@ -2676,6 +2676,15 @@
 
   // Per-field merge: mobile value wins where it is set, desktop fills the rest.
   // '', null and undefined mean "not set"; false and 0 are real values.
+  function ccfTextFallback(base, other) {
+    var out = ccfMergeConfig(base || {}, {});
+    ['headline', 'subtext'].forEach(function (k) {
+      var own = typeof out[k] === 'string' ? out[k].trim() : '';
+      var alt = other && typeof other[k] === 'string' ? other[k].trim() : '';
+      if (!own && alt) out[k] = other[k];
+    });
+    return out;
+  }
   function ccfMergeConfig(base, over) {
     var out = {};
     var k;
@@ -2749,6 +2758,9 @@
     // ================================================================
     var cfg = isMobile ? (mobilePopupConfig || {}) : (popupConfig || {});
     if (isMobile) cfg = ccfMergeConfig(popupConfig || {}, mobilePopupConfig || {});
+    // Phase 109a: heading / subtitle typed only on the Mobile tab show on a
+    // computer too (the computer's own text wins when it has one).
+    else cfg = ccfTextFallback(cfg, mobilePopupConfig);
     cfg = ccfWithStoreLook(cfg); // Phase 107
     // popup-mobile debug: which config are we using and does it carry an image?
     console.log('[CCF] device:', isMobile ? 'mobile' : 'desktop',
