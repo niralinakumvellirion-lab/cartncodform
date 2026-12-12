@@ -1397,6 +1397,7 @@ const SKETCH_PREVIEW_CSS = [
   '.ccfp-shine::after{content:"";position:absolute;top:0;left:-60%;width:45%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-18deg);animation:ccfpSh 2.8s ease-in-out 1s infinite;pointer-events:none}@keyframes ccfpSh{0%,35%{left:-60%}75%,100%{left:130%}}',
   '.ccfp-bounce{animation:ccfpBounce 2.4s ease-in-out 1s infinite}@keyframes ccfpBounce{0%,60%,100%{transform:translateY(0)}20%{transform:translateY(-5px)}40%{transform:translateY(0)}50%{transform:translateY(-2px)}}',
   '.ccfp-wiggle{animation:ccfpWiggle 3s ease-in-out 1s infinite}@keyframes ccfpWiggle{0%,70%,100%{transform:rotate(0)}75%{transform:rotate(-2deg)}80%{transform:rotate(2deg)}85%{transform:rotate(-1.5deg)}90%{transform:rotate(1deg)}}',
+  '.ccfp-hl{border:2px solid #2563eb;box-shadow:0 0 0 4px rgba(37,99,235,.18);animation:ccfpHl 1.8s ease forwards}@keyframes ccfpHl{0%{opacity:0}12%,70%{opacity:1}100%{opacity:0}}',
   '.ccfp-ring{animation:ccfpRing 2s ease-out 1s infinite}@keyframes ccfpRing{0%{box-shadow:0 0 0 0 var(--ccfp-ring)}100%{box-shadow:0 0 0 14px rgba(0,0,0,0)}}',
   '.ccfp-fall{position:absolute;top:-14px;width:6px;height:11px;border-radius:2px;animation:ccfpFall 2.6s linear infinite}@keyframes ccfpFall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(110px) rotate(300deg)}}',
   '.ccfp-float{animation:ccfpFloat 2.6s ease-in-out infinite}@keyframes ccfpFloat{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-6px) rotate(3deg)}}',
@@ -1412,7 +1413,7 @@ function StyleCardPreview({
   styleId, cfg, styleFields, emailFieldEnabled, waFieldEnabled, compact,
   step = 'prompt', email = '', onEmailChange, onAllow, onDismiss, wantsDiscount, unlockedInfo,
   emailHint = '', offerPct = 0,
-  interactive = true,
+  interactive = true, highlight = null,
 }) {
   const style = getStyle(styleId);
   const accent = cfg.accentColor || (style.defaultColors && style.defaultColors.accentColor) || '#4f46e5';
@@ -1860,6 +1861,14 @@ function StyleCardPreview({
     const sheet = v === 'sheet';
     const r = ed ? 6 : 8;
     const title = cfg.headline || 'Unlock offer';
+    // Phase 108o: seller's card radius, else the look's own.
+    const cr = typeof (styleFields || {}).cornerRadius === 'number' ? styleFields.cornerRadius : (sheet ? 14 : ed ? 8 : 10);
+    // Phase 108o: blue flash on the part the seller just changed.
+    const hlOn = (part) => highlight && highlight.part === part;
+    const hlMark = (part, rad) => (hlOn(part)
+      ? <span key={'hl' + highlight.n} aria-hidden="true" className="ccfp-hl"
+          style={{ position: 'absolute', inset: part === 'card' ? 2 : -4, borderRadius: rad, pointerEvents: 'none', zIndex: 5 }} />
+      : null);
     const field = {
       width: '100%', height: 42, padding: '0 14px 0 38px', fontSize: 13.5, boxSizing: 'border-box',
       borderRadius: r, fontFamily: font, marginBottom: 10, color: fg,
@@ -1889,16 +1898,19 @@ function StyleCardPreview({
           <div style={{ position: 'relative', fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em',
             paddingBottom: 10, paddingRight: 34, marginBottom: 14, borderBottom: '1px solid ' + lineCol }}>
             {title}
+            {hlMark('headline', 6)}
             <span aria-hidden="true" className="ccfp-bar" style={{ position: 'absolute', left: 0, bottom: -2, width: 44,
               height: 3, borderRadius: 3, background: acc }} />
           </div>
         )}
-        {subtext && <div style={{ fontSize: 13, opacity: 0.75, margin: '-4px 0 14px' }}>{subtext}</div>}
+        {subtext && <div style={{ position: 'relative', fontSize: 13, opacity: 0.75, margin: '-4px 0 14px' }}>{subtext}{hlMark('subtext', 6)}</div>}
         {emailFieldEnabled && (
           <div style={{ position: 'relative' }}>
             {icon('M3 7l9 6 9-6M5 5h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z')}
             <PreviewInput google={false} value={email} onChange={(e) => onEmailChange(e.target.value)}
-              placeholder={`Email${emailHint}`} interactive={interactive} style={field} />
+              placeholder={`Email${emailHint}`} interactive={interactive} style={{ ...field, paddingRight: 42 }} />
+            {/* Phase 108o: Google sits inside the email field. */}
+            <span aria-label="Sign in with Google" style={{ position: 'absolute', right: 12, top: 13, display: 'flex' }}>{GOOGLE_G}</span>
           </div>
         )}
         {emailFieldEnabled && (
@@ -1923,14 +1935,9 @@ function StyleCardPreview({
               fontWeight: 800, fontFamily: font, cursor: 'pointer',
               boxShadow: ed ? '3px 3px 0 #facc15' : '0 6px 16px rgba(0,0,0,0.18)', '--ccfp-ring': acc + '80' }}>
             Get my offer
+            {hlMark('cta', r)}
           </PreviewButton>
         )}
-        {/* Phase 108e: one "Continue with G" pill (seller's sketch). */}
-        <div aria-label="Continue with Google" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-          marginTop: 12, height: 44, borderRadius: 999, background: '#fff', border: '1px solid #dadce0',
-          color: '#1f1f1f', fontSize: 14, fontWeight: 600, boxShadow: '0 1px 3px rgba(0,0,0,0.08)' }}>
-          <span>Continue with</span>{GOOGLE_G}
-        </div>
       </>
     );
     return (
@@ -1938,10 +1945,11 @@ function StyleCardPreview({
         width: sheet ? '100%' : compact ? 300 : '100%', maxWidth: sheet ? undefined : 380, margin: '0 auto', textAlign: 'left',
         background: v === 'mint' ? `linear-gradient(180deg, ${bg}, #ffffff 60%)` : bg,
         border: ed ? '2px solid #0a0a0a' : v === 'mint' ? '1px solid #bbf7d0' : 'none',
-        borderRadius: sheet ? '14px 14px 0 0' : ed ? 8 : 10, overflow: 'hidden',
+        borderRadius: sheet ? `${cr}px ${cr}px 0 0` : cr, overflow: 'hidden',
         ...(v === 'coupon' ? { WebkitMask: COUPON_NOTCH_MASK, mask: COUPON_NOTCH_MASK } : {}),
         padding: sheet ? '12px 22px 22px' : v === 'side' ? '22px 22px 20px 28px' : '22px 22px 20px', boxShadow: cardShadow }}>
         <style>{SKETCH_PREVIEW_CSS}</style>
+        {hlMark('card', Math.max(0, cr - 2))}
         {v === 'gift' && (
           <div aria-hidden="true" style={{ position: 'relative', height: 84, margin: '-22px -22px 30px',
             background: 'radial-gradient(circle at 20% 30%, rgba(255,255,255,0.12) 0 1.5px, transparent 2.5px) 0 0/16px 16px, linear-gradient(160deg,#2e2873,#141139)' }}>
@@ -2525,6 +2533,9 @@ export default function Settings({ shop, mode = 'settings' }) {
   // Phase 108m: the editor preview is sized to the window height so the
   // whole popup preview (and its Save button) fits with no scrollbar.
   const [viewH, setViewH] = useState(800);
+  // Phase 108o: which part of the preview to flash after a change.
+  const [previewHl, setPreviewHl] = useState(null);
+  const hlPrevRef = useRef(null);
   useEffect(() => {
     const read = () => setViewH(window.innerHeight || 800);
     read();
@@ -2776,6 +2787,27 @@ export default function Settings({ shop, mode = 'settings' }) {
     popupDevice
   );
   const activeStyleFields = (mobileUsesOwnStyle ? mobilePopup.styleFields : popup.styleFields) || {};
+  // Phase 108o: when a detail changes, flash that part of the preview so
+  // the seller sees what changed. Style or device switches don't flash.
+  const hlSnap = {
+    sid: activeStyleId, dev: popupDevice,
+    headline: activePopup.headline || '', subtext: activePopup.subtext || '',
+    cta: [activePopup.accentColor, activeStyleFields.buttonEffect].join('|'),
+    card: [activePopup.bgColor, activePopup.textColor, activePopup.fontFamily, popup.colorSource,
+      activeStyleFields.cornerRadius, activeStyleFields.borderSpeed].join('|'),
+  };
+  const hlKey = JSON.stringify(hlSnap);
+  useEffect(() => {
+    const prev = hlPrevRef.current;
+    hlPrevRef.current = hlSnap;
+    if (!prev || prev.sid !== hlSnap.sid || prev.dev !== hlSnap.dev) return undefined;
+    const part = ['headline', 'subtext', 'cta', 'card'].find((k) => prev[k] !== hlSnap[k]);
+    if (!part) return undefined;
+    setPreviewHl((h) => ({ part, n: ((h && h.n) || 0) + 1 }));
+    const t = setTimeout(() => setPreviewHl(null), 1900);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hlKey]);
   // Writes always go to whichever config actually owns the active style —
   // NOT necessarily `setActivePopup` (that would silently write mobile
   // style edits into mobilePopup even while the override toggle is off and
@@ -3369,6 +3401,12 @@ export default function Settings({ shop, mode = 'settings' }) {
     if (f.type === 'boolean') {
       return <ToggleRow key={f.key} label={f.label} checked={!!value} onChange={setField} />;
     }
+    // Phase 108o: corner radius of the "Unlock offer" card.
+    if (f.type === 'radius') {
+      const own = activeStyleId === 'offer_sheet' ? 14 : activeStyleId === 'offer_editorial' ? 8 : 10;
+      return <RadiusRow key={f.key} label={f.label} max={32} value={typeof value === 'number' ? value : own}
+        onChange={(v) => setField(Math.max(0, Math.min(32, Number.isFinite(v) ? v : own)))} />;
+    }
     // Phase 108j: pick the button effect by seeing it — small live buttons.
     if (f.key === 'buttonEffect') {
       const st = POPUP_STYLES[activeStyleId];
@@ -3480,6 +3518,7 @@ export default function Settings({ shop, mode = 'settings' }) {
                   unlockedInfo: previewUnlockedInfo,
                   emailHint: previewEmailHint,
                   offerPct: previewOfferPct,
+                  highlight: previewHl,
                 }}
               />
             ) : (
@@ -3507,6 +3546,7 @@ export default function Settings({ shop, mode = 'settings' }) {
                     unlockedInfo: previewUnlockedInfo,
                     emailHint: previewEmailHint,
                     offerPct: previewOfferPct,
+                    highlight: previewHl,
                   }}
                 />
               </div>

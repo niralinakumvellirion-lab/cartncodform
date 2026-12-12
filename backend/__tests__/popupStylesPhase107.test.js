@@ -158,8 +158,9 @@ describe('admin', () => {
     expect(SETTINGS_SRC).toMatch(/function PreviewInput\(\{[^}]*google = true/);
     expect(SETTINGS_SRC).toMatch(/Continue with Google/);
   });
-  test('the editor has a back arrow to all styles and a smaller phone preview', () => {
-    expect(SETTINGS_SRC).toMatch(/aria-label="Back to all popup styles"/);
+  // Phase 108n: "Change style" replaces the back link.
+  test('the editor goes back with Change style and has a smaller phone preview', () => {
+    expect(SETTINGS_SRC).toMatch(/Change style/);
     expect(SETTINGS_SRC).toMatch(/maxWidth: 290, margin: '0 auto'/);
   });
   test('"Match my store" / "My own colours" switch', () => {
