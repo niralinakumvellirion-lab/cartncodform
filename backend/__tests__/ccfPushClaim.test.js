@@ -382,7 +382,9 @@ describe('unlock: placement and auto-apply', () => {
     const t = loadProductPage();
     t.openUnlockSheet('line', 15);
     const txt = document.getElementById('ccf-unlock-sheet').textContent;
-    expect(txt).toContain('No code needed');
+    // Phase 108u (sketch): no footer line; the button says what happens.
+    expect(txt).not.toContain('No code needed');
+    expect(txt).toContain('Unlock my discount');
     // Phase 103b: short sheet, no long help line.
     expect(txt).not.toContain('Enter your email');
     expect(txt).not.toMatch(/send (my|your) .*code/i);
@@ -413,7 +415,11 @@ describe('unlock: contact number and WhatsApp', () => {
     expect($('ccf-unlock-email')).not.toBeNull();
     expect($('ccf-unlock-phone').getAttribute('type')).toBe('tel');
     expect($('ccf-unlock-wa-same').type).toBe('checkbox');
-    expect($('ccf-unlock-sheet').textContent).toContain('This number is on WhatsApp');
+    expect($('ccf-unlock-sheet').textContent).toContain('This no is on WhatsApp');
+    // Phase 108u: no separate WhatsApp field.
+    expect($('ccf-unlock-wa')).toBeNull();
+    expect($('ccf-unlock-email').placeholder).toBe('Email');
+    expect($('ccf-unlock-phone').placeholder).toBe('Contact number');
   });
 
   test('the contact number is required', async () => {
@@ -425,11 +431,10 @@ describe('unlock: contact number and WhatsApp', () => {
     expect(mintBody(f)).toBeNull();
   });
 
-  test('ticking the box hides the WhatsApp field and uses the contact number', async () => {
+  test('ticking the box uses the contact number for WhatsApp', async () => {
     const f = openSheet();
     $('ccf-unlock-wa-same').checked = true;
     $('ccf-unlock-wa-same').dispatchEvent(new Event('change'));
-    expect($('ccf-unlock-wa').style.display).toBe('none');
     $('ccf-unlock-email').value = 'a@b.co';
     $('ccf-unlock-phone').value = '+91 98765-43210';
     $('ccf-unlock-email-btn').click();
@@ -437,16 +442,8 @@ describe('unlock: contact number and WhatsApp', () => {
     expect(mintBody(f)).toMatchObject({ phone: '+919876543210', whatsappPhone: '+919876543210', whatsappConsent: true });
   });
 
-  test('unticked: a different WhatsApp number is sent; empty means no WhatsApp', async () => {
-    let f = openSheet();
-    $('ccf-unlock-email').value = 'a@b.co';
-    $('ccf-unlock-phone').value = '9876543210';
-    $('ccf-unlock-wa').value = '9123456780';
-    $('ccf-unlock-email-btn').click();
-    await new Promise((r) => setTimeout(r, 20));
-    expect(mintBody(f)).toMatchObject({ phone: '9876543210', whatsappPhone: '9123456780', whatsappConsent: true });
-
-    f = openSheet();
+  test('unticked: no WhatsApp', async () => {
+    const f = openSheet();
     $('ccf-unlock-email').value = 'a@b.co';
     $('ccf-unlock-phone').value = '9876543210';
     $('ccf-unlock-email-btn').click();
@@ -454,16 +451,6 @@ describe('unlock: contact number and WhatsApp', () => {
     expect(mintBody(f)).toMatchObject({ whatsappPhone: null, whatsappConsent: false });
   });
 
-  test('an invalid WhatsApp number is caught before sending', async () => {
-    const f = openSheet();
-    $('ccf-unlock-email').value = 'a@b.co';
-    $('ccf-unlock-phone').value = '9876543210';
-    $('ccf-unlock-wa').value = '123';
-    $('ccf-unlock-email-btn').click();
-    await new Promise((r) => setTimeout(r, 10));
-    expect($('ccf-unlock-hint').textContent).toContain('valid WhatsApp number');
-    expect(mintBody(f)).toBeNull();
-  });
 });
 
 // Phase 103c — no spinner or "Unlocking..." text while waiting.
@@ -475,7 +462,7 @@ test('unlock button: while waiting it keeps its label and dims, no spinner', () 
   document.getElementById('ccf-unlock-phone').value = '9876543210';
   const btn = document.getElementById('ccf-unlock-email-btn');
   btn.click();
-  expect(btn.textContent).toBe('Unlock my 15% off');
+  expect(btn.textContent).toBe('Unlock my discount');
   expect(btn.querySelector('svg')).toBeNull();
   expect(btn.disabled).toBe(true);
   expect(btn.style.opacity).toBe('0.6');
@@ -628,12 +615,15 @@ describe('unlock sheet: Google sign-in and mobile look (phase 105)', () => {
     expect($('ccf-unlock-google')).toBeNull();
   });
 
-  test('"Continue with Google" sits above the email, and fills email + name into the unlock', async () => {
+  test('the G logo sits inside the email field, and fills email + name into the unlock', async () => {
     const { f } = sheet(true);
     const g = $('ccf-unlock-google');
-    expect(g.textContent).toContain('Continue with Google');
-    expect(g.nextElementSibling.id).toBe('ccf-unlock-google-or');
-    expect($('ccf-unlock-google-or').nextElementSibling.id).toBe('ccf-unlock-email');
+    // Phase 108u (sketch): G inside the email field on the right, no words.
+    expect(g.parentNode).toBe($('ccf-unlock-email').parentNode);
+    expect(g.getAttribute('data-ccf-g-inline')).toBe('1');
+    expect(g.style.right).toBe('6px');
+    expect(g.textContent).not.toContain('Continue');
+    expect($('ccf-unlock-google-or')).toBeNull();
     let opened = '';
     window.open = jest.fn((u) => { opened = u; return {}; });
     g.click();
@@ -643,13 +633,20 @@ describe('unlock sheet: Google sign-in and mobile look (phase 105)', () => {
       data: { type: 'ccf-google', nonce, ok: true, email: 'asha@example.com', name: 'Asha K' },
     }));
     expect($('ccf-unlock-email').value).toBe('asha@example.com');
-    expect($('ccf-unlock-google').textContent).toContain('Asha K');
-    expect($('ccf-unlock-google-or').style.display).toBe('none');
+    expect($('ccf-unlock-google').getAttribute('aria-label')).toContain('Asha K');
     $('ccf-unlock-phone').value = '9876543210';
     $('ccf-unlock-email-btn').click();
     await new Promise((r) => setTimeout(r, 20));
     const c = f.mock.calls.find((x) => String(x[0]).indexOf('generate-discount') !== -1);
     expect(JSON.parse(c[1].body)).toMatchObject({ email: 'asha@example.com', name: 'Asha K', source: 'unlock' });
+  });
+
+  test('the first tap on the email field opens Google sign-in, only once', () => {
+    sheet(true);
+    window.open = jest.fn(() => ({}));
+    $('ccf-unlock-email').click();
+    $('ccf-unlock-email').click();
+    expect(window.open).toHaveBeenCalledTimes(1);
   });
 
   test('pop-up blocked shows the hint inside the unlock sheet', () => {

@@ -5332,36 +5332,32 @@
         : '') +
       '<div id="ccf-unlock-body">';
     if (withEmail) {
-      // Phase 105: "Continue with Google" fills the email (same as the main popup).
-      if (ccfGoogleOn) {
-        html +=
-          '<button type="button" id="ccf-unlock-google" style="display:flex;align-items:center;justify-content:center;gap:10px;' +
-            'width:100%;padding:11px 14px;margin:0 0 8px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;' +
-            'border-radius:8px;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;box-sizing:border-box">' +
-            ccfGoogleIcon() + '<span>Continue with Google</span></button>' +
-          '<div id="ccf-unlock-google-or" style="text-align:center;font-size:12px;color:#9ca3af;margin:0 0 8px">or</div>';
-      }
+      // Phase 108u (seller's sketch): Email with the G logo inside on the
+      // right, Contact number, "This no is on WhatsApp", Unlock my discount.
       html +=
-        '<input type="email" id="ccf-unlock-email" autocomplete="email" inputmode="email" placeholder="Your email address" style="' + inputCss + '"/>' +
-        // Phase 103: contact number + "WhatsApp is the same" box (own field when unticked).
+        '<div style="position:relative">' +
+          '<input type="email" id="ccf-unlock-email" autocomplete="email" inputmode="email" placeholder="Email" style="' + inputCss +
+            (ccfGoogleOn ? ';padding-right:46px' : '') + '"/>' +
+          (ccfGoogleOn
+            ? '<button type="button" id="ccf-unlock-google" data-ccf-g-inline="1" aria-label="Sign in with Google" title="Sign in with Google" ' +
+                'style="position:absolute;right:6px;top:5px;width:34px;height:34px;box-sizing:border-box;display:flex;align-items:center;' +
+                'justify-content:center;padding:0;margin:0;border:none;border-radius:50%;background:transparent;cursor:pointer">' +
+                ccfGoogleIcon() + '</button>'
+            : '') +
+        '</div>' +
         '<input type="tel" id="ccf-unlock-phone" autocomplete="tel" inputmode="tel" placeholder="Contact number" style="' + inputCss + '"/>' +
-        '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#374151;margin:2px 0 10px;cursor:pointer;text-align:left">' +
+        '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#374151;margin:2px 0 12px;cursor:pointer;text-align:left">' +
           '<input type="checkbox" id="ccf-unlock-wa-same" style="width:16px;height:16px;margin:0;accent-color:' + accent + '"/>' +
-          '<span>This number is on WhatsApp</span></label>' +
-        '<input type="tel" id="ccf-unlock-wa" autocomplete="tel" inputmode="tel" placeholder="WhatsApp number" style="' + inputCss + '"/>' +
+          '<span>This no is on WhatsApp</span></label>' +
         '<div id="ccf-unlock-hint" style="display:none;font-size:12px;color:#dc2626;margin:-4px 0 8px">Enter a valid email address.</div>' +
-        '<button type="button" id="ccf-unlock-email-btn" style="' + primaryCss + '">' +
-          'Unlock my ' + emailPct + '% off</button>';
-    }
-    if (withPush) {
+        '<button type="button" id="ccf-unlock-email-btn" style="' + primaryCss + '">Unlock my discount</button>';
+    } else if (withPush) {
+      // No email unlock: deal alerts are the only way in.
       html +=
-        (withEmail ? '<div style="text-align:center;font-size:12px;color:#9ca3af;margin:2px 0 8px">or</div>' : '') +
-        '<button type="button" id="ccf-unlock-push-btn" style="' + (withEmail ? secondaryCss : primaryCss) + '">' +
+        '<button type="button" id="ccf-unlock-push-btn" style="' + primaryCss + '">' +
           'Get ' + pushPct + '% off with deal alerts</button>';
     }
-    html +=
-      '</div>' +
-      '<div style="font-size:11px;color:#9ca3af;text-align:center;margin-top:4px">No code needed</div>';
+    html += '</div>';
     card.innerHTML = html;
     overlay.appendChild(card);
     document.body.appendChild(overlay);
@@ -5378,6 +5374,14 @@
       gBtn.addEventListener('click', function () {
         ccfGoogleSignIn(gBtn, document.getElementById('ccf-unlock-email'),
           { hintId: 'ccf-unlock-hint', orId: 'ccf-unlock-google-or', focusId: 'ccf-unlock-phone' });
+      });
+      // Phase 108u: the first tap on the email field opens Google sign-in once.
+      var uEm = document.getElementById('ccf-unlock-email');
+      var uTried = false;
+      if (uEm) uEm.addEventListener('click', function () {
+        if (uTried || uEm.readOnly) return;
+        uTried = true;
+        gBtn.click();
       });
     }
     var waSame = document.getElementById('ccf-unlock-wa-same');
