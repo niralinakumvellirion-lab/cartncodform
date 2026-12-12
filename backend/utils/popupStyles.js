@@ -22,7 +22,9 @@ const STYLE_IDS = ['classic', 'flash_sale', 'gift_reveal',
   'bottom_sheet', 'top_bar', 'story_card',
   'spotlight', 'noir', 'color_block',
   // Phase 107: gift box card, red-envelope reward card, phone coupon sheet.
-  'gift_box', 'reward_card', 'coupon_sheet'];
+  'gift_box', 'reward_card', 'coupon_sheet',
+  // Phase 108: "Unlock offer" family (seller's sketch, eight looks).
+  'offer_clean', 'offer_gift', 'offer_sheet', 'offer_coupon', 'offer_header', 'offer_editorial', 'offer_mint', 'offer_side'];
 
 // Ids that used to exist and may still be saved on old documents. A PATCH
 // that carries one is normalized to 'classic' instead of being dropped, so
@@ -33,7 +35,7 @@ const REMOVED_STYLE_IDS = ['full_takeover'];
 // frontend/app/admin/lib/popupStyles.js's MOBILE_ONLY_STYLE_IDS. Exported
 // for tests/consumers that want to assert device-gating without needing
 // the full frontend registry.
-const MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card', 'coupon_sheet'];
+const MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card', 'coupon_sheet', 'offer_sheet'];
 
 // Per-style extra-field definitions, used only to sanitize incoming
 // styleFields: { key: 'boolean' | 'string' | { type: 'string', maxLength } }.
@@ -92,6 +94,9 @@ const STYLE_EXTRA_FIELDS = {
   coupon_sheet: {
     sheetRibbon: { type: 'string', maxLength: 30 },
   },
+  // Phase 108 — the "Unlock offer" family has no extra fields.
+  offer_clean: {}, offer_gift: {}, offer_sheet: {}, offer_coupon: {},
+  offer_header: {}, offer_editorial: {}, offer_mint: {}, offer_side: {},
 };
 
 function isValidStyleId(id) {
@@ -124,7 +129,9 @@ function normalizeStyleId(id) {
  */
 function resolveStyleId(id, device) {
   const resolved = isValidStyleId(id) ? id : 'classic';
-  if (MOBILE_ONLY_STYLE_IDS.indexOf(resolved) !== -1 && device !== 'mobile') return 'classic';
+  if (MOBILE_ONLY_STYLE_IDS.indexOf(resolved) !== -1 && device !== 'mobile') {
+    return resolved === 'offer_sheet' ? 'offer_clean' : 'classic';
+  }
   return resolved;
 }
 
