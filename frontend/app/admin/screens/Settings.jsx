@@ -1166,10 +1166,12 @@ function ClosePreviewButton({ dark, onClick, size = 26, top = 12, right = 12, fo
 // previews either. interactive=false swaps <button> for a plain <div> and
 // <input> for a plain, read-only-looking <div> with the same text/style;
 // the full-size editor preview is untouched (interactive defaults true).
-function PreviewButton({ interactive = true, style, children, ...rest }) {
+function PreviewButton({ interactive = true, style, children, className, ...rest }) {
   if (!interactive) {
-    return <div aria-hidden="true" style={{ ...style, cursor: 'default' }}>{children}</div>;
+    // Phase 108j: keep className so button effects (shine, bounce...) play.
+    return <div aria-hidden="true" className={className} style={{ ...style, cursor: 'default' }}>{children}</div>;
   }
+  rest.className = className;
   return <button {...rest} style={style}>{children}</button>;
 }
 
@@ -3362,6 +3364,42 @@ export default function Settings({ shop, mode = 'settings' }) {
     const setField = (v) => setActiveStyle((p) => ({ ...p, styleFields: { ...(p.styleFields || {}), [f.key]: v } }));
     if (f.type === 'boolean') {
       return <ToggleRow key={f.key} label={f.label} checked={!!value} onChange={setField} />;
+    }
+    // Phase 108j: pick the button effect by seeing it — small live buttons.
+    if (f.key === 'buttonEffect') {
+      const st = POPUP_STYLES[activeStyleId];
+      const acc = (colorSource === 'custom' && activePopup.accentColor)
+        || (colorSource === 'store' && storeThemeColor)
+        || (st.defaultColors || {}).accentColor || '#111827';
+      const own = activeStyleId === 'offer_editorial' ? '' : activeStyleId === 'offer_mint' ? 'ring' : 'shine';
+      const cur = value || f.default;
+      return (
+        <div key={f.key} className="ccf-settings-full" style={{ ...rowShell, alignItems: 'flex-start' }}>
+          <div style={rowLabelStyle}>{f.label}</div>
+          <div role="radiogroup" aria-label={f.label} style={{ flex: 1, display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))', gap: 8 }}>
+            <style>{SKETCH_PREVIEW_CSS}</style>
+            {f.options.map((o) => {
+              const fx = o.value === 'style' ? own : o.value === 'none' ? '' : o.value;
+              const on = cur === o.value;
+              return (
+                <button key={o.value} type="button" role="radio" aria-checked={on}
+                  data-effect-option={o.value} onClick={() => setField(o.value)}
+                  className="ccf-style-focus"
+                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '12px 8px 8px',
+                    borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit',
+                    border: on ? '2px solid #111827' : '1px solid #e5e7eb', background: on ? '#f9fafb' : '#ffffff' }}>
+                  <span className={fx ? 'ccfp-' + fx : undefined} style={{ position: 'relative', overflow: fx === 'ring' ? 'visible' : 'hidden',
+                    display: 'block', width: '100%', maxWidth: 96, height: 28, lineHeight: '28px', borderRadius: 6, background: acc,
+                    color: isDarkColor(acc) ? '#ffffff' : '#111827', fontSize: 11, fontWeight: 800, textAlign: 'center',
+                    '--ccfp-ring': acc + '80' }}>Get my offer</span>
+                  <span style={{ fontSize: 12, fontWeight: on ? 700 : 500, color: '#111827' }}>{o.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
     }
     if (f.type === 'select') {
       const onSelect = f.presets
