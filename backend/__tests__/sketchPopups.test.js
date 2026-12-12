@@ -112,3 +112,35 @@ describe('style colours', () => {
     expect(String(m)).toMatch(/radial-gradient\(circle 11px at 0 64px/);
   });
 });
+
+// Phase 108d — neat signed-in chip and confetti on success.
+describe('Google chip and success confetti', () => {
+  test('after Google sign-in the row becomes one "Signed in as" chip', () => {
+    show({ styleId: 'offer_coupon' });
+    let opened = '';
+    window.open = jest.fn((u) => { opened = u; return { closed: false, focus() {} }; });
+    $('ccf-google-btn').click();
+    const nonce = new URL(opened).searchParams.get('nonce');
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: 'https://api.shopireachboost.com',
+      data: { type: 'ccf-google', nonce, ok: true, email: 'asha@example.com', name: 'Asha Kumari Patel' },
+    }));
+    const row = $('ccf-social-row');
+    expect(row.children.length).toBe(1);
+    const btn = $('ccf-google-btn');
+    expect(btn.textContent).toContain('Signed in as');
+    expect(btn.textContent).toContain('Asha Kumari Patel');
+    expect(btn.style.width).toBe('100%');
+    expect(btn.querySelector('span').style.textOverflow).toBe('ellipsis');
+  });
+  test('Get my offer success throws confetti', async () => {
+    show({ styleId: 'offer_coupon' });
+    global.fetch = jest.fn().mockResolvedValue({ ok: true,
+      json: () => Promise.resolve({ code: 'SAVE15', percentage: 15, success: true }) });
+    $('ccf-email-input').value = 'asha@example.com';
+    $('ccf-contact-input').value = '9876543210';
+    $('ccf-offer-btn').click();
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 10));
+    expect(document.getElementById('ccf-unlock-confetti')).not.toBeNull();
+  });
+});
