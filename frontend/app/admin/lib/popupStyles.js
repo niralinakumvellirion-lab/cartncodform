@@ -34,6 +34,8 @@ export const STYLE_ORDER = [
   'spotlight', 'noir', 'color_block',
   // Phase 107
   'gift_box', 'reward_card', 'coupon_sheet',
+  // Phase 108
+  'offer_clean', 'offer_gift', 'offer_sheet', 'offer_coupon', 'offer_header', 'offer_editorial', 'offer_mint', 'offer_side',
 ];
 
 // Style ids that only ever render on mobile — desktop's gallery hides
@@ -42,7 +44,7 @@ export const STYLE_ORDER = [
 // (a stale desktop styleId from before this style existed, a direct API
 // write, admin preview, etc.) so one is never rendered with device:
 // 'desktop'. ccf-push.js's ccfResolveStyle() mirrors this same list.
-export const MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card', 'coupon_sheet'];
+export const MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card', 'coupon_sheet', 'offer_sheet'];
 
 export const POPUP_STYLES = {
   classic: {
@@ -376,6 +378,112 @@ export const POPUP_STYLES = {
   },
 
   // --- Phase 107: offer-first styles ------------------------------------
+  // Phase 108: the "Unlock offer" family — same details, eight looks.
+  offer_clean: {
+    id: 'offer_clean',
+    name: 'Clean',
+    family: 'offer',
+    shortDescription: 'A crisp white card. Pops in, the button shines.',
+    bestFor: 'Any shop. Simple and trusted.',
+    layoutType: 'card',
+    defaultColors: { bgColor: '#ffffff', textColor: '#111827', accentColor: '#111827' },
+    supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
+    extraFields: [],
+    defaultValues: {},
+  },
+
+  offer_gift: {
+    id: 'offer_gift',
+    name: 'Gift Box',
+    family: 'offer',
+    shortDescription: 'A navy band with confetti and a floating gift box.',
+    bestFor: 'Gifting, festive sales, first-order offers.',
+    layoutType: 'card',
+    defaultColors: { bgColor: '#ffffff', textColor: '#111827', accentColor: '#e11d48' },
+    supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
+    extraFields: [],
+    defaultValues: {},
+  },
+
+  offer_sheet: {
+    id: 'offer_sheet',
+    name: 'Bottom Sheet',
+    mobileOnly: true,
+    family: 'offer',
+    shortDescription: 'Slides up from the bottom of the phone screen.',
+    bestFor: 'Phones. Feels like part of the shop.',
+    layoutType: 'sheet',
+    defaultColors: { bgColor: '#ffffff', textColor: '#111827', accentColor: '#2563eb' },
+    supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
+    extraFields: [],
+    defaultValues: {},
+  },
+
+  offer_coupon: {
+    id: 'offer_coupon',
+    name: 'Coupon',
+    family: 'offer',
+    shortDescription: 'A warm ticket with cut-outs and a moving dashed edge.',
+    bestFor: 'Deals and discount-led shops.',
+    layoutType: 'card',
+    defaultColors: { bgColor: '#fff7ed', textColor: '#1c1917', accentColor: '#ea580c' },
+    supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
+    extraFields: [],
+    defaultValues: {},
+  },
+
+  offer_header: {
+    id: 'offer_header',
+    name: 'Colour Header',
+    family: 'offer',
+    shortDescription: 'Your colour as a flowing header, form below.',
+    bestFor: 'Brands with a strong colour.',
+    layoutType: 'card',
+    defaultColors: { bgColor: '#ffffff', textColor: '#0f172a', accentColor: '#0284c7' },
+    supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
+    extraFields: [],
+    defaultValues: {},
+  },
+
+  offer_editorial: {
+    id: 'offer_editorial',
+    name: 'Editorial',
+    family: 'offer',
+    shortDescription: 'Black border with a bold shadow. Rises in.',
+    bestFor: 'Fashion, design and premium shops.',
+    layoutType: 'card',
+    defaultColors: { bgColor: '#fffdf5', textColor: '#0a0a0a', accentColor: '#0a0a0a' },
+    supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
+    extraFields: [],
+    defaultValues: {},
+  },
+
+  offer_mint: {
+    id: 'offer_mint',
+    name: 'Mint Fresh',
+    family: 'offer',
+    shortDescription: 'Soft mint card. A ring pulses round the button.',
+    bestFor: 'Beauty, wellness and food.',
+    layoutType: 'card',
+    defaultColors: { bgColor: '#f0fdf4', textColor: '#052e16', accentColor: '#16a34a' },
+    supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
+    extraFields: [],
+    defaultValues: {},
+  },
+
+  offer_side: {
+    id: 'offer_side',
+    name: 'Side Slide',
+    family: 'offer',
+    shortDescription: 'Slides in from the side with a glowing colour edge.',
+    bestFor: 'Any shop that wants a modern feel.',
+    layoutType: 'card',
+    defaultColors: { bgColor: '#ffffff', textColor: '#1e1b4b', accentColor: '#4f46e5' },
+    supportedFields: ['headline', 'subtext', 'accentColor', 'bgColor', 'textColor', 'fontFamily'],
+    extraFields: [],
+    defaultValues: {},
+  },
+
   gift_box: {
     id: 'gift_box',
     name: 'Gift Box',
@@ -452,7 +560,7 @@ export function getStyle(styleId) {
 // removed from the registry later, etc.).
 export function resolveStyleId(styleId, device) {
   const style = getStyle(styleId);
-  if (style.mobileOnly && device !== 'mobile') return 'classic';
+  if (style.mobileOnly && device !== 'mobile') return style.id === 'offer_sheet' ? 'offer_clean' : 'classic';
   return style.id;
 }
 

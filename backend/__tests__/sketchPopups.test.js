@@ -1,0 +1,95 @@
+/**
+ * @jest-environment jsdom
+ *
+ * Phase 108 — the "Unlock offer" popup family: same details in all eight
+ * looks (title, email, contact, WhatsApp box, Get my offer, Google below),
+ * no Allow / No thanks, sheet is phone-only.
+ */
+'use strict';
+
+const path = require('path');
+const fs = require('fs');
+
+const SCRIPT = fs.readFileSync(
+  path.resolve(__dirname, '../../extensions/cartncodform-embed/assets/ccf-push.js'), 'utf8');
+const { STYLE_IDS, MOBILE_ONLY_STYLE_IDS, resolveStyleId } = require('../utils/popupStyles');
+const IDS = ['offer_clean', 'offer_gift', 'offer_sheet', 'offer_coupon', 'offer_header', 'offer_editorial', 'offer_mint', 'offer_side'];
+
+function setWidth(w) { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); }
+function show(popup, width = 1024, mobile) {
+  localStorage.clear(); sessionStorage.clear();
+  setWidth(width);
+  window.__ccf_test = {};
+  document.head.innerHTML = '';
+  document.body.innerHTML = '<div id="ccf-embed-root" data-shop="t.myshopify.com"></div>';
+  window.ShopifyAnalytics = { meta: { page: { pageType: 'home' } } };
+  // eslint-disable-next-line no-new-func
+  new Function(SCRIPT)();
+  const t = window.__ccf_test;
+  t.setDiscountConfig({
+    emailDiscount: { enabled: true, percentage: 15 }, pushDiscount: { enabled: false, percentage: 0 },
+    phoneDiscount: { enabled: false, percentage: 0 }, bothDiscount: { enabled: false, percentage: 0 },
+    whatsappCapture: { enabled: false }, birthdayCapture: { popup: { enabled: false } },
+  });
+  t.setPopupConfig(popup);
+  if (mobile) t.setMobilePopupConfig(mobile);
+  t.setGoogleOn(true);
+  t.showSoftPrompt('page_load', null);
+  setWidth(1024);
+  return document.getElementById('ccf-push-prompt');
+}
+const $ = (id) => document.getElementById(id);
+const visible = (el) => el && el.style.display !== 'none';
+
+beforeAll(() => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+});
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); window.Notification = { permission: 'default' }; });
+
+test('backend knows all eight; the sheet is phone-only and becomes Clean on desktop', () => {
+  IDS.forEach((id) => expect(STYLE_IDS).toContain(id));
+  expect(MOBILE_ONLY_STYLE_IDS).toContain('offer_sheet');
+  expect(resolveStyleId('offer_sheet', 'desktop')).toBe('offer_clean');
+  expect(resolveStyleId('offer_sheet', 'mobile')).toBe('offer_sheet');
+});
+
+describe.each(IDS.filter((i) => i !== 'offer_sheet'))('%s', (id) => {
+  test('same details as the sketch, Google under the button', () => {
+    const w = show({ styleId: id });
+    expect(w.getAttribute('data-ccf-style')).toBe(id);
+    expect($('ccf-prompt-text').textContent).toBe('Unlock offer');
+    expect($('ccf-email-input').placeholder).toBe('Email (get 15% off)');
+    expect($('ccf-contact-input').placeholder).toBe('Contact no');
+    expect($('ccf-contact-wa-row').textContent).toBe('This is my WhatsApp no');
+    expect(visible($('ccf-offer-btn'))).toBe(true);
+    expect($('ccf-offer-btn').textContent).toBe('Get my offer');
+    expect(visible($('ccf-allow-btn'))).toBe(false);
+    expect(visible($('ccf-deny-btn'))).toBe(false);
+    const row = $('ccf-social-row');
+    expect(row).not.toBeNull();
+    expect(row.querySelector('#ccf-google-btn')).not.toBeNull();
+    // Google sits after the CTA, not above the email.
+    expect($('ccf-offer-btn').compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(w.className).toMatch(/ccf-sk-/);
+    expect($('ccf-sketch-styles')).not.toBeNull();
+  });
+});
+
+test('Bottom Sheet on phones; desktop gets Clean', () => {
+  let w = show({ styleId: 'offer_clean', mobileStyleOverride: true }, 375, { styleId: 'offer_sheet' });
+  expect(w.getAttribute('data-ccf-style')).toBe('offer_sheet');
+  expect(w.style.bottom).toBe('0px');
+  w = show({ styleId: 'offer_clean', mobileStyleOverride: true }, 1024, { styleId: 'offer_sheet' });
+  expect(w.getAttribute('data-ccf-style')).toBe('offer_clean');
+});
+
+test('the seller can still set their own headline', () => {
+  show({ styleId: 'offer_mint', headline: 'Get 15% today' });
+  expect($('ccf-prompt-text').textContent).toContain('Get 15% today');
+});
+
+test('the seller own button colour is used', () => {
+  show({ styleId: 'offer_clean', colorSource: 'custom', accentColor: '#0c4a6e' });
+  expect($('ccf-offer-btn').style.background).toMatch(/12, 74, 110|#0c4a6e/i);
+});

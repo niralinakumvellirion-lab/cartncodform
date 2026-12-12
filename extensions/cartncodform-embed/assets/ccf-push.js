@@ -355,7 +355,31 @@
     var textCol = dark ? 'rgba(255,255,255,0.85)' : '#374151';
     var parent = email.parentNode;
 
-    if (ccfGoogleOn) {
+    if (ccfGoogleOn && root.getAttribute('data-ccf-social') === 'row') {
+      // Phase 108: sketch styles — round-cornered icon buttons under the CTA.
+      var row = document.createElement('div');
+      row.id = 'ccf-social-row';
+      var lineCol = dark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.1)';
+      row.style.cssText = 'display:flex;align-items:center;gap:10px;margin-top:14px;';
+      var ln = function () { var l = document.createElement('span'); l.style.cssText = 'flex:1;height:1px;background:' + lineCol + ';'; return l; };
+      var gb = document.createElement('button');
+      gb.type = 'button';
+      gb.id = 'ccf-google-btn';
+      gb.setAttribute('aria-label', 'Continue with Google');
+      gb.title = 'Continue with Google';
+      gb.style.cssText = 'width:46px;height:46px;flex:none;display:flex;align-items:center;justify-content:center;padding:0;' +
+        'border-radius:8px;border:1px solid ' + (dark ? 'rgba(255,255,255,0.25)' : '#e5e7eb') + ';background:#ffffff;cursor:pointer;' +
+        'box-shadow:0 2px 6px rgba(0,0,0,0.08);';
+      gb.innerHTML = ccfGoogleIcon();
+      var orT = document.createElement('span');
+      orT.id = 'ccf-google-or';
+      orT.style.cssText = 'font-size:12px;font-weight:600;color:' + (dark ? 'rgba(255,255,255,0.65)' : '#6b7280') + ';';
+      orT.textContent = 'or';
+      row.appendChild(ln()); row.appendChild(orT); row.appendChild(gb); row.appendChild(ln());
+      var sect = root.querySelector('#ccf-content-section') || root;
+      sect.appendChild(row);
+      gb.addEventListener('click', function () { ccfGoogleSignIn(gb, email); });
+    } else if (ccfGoogleOn) {
       var g = document.createElement('button');
       g.type = 'button';
       g.id = 'ccf-google-btn';
@@ -393,6 +417,53 @@
     parent.insertBefore(c, after);
     parent.insertBefore(lab, after);
     parent.insertBefore(hint, after);
+  }
+  // Phase 108: the sketch's single CTA ("Get my offer"), no "No thanks"
+  // link (× closes), and field icons. offerBtn is the CTA when there is an
+  // email/WhatsApp offer; otherwise Allow takes the label.
+  function ccfSketchFinish(root, allowEl, offerEl, denyEl) {
+    var acc = root.getAttribute('data-ccf-sk-acc') || '#111827';
+    var fx = root.getAttribute('data-ccf-sk-fx') || '';
+    var id = root.getAttribute('data-ccf-style') || '';
+    var cta = offerEl || allowEl;
+    if (offerEl && allowEl) allowEl.style.display = 'none';
+    if (denyEl) denyEl.style.display = 'none';
+    var brand = root.querySelectorAll('.ccf-branding');
+    for (var i = 0; i < brand.length; i++) brand[i].style.display = 'none';
+    if (cta) {
+      cta.textContent = ccfCopy('captureButton', 'Get my offer', {});
+      cta.setAttribute('aria-label', cta.textContent);
+      var ed = id === 'offer_editorial';
+      cta.style.cssText = 'display:block;width:100%;height:46px;margin:4px 0 0;padding:0 14px;border:none;' +
+        'border-radius:' + (ed ? '6px' : '8px') + ';background:' + acc + ';color:' + fgOn(acc) + ';font-size:15px;' +
+        'font-weight:800;font-family:inherit;cursor:pointer;box-sizing:border-box;' +
+        'box-shadow:' + (ed ? '3px 3px 0 #facc15' : '0 6px 16px rgba(0,0,0,0.18)') + ';';
+      if (fx) cta.className = (cta.className ? cta.className + ' ' : '') + 'ccf-sk-' + fx;
+      if (fx === 'ring') cta.style.setProperty('--ccf-sk-ring', acc + '80');
+    }
+    var icons = { 'ccf-email-input': 'M3 7l9 6 9-6M5 5h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z',
+      'ccf-contact-input': 'M9 2h6a2 2 0 012 2v16a2 2 0 01-2 2H9a2 2 0 01-2-2V4a2 2 0 012-2zM11 18h2' };
+    Object.keys(icons).forEach(function (fid) {
+      var f = root.querySelector('#' + fid);
+      if (!f || !f.parentNode) return;
+      f.placeholder = fid === 'ccf-email-input' ? f.placeholder.replace(/^Your email/, 'Email') : 'Contact no';
+      f.style.height = '44px';
+      f.style.paddingLeft = '40px';
+      f.style.borderRadius = id === 'offer_editorial' ? '6px' : '8px';
+      f.style.marginBottom = '10px';
+      var box = document.createElement('div');
+      box.style.cssText = 'position:relative;';
+      f.parentNode.insertBefore(box, f);
+      box.appendChild(f);
+      var ic = document.createElement('span');
+      ic.setAttribute('aria-hidden', 'true');
+      ic.style.cssText = 'position:absolute;left:14px;top:14px;display:flex;opacity:0.55;pointer-events:none;';
+      ic.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+        'stroke-linecap="round" stroke-linejoin="round"><path d="' + icons[fid] + '"/></svg>';
+      box.appendChild(ic);
+    });
+    var wa = root.querySelector('#ccf-contact-wa-row span');
+    if (wa) wa.textContent = 'This is my WhatsApp no';
   }
   // Phase 107b: phones get a short popup — no repeated "x% off" box when the
   // email field already says it, no footer line, tighter fields and buttons.
@@ -745,9 +816,12 @@
 
   // mobile-only styles (audits/mobile-popup-styles-proposal.txt) — mirrors
   // frontend/app/admin/lib/popupStyles.js's MOBILE_ONLY_STYLE_IDS exactly.
-  var CCF_MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card', 'coupon_sheet'];
+  var CCF_MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card', 'coupon_sheet', 'offer_sheet'];
+  // Phase 108: the "Unlock offer" family — one layout (seller's sketch), eight looks.
+  var CCF_SKETCH_STYLE_IDS = ['offer_clean', 'offer_gift', 'offer_sheet', 'offer_coupon',
+    'offer_header', 'offer_editorial', 'offer_mint', 'offer_side'];
   var CCF_KNOWN_STYLE_IDS = ['flash_sale', 'gift_reveal', 'spotlight', 'noir', 'color_block',
-    'gift_box', 'reward_card']
+    'gift_box', 'reward_card'].concat(CCF_SKETCH_STYLE_IDS)
     .concat(CCF_MOBILE_ONLY_STYLE_IDS);
 
   // popup-style: resolve which style + extra fields are actually in force.
@@ -774,7 +848,8 @@
       // visitor, no matter how the id got here (stale cache, a direct API
       // write, popup.styleId somehow holding a mobile-only id) — the
       // storefront half of the "never on desktop, anywhere" requirement.
-      styleId = 'classic';
+      // Phase 108: the sketch bottom sheet becomes its desktop twin.
+      styleId = styleId === 'offer_sheet' ? 'offer_clean' : 'classic';
     }
     return { id: styleId, fields: styleFields };
   }
@@ -848,6 +923,36 @@
   // a scale+fade via the 'layout-center' class instead, and the full-width
   // full-width Top Bar opts OUT of animation entirely via 'layout-bar' —
   // both classes are added where the wrap is built in showSoftPrompt().
+  // Phase 108: motion for the "Unlock offer" styles. Entrances play once;
+  // the small effects loop. prefers-reduced-motion turns all of it off
+  // (rule in ccfInjectPopupStyles).
+  function ccfInjectSketchStyles() {
+    if (document.getElementById('ccf-sketch-styles')) return;
+    var st = document.createElement('style');
+    st.id = 'ccf-sketch-styles';
+    var C = 'translate(-50%,-50%)';
+    st.textContent = [
+      '#ccf-push-prompt.ccf-sk:hover{transform:' + C + ';}#ccf-push-prompt.ccf-sk-sheet:hover{transform:none;}',
+      '#ccf-push-prompt.ccf-sk-pop{animation:ccfSkPop 520ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfSkPop{0%{opacity:0;transform:' + C + ' scale(.7)}60%{opacity:1;transform:' + C + ' scale(1.04)}100%{transform:' + C + ' scale(1)}}',
+      '#ccf-push-prompt.ccf-sk-drop{animation:ccfSkDrop 640ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfSkDrop{0%{opacity:0;transform:' + C + ' translateY(-160px)}60%{opacity:1;transform:' + C + ' translateY(10px)}80%{transform:' + C + ' translateY(-4px)}100%{transform:' + C + '}}',
+      '#ccf-push-prompt.ccf-sk-up{animation:ccfSkUp 480ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfSkUp{0%{transform:translateY(105%)}75%{transform:translateY(-6px)}100%{transform:none}}',
+      '#ccf-push-prompt.ccf-sk-flip{animation:ccfSkFlip 620ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfSkFlip{0%{opacity:0;transform:' + C + ' perspective(700px) rotateX(85deg)}70%{opacity:1;transform:' + C + ' perspective(700px) rotateX(-8deg)}100%{transform:' + C + ' perspective(700px) rotateX(0)}}',
+      '#ccf-push-prompt.ccf-sk-unfold{transform-origin:50% 0;animation:ccfSkUnfold 520ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfSkUnfold{0%{opacity:0;transform:' + C + ' scaleY(.2)}100%{opacity:1;transform:' + C + ' scaleY(1)}}',
+      '#ccf-push-prompt.ccf-sk-offset{animation:ccfSkOffset 640ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfSkOffset{0%{opacity:0;transform:' + C + ' translateY(40px);box-shadow:0 0 0 #0a0a0a}55%{opacity:1;transform:' + C + ' translate(4px,4px);box-shadow:0 0 0 #0a0a0a}100%{transform:' + C + ';box-shadow:8px 8px 0 #0a0a0a}}',
+      '#ccf-push-prompt.ccf-sk-lift{animation:ccfSkLift 520ms ease both}@keyframes ccfSkLift{0%{opacity:0;transform:' + C + ' translateY(24px) scale(.96)}100%{opacity:1;transform:' + C + '}}',
+      '#ccf-push-prompt.ccf-sk-slidex{animation:ccfSkSlide 560ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfSkSlide{0%{opacity:0;transform:' + C + ' translateX(-120vw)}75%{opacity:1;transform:' + C + ' translateX(8px)}100%{transform:' + C + '}}',
+      '.ccf-sk-shine{position:relative;overflow:hidden}.ccf-sk-shine::after{content:"";position:absolute;top:0;left:-60%;width:45%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-18deg);animation:ccfSkSh 2.8s ease-in-out 1s infinite;pointer-events:none}@keyframes ccfSkSh{0%,35%{left:-60%}75%,100%{left:130%}}',
+      '.ccf-sk-ring{animation:ccfSkRing 2s ease-out 1s infinite}@keyframes ccfSkRing{0%{box-shadow:0 0 0 0 var(--ccf-sk-ring,rgba(22,163,74,.5))}100%{box-shadow:0 0 0 14px rgba(0,0,0,0)}}',
+      '.ccf-sk-fall{position:absolute;top:-14px;width:6px;height:11px;border-radius:2px;animation:ccfSkFall 2.6s linear infinite}@keyframes ccfSkFall{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(110px) rotate(300deg)}}',
+      '.ccf-sk-float{animation:ccfSkFloat 2.6s ease-in-out infinite}@keyframes ccfSkFloat{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-6px) rotate(3deg)}}',
+      '.ccf-sk-pulse{animation:ccfSkPulse 1.6s ease-in-out infinite}@keyframes ccfSkPulse{0%,100%{opacity:.5;width:44px}50%{opacity:1;width:60px}}',
+      '.ccf-sk-march{animation:ccfSkMarch 1s linear infinite}@keyframes ccfSkMarch{to{background-position:14px 0,-14px 100%,0 -14px,100% 14px}}',
+      '.ccf-sk-flow{background-size:200% 200%!important;animation:ccfSkFlow 6s ease-in-out infinite}@keyframes ccfSkFlow{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}',
+      '.ccf-sk-edge{background-size:100% 200%!important;animation:ccfSkEdge 3s linear infinite}@keyframes ccfSkEdge{to{background-position:0 -200%}}',
+      '.ccf-sk-bar{animation:ccfSkBar 700ms ease 300ms both}@keyframes ccfSkBar{from{width:0}to{width:44px}}'
+    ].join('\n');
+    document.head.appendChild(st);
+  }
   function ccfInjectPopupStyles() {
     var styleId = 'ccf-popup-styles';
     if (document.getElementById(styleId)) return;
@@ -2807,6 +2912,141 @@
       }));
       wrap.appendChild(buildProClose(cbPal, 'top:12px;right:12px;', isMobile));
 
+    } else if (CCF_SKETCH_STYLE_IDS.indexOf(ccfStyle.id) !== -1) {
+      // ---------- Phase 108: "Unlock offer" family. Same details in every
+      // look (seller's sketch): title, email, contact, WhatsApp box, Get my
+      // offer, then Google (and later Apple) icons. Kept in step with
+      // Settings.jsx SketchPreview. ----------
+      ccfInjectSketchStyles();
+      var skId = ccfStyle.id.slice(6);
+      var SK = {
+        clean: ['#ffffff', '#111827', '#111827', 'pop', 'shine'],
+        gift: ['#ffffff', '#111827', '#e11d48', 'drop', 'shine'],
+        sheet: ['#ffffff', '#111827', '#2563eb', 'up', 'shine'],
+        coupon: ['#fff7ed', '#1c1917', '#ea580c', 'flip', 'shine'],
+        header: ['#ffffff', '#0f172a', '#0284c7', 'unfold', 'shine'],
+        editorial: ['#fffdf5', '#0a0a0a', '#0a0a0a', 'offset', ''],
+        mint: ['#f0fdf4', '#052e16', '#16a34a', 'lift', 'ring'],
+        side: ['#ffffff', '#1e1b4b', '#4f46e5', 'slidex', 'shine']
+      }[skId];
+      var skPal = ccfProPalette(SK[0], SK[1], SK[2]);
+      var skAcc = /^#[0-9a-f]{6}$/i.test(skPal.accent || '') ? skPal.accent : SK[2];
+      if (!cfg.headline) headline = 'Unlock offer';
+      skPal.inputBg = skPal.dark ? 'rgba(255,255,255,0.08)' : (skId === 'gift' ? '#f3f4f6' : '#ffffff');
+      skPal.inputBorder = skId === 'editorial' ? '#0a0a0a' : (skPal.dark ? 'rgba(255,255,255,0.2)' : '#e5e7eb');
+      var skSheet = skId === 'sheet';
+      var skPadX = isMobile ? 18 : 22;
+      wrap.className = 'ccf-sk ccf-sk-' + SK[3] + (skSheet ? ' ccf-sk-sheet' : '');
+      wrap.setAttribute('data-ccf-style', ccfStyle.id);
+      wrap.setAttribute('data-ccf-social', 'row');
+      wrap.setAttribute('data-ccf-dark', skPal.dark ? '1' : '0');
+      var skBg = skId === 'mint' ? 'linear-gradient(180deg,' + skPal.bg + ',#ffffff 60%)' : skPal.bg;
+      wrap.style.cssText = [
+        'position:fixed', 'z-index:2147483647', 'box-sizing:border-box', 'color:' + skPal.fg,
+        'font-family:' + skPal.font, 'text-align:left', 'background:' + skBg,
+        skSheet ? 'left:0;right:0;bottom:0;max-height:88vh;overflow-y:auto;border-radius:14px 14px 0 0;' +
+          'padding:12px ' + (skPadX + 2) + 'px calc(20px + env(safe-area-inset-bottom, 0px));box-shadow:0 -12px 40px rgba(0,0,0,0.28)'
+          : 'top:50%;left:50%;transform:translate(-50%,-50%);width:' + (isMobile ? 'min(340px, calc(100vw - 32px))' : '380px') +
+            ';max-height:calc(100vh - 24px);overflow-y:auto;overflow-x:hidden;border-radius:' + (skId === 'editorial' ? '8px' : '10px') +
+            ';padding:22px ' + skPadX + 'px ' + (skId === 'side' ? '' : '') + '20px' + (skId === 'side' ? ' ' + (skPadX + 6) + 'px' : '') +
+            ';box-shadow:' + (skId === 'editorial' ? '8px 8px 0 #0a0a0a' : '0 24px 60px rgba(0,0,0,0.35)'),
+        skId === 'editorial' ? 'border:2px solid #0a0a0a' : (skId === 'mint' ? 'border:1px solid #bbf7d0' : '')
+      ].join(';');
+      overlay = ccfProOverlay(skSheet ? 0.4 : 0.5, 2);
+      var skPre = [];
+      var skMk = function (tag, css, html) {
+        var e = document.createElement(tag);
+        e.style.cssText = css;
+        if (html) e.innerHTML = html; // static markup only; colours are validated #RRGGBB
+        return e;
+      };
+      if (skId === 'gift') {
+        var gBandH = 84;
+        var band = skMk('div', 'position:relative;height:' + gBandH + 'px;margin:-22px -' + skPadX + 'px 30px;overflow:hidden;' +
+          'background:radial-gradient(circle at 20% 30%, rgba(255,255,255,0.12) 0 1.5px, transparent 2.5px) 0 0/16px 16px,linear-gradient(160deg,#2e2873,#141139);');
+        band.setAttribute('aria-hidden', 'true');
+        [[24, '#fbbf24', 0], [70, skAcc, 0.5], [120, '#38bdf8', 1], [180, '#34d399', 1.5], [230, '#fbbf24', 0.8], [150, '#a78bfa', 1.9], [290, skAcc, 1.2]]
+          .forEach(function (c) {
+            var f = skMk('span', 'left:' + c[0] + 'px;background:' + c[1] + ';animation-delay:' + c[2] + 's;');
+            f.className = 'ccf-sk-fall';
+            band.appendChild(f);
+          });
+        var gift = skMk('div', 'position:absolute;left:50%;bottom:-26px;margin-left:-30px;width:60px;height:58px;' +
+          'filter:drop-shadow(0 8px 10px rgba(0,0,0,0.25));',
+          '<svg width="60" height="58" viewBox="0 0 60 58" aria-hidden="true"><rect x="0" y="14" width="60" height="15" rx="4" fill="' + ccfShade(skAcc, 0.25) + '"/>' +
+          '<rect x="5" y="28" width="50" height="30" rx="6" fill="' + skAcc + '"/><rect x="25" y="14" width="10" height="44" fill="#fbbf24"/>' +
+          '<path d="M30 14c-6-12-20-14-18-4 1 5 10 5 18 4zM30 14c6-12 20-14 18-4-1 5-10 5-18 4z" fill="none" stroke="#fbbf24" stroke-width="4"/></svg>');
+        gift.className = 'ccf-sk-float';
+        var bandWrap = skMk('div', 'position:relative;');
+        bandWrap.appendChild(band);
+        band.style.overflow = 'hidden';
+        var giftHolder = skMk('div', 'position:absolute;left:50%;top:' + (gBandH - 22 - 28) + 'px;margin-left:-30px;width:60px;height:58px;');
+        giftHolder.appendChild(gift);
+        gift.style.position = 'static'; gift.style.marginLeft = '0';
+        bandWrap.appendChild(giftHolder);
+        skPre.push(bandWrap);
+      } else if (skSheet) {
+        var hdl = skMk('div', 'width:44px;height:5px;border-radius:5px;background:#cbd5e1;margin:0 auto 14px;');
+        hdl.className = 'ccf-sk-pulse';
+        hdl.setAttribute('aria-hidden', 'true');
+        skPre.push(hdl);
+      } else if (skId === 'header') {
+        var hb = skMk('div', 'margin:-22px -' + skPadX + 'px 16px;padding:24px ' + skPadX + 'px 20px;color:#ffffff;' +
+          'background:linear-gradient(120deg,' + ccfShade(skAcc, -0.25) + ',' + skAcc + ',' + ccfShade(skAcc, 0.3) + ',' + ccfShade(skAcc, -0.25) + ');');
+        hb.className = 'ccf-sk-flow';
+        var hbE = skMk('div', 'font-size:11px;font-weight:700;letter-spacing:0.14em;opacity:0.85;margin-bottom:4px;');
+        hbE.textContent = 'EXCLUSIVE';
+        var hbT = skMk('div', 'font-size:24px;font-weight:800;letter-spacing:-0.02em;line-height:1.15;padding-right:34px;');
+        hbT.id = 'ccf-prompt-text';
+        hbT.textContent = headline;
+        hb.appendChild(hbE); hb.appendChild(hbT);
+        skPre.push(hb);
+      }
+      var skBody = buildProContent(skPal, {
+        align: 'left', headSize: 22, headWeight: 800, headGap: 14, subSize: 13,
+        before: skPre, inputRadius: skId === 'editorial' ? '6px' : '8px', noHeadline: skId === 'header'
+      });
+      if (skId === 'coupon') {
+        var mc = '#fdba74';
+        var march = skMk('div', 'position:absolute;inset:6px;border-radius:6px;pointer-events:none;background:' +
+          'linear-gradient(90deg,' + mc + ' 50%,transparent 0) repeat-x top/14px 2px,' +
+          'linear-gradient(90deg,' + mc + ' 50%,transparent 0) repeat-x bottom/14px 2px,' +
+          'linear-gradient(0deg,' + mc + ' 50%,transparent 0) repeat-y left/2px 14px,' +
+          'linear-gradient(0deg,' + mc + ' 50%,transparent 0) repeat-y right/2px 14px;');
+        march.className = 'ccf-sk-march';
+        march.setAttribute('aria-hidden', 'true');
+        wrap.appendChild(march);
+      }
+      if (skId === 'side') {
+        var edge = skMk('div', 'position:absolute;left:0;top:0;bottom:0;width:6px;background:linear-gradient(180deg,' +
+          skAcc + ',#06b6d4,' + skAcc + ');');
+        edge.className = 'ccf-sk-edge';
+        edge.setAttribute('aria-hidden', 'true');
+        wrap.appendChild(edge);
+      }
+      wrap.appendChild(skBody);
+      // Title underline with a short accent bar (not on the header look).
+      var skHead = skId === 'header' ? null : skBody.querySelector('#ccf-prompt-text');
+      if (skHead) {
+        skHead.style.position = 'relative';
+        skHead.style.paddingBottom = '10px';
+        skHead.style.paddingRight = '34px';
+        skHead.style.borderBottom = '1px solid ' + (skPal.dark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.08)');
+        var bar = skMk('span', 'position:absolute;left:0;bottom:-2px;width:44px;height:3px;border-radius:3px;background:' + skAcc + ';');
+        bar.className = 'ccf-sk-bar';
+        bar.setAttribute('aria-hidden', 'true');
+        skHead.appendChild(bar);
+      }
+      var skClose = buildProClose(skPal, skSheet ? 'top:10px;right:12px;' : 'top:14px;right:14px;',
+        skId === 'gift' || skId === 'header');
+      skClose.style.borderRadius = '6px';
+      skClose.style.width = skClose.style.height = (isMobile ? '36px' : '30px');
+      skClose.style.lineHeight = skClose.style.width;
+      if (skId === 'gift' || skId === 'header') skClose.style.background = 'rgba(255,255,255,0.2)';
+      wrap.appendChild(skClose);
+      wrap.setAttribute('data-ccf-sk-fx', SK[4]);
+      wrap.setAttribute('data-ccf-sk-acc', skAcc);
+
     } else if (ccfStyle.id === 'gift_box' || ccfStyle.id === 'reward_card' || ccfStyle.id === 'coupon_sheet') {
       // ---------- Phase 107: Gift Box / Reward Card / Coupon Sheet. Kept in
       // step with Settings.jsx (GiftBoxArt / CouponTicket / StyleCardPreview). ----------
@@ -3766,6 +4006,7 @@
     } else if (isCaptureOnly && allow) {
       allow.style.display = 'none';
     }
+    if (CCF_SKETCH_STYLE_IDS.indexOf(ccfStyle.id) !== -1) ccfSketchFinish(wrap, allow, offerBtn, deny);
 
     // Top Bar never shows a discount — no room for the unlocked-code reveal
     // state in a slim bar, and no #ccf-content-section swap target is built
