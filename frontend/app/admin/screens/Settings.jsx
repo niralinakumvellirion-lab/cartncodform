@@ -3007,7 +3007,13 @@ export default function Settings({ shop, mode = 'settings' }) {
   // Config actually driving whatever's on screen right now (mobilePopup
   // when the Mobile tab is active, popup otherwise) — used both to render
   // the shell and as the reset trigger below.
-  const previewCfg = popupDevice === 'mobile' ? mobilePopup : popup;
+  // Phase 109a: like the store, a computer popup with no heading/subtitle of
+  // its own shows the Mobile tab's.
+  const previewCfg = popupDevice === 'mobile' ? mobilePopup : {
+    ...popup,
+    headline: (popup.headline || '').trim() ? popup.headline : (mobilePopup.headline || popup.headline || ''),
+    subtext: (popup.subtext || '').trim() ? popup.subtext : (mobilePopup.subtext || popup.subtext || ''),
+  };
   const [previewStep, setPreviewStep] = useState('prompt');
   const [previewEmail, setPreviewEmail] = useState('');
 
