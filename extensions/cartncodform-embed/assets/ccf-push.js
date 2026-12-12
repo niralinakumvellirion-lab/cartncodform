@@ -474,7 +474,10 @@
       gb.setAttribute('data-ccf-g-inline', '1');
       gb.setAttribute('aria-label', 'Sign in with Google');
       gb.style.cssText = 'position:absolute;right:6px;top:6px;width:32px;height:32px;box-sizing:border-box;display:flex;align-items:center;' +
-        'justify-content:center;padding:0;border:none;border-radius:6px;background:transparent;cursor:pointer;';
+        'justify-content:center;padding:0;margin:0;border:none;border-radius:6px;background:transparent;box-shadow:none;cursor:pointer;';
+      // Phase 108q: only the G logo in the field (no "Continue with" words).
+      gb.innerHTML = ccfGoogleIcon();
+      gb.title = 'Sign in with Google';
       em.parentNode.appendChild(gb);
       if (sRow && sRow.parentNode) sRow.parentNode.removeChild(sRow);
       em.style.paddingRight = '44px';
