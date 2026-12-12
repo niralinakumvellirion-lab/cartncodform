@@ -1423,14 +1423,116 @@ const SKETCH_PREVIEW_CSS = [
   '.ccfp-flow{background-size:200% 200%!important;animation:ccfpFlow 6s ease-in-out infinite}@keyframes ccfpFlow{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}',
   '.ccfp-edge{background-size:100% 200%!important;animation:ccfpEdge 3s linear infinite}@keyframes ccfpEdge{to{background-position:0 -200%}}',
   '.ccfp-bar{animation:ccfpBar 700ms ease 300ms both}@keyframes ccfpBar{from{width:0}to{width:44px}}',
+  '.ccfp-tick{animation:ccfpTick 18s linear infinite}.ccfp-tickr{animation-direction:reverse}@keyframes ccfpTick{to{transform:translateX(-50%)}}',
+  '.ccfp-spin{animation:ccfpSpin 4.5s linear infinite}@keyframes ccfpSpin{to{transform:rotate(360deg)}}',
+  '.ccfp-badge{animation:ccfpBadge 2.4s ease both}@keyframes ccfpBadge{0%{opacity:0}10%,90%{opacity:1}100%{opacity:0}}',
   '@media (prefers-reduced-motion:reduce){[class*=ccfp-],[class*=ccfp-]::after{animation:none!important}}',
 ].join('\n');
+
+// Phase 108s: the seller's discount moving round the "Unlock offer" card.
+// Mirrors ccf-push.js ccfSkBorder: 'text' (words glide round a slim frame),
+// 'ticker' (bands above and below), 'runner' (a light runs round the edge,
+// with a badge showing one offer at a time).
+function OfferBorder({ mode, words, color, radius, sheet, compact, children }) {
+  const frameRef = useRef(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [idx, setIdx] = useState(0);
+  const list = (words || []).filter(Boolean);
+  const m = sheet && mode === 'text' ? 'ticker' : mode;
+  const on = !!list.length && ['text', 'ticker', 'runner'].indexOf(m) !== -1;
+  useEffect(() => {
+    if (!on || m !== 'text' || !frameRef.current || typeof ResizeObserver === 'undefined') return undefined;
+    const el = frameRef.current;
+    const ro = new ResizeObserver(() => setSize({ w: el.offsetWidth, h: el.offsetHeight }));
+    ro.observe(el);
+    setSize({ w: el.offsetWidth, h: el.offsetHeight });
+    return () => ro.disconnect();
+  }, [on, m]);
+  useEffect(() => {
+    if (!on || m !== 'runner' || list.length < 2) return undefined;
+    const t = setInterval(() => setIdx((i) => (i + 1) % list.length), 2400);
+    return () => clearInterval(t);
+  }, [on, m, list.length]);
+  if (!on) return children;
+  const ink = isDarkColor(color) ? '#ffffff' : '#111827';
+  const unit = list.join('  \u2022  ') + '  \u2022  ';
+  const outerW = compact ? undefined : '100%';
+  if (m === 'text') {
+    const BW = 20;
+    const { w, h } = size;
+    let svg = null;
+    if (w > 2 * BW && h > 2 * BW) {
+      const rx = Math.max(2, radius + BW / 2);
+      const x0 = BW / 2; const y0 = BW / 2; const x1 = w - BW / 2; const y1 = h - BW / 2;
+      const seg = `H${x1 - rx} A${rx},${rx} 0 0 1 ${x1},${y0 + rx} V${y1 - rx} A${rx},${rx} 0 0 1 ${x1 - rx},${y1} ` +
+        `H${x0 + rx} A${rx},${rx} 0 0 1 ${x0},${y1 - rx} V${y0 + rx} A${rx},${rx} 0 0 1 ${x0 + rx},${y0}`;
+      const P = 2 * (x1 - x0) + 2 * (y1 - y0) - 8 * rx + 2 * Math.PI * rx;
+      const n = Math.max(1, Math.round(P / (unit.length * 7.1)));
+      svg = (
+        <svg aria-hidden="true" width={w} height={h} viewBox={`0 0 ${w} ${h}`}
+          style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none', overflow: 'visible' }}>
+          <defs><path id="ccfp-border-path" d={`M${x0 + rx},${y0} ${seg} ${seg}`} /></defs>
+          <text fill={ink} dominantBaseline="central"
+            style={{ font: '700 9.5px system-ui,-apple-system,Segoe UI,sans-serif', letterSpacing: '0.16em', whiteSpace: 'pre' }}>
+            <textPath href="#ccfp-border-path" startOffset="0" textLength={P.toFixed(1)} lengthAdjust="spacing">
+              {unit.repeat(n)}
+              <animate attributeName="startOffset" from="0" to={P.toFixed(1)} dur="30s" repeatCount="indefinite" />
+            </textPath>
+          </text>
+        </svg>
+      );
+    }
+    return (
+      <div ref={frameRef} data-ccfp-border="text" style={{ position: 'relative', boxSizing: 'border-box', padding: BW,
+        background: color, borderRadius: radius + BW, width: outerW, maxWidth: 380 + 2 * BW, margin: '0 auto' }}>
+        {children}
+        {svg}
+      </div>
+    );
+  }
+  if (m === 'ticker') {
+    const BW = 24;
+    const band = (rev) => (
+      <div aria-hidden="true" style={{ height: BW, overflow: 'hidden', color: ink, whiteSpace: 'pre',
+        font: `800 10.5px/${BW}px system-ui,-apple-system,Segoe UI,sans-serif`, letterSpacing: '0.08em' }}>
+        <div className={'ccfp-tick' + (rev ? ' ccfp-tickr' : '')} style={{ display: 'inline-block', whiteSpace: 'pre' }}>
+          {unit.repeat(4) + unit.repeat(4)}
+        </div>
+      </div>
+    );
+    return (
+      <div data-ccfp-border="ticker" style={{ background: color, overflow: 'hidden', width: outerW,
+        borderRadius: sheet ? `${radius}px ${radius}px 0 0` : Math.min(radius, 14), maxWidth: sheet ? undefined : 380, margin: '0 auto' }}>
+        {band(false)}
+        {children}
+        {!sheet && band(true)}
+      </div>
+    );
+  }
+  const BW = 4;
+  return (
+    <div data-ccfp-border="runner" style={{ position: 'relative', paddingTop: 14, width: outerW, maxWidth: 380 + 2 * BW, margin: '0 auto' }}>
+      <div style={{ position: 'relative', overflow: 'hidden', padding: BW, background: 'rgba(148,163,184,0.35)',
+        borderRadius: sheet ? `${radius + BW}px ${radius + BW}px 0 0` : radius + BW }}>
+        <div aria-hidden="true" className="ccfp-spin" style={{ position: 'absolute', left: '50%', top: '50%', width: 900, height: 900,
+          margin: '-450px 0 0 -450px', background: `conic-gradient(from 0deg,transparent 0 62%,${color} 80%,#ffffff 86%,${color} 92%,transparent 100%)` }} />
+        <div style={{ position: 'relative' }}>{children}</div>
+      </div>
+      <div aria-hidden="true" key={idx} className="ccfp-badge" style={{ position: 'absolute', top: 0, left: '50%', transform: 'translateX(-50%)',
+        height: 26, padding: '0 14px', borderRadius: 999, background: color, color: ink, whiteSpace: 'nowrap', zIndex: 6,
+        font: '800 11px/26px system-ui,-apple-system,Segoe UI,sans-serif', letterSpacing: '0.06em', boxShadow: '0 6px 14px rgba(0,0,0,0.22)',
+        maxWidth: 'calc(100% - 40px)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        {list[idx % list.length]}
+      </div>
+    </div>
+  );
+}
 
 function StyleCardPreview({
   styleId, cfg, styleFields, emailFieldEnabled, waFieldEnabled, compact,
   step = 'prompt', email = '', onEmailChange, onAllow, onDismiss, wantsDiscount, unlockedInfo,
   emailHint = '', offerPct = 0,
-  interactive = true, highlight = null,
+  interactive = true, highlight = null, borderOffer = [],
 }) {
   const style = getStyle(styleId);
   const accent = cfg.accentColor || (style.defaultColors && style.defaultColors.accentColor) || '#4f46e5';
@@ -1975,7 +2077,7 @@ function StyleCardPreview({
         )}
       </>
     );
-    return (
+    const card = (
       <div key={styleId} className={'ccfp-' + fx} style={{ position: 'relative', boxSizing: 'border-box', fontFamily: font, color: fg,
         width: sheet ? '100%' : compact ? 300 : '100%', maxWidth: sheet ? undefined : 380, margin: '0 auto', textAlign: 'left',
         background: v === 'mint' && SF.mintFade !== false ? `linear-gradient(180deg, ${bg}, #ffffff 60%)` : bg,
@@ -2021,6 +2123,14 @@ function StyleCardPreview({
           radius={6} background={v === 'gift' || v === 'header' ? 'rgba(255,255,255,0.2)' : (dark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.08)')}
           color={v === 'gift' || v === 'header' || dark ? '#ffffff' : fg} />
       </div>
+    );
+    // Phase 108s: the seller's discount moving round the border (default: moving text).
+    const bMode = SF.ofBorder || 'text';
+    const bWords = typeof SF.ofBorderText === 'string' && SF.ofBorderText.trim() ? [SF.ofBorderText.trim()] : borderOffer;
+    return (
+      <OfferBorder mode={bMode} words={bWords} color={hexOr(SF.ofBorderColor, acc)} radius={cr} sheet={sheet} compact={compact}>
+        {card}
+      </OfferBorder>
     );
   }
 
@@ -2568,6 +2678,8 @@ export default function Settings({ shop, mode = 'settings' }) {
   const [popupDevice, setPopupDevice] = useState('desktop');
   // Phase 107: the store's own button colour (seen on the storefront).
   const [storeThemeColor, setStoreThemeColor] = useState('');
+  // Phase 108s: the seller's offer words for the popup border.
+  const [popupBorderOffer, setPopupBorderOffer] = useState([]);
   // Phase 108m: the editor preview is sized to the window height so the
   // whole popup preview (and its Save button) fits with no scrollbar.
   const [viewH, setViewH] = useState(800);
@@ -2692,6 +2804,7 @@ export default function Settings({ shop, mode = 'settings' }) {
         setPopup(fixLayout(pop.value?.popup) || {});
         setMobilePopup(fixLayout(pop.value?.mobilePopup) || {});
         setStoreThemeColor(/^#[0-9A-Fa-f]{6}$/.test(pop.value?.themeColor || '') ? pop.value.themeColor : '');
+        setPopupBorderOffer(Array.isArray(pop.value?.borderOffer) ? pop.value.borderOffer.filter((x) => typeof x === 'string') : []);
       }
       if (ps.status === 'fulfilled') {
         setPushCount(ps.value?.attemptedLast7d || 0);
@@ -3391,7 +3504,7 @@ export default function Settings({ shop, mode = 'settings' }) {
           const commonPreviewProps = {
             step: 'prompt', email: '', onEmailChange: () => {}, onAllow: () => {}, onDismiss: () => {},
             wantsDiscount: previewWantsDiscount, unlockedInfo: previewUnlockedInfo,
-            emailHint: previewEmailHint, offerPct: previewOfferPct,
+            emailHint: previewEmailHint, offerPct: previewOfferPct, borderOffer: popupBorderOffer,
             // gallery-nested-button-fix: this card's own live preview sits
             // inside GalleryCard's <button>, so its close X can't be a real
             // <button> too — see ClosePreviewButton's interactive prop.
@@ -3594,6 +3707,7 @@ export default function Settings({ shop, mode = 'settings' }) {
                   emailHint: previewEmailHint,
                   offerPct: previewOfferPct,
                   highlight: previewHl,
+                  borderOffer: popupBorderOffer,
                 }}
               />
             ) : (
@@ -3622,6 +3736,7 @@ export default function Settings({ shop, mode = 'settings' }) {
                     emailHint: previewEmailHint,
                     offerPct: previewOfferPct,
                     highlight: previewHl,
+                  borderOffer: popupBorderOffer,
                   }}
                 />
               </div>
