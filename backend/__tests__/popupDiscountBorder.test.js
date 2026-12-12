@@ -133,6 +133,31 @@ describe('store popup border', () => {
     expect(frame()).toBeNull();
     expect(document.getElementById('ccf-sk-badge')).toBeNull();
   });
+  // Phase 108x — sunburst rays behind the popup.
+  test('sunburst rays only when the seller picks them', () => {
+    show({ styleId: 'offer_clean' });
+    expect(document.getElementById('ccf-sk-rays')).toBeNull();
+    const w = show({ styleId: 'offer_gift', styleFields: { ofBgEffect: 'rays' } });
+    const rays = document.getElementById('ccf-sk-rays');
+    expect(rays).not.toBeNull();
+    expect(rays.style.pointerEvents).toBe('none');
+    expect(rays.querySelector('.ccf-sk-rays-disc')).not.toBeNull();
+    expect(document.getElementById('ccf-sk-rays-styles').textContent).toMatch(/repeating-conic-gradient/);
+    // sits behind the popup
+    expect(rays.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    w.parentNode.removeChild(w);
+    jest.advanceTimersByTime(400);
+    expect(document.getElementById('ccf-sk-rays')).toBeNull();
+  });
+  test('rays choice is saved only when valid; border text colour kept', () => {
+    expect(sanitizeStyleFields({ ofBgEffect: 'rays', ofBorderTextColor: '#FFCC00' }))
+      .toMatchObject({ ofBgEffect: 'rays', ofBorderTextColor: '#ffcc00' });
+    expect(sanitizeStyleFields({ ofBgEffect: 'spiral' })).not.toHaveProperty('ofBgEffect');
+  });
+  test('border text colour from the seller', () => {
+    show({ styleId: 'offer_clean', styleFields: { ofBorderTextColor: '#ffcc00' } });
+    expect(frame().querySelector('text').getAttribute('fill')).toBe('#ffcc00');
+  });
   test('words are text, never markup', () => {
     show({ styleId: 'offer_clean', styleFields: { ofBorder: 'ticker' } }, ['<img src=x onerror=alert(1)>']);
     expect(frame().querySelector('img')).toBeNull();
