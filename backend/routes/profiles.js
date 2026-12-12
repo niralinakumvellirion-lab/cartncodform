@@ -813,7 +813,7 @@ router.patch('/:shopDomain/popup', requireAuth, requireStoreOwner, async (req, r
       set['popup.mobileStyleOverride'] = !!req.body.mobileStyleOverride;
     }
     // Phase 107: colours follow the store theme, or the seller's own.
-    if (req.body.colorSource === 'store' || req.body.colorSource === 'custom') {
+    if (['store', 'custom', 'style'].indexOf(req.body.colorSource) !== -1) {
       set['popup.colorSource'] = req.body.colorSource;
     }
     // Phase 101 — Popup on/off switch (booleans only).
