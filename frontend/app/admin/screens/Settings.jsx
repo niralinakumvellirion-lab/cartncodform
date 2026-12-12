@@ -1316,6 +1316,23 @@ function OfferButton({ interactive, accent, fg, font, compact }) {
 }
 
 // --- Phase 107 art: kept in step with ccf-push.js ccfGiftBoxSvg / ccfTicket.
+// Phase 108p: Gift Box icon choices — same shapes as ccf-push.js ccfGiftIconSvg.
+function giftIconSvg(kind, acc) {
+  const gold = '#fbbf24';
+  const body = {
+    star: `<path d="M30 3l8 17 18 2-13 12 4 18-17-9-17 9 4-18L4 22l18-2z" fill="${acc}" stroke="${gold}" stroke-width="3" stroke-linejoin="round"/>`,
+    heart: `<path d="M30 54S4 38 4 20C4 10 12 4 20 4c5 0 8 3 10 6 2-3 5-6 10-6 8 0 16 6 16 16 0 18-26 34-26 34z" fill="${acc}" stroke="${gold}" stroke-width="3"/>`,
+    tag: `<path d="M8 6h22l24 24-24 24L6 30V8a2 2 0 012-2z" fill="${acc}" stroke="${gold}" stroke-width="3" stroke-linejoin="round"/><circle cx="18" cy="18" r="5" fill="#ffffff"/>`,
+    percent: `<circle cx="30" cy="29" r="26" fill="${acc}" stroke="${gold}" stroke-width="3"/><circle cx="21" cy="20" r="5" fill="#ffffff"/><circle cx="39" cy="38" r="5" fill="#ffffff"/><path d="M40 17L20 41" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>`,
+    crown: `<path d="M6 46L4 14l14 12L30 6l12 20 14-12-2 32z" fill="${gold}" stroke="${shade(gold, -0.3)}" stroke-width="2" stroke-linejoin="round"/><rect x="6" y="46" width="48" height="8" rx="3" fill="${acc}"/><circle cx="30" cy="30" r="5" fill="${acc}"/>`,
+  }[kind] || `<rect x="0" y="14" width="60" height="15" rx="4" fill="${shade(acc, 0.25)}"/><rect x="5" y="28" width="50" height="30" rx="6" fill="${acc}"/><rect x="25" y="14" width="10" height="44" fill="${gold}"/><path d="M30 14c-6-12-20-14-18-4 1 5 10 5 18 4zM30 14c6-12 20-14 18-4-1 5-10 5-18 4z" fill="none" stroke="${gold}" stroke-width="4"/>`;
+  return `<svg width="60" height="58" viewBox="0 0 60 58" aria-hidden="true">${body}</svg>`;
+}
+// Phase 108p: which detail keys flash the button / the boxes in the preview.
+const HL_CTA_KEYS = ['buttonEffect', 'ofButtonText', 'ofButtonShape', 'editBtnShadow'];
+const HL_FIELD_KEYS = ['ofEmailLabel', 'ofPhoneLabel', 'ofWaLabel', 'ofFieldIcons'];
+const hexOr = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
+
 function shade(hex, amt) {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
   if (!m) return hex;
@@ -1861,6 +1878,12 @@ function StyleCardPreview({
     const sheet = v === 'sheet';
     const r = ed ? 6 : 8;
     const title = cfg.headline || 'Unlock offer';
+    // Phase 108p: the seller's details for this look (mirror of ccf-push.js).
+    const SF = styleFields || {};
+    const btnR = { square: 2, pill: 999 }[SF.ofButtonShape] ?? r;
+    const btnText = SF.ofButtonText || 'Get my offer';
+    const noIc = SF.ofFieldIcons === false;
+    const titleBar = SF.ofTitleBar !== false;
     // Phase 108o: seller's card radius, else the look's own.
     const cr = typeof (styleFields || {}).cornerRadius === 'number' ? styleFields.cornerRadius : (sheet ? 14 : ed ? 8 : 10);
     // Phase 108o: blue flash on the part the seller just changed.
@@ -1870,17 +1893,19 @@ function StyleCardPreview({
           style={{ position: 'absolute', inset: part === 'card' ? 2 : -4, borderRadius: rad, pointerEvents: 'none', zIndex: 5 }} />
       : null);
     const field = {
-      width: '100%', height: 42, padding: '0 14px 0 38px', fontSize: 13.5, boxSizing: 'border-box',
+      width: '100%', height: 42, padding: noIc ? '0 14px' : '0 14px 0 38px', fontSize: 13.5, boxSizing: 'border-box',
       borderRadius: r, fontFamily: font, marginBottom: 10, color: fg,
       border: '1px solid ' + (ed ? '#0a0a0a' : dark ? 'rgba(255,255,255,0.2)' : '#e5e7eb'),
       background: v === 'gift' ? '#f3f4f6' : dark ? 'rgba(255,255,255,0.08)' : '#ffffff',
     };
-    const icon = (d) => (
+    const icon = (d) => (noIc ? null :
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
         style={{ position: 'absolute', left: 13, top: 13, opacity: 0.55 }}><path d={d} /></svg>
     );
-    const cardShadow = ed ? '8px 8px 0 #0a0a0a' : sheet ? '0 -12px 40px rgba(0,0,0,0.28)' : '0 24px 60px rgba(0,0,0,0.3)';
+    const cardShadow = ed ? '8px 8px 0 ' + hexOr(SF.editShadow, '#0a0a0a') : sheet ? '0 -12px 40px rgba(0,0,0,0.28)'
+      : v === 'clean' && SF.cleanShadow === 'none' ? 'none'
+        : v === 'clean' && SF.cleanShadow === 'strong' ? '0 30px 80px rgba(0,0,0,0.5)' : '0 24px 60px rgba(0,0,0,0.3)';
     const fx = { clean: 'pop', gift: 'drop', sheet: 'up', coupon: 'flip', header: 'unfold', editorial: 'offset', mint: 'lift', side: 'slidex' }[v];
     // Phase 108h: seller's Button effect, else the style's own.
     const ownFx = ed ? '' : v === 'mint' ? 'ring' : 'shine';
@@ -1896,19 +1921,21 @@ function StyleCardPreview({
       <>
         {v !== 'header' && (
           <div style={{ position: 'relative', fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em',
-            paddingBottom: 10, paddingRight: 34, marginBottom: 14, borderBottom: '1px solid ' + lineCol }}>
+            paddingBottom: titleBar ? 10 : 0, paddingRight: 34, marginBottom: 14, borderBottom: titleBar ? '1px solid ' + lineCol : 'none' }}>
             {title}
             {hlMark('headline', 6)}
-            <span aria-hidden="true" className="ccfp-bar" style={{ position: 'absolute', left: 0, bottom: -2, width: 44,
-              height: 3, borderRadius: 3, background: acc }} />
+            {titleBar && <span aria-hidden="true" className="ccfp-bar" style={{ position: 'absolute', left: 0, bottom: -2, width: 44,
+              height: 3, borderRadius: 3, background: acc }} />}
           </div>
         )}
         {subtext && <div style={{ position: 'relative', fontSize: 13, opacity: 0.75, margin: '-4px 0 14px' }}>{subtext}{hlMark('subtext', 6)}</div>}
+        <div style={{ position: 'relative' }}>
+        {hlMark('fields', 8)}
         {emailFieldEnabled && (
           <div style={{ position: 'relative' }}>
             {icon('M3 7l9 6 9-6M5 5h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z')}
             <PreviewInput google={false} value={email} onChange={(e) => onEmailChange(e.target.value)}
-              placeholder={`Email${emailHint}`} interactive={interactive} style={{ ...field, paddingRight: 42 }} />
+              placeholder={`${SF.ofEmailLabel || 'Email'}${emailHint}`} interactive={interactive} style={{ ...field, paddingRight: 42 }} />
             {/* Phase 108o: Google sits inside the email field. */}
             <span aria-label="Sign in with Google" style={{ position: 'absolute', right: 12, top: 13, display: 'flex' }}>{GOOGLE_G}</span>
           </div>
@@ -1917,25 +1944,26 @@ function StyleCardPreview({
           <>
             <div style={{ position: 'relative' }}>
               {icon('M9 2h6a2 2 0 012 2v16a2 2 0 01-2 2H9a2 2 0 01-2-2V4a2 2 0 012-2zM11 18h2')}
-              <PreviewInput google={false} placeholder="Contact no" interactive={false} style={field} />
+              <PreviewInput google={false} placeholder={SF.ofPhoneLabel || 'Contact no'} interactive={false} style={field} />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, opacity: 0.85, marginBottom: 12 }}>
               <span aria-hidden="true" style={{ width: 15, height: 15, borderRadius: 3, border: '1.5px solid currentColor', opacity: 0.6 }} />
-              This is my WhatsApp no
+              {SF.ofWaLabel || 'This is my WhatsApp no'}
             </div>
           </>
         )}
+        </div>
         {busy ? (
           <StatusCard step={step} accent={acc} font={font} />
         ) : (
           <PreviewButton type="button" disabled={busy} onClick={step === 'prompt' ? onAllow : undefined}
             interactive={interactive} className={'ccf-style-focus ' + ctaFx}
             style={{ position: 'relative', overflow: 'hidden', display: 'block', width: '100%', height: 46, border: 'none',
-              borderRadius: r, background: acc, color: isDarkColor(acc) ? '#ffffff' : '#111827', fontSize: 15,
+              borderRadius: btnR, background: acc, color: isDarkColor(acc) ? '#ffffff' : '#111827', fontSize: 15,
               fontWeight: 800, fontFamily: font, cursor: 'pointer',
-              boxShadow: ed ? '3px 3px 0 #facc15' : '0 6px 16px rgba(0,0,0,0.18)', '--ccfp-ring': acc + '80' }}>
-            Get my offer
-            {hlMark('cta', r)}
+              boxShadow: ed ? '3px 3px 0 ' + hexOr(SF.editBtnShadow, '#facc15') : '0 6px 16px rgba(0,0,0,0.18)', '--ccfp-ring': acc + '80' }}>
+            {btnText}
+            {hlMark('cta', btnR)}
           </PreviewButton>
         )}
       </>
@@ -1943,41 +1971,44 @@ function StyleCardPreview({
     return (
       <div key={styleId} className={'ccfp-' + fx} style={{ position: 'relative', boxSizing: 'border-box', fontFamily: font, color: fg,
         width: sheet ? '100%' : compact ? 300 : '100%', maxWidth: sheet ? undefined : 380, margin: '0 auto', textAlign: 'left',
-        background: v === 'mint' ? `linear-gradient(180deg, ${bg}, #ffffff 60%)` : bg,
-        border: ed ? '2px solid #0a0a0a' : v === 'mint' ? '1px solid #bbf7d0' : 'none',
+        background: v === 'mint' && SF.mintFade !== false ? `linear-gradient(180deg, ${bg}, #ffffff 60%)` : bg,
+        border: ed ? '2px solid #0a0a0a' : v === 'mint' ? '1px solid ' + hexOr(SF.mintBorder, '#bbf7d0') : 'none',
         borderRadius: sheet ? `${cr}px ${cr}px 0 0` : cr, overflow: 'hidden',
-        ...(v === 'coupon' ? { WebkitMask: COUPON_NOTCH_MASK, mask: COUPON_NOTCH_MASK } : {}),
+        ...(v === 'coupon' && SF.couponCutouts !== false ? { WebkitMask: COUPON_NOTCH_MASK, mask: COUPON_NOTCH_MASK } : {}),
         padding: sheet ? '12px 22px 22px' : v === 'side' ? '22px 22px 20px 28px' : '22px 22px 20px', boxShadow: cardShadow }}>
         <style>{SKETCH_PREVIEW_CSS}</style>
         {hlMark('card', Math.max(0, cr - 2))}
         {v === 'gift' && (
           <div aria-hidden="true" style={{ position: 'relative', height: 84, margin: '-22px -22px 30px',
-            background: 'radial-gradient(circle at 20% 30%, rgba(255,255,255,0.12) 0 1.5px, transparent 2.5px) 0 0/16px 16px, linear-gradient(160deg,#2e2873,#141139)' }}>
-            <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+            background: `radial-gradient(circle at 20% 30%, rgba(255,255,255,0.12) 0 1.5px, transparent 2.5px) 0 0/16px 16px, linear-gradient(160deg,${hexOr(SF.giftBand, '#2e2873')},${shade(hexOr(SF.giftBand, '#2e2873'), -0.55)})` }}>
+            <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', display: SF.giftConfetti === false ? 'none' : undefined }}>
               {[[24, '#fbbf24', 0], [70, acc, 0.5], [120, '#38bdf8', 1], [180, '#34d399', 1.5], [230, '#fbbf24', 0.8], [290, acc, 1.2]].map(([l, c, d]) => (
                 <span key={l} className="ccfp-fall" style={{ left: l, background: c, animationDelay: d + 's' }} />
               ))}
             </div>
             <div className="ccfp-float" style={{ position: 'absolute', left: '50%', bottom: -28, marginLeft: -30 }}>
-              <svg width="60" height="58" viewBox="0 0 60 58"><rect x="0" y="14" width="60" height="15" rx="4" fill={shade(acc, 0.25)} />
-                <rect x="5" y="28" width="50" height="30" rx="6" fill={acc} /><rect x="25" y="14" width="10" height="44" fill="#fbbf24" />
-                <path d="M30 14c-6-12-20-14-18-4 1 5 10 5 18 4zM30 14c6-12 20-14 18-4-1 5-10 5-18 4z" fill="none" stroke="#fbbf24" strokeWidth="4" /></svg>
+              <span style={{ display: 'block', width: 60, height: 58 }} dangerouslySetInnerHTML={{ __html: giftIconSvg(SF.giftIcon, acc) }} />
             </div>
           </div>
         )}
-        {sheet && <div aria-hidden="true" className="ccfp-pulse" style={{ width: 44, height: 5, borderRadius: 5, background: '#cbd5e1', margin: '0 auto 14px' }} />}
+        {sheet && SF.sheetHandle !== false && <div aria-hidden="true" className="ccfp-pulse" style={{ width: 44, height: 5, borderRadius: 5, background: '#cbd5e1', margin: '0 auto 14px' }} />}
         {v === 'header' && (
-          <div className="ccfp-flow" style={{ margin: '-22px -22px 16px', padding: '24px 22px 20px', color: '#fff',
-            background: `linear-gradient(120deg, ${shade(acc, -0.25)}, ${acc}, ${shade(acc, 0.3)}, ${shade(acc, -0.25)})` }}>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.14em', opacity: 0.85, marginBottom: 4 }}>EXCLUSIVE</div>
-            <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', paddingRight: 34 }}>{title}</div>
+          <div className={SF.headerFlow !== false ? 'ccfp-flow' : undefined} style={{ margin: '-22px -22px 16px', padding: '24px 22px 20px',
+            color: isDarkColor(hexOr(SF.headerColor, acc)) ? '#fff' : '#111827',
+            background: `linear-gradient(120deg, ${shade(hexOr(SF.headerColor, acc), -0.25)}, ${hexOr(SF.headerColor, acc)}, ${shade(hexOr(SF.headerColor, acc), 0.3)}, ${shade(hexOr(SF.headerColor, acc), -0.25)})` }}>
+            {(typeof SF.headerTag === 'string' ? SF.headerTag : 'EXCLUSIVE') && (
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.14em', opacity: 0.85, marginBottom: 4 }}>
+                {typeof SF.headerTag === 'string' ? SF.headerTag : 'EXCLUSIVE'}</div>
+            )}
+            <div style={{ position: 'relative', fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', paddingRight: 34 }}>{title}{hlMark('headline', 6)}</div>
           </div>
         )}
         {v === 'coupon' && <div aria-hidden="true" className="ccfp-march" style={{ position: 'absolute', inset: 6, borderRadius: 6, pointerEvents: 'none',
+          ...(SF.couponDash ? { background: ['90deg', '90deg', '0deg', '0deg'].map((d, i) => `linear-gradient(${d},${hexOr(SF.couponDash, '#fdba74')} 50%,transparent 0) ${['repeat-x top/14px 2px', 'repeat-x bottom/14px 2px', 'repeat-y left/2px 14px', 'repeat-y right/2px 14px'][i]}`).join(',') } : {}),
           ...(((styleFields || {}).borderSpeed) === 'off' ? { animation: 'none' }
             : { animationDuration: (COUPON_BORDER_SECONDS[(styleFields || {}).borderSpeed] || 6) + 's' }) }} />}
-        {v === 'side' && <div aria-hidden="true" className="ccfp-edge" style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 6,
-          background: `linear-gradient(180deg, ${acc}, #06b6d4, ${acc})` }} />}
+        {v === 'side' && <div aria-hidden="true" className={SF.sideMove !== false ? 'ccfp-edge' : undefined} style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 6,
+          background: `linear-gradient(180deg, ${hexOr(SF.sideEdge, acc)}, ${hexOr(SF.sideEdge2, '#06b6d4')}, ${hexOr(SF.sideEdge, acc)})` }} />}
         {body}
         <ClosePreviewButton onClick={onDismiss} interactive={interactive} size={30} top={sheet ? 10 : 14} right={sheet ? 12 : 14}
           radius={6} background={v === 'gift' || v === 'header' ? 'rgba(255,255,255,0.2)' : (dark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.08)')}
@@ -2792,16 +2823,19 @@ export default function Settings({ shop, mode = 'settings' }) {
   const hlSnap = {
     sid: activeStyleId, dev: popupDevice,
     headline: activePopup.headline || '', subtext: activePopup.subtext || '',
-    cta: [activePopup.accentColor, activeStyleFields.buttonEffect].join('|'),
+    cta: [activePopup.accentColor, ...HL_CTA_KEYS.map((k) => activeStyleFields[k])].join('|'),
+    fields: HL_FIELD_KEYS.map((k) => activeStyleFields[k]).join('|'),
     card: [activePopup.bgColor, activePopup.textColor, activePopup.fontFamily, popup.colorSource,
-      activeStyleFields.cornerRadius, activeStyleFields.borderSpeed].join('|'),
+      JSON.stringify(Object.keys(activeStyleFields).sort()
+        .filter((k) => HL_CTA_KEYS.indexOf(k) === -1 && HL_FIELD_KEYS.indexOf(k) === -1)
+        .map((k) => [k, activeStyleFields[k]]))].join('|'),
   };
   const hlKey = JSON.stringify(hlSnap);
   useEffect(() => {
     const prev = hlPrevRef.current;
     hlPrevRef.current = hlSnap;
     if (!prev || prev.sid !== hlSnap.sid || prev.dev !== hlSnap.dev) return undefined;
-    const part = ['headline', 'subtext', 'cta', 'card'].find((k) => prev[k] !== hlSnap[k]);
+    const part = ['headline', 'subtext', 'cta', 'fields', 'card'].find((k) => prev[k] !== hlSnap[k]);
     if (!part) return undefined;
     setPreviewHl((h) => ({ part, n: ((h && h.n) || 0) + 1 }));
     const t = setTimeout(() => setPreviewHl(null), 1900);
@@ -3407,12 +3441,43 @@ export default function Settings({ shop, mode = 'settings' }) {
       return <RadiusRow key={f.key} label={f.label} max={32} value={typeof value === 'number' ? value : own}
         onChange={(v) => setField(Math.max(0, Math.min(32, Number.isFinite(v) ? v : own)))} />;
     }
+    const rowAcc = (colorSource === 'custom' && activePopup.accentColor)
+      || (colorSource === 'store' && storeThemeColor)
+      || (POPUP_STYLES[activeStyleId].defaultColors || {}).accentColor || '#111827';
+    // Phase 108p: colour rows (an empty default follows the button colour).
+    if (f.type === 'color') {
+      return <ColorRow key={f.key} label={f.label} value={value} defaultValue={f.default || rowAcc} onChange={setField} />;
+    }
+    // Phase 108p: pick the Gift Box icon by seeing it.
+    if (f.type === 'icon') {
+      const cur = value || f.default;
+      return (
+        <div key={f.key} className="ccf-settings-full" style={{ ...rowShell, alignItems: 'flex-start' }}>
+          <div style={rowLabelStyle}>{f.label}</div>
+          <div role="radiogroup" aria-label={f.label} style={{ flex: 1, display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: 8 }}>
+            {f.options.map((o) => {
+              const on = cur === o.value;
+              return (
+                <button key={o.value} type="button" role="radio" aria-checked={on} data-icon-option={o.value}
+                  onClick={() => setField(o.value)} className="ccf-style-focus"
+                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '8px 4px 6px',
+                    borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit',
+                    border: on ? '2px solid #111827' : '1px solid #e5e7eb', background: on ? '#f9fafb' : '#ffffff' }}>
+                  <span aria-hidden="true" style={{ display: 'block', width: 36, height: 35 }}
+                    dangerouslySetInnerHTML={{ __html: giftIconSvg(o.value, rowAcc).replace('width="60" height="58"', 'width="36" height="35"') }} />
+                  <span style={{ fontSize: 12, fontWeight: on ? 700 : 500, color: '#111827' }}>{o.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
     // Phase 108j: pick the button effect by seeing it — small live buttons.
     if (f.key === 'buttonEffect') {
-      const st = POPUP_STYLES[activeStyleId];
-      const acc = (colorSource === 'custom' && activePopup.accentColor)
-        || (colorSource === 'store' && storeThemeColor)
-        || (st.defaultColors || {}).accentColor || '#111827';
+      const acc = rowAcc;
+      const btnLabel = activeStyleFields.ofButtonText || 'Get my offer';
       const own = activeStyleId === 'offer_editorial' ? '' : activeStyleId === 'offer_mint' ? 'ring' : 'shine';
       const cur = value || f.default;
       return (
@@ -3434,7 +3499,7 @@ export default function Settings({ shop, mode = 'settings' }) {
                   <span className={fx ? 'ccfp-' + fx : undefined} style={{ position: 'relative', overflow: fx === 'ring' ? 'visible' : 'hidden',
                     display: 'block', width: '100%', maxWidth: 96, height: 28, lineHeight: '28px', borderRadius: 6, background: acc,
                     color: isDarkColor(acc) ? '#ffffff' : '#111827', fontSize: 11, fontWeight: 800, textAlign: 'center',
-                    '--ccfp-ring': acc + '80' }}>Get my offer</span>
+                    '--ccfp-ring': acc + '80', whiteSpace: 'nowrap', textOverflow: 'ellipsis', padding: '0 4px', boxSizing: 'border-box' }}>{btnLabel}</span>
                   <span style={{ fontSize: 12, fontWeight: on ? 700 : 500, color: '#111827' }}>{o.label}</span>
                 </button>
               );
