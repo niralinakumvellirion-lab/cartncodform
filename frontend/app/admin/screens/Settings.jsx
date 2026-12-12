@@ -2522,6 +2522,15 @@ export default function Settings({ shop, mode = 'settings' }) {
   const [popupDevice, setPopupDevice] = useState('desktop');
   // Phase 107: the store's own button colour (seen on the storefront).
   const [storeThemeColor, setStoreThemeColor] = useState('');
+  // Phase 108m: the editor preview is sized to the window height so the
+  // whole popup preview (and its Save button) fits with no scrollbar.
+  const [viewH, setViewH] = useState(800);
+  useEffect(() => {
+    const read = () => setViewH(window.innerHeight || 800);
+    read();
+    window.addEventListener('resize', read);
+    return () => window.removeEventListener('resize', read);
+  }, []);
   // settings-image-skip: tracks whether the merchant uploaded/removed/pasted
   // a new image this session, so saveSettings() only re-sends the (large)
   // base64 imageUrl when it actually changed instead of on every save.
@@ -3466,7 +3475,7 @@ export default function Settings({ shop, mode = 'settings' }) {
                 waFieldEnabled={previewShowWaField}
                 discountOfferText={previewDiscountOfferText}
                 discountOfferHeadline={discountRules.offerHeadline}
-                maxH={800}
+                maxH={Math.max(220, Math.min(800, viewH - 200))}
                 dismissedReason={previewStep === 'dismissed' || previewStep === 'closed'
                   ? (previewStep === 'closed' ? 'closed' : 'dismissed') : null}
                 previewProps={{
@@ -3493,7 +3502,7 @@ export default function Settings({ shop, mode = 'settings' }) {
                   waFieldEnabled={previewShowWaField}
                   discountOfferText={previewDiscountOfferText}
                   discountOfferHeadline={discountRules.offerHeadline}
-                  maxH={560}
+                  maxH={Math.max(260, Math.min(560, viewH - 200))}
                   dismissedReason={previewStep === 'dismissed' || previewStep === 'closed'
                     ? (previewStep === 'closed' ? 'closed' : 'dismissed') : null}
                   previewProps={{
@@ -4041,7 +4050,7 @@ export default function Settings({ shop, mode = 'settings' }) {
         // Phase 108l: the page scrolls normally; the preview is pinned
         // (sticky) so it stays in view while the details move past it.
         '.ccf-editor-2col{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start;}' +
-        '.ccf-editor-preview{margin-bottom:0;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto;}' +
+        '.ccf-editor-preview{margin-bottom:0;position:sticky;top:12px;}' +
         '.ccf-editor-details{padding-bottom:24px;min-height:calc(100vh - 24px);}' +
         '.ccf-editor-details .ccf-settings-grid{grid-template-columns:1fr;}' +
         '.ccf-editor-details>:first-child{margin-top:0 !important;}}' +
