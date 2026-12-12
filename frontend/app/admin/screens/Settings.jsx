@@ -3352,6 +3352,7 @@ export default function Settings({ shop, mode = 'settings' }) {
   );
 
   // --- STEP 2: editor (preview on top, compact settings below) ---------
+  const isOfferStyle = POPUP_STYLES[activeStyleId].family === 'offer';
   const styleExtraFieldRows = POPUP_STYLES[activeStyleId].extraFields.map((f) => {
     if (f.showWhen) {
       const [depKey, depVal] = Object.entries(f.showWhen)[0];
@@ -3604,8 +3605,10 @@ export default function Settings({ shop, mode = 'settings' }) {
             { value: "'Montserrat', sans-serif", label: 'Montserrat' },
           ]}
           onChange={(v) => setActivePopup((p) => ({ ...p, fontFamily: v }))} />}
-        <RadiusRow label="Border radius" value={activePopup.borderRadius ?? 12}
-          onChange={(v) => setActivePopup((p) => ({ ...p, borderRadius: v }))} />
+        {/* Phase 108i: the "Unlock offer" styles have their own corners,
+            buttons and no image — hide settings they don't use. */}
+        {!isOfferStyle && <RadiusRow label="Border radius" value={activePopup.borderRadius ?? 12}
+          onChange={(v) => setActivePopup((p) => ({ ...p, borderRadius: v }))} />}
         {activeStyleId === 'classic' && (
           <PillsRow label="Text align" value={activePopup.textAlign || 'left'}
             options={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Center' }, { value: 'right', label: 'Right' }]}
@@ -3617,6 +3620,7 @@ export default function Settings({ shop, mode = 'settings' }) {
         )}
       </div>
 
+      {!isOfferStyle && (<>
       <SectionHeading>Buttons</SectionHeading>
       <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 8 }}>
         Wording for later steps (discount box, subscribed, offer unlocked, birthday) is in <strong>Discounts &rarr; Entry popup wording</strong>.
@@ -3680,6 +3684,7 @@ export default function Settings({ shop, mode = 'settings' }) {
           </div>
         )}
       </div>
+      </>)}
 
       {styleExtraFieldRows.some(Boolean) && (
         <>
