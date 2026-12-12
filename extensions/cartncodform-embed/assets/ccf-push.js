@@ -459,6 +459,27 @@
     });
     var wa = root.querySelector('#ccf-contact-wa-row span');
     if (wa) wa.textContent = 'This is my WhatsApp no';
+    // Phase 108o: Google sits inside the email field (right). Tapping the
+    // email field opens Google sign-in once; if the shopper closes it they
+    // can still type. The G stays there to try again.
+    var gb = root.querySelector('#ccf-google-btn');
+    var em = root.querySelector('#ccf-email-input');
+    if (gb && em && em.parentNode) {
+      var sRow = root.querySelector('#ccf-social-row');
+      gb.setAttribute('data-ccf-g-inline', '1');
+      gb.setAttribute('aria-label', 'Sign in with Google');
+      gb.style.cssText = 'position:absolute;right:6px;top:6px;width:32px;height:32px;box-sizing:border-box;display:flex;align-items:center;' +
+        'justify-content:center;padding:0;border:none;border-radius:6px;background:transparent;cursor:pointer;';
+      em.parentNode.appendChild(gb);
+      if (sRow && sRow.parentNode) sRow.parentNode.removeChild(sRow);
+      em.style.paddingRight = '44px';
+      var gTried = false;
+      em.addEventListener('click', function () {
+        if (gTried || em.readOnly) return;
+        gTried = true;
+        gb.click();
+      });
+    }
   }
   // Phase 107b: phones get a short popup — no repeated "x% off" box when the
   // email field already says it, no footer line, tighter fields and buttons.
@@ -477,7 +498,7 @@
       fields[j].style.marginBottom = '8px'; fields[j].style.fontSize = '16px';
     }
     var g = root.querySelector('#ccf-google-btn');
-    if (g) { g.style.paddingTop = '9px'; g.style.paddingBottom = '9px'; g.style.marginBottom = '6px'; }
+    if (g && g.getAttribute('data-ccf-g-inline') !== '1') { g.style.paddingTop = '9px'; g.style.paddingBottom = '9px'; g.style.marginBottom = '6px'; }
     var or = root.querySelector('#ccf-google-or');
     if (or) or.style.marginBottom = '6px';
     ['ccf-allow-btn', 'ccf-offer-btn'].forEach(function (id) {
@@ -527,6 +548,15 @@
         btn.innerHTML = ccfGoogleIcon() + '<span>&#10003; ' + ccfEscapeHtml(d.name || d.email) + '</span>';
         var or = document.getElementById(orId);
         if (or) or.style.display = 'none';
+        // Phase 108o: Google inside the email field — show a green tick.
+        if (btn.getAttribute('data-ccf-g-inline') === '1') {
+          btn.style.background = 'transparent';
+          btn.style.border = 'none';
+          btn.setAttribute('aria-label', 'Signed in with Google as ' + (d.name || d.email));
+          btn.title = 'Signed in as ' + (d.name || d.email);
+          btn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="3" ' +
+            'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
+        }
         // Phase 108d: in the "Unlock offer" popups the icon button becomes a
         // one-line chip: G · Signed in as <name> · ✓ (ellipsis if long).
         var sRow = btn.parentNode && btn.parentNode.id === 'ccf-social-row' ? btn.parentNode : null;
@@ -2964,13 +2994,17 @@
       wrap.setAttribute('data-ccf-social', 'row');
       wrap.setAttribute('data-ccf-dark', skPal.dark ? '1' : '0');
       var skBg = skId === 'mint' ? 'linear-gradient(180deg,' + skPal.bg + ',#ffffff 60%)' : skPal.bg;
+      // Phase 108o: seller's corner radius, else the look's own.
+      var skRadIn = (ccfStyle.fields || {}).cornerRadius;
+      var skRad = (typeof skRadIn === 'number' && isFinite(skRadIn)) ? Math.max(0, Math.min(32, skRadIn))
+        : (skSheet ? 14 : skId === 'editorial' ? 8 : 10);
       wrap.style.cssText = [
         'position:fixed', 'z-index:2147483647', 'box-sizing:border-box', 'color:' + skPal.fg,
         'font-family:' + skPal.font, 'text-align:left', 'background:' + skBg,
-        skSheet ? 'left:0;right:0;bottom:0;max-height:88vh;overflow-y:auto;border-radius:14px 14px 0 0;' +
+        skSheet ? 'left:0;right:0;bottom:0;max-height:88vh;overflow-y:auto;border-radius:' + skRad + 'px ' + skRad + 'px 0 0;' +
           'padding:12px ' + (skPadX + 2) + 'px calc(20px + env(safe-area-inset-bottom, 0px));box-shadow:0 -12px 40px rgba(0,0,0,0.28)'
           : 'top:50%;left:50%;transform:translate(-50%,-50%);width:' + (isMobile ? 'min(340px, calc(100vw - 32px))' : '380px') +
-            ';max-height:calc(100vh - 24px);overflow-y:auto;overflow-x:hidden;border-radius:' + (skId === 'editorial' ? '8px' : '10px') +
+            ';max-height:calc(100vh - 24px);overflow-y:auto;overflow-x:hidden;border-radius:' + skRad + 'px' +
             ';padding:22px ' + skPadX + 'px ' + (skId === 'side' ? '' : '') + '20px' + (skId === 'side' ? ' ' + (skPadX + 6) + 'px' : '') +
             ';box-shadow:' + (skId === 'editorial' ? '8px 8px 0 #0a0a0a' : '0 24px 60px rgba(0,0,0,0.35)'),
         skId === 'editorial' ? 'border:2px solid #0a0a0a' : (skId === 'mint' ? 'border:1px solid #bbf7d0' : '')
