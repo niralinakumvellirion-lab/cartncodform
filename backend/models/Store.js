@@ -85,6 +85,9 @@ const storeSchema = new mongoose.Schema({
     // Phase 101 — seller's Popup on/off switch. Off: no sign-up popup and no
     // popup / product-page discount on the storefront.
     enabled: { type: Boolean, default: true },
+    // Phase 108r: tier discounts only for shoppers who gave their details in
+    // the popup (cart attribute _ccf_details=1). Needs the popup on.
+    tiersNeedDetails: { type: Boolean, default: false },
     position: {
       type: String,
       enum: ['bottom-right', 'bottom-left', 'center', 'top-right', 'top-left'],

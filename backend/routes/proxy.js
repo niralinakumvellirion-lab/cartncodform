@@ -139,6 +139,15 @@ async function popupEnabledFor(shop) {
     return true;
   }
 }
+// Phase 108r: tier prices need the popup details (popup on + seller's choice).
+async function tiersNeedDetailsFor(shop) {
+  try {
+    const s = await Store.findOne({ shopDomain: shop }).select('popup.enabled popup.tiersNeedDetails').lean();
+    return !!(s && s.popup && s.popup.tiersNeedDetails && s.popup.enabled !== false);
+  } catch (e) {
+    return false;
+  }
+}
 
 router.get('/discount-config', async (req, res) => {
   if (!verifyProxySignature(req.query)) {
@@ -149,9 +158,10 @@ router.get('/discount-config', async (req, res) => {
   try {
     const shop = String(req.query.shop || '').trim().toLowerCase();
     // Phase 101b: the Popup switch also hides the birthday banner, which reads only this config.
-    const [found, popupEnabled] = await Promise.all([
+    const [found, popupEnabled, needsDetails] = await Promise.all([
       DiscountConfig.findOne({ shopDomain: shop }).lean(),
       popupEnabledFor(shop),
+      tiersNeedDetailsFor(shop),
     ]);
     const doc = found || defaultConfig(shop);
     // Phase 85: the tier widget sends product_id and gets that product's offer (or the all-products offer).
@@ -243,7 +253,7 @@ router.get('/discount-config', async (req, res) => {
         offerText: String((doc.birthdayDiscount && doc.birthdayDiscount.offerText) || '').trim().slice(0, 120),
         consentText: String((doc.birthdayDiscount && doc.birthdayDiscount.consentText) || "We'll use your birthday only to send you a birthday offer.").slice(0, 200),
       },
-      quantityTiers: publicOffer(productOffer, allOffers),
+      quantityTiers: { ...publicOffer(productOffer, allOffers), ...(needsDetails ? { needsDetails: true } : {}) },
       popupCopy: (function () {
         const pc = doc.popupCopy || {};
         const KEYS = [
@@ -296,7 +306,7 @@ router.post('/generate-discount', async (req, res) => {
   // Phone / both discounts are retired — only push, email, and whatsapp pass.
   // Rejected before any config lookup or Shopify call.
   const action = String((req.body && req.body.action) || '').trim();
-  if (action !== 'push' && action !== 'email' && action !== 'whatsapp') {
+  if (action !== 'push' && action !== 'email' && action !== 'whatsapp' && action !== 'collect') {
     return res.status(400).json({ error: 'Unsupported discount action' });
   }
 

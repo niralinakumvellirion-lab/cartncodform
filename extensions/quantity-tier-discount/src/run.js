@@ -91,6 +91,11 @@ function readConfig(input) {
     // Defensive: tolerate a JSON string in case schema or stub changes
     if (typeof config === 'string') config = JSON.parse(config);
     if (!config.enabled || !Array.isArray(config.tiers) || config.tiers.length === 0) return null;
+    // Phase 108r: seller wants the tier discount only after the popup details.
+    if (config.needsDetails) {
+      const a = input.cart && input.cart.detailsAttr;
+      if (!a || a.value !== '1') return null;
+    }
     return config;
   } catch (_) {
     return null;

@@ -820,6 +820,10 @@ router.patch('/:shopDomain/popup', requireAuth, requireStoreOwner, async (req, r
     if (typeof req.body.enabled === 'boolean') {
       set['popup.enabled'] = req.body.enabled;
     }
+    // Phase 108r: tier discount only after the popup details are given.
+    if (typeof req.body.tiersNeedDetails === 'boolean') {
+      set['popup.tiersNeedDetails'] = req.body.tiersNeedDetails;
+    }
 
     // popup-responsive: merge mobilePopup fields individually, same as the
     // desktop popup.* fields above — a wholesale `set.mobilePopup = req.body
@@ -885,6 +889,13 @@ router.patch('/:shopDomain/popup', requireAuth, requireStoreOwner, async (req, r
     }
 
     await Store.updateOne({ shopDomain: shop }, { $set: set });
+    // Phase 108r: the tier discounts carry the "needs details" rule — resync.
+    if ('popup.tiersNeedDetails' in set || 'popup.enabled' in set) {
+      try {
+        require('../services/offerSync').syncOffers(shop)
+          .catch((e) => console.error('[profiles] offer resync failed:', e.message));
+      } catch (e) { /* offerSync optional */ }
+    }
     const resp = { updated: true };
     if (ignored.length) resp.ignored = ignored;
     return res.json(resp);

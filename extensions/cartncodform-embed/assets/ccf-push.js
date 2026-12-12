@@ -93,9 +93,9 @@
   function canPrompt() {
     if (!('Notification' in window)) return false;
     if (Notification.permission !== 'default') return false; // already granted or denied
-    if (promptAlreadyShown()) return false;
+    if (!ccfForceShow && promptAlreadyShown()) return false;
     if (localStorage.getItem(SUBSCRIBED_KEY) === '1') return false;
-    try { if (sessionStorage.getItem('ccf_denied_session')) return false; } catch (e) {}
+    try { if (!ccfForceShow && sessionStorage.getItem('ccf_denied_session')) return false; } catch (e) {}
     return true;
   }
 
@@ -172,8 +172,33 @@
   var discountConfig = {};
 
   function ccfRuleOn(key) {
+    if (ccfOfferMode && /Discount$/.test(key)) return key === 'emailDiscount';
     var r = discountConfig && discountConfig[key];
     return !!(r && r.enabled);
+  }
+  // Phase 108r: while an "Unlock offer" popup is up it only collects details:
+  // email box always on, no "% off" anywhere, no code is made.
+  var ccfOfferMode = false;
+  // Phase 108r: the tier box's "Unlock prices" opens the popup again.
+  var ccfForceShow = false;
+  // Phase 108r: details saved → mark this cart so the tier discount applies.
+  function ccfHasDetails() {
+    try { return localStorage.getItem('ccf_details') === '1'; } catch (e) { return false; }
+  }
+  function ccfSyncDetailsAttr() {
+    if (!ccfHasDetails()) return;
+    try {
+      fetch('/cart.js').then(function (r) { return r.json(); }).then(function (cart) {
+        if (cart && cart.attributes && cart.attributes._ccf_details === '1') return;
+        return fetch('/cart/update.js', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ attributes: { _ccf_details: '1' } }) });
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  function ccfMarkDetails() {
+    try { localStorage.setItem('ccf_details', '1'); } catch (e) {}
+    ccfSyncDetailsAttr();
+    try { document.dispatchEvent(new CustomEvent('ccf:details-saved')); } catch (e2) {}
   }
   function ccfDiscountEnabled() {
     return ccfRuleOn('pushDiscount') || ccfRuleOn('emailDiscount') ||
@@ -433,7 +458,7 @@
       // Phase 108p: seller's button shape and (Editorial) button shadow colour.
       var btnR = { square: '2px', pill: '999px' }[F.ofButtonShape] || (ed ? '6px' : '8px');
       cta.style.cssText = 'display:block;width:100%;height:46px;margin:4px 0 0;padding:0 14px;border:none;' +
-        'border-radius:' + btnR + ';background:' + acc + ';color:' + fgOn(acc) + ';font-size:15px;' +
+        'border-radius:' + btnR + ';background:' + acc + ';color:' + (ccfIsDarkLuma(acc) ? '#ffffff' : '#111827') + ';font-size:15px;' +
         'font-weight:800;font-family:inherit;cursor:pointer;box-sizing:border-box;' +
         'box-shadow:' + (ed ? '3px 3px 0 ' + ccfHex(F.editBtnShadow, '#facc15') : '0 6px 16px rgba(0,0,0,0.18)') + ';';
       if (fx) cta.className = (cta.className ? cta.className + ' ' : '') + 'ccf-sk-' + fx;
@@ -625,11 +650,12 @@
     var noPush = !('Notification' in window);
     var denied = !noPush && Notification.permission === 'denied';
     if (!noPush && !denied) return false;
-    if (promptAlreadyShown()) return false;
-    try { if (sessionStorage.getItem('ccf_denied_session')) return false; } catch (e) {}
+    if (!ccfForceShow && promptAlreadyShown()) return false;
+    try { if (!ccfForceShow && sessionStorage.getItem('ccf_denied_session')) return false; } catch (e) {}
     return true;
   }
   function ccfPct(key) {
+    if (ccfOfferMode && /Discount$/.test(key)) return 0;
     var r = discountConfig && discountConfig[key];
     return (r && r.enabled && r.percentage) ? r.percentage : 0;
   }
@@ -713,6 +739,41 @@
   // WCAG relative luminance then contrast ratio vs white → '#FFFFFF' or '#171A22'.
   // Parity-tested with backend/utils/bannerColors.js resolveBannerColors.
   // Phase 107: lighten (amt > 0) or darken (amt < 0) a #RRGGBB colour.
+  // Phase 108r: same light/dark rule as the admin preview (isDarkColor).
+  function ccfIsDarkLuma(hex) {
+    if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return true;
+    var n = parseInt(hex.slice(1), 16);
+    return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 < 0.45;
+  }
+  // Phase 108r: the "Unlock offer" thank-you (details saved, no code).
+  function ccfOfferThanks(root) {
+    if (!root) return;
+    var acc = root.getAttribute('data-ccf-sk-acc') || '#16a34a';
+    var kids = root.children;
+    for (var i = 0; i < kids.length; i++) {
+      var k = kids[i];
+      if (k.getAttribute('aria-label') === 'Close' || /close/i.test(k.id || '')) continue;
+      if (k.classList && (k.classList.contains('ccf-sk-march') || k.classList.contains('ccf-sk-edge'))) continue;
+      k.style.display = 'none';
+    }
+    var t = document.createElement('div');
+    t.id = 'ccf-offer-thanks';
+    t.setAttribute('role', 'status');
+    t.style.cssText = 'text-align:center;padding:18px 4px 8px;';
+    var tick = document.createElement('div');
+    tick.style.cssText = 'width:56px;height:56px;border-radius:50%;margin:0 auto 14px;display:flex;align-items:center;' +
+      'justify-content:center;background:' + acc + ';';
+    tick.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="' + (ccfIsDarkLuma(acc) ? '#ffffff' : '#111827') +
+      '" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
+    var h = document.createElement('div');
+    h.style.cssText = 'font-size:20px;font-weight:800;margin-bottom:6px;';
+    h.textContent = 'You\u2019re all set!';
+    var p = document.createElement('div');
+    p.style.cssText = 'font-size:14px;opacity:0.75;';
+    p.textContent = 'Thanks \u2014 we\u2019ve saved your details.';
+    t.appendChild(tick); t.appendChild(h); t.appendChild(p);
+    root.appendChild(t);
+  }
   // Phase 108p: seller colour if valid #RRGGBB, else the default.
   function ccfHex(v, d) { return /^#[0-9a-f]{6}$/i.test(v || '') ? v : d; }
   // Phase 108p: Gift Box icon choices (60×58). Colours are validated hex.
@@ -2403,6 +2464,14 @@
   }
 
   function showSoftPrompt(trigger, productId) {
+    var _sm = null;
+    try { _sm = ccfResolveStyle(window.innerWidth <= 600); } catch (e) {}
+    ccfOfferMode = !!(_sm && CCF_SKETCH_STYLE_IDS.indexOf(_sm.id) !== -1);
+    try { return showSoftPromptInner(trigger, productId); } finally {
+      if (!document.getElementById('ccf-push-prompt')) ccfOfferMode = false;
+    }
+  }
+  function showSoftPromptInner(trigger, productId) {
     // discount-capture path: an already-subscribed customer, shown purely
     // to collect email/phone for a bigger discount — bypasses canPrompt()'s
     // permission-state gate (there's no push permission left to ask for).
@@ -2412,14 +2481,14 @@
     if (!ccfPopupOn()) return;
     // Phase 105b: once per shopper — and never after they already gave their
     // details (unlocked a price, signed in with Google, or left an email).
-    if (promptAlreadyShown() || ccfGetClaim() || ccfHasGivenEmail()) return;
+    if (!ccfForceShow && (promptAlreadyShown() || ccfGetClaim() || ccfHasGivenEmail())) return;
     var isDiscountCapture = ccfDiscountEnabled() &&
       ('Notification' in window) && Notification.permission === 'granted';
     var isCaptureOnly = canCaptureOnly();
     if (!isDiscountCapture && !canPrompt() && !isCaptureOnly) return;
     // Don't re-show for the discount-capture or capture-only path once the
     // customer has already seen the popup this session.
-    if ((isDiscountCapture || isCaptureOnly) && promptAlreadyShown()) return;
+    if (!ccfForceShow && (isDiscountCapture || isCaptureOnly) && promptAlreadyShown()) return;
     if (document.getElementById('ccf-push-prompt')) return;
     markPromptShown();
     ccfInjectPopupStyles();
@@ -4141,6 +4210,7 @@
     }
 
     function cleanup() {
+      ccfOfferMode = false;
       if (promptAutoDismissTimer) { clearTimeout(promptAutoDismissTimer); promptAutoDismissTimer = null; }
       if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
       var ov = document.getElementById('ccf-overlay');
@@ -4400,6 +4470,50 @@
             if (offerBtn.parentNode) offerBtn.parentNode.insertBefore(oHintEl, offerBtn.nextSibling);
           }
           if (oHintEl) { oHintEl.textContent = 'Add your email or your WhatsApp number (tick the box).'; oHintEl.style.display = ''; }
+          return;
+        }
+
+        // Phase 108r: "Unlock offer" popups save the details only — no code.
+        if (ccfOfferMode) {
+          var cOrig = offerBtn.textContent;
+          offerBtn.disabled = true;
+          offerBtn.textContent = 'Saving\u2026';
+          fetch('/cart.js')
+            .then(function (r) { return r.json(); })
+            .catch(function () { return { token: '' }; })
+            .then(function (cart) {
+              var cBody = { action: 'collect', sessionId: getSessionId(),
+                cartToken: cart && cart.token ? cart.token.split('?')[0].trim() : null };
+              if (ofEmail) cBody.email = ofEmail;
+              if (ofWaPhone) { cBody.whatsappPhone = ofWaPhone; cBody.whatsappCountry = ofWaCountry; cBody.whatsappConsent = true; }
+              ccfAddContactToBody(cBody, _oct);
+              return fetch('/apps/cartncodform/generate-discount?shop=' + encodeURIComponent(SHOP_DOMAIN), {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cBody)
+              }).then(function (r) { return r.json(); });
+            })
+            .then(function (d) {
+              if (!d || !d.success) throw new Error('not saved');
+              markPromptShown();
+              if (ofEmail) { try { localStorage.setItem('ccf_known_email', JSON.stringify({ email: ofEmail, ts: Date.now() })); } catch (e5) {} }
+              ccfMarkDetails();
+              try { trackEvent('popup_details_saved', {}); } catch (e6) {}
+              ccfOfferThanks(wrap);
+              try { ccfUnlockConfetti(wrap, wrap.getAttribute('data-ccf-sk-acc') || accent); } catch (e7) {}
+              setTimeout(cleanup, 3200);
+            })
+            .catch(function () {
+              offerBtn.disabled = false;
+              offerBtn.textContent = cOrig;
+              var cHint = document.getElementById('ccf-offer-hint');
+              if (!cHint) {
+                cHint = document.createElement('div');
+                cHint.id = 'ccf-offer-hint';
+                cHint.style.cssText = 'font-size:12px;color:#dc2626;margin-top:6px;';
+                if (offerBtn.parentNode) offerBtn.parentNode.insertBefore(cHint, offerBtn.nextSibling);
+              }
+              cHint.textContent = 'Could not save. Please try again.';
+              cHint.style.display = '';
+            });
           return;
         }
 
@@ -5366,6 +5480,12 @@
 
   // Wire the four intent triggers. First one to fire wins (session guard).
   var ccfExitIntentBound = false;
+  // Phase 108r: the tier box asks for the popup ("Unlock prices").
+  document.addEventListener('ccf:open-offer', function () {
+    if (document.getElementById('ccf-push-prompt') || ccfHasDetails()) return;
+    ccfForceShow = true;
+    try { showSoftPrompt('tier_unlock', null); } catch (e) {} finally { ccfForceShow = false; }
+  });
   function initIntentTriggers() {
     if (!ccfPopupOn()) return;
     var _canCapOnly = canCaptureOnly();
@@ -6199,6 +6319,7 @@
     // backend and silently never show the nudge).
     Promise.all([fetchPopupConfig(), fetchDiscountConfig()]).then(function () {
       initIntentTriggers();
+      ccfSyncDetailsAttr();
 
       // Phase 100 — product page "Unlock your price" line. Runs for push
       // subscribers too: they can still unlock with email (no second push reward).
