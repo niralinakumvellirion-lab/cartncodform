@@ -55,7 +55,7 @@ test('backend knows all eight; the sheet is phone-only and becomes Clean on desk
 });
 
 describe.each(IDS.filter((i) => i !== 'offer_sheet'))('%s', (id) => {
-  test('same details as the sketch, Google under the button', () => {
+  test('same details as the sketch, Google inside the email field', () => {
     const w = show({ styleId: id });
     expect(w.getAttribute('data-ccf-style')).toBe(id);
     expect($('ccf-prompt-text').textContent).toBe('Unlock offer');
@@ -66,11 +66,9 @@ describe.each(IDS.filter((i) => i !== 'offer_sheet'))('%s', (id) => {
     expect($('ccf-offer-btn').textContent).toBe('Get my offer');
     expect(visible($('ccf-allow-btn'))).toBe(false);
     expect(visible($('ccf-deny-btn'))).toBe(false);
-    const row = $('ccf-social-row');
-    expect(row).not.toBeNull();
-    expect(row.querySelector('#ccf-google-btn')).not.toBeNull();
-    // Google sits after the CTA, not above the email.
-    expect($('ccf-offer-btn').compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Phase 108o: no Google row under the button; G sits in the email field.
+    expect($('ccf-social-row')).toBeNull();
+    expect($('ccf-google-btn').parentNode).toBe($('ccf-email-input').parentNode);
     expect(w.className).toMatch(/ccf-sk-/);
     expect($('ccf-sketch-styles')).not.toBeNull();
   });
@@ -115,7 +113,7 @@ describe('style colours', () => {
 
 // Phase 108d — neat signed-in chip and confetti on success.
 describe('Google chip and success confetti', () => {
-  test('after Google sign-in the row becomes one "Signed in as" chip', () => {
+  test('after Google sign-in the G in the email field becomes a green tick', () => {
     show({ styleId: 'offer_coupon' });
     let opened = '';
     window.open = jest.fn((u) => { opened = u; return { closed: false, focus() {} }; });
@@ -125,13 +123,11 @@ describe('Google chip and success confetti', () => {
       origin: 'https://api.shopireachboost.com',
       data: { type: 'ccf-google', nonce, ok: true, email: 'asha@example.com', name: 'Asha Kumari Patel' },
     }));
-    const row = $('ccf-social-row');
-    expect(row.children.length).toBe(1);
     const btn = $('ccf-google-btn');
-    expect(btn.textContent).toContain('Signed in as');
-    expect(btn.textContent).toContain('Asha Kumari Patel');
-    expect(btn.style.width).toBe('100%');
-    expect(btn.querySelector('span').style.textOverflow).toBe('ellipsis');
+    expect($('ccf-email-input').value).toBe('asha@example.com');
+    expect($('ccf-email-input').readOnly).toBe(true);
+    expect(btn.getAttribute('aria-label')).toContain('Asha Kumari Patel');
+    expect(btn.querySelector('path').getAttribute('d')).toBe('M5 12l5 5L20 7');
   });
   test('Get my offer success throws confetti', async () => {
     show({ styleId: 'offer_coupon' });
@@ -146,16 +142,43 @@ describe('Google chip and success confetti', () => {
 });
 
 // Phase 108e — one "Continue with G" pill, no "or" divider.
-test('Google is a single "Continue with" pill under the button', () => {
-  show({ styleId: 'offer_gift' });
-  const row = $('ccf-social-row');
-  expect(row.children.length).toBe(1);
-  expect($('ccf-google-or')).toBeNull();
-  const b = $('ccf-google-btn');
-  expect(b.textContent).toBe('Continue with');
-  expect(b.querySelector('svg')).not.toBeNull();
-  expect(b.style.borderRadius).toBe('999px');
-  expect(b.style.width).toBe('100%');
+// Phase 108o — Google logo inside the email field; tapping the field opens Google once.
+describe('Google inside the email field', () => {
+  test('G logo sits on the right of the email field', () => {
+    show({ styleId: 'offer_gift' });
+    const b = $('ccf-google-btn');
+    expect($('ccf-google-or')).toBeNull();
+    expect(b.querySelector('svg')).not.toBeNull();
+    expect(b.style.position).toBe('absolute');
+    expect(b.style.right).toBe('6px');
+    expect($('ccf-email-input').style.paddingRight).toBe('44px');
+  });
+  test('first tap on the email field opens Google sign-in, only once', () => {
+    show({ styleId: 'offer_gift' });
+    window.open = jest.fn(() => ({ closed: false, focus() {} }));
+    $('ccf-email-input').click();
+    expect(window.open).toHaveBeenCalledTimes(1);
+    expect(window.open.mock.calls[0][0]).toMatch(/\/auth\/google\/start/);
+    $('ccf-email-input').click();
+    expect(window.open).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Phase 108o — seller corner radius.
+describe('corner radius', () => {
+  const { sanitizeStyleFields } = require('../utils/popupStyles');
+  test('saved number is clamped 0–32; junk dropped', () => {
+    expect(sanitizeStyleFields({ cornerRadius: 20 })).toMatchObject({ cornerRadius: 20 });
+    expect(sanitizeStyleFields({ cornerRadius: 99 })).toMatchObject({ cornerRadius: 32 });
+    expect(sanitizeStyleFields({ cornerRadius: 'big' })).not.toHaveProperty('cornerRadius');
+  });
+  test('the store popup uses it; default is the look own', () => {
+    let w = show({ styleId: 'offer_clean', styleFields: { cornerRadius: 22 } });
+    expect(w.style.borderRadius).toBe('22px');
+    document.body.innerHTML = '';
+    w = show({ styleId: 'offer_clean' });
+    expect(w.style.borderRadius).toBe('10px');
+  });
 });
 
 // Phase 108g — seller-controlled Coupon border speed.

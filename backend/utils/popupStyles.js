@@ -45,6 +45,8 @@ const MOBILE_ONLY_STYLE_IDS = ['bottom_sheet', 'top_bar', 'story_card', 'coupon_
 // the currently-selected style, so a field that belongs to a style the
 // shop isn't using right now is still preserved rather than stripped.
 const BUTTON_EFFECT = { type: 'enum', values: ['style', 'none', 'shine', 'ring', 'bounce', 'wiggle'] };
+// Phase 108o: corner radius of the "Unlock offer" card, in px.
+const CORNER_RADIUS = { type: 'number', min: 0, max: 32 };
 const STYLE_EXTRA_FIELDS = {
   classic: {},
   flash_sale: {
@@ -97,14 +99,14 @@ const STYLE_EXTRA_FIELDS = {
   },
   // Phase 108h: every "Unlock offer" style lets the seller pick the button
   // effect. Phase 108g: Coupon also has the dashed border speed.
-  offer_clean: { buttonEffect: BUTTON_EFFECT },
-  offer_gift: { buttonEffect: BUTTON_EFFECT },
-  offer_sheet: { buttonEffect: BUTTON_EFFECT },
-  offer_coupon: { buttonEffect: BUTTON_EFFECT, borderSpeed: { type: 'enum', values: ['off', 'slow', 'medium', 'fast'] } },
-  offer_header: { buttonEffect: BUTTON_EFFECT },
-  offer_editorial: { buttonEffect: BUTTON_EFFECT },
-  offer_mint: { buttonEffect: BUTTON_EFFECT },
-  offer_side: { buttonEffect: BUTTON_EFFECT },
+  offer_clean: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS },
+  offer_gift: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS },
+  offer_sheet: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS },
+  offer_coupon: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS, borderSpeed: { type: 'enum', values: ['off', 'slow', 'medium', 'fast'] } },
+  offer_header: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS },
+  offer_editorial: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS },
+  offer_mint: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS },
+  offer_side: { buttonEffect: BUTTON_EFFECT, cornerRadius: CORNER_RADIUS },
 };
 
 function isValidStyleId(id) {
@@ -163,6 +165,9 @@ function sanitizeStyleFields(input) {
         out[key] = !!value;
       } else if (def.type === 'enum') {
         if (def.values.indexOf(value) !== -1) out[key] = value;
+      } else if (def.type === 'number') {
+        const n = Number(value);
+        if (value !== '' && value !== null && Number.isFinite(n)) out[key] = Math.max(def.min, Math.min(def.max, Math.round(n)));
       } else if (def.type === 'string') {
         if (typeof value === 'string') out[key] = value.trim().slice(0, def.maxLength || 200);
       }
