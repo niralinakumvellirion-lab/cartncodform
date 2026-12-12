@@ -74,6 +74,9 @@ const OFFER_SHARED_FIELDS = [
   // Phase 108w: border band colour + the moving words' colour (empty = automatic).
   { key: 'ofBorderColor', type: 'color', label: 'Border colour', default: '' },
   { key: 'ofBorderTextColor', type: 'color', label: 'Border text colour', default: '', autoInk: 'ofBorderColor' },
+  // Phase 108x: slowly turning sunburst rays behind the popup (seller's choice).
+  { key: 'ofBgEffect', type: 'select', label: 'Background behind popup', default: 'off',
+    options: [{ value: 'off', label: 'Plain dark' }, { value: 'rays', label: 'Sunburst rays' }] },
   { key: 'ofButtonText', type: 'text', label: 'Button text', default: 'Get my offer', maxLength: 30 },
   { key: 'ofButtonShape', type: 'select', label: 'Button shape', default: 'rounded',
     options: [{ value: 'square', label: 'Square' }, { value: 'rounded', label: 'Rounded' }, { value: 'pill', label: 'Pill' }] },
