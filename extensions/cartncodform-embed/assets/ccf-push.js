@@ -4660,6 +4660,7 @@
           var cOrig = offerBtn.textContent;
           offerBtn.disabled = true;
           offerBtn.textContent = 'Saving\u2026';
+          var cSent = {};
           fetch('/cart.js')
             .then(function (r) { return r.json(); })
             .catch(function () { return { token: '' }; })
@@ -4669,6 +4670,7 @@
               if (ofEmail) cBody.email = ofEmail;
               if (ofWaPhone) { cBody.whatsappPhone = ofWaPhone; cBody.whatsappCountry = ofWaCountry; cBody.whatsappConsent = true; }
               ccfAddContactToBody(cBody, _oct);
+              cSent = cBody;
               return fetch('/apps/cartncodform/generate-discount?shop=' + encodeURIComponent(SHOP_DOMAIN), {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cBody)
               }).then(function (r) { return r.json(); });
@@ -4679,6 +4681,7 @@
               if (ofEmail) { try { localStorage.setItem('ccf_known_email', JSON.stringify({ email: ofEmail, ts: Date.now() })); } catch (e5) {} }
               ccfMarkDetails();
               try { trackEvent('popup_details_saved', {}); } catch (e6) {}
+              ccfQuietUnlock('popup', { email: ofEmail, phone: cSent.phone, whatsappPhone: cSent.whatsappPhone });
               ccfOfferThanks(wrap);
               try { ccfUnlockConfetti(wrap, wrap.getAttribute('data-ccf-sk-acc') || accent); } catch (e7) {}
               setTimeout(cleanup, 3200);
@@ -5168,6 +5171,8 @@
     var claim = ccfGetClaim();
     if (claim) { ccfShowClaimedNudge(claim); return; }
     try { if (sessionStorage.getItem('ccf_disc_redirected') === '1') return; } catch (e) {}
+    // Phase 108v: details given in the main popup → the price unlocks now.
+    if (ccfHasDetails()) { ccfQuietUnlock('details'); return; }
     // Gave an email before but got no code (e.g. the discount was off then): don't ask again.
     if (ccfHasGivenEmail()) return;
 
@@ -5221,13 +5226,39 @@
       });
     }
 
-    function open(trigger) { ccfOpenUnlockSheet(trigger, pct); }
+    // Phase 108v: "Unlock this price" opens the store's main popup (the same
+    // popup on every page); the separate unlock window is no longer used.
+    function open(trigger) { ccfOpenMainPopup(trigger); }
     line.addEventListener('click', function () { open('line'); });
     line.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open('line'); }
     });
+  }
 
-    ccfUnlockSoftTriggers(function (trigger) { open(trigger); });
+  // Phase 108v: the main popup, asked for by the price line or a tier box.
+  function ccfOpenMainPopup(trigger) {
+    if (document.getElementById('ccf-push-prompt')) return;
+    if (ccfHasDetails()) { ccfQuietUnlock(trigger); return; }
+    ccfForceShow = true;
+    try { showSoftPrompt(trigger === 'tier' ? 'tier_unlock' : 'unlock_' + trigger, null); } catch (e) {} finally { ccfForceShow = false; }
+  }
+
+  // Phase 108v: details given in the main popup = the product price unlocks
+  // (the code is made and applied quietly; no second window).
+  var ccfQuietBusy = false;
+  function ccfQuietUnlock(trigger, extra) {
+    if (ccfQuietBusy || ccfGetClaim()) return;
+    // The popup's own "no % while open" rule must not hide the product offer here.
+    var om = ccfOfferMode, can = false;
+    ccfOfferMode = false;
+    try { can = getPageType() === 'product' && ccfUnlockSettings().enabled && ccfCanUnlockWithEmail(); } finally { ccfOfferMode = om; }
+    if (!can) return;
+    var email = (extra && extra.email) || '';
+    if (!email) { try { email = (JSON.parse(localStorage.getItem('ccf_known_email') || 'null') || {}).email || ''; } catch (e) { email = ''; } }
+    if (!email) return;
+    ccfQuietBusy = true;
+    ccfMintUnlock('email', { email: email, phone: extra && extra.phone, whatsappPhone: extra && extra.whatsappPhone }, trigger || 'popup')
+      .then(function (d) { ccfQuietBusy = false; if (d && d.code) ccfApplyUnlock(d); }, function () { ccfQuietBusy = false; });
   }
 
   // Once per session: 20s of visible time on the page, or half-way scroll.
@@ -5601,6 +5632,20 @@
     } catch (e) { return false; }
   }
 
+  // Phase 108v: save the code, apply it at checkout, swap the line for "Your price".
+  function ccfApplyUnlock(d) {
+    ccfSaveClaim(d);
+    try {
+      sessionStorage.setItem('ccf_disc_redirected', '1');
+      sessionStorage.setItem('ccf_active_discount', d.code);
+      sessionStorage.setItem('ccf_active_pct', String(d.percentage));
+    } catch (e) {}
+    ccfAutoApply(d.code);
+    var line = document.getElementById('ccf-product-nudge');
+    if (line && line.parentNode) line.parentNode.removeChild(line);
+    var claim = ccfGetClaim();
+    if (claim) ccfShowClaimedNudge(claim);
+  }
   function ccfUnlockDone(card, d, accent) {
     ccfSaveClaim(d);
     try {
@@ -5667,11 +5712,7 @@
   // Wire the four intent triggers. First one to fire wins (session guard).
   var ccfExitIntentBound = false;
   // Phase 108r: the tier box asks for the popup ("Unlock prices").
-  document.addEventListener('ccf:open-offer', function () {
-    if (document.getElementById('ccf-push-prompt') || ccfHasDetails()) return;
-    ccfForceShow = true;
-    try { showSoftPrompt('tier_unlock', null); } catch (e) {} finally { ccfForceShow = false; }
-  });
+  document.addEventListener('ccf:open-offer', function () { ccfOpenMainPopup('tier'); });
   function initIntentTriggers() {
     if (!ccfPopupOn()) return;
     var _canCapOnly = canCaptureOnly();
@@ -5682,7 +5723,7 @@
     // so this actually gates the PAGE_LOAD trigger below too, not just the
     // return-visit/dwell triggers that come after it.
     var pageType = getPageType();
-    if (pageType === 'product') return;
+    // Phase 108v: the main popup shows on product pages too (one popup everywhere).
 
     // PAGE_LOAD trigger — fires on ANY [remaining, non-product] page after
     // DWELL_MS (1.5s) if the customer has no existing push subscription.
