@@ -372,7 +372,7 @@ describe('product page popup timing', () => {
     ['ccf-push-prompt', 'ccf-overlay'].forEach((id) => { const e = $(id); if (e) e.remove(); });
   };
   afterEach(() => { jest.useRealTimers(); window.ShopifyAnalytics.meta.page.pageType = 'home'; });
-  test('3 s first, then every 10 s after a close, stops once details are given', () => {
+  test('3 s first, then every 3 s after a close, stops once details are given', () => {
     show({ styleId: 'offer_clean' });
     close();
     sessionStorage.clear();
@@ -384,9 +384,9 @@ describe('product page popup timing', () => {
     jest.advanceTimersByTime(1000);
     expect($('ccf-push-prompt')).not.toBeNull();
     close();
-    jest.advanceTimersByTime(9000);
+    jest.advanceTimersByTime(2400);
     expect($('ccf-push-prompt')).toBeNull();
-    jest.advanceTimersByTime(1500);
+    jest.advanceTimersByTime(1100);
     expect($('ccf-push-prompt')).not.toBeNull();
     close();
     localStorage.setItem('ccf_details', '1');

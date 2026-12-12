@@ -5210,7 +5210,15 @@
     window.addEventListener('popstate', check);
   }
 
+  // Phase 108y: the line is always there until the price is unlocked. The
+  // popup's own "no % while open" rule must not hide it, and a theme that
+  // redraws the price block gets the line back (see ccfKeepProductLine).
   function injectProductNudge() {
+    var om = ccfOfferMode;
+    ccfOfferMode = false;
+    try { return ccfInjectProductLine(); } finally { ccfOfferMode = om; }
+  }
+  function ccfInjectProductLine() {
     if (getPageType() !== 'product') return;
     // Phase 101: popup switched off -> no product-page discount either.
     if (!ccfPopupOn()) return;
@@ -5223,9 +5231,8 @@
     if (claim) { ccfShowClaimedNudge(claim); return; }
     try { if (sessionStorage.getItem('ccf_disc_redirected') === '1') return; } catch (e) {}
     // Phase 108v: details given in the main popup → the price unlocks now.
-    if (ccfHasDetails()) { ccfQuietUnlock('details'); return; }
-    // Gave an email before but got no code (e.g. the discount was off then): don't ask again.
-    if (ccfHasGivenEmail()) return;
+    // Phase 108y: the line still shows until the code arrives (it swaps itself).
+    if (ccfHasDetails() || ccfHasGivenEmail()) ccfQuietUnlock('details');
 
     // Real percentages only: nothing to honour = no line.
     var pct = ccfUnlockPct();
@@ -5286,11 +5293,11 @@
     });
   }
 
-  // Phase 108w: on a product page the main popup opens 3 seconds after the
-  // page loads, and again 10 seconds after each close, until the shopper
+  // Phase 108w/108y: on a product page the main popup opens 3 seconds after the
+  // page loads, and again 3 seconds after each close, until the shopper
   // gives their details. Clicking the price line or a tier box opens it too.
   var CCF_PRODUCT_FIRST_MS = 3000;
-  var CCF_PRODUCT_AGAIN_MS = 10000;
+  var CCF_PRODUCT_AGAIN_MS = 3000; // Phase 108y: every 3 s after a close
   function ccfProductDone() {
     return ccfHasDetails() || !!ccfGetClaim() || ccfHasGivenEmail();
   }
@@ -5298,6 +5305,17 @@
     return getPageType() === 'product' && ccfPopupOn() && !ccfProductDone();
   }
   var ccfProductTimer = null;
+  // Phase 108y: keep "Unlock this price" on the page — retry until the price
+  // block exists, and put it back if the theme redraws that block.
+  var ccfLineTimer = null;
+  function ccfKeepProductLine() {
+    if (ccfLineTimer || getPageType() !== 'product') return;
+    ccfLineTimer = setInterval(function () {
+      if (!ccfPopupOn()) return;
+      if (document.getElementById('ccf-product-nudge')) return;
+      injectProductNudge();
+    }, 1000);
+  }
   function ccfProductPopupLoop() {
     if (ccfProductTimer || !ccfProductLoopOn()) return;
     var start = Date.now();
@@ -6629,6 +6647,7 @@
     Promise.all([fetchPopupConfig(), fetchDiscountConfig()]).then(function () {
       initIntentTriggers();
       ccfProductPopupLoop(); // Phase 108w
+      ccfKeepProductLine(); // Phase 108y
       ccfSyncDetailsAttr();
 
       // Phase 100 — product page "Unlock your price" line. Runs for push
@@ -6668,6 +6687,7 @@
   if (typeof window !== 'undefined' && window.__ccf_test) {
     window.__ccf_test.showBirthdayStep = ccfShowBirthdayStep;
     window.__ccf_test.productPopupLoop = ccfProductPopupLoop; // Phase 108w
+    window.__ccf_test.keepProductLine = ccfKeepProductLine; // Phase 108y
     window.__ccf_test.getDiscountConfig = function() { return discountConfig; };
     window.__ccf_test.setDiscountConfig = function(v) { discountConfig = v; };
     window.__ccf_test.CCF_BDAY_KEY = CCF_BDAY_KEY;
