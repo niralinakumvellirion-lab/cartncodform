@@ -1447,7 +1447,7 @@ export default function Discounts({ shop }) {
                     Allow push notifications
                   </div>
                   <div style={{ background: 'transparent', border: '2px solid ' + accent, borderRadius: 8, padding: '7px 12px', textAlign: 'center', fontSize: 12, fontWeight: 600, color: cardDark ? '#F4F4F5' : '#171A22' }}>
-                    {copyVal('captureButton', 'Get my offer without notifications', {})}
+                    {copyVal('captureButton', 'Get my offer', {})}
                   </div>
                 </div>
               ),
@@ -1610,7 +1610,7 @@ export default function Discounts({ shop }) {
                     <div style={{ flex: 1, minWidth: 220 }}>
                       {wordingTab === 0 && (<>
                         <CopyField fieldKey="emailPlaceholder" label="Email placeholder" placeholder="Your email" helper='The email input hint. The "(get N% off)" suffix is added automatically.' />
-                        <CopyField fieldKey="captureButton" label='"Get my offer" button' placeholder="Get my offer without notifications" helper="Shown when the visitor skips push but leaves an email." />
+                        <CopyField fieldKey="captureButton" label='"Get my offer" button' placeholder="Get my offer" helper="Shown when the visitor skips push but leaves an email." />
                       </>)}
                       {wordingTab === 1 && (<>
                         <CopyField fieldKey="subscribedTitle" label="Title" placeholder="Subscribed!" />
