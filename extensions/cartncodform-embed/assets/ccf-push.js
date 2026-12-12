@@ -357,25 +357,20 @@
 
     if (ccfGoogleOn && root.getAttribute('data-ccf-social') === 'row') {
       // Phase 108: sketch styles — round-cornered icon buttons under the CTA.
+      // Phase 108e: one "Continue with G" pill under the CTA (seller's sketch).
       var row = document.createElement('div');
       row.id = 'ccf-social-row';
-      var lineCol = dark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.1)';
-      row.style.cssText = 'display:flex;align-items:center;gap:10px;margin-top:14px;';
-      var ln = function () { var l = document.createElement('span'); l.style.cssText = 'flex:1;height:1px;background:' + lineCol + ';'; return l; };
+      row.style.cssText = 'display:flex;margin-top:12px;';
       var gb = document.createElement('button');
       gb.type = 'button';
       gb.id = 'ccf-google-btn';
       gb.setAttribute('aria-label', 'Continue with Google');
-      gb.title = 'Continue with Google';
-      gb.style.cssText = 'width:46px;height:46px;flex:none;display:flex;align-items:center;justify-content:center;padding:0;' +
-        'border-radius:8px;border:1px solid ' + (dark ? 'rgba(255,255,255,0.25)' : '#e5e7eb') + ';background:#ffffff;cursor:pointer;' +
-        'box-shadow:0 2px 6px rgba(0,0,0,0.08);';
-      gb.innerHTML = ccfGoogleIcon();
-      var orT = document.createElement('span');
-      orT.id = 'ccf-google-or';
-      orT.style.cssText = 'font-size:12px;font-weight:600;color:' + (dark ? 'rgba(255,255,255,0.65)' : '#6b7280') + ';';
-      orT.textContent = 'or';
-      row.appendChild(ln()); row.appendChild(orT); row.appendChild(gb); row.appendChild(ln());
+      gb.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:44px;padding:0 16px;' +
+        'box-sizing:border-box;border-radius:999px;border:1px solid ' + (dark ? 'rgba(255,255,255,0.25)' : '#dadce0') + ';' +
+        'background:#ffffff;color:#1f1f1f;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;' +
+        'box-shadow:0 1px 3px rgba(0,0,0,0.08);';
+      gb.innerHTML = '<span>Continue with</span>' + ccfGoogleIcon();
+      row.appendChild(gb);
       var sect = root.querySelector('#ccf-content-section') || root;
       sect.appendChild(row);
       gb.addEventListener('click', function () { ccfGoogleSignIn(gb, email); });
@@ -541,7 +536,7 @@
           btn.removeAttribute('title');
           btn.setAttribute('aria-label', 'Signed in with Google as ' + (d.name || d.email));
           btn.style.cssText = 'display:flex;align-items:center;gap:8px;width:100%;max-width:100%;height:42px;' +
-            'padding:0 12px;box-sizing:border-box;border-radius:8px;border:1px solid #bbf7d0;background:#f0fdf4;' +
+            'padding:0 16px;box-sizing:border-box;border-radius:999px;border:1px solid #bbf7d0;background:#f0fdf4;' +
             'color:#166534;font-size:13px;font-family:inherit;cursor:default;min-width:0;';
           btn.innerHTML = ccfGoogleIcon() +
             '<span style="flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +

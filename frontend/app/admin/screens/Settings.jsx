@@ -1915,13 +1915,11 @@ function StyleCardPreview({
             Get my offer
           </PreviewButton>
         )}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14 }}>
-          <span style={{ flex: 1, height: 1, background: lineCol }} />
-          <span style={{ fontSize: 12, fontWeight: 600, opacity: 0.65 }}>or</span>
-          <span aria-label="Continue with Google" style={{ width: 44, height: 44, borderRadius: 8, background: '#fff',
-            border: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: '0 2px 6px rgba(0,0,0,0.08)' }}>{GOOGLE_G}</span>
-          <span style={{ flex: 1, height: 1, background: lineCol }} />
+        {/* Phase 108e: one "Continue with G" pill (seller's sketch). */}
+        <div aria-label="Continue with Google" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+          marginTop: 12, height: 44, borderRadius: 999, background: '#fff', border: '1px solid #dadce0',
+          color: '#1f1f1f', fontSize: 14, fontWeight: 600, boxShadow: '0 1px 3px rgba(0,0,0,0.08)' }}>
+          <span>Continue with</span>{GOOGLE_G}
         </div>
       </>
     );
