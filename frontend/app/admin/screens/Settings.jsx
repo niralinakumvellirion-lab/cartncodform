@@ -1377,6 +1377,9 @@ function CouponTicket({ pct, headline, subtext, accent, font, compact }) {
   );
 }
 
+// Phase 108c: real cut-outs on the coupon's sides (same in ccf-push.js).
+const COUPON_NOTCH_MASK = 'radial-gradient(circle 11px at 0 64px, transparent 10.5px, #000 11px) left / 51% 100% no-repeat, ' +
+  'radial-gradient(circle 11px at 100% 64px, transparent 10.5px, #000 11px) right / 51% 100% no-repeat';
 // Phase 108: motion for the "Unlock offer" previews (store: ccfInjectSketchStyles).
 const SKETCH_PREVIEW_CSS = [
   '.ccfp-pop{animation:ccfpPop 520ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfpPop{0%{opacity:0;transform:scale(.7)}60%{opacity:1;transform:scale(1.04)}100%{transform:none}}',
@@ -1928,6 +1931,7 @@ function StyleCardPreview({
         background: v === 'mint' ? `linear-gradient(180deg, ${bg}, #ffffff 60%)` : bg,
         border: ed ? '2px solid #0a0a0a' : v === 'mint' ? '1px solid #bbf7d0' : 'none',
         borderRadius: sheet ? '14px 14px 0 0' : ed ? 8 : 10, overflow: 'hidden',
+        ...(v === 'coupon' ? { WebkitMask: COUPON_NOTCH_MASK, mask: COUPON_NOTCH_MASK } : {}),
         padding: sheet ? '12px 22px 22px' : v === 'side' ? '22px 22px 20px 28px' : '22px 22px 20px', boxShadow: cardShadow }}>
         <style>{SKETCH_PREVIEW_CSS}</style>
         {v === 'gift' && (
@@ -2713,10 +2717,21 @@ export default function Settings({ shop, mode = 'settings' }) {
   const setActivePopup = popupDevice === 'desktop' ? setPopup : setMobilePopup;
   // Phase 107: "Match my store" — previews show the store's button colour
   // and font, exactly as ccf-push.js applies them on the storefront.
-  const colorSource = resolveColorSource(popup);
-  const withStoreLook = (c) => (colorSource === 'store'
-    ? { ...c, ...(storeThemeColor ? { accentColor: storeThemeColor } : {}), fontFamily: 'inherit' }
-    : c);
+  const colorSource = resolveColorSource(popup, activeStyleIdForColours());
+  // Phase 108c: each gallery card resolves for its own style, so the
+  // "Unlock offer" cards show their own colours unless the seller chose.
+  const withStoreLook = (c, sid) => {
+    const src = sid ? resolveColorSource(popup, sid) : colorSource;
+    if (src === 'store') return { ...c, ...(storeThemeColor ? { accentColor: storeThemeColor } : {}), fontFamily: 'inherit' };
+    if (src === 'style') {
+      const { accentColor, bgColor, textColor, fontFamily, ...rest } = c;
+      return rest;
+    }
+    return c;
+  };
+  function activeStyleIdForColours() {
+    return (popupDevice === 'mobile' && popup.mobileStyleOverride && mobilePopup.styleId) || popup.styleId || 'classic';
+  }
   // settings-image-skip: mark whichever config's image was just touched
   // (upload, remove, or paste-URL — all three mutate activePopup.imageUrl).
   const markImageChanged = () =>
@@ -3293,7 +3308,7 @@ export default function Settings({ shop, mode = 'settings' }) {
             // <button> too — see ClosePreviewButton's interactive prop.
             interactive: false,
           };
-          const galleryCfg = withStoreLook(popupDevice === 'mobile' ? mergeConfig(popup, mobilePopup) : popup);
+          const galleryCfg = withStoreLook(popupDevice === 'mobile' ? mergeConfig(popup, mobilePopup) : popup, c.styleId);
           const previewNode = (
             <FramedStyleThumb device={popupDevice} styleId={c.styleId} layout={c.layout}
               cfg={galleryCfg} styleFields={activeStyleFields} emailFieldEnabled={previewShowEmailField}
@@ -3543,7 +3558,7 @@ export default function Settings({ shop, mode = 'settings' }) {
         )}
         <div className="ccf-settings-full">
           <PillsRow label="Colours" value={colorSource}
-            options={[{ value: 'store', label: 'Match my store' }, { value: 'custom', label: 'My own colours' }]}
+            options={[{ value: 'style', label: 'Style colours' }, { value: 'store', label: 'Match my store' }, { value: 'custom', label: 'My own colours' }]}
             onChange={(v) => setPopup((p) => ({ ...p, colorSource: v }))} />
           <div style={{ fontSize: 12, color: '#6b7280', margin: '-2px 0 10px' }}>
             {colorSource === 'store'
@@ -3551,7 +3566,7 @@ export default function Settings({ shop, mode = 'settings' }) {
                 ? <>Button colour and font follow your store theme <span aria-hidden="true" style={{ display: 'inline-block',
                     width: 10, height: 10, borderRadius: 3, background: storeThemeColor, verticalAlign: 'middle' }} /> {storeThemeColor}.</>
                 : 'Button colour and font follow your store theme. We pick it up the next time someone opens your store.')
-              : 'You choose the colours below.'}
+              : colorSource === 'style' ? 'The colours this style was designed with.' : 'You choose the colours below.'}
           </div>
         </div>
         {colorSource === 'custom' && (
@@ -3559,12 +3574,12 @@ export default function Settings({ shop, mode = 'settings' }) {
             defaultValue={(POPUP_STYLES[activeStyleId].defaultColors || {}).accentColor || '#4f46e5'}
             onChange={(v) => setActivePopup((p) => ({ ...p, accentColor: v }))} />
         )}
-        {(POPUP_STYLES[activeStyleId].supportedFields || []).includes('bgColor') && (
+        {colorSource === 'custom' && (POPUP_STYLES[activeStyleId].supportedFields || []).includes('bgColor') && (
           <ColorRow label="Background" value={activePopup.bgColor}
             defaultValue={(POPUP_STYLES[activeStyleId].defaultColors || {}).bgColor || '#ffffff'}
             onChange={(v) => setActivePopup((p) => ({ ...p, bgColor: v }))} />
         )}
-        {(POPUP_STYLES[activeStyleId].supportedFields || []).includes('textColor') && (
+        {colorSource === 'custom' && (POPUP_STYLES[activeStyleId].supportedFields || []).includes('textColor') && (
           <ColorRow label="Text color" value={activePopup.textColor}
             defaultValue={(POPUP_STYLES[activeStyleId].defaultColors || {}).textColor || '#111827'}
             onChange={(v) => setActivePopup((p) => ({ ...p, textColor: v, textMode: 'custom' }))} />
