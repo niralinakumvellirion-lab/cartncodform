@@ -1403,6 +1403,8 @@ const COUPON_NOTCH_MASK = 'radial-gradient(circle 11px at 0 64px, transparent 10
   'radial-gradient(circle 11px at 100% 64px, transparent 10.5px, #000 11px) right / 51% 100% no-repeat';
 // Phase 108: motion for the "Unlock offer" previews (store: ccfInjectSketchStyles).
 const SKETCH_PREVIEW_CSS = [
+  // Phase 108x: sunburst rays behind the popup.
+  '.ccfp-rays{animation:ccfpRays 60s linear infinite}@keyframes ccfpRays{to{transform:translate(-50%,-50%) rotate(360deg)}}',
   '.ccfp-pop{animation:ccfpPop 520ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfpPop{0%{opacity:0;transform:scale(.7)}60%{opacity:1;transform:scale(1.04)}100%{transform:none}}',
   '.ccfp-drop{animation:ccfpDrop 640ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfpDrop{0%{opacity:0;transform:translateY(-120px)}60%{opacity:1;transform:translateY(10px)}100%{transform:none}}',
   '.ccfp-up{animation:ccfpUp 480ms cubic-bezier(.2,.8,.2,1) both}@keyframes ccfpUp{0%{transform:translateY(100%)}100%{transform:none}}',
@@ -2143,10 +2145,21 @@ function StyleCardPreview({
     // Phase 108s: the seller's discount moving round the border (default: moving text).
     const bMode = SF.ofBorder || 'text';
     const bWords = typeof SF.ofBorderText === 'string' && SF.ofBorderText.trim() ? [SF.ofBorderText.trim()] : borderOffer;
-    return (
+    const bordered = (
       <OfferBorder mode={bMode} words={bWords} color={hexOr(SF.ofBorderColor, acc)} textColor={hexOr(SF.ofBorderTextColor, '')} radius={cr} sheet={sheet} compact={compact}>
         {card}
       </OfferBorder>
+    );
+    if (SF.ofBgEffect !== 'rays') return bordered;
+    // Phase 108x: the popup over turning sunburst rays (same as the store).
+    return (
+      <div data-ccfp-rays="1" style={{ position: 'relative', overflow: 'hidden', borderRadius: 12,
+        background: 'rgba(17,17,17,0.82)', padding: compact ? '14px 8px' : '28px 14px' }}>
+        <div aria-hidden="true" className="ccfp-rays" style={{ position: 'absolute', left: '50%', top: '50%',
+          width: '300%', aspectRatio: '1 / 1', transform: 'translate(-50%,-50%)', pointerEvents: 'none',
+          background: 'repeating-conic-gradient(rgba(255,255,255,0.14) 0deg 9deg, rgba(0,0,0,0) 9deg 18deg)' }} />
+        <div style={{ position: 'relative' }}>{bordered}</div>
+      </div>
     );
   }
 

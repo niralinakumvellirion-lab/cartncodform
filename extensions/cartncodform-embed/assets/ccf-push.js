@@ -938,6 +938,54 @@
       return frame;
     } catch (e) { return null; }
   }
+  // Phase 108x: sunburst rays turning slowly behind the popup, only when the
+  // seller picks "Sunburst rays". Clicks pass through to the backdrop.
+  function ccfSkRays(wrap) {
+    try {
+      var F = wrap.__ccfF || {};
+      if (F.ofBgEffect !== 'rays') return null;
+      var old = document.getElementById('ccf-sk-rays');
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      if (!document.getElementById('ccf-sk-rays-styles')) {
+        var st = document.createElement('style');
+        st.id = 'ccf-sk-rays-styles';
+        st.textContent = '@keyframes ccfSkRays{to{transform:translate(-50%,-50%) rotate(360deg)}}' +
+          '.ccf-sk-rays-disc{position:absolute;width:300vmax;height:300vmax;transform:translate(-50%,-50%);' +
+          'background:repeating-conic-gradient(rgba(255,255,255,0.14) 0deg 9deg,rgba(0,0,0,0) 9deg 18deg);' +
+          'animation:ccfSkRays 60s linear infinite;' +
+          '-webkit-mask:radial-gradient(circle,#000 0,#000 35%,rgba(0,0,0,0.35) 70%);mask:radial-gradient(circle,#000 0,#000 35%,rgba(0,0,0,0.35) 70%)}';
+        (document.head || document.documentElement).appendChild(st);
+      }
+      var ov = document.getElementById('ccf-overlay');
+      var wz = parseInt(window.getComputedStyle(wrap).zIndex, 10);
+      var z = ov ? (parseInt(window.getComputedStyle(ov).zIndex, 10) || 2147483646) : ((wz || 2147483647) - 1);
+      var layer = document.createElement('div');
+      layer.id = 'ccf-sk-rays';
+      layer.setAttribute('aria-hidden', 'true');
+      layer.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:' + z + ';' +
+        (ov ? '' : 'background:rgba(0,0,0,0.6);');
+      var disc = document.createElement('div');
+      disc.className = 'ccf-sk-rays-disc';
+      layer.appendChild(disc);
+      var place = function () {
+        var r = wrap.getBoundingClientRect();
+        var cx = r.width ? r.left + r.width / 2 : window.innerWidth / 2;
+        var cy = r.height ? r.top + r.height / 2 : window.innerHeight / 2;
+        disc.style.left = Math.round(cx) + 'px';
+        disc.style.top = Math.round(cy) + 'px';
+      };
+      place();
+      wrap.parentNode.insertBefore(layer, ov && ov.parentNode === wrap.parentNode ? ov.nextSibling : wrap);
+      setTimeout(place, 600);
+      // Gone with the popup, however it closes.
+      var watch = setInterval(function () {
+        if (wrap.isConnected && layer.isConnected) return;
+        clearInterval(watch);
+        if (layer.parentNode) layer.parentNode.removeChild(layer);
+      }, 300);
+      return layer;
+    } catch (e) { return null; }
+  }
   function ccfSkBorderRemove() {
     ['ccf-sk-frame', 'ccf-sk-badge'].forEach(function (id) {
       var el = document.getElementById(id);
@@ -4358,6 +4406,7 @@
     if (CCF_SKETCH_STYLE_IDS.indexOf(ccfStyle.id) !== -1) {
       ccfSketchFinish(wrap, allow, offerBtn, deny);
       ccfSkBorder(wrap);
+      ccfSkRays(wrap);
     }
 
     // Top Bar never shows a discount — no room for the unlocked-code reveal
@@ -4393,6 +4442,8 @@
     function cleanup() {
       ccfOfferMode = false;
       ccfSkBorderRemove();
+      var rays = document.getElementById('ccf-sk-rays'); // Phase 108x
+      if (rays && rays.parentNode) rays.parentNode.removeChild(rays);
       if (promptAutoDismissTimer) { clearTimeout(promptAutoDismissTimer); promptAutoDismissTimer = null; }
       if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
       var ov = document.getElementById('ccf-overlay');
