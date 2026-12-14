@@ -17,7 +17,7 @@ const { sanitizeStyleFields } = require('../utils/popupStyles');
 const WORDS = ['MIX & MATCH', '2 FOR ₹1,699', '3 FOR ₹2,299', 'BEST VALUE', '4 FOR ₹2,699'];
 
 function setWidth(w) { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); }
-function show(popup, words = WORDS, width = 1024) {
+function show(popup, words = WORDS, width = 1024, mobilePopup = null) {
   localStorage.clear(); sessionStorage.clear();
   setWidth(width);
   window.__ccf_test = {};
@@ -34,6 +34,7 @@ function show(popup, words = WORDS, width = 1024) {
     borderOffer: words,
   });
   t.setPopupConfig(popup);
+  if (mobilePopup) t.setMobilePopupConfig(mobilePopup);
   t.setGoogleOn(true);
   t.showSoftPrompt('page_load', null);
   setWidth(1024);
@@ -43,6 +44,8 @@ function show(popup, words = WORDS, width = 1024) {
   return w;
 }
 const frame = () => document.getElementById('ccf-sk-frame');
+const SETTINGS_SRC = fs.readFileSync(
+  path.resolve(__dirname, '../../frontend/app/admin/screens/Settings.jsx'), 'utf8');
 
 beforeAll(() => {
   global.fetch = jest.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
@@ -253,5 +256,39 @@ describe('sunburst rays (phase 108z)', () => {
     expect(SETTINGS).toMatch(/<DeviceFrameThumb device=\{device\} spec=\{spec\} maxH=\{maxH\} rays=\{rays\}>/);
     // not squeezed into a small box round the card any more
     expect(SETTINGS).not.toMatch(/rgba\(17,17,17,0\.82\)/);
+  });
+});
+
+// Phase 108z4 — phones get the sunburst saved on the Desktop tab when the
+// Mobile tab has its own style but no sunburst of its own.
+describe('sunburst on phones follows the computer (phase 108z4)', () => {
+  const DESK = { styleId: 'offer_clean', mobileStyleOverride: true,
+    styleFields: { ofBgEffect: 'rays', ofRaysColor: '#ff0000', ofRaysSpeed: 'slow' } };
+  test('Mobile tab with its own style and no sunburst: phones show the computer rays', () => {
+    show(DESK, WORDS, 375, { styleId: 'offer_coupon', styleFields: { cornerRadius: 10 } });
+    expect(document.getElementById('ccf-sk-rays')).not.toBeNull();
+    expect(document.querySelector('#ccf-sk-rays .ccf-sk-rays-disc').style.animationDuration).toBe('120s');
+  });
+  test('Mobile tab set to Plain dark keeps phones plain', () => {
+    show(DESK, WORDS, 375, { styleId: 'offer_coupon', styleFields: { ofBgEffect: 'off' } });
+    expect(document.getElementById('ccf-sk-rays')).toBeNull();
+  });
+  test('Mobile tab own sunburst wins over the computer one', () => {
+    show(DESK, WORDS, 375, { styleId: 'offer_coupon', styleFields: { ofBgEffect: 'rays', ofRaysSpeed: 'fast' } });
+    expect(document.querySelector('#ccf-sk-rays .ccf-sk-rays-disc').style.animationDuration).toBe('20s');
+  });
+  test('admin and store use the same rule', () => {
+    show(DESK);
+    const store = window.__ccf_test.withDesktopRays;
+    const { withDesktopRays } = require('../../frontend/app/admin/lib/popupStyles');
+    const d = { ofBgEffect: 'rays', ofRaysColor: '#00ff00', ofRaysCount: '12', cornerRadius: 4 };
+    [[{ cornerRadius: 10 }, d], [{ ofBgEffect: 'off' }, d], [{ ofBgEffect: 'rays', ofRaysCount: '24' }, d],
+      [undefined, d], [{ a: 1 }, undefined]].forEach(([m, dd]) => expect(withDesktopRays(m, dd)).toEqual(store(m, dd)));
+    expect(withDesktopRays({ cornerRadius: 10 }, d)).toEqual(
+      { cornerRadius: 10, ofBgEffect: 'rays', ofRaysColor: '#00ff00', ofRaysCount: '12' });
+  });
+  test('admin Mobile tab shows and edits the inherited sunburst', () => {
+    expect(SETTINGS_SRC).toMatch(/withDesktopRays\(mobilePopup\.styleFields, popup\.styleFields\)/);
+    expect(SETTINGS_SRC).toMatch(/\.\.\.raysCarry, \[f\.key\]: v/);
   });
 });

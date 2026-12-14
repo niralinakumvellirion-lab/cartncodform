@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useMemo, useId } from 'react';
 import { Banner, Button } from '@shopify/polaris';
 import { apiGet, apiSend, BACKEND_URL } from '../../../lib/api';
-import { POPUP_STYLES, STYLE_ORDER, getStyle, getStyleFieldValue, resolveStyleId, MOBILE_ONLY_STYLE_IDS, resolveColorSource, raysLook } from '../lib/popupStyles';
+import { POPUP_STYLES, STYLE_ORDER, getStyle, getStyleFieldValue, resolveStyleId, MOBILE_ONLY_STYLE_IDS, resolveColorSource, raysLook, RAYS_KEYS, withDesktopRays } from '../lib/popupStyles';
 
 const DS = {
   page: {
@@ -2974,7 +2974,9 @@ export default function Settings({ shop, mode = 'settings' }) {
     (mobileUsesOwnStyle ? mobilePopup.styleId : popup.styleId) || 'classic',
     popupDevice
   );
-  const activeStyleFields = (mobileUsesOwnStyle ? mobilePopup.styleFields : popup.styleFields) || {};
+  // Phase 108z4: phones follow the computer's sunburst until the Mobile tab sets its own.
+  const activeStyleFields = (mobileUsesOwnStyle
+    ? withDesktopRays(mobilePopup.styleFields, popup.styleFields) : popup.styleFields) || {};
   // Phase 108o: when a detail changes, flash that part of the preview so
   // the seller sees what changed. Style or device switches don't flash.
   const hlSnap = {
@@ -3596,7 +3598,11 @@ export default function Settings({ shop, mode = 'settings' }) {
       if (getStyleFieldValue(POPUP_STYLES[activeStyleId], activeStyleFields, depKey) !== depVal) return null;
     }
     const value = getStyleFieldValue(POPUP_STYLES[activeStyleId], activeStyleFields, f.key);
-    const setField = (v) => setActiveStyle((p) => ({ ...p, styleFields: { ...(p.styleFields || {}), [f.key]: v } }));
+    // Phase 108z4: a sunburst change on the Mobile tab keeps the sunburst it
+    // was showing (maybe the computer's) and makes it the Mobile tab's own.
+    const raysCarry = mobileUsesOwnStyle && RAYS_KEYS.includes(f.key)
+      ? Object.fromEntries(RAYS_KEYS.filter((k) => k in activeStyleFields).map((k) => [k, activeStyleFields[k]])) : {};
+    const setField = (v) => setActiveStyle((p) => ({ ...p, styleFields: { ...(p.styleFields || {}), ...raysCarry, [f.key]: v } }));
     if (f.type === 'boolean') {
       return <ToggleRow key={f.key} label={f.label} checked={!!value} onChange={setField} />;
     }

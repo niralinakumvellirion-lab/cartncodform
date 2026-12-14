@@ -1210,13 +1210,26 @@
   // when popupConfig.mobileStyleOverride is explicitly on AND
   // mobilePopupConfig actually has its own styleId saved (matches the
   // admin's own resolution in Settings.jsx).
+  // Phase 108z4: one sunburst for both devices. A Mobile tab with its own
+  // style but no sunburst of its own uses the computer's sunburst (same rule
+  // as admin lib/popupStyles.js withDesktopRays).
+  var CCF_RAYS_KEYS = ['ofBgEffect', 'ofRaysColor', 'ofRaysStrength', 'ofRaysCount', 'ofRaysSpeed'];
+  function ccfWithDesktopRays(m, d) {
+    m = m || {};
+    if (Object.prototype.hasOwnProperty.call(m, 'ofBgEffect')) return m;
+    d = d || {};
+    var out = {};
+    Object.keys(m).forEach(function (k) { out[k] = m[k]; });
+    CCF_RAYS_KEYS.forEach(function (k) { if (Object.prototype.hasOwnProperty.call(d, k)) out[k] = d[k]; });
+    return out;
+  }
   function ccfResolveStyle(isMobileDevice) {
     var styleId = (popupConfig && popupConfig.styleId) || 'classic';
     var styleFields = (popupConfig && popupConfig.styleFields) || {};
     if (isMobileDevice && popupConfig && popupConfig.mobileStyleOverride &&
         mobilePopupConfig && mobilePopupConfig.styleId) {
       styleId = mobilePopupConfig.styleId;
-      styleFields = mobilePopupConfig.styleFields || {};
+      styleFields = ccfWithDesktopRays(mobilePopupConfig.styleFields, popupConfig.styleFields);
     }
     // An id this build of the theme extension doesn't recognize (e.g. a
     // style registered in a later admin release than the currently-cached
@@ -6724,6 +6737,7 @@
     window.__ccf_test.showBirthdayStep = ccfShowBirthdayStep;
     window.__ccf_test.productPopupLoop = ccfProductPopupLoop; // Phase 108w
     window.__ccf_test.raysLook = ccfRaysLook; // Phase 108z3
+    window.__ccf_test.withDesktopRays = ccfWithDesktopRays; // Phase 108z4
     window.__ccf_test.keepProductLine = ccfKeepProductLine; // Phase 108y
     window.__ccf_test.getDiscountConfig = function() { return discountConfig; };
     window.__ccf_test.setDiscountConfig = function(v) { discountConfig = v; };
