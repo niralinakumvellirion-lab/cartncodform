@@ -67,6 +67,7 @@ const OFFER_SHARED = {
   ofBgEffect: { type: 'enum', values: ['off', 'rays'] }, // Phase 108x
   // Phase 108z3: the seller's sunburst controls.
   ofRaysColor: COLOR,
+  ofRaysColor2: COLOR, // Phase 108z6
   ofRaysStrength: { type: 'enum', values: ['auto', 'soft', 'medium', 'strong'] },
   ofRaysCount: { type: 'enum', values: ['12', '18', '24'] },
   ofRaysSpeed: { type: 'enum', values: ['off', 'slow', 'medium', 'fast'] },

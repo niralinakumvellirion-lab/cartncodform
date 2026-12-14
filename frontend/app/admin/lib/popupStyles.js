@@ -79,6 +79,8 @@ const OFFER_SHARED_FIELDS = [
     options: [{ value: 'off', label: 'Plain dark' }, { value: 'rays', label: 'Sunburst rays' }] },
   // Phase 108z3: the seller controls the sunburst (shown only with rays on).
   { key: 'ofRaysColor', type: 'color', label: 'Ray colour', default: '#ffffff', showWhen: { ofBgEffect: 'rays' } },
+  // Phase 108z6: the other rays (the ones between) — seller picks both.
+  { key: 'ofRaysColor2', type: 'color', label: 'Second ray colour', default: '#000000', showWhen: { ofBgEffect: 'rays' } },
   { key: 'ofRaysStrength', type: 'select', label: 'Ray strength', default: 'auto', showWhen: { ofBgEffect: 'rays' },
     options: [{ value: 'auto', label: 'Automatic (softer on phones)' }, { value: 'soft', label: 'Soft' },
       { value: 'medium', label: 'Medium' }, { value: 'strong', label: 'Strong' }] },
@@ -649,14 +651,20 @@ const RAYS_STRENGTH = { soft: [0.12, 0.22], medium: [0.22, 0.18], strong: [0.36,
 const RAYS_SECONDS = { off: 0, slow: 120, medium: 60, fast: 20 };
 export function raysLook(fields, phone) {
   const F = fields || {};
-  const hex = /^#[0-9a-f]{6}$/i.test(F.ofRaysColor || '') ? F.ofRaysColor.toLowerCase() : '#ffffff';
-  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',');
+  const rgbOf = (v, def) => {
+    const hex = /^#[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : def;
+    return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',');
+  };
+  const rgb = rgbOf(F.ofRaysColor, '#ffffff');
+  const rgb2 = rgbOf(F.ofRaysColor2, '#000000');
   const pick = RAYS_STRENGTH[F.ofRaysStrength] || (phone ? RAYS_STRENGTH.soft : [0.26, 0.18]);
+  // a picked second colour shows as clearly as the first
+  const a2 = rgb2 === '0,0,0' ? pick[1] : Math.max(pick[0], pick[1]);
   const n = ['12', '18', '24'].indexOf(String(F.ofRaysCount)) !== -1 ? Number(F.ofRaysCount) : 18;
   const deg = Math.round((360 / n / 2) * 100) / 100;
   const sec = Object.prototype.hasOwnProperty.call(RAYS_SECONDS, F.ofRaysSpeed) ? RAYS_SECONDS[F.ofRaysSpeed] : 60;
   return {
-    background: 'repeating-conic-gradient(rgba(' + rgb + ',' + pick[0] + ') 0deg ' + deg + 'deg,rgba(0,0,0,' + pick[1] + ') ' + deg + 'deg ' + (deg * 2) + 'deg)',
+    background: 'repeating-conic-gradient(rgba(' + rgb + ',' + pick[0] + ') 0deg ' + deg + 'deg,rgba(' + rgb2 + ',' + a2 + ') ' + deg + 'deg ' + (deg * 2) + 'deg)',
     seconds: sec,
   };
 }
@@ -664,7 +672,7 @@ export function raysLook(fields, phone) {
 // Phase 108z4: one sunburst for both devices. When the Mobile tab has its own
 // style but no sunburst of its own, phones use the computer's sunburst
 // (same rule in ccf-push.js ccfResolveStyle).
-export const RAYS_KEYS = ['ofBgEffect', 'ofRaysColor', 'ofRaysStrength', 'ofRaysCount', 'ofRaysSpeed'];
+export const RAYS_KEYS = ['ofBgEffect', 'ofRaysColor', 'ofRaysColor2', 'ofRaysStrength', 'ofRaysCount', 'ofRaysSpeed'];
 export function withDesktopRays(mobileFields, desktopFields) {
   const m = mobileFields || {};
   if (Object.prototype.hasOwnProperty.call(m, 'ofBgEffect')) return m;

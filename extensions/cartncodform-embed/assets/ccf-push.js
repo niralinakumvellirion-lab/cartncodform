@@ -945,14 +945,20 @@
     F = F || {};
     var STR = { soft: [0.12, 0.22], medium: [0.22, 0.18], strong: [0.36, 0.14] };
     var SEC = { off: 0, slow: 120, medium: 60, fast: 20 };
-    var hex = /^#[0-9a-f]{6}$/i.test(F.ofRaysColor || '') ? F.ofRaysColor.toLowerCase() : '#ffffff';
-    var rgb = [1, 3, 5].map(function (i) { return parseInt(hex.slice(i, i + 2), 16); }).join(',');
+    var rgbOf = function (v, def) {
+      var hex = /^#[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : def;
+      return [1, 3, 5].map(function (i) { return parseInt(hex.slice(i, i + 2), 16); }).join(',');
+    };
+    var rgb = rgbOf(F.ofRaysColor, '#ffffff');
+    var rgb2 = rgbOf(F.ofRaysColor2, '#000000'); // Phase 108z6: the rays between
     var pick = STR[F.ofRaysStrength] || (phone ? STR.soft : [0.26, 0.18]);
+    // a picked second colour shows as clearly as the first
+    var a2 = rgb2 === '0,0,0' ? pick[1] : Math.max(pick[0], pick[1]);
     var n = ['12', '18', '24'].indexOf(String(F.ofRaysCount)) !== -1 ? Number(F.ofRaysCount) : 18;
     var deg = Math.round((360 / n / 2) * 100) / 100;
     var sec = Object.prototype.hasOwnProperty.call(SEC, F.ofRaysSpeed) ? SEC[F.ofRaysSpeed] : 60;
     return {
-      background: 'repeating-conic-gradient(rgba(' + rgb + ',' + pick[0] + ') 0deg ' + deg + 'deg,rgba(0,0,0,' + pick[1] + ') ' + deg + 'deg ' + (deg * 2) + 'deg)',
+      background: 'repeating-conic-gradient(rgba(' + rgb + ',' + pick[0] + ') 0deg ' + deg + 'deg,rgba(' + rgb2 + ',' + a2 + ') ' + deg + 'deg ' + (deg * 2) + 'deg)',
       seconds: sec
     };
   }
@@ -1213,7 +1219,7 @@
   // Phase 108z4: one sunburst for both devices. A Mobile tab with its own
   // style but no sunburst of its own uses the computer's sunburst (same rule
   // as admin lib/popupStyles.js withDesktopRays).
-  var CCF_RAYS_KEYS = ['ofBgEffect', 'ofRaysColor', 'ofRaysStrength', 'ofRaysCount', 'ofRaysSpeed'];
+  var CCF_RAYS_KEYS = ['ofBgEffect', 'ofRaysColor', 'ofRaysColor2', 'ofRaysStrength', 'ofRaysCount', 'ofRaysSpeed'];
   function ccfWithDesktopRays(m, d) {
     m = m || {};
     if (Object.prototype.hasOwnProperty.call(m, 'ofBgEffect')) return m;
