@@ -1,0 +1,467 @@
+'use strict';
+
+/**
+ * Automatic WhatsApp messages (phase W3): order confirmation and abandoned cart.
+ *
+ * Templates: the app creates its templates (utils/whatsappTemplates) in the seller's WhatsApp
+ * Business Account when the seller switches a message on, then follows Meta's approval
+ * (settings-screen sync + message_template_status_update webhook). Only APPROVED templates send.
+ *
+ * Queue: orders/create and checkouts/* webhooks queue one WhatsAppOutbox row per order / checkout,
+ * only when the switch is on, the template is approved and the shopper agreed to WhatsApp messages
+ * (Profile.channels.whatsapp.consentedAt for that exact number, not opted out). The 30 s poller
+ * (processWhatsAppOutbox) re-checks all of that and sends through services/whatsappSender.js,
+ * which adds the connection, token and STOP gates.
+ *
+ * Never logs phone numbers, names, links or tokens.
+ */
+
+const WhatsAppAccount = require('../models/WhatsAppAccount');
+const WhatsAppTemplate = require('../models/WhatsAppTemplate');
+const WhatsAppOutbox = require('../models/WhatsAppOutbox');
+const AbandonedCustomer = require('../models/AbandonedCustomer');
+const Profile = require('../models/Profile');
+const Store = require('../models/Store');
+const { decryptSecret } = require('../utils/appCredentials');
+const { normalizePhone } = require('../utils/phone');
+const { isQuietNow } = require('../utils/timezone');
+const { hasActivePlan } = require('../utils/planAccess');
+const cloud = require('../utils/whatsappCloud');
+const T = require('../utils/whatsappTemplates');
+const sender = require('./whatsappSender');
+
+const CART_DELAY_MS = 60 * 60 * 1000; // abandoned cart: 1 hour after the last checkout update
+const MAX_QUEUE_AGE_MS = 24 * 60 * 60 * 1000; // never send a reminder about something a day old
+const STUCK_MS = 10 * 60 * 1000; // a row left in `sending` this long is failed, never resent
+const QUIET_RETRY_MS = 15 * 60 * 1000;
+const RETRY_MS = 5 * 60 * 1000;
+const MAX_ATTEMPTS = 3;
+const BATCH = 25;
+const SYNC_EVERY_MS = 60 * 1000;
+// Meta errors worth one more try later: rate limits, temporary outages.
+const TRANSIENT_CODES = new Set([4, 80007, 130429, 131000, 131016, 131048, 131056, 133004]);
+const TOKEN_INVALID_CODE = 190;
+
+function lower(shop) {
+  return String(shop || '').trim().toLowerCase();
+}
+
+async function connectedAccount(shopDomain) {
+  return WhatsAppAccount.findOne({ shopDomain, status: 'connected' })
+    .select('wabaId phoneNumberId accessTokenEnc tokenExpiresAt messages')
+    .lean();
+}
+
+function tokenOf(account) {
+  if (!account || !account.accessTokenEnc) return null;
+  if (account.tokenExpiresAt && new Date(account.tokenExpiresAt) <= new Date()) return null;
+  return decryptSecret(account.accessTokenEnc);
+}
+
+async function markTokenInvalid(shopDomain) {
+  await WhatsAppAccount.updateOne(
+    { shopDomain },
+    { $set: { status: 'error', lastError: 'Access token is no longer valid', updatedAt: new Date() } }
+  );
+}
+
+function plainReason(err) {
+  const code = Number(err && err.code);
+  if (code === TOKEN_INVALID_CODE) return 'Meta says the access token is not valid any more. Connect again.';
+  const title = T.cleanVar(err && err.title, 160);
+  return title || `Meta refused the request${Number.isFinite(code) && code ? ` (error ${code})` : ''}.`;
+}
+
+// ---------------------------------------------------------------- templates
+
+function pickLanguage(rows, def) {
+  return rows.find((r) => r.language === def.language) || null;
+}
+
+async function saveFromMeta(shopDomain, def, row, now = new Date()) {
+  await WhatsAppTemplate.updateOne(
+    { shopDomain, key: def.key },
+    {
+      $set: {
+        name: def.name,
+        language: def.language,
+        category: row.category || def.category,
+        metaTemplateId: row.id || null,
+        status: row.status || 'PENDING',
+        reason: row.status === 'REJECTED' ? row.rejectedReason || 'Rejected by Meta' : null,
+        lastSyncedAt: now,
+        updatedAt: now,
+      },
+      $setOnInsert: { createdAt: now },
+    },
+    { upsert: true }
+  );
+}
+
+async function saveCreateFailure(shopDomain, def, reason, now = new Date()) {
+  await WhatsAppTemplate.updateOne(
+    { shopDomain, key: def.key },
+    {
+      $set: {
+        name: def.name,
+        language: def.language,
+        category: def.category,
+        status: 'CREATE_FAILED',
+        reason,
+        lastSyncedAt: now,
+        updatedAt: now,
+      },
+      $setOnInsert: { createdAt: now },
+    },
+    { upsert: true }
+  );
+}
+
+/**
+ * Make sure the template for `key` exists in the seller's WABA. Creates it when we have no row or
+ * the last create failed; if Meta already has one with that name (created before), adopts it.
+ * Returns the stored row (lean) or null when the shop is not connected.
+ */
+async function ensureTemplate(shopDomain, key) {
+  const shop = lower(shopDomain);
+  const def = T.TEMPLATES[key];
+  if (!def) throw new Error(`unknown template key ${key}`);
+  const existing = await WhatsAppTemplate.findOne({ shopDomain: shop, key }).lean();
+  if (existing && !['NOT_CREATED', 'CREATE_FAILED'].includes(existing.status)) return existing;
+
+  const account = await connectedAccount(shop);
+  const token = tokenOf(account);
+  if (!account || !account.wabaId || !token) return existing || null;
+
+  try {
+    const created = await cloud.createTemplate({ wabaId: account.wabaId, accessToken: token, body: T.createBody(def) });
+    await saveFromMeta(shop, def, { ...created, status: created.status || 'PENDING' });
+  } catch (err) {
+    if (!(err instanceof cloud.WhatsAppApiError)) throw err;
+    if (Number(err.code) === TOKEN_INVALID_CODE) await markTokenInvalid(shop);
+    // Often "a template with this name already exists": adopt Meta's copy if there is one.
+    let adopted = false;
+    if (Number(err.code) !== TOKEN_INVALID_CODE) {
+      try {
+        const rows = await cloud.getTemplatesByName({ wabaId: account.wabaId, accessToken: token, name: def.name });
+        const row = pickLanguage(rows, def);
+        if (row) {
+          await saveFromMeta(shop, def, row);
+          adopted = true;
+        }
+      } catch {
+        /* keep the create error below */
+      }
+    }
+    if (!adopted) await saveCreateFailure(shop, def, plainReason(err));
+    console.warn(`[whatsapp-auto] template ${def.name} create for ${shop}: ${adopted ? 'adopted existing' : `failed (${err.code || 'n/a'})`}`);
+  }
+  return WhatsAppTemplate.findOne({ shopDomain: shop, key }).lean();
+}
+
+/** Refresh template statuses from Meta (at most once a minute per shop unless forced). */
+async function syncTemplates(shopDomain, { force = false, now = new Date() } = {}) {
+  const shop = lower(shopDomain);
+  const rows = await WhatsAppTemplate.find({ shopDomain: shop, metaTemplateId: { $ne: null } }).lean();
+  const due = rows.filter((r) => force || !r.lastSyncedAt || now - new Date(r.lastSyncedAt) >= SYNC_EVERY_MS);
+  if (!due.length) return 0;
+  const account = await connectedAccount(shop);
+  const token = tokenOf(account);
+  if (!account || !account.wabaId || !token) return 0;
+  let updated = 0;
+  for (const row of due) {
+    const def = T.TEMPLATES[row.key];
+    if (!def) continue;
+    try {
+      const metaRows = await cloud.getTemplatesByName({ wabaId: account.wabaId, accessToken: token, name: def.name });
+      const meta = pickLanguage(metaRows, def);
+      if (meta) {
+        await saveFromMeta(shop, def, meta, now);
+      } else {
+        // Deleted in WhatsApp Manager: the next switch-on creates it again.
+        await WhatsAppTemplate.updateOne(
+          { _id: row._id },
+          { $set: { status: 'NOT_CREATED', metaTemplateId: null, reason: 'Deleted in WhatsApp Manager', lastSyncedAt: now, updatedAt: now } }
+        );
+      }
+      updated += 1;
+    } catch (err) {
+      if (err instanceof cloud.WhatsAppApiError && Number(err.code) === TOKEN_INVALID_CODE) {
+        await markTokenInvalid(shop);
+        break;
+      }
+      await WhatsAppTemplate.updateOne({ _id: row._id }, { $set: { lastSyncedAt: now } });
+    }
+  }
+  return updated;
+}
+
+/** message_template_status_update webhook: entry.id is the WABA. */
+async function applyTemplateStatusEvent(wabaId, value) {
+  if (typeof wabaId !== 'string' || !/^\d+$/.test(wabaId) || !value) return 0;
+  const name = value.message_template_name;
+  const status = typeof value.event === 'string' ? value.event.toUpperCase() : null;
+  if (typeof name !== 'string' || !status || !/^[A-Z_]{3,40}$/.test(status)) return 0;
+  const def = Object.values(T.TEMPLATES).find((d) => d.name === name);
+  if (!def) return 0; // not one of ours
+  if (value.message_template_language && value.message_template_language !== def.language) return 0;
+  const shops = await WhatsAppAccount.distinct('shopDomain', { wabaId });
+  if (!shops.length) return 0;
+  const now = new Date();
+  const reason = status === 'REJECTED'
+    ? T.cleanVar(value.reason && value.reason !== 'NONE' ? value.reason : 'Rejected by Meta', 160)
+    : null;
+  const res = await WhatsAppTemplate.updateMany(
+    { shopDomain: { $in: shops }, key: def.key },
+    {
+      $set: {
+        status,
+        reason,
+        ...(value.message_template_id != null ? { metaTemplateId: String(value.message_template_id) } : {}),
+        lastSyncedAt: now,
+        updatedAt: now,
+      },
+    }
+  );
+  return res.modifiedCount || 0;
+}
+
+/** { orderConfirmation: {status, reason, category}, abandonedCart: {...} } for the settings screen. */
+async function templateSummary(shopDomain) {
+  const rows = await WhatsAppTemplate.find({ shopDomain: lower(shopDomain) }).select('key status reason category').lean();
+  const out = {};
+  for (const def of Object.values(T.TEMPLATES)) {
+    const r = rows.find((x) => x.key === def.key);
+    out[def.setting] = r
+      ? { status: r.status, reason: r.reason || null, category: r.category || def.category }
+      : { status: 'NOT_CREATED', reason: null, category: def.category };
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- queue
+
+/** Switch on + connected + template approved -> { account, template }, else null. */
+async function readyFor(shopDomain, kind) {
+  const def = T.TEMPLATES[kind];
+  if (!def) return null;
+  const account = await WhatsAppAccount.findOne({ shopDomain, status: 'connected' }).select('messages').lean();
+  if (!account || !account.messages || !account.messages[def.setting]) return null;
+  const template = await WhatsAppTemplate.findOne({ shopDomain, key: kind, status: 'APPROVED' }).lean();
+  return template ? { account, template } : null;
+}
+
+function hasConsent(shopDomain, phone) {
+  return Profile.exists({
+    shopDomain,
+    'channels.whatsapp.phone': phone,
+    'channels.whatsapp.consentedAt': { $ne: null },
+    'channels.whatsapp.optedOutAt': null,
+  });
+}
+
+/** The first of `rawPhones` that is a WhatsApp number this shopper agreed to be messaged on. */
+async function consentedPhone(shopDomain, rawPhones, country) {
+  const seen = new Set();
+  for (const raw of rawPhones) {
+    if (!raw) continue;
+    const e164 = normalizePhone(raw, country || 'IN');
+    if (!e164 || seen.has(e164)) continue;
+    seen.add(e164);
+    if (await hasConsent(shopDomain, e164)) return e164;
+  }
+  return null;
+}
+
+function countryOf(payload) {
+  const c = payload && (payload.shipping_address?.country_code || payload.billing_address?.country_code);
+  return typeof c === 'string' && /^[A-Z]{2}$/.test(c) ? c : 'IN';
+}
+
+function phonesOf(payload) {
+  const p = payload || {};
+  return [p.phone, p.customer?.phone, p.billing_address?.phone, p.shipping_address?.phone, p.sms_marketing_phone];
+}
+
+/** orders/create: queue the order confirmation. Never throws. -> { queued, reason } */
+async function queueOrderConfirmation(shopDomain, order) {
+  try {
+    const shop = lower(shopDomain);
+    if (!shop || !order || order.id == null) return { queued: false, reason: 'no_order' };
+    if (!(await readyFor(shop, 'order_confirmation'))) return { queued: false, reason: 'not_ready' };
+    const phone = await consentedPhone(shop, phonesOf(order), countryOf(order));
+    if (!phone) return { queued: false, reason: 'no_consent' };
+    const store = await Store.findOne({ shopDomain: shop }).select('shopName').lean();
+    const now = new Date();
+    const res = await WhatsAppOutbox.updateOne(
+      { shopDomain: shop, kind: 'order_confirmation', refId: String(order.id) },
+      {
+        $setOnInsert: {
+          phone,
+          vars: T.orderVars(order, store, shop),
+          sendAfter: now,
+          status: 'queued',
+          attempts: 0,
+          createdAt: now,
+          updatedAt: now,
+        },
+      },
+      { upsert: true }
+    );
+    return { queued: res.upsertedCount === 1, reason: res.upsertedCount === 1 ? null : 'already_queued' };
+  } catch (err) {
+    if (err && err.code === 11000) return { queued: false, reason: 'already_queued' };
+    console.error(`[whatsapp-auto] queue order confirmation failed: ${err.message}`);
+    return { queued: false, reason: 'error' };
+  }
+}
+
+/**
+ * checkouts/create|update: queue (or push back) the one abandoned-cart reminder for this checkout.
+ * A reminder already sent or skipped is never queued again. Never throws. -> { queued, reason }
+ */
+async function queueAbandonedCart(shopDomain, checkout) {
+  try {
+    const shop = lower(shopDomain);
+    const token = checkout && checkout.token != null ? String(checkout.token).trim() : '';
+    if (!shop || !token) return { queued: false, reason: 'no_checkout' };
+    if (checkout.completed_at) return { queued: false, reason: 'completed' };
+    if (!(await readyFor(shop, 'abandoned_cart'))) return { queued: false, reason: 'not_ready' };
+    const phone = await consentedPhone(shop, phonesOf(checkout), countryOf(checkout));
+    if (!phone) return { queued: false, reason: 'no_consent' };
+    const store = await Store.findOne({ shopDomain: shop }).select('shopName').lean();
+    const now = new Date();
+    const cartToken = checkout.cart_token != null ? String(checkout.cart_token).split('?')[0].trim() || null : null;
+    // Filter includes status 'queued': if this checkout's reminder was already sent/skipped, the
+    // upsert hits the unique index and nothing changes.
+    await WhatsAppOutbox.updateOne(
+      { shopDomain: shop, kind: 'abandoned_cart', refId: token, status: 'queued' },
+      {
+        $set: { phone, cartToken, vars: T.cartVars(checkout, store, shop), sendAfter: new Date(now.getTime() + CART_DELAY_MS), updatedAt: now },
+        $setOnInsert: { attempts: 0, createdAt: now },
+      },
+      { upsert: true }
+    );
+    return { queued: true, reason: null };
+  } catch (err) {
+    if (err && err.code === 11000) return { queued: false, reason: 'already_handled' };
+    console.error(`[whatsapp-auto] queue abandoned cart failed: ${err.message}`);
+    return { queued: false, reason: 'error' };
+  }
+}
+
+/** orders/create: the shopper bought, so drop any waiting cart reminder. Never throws. */
+async function cancelCartReminders(shopDomain, tokens) {
+  try {
+    const list = [...new Set((tokens || []).filter(Boolean).map((t) => String(t).split('?')[0].trim()).filter(Boolean))];
+    if (!list.length) return 0;
+    const res = await WhatsAppOutbox.updateMany(
+      { shopDomain: lower(shopDomain), kind: 'abandoned_cart', status: 'queued', $or: [{ refId: { $in: list } }, { cartToken: { $in: list } }] },
+      { $set: { status: 'skipped', reason: 'order_placed', updatedAt: new Date() } }
+    );
+    return res.modifiedCount || 0;
+  } catch (err) {
+    console.error(`[whatsapp-auto] cancel cart reminders failed: ${err.message}`);
+    return 0;
+  }
+}
+
+// ---------------------------------------------------------------- sender (poller)
+
+async function finish(row, status, reason, extra = {}) {
+  await WhatsAppOutbox.updateOne(
+    { _id: row._id, status: 'sending' },
+    { $set: { status, reason: reason || null, updatedAt: new Date(), ...extra } }
+  );
+  return status;
+}
+
+// Back to `queued` for later. refundAttempt: waiting (quiet hours) does not use up a try.
+async function defer(row, ms, reason, now, { refundAttempt = false } = {}) {
+  await WhatsAppOutbox.updateOne(
+    { _id: row._id, status: 'sending' },
+    {
+      $set: { status: 'queued', sendAfter: new Date(now.getTime() + ms), reason, updatedAt: new Date() },
+      ...(refundAttempt ? { $inc: { attempts: -1 } } : {}),
+    }
+  );
+  return 'deferred';
+}
+
+async function sendOne(row, now, deps) {
+  const store = await Store.findOne({ shopDomain: row.shopDomain })
+    .select('timezone quietHours suspended subscriptionStatus isInternal')
+    .lean();
+  if (!store || store.suspended || !hasActivePlan(store)) return finish(row, 'skipped', 'store_inactive');
+  const ready = await readyFor(row.shopDomain, row.kind);
+  if (!ready) return finish(row, 'skipped', 'switched_off_or_not_approved');
+  if (!(await hasConsent(row.shopDomain, row.phone))) return finish(row, 'skipped', 'no_consent');
+
+  if (row.kind === 'abandoned_cart') {
+    const tokens = [row.refId, row.cartToken].filter(Boolean);
+    const recovered = await AbandonedCustomer.exists({ shopDomain: row.shopDomain, sessionId: { $in: tokens }, status: 'recovered' });
+    if (recovered) return finish(row, 'skipped', 'order_placed');
+    if (deps.isQuietNow(store, now)) return defer(row, QUIET_RETRY_MS, 'quiet_hours', now, { refundAttempt: true });
+  }
+
+  const result = await deps.sendWhatsAppTemplate({
+    shopDomain: row.shopDomain,
+    to: row.phone,
+    kind: row.kind,
+    template: { name: ready.template.name, language: ready.template.language, components: T.sendComponents(row.vars) },
+  });
+  if (result.sent) return finish(row, 'sent', null, { wamid: result.wamid || null });
+  const code = Number(result.errorCode);
+  if (result.reason === 'api_error' && TRANSIENT_CODES.has(code) && row.attempts < MAX_ATTEMPTS) {
+    return defer(row, RETRY_MS, `api_error_${code}`, now);
+  }
+  const reason = result.reason === 'api_error' && Number.isFinite(code) ? `api_error_${code}` : result.reason;
+  return finish(row, result.reason === 'opted_out' ? 'skipped' : 'failed', reason);
+}
+
+/** Poller step: send due rows. -> { sent, skipped, failed, deferred } */
+async function processWhatsAppOutbox(now = new Date(), overrides = {}) {
+  const deps = { sendWhatsAppTemplate: sender.sendWhatsAppTemplate, isQuietNow, ...overrides };
+  const summary = { sent: 0, skipped: 0, failed: 0, deferred: 0 };
+  await WhatsAppOutbox.updateMany(
+    { status: 'sending', claimedAt: { $lt: new Date(now.getTime() - STUCK_MS) } },
+    { $set: { status: 'failed', reason: 'interrupted', updatedAt: now } }
+  );
+  await WhatsAppOutbox.updateMany(
+    { status: 'queued', createdAt: { $lt: new Date(now.getTime() - MAX_QUEUE_AGE_MS) } },
+    { $set: { status: 'skipped', reason: 'expired', updatedAt: now } }
+  );
+  for (let i = 0; i < BATCH; i += 1) {
+    const row = await WhatsAppOutbox.findOneAndUpdate(
+      { status: 'queued', sendAfter: { $lte: now } },
+      { $set: { status: 'sending', claimedAt: now, updatedAt: now }, $inc: { attempts: 1 } },
+      { sort: { sendAfter: 1 }, new: true }
+    ).lean();
+    if (!row) break;
+    let outcome;
+    try {
+      outcome = await sendOne(row, now, deps);
+    } catch (err) {
+      console.error(`[whatsapp-auto] send failed for ${row.shopDomain}: ${err.message}`);
+      outcome = await finish(row, 'failed', 'error');
+    }
+    if (summary[outcome] != null) summary[outcome] += 1;
+  }
+  if (summary.sent || summary.failed) {
+    console.log(`[whatsapp-auto] outbox: ${summary.sent} sent, ${summary.skipped} skipped, ${summary.failed} failed, ${summary.deferred} deferred`);
+  }
+  return summary;
+}
+
+module.exports = {
+  CART_DELAY_MS,
+  ensureTemplate,
+  syncTemplates,
+  applyTemplateStatusEvent,
+  templateSummary,
+  queueOrderConfirmation,
+  queueAbandonedCart,
+  cancelCartReminders,
+  processWhatsAppOutbox,
+  _internals: { readyFor, consentedPhone, TRANSIENT_CODES },
+};

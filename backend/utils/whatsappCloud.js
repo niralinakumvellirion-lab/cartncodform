@@ -102,6 +102,59 @@ async function getWabaPhoneNumber({ wabaId, phoneNumberId, accessToken }) {
   };
 }
 
+const TEMPLATE_NAME_RE = /^[a-z0-9_]{1,512}$/;
+
+/**
+ * Create a message template in a WABA (phase W3). `body` is the Graph request body
+ * (utils/whatsappTemplates createBody). Returns { id, status, category } as Meta reports them.
+ */
+async function createTemplate({ wabaId, accessToken, body }) {
+  if (!GRAPH_ID_RE.test(String(wabaId || ''))) throw new WhatsAppApiError(null, 'invalid id');
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  if (!body || !TEMPLATE_NAME_RE.test(String(body.name || ''))) throw new WhatsAppApiError(null, 'invalid template name');
+  try {
+    const { data } = await axios.post(`${GRAPH_URL}/${graphVersion()}/${wabaId}/message_templates`, body, {
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      timeout: 15000,
+    });
+    return {
+      id: data && data.id != null ? String(data.id) : null,
+      status: data && typeof data.status === 'string' ? data.status : null,
+      category: data && typeof data.category === 'string' ? data.category : null,
+    };
+  } catch (err) {
+    throw graphError(err);
+  }
+}
+
+/** Templates with this name in a WABA: [{ id, name, language, status, category, rejectedReason }]. */
+async function getTemplatesByName({ wabaId, accessToken, name }) {
+  if (!GRAPH_ID_RE.test(String(wabaId || ''))) throw new WhatsAppApiError(null, 'invalid id');
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  if (!TEMPLATE_NAME_RE.test(String(name || ''))) throw new WhatsAppApiError(null, 'invalid template name');
+  let data;
+  try {
+    ({ data } = await axios.get(`${GRAPH_URL}/${graphVersion()}/${wabaId}/message_templates`, {
+      params: { name, fields: 'id,name,language,status,category,rejected_reason', limit: 50 },
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 15000,
+    }));
+  } catch (err) {
+    throw graphError(err);
+  }
+  const rows = (data && Array.isArray(data.data) && data.data) || [];
+  return rows
+    .filter((r) => r && r.name === name)
+    .map((r) => ({
+      id: r.id != null ? String(r.id) : null,
+      name: r.name,
+      language: typeof r.language === 'string' ? r.language : null,
+      status: typeof r.status === 'string' ? r.status : null,
+      category: typeof r.category === 'string' ? r.category : null,
+      rejectedReason: typeof r.rejected_reason === 'string' && r.rejected_reason !== 'NONE' ? r.rejected_reason.slice(0, 200) : null,
+    }));
+}
+
 /** Subscribe our app to the WABA's webhooks (idempotent). Returns true on success. */
 async function subscribeApp({ wabaId, accessToken }) {
   if (!GRAPH_ID_RE.test(String(wabaId || ''))) throw new WhatsAppApiError(null, 'invalid id');
@@ -158,6 +211,8 @@ module.exports = {
   sendTemplate,
   getWabaPhoneNumber,
   subscribeApp,
+  createTemplate,
+  getTemplatesByName,
   verifySignature,
   isStopReply,
   isStartReply,

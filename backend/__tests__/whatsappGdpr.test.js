@@ -17,6 +17,7 @@ const Profile = require('../models/Profile');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
 const WhatsAppMessage = require('../models/WhatsAppMessage');
 const WhatsAppOptOut = require('../models/WhatsAppOptOut');
+const WhatsAppOutbox = require('../models/WhatsAppOutbox');
 
 const SHOP = 'gdpr-wa.myshopify.com';
 const A = '+919876543210';
@@ -52,7 +53,16 @@ const redact = async (identifiers) => {
 
 test('the WhatsApp models are wiped on shop/redact', () => {
   const names = webhooks.SHOP_REDACT_MODELS.map((M) => M.modelName);
-  expect(names).toEqual(expect.arrayContaining(['WhatsAppAccount', 'WhatsAppMessage', 'WhatsAppOptOut']));
+  expect(names).toEqual(expect.arrayContaining(['WhatsAppAccount', 'WhatsAppMessage', 'WhatsAppOptOut', 'WhatsAppOutbox', 'WhatsAppTemplate']));
+});
+
+test("customers/redact deletes that shopper's queued WhatsApp messages (phase W3)", async () => {
+  for (const [i, phone] of [A, B].entries()) {
+    await WhatsAppOutbox.create({ shopDomain: SHOP, kind: 'order_confirmation', refId: `o${i}`, phone, vars: ['x'], sendAfter: new Date() });
+  }
+  await redact({ customerPhone: '98765 43210' });
+  expect(await WhatsAppOutbox.exists({ shopDomain: SHOP, phone: A })).toBeNull();
+  expect(await WhatsAppOutbox.exists({ shopDomain: SHOP, phone: B })).toBeTruthy();
 });
 
 test("customers/redact by phone deletes that shopper's WhatsApp log and opt-out only", async () => {

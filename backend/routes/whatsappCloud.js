@@ -8,8 +8,10 @@
  * Until Embedded Signup ships (W4) this is a beta: only shops listed in WHATSAPP_BETA_SHOPS see it.
  * For everyone else GET answers { available: false } and every write route is 404.
  *
- *   GET  /:shopDomain                 status, message toggles, 30-day counts, STOP count
- *   PUT  /:shopDomain/messages        { orderConfirmation?, abandonedCart?, backInStock? } booleans
+ *   GET  /:shopDomain                 status, message toggles, template approval, 30-day counts, STOP count
+ *   PUT  /:shopDomain/messages        { orderConfirmation?, abandonedCart?, backInStock? } booleans;
+ *                                     switching a message on creates its template in the seller's
+ *                                     WABA (phase W3). backInStock can only be off until it ships.
  *   POST /:shopDomain/test            { phone }  Meta's hello_world template, 5 per hour
  *   POST /:shopDomain/connect-token   { wabaId, phoneNumberId, accessToken }  beta connect
  *   POST /:shopDomain/disconnect      deletes the access token
@@ -25,6 +27,8 @@ const WhatsAppOptOut = require('../models/WhatsAppOptOut');
 const { encryptSecret } = require('../utils/appCredentials');
 const { getWabaPhoneNumber, subscribeApp, WhatsAppApiError } = require('../utils/whatsappCloud');
 const { sendWhatsAppTemplate, disconnectAccount } = require('../services/whatsappSender');
+const automation = require('../services/whatsappAutomation');
+const { TEMPLATES } = require('../utils/whatsappTemplates');
 
 const router = express.Router();
 const guard = [requireAuth, requireStoreOwner];
@@ -35,6 +39,19 @@ const TEST_LIMIT_PER_HOUR = 5;
 const TEST_TEMPLATE = { name: 'hello_world', language: 'en_US' };
 const ID_RE = /^\d{5,30}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
+// Settings keys that send automatically (phase W3) -> template key.
+const AUTO_KEYS = Object.fromEntries(Object.values(TEMPLATES).map((t) => [t.setting, t.key]));
+const NOT_YET = ['backInStock'];
+const SYNC_WAIT_MS = 4000;
+
+// Resolve to the promise's result, or to undefined once `ms` passes (the work carries on).
+function within(promise, ms) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((resolve) => { timer = setTimeout(resolve, ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 function shopOf(req) {
   return String(req.params.shopDomain || '').trim().toLowerCase();
@@ -132,6 +149,14 @@ router.get('/:shopDomain', ...guard, async (req, res) => {
       ]),
       WhatsAppOptOut.countDocuments({ shopDomain: shop }),
     ]);
+    if (account && account.status === 'connected') {
+      // Follow Meta's template review (at most once a minute; never holds the screen up long).
+      await within(
+        automation.syncTemplates(shop).catch((err) => console.error(`[whatsapp-cloud] template sync failed for ${shop}: ${err.message}`)),
+        SYNC_WAIT_MS
+      );
+    }
+    const templates = await automation.templateSummary(shop);
     const n = Object.fromEntries(byStatus.map((r) => [r._id, r.n]));
     const read = n.read || 0;
     const delivered = (n.delivered || 0) + read;
@@ -146,6 +171,7 @@ router.get('/:shopDomain', ...guard, async (req, res) => {
       connectWithToken: true,
       account: publicAccount(account),
       messages: messagesOf(account),
+      templates,
       stats,
       optOuts,
     });
@@ -161,6 +187,9 @@ router.put('/:shopDomain/messages', ...guard, requireBeta, async (req, res) => {
   if (!keys.length || keys.some((k) => !MESSAGE_KEYS.includes(k) || typeof body[k] !== 'boolean')) {
     return res.status(400).json({ error: `Send true or false for: ${MESSAGE_KEYS.join(', ')}.` });
   }
+  if (NOT_YET.some((k) => body[k] === true)) {
+    return res.status(400).json({ error: 'Back in stock alerts on WhatsApp come in a later update.' });
+  }
   try {
     const set = { updatedAt: new Date() };
     for (const k of keys) set[`messages.${k}`] = body[k];
@@ -170,7 +199,17 @@ router.put('/:shopDomain/messages', ...guard, requireBeta, async (req, res) => {
       { new: true, projection: { messages: 1 } }
     ).lean();
     if (!account) return res.status(409).json({ error: 'Connect WhatsApp first.' });
-    return res.json({ messages: messagesOf(account) });
+    // A message switched on needs its template in the seller's WABA: create it now so Meta's
+    // review starts. A failure is saved on the template row and shown on the screen.
+    for (const k of keys) {
+      if (body[k] !== true || !AUTO_KEYS[k]) continue;
+      try {
+        await automation.ensureTemplate(shop, AUTO_KEYS[k]);
+      } catch (err) {
+        console.error(`[whatsapp-cloud] template create failed for ${shop}: ${err.message}`);
+      }
+    }
+    return res.json({ messages: messagesOf(account), templates: await automation.templateSummary(shop) });
   } catch (err) {
     return serverError(res, 'messages', err);
   }

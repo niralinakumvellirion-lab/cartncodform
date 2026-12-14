@@ -1307,6 +1307,12 @@ async function runPollerTick() {
     console.error('[price-drop] poller tick error:', err.message);
   }
   try {
+    // WhatsApp order confirmations and cart reminders (phase W3) from the seller's own number.
+    await require('./services/whatsappAutomation').processWhatsAppOutbox();
+  } catch (err) {
+    console.error('[whatsapp-auto] outbox error (poller tick):', err.message);
+  }
+  try {
     await cleanupExpiredPrepaidCodes();
   } catch (err) {
     console.error('[prepaid] code clean-up error (poller tick):', err.message);

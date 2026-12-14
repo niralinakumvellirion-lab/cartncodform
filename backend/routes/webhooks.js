@@ -48,6 +48,9 @@ const TryOnImage = require('../models/TryOnImage');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
 const WhatsAppMessage = require('../models/WhatsAppMessage');
 const WhatsAppOptOut = require('../models/WhatsAppOptOut');
+const WhatsAppOutbox = require('../models/WhatsAppOutbox');
+const WhatsAppTemplate = require('../models/WhatsAppTemplate');
+const whatsappAuto = require('../services/whatsappAutomation');
 
 // All models that hold shopDomain-scoped data and must be wiped on shop/redact.
 // ALLOWLIST (intentionally excluded): SubscriptionEvent (billing analytics, no shopper PII),
@@ -91,6 +94,8 @@ const SHOP_REDACT_MODELS = [
   WhatsAppAccount,
   WhatsAppMessage,
   WhatsAppOptOut,
+  WhatsAppOutbox,
+  WhatsAppTemplate,
 ];
 
 const router = express.Router();
@@ -199,6 +204,12 @@ async function handleWebhook(source, req, res) {
           .catch((err) => console.error('[signals] compute error:', err.message));
       }
     }).catch((err) => console.error('[profile] upsert error:', err.message));
+
+    // WhatsApp abandoned-cart reminder (phase W3): one per checkout, an hour after the last
+    // update, only to a number that agreed to WhatsApp messages. Never throws.
+    if (source === 'checkout') {
+      await whatsappAuto.queueAbandonedCart(shopDomain, req.body);
+    }
 
     // Fire the abandoned-cart reminder email if we have an address to send to.
     if (savedCustomer && savedCustomer.email) {
@@ -323,6 +334,11 @@ async function handleOrderWebhook(req, res) {
         ).catch((err) => console.error('[webhook:order] cancel-on-order error:', err.message));
       }
     }
+
+    // WhatsApp (phase W3): the shopper bought, so drop the cart reminder; queue the order
+    // confirmation (consented numbers only; Shopify retries never send twice). Never throws.
+    await whatsappAuto.cancelCartReminders(shopDomain, [order.checkout_token, order.cart_token]);
+    await whatsappAuto.queueOrderConfirmation(shopDomain, order);
 
     const isTestOrder = order.test === true;
 
@@ -884,6 +900,7 @@ async function runCustomersRedact(cr) {
       const phoneIn = { $in: [...waPhones] };
       await WhatsAppMessage.deleteMany({ shopDomain, phone: phoneIn });
       await WhatsAppOptOut.deleteMany({ shopDomain, phone: phoneIn });
+      await WhatsAppOutbox.deleteMany({ shopDomain, phone: phoneIn });
     }
 
     await ComplianceRequest.updateOne(

@@ -1,7 +1,8 @@
 'use client';
 
-// Phase W2: Settings > WhatsApp. Shows the seller's WhatsApp Cloud API connection, a test message,
-// and which automatic messages are on. The backend decides everything (routes/whatsappCloud.js);
+// Phase W2/W3: Settings > WhatsApp. Shows the seller's WhatsApp Cloud API connection, a test message,
+// which automatic messages are on and whether Meta approved each one's template. The backend decides
+// everything (routes/whatsappCloud.js);
 // this file only fetches and renders. Hidden unless the backend says `available` (beta shops).
 import { useState, useEffect, useCallback } from 'react';
 import { Banner, Button } from '@shopify/polaris';
@@ -21,9 +22,44 @@ export const WA_MESSAGE_TYPES = [
   {
     key: 'backInStock',
     label: 'Back in stock',
-    help: 'When a product a customer asked about is available again.',
+    help: 'Coming in a later update. Until then, send these by hand from Back in stock.',
+    soon: true,
   },
 ];
+
+const LIVE_TYPES = WA_MESSAGE_TYPES.filter((m) => !m.soon);
+
+/** What Meta's review of this message's template means for the seller, or '' when nothing to say. */
+export function templateStatusText(t, on) {
+  const status = t && t.status ? t.status : 'NOT_CREATED';
+  const reason = t && t.reason ? ` ${String(t.reason).replace(/\.?$/, '.')}` : '';
+  switch (status) {
+    case 'APPROVED':
+      return on ? 'Approved by Meta. Sending.' : 'Approved by Meta.';
+    case 'PENDING':
+    case 'IN_APPEAL':
+      return 'Waiting for Meta to approve this message (usually minutes, up to 24 hours). Nothing is sent until then.';
+    case 'REJECTED':
+      return `Meta rejected this message.${reason} Contact support and we will fix it.`;
+    case 'PAUSED':
+      return 'Meta paused this message because customers blocked or reported it. It starts again when Meta lifts the pause.';
+    case 'DISABLED':
+      return 'Meta turned this message off after repeated reports. Contact support.';
+    case 'CREATE_FAILED':
+      return `Could not add this message to your WhatsApp account.${reason} Turn it off and on to try again.`;
+    case 'NOT_CREATED':
+      return on ? 'Not added to your WhatsApp account yet. Turn it off and on to try again.' : '';
+    default:
+      return `Meta status: ${String(status).toLowerCase().replace(/_/g, ' ')}.`;
+  }
+}
+
+function templateTone(t) {
+  const status = t && t.status;
+  if (status === 'APPROVED') return 'wa-ok';
+  if (['REJECTED', 'DISABLED', 'CREATE_FAILED', 'PAUSED'].includes(status)) return 'wa-err';
+  return 'wa-p';
+}
 
 function base(shop) {
   return `/api/whatsapp-cloud/${encodeURIComponent(shop)}`;
@@ -52,8 +88,8 @@ export function whatsappSummary(data) {
   if (!data || !data.available) return '';
   const a = data.account || {};
   if (a.status === 'connected') {
-    const on = WA_MESSAGE_TYPES.filter((m) => data.messages && data.messages[m.key]).length;
-    return `Connected · ${a.displayPhoneNumber || a.verifiedName || 'your number'} · ${on} of ${WA_MESSAGE_TYPES.length} messages on`;
+    const on = LIVE_TYPES.filter((m) => data.messages && data.messages[m.key]).length;
+    return `Connected · ${a.displayPhoneNumber || a.verifiedName || 'your number'} · ${on} of ${LIVE_TYPES.length} messages on`;
   }
   if (a.status === 'error') return 'Needs attention · connect again';
   return 'Not connected · send from your own WhatsApp Business number';
@@ -77,12 +113,14 @@ const CSS =
   '.wa-inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}' +
   '.wa-inline input{height:34px;border:1px solid #8A8A8A;border-radius:8px;padding:0 10px;font-size:13px;font-family:inherit;width:220px}' +
   '.wa-ok{font-size:13px;color:#0C5132;margin:8px 0 0}' +
+  '.wa-row .wa-note{margin:4px 0 0}' +
   '.wa-err{font-size:13px;color:#8E1F0B;background:#FEE9E8;border-radius:8px;padding:8px 12px;margin:8px 0 0;overflow-wrap:anywhere}';
 
 export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
   const account = (data && data.account) || {};
   const connected = account.status === 'connected';
   const messages = (data && data.messages) || {};
+  const templates = (data && data.templates) || {};
   const stats = (data && data.stats) || {};
 
   const [toggleErr, setToggleErr] = useState('');
@@ -102,7 +140,9 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
     setToggleErr('');
     try {
       const res = await apiSend(`${base(shop)}/messages`, 'PUT', { [key]: next });
-      if (setData && res && res.messages) setData((d) => (d ? { ...d, messages: res.messages } : d));
+      if (setData && res && res.messages) {
+        setData((d) => (d ? { ...d, messages: res.messages, ...(res.templates ? { templates: res.templates } : {}) } : d));
+      }
       else await reload();
     } catch (err) {
       setToggleErr(err.message || 'Could not save. Try again.');
@@ -187,21 +227,31 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
         <>
           <div className="wa-block">
             <h3 className="wa-h">Automatic messages</h3>
-            <p className="wa-p">Sent from your number, only to customers who agreed. Anyone who replies STOP gets nothing more.</p>
+            <p className="wa-p">
+              Sent from your number, only to customers who ticked the WhatsApp box on your store. Anyone who replies STOP gets
+              nothing more. Meta must approve each message once before it goes out.
+            </p>
             {WA_MESSAGE_TYPES.map((m) => {
               const id = `wa-msg-${m.key}`;
+              const on = !m.soon && !!messages[m.key];
+              const note = m.soon ? '' : templateStatusText(templates[m.key], on);
               return (
                 <div className="wa-row" key={m.key}>
                   <input
                     id={id}
                     type="checkbox"
-                    checked={!!messages[m.key]}
-                    disabled={savingKey !== ''}
+                    checked={on}
+                    disabled={m.soon || savingKey !== ''}
                     onChange={() => toggle(m.key)}
                   />
                   <div>
                     <label htmlFor={id}>{m.label}</label>
                     <p className="wa-p">{m.help}</p>
+                    {note ? (
+                      <p className={`${templateTone(templates[m.key])} wa-note`} data-testid={`wa-template-${m.key}`}>
+                        {note}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               );

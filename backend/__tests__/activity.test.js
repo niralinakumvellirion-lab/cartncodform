@@ -381,6 +381,7 @@ describe('orders/create webhook: purchase AttributedEvent', () => {
       upsertProfile: jest.fn().mockResolvedValue({ _id: 'p1' }),
     }));
     jest.mock('../services/signalEngine', () => ({ computeSignalsForProfile: jest.fn() }));
+    jest.mock('../services/whatsappAutomation', () => ({ queueOrderConfirmation: jest.fn().mockResolvedValue({}), queueAbandonedCart: jest.fn().mockResolvedValue({}), cancelCartReminders: jest.fn().mockResolvedValue(0) }));
   });
 
   function getOrderHandler() {
