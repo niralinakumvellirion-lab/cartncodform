@@ -13,7 +13,7 @@ export default function SupportPage() {
           Support
         </h1>
         <p className="text-sm text-gray-500 mb-8">
-          ShopiReachBoost AI (operated by Effectto Tech Society), India
+          ShopiReachBoost AI (operated by ShopiReachBoost), Surat, Gujarat, India
         </p>
 
         <section className="mt-0 p-6 rounded-2xl border border-brand/20 bg-brand/5">
@@ -32,6 +32,9 @@ export default function SupportPage() {
             </svg>
             niralinakum.vellirion@gmail.com
           </a>
+          <p className="text-sm text-gray-600 mt-4">
+            ShopiReachBoost, 253, Abhishek Arcade, Yogi Chows, Punagam, Surat, Gujarat 395010, India
+          </p>
         </section>
 
         <section className="mt-12">

@@ -13,7 +13,7 @@ export default function TermsPage() {
           Terms of Service
         </h1>
         <p className="text-sm text-gray-500 mb-8">
-          Effective: October 28, 2026 &nbsp;·&nbsp; ShopiReachBoost AI (operated by Effectto Tech Society), India
+          Effective: October 28, 2026 &nbsp;·&nbsp; ShopiReachBoost AI (operated by ShopiReachBoost), Surat, Gujarat, India
         </p>
 
         <Section title="1. Acceptance">
@@ -92,7 +92,7 @@ export default function TermsPage() {
 
         <Section title="7. Intellectual Property">
           <p>
-            The App and its content, features, and functionality are owned by Effectto Tech Society. You may
+            The App and its content, features, and functionality are owned by ShopiReachBoost. You may
             not copy, modify, distribute, sell, or reverse-engineer the App or any part of it.
           </p>
         </Section>
@@ -110,7 +110,7 @@ export default function TermsPage() {
 
         <Section title="9. Limitation of Liability">
           <p>
-            To the maximum extent permitted by applicable law, ShopiReachBoost AI and Effectto Tech Society
+            To the maximum extent permitted by applicable law, ShopiReachBoost AI and its operator, ShopiReachBoost,
             are not liable for any indirect, incidental, special, or consequential damages arising
             from your use of, or inability to use, the App.
           </p>
@@ -126,8 +126,10 @@ export default function TermsPage() {
 
         <Section title="11. Contact">
           <p>
-            ShopiReachBoost AI (operated by Effectto Tech Society)<br />
-            India<br />
+            ShopiReachBoost AI (operated by ShopiReachBoost)<br />
+            253, Abhishek Arcade, Yogi Chows, Punagam<br />
+            Surat, Gujarat 395010, India<br />
+            Udyam Registration No. UDYAM-GJ-22-0705742<br />
             <a
               href="mailto:niralinakum.vellirion@gmail.com"
               className="text-brand hover:underline"
