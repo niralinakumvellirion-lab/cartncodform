@@ -938,6 +938,24 @@
       return frame;
     } catch (e) { return null; }
   }
+  // Phase 108z3: the sunburst look from the seller's choices. Kept in step
+  // with admin lib/popupStyles.js raysLook (a test compares them). Automatic
+  // strength is softer on phones (phase 108z2).
+  function ccfRaysLook(F, phone) {
+    F = F || {};
+    var STR = { soft: [0.12, 0.22], medium: [0.22, 0.18], strong: [0.36, 0.14] };
+    var SEC = { off: 0, slow: 120, medium: 60, fast: 20 };
+    var hex = /^#[0-9a-f]{6}$/i.test(F.ofRaysColor || '') ? F.ofRaysColor.toLowerCase() : '#ffffff';
+    var rgb = [1, 3, 5].map(function (i) { return parseInt(hex.slice(i, i + 2), 16); }).join(',');
+    var pick = STR[F.ofRaysStrength] || (phone ? STR.soft : [0.26, 0.18]);
+    var n = ['12', '18', '24'].indexOf(String(F.ofRaysCount)) !== -1 ? Number(F.ofRaysCount) : 18;
+    var deg = Math.round((360 / n / 2) * 100) / 100;
+    var sec = Object.prototype.hasOwnProperty.call(SEC, F.ofRaysSpeed) ? SEC[F.ofRaysSpeed] : 60;
+    return {
+      background: 'repeating-conic-gradient(rgba(' + rgb + ',' + pick[0] + ') 0deg ' + deg + 'deg,rgba(0,0,0,' + pick[1] + ') ' + deg + 'deg ' + (deg * 2) + 'deg)',
+      seconds: sec
+    };
+  }
   // Phase 108x: sunburst rays turning slowly behind the popup, only when the
   // seller picks "Sunburst rays". Clicks pass through to the backdrop.
   function ccfSkRays(wrap) {
@@ -951,13 +969,11 @@
         st.id = 'ccf-sk-rays-styles';
         st.textContent = '@keyframes ccfSkRays{to{transform:translate(-50%,-50%) rotate(360deg)}}' +
           '.ccf-sk-rays-disc{position:absolute;width:300vmax;height:300vmax;transform:translate(-50%,-50%);' +
-          // Phase 108z: thick, clearly visible rays (seller's reference);
-          // same strings as Settings.jsx CCF_RAYS_BG / CCF_RAYS_MASK.
-          'background:repeating-conic-gradient(rgba(255,255,255,0.26) 0deg 10deg,rgba(0,0,0,0.18) 10deg 20deg);' +
+          // Phase 108z3: colour, strength, count and speed are set on the
+          // disc from the seller's choices (ccfRaysLook); mask is the same
+          // string as Settings.jsx CCF_RAYS_MASK.
           'animation:ccfSkRays 60s linear infinite;' +
-          '-webkit-mask:radial-gradient(circle,#000 0,#000 40%,rgba(0,0,0,0.6) 75%);mask:radial-gradient(circle,#000 0,#000 40%,rgba(0,0,0,0.6) 75%)}' +
-          // Phase 108z2: softer white on phones (seller: too much white highlight).
-          '@media (max-width:600px){.ccf-sk-rays-disc{background:repeating-conic-gradient(rgba(255,255,255,0.12) 0deg 10deg,rgba(0,0,0,0.22) 10deg 20deg)}}';
+          '-webkit-mask:radial-gradient(circle,#000 0,#000 40%,rgba(0,0,0,0.6) 75%);mask:radial-gradient(circle,#000 0,#000 40%,rgba(0,0,0,0.6) 75%)}';
         (document.head || document.documentElement).appendChild(st);
       }
       var ov = document.getElementById('ccf-overlay');
@@ -970,6 +986,10 @@
         (ov ? '' : 'background:rgba(0,0,0,0.6);');
       var disc = document.createElement('div');
       disc.className = 'ccf-sk-rays-disc';
+      var look = ccfRaysLook(F, window.innerWidth <= 600);
+      disc.style.background = look.background;
+      if (look.seconds) disc.style.animationDuration = look.seconds + 's';
+      else disc.style.animation = 'none';
       layer.appendChild(disc);
       var place = function () {
         var r = wrap.getBoundingClientRect();
@@ -6703,6 +6723,7 @@
   if (typeof window !== 'undefined' && window.__ccf_test) {
     window.__ccf_test.showBirthdayStep = ccfShowBirthdayStep;
     window.__ccf_test.productPopupLoop = ccfProductPopupLoop; // Phase 108w
+    window.__ccf_test.raysLook = ccfRaysLook; // Phase 108z3
     window.__ccf_test.keepProductLine = ccfKeepProductLine; // Phase 108y
     window.__ccf_test.getDiscountConfig = function() { return discountConfig; };
     window.__ccf_test.setDiscountConfig = function(v) { discountConfig = v; };

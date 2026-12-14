@@ -77,6 +77,16 @@ const OFFER_SHARED_FIELDS = [
   // Phase 108x: slowly turning sunburst rays behind the popup (seller's choice).
   { key: 'ofBgEffect', type: 'select', label: 'Background behind popup', default: 'off',
     options: [{ value: 'off', label: 'Plain dark' }, { value: 'rays', label: 'Sunburst rays' }] },
+  // Phase 108z3: the seller controls the sunburst (shown only with rays on).
+  { key: 'ofRaysColor', type: 'color', label: 'Ray colour', default: '#ffffff', showWhen: { ofBgEffect: 'rays' } },
+  { key: 'ofRaysStrength', type: 'select', label: 'Ray strength', default: 'auto', showWhen: { ofBgEffect: 'rays' },
+    options: [{ value: 'auto', label: 'Automatic (softer on phones)' }, { value: 'soft', label: 'Soft' },
+      { value: 'medium', label: 'Medium' }, { value: 'strong', label: 'Strong' }] },
+  { key: 'ofRaysCount', type: 'select', label: 'Number of rays', default: '18', showWhen: { ofBgEffect: 'rays' },
+    options: [{ value: '12', label: 'Few (12)' }, { value: '18', label: 'Normal (18)' }, { value: '24', label: 'Many (24)' }] },
+  { key: 'ofRaysSpeed', type: 'select', label: 'Ray turning speed', default: 'medium', showWhen: { ofBgEffect: 'rays' },
+    options: [{ value: 'off', label: 'Still' }, { value: 'slow', label: 'Slow' },
+      { value: 'medium', label: 'Medium' }, { value: 'fast', label: 'Fast' }] },
   { key: 'ofButtonText', type: 'text', label: 'Button text', default: 'Get my offer', maxLength: 30 },
   // Phase 108z: button text colour (empty = white or dark, whichever reads on the button).
   { key: 'ofButtonTextColor', type: 'color', label: 'Button text colour', default: '', autoInk: '_buttonColour' },
@@ -631,6 +641,24 @@ export function resolveColorSource(popup, styleId) {
   const sid = styleId || (popup && popup.styleId) || '';
   if (String(sid).indexOf('offer_') === 0) return 'style';
   return popup && popup.accentColor ? 'custom' : 'store';
+}
+
+// Phase 108z3: the sunburst look from the seller's choices. Kept in step
+// with ccf-push.js ccfRaysLook (a test compares them).
+const RAYS_STRENGTH = { soft: [0.12, 0.22], medium: [0.22, 0.18], strong: [0.36, 0.14] };
+const RAYS_SECONDS = { off: 0, slow: 120, medium: 60, fast: 20 };
+export function raysLook(fields, phone) {
+  const F = fields || {};
+  const hex = /^#[0-9a-f]{6}$/i.test(F.ofRaysColor || '') ? F.ofRaysColor.toLowerCase() : '#ffffff';
+  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',');
+  const pick = RAYS_STRENGTH[F.ofRaysStrength] || (phone ? RAYS_STRENGTH.soft : [0.26, 0.18]);
+  const n = ['12', '18', '24'].indexOf(String(F.ofRaysCount)) !== -1 ? Number(F.ofRaysCount) : 18;
+  const deg = Math.round((360 / n / 2) * 100) / 100;
+  const sec = Object.prototype.hasOwnProperty.call(RAYS_SECONDS, F.ofRaysSpeed) ? RAYS_SECONDS[F.ofRaysSpeed] : 60;
+  return {
+    background: 'repeating-conic-gradient(rgba(' + rgb + ',' + pick[0] + ') 0deg ' + deg + 'deg,rgba(0,0,0,' + pick[1] + ') ' + deg + 'deg ' + (deg * 2) + 'deg)',
+    seconds: sec,
+  };
 }
 
 export function getStyle(styleId) {

@@ -65,6 +65,11 @@ const OFFER_SHARED = {
   ofBorderColor: COLOR,
   ofBorderTextColor: COLOR, // Phase 108w
   ofBgEffect: { type: 'enum', values: ['off', 'rays'] }, // Phase 108x
+  // Phase 108z3: the seller's sunburst controls.
+  ofRaysColor: COLOR,
+  ofRaysStrength: { type: 'enum', values: ['auto', 'soft', 'medium', 'strong'] },
+  ofRaysCount: { type: 'enum', values: ['12', '18', '24'] },
+  ofRaysSpeed: { type: 'enum', values: ['off', 'slow', 'medium', 'fast'] },
 };
 const offerFields = (own) => Object.assign({}, OFFER_SHARED, own || {});
 const STYLE_EXTRA_FIELDS = {

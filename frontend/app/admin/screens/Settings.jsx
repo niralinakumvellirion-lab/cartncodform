@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useMemo, useId } from 'react';
 import { Banner, Button } from '@shopify/polaris';
 import { apiGet, apiSend, BACKEND_URL } from '../../../lib/api';
-import { POPUP_STYLES, STYLE_ORDER, getStyle, getStyleFieldValue, resolveStyleId, MOBILE_ONLY_STYLE_IDS, resolveColorSource } from '../lib/popupStyles';
+import { POPUP_STYLES, STYLE_ORDER, getStyle, getStyleFieldValue, resolveStyleId, MOBILE_ONLY_STYLE_IDS, resolveColorSource, raysLook } from '../lib/popupStyles';
 
 const DS = {
   page: {
@@ -934,12 +934,9 @@ function frameSpec(key, device, popupCfg, styleFields) {
 // independently of the mock page.
 // Phase 108z: sunburst rays over the dark backdrop, under the popup. Same
 // strings as ccf-push.js ccfSkRays (tested in popupDiscountBorder.test.js).
-const CCF_RAYS_BG = 'repeating-conic-gradient(rgba(255,255,255,0.26) 0deg 10deg,rgba(0,0,0,0.18) 10deg 20deg)';
-// Phase 108z2: softer white on phones.
-const CCF_RAYS_BG_PHONE = 'repeating-conic-gradient(rgba(255,255,255,0.12) 0deg 10deg,rgba(0,0,0,0.22) 10deg 20deg)';
 const CCF_RAYS_MASK = 'radial-gradient(circle,#000 0,#000 40%,rgba(0,0,0,0.6) 75%)';
 const CCF_RAYS_CSS = '.ccfp-rays{animation:ccfpRays 60s linear infinite}@keyframes ccfpRays{to{transform:translate(-50%,-50%) rotate(360deg)}}';
-function DeviceFrameThumb({ device, spec, children, maxH = 210, rays = false }) {
+function DeviceFrameThumb({ device, spec, children, maxH = 210, rays = null }) {
   const phone = device === 'mobile';
   const W = phone ? 410 : 1280;
   const H = phone ? 800 : 776;
@@ -1016,7 +1013,8 @@ function DeviceFrameThumb({ device, spec, children, maxH = 210, rays = false }) 
           <style>{CCF_RAYS_CSS}</style>
           <div className="ccfp-rays" style={{ position: 'absolute', left: '50%', top: spec.anchor === 'bottom' ? '72%' : '50%',
             width: Math.max(W, H) * 3, height: Math.max(W, H) * 3, transform: 'translate(-50%,-50%)',
-            background: phone ? CCF_RAYS_BG_PHONE : CCF_RAYS_BG, WebkitMaskImage: CCF_RAYS_MASK, maskImage: CCF_RAYS_MASK }} />
+            ...(rays.seconds ? { animationDuration: rays.seconds + 's' } : { animation: 'none' }),
+            background: rays.background, WebkitMaskImage: CCF_RAYS_MASK, maskImage: CCF_RAYS_MASK }} />
         </div>
       )}
       <div className="ccf-frame-pop" style={{ position: 'absolute', width: spec.width, ...anchorStyle }}>
@@ -1091,7 +1089,9 @@ function FramedStyleThumb({ device, styleId, layout, cfg, styleFields, emailFiel
       discountOfferHeadline={discountOfferHeadline} {...previewProps} />
   );
   // Phase 108z: the rays fill the whole backdrop, like the store.
-  const rays = String(styleId).indexOf('offer_') === 0 && (styleFields || {}).ofBgEffect === 'rays';
+  // Phase 108z3: the seller's colour, strength, count and speed.
+  const rays = String(styleId).indexOf('offer_') === 0 && (styleFields || {}).ofBgEffect === 'rays'
+    ? raysLook(styleFields, device === 'mobile') : null;
   return <DeviceFrameThumb device={device} spec={spec} maxH={maxH} rays={rays}>{popupEl}</DeviceFrameThumb>;
 }
 
