@@ -170,7 +170,7 @@ describe('Footer', () => {
 
 // ── Owner name ────────────────────────────────────────────────────────────────
 describe('Legal owner name', () => {
-  const OWNER = 'Effectto Tech Society';
+  const OWNER = 'ShopiReachBoost';
 
   it('terms, privacy and support name the owner', () => {
     expect(termsSrc).toContain(`operated by ${OWNER}`);
@@ -180,12 +180,31 @@ describe('Legal owner name', () => {
 
   it('terms say the app is owned by the owner', () => {
     expect(termsSrc).toContain(`owned by ${OWNER}`);
-    expect(termsSrc).toContain(`ShopiReachBoost AI and ${OWNER}`);
+    expect(termsSrc).toContain(`ShopiReachBoost AI and its operator, ${OWNER},`);
   });
 
   it('no page still names the previous owner', () => {
     for (const src of [termsSrc, privacySrc, supportSrc]) {
       expect(src).not.toMatch(/Nirali Nakum/);
     }
+  });
+});
+
+// ── Registered business address (must match the Udyam certificate exactly) ───
+describe('Registered business details', () => {
+  const ADDRESS = '253, Abhishek Arcade, Yogi Chows, Punagam';
+  const CITY = 'Surat, Gujarat 395010, India';
+  const UDYAM = 'UDYAM-GJ-22-0705742';
+
+  it('terms, privacy and support show the registered address', () => {
+    for (const src of [termsSrc, privacySrc, supportSrc]) {
+      expect(src).toContain(ADDRESS);
+      expect(src).toContain(CITY);
+    }
+  });
+
+  it('terms and privacy show the Udyam registration number', () => {
+    expect(termsSrc).toContain(UDYAM);
+    expect(privacySrc).toContain(UDYAM);
   });
 });

@@ -13,7 +13,7 @@ export default function PrivacyPage() {
           Privacy Policy
         </h1>
         <p className="text-sm text-gray-500 mb-8">
-          Effective: October 28, 2026 &nbsp;·&nbsp; ShopiReachBoost AI (operated by Effectto Tech Society), India
+          Effective: October 28, 2026 &nbsp;·&nbsp; ShopiReachBoost AI (operated by ShopiReachBoost), Surat, Gujarat, India
         </p>
 
         <Section title="1. About This Policy">
@@ -242,8 +242,10 @@ export default function PrivacyPage() {
 
         <Section title="9. Contact">
           <p>
-            ShopiReachBoost AI (operated by Effectto Tech Society)<br />
-            India<br />
+            ShopiReachBoost AI (operated by ShopiReachBoost)<br />
+            253, Abhishek Arcade, Yogi Chows, Punagam<br />
+            Surat, Gujarat 395010, India<br />
+            Udyam Registration No. UDYAM-GJ-22-0705742<br />
             <a
               href="mailto:niralinakum.vellirion@gmail.com"
               className="text-brand hover:underline"
