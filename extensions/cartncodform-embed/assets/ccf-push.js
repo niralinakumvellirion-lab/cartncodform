@@ -955,7 +955,9 @@
           // same strings as Settings.jsx CCF_RAYS_BG / CCF_RAYS_MASK.
           'background:repeating-conic-gradient(rgba(255,255,255,0.26) 0deg 10deg,rgba(0,0,0,0.18) 10deg 20deg);' +
           'animation:ccfSkRays 60s linear infinite;' +
-          '-webkit-mask:radial-gradient(circle,#000 0,#000 40%,rgba(0,0,0,0.6) 75%);mask:radial-gradient(circle,#000 0,#000 40%,rgba(0,0,0,0.6) 75%)}';
+          '-webkit-mask:radial-gradient(circle,#000 0,#000 40%,rgba(0,0,0,0.6) 75%);mask:radial-gradient(circle,#000 0,#000 40%,rgba(0,0,0,0.6) 75%)}' +
+          // Phase 108z2: softer white on phones (seller: too much white highlight).
+          '@media (max-width:600px){.ccf-sk-rays-disc{background:repeating-conic-gradient(rgba(255,255,255,0.12) 0deg 10deg,rgba(0,0,0,0.22) 10deg 20deg)}}';
         (document.head || document.documentElement).appendChild(st);
       }
       var ov = document.getElementById('ccf-overlay');
