@@ -62,3 +62,46 @@ describe('subscribeApp', () => {
     await expect(subscribeApp({ wabaId: WABA, accessToken: 'tok' })).rejects.toMatchObject({ code: 200 });
   });
 });
+
+describe('createTemplate (phase W3)', () => {
+  const { createTemplate } = require('../utils/whatsappCloud');
+  const body = { name: 'srb_order_confirmation_v1', language: 'en', category: 'UTILITY', components: [] };
+
+  test('posts the template to the WABA and returns Meta id and status', async () => {
+    axios.post.mockResolvedValue({ data: { id: '998877', status: 'PENDING', category: 'UTILITY' } });
+    await expect(createTemplate({ wabaId: WABA, accessToken: 'tok', body })).resolves.toEqual({ id: '998877', status: 'PENDING', category: 'UTILITY' });
+    const [url, sent, opts] = axios.post.mock.calls[0];
+    expect(url).toBe(`https://graph.facebook.com/v25.0/${WABA}/message_templates`);
+    expect(sent).toBe(body);
+    expect(opts.headers.Authorization).toBe('Bearer tok');
+  });
+
+  test('refuses bad ids and names before calling Meta', async () => {
+    await expect(createTemplate({ wabaId: '../x', accessToken: 'tok', body })).rejects.toThrow(WhatsAppApiError);
+    await expect(createTemplate({ wabaId: WABA, accessToken: 'tok', body: { ...body, name: 'Bad Name' } })).rejects.toThrow(WhatsAppApiError);
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  test('passes on Meta errors with the code', async () => {
+    axios.post.mockRejectedValue({ response: { status: 400, data: { error: { code: 100, error_subcode: 2388024, message: 'exists' } } } });
+    await expect(createTemplate({ wabaId: WABA, accessToken: 'tok', body })).rejects.toMatchObject({ code: 100 });
+  });
+});
+
+describe('getTemplatesByName (phase W3)', () => {
+  const { getTemplatesByName } = require('../utils/whatsappCloud');
+
+  test('returns only exact-name rows with status and rejection reason', async () => {
+    axios.get.mockResolvedValue({ data: { data: [
+      { id: '1', name: 'srb_abandoned_cart_v1', language: 'en', status: 'REJECTED', category: 'MARKETING', rejected_reason: 'INVALID_FORMAT' },
+      { id: '2', name: 'srb_abandoned_cart_v1_old', language: 'en', status: 'APPROVED' },
+      { id: '3', name: 'srb_abandoned_cart_v1', language: 'hi', status: 'APPROVED', rejected_reason: 'NONE' },
+    ] } });
+    const rows = await getTemplatesByName({ wabaId: WABA, accessToken: 'tok', name: 'srb_abandoned_cart_v1' });
+    expect(rows).toEqual([
+      { id: '1', name: 'srb_abandoned_cart_v1', language: 'en', status: 'REJECTED', category: 'MARKETING', rejectedReason: 'INVALID_FORMAT' },
+      { id: '3', name: 'srb_abandoned_cart_v1', language: 'hi', status: 'APPROVED', category: null, rejectedReason: null },
+    ]);
+    expect(axios.get.mock.calls[0][1].params).toMatchObject({ name: 'srb_abandoned_cart_v1' });
+  });
+});

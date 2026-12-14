@@ -41,6 +41,7 @@ describe('orders/create webhook: purchase record for verified reviews', () => {
     jest.doMock('../utils/productImage', () => ({ fetchProductImage: jest.fn() }));
     jest.doMock('../services/profileService', () => ({ upsertProfile: jest.fn().mockResolvedValue({ _id: 'p1' }) }));
     jest.doMock('../services/signalEngine', () => ({ computeSignalsForProfile: jest.fn() }));
+    jest.doMock('../services/whatsappAutomation', () => ({ queueOrderConfirmation: jest.fn().mockResolvedValue({}), queueAbandonedCart: jest.fn().mockResolvedValue({}), cancelCartReminders: jest.fn().mockResolvedValue(0) }));
   });
 
   afterEach(() => jest.restoreAllMocks());

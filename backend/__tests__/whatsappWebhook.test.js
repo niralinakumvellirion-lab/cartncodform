@@ -183,6 +183,19 @@ describe('account changes', () => {
     expect(acc).toMatchObject({ status: 'disconnected', accessTokenEnc: null });
   });
 
+  test('message_template_status_update saves Meta review of our template (phase W3)', async () => {
+    const WhatsAppTemplate = require('../models/WhatsAppTemplate');
+    await WhatsAppTemplate.create({ shopDomain: SHOP, key: 'order_confirmation', name: 'srb_order_confirmation_v1', language: 'en', status: 'PENDING' });
+    const body = {
+      object: 'whatsapp_business_account',
+      entry: [{ id: WABA, changes: [{ field: 'message_template_status_update', value: {
+        event: 'APPROVED', message_template_id: 123, message_template_name: 'srb_order_confirmation_v1', message_template_language: 'en', reason: 'NONE',
+      } }] }],
+    };
+    expect((await post(body)).status).toBe(200);
+    expect(await WhatsAppTemplate.findOne({ shopDomain: SHOP }).lean()).toMatchObject({ status: 'APPROVED', metaTemplateId: '123', reason: null });
+  });
+
   test('unrelated objects are accepted and ignored', async () => {
     expect((await post({ object: 'page', entry: [] })).status).toBe(200);
     expect((await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean()).status).toBe('connected');

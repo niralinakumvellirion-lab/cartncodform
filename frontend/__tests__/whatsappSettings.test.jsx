@@ -1,12 +1,12 @@
 /**
- * Phase W2: Settings > WhatsApp. Hidden unless the backend says available; connection status,
+ * Phase W2/W3: Settings > WhatsApp. Hidden unless the backend says available; connection status,
  * automatic-message switches, test send, beta connect with an access token, disconnect.
  */
 import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
 import Settings from '../app/admin/screens/Settings';
-import { WhatsAppSettingsCard, whatsappSummary } from '../app/admin/screens/WhatsAppSettings';
+import { WhatsAppSettingsCard, whatsappSummary, templateStatusText } from '../app/admin/screens/WhatsAppSettings';
 
 jest.mock('@shopify/polaris', () => ({
   Banner: ({ title, children }) => <div>{title}{children}</div>,
@@ -23,6 +23,10 @@ const CONNECTED = {
   connectWithToken: true,
   account: { status: 'connected', displayPhoneNumber: '+1 555-645-8925', verifiedName: 'Test Number' },
   messages: { orderConfirmation: false, abandonedCart: true, backInStock: true },
+  templates: {
+    orderConfirmation: { status: 'NOT_CREATED', reason: null, category: 'UTILITY' },
+    abandonedCart: { status: 'PENDING', reason: null, category: 'MARKETING' },
+  },
   stats: { sent: 4, delivered: 3, read: 2, failed: 1 },
   optOuts: 1,
 };
@@ -49,7 +53,8 @@ describe('whatsappSummary', () => {
   it('reads plainly for each state', () => {
     expect(whatsappSummary(null)).toBe('');
     expect(whatsappSummary({ available: false })).toBe('');
-    expect(whatsappSummary(CONNECTED)).toBe('Connected · +1 555-645-8925 · 2 of 3 messages on');
+    // Back in stock is not counted until it sends automatically (phase W3b).
+    expect(whatsappSummary(CONNECTED)).toBe('Connected · +1 555-645-8925 · 1 of 2 messages on');
     expect(whatsappSummary(NOT_CONNECTED)).toBe('Not connected · send from your own WhatsApp Business number');
     expect(whatsappSummary({ available: true, account: { status: 'error' } })).toBe('Needs attention · connect again');
   });
@@ -68,7 +73,7 @@ describe('Settings screen', () => {
     settingsGets(CONNECTED);
     render(<Settings shop={SHOP} />);
     const head = await screen.findByRole('button', { name: 'WhatsApp' });
-    expect(head).toHaveTextContent('Connected · +1 555-645-8925 · 2 of 3 messages on');
+    expect(head).toHaveTextContent('Connected · +1 555-645-8925 · 1 of 2 messages on');
     fireEvent.click(head);
     expect(await screen.findByText('Connected: +1 555-645-8925 (Test Number)')).toBeInTheDocument();
   });
@@ -89,26 +94,40 @@ describe('WhatsAppSettingsCard when connected', () => {
     return { reload, setData };
   }
 
-  it('shows counts and the three switches as saved', () => {
+  it('shows counts and the switches as saved; back in stock is locked until it ships', () => {
     renderCard();
     expect(screen.getByText(/4 sent · 3 delivered · 2 read · 1 failed · 1 replied STOP/)).toBeInTheDocument();
     expect(screen.getByLabelText('Order confirmation')).not.toBeChecked();
     expect(screen.getByLabelText('Abandoned cart')).toBeChecked();
-    expect(screen.getByLabelText('Back in stock')).toBeChecked();
+    expect(screen.getByLabelText('Back in stock')).not.toBeChecked();
+    expect(screen.getByLabelText('Back in stock')).toBeDisabled();
+    expect(screen.getByText(/Coming in a later update/)).toBeInTheDocument();
   });
 
-  it('saves a switch at once', async () => {
-    apiSend.mockResolvedValueOnce({ messages: { ...CONNECTED.messages, orderConfirmation: true } });
+  it("shows Meta's review of each message (phase W3)", () => {
+    renderCard();
+    expect(screen.getByTestId('wa-template-abandonedCart')).toHaveTextContent('Waiting for Meta to approve this message');
+    // Off and never created: nothing to say.
+    expect(screen.queryByTestId('wa-template-orderConfirmation')).toBeNull();
+    expect(screen.queryByTestId('wa-template-backInStock')).toBeNull();
+  });
+
+  it('saves a switch at once and keeps the template status the server sends back', async () => {
+    const templates = { ...CONNECTED.templates, orderConfirmation: { status: 'PENDING', reason: null, category: 'UTILITY' } };
+    apiSend.mockResolvedValueOnce({ messages: { ...CONNECTED.messages, orderConfirmation: true }, templates });
     const { setData } = renderCard();
     fireEvent.click(screen.getByLabelText('Order confirmation'));
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${WA}/messages`, 'PUT', { orderConfirmation: true }));
     await waitFor(() => expect(setData).toHaveBeenCalled());
+    const next = setData.mock.calls[0][0](CONNECTED);
+    expect(next.messages.orderConfirmation).toBe(true);
+    expect(next.templates).toBe(templates);
   });
 
   it('shows the error when a switch does not save', async () => {
     apiSend.mockRejectedValueOnce(new Error('Connect WhatsApp first.'));
     renderCard();
-    fireEvent.click(screen.getByLabelText('Back in stock'));
+    fireEvent.click(screen.getByLabelText('Abandoned cart'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Connect WhatsApp first.');
   });
 
@@ -183,5 +202,23 @@ describe('WhatsAppSettingsCard when not connected', () => {
     );
     expect(screen.getByText('WhatsApp stopped sending')).toBeInTheDocument();
     expect(screen.getByText(/Access token is no longer valid/)).toBeInTheDocument();
+  });
+});
+
+describe('templateStatusText', () => {
+  it('explains each Meta status in plain words', () => {
+    expect(templateStatusText({ status: 'APPROVED' }, true)).toBe('Approved by Meta. Sending.');
+    expect(templateStatusText({ status: 'APPROVED' }, false)).toBe('Approved by Meta.');
+    expect(templateStatusText({ status: 'PENDING' }, true)).toMatch(/^Waiting for Meta/);
+    expect(templateStatusText({ status: 'REJECTED', reason: 'INVALID_FORMAT' }, true)).toBe(
+      'Meta rejected this message. INVALID_FORMAT. Contact support and we will fix it.'
+    );
+    expect(templateStatusText({ status: 'CREATE_FAILED', reason: 'Permissions error.' }, true)).toBe(
+      'Could not add this message to your WhatsApp account. Permissions error. Turn it off and on to try again.'
+    );
+    expect(templateStatusText({ status: 'PAUSED' }, true)).toMatch(/paused/);
+    expect(templateStatusText(undefined, false)).toBe('');
+    expect(templateStatusText(undefined, true)).toMatch(/Not added to your WhatsApp account yet/);
+    expect(templateStatusText({ status: 'LIMIT_EXCEEDED' }, true)).toBe('Meta status: limit exceeded.');
   });
 });

@@ -13,6 +13,7 @@ Meta app: ShopiReachBoost (app ID 2205743563355364), business portfolio "Shopi R
 | W1 | Backend foundation: models, Cloud API client, send gate (opt-out, connection), Meta webhook (delivery status, STOP/START), GDPR deletion | nothing live; inert until env is set |
 | W2 | Seller screen: WhatsApp settings in the admin (connection status, test send, per-message toggles) + its `/api` routes | W1 |
 | W3 | Sending: order confirmation (orders/create) and abandoned cart (poller), template choice and variables | W2, approved templates |
+| W3b | Back in stock alerts sent automatically (today the seller sends them by hand from Back in stock) | W3 |
 | W4 | "Connect WhatsApp" button: Embedded Signup (`config_id`), code exchange, webhook subscription, number registration, disconnect | Meta business verification, Embedded Signup configuration |
 | W5 | Meta App Review screencasts for `whatsapp_business_messaging` and `whatsapp_business_management` | W1–W4 live |
 
@@ -46,3 +47,23 @@ Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook
   a token in their own admin. The backend checks the number belongs to the WABA
   (`GET /{waba}/phone_numbers`), subscribes our app to the WABA (`POST /{waba}/subscribed_apps`) and
   stores the token encrypted. W4 replaces this with Embedded Signup and the same storage.
+
+## W3: automatic sending (done)
+- Templates (`utils/whatsappTemplates.js`): `srb_order_confirmation_v1` (UTILITY) and
+  `srb_abandoned_cart_v1` (MARKETING), language `en`, 4 body variables, footer "Reply STOP to
+  unsubscribe". Created in the seller's WABA (`POST /{waba}/message_templates`) when the seller turns
+  the message on; an existing one with the same name is adopted. Status (`WhatsAppTemplate`) follows
+  Meta: synced on the settings screen (at most once a minute) and from the
+  `message_template_status_update` webhook field. Only APPROVED templates send. A changed wording
+  needs a new name (`_v2`), since Meta reviews each template once.
+- Consent: a message is queued and sent only to the number on a profile with
+  `channels.whatsapp.consentedAt` set and not opted out (the WhatsApp tick box on the storefront).
+  Numbers that replied STOP are refused again by `whatsappSender`.
+- Queue: `WhatsAppOutbox`, one row per (shop, kind, order id / checkout token), so Shopify retries
+  never send twice. orders/create queues the confirmation at once and skips that checkout's cart
+  reminder; checkouts/create|update queues the reminder 60 min after the last update. The 30 s poller
+  (`services/whatsappAutomation.processWhatsAppOutbox`) re-checks store, switch, template and consent,
+  holds cart reminders in quiet hours, retries Meta rate-limit errors 3 times, and never resends a row
+  that was mid-send. Rows are kept 14 days.
+- Owner steps: subscribe the `message_template_status_update` webhook field in the Meta app; use a
+  System User token that does not expire (a Graph API Explorer token stops working after about an hour).

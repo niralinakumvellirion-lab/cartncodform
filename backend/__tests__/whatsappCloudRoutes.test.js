@@ -16,7 +16,14 @@ jest.mock('../middleware/requireOwner', () => ({
 
 jest.mock('../utils/whatsappCloud', () => {
   const actual = jest.requireActual('../utils/whatsappCloud');
-  return { ...actual, sendTemplate: jest.fn(), getWabaPhoneNumber: jest.fn(), subscribeApp: jest.fn() };
+  return {
+    ...actual,
+    sendTemplate: jest.fn(),
+    getWabaPhoneNumber: jest.fn(),
+    subscribeApp: jest.fn(),
+    createTemplate: jest.fn(),
+    getTemplatesByName: jest.fn(),
+  };
 });
 
 const express = require('express');
@@ -26,7 +33,10 @@ const WhatsAppAccount = require('../models/WhatsAppAccount');
 const WhatsAppMessage = require('../models/WhatsAppMessage');
 const WhatsAppOptOut = require('../models/WhatsAppOptOut');
 const { encryptSecret, decryptSecret } = require('../utils/appCredentials');
-const { sendTemplate, getWabaPhoneNumber, subscribeApp, WhatsAppApiError } = require('../utils/whatsappCloud');
+const WhatsAppTemplate = require('../models/WhatsAppTemplate');
+const {
+  sendTemplate, getWabaPhoneNumber, subscribeApp, createTemplate, getTemplatesByName, WhatsAppApiError,
+} = require('../utils/whatsappCloud');
 const router = require('../routes/whatsappCloud');
 
 const SHOP = 'beta.myshopify.com';
@@ -83,6 +93,8 @@ beforeEach(async () => {
   sendTemplate.mockResolvedValue({ wamid: 'wamid.TEST' });
   getWabaPhoneNumber.mockResolvedValue({ displayPhoneNumber: '+1 555-645-8925', verifiedName: 'Test Number' });
   subscribeApp.mockResolvedValue(true);
+  createTemplate.mockResolvedValue({ id: '998877', status: 'PENDING', category: 'UTILITY' });
+  getTemplatesByName.mockResolvedValue([]);
 });
 
 describe('beta gate', () => {
@@ -111,6 +123,10 @@ describe('GET status', () => {
       connectWithToken: true,
       account: { status: 'disconnected' },
       messages: { orderConfirmation: false, abandonedCart: false, backInStock: false },
+      templates: {
+      orderConfirmation: { status: 'NOT_CREATED', reason: null, category: 'UTILITY' },
+      abandonedCart: { status: 'NOT_CREATED', reason: null, category: 'MARKETING' },
+      },
       stats: { sent: 0, delivered: 0, read: 0, failed: 0 },
       optOuts: 0,
     });
@@ -152,13 +168,64 @@ describe('PUT messages', () => {
   });
 
   test('saves the switches it was sent and leaves the others', async () => {
-    await connectedAccount({ messages: { backInStock: true } });
+    await connectedAccount({ messages: { abandonedCart: true } });
     const r = await call('PUT', `${SHOP}/messages`, { orderConfirmation: true });
     expect(r.status).toBe(200);
-    expect(r.json.messages).toEqual({ orderConfirmation: true, abandonedCart: false, backInStock: true });
+    expect(r.json.messages).toEqual({ orderConfirmation: true, abandonedCart: true, backInStock: false });
     const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
-    expect(saved.messages).toMatchObject({ orderConfirmation: true, backInStock: true });
+    expect(saved.messages).toMatchObject({ orderConfirmation: true, abandonedCart: true });
   });
+
+  test('back in stock can be switched off but not on yet (phase W3b)', async () => {
+    await connectedAccount({ messages: { backInStock: true } });
+    expect((await call('PUT', `${SHOP}/messages`, { backInStock: true })).status).toBe(400);
+    const r = await call('PUT', `${SHOP}/messages`, { backInStock: false });
+    expect(r.status).toBe(200);
+    expect(r.json.messages.backInStock).toBe(false);
+  });
+
+  test('switching a message on creates its template in the WABA and returns the status (phase W3)', async () => {
+    await connectedAccount();
+    const r = await call('PUT', `${SHOP}/messages`, { orderConfirmation: true });
+    expect(r.status).toBe(200);
+    expect(createTemplate).toHaveBeenCalledTimes(1);
+    expect(createTemplate.mock.calls[0][0]).toMatchObject({ wabaId: WABA, accessToken: TOKEN });
+    expect(createTemplate.mock.calls[0][0].body.name).toBe('srb_order_confirmation_v1');
+    expect(r.json.templates.orderConfirmation).toEqual({ status: 'PENDING', reason: null, category: 'UTILITY' });
+    expect(r.text).not.toContain(TOKEN);
+    // Switching off creates nothing.
+    await call('PUT', `${SHOP}/messages`, { abandonedCart: false });
+    expect(createTemplate).toHaveBeenCalledTimes(1);
+  });
+
+  test("Meta refusing the template still saves the switch and shows Meta's reason", async () => {
+    await connectedAccount();
+    createTemplate.mockRejectedValue(new WhatsAppApiError(200, 'Permissions error'));
+    const r = await call('PUT', `${SHOP}/messages`, { abandonedCart: true });
+    expect(r.status).toBe(200);
+    expect(r.json.messages.abandonedCart).toBe(true);
+    expect(r.json.templates.abandonedCart).toMatchObject({ status: 'CREATE_FAILED', reason: 'Permissions error' });
+  });
+});
+
+describe('GET status follows Meta review (phase W3)', () => {
+  test('syncs template status from Meta for a connected shop', async () => {
+    await connectedAccount({ messages: { orderConfirmation: true } });
+    await WhatsAppTemplate.create({ shopDomain: SHOP, key: 'order_confirmation', name: 'srb_order_confirmation_v1', language: 'en', status: 'PENDING', metaTemplateId: '1' });
+    getTemplatesByName.mockResolvedValue([{ id: '1', name: 'srb_order_confirmation_v1', language: 'en', status: 'APPROVED', category: 'UTILITY' }]);
+    const { json } = await call('GET', SHOP);
+    expect(json.templates.orderConfirmation).toEqual({ status: 'APPROVED', reason: null, category: 'UTILITY' });
+  });
+
+  test('a slow Meta does not hold the screen: status answers with what is stored', async () => {
+    await connectedAccount();
+    await WhatsAppTemplate.create({ shopDomain: SHOP, key: 'order_confirmation', name: 'srb_order_confirmation_v1', language: 'en', status: 'PENDING', metaTemplateId: '1' });
+    getTemplatesByName.mockImplementation(() => new Promise(() => {}));
+    const started = Date.now();
+    const { json } = await call('GET', SHOP);
+    expect(Date.now() - started).toBeLessThan(6000);
+    expect(json.templates.orderConfirmation.status).toBe('PENDING');
+  }, 10000);
 });
 
 describe('POST test', () => {

@@ -125,6 +125,9 @@ async function handleEvent(body) {
       const value = (change && change.value) || {};
       if (change.field === 'messages') {
         await handleMessages(value);
+      } else if (change.field === 'message_template_status_update' && typeof entry.id === 'string') {
+        // Meta reviewed one of our templates (phase W3): APPROVED / REJECTED / PAUSED / ...
+        await require('../services/whatsappAutomation').applyTemplateStatusEvent(entry.id, value);
       } else if (
         change.field === 'account_update' &&
         value.event === 'PARTNER_REMOVED' &&
