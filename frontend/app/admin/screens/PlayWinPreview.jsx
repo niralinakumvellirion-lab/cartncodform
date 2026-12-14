@@ -205,9 +205,8 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
                     <b>Extra {top}% off</b>
                     <small>when you pay online</small>
                   </div>
-                  <p className="pwp-applied" style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: '#0C5132' }}>✓ Added to your cart — no need to copy it</p>
-                  <div className="pwp-code"><code>PLAY-7KQ2M9XA</code><span>Copy</span></div>
-                  <p>Pay online to use it. One use, valid for {s.codeDays || 7} day{Number(s.codeDays) === 1 ? '' : 's'}.</p>
+                  <p className="pwp-applied" style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: '#0C5132' }}>✓ Added to your cart</p>
+                  <p>Pay online at checkout · valid {s.codeDays || 7} day{Number(s.codeDays) === 1 ? '' : 's'}.</p>
                   <span className="pwp-btn">Go to cart</span>
                 </div>
               )}
@@ -239,9 +238,8 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
                     <b>Extra {top}% off</b>
                     <small>when you pay online</small>
                   </div>
-                  <p className="pwp-applied" style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: '#0C5132' }}>✓ Added to your cart — no need to copy it</p>
-                  <div className="pwp-code"><code>PLAY-7KQ2M9XA</code><span>Copy</span></div>
-                  <p>Pay online to use it. One use, valid for {s.codeDays || 7} day{Number(s.codeDays) === 1 ? '' : 's'}.</p>
+                  <p className="pwp-applied" style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: '#0C5132' }}>✓ Added to your cart</p>
+                  <p>Pay online at checkout · valid {s.codeDays || 7} day{Number(s.codeDays) === 1 ? '' : 's'}.</p>
                   <span className="pwp-btn">Go to cart</span>
                 </div>
               )}
@@ -290,9 +288,6 @@ const CSS = `
 .pwp-win{border-radius:10px;padding:8px 10px;margin-bottom:10px}
 .pwp-win small{display:block;font-size:11.5px}
 .pwp-win b{display:block;font-size:21px;font-weight:900;text-transform:uppercase}
-.pwp-code{display:flex;gap:6px;margin-bottom:8px}
-.pwp-code code{flex:1;border:2px dashed #111;border-radius:8px;padding:7px;text-align:center;font-weight:800;letter-spacing:.06em;background:#fff;font-family:inherit;font-size:14px}
-.pwp-code span{border:2px solid #111;border-radius:8px;padding:7px 9px;font-weight:700;font-size:12px;background:#fff}
 .pwp-basket{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);width:66px;height:34px;border:3px solid #111;border-radius:4px 4px 10px 10px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800}
 .pwp-foot{font-size:12px;color:#616161;margin:10px 0 0;text-align:center}
 .pwp-scratch{position:relative;width:240px;height:130px;border:3px solid #111;border-radius:14px;overflow:hidden;box-shadow:5px 5px 0 #111;background:#fff}

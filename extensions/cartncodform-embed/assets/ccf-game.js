@@ -1200,10 +1200,10 @@
     c.appendChild(label);
     c.appendChild(input);
     c.appendChild(consent);
-    var b = button(c, 'Get my code', function () {
+    var b = button(c, 'Apply my discount', function () {
       var email = String(input.value || '').trim();
       if (!EMAIL_RE.test(email)) { err.textContent = 'Please enter a valid email.'; input.focus(); return; }
-      if (!tick.checked) { err.textContent = 'Please tick the box to get your code.'; return; }
+      if (!tick.checked) { err.textContent = 'Please tick the box to apply your discount.'; return; }
       b.disabled = true;
       err.textContent = '';
       post('/claim', { sessionId: sessionId(), roundId: round.id, email: email, consent: true }).then(function (j) {
@@ -1224,7 +1224,9 @@
     win.appendChild(el('b', '', 'Extra ' + j.percent + '% off'));
     win.appendChild(el('small', '', 'when you pay online'));
     c.appendChild(win);
+    // Phase 99: the discount goes into the cart by itself, so no code is shown. The code appears only if that fails.
     var row = el('div', 'ccf-pw-code');
+    row.style.display = 'none';
     var code = el('code', '', j.code);
     var copy = el('button', '', 'Copy');
     copy.type = 'button';
@@ -1239,10 +1241,8 @@
     row.appendChild(copy);
     c.appendChild(row);
     var days = cfg.codeDays || 7;
-    c.appendChild(el('p', '', 'Pay online to use it · ' + days + ' day' + (days === 1 ? '' : 's') + ', one use.' + (j.reused ? ' Already sent to this email.' : '')));
-    if (demo) c.appendChild(el('p', 'ccf-pw-err', 'Sample code (preview only).'));
-    // Phase 99: the code is added to the cart by itself, so the shopper doesn't copy or type it. If that fails, the
-    // button applies it the old way (Shopify's /discount/CODE link).
+    c.appendChild(el('p', '', 'Pay online at checkout · valid ' + days + ' day' + (days === 1 ? '' : 's') + '.'));
+    // If adding fails, the button applies it the old way (Shopify's /discount/CODE link) and the code is shown.
     var applied = el('p', 'ccf-pw-applied', demo ? '✓ Added to your cart (preview)' : 'Adding it to your cart…');
     applied.setAttribute('role', 'status');
     c.insertBefore(applied, row);
@@ -1255,11 +1255,12 @@
     });
     if (!demo) {
       autoApply(j.code).then(function () {
-        applied.textContent = '✓ Added to your cart — no need to copy it';
+        applied.textContent = '✓ Added to your cart';
         applyBtn.textContent = 'Go to cart';
         isIn = true;
       }, function () {
-        applied.textContent = 'Tap “Apply to my cart” to use it.';
+        applied.textContent = 'Tap “Apply to my cart”, or use this code at checkout:';
+        row.style.display = '';
       });
     } else {
       applyBtn.textContent = 'Go to cart';

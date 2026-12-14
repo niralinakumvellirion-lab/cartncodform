@@ -99,18 +99,18 @@ test('full play: start on the server, countdown, finish, claim with email + cons
   expect(card().textContent).toContain('Extra 7% off');
 
   const email = document.getElementById('ccf-pw-email');
-  btn('Get my code').click();
+  btn('Apply my discount').click();
   expect(card().querySelector('.ccf-pw-err').textContent).toMatch(/valid email/);
   email.value = 'me@example.com';
-  btn('Get my code').click();
+  btn('Apply my discount').click();
   expect(card().querySelector('.ccf-pw-err').textContent).toMatch(/tick the box/);
   expect(calls).toHaveLength(2);
   card().querySelector('input[type="checkbox"]').checked = true;
-  btn('Get my code').click();
+  btn('Apply my discount').click();
   await flush();
   expect(calls[2]).toMatchObject({ path: '/claim', body: { email: 'me@example.com', consent: true } });
-  expect(card().querySelector('code').textContent).toBe('PLAY-ABCD2345');
-  expect(card().textContent).toContain('7 days, one use');
+  expect(card().querySelector('.ccf-pw-code').style.display).toBe('none'); // no code to copy: it goes into the cart
+  expect(card().textContent).toContain('Pay online at checkout · valid 7 days.');
   expect(btn('Play again for 10% off')).toBeTruthy();
 });
 
@@ -279,10 +279,9 @@ describe('preview mode (admin)', () => {
     expect(card().textContent).toMatch(/The wheel stopped on (5|7|10)% off!/);
     document.querySelector('#ccf-pw-email').value = 'a@b.co';
     document.querySelector('.ccf-pw-consent input').checked = true;
-    btn('Get my code').click();
+    btn('Apply my discount').click();
     for (let i = 0; i < 12; i++) await Promise.resolve();
-    expect(card().querySelector('code').textContent).toMatch(/^DEMO-[0-9A-F]{8}$/);
-    expect(card().textContent).toContain('Sample code (preview only).');
+    expect(card().querySelector('.ccf-pw-code').style.display).toBe('none');
     const before = window.location.href;
     expect(card().textContent).toContain('Added to your cart (preview)');
     btn('Go to cart').click();
@@ -420,7 +419,7 @@ describe('auto-apply (phase 99)', () => {
     await flush();
     document.getElementById('ccf-pw-email').value = 'me@example.com';
     card().querySelector('input[type="checkbox"]').checked = true;
-    btn('Get my code').click();
+    btn('Apply my discount').click();
     await flush();
   }
 
@@ -431,12 +430,14 @@ describe('auto-apply (phase 99)', () => {
     expect(d.opts).toMatchObject({ credentials: 'same-origin' });
     expect(card().textContent).toContain('Added to your cart');
     expect(btn('Go to cart')).toBeTruthy();
-    expect(card().querySelector('code').textContent).toBe('PLAY-ABCD2345'); // still shown, just in case
+    expect(card().querySelector('.ccf-pw-code').style.display).toBe('none'); // no code shown when it is in the cart
   });
 
   test('if adding fails, the Apply button stays', async () => {
     await toCode({ '/discount': false });
-    expect(card().textContent).toMatch(/Tap .Apply to my cart. to use it/);
+    expect(card().textContent).toMatch(/Tap .Apply to my cart., or use this code at checkout/);
+    expect(card().querySelector('.ccf-pw-code').style.display).toBe(''); // the code shows only now
+    expect(card().querySelector('code').textContent).toBe('PLAY-ABCD2345');
     expect(btn('Apply to my cart')).toBeTruthy();
     expect(btn('Go to cart')).toBeUndefined();
   });
@@ -495,7 +496,7 @@ describe('Fly the bag (phase 99)', () => {
     expect(card().textContent).toContain('Extra 10% off');
     document.getElementById('ccf-pw-email').value = 'me@example.com';
     card().querySelector('input[type="checkbox"]').checked = true;
-    btn('Get my code').click();
+    btn('Apply my discount').click();
     await flush();
     expect(btn('Play again for 15% off')).toBeTruthy();
   });
