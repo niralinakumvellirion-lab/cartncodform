@@ -661,6 +661,19 @@ export function raysLook(fields, phone) {
   };
 }
 
+// Phase 108z4: one sunburst for both devices. When the Mobile tab has its own
+// style but no sunburst of its own, phones use the computer's sunburst
+// (same rule in ccf-push.js ccfResolveStyle).
+export const RAYS_KEYS = ['ofBgEffect', 'ofRaysColor', 'ofRaysStrength', 'ofRaysCount', 'ofRaysSpeed'];
+export function withDesktopRays(mobileFields, desktopFields) {
+  const m = mobileFields || {};
+  if (Object.prototype.hasOwnProperty.call(m, 'ofBgEffect')) return m;
+  const d = desktopFields || {};
+  const out = { ...m };
+  RAYS_KEYS.forEach((k) => { if (Object.prototype.hasOwnProperty.call(d, k)) out[k] = d[k]; });
+  return out;
+}
+
 export function getStyle(styleId) {
   return POPUP_STYLES[styleId] || POPUP_STYLES.classic;
 }
