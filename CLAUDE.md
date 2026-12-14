@@ -3,7 +3,7 @@
 Claude Code reads this automatically. Keep it short and current.
 
 ## What this is
-Embedded Shopify app. Retention engine for small Indian D2C stores: web push + email, per-visitor decision engine, AI-written copy, COD order form. Single store per install. No WhatsApp/SMS sending in this version — one exception: Back in stock lets shoppers leave a WhatsApp number and the seller sends the alert by hand (wa.me link, no API).
+Embedded Shopify app. Retention engine for small Indian D2C stores: web push + email, per-visitor decision engine, AI-written copy, COD order form. Single store per install. WhatsApp Cloud API sending (from the seller's own number, we are a Meta Tech Provider) is being built in phases: `docs/whatsapp-cloud-api-plan.md`. Until phase W3 ships, Back in stock WhatsApp alerts are still sent by the seller by hand (wa.me link). No SMS.
 
 Product plan: `docs/cartncodform-v2-product-plan.md`. Target UI: `docs/cartncodform-v2-prototype.jsx`. Handover for chat: `CHAT_HANDOVER_V2.md`.
 
@@ -34,12 +34,14 @@ Product plan: `docs/cartncodform-v2-product-plan.md`. Target UI: `docs/cartncodf
 - Audit files: match length to the change. A one-line fix gets a five-line audit.
 
 ## Out of scope — do not add
-Flow builder · campaigns · email editor · segments UI · multi-store · WhatsApp sending/API (beyond the seller-sent Back in stock link) · SMS · ScriptTags · NextAuth
+Flow builder · campaigns · email editor · segments UI · multi-store · SMS · ScriptTags · NextAuth
 
 ## Key files
 - `backend/routes/webhooks.js` — all Shopify webhooks, HMAC verified
 - `backend/utils/automationEngine.js` — scheduling (being replaced by `brain.js` in Phase C)
 - `backend/server.js` — app setup + job poller
+- `backend/services/whatsappSender.js` — the only WhatsApp Cloud API send path (opt-out + connection gates)
+- `backend/routes/whatsappWebhook.js` — Meta webhook: delivery status, STOP/START, disconnect
 - `backend/models/` — one file per model
 - `frontend/app/admin/page.js` — current admin (being split per screen in Phase G)
 - `frontend/lib/api.js` — session-token fetch helper; use it for every admin call
