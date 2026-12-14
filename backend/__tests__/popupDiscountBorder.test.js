@@ -142,7 +142,7 @@ describe('store popup border', () => {
     expect(rays).not.toBeNull();
     expect(rays.style.pointerEvents).toBe('none');
     expect(rays.querySelector('.ccf-sk-rays-disc')).not.toBeNull();
-    expect(document.getElementById('ccf-sk-rays-styles').textContent).toMatch(/repeating-conic-gradient/);
+    expect(document.getElementById('ccf-sk-rays-styles').textContent).toMatch(/@keyframes ccfSkRays/);
     // sits behind the popup
     expect(rays.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     w.parentNode.removeChild(w);
@@ -197,32 +197,56 @@ describe('sunburst rays (phase 108z)', () => {
     show({ styleId: 'offer_coupon', styleFields: { ofBgEffect: 'off' } });
     expect(document.getElementById('ccf-sk-rays')).toBeNull();
   });
-  test('rays are strong enough to see over the dark backdrop', () => {
+  // Phase 108z3: the seller controls colour, strength, count and speed.
+  const white = (g) => parseFloat(g.match(/^repeating-conic-gradient\(rgba\(\d+,\d+,\d+,([0-9.]+)\)/)[1]);
+  test('automatic rays: clearly visible on desktop, softer white on phones', () => {
     show({ styleId: 'offer_clean', styleFields: { ofBgEffect: 'rays' } });
-    const css = document.getElementById('ccf-sk-rays-styles').textContent;
-    const light = css.match(/repeating-conic-gradient\(rgba\(255,255,255,([0-9.]+)\)/);
-    expect(light).not.toBeNull();
-    expect(parseFloat(light[1])).toBeGreaterThanOrEqual(0.2);
+    const look = window.__ccf_test.raysLook;
+    expect(white(look({}, false).background)).toBeGreaterThanOrEqual(0.2);
+    expect(white(look({}, true).background)).toBeLessThanOrEqual(0.14);
+    expect(look({}, false).seconds).toBe(60);
   });
-  test('phone rays have a softer white than desktop (phase 108z2)', () => {
-    show({ styleId: 'offer_sheet', styleFields: { ofBgEffect: 'rays' } }, WORDS, 375);
-    const css = document.getElementById('ccf-sk-rays-styles').textContent;
-    const phone = css.match(/@media \(max-width:600px\)\{\.ccf-sk-rays-disc\{background:(repeating-conic-gradient\([^}]+\))\}\}/);
-    expect(phone).not.toBeNull();
-    const white = (g) => parseFloat(g.match(/rgba\(255,255,255,([0-9.]+)\)/)[1]);
-    const desk = css.match(/\.ccf-sk-rays-disc\{[^}]*background:(repeating-conic-gradient\([^;]+\))/)[1];
-    expect(white(phone[1])).toBeLessThan(white(desk));
-    expect(white(phone[1])).toBeLessThanOrEqual(0.14);
-    expect(SETTINGS.match(/const CCF_RAYS_BG_PHONE = '([^']+)'/)[1]).toBe(phone[1]);
-    expect(SETTINGS).toMatch(/background: phone \? CCF_RAYS_BG_PHONE : CCF_RAYS_BG/);
+  test('seller choices change the rays', () => {
+    show({ styleId: 'offer_clean', styleFields: { ofBgEffect: 'rays' } });
+    const look = window.__ccf_test.raysLook;
+    const l = look({ ofRaysColor: '#FFCC00', ofRaysStrength: 'strong', ofRaysCount: '12', ofRaysSpeed: 'fast' }, true);
+    expect(l.background).toBe('repeating-conic-gradient(rgba(255,204,0,0.36) 0deg 15deg,rgba(0,0,0,0.14) 15deg 30deg)');
+    expect(l.seconds).toBe(20);
+    expect(look({ ofRaysSpeed: 'off' }, false).seconds).toBe(0);
+    expect(look({ ofRaysCount: '24' }, false).background).toContain('0deg 7.5deg');
+    // bad values fall back to the automatic look
+    expect(look({ ofRaysColor: 'red;x', ofRaysCount: '99', ofRaysStrength: 'max', ofRaysSpeed: 'warp' }, false))
+      .toEqual(look({}, false));
+  });
+  test('the store disc uses the seller choices', () => {
+    show({ styleId: 'offer_gift', styleFields: { ofBgEffect: 'rays', ofRaysSpeed: 'off' } });
+    const disc = document.querySelector('#ccf-sk-rays .ccf-sk-rays-disc');
+    expect(disc.style.animation).toBe('none');
+    show({ styleId: 'offer_gift', styleFields: { ofBgEffect: 'rays', ofRaysSpeed: 'slow' } });
+    expect(document.querySelector('#ccf-sk-rays .ccf-sk-rays-disc').style.animationDuration).toBe('120s');
   });
   test('admin preview draws the same rays as the store', () => {
     show({ styleId: 'offer_clean', styleFields: { ofBgEffect: 'rays' } });
+    const store = window.__ccf_test.raysLook;
+    const { raysLook } = require('../../frontend/app/admin/lib/popupStyles');
+    const cases = [{}, { ofRaysColor: '#123456', ofRaysStrength: 'soft', ofRaysCount: '24', ofRaysSpeed: 'slow' },
+      { ofRaysStrength: 'medium', ofRaysCount: '12', ofRaysSpeed: 'off' }, { ofRaysColor: 'nope', ofRaysCount: 7 }];
+    cases.forEach((c) => [true, false].forEach((ph) => expect(raysLook(c, ph)).toEqual(store(c, ph))));
     const css = document.getElementById('ccf-sk-rays-styles').textContent;
-    const bg = SETTINGS.match(/const CCF_RAYS_BG = '([^']+)'/)[1];
-    const mask = SETTINGS.match(/const CCF_RAYS_MASK = '([^']+)'/)[1];
-    expect(css).toContain(bg);
-    expect(css).toContain(mask);
+    expect(css).toContain(SETTINGS.match(/const CCF_RAYS_MASK = '([^']+)'/)[1]);
+  });
+  test('sunburst controls show only with rays on, and are saved only when valid', () => {
+    const { POPUP_STYLES } = require('../../frontend/app/admin/lib/popupStyles');
+    const keys = ['ofRaysColor', 'ofRaysStrength', 'ofRaysCount', 'ofRaysSpeed'];
+    ['offer_clean', 'offer_sheet', 'offer_coupon'].forEach((id) => {
+      const fields = POPUP_STYLES[id].extraFields.filter((f) => keys.includes(f.key));
+      expect(fields.map((f) => f.key)).toEqual(keys);
+      fields.forEach((f) => expect(f.showWhen).toEqual({ ofBgEffect: 'rays' }));
+    });
+    expect(sanitizeStyleFields({ ofRaysColor: '#FFCC00', ofRaysStrength: 'soft', ofRaysCount: '24', ofRaysSpeed: 'off' }))
+      .toMatchObject({ ofRaysColor: '#ffcc00', ofRaysStrength: 'soft', ofRaysCount: '24', ofRaysSpeed: 'off' });
+    const bad = sanitizeStyleFields({ ofRaysColor: 'red', ofRaysStrength: 'max', ofRaysCount: '99', ofRaysSpeed: 'warp' });
+    keys.forEach((k) => expect(bad).not.toHaveProperty(k));
   });
   test('admin draws the rays over the whole backdrop, for offer looks only', () => {
     expect(SETTINGS).toMatch(/indexOf\('offer_'\) === 0 && \(styleFields \|\| \{\}\)\.ofBgEffect === 'rays'/);
