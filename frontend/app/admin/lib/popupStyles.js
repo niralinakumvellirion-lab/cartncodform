@@ -651,21 +651,34 @@ const RAYS_STRENGTH = { soft: [0.12, 0.22], medium: [0.22, 0.18], strong: [0.36,
 const RAYS_SECONDS = { off: 0, slow: 120, medium: 60, fast: 20 };
 export function raysLook(fields, phone) {
   const F = fields || {};
-  const rgbOf = (v, def) => {
-    const hex = /^#[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : def;
-    return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',');
-  };
-  const rgb = rgbOf(F.ofRaysColor, '#ffffff');
-  const rgb2 = rgbOf(F.ofRaysColor2, '#000000');
-  const pick = RAYS_STRENGTH[F.ofRaysStrength] || (phone ? RAYS_STRENGTH.soft : [0.26, 0.18]);
-  // a picked second colour shows as clearly as the first
-  const a2 = rgb2 === '0,0,0' ? pick[1] : Math.max(pick[0], pick[1]);
-  const n = ['12', '18', '24'].indexOf(String(F.ofRaysCount)) !== -1 ? Number(F.ofRaysCount) : 18;
-  const deg = Math.round((360 / n / 2) * 100) / 100;
-  const sec = Object.prototype.hasOwnProperty.call(RAYS_SECONDS, F.ofRaysSpeed) ? RAYS_SECONDS[F.ofRaysSpeed] : 60;
+  // Phase 108z7: picked colours are drawn strongly so dark shades really
+  // show (seller's reference: dark grey and near-black rays). Same two
+  // colours: the second becomes a shade of the first so rays never vanish.
+  var hexOf = function (v, def) { return /^#[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : def; };
+  var toRgb = function (hex) { return [1, 3, 5].map(function (i) { return parseInt(hex.slice(i, i + 2), 16); }); };
+  var h1 = hexOf(F.ofRaysColor, '#ffffff');
+  var h2 = hexOf(F.ofRaysColor2, '#000000');
+  var c1 = toRgb(h1);
+  var c2 = toRgb(h2);
+  var custom = h1 !== '#ffffff' || h2 !== '#000000';
+  var a1, a2;
+  if (custom) {
+    var PICKED = { soft: 0.35, medium: 0.6, strong: 0.85 };
+    a1 = a2 = PICKED[F.ofRaysStrength] || (phone ? 0.5 : 0.6);
+    if (h1 === h2) {
+      var luma = 0.299 * c1[0] + 0.587 * c1[1] + 0.114 * c1[2];
+      c2 = c1.map(function (c) { return Math.round(luma < 128 ? c + (255 - c) * 0.22 : c * 0.7); });
+    }
+  } else {
+    var pick = RAYS_STRENGTH[F.ofRaysStrength] || (phone ? RAYS_STRENGTH.soft : [0.26, 0.18]);
+    a1 = pick[0]; a2 = pick[1];
+  }
+  var n = ['12', '18', '24'].indexOf(String(F.ofRaysCount)) !== -1 ? Number(F.ofRaysCount) : 18;
+  var deg = Math.round((360 / n / 2) * 100) / 100;
+  var sec = Object.prototype.hasOwnProperty.call(RAYS_SECONDS, F.ofRaysSpeed) ? RAYS_SECONDS[F.ofRaysSpeed] : 60;
   return {
-    background: 'repeating-conic-gradient(rgba(' + rgb + ',' + pick[0] + ') 0deg ' + deg + 'deg,rgba(' + rgb2 + ',' + a2 + ') ' + deg + 'deg ' + (deg * 2) + 'deg)',
-    seconds: sec,
+    background: 'repeating-conic-gradient(rgba(' + c1.join(',') + ',' + a1 + ') 0deg ' + deg + 'deg,rgba(' + c2.join(',') + ',' + a2 + ') ' + deg + 'deg ' + (deg * 2) + 'deg)',
+    seconds: sec
   };
 }
 
