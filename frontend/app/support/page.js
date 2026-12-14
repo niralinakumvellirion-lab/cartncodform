@@ -33,7 +33,7 @@ export default function SupportPage() {
             niralinakum.vellirion@gmail.com
           </a>
           <p className="text-sm text-gray-600 mt-4">
-            ShopiReachBoost, 253, Abhishek Arcade, Yogi Chows, Punagam, Surat, Gujarat 395010, India
+            ShopiReachBoost, 253, Abhishek Arcade, Yogi Chowk, Punagam, Surat, Gujarat 395010, India
           </p>
         </section>
 
