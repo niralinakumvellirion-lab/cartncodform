@@ -90,9 +90,10 @@ app.use(
 app.use(express.text({ type: 'text/plain' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Simple request logger.
+// Simple request logger. Tokens, codes, signatures and PII in the URL are redacted.
+const { redactUrl } = require('./utils/redactUrl');
 app.use((req, _res, next) => {
-  console.log(`[http] ${req.method} ${req.originalUrl}`);
+  console.log(`[http] ${req.method} ${redactUrl(req.originalUrl)}`);
   next();
 });
 
