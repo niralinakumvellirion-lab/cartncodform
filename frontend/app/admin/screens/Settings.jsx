@@ -4218,27 +4218,6 @@ export default function Settings({ shop, mode = 'settings' }) {
     }
   }
 
-  // Phase 108r: tier discount only for shoppers who filled the popup. Saves at once.
-  const tiersNeedDetails = popup.tiersNeedDetails === true;
-  async function toggleTiersNeedDetails() {
-    const next = !tiersNeedDetails;
-    setSwitchSaving(true);
-    setSwitchError('');
-    try {
-      await apiSend(`/api/profiles/${encodeURIComponent(shop)}/popup`, 'PATCH', { tiersNeedDetails: next });
-      setPopup((p) => ({ ...p, tiersNeedDetails: next }));
-      setBaseline((b) => {
-        if (b === null) return b;
-        const o = JSON.parse(b);
-        o.popup = { ...(o.popup || {}), tiersNeedDetails: next };
-        return JSON.stringify(o);
-      });
-    } catch (e) {
-      setSwitchError(e.message || 'Could not change the setting');
-    } finally {
-      setSwitchSaving(false);
-    }
-  }
   const popupSwitchCard = (
     <section className="st-card" aria-label="Popup on or off" style={{ padding: '12px 16px', marginBottom: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -4261,20 +4240,10 @@ export default function Settings({ shop, mode = 'settings' }) {
           <span style={{ position: 'absolute', top: 2, left: popupOn ? 22 : 2, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
         </button>
       </div>
+      {/* Phase 109b: always on, no switch — just say how it works. */}
       {popupOn && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10, paddingTop: 10, borderTop: '1px solid #f1f1f1' }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 600, color: '#303030' }}>Tier discount only after popup details</div>
-            <div style={{ fontSize: 12, color: '#616161', marginTop: 2 }}>
-              {tiersNeedDetails ? 'Shoppers fill the popup first, then the tier prices apply.' : 'Tier prices apply for every shopper.'}
-            </div>
-          </div>
-          <button type="button" role="switch" aria-checked={tiersNeedDetails}
-            aria-label="Tier discount only after popup details"
-            disabled={switchSaving || baseline === null} onClick={toggleTiersNeedDetails}
-            style={{ width: 44, height: 24, borderRadius: 12, border: 'none', padding: 0, cursor: switchSaving ? 'wait' : 'pointer', background: tiersNeedDetails ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0, opacity: baseline === null ? 0.6 : 1 }}>
-            <span style={{ position: 'absolute', top: 2, left: tiersNeedDetails ? 22 : 2, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
-          </button>
+        <div style={{ fontSize: 12, color: '#616161', marginTop: 10, paddingTop: 10, borderTop: '1px solid #f1f1f1' }}>
+          Tier prices unlock after shoppers fill the popup.
         </div>
       )}
     </section>

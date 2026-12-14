@@ -152,8 +152,8 @@ async function currencyFor(shop) {
 // Phase 108r: tier prices need the popup details (popup on + seller's choice).
 async function tiersNeedDetailsFor(shop) {
   try {
-    const s = await Store.findOne({ shopDomain: shop }).select('popup.enabled popup.tiersNeedDetails').lean();
-    return !!(s && s.popup && s.popup.tiersNeedDetails && s.popup.enabled !== false);
+    const s = await Store.findOne({ shopDomain: shop }).select('popup.enabled').lean();
+    return require('../utils/tiersNeedDetails').tiersNeedDetails(s); // Phase 109b: always on
   } catch (e) {
     return false;
   }
