@@ -289,7 +289,8 @@ async function syncOffers(shopDomain) {
 
   let native = store.offerDiscountMode === 'native';
   // Phase 108r: tier discount only for shoppers who filled the popup (popup must be on).
-  const fnOpts = { needsDetails: !!(store.popup && store.popup.tiersNeedDetails && store.popup.enabled !== false) };
+  // Phase 109b: always on (no seller switch) while the popup is on.
+  const fnOpts = { needsDetails: require('../utils/tiersNeedDetails').tiersNeedDetails(store) };
   let collectionPromise = null;
   const getCollectionId = () => {
     collectionPromise = collectionPromise || (store.allProductsCollectionId
@@ -329,4 +330,22 @@ async function removeOfferDiscount(shopDomain, discountId, nativeIds) {
   for (const id of ids) await deleteDiscount(shopDomain, token, id);
 }
 
-module.exports = { syncOffers, removeOfferDiscount };
+// Phase 109b: once per store, push the always-on rule to the checkout discount
+// (stores that had the old switch off still carry the old setting).
+async function resyncTiersNeedDetailsOnce(syncFn = syncOffers) {
+  const stores = await Store.find({ tiersRuleSyncedAt: null }).select('shopDomain').lean();
+  for (const s of stores) {
+    try {
+      const offers = await Offer.countDocuments({ shopDomain: s.shopDomain });
+      if (offers > 0) {
+        const r = await syncFn(s.shopDomain);
+        if (!r.synced) continue; // try again on the next start
+      }
+      await Store.updateOne({ shopDomain: s.shopDomain }, { $set: { tiersRuleSyncedAt: new Date() } });
+    } catch (e) {
+      console.error('[offerSync] tier rule resync failed:', e.message);
+    }
+  }
+}
+
+module.exports = { syncOffers, removeOfferDiscount, resyncTiersNeedDetailsOnce };

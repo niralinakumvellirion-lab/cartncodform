@@ -1319,6 +1319,11 @@ console.log('[automation] Scheduled job poller started (30s interval; nightly si
 async function start() {
   await connectDB();
   require('./utils/appCredentials').startBetaAppRefresh();
+  // Phase 109b: tier discount after popup details is always on — update older stores once.
+  setTimeout(() => {
+    require('./services/offerSync').resyncTiersNeedDetailsOnce()
+      .catch((e) => console.error('[offerSync] tier rule resync failed:', e.message));
+  }, 15000);
   if (process.env.NODE_ENV === 'production' && !isPartnerApiConfigured()) {
     console.warn('[billing] Partner API is not set up (SHOPIFY_PARTNER_ID, SHOPIFY_PARTNER_API_TOKEN, SHOPIFY_PARTNER_APP_ID): '
       + 'plan changes on Shopify App Pricing cannot be confirmed and cancellations are not noticed.');

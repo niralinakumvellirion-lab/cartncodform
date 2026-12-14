@@ -81,12 +81,15 @@ const storeSchema = new mongoose.Schema({
   lastSignalRunAt: { type: Date, default: null },
 
   // --- popup-customizer: storefront soft push prompt appearance ---
+  // Phase 109b: when the always-on tier rule was pushed to this store's checkout discount.
+  tiersRuleSyncedAt: { type: Date, default: null },
   popup: {
     // Phase 101 — seller's Popup on/off switch. Off: no sign-up popup and no
     // popup / product-page discount on the storefront.
     enabled: { type: Boolean, default: true },
     // Phase 108r: tier discounts only for shoppers who gave their details in
-    // the popup (cart attribute _ccf_details=1). Needs the popup on.
+    // the popup. Phase 109b: always on (utils/tiersNeedDetails.js); this old
+    // switch value is no longer read.
     tiersNeedDetails: { type: Boolean, default: false },
     position: {
       type: String,
