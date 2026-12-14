@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useMemo, useId } from 'react';
 import { Banner, Button } from '@shopify/polaris';
 import { apiGet, apiSend, BACKEND_URL } from '../../../lib/api';
+import { useWhatsAppStatus, WhatsAppSettingsCard, whatsappSummary } from './WhatsAppSettings';
 import { POPUP_STYLES, STYLE_ORDER, getStyle, getStyleFieldValue, resolveStyleId, MOBILE_ONLY_STYLE_IDS, resolveColorSource, raysLook, RAYS_KEYS, withDesktopRays } from '../lib/popupStyles';
 
 const DS = {
@@ -2735,6 +2736,8 @@ export default function Settings({ shop, mode = 'settings' }) {
   const [popupImageChanged, setPopupImageChanged] = useState(false);
   const [mobileImageChanged, setMobileImageChanged] = useState(false);
   const [pushCount, setPushCount] = useState(0);
+  // Phase W2: WhatsApp section, shown only when the backend says it is available (beta shops).
+  const wa = useWhatsAppStatus(popupMode ? '' : shop);
   const [emailCount, setEmailCount] = useState(0);
   const [showPopupCustomizer, setShowPopupCustomizer] = useState(popupMode);
   const [switchSaving, setSwitchSaving] = useState(false);
@@ -4263,6 +4266,9 @@ export default function Settings({ shop, mode = 'settings' }) {
     { id: 'voice', icon: 'voice', title: 'Your voice', summary: sum.voice, action: 'Edit', help: 'Every message is written in this voice. Change it and everything changes.', body: voiceCard },
     { id: 'often', icon: 'clock', title: 'How often', summary: sum.often, action: 'Edit', help: 'Most customers hear from you far less than this. These are ceilings, not targets.', body: howOftenCard },
     { id: 'channels', icon: 'send', title: 'Channels', summary: sum.channels, action: 'View', body: channelsCard },
+    ...(wa.data && wa.data.available
+      ? [{ id: 'whatsapp', icon: 'whatsapp', title: 'WhatsApp', summary: whatsappSummary(wa.data), action: 'Manage', help: 'Send order updates from your own WhatsApp Business number. Meta bills you for each message.', body: <WhatsAppSettingsCard shop={shop} data={wa.data} reload={wa.reload} setData={wa.setData} /> }]
+      : []),
   ];
 
   return (
@@ -4428,6 +4434,7 @@ const ST_ICONS = {
   voice: <path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5z" />,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   send: <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />,
+  whatsapp: <><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5z" /><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5" /></>,
 };
 
 const ST_CSS =

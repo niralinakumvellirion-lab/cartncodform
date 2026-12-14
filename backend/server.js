@@ -190,6 +190,8 @@ const whatsappRouter = require('./routes/whatsapp');
 app.use('/api/whatsapp', whatsappRouter);
 // Meta calls this (signed with META_APP_SECRET); see docs/whatsapp-cloud-api-plan.md.
 app.use('/api/meta/whatsapp', require('./routes/whatsappWebhook'));
+// Seller WhatsApp settings (phase W2): status, toggles, test send, connect/disconnect.
+app.use('/api/whatsapp-cloud', require('./routes/whatsappCloud'));
 const dashboardRouter = require('./routes/dashboard');
 app.use('/api/dashboard', dashboardRouter);
 const pushUsersRouter = require('./routes/pushUsers');

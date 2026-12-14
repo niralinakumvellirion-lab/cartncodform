@@ -1,0 +1,284 @@
+// Phase W2: seller WhatsApp settings routes (routes/whatsappCloud.js).
+process.env.APP_CREDENTIALS_KEY = require('crypto').randomBytes(32).toString('hex');
+
+jest.mock('../middleware/requireOwner', () => ({
+  requireAuth: (req, _res, next) => {
+    req.shopDomain = req.headers['x-test-shop'] || 'beta.myshopify.com';
+    next();
+  },
+  requireStoreOwner: (req, res, next) => {
+    if (req.shopDomain !== req.params.shopDomain) {
+      return res.status(403).json({ error: 'Not authorized for this store' });
+    }
+    next();
+  },
+}));
+
+jest.mock('../utils/whatsappCloud', () => {
+  const actual = jest.requireActual('../utils/whatsappCloud');
+  return { ...actual, sendTemplate: jest.fn(), getWabaPhoneNumber: jest.fn(), subscribeApp: jest.fn() };
+});
+
+const express = require('express');
+const { MongoMemoryServer } = require('mongodb-memory-server');
+const mongoose = require('mongoose');
+const WhatsAppAccount = require('../models/WhatsAppAccount');
+const WhatsAppMessage = require('../models/WhatsAppMessage');
+const WhatsAppOptOut = require('../models/WhatsAppOptOut');
+const { encryptSecret, decryptSecret } = require('../utils/appCredentials');
+const { sendTemplate, getWabaPhoneNumber, subscribeApp, WhatsAppApiError } = require('../utils/whatsappCloud');
+const router = require('../routes/whatsappCloud');
+
+const SHOP = 'beta.myshopify.com';
+const OTHER = 'other.myshopify.com';
+const WABA = '1920206902685580';
+const PNID = '1469284262945449';
+const TOKEN = 'EAAG-test-token-that-is-long-enough-1234567890';
+const PHONE = '+919876543210';
+
+let mongod;
+let server;
+let base;
+
+async function call(method, path, body, shop = SHOP) {
+  const res = await fetch(`${base}/api/whatsapp-cloud/${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'x-test-shop': shop },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  return { status: res.status, text, json: text ? JSON.parse(text) : null };
+}
+
+async function connectedAccount(extra = {}) {
+  return WhatsAppAccount.create({
+    shopDomain: SHOP, wabaId: WABA, phoneNumberId: PNID, displayPhoneNumber: '+1 555-645-8925',
+    verifiedName: 'Test Number', accessTokenEnc: encryptSecret(TOKEN), status: 'connected', connectedAt: new Date(),
+    ...extra,
+  });
+}
+
+beforeAll(async () => {
+  mongod = await MongoMemoryServer.create();
+  await mongoose.connect(mongod.getUri());
+  await Promise.all([WhatsAppAccount.init(), WhatsAppMessage.init(), WhatsAppOptOut.init()]);
+  const app = express();
+  app.use(express.json());
+  app.use('/api/whatsapp-cloud', router);
+  server = app.listen(0);
+  await new Promise((r) => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+}, 60000);
+
+afterAll(async () => {
+  await new Promise((r) => server.close(r));
+  await mongoose.disconnect();
+  await mongod.stop();
+}, 60000);
+
+beforeEach(async () => {
+  jest.clearAllMocks();
+  process.env.WHATSAPP_BETA_SHOPS = ` ${SHOP.toUpperCase()} , someone-else.myshopify.com`;
+  for (const col of Object.values(mongoose.connection.collections)) await col.deleteMany({});
+  sendTemplate.mockResolvedValue({ wamid: 'wamid.TEST' });
+  getWabaPhoneNumber.mockResolvedValue({ displayPhoneNumber: '+1 555-645-8925', verifiedName: 'Test Number' });
+  subscribeApp.mockResolvedValue(true);
+});
+
+describe('beta gate', () => {
+  test('a shop not in WHATSAPP_BETA_SHOPS sees available:false and every write is 404', async () => {
+    process.env.WHATSAPP_BETA_SHOPS = '';
+    expect((await call('GET', SHOP)).json).toEqual({ available: false });
+    expect((await call('PUT', `${SHOP}/messages`, { orderConfirmation: true })).status).toBe(404);
+    expect((await call('POST', `${SHOP}/test`, { phone: PHONE })).status).toBe(404);
+    expect((await call('POST', `${SHOP}/connect-token`, { wabaId: WABA, phoneNumberId: PNID, accessToken: TOKEN })).status).toBe(404);
+    expect((await call('POST', `${SHOP}/disconnect`, {})).status).toBe(404);
+    expect(getWabaPhoneNumber).not.toHaveBeenCalled();
+  });
+
+  test("another store's settings are refused (requireStoreOwner)", async () => {
+    expect((await call('GET', OTHER)).status).toBe(403);
+    expect((await call('POST', `${OTHER}/disconnect`, {})).status).toBe(403);
+  });
+});
+
+describe('GET status', () => {
+  test('beta shop with no account: not connected, everything off, zero counts', async () => {
+    const { status, json } = await call('GET', SHOP);
+    expect(status).toBe(200);
+    expect(json).toEqual({
+      available: true,
+      connectWithToken: true,
+      account: { status: 'disconnected' },
+      messages: { orderConfirmation: false, abandonedCart: false, backInStock: false },
+      stats: { sent: 0, delivered: 0, read: 0, failed: 0 },
+      optOuts: 0,
+    });
+  });
+
+  test('counts the last 30 days by furthest status and never returns the token', async () => {
+    await connectedAccount({ messages: { abandonedCart: true } });
+    const old = new Date(Date.now() - 40 * 24 * 3600 * 1000);
+    await WhatsAppMessage.create([
+      { shopDomain: SHOP, phone: PHONE, kind: 'test', wamid: 'w1', status: 'sent' },
+      { shopDomain: SHOP, phone: PHONE, kind: 'test', wamid: 'w2', status: 'delivered' },
+      { shopDomain: SHOP, phone: PHONE, kind: 'test', wamid: 'w3', status: 'read' },
+      { shopDomain: SHOP, phone: PHONE, kind: 'test', status: 'failed' },
+      { shopDomain: SHOP, phone: PHONE, kind: 'test', wamid: 'w4', status: 'read', createdAt: old },
+      { shopDomain: OTHER, phone: PHONE, kind: 'test', wamid: 'w5', status: 'read' },
+    ]);
+    await WhatsAppOptOut.create({ shopDomain: SHOP, phone: PHONE, source: 'reply_stop' });
+    const { json, text } = await call('GET', SHOP);
+    expect(json.stats).toEqual({ sent: 3, delivered: 2, read: 1, failed: 1 });
+    expect(json.optOuts).toBe(1);
+    expect(json.messages).toEqual({ orderConfirmation: false, abandonedCart: true, backInStock: false });
+    expect(json.account).toMatchObject({ status: 'connected', displayPhoneNumber: '+1 555-645-8925', phoneNumberId: PNID });
+    expect(text).not.toContain('accessTokenEnc');
+    expect(text).not.toContain(TOKEN);
+  });
+});
+
+describe('PUT messages', () => {
+  test('needs a connected account', async () => {
+    const r = await call('PUT', `${SHOP}/messages`, { orderConfirmation: true });
+    expect(r.status).toBe(409);
+  });
+
+  test('accepts only known keys with true/false', async () => {
+    await connectedAccount();
+    for (const bad of [{}, { orderConfirmation: 'yes' }, { marketing: true }, { orderConfirmation: true, $where: true }]) {
+      expect((await call('PUT', `${SHOP}/messages`, bad)).status).toBe(400);
+    }
+  });
+
+  test('saves the switches it was sent and leaves the others', async () => {
+    await connectedAccount({ messages: { backInStock: true } });
+    const r = await call('PUT', `${SHOP}/messages`, { orderConfirmation: true });
+    expect(r.status).toBe(200);
+    expect(r.json.messages).toEqual({ orderConfirmation: true, abandonedCart: false, backInStock: true });
+    const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(saved.messages).toMatchObject({ orderConfirmation: true, backInStock: true });
+  });
+});
+
+describe('POST test', () => {
+  test("sends Meta's hello_world (en_US) from the shop's number and logs a test row", async () => {
+    await connectedAccount();
+    const r = await call('POST', `${SHOP}/test`, { phone: '98765 43210' });
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ sent: true });
+    expect(sendTemplate).toHaveBeenCalledWith(expect.objectContaining({
+      phoneNumberId: PNID, accessToken: TOKEN, to: PHONE, name: 'hello_world', language: 'en_US',
+    }));
+    expect(await WhatsAppMessage.countDocuments({ shopDomain: SHOP, kind: 'test', status: 'sent' })).toBe(1);
+  });
+
+  test('allows 5 test messages an hour', async () => {
+    await connectedAccount();
+    await WhatsAppMessage.create(Array.from({ length: 5 }, (_, i) => (
+      { shopDomain: SHOP, phone: PHONE, kind: 'test', wamid: `w${i}`, status: 'sent' }
+    )));
+    const r = await call('POST', `${SHOP}/test`, { phone: PHONE });
+    expect(r.status).toBe(429);
+    expect(sendTemplate).not.toHaveBeenCalled();
+  });
+
+  test('plain errors: bad number, not connected, opted out, Meta test-number rule', async () => {
+    expect((await call('POST', `${SHOP}/test`, { phone: '' })).status).toBe(400);
+    expect((await call('POST', `${SHOP}/test`, { phone: PHONE })).json.error).toBe('Connect WhatsApp first.');
+    await connectedAccount();
+    expect((await call('POST', `${SHOP}/test`, { phone: '12' })).status).toBe(400);
+
+    await WhatsAppOptOut.create({ shopDomain: SHOP, phone: PHONE, source: 'reply_stop' });
+    const stopped = await call('POST', `${SHOP}/test`, { phone: PHONE });
+    expect(stopped.status).toBe(409);
+    expect(stopped.json.error).toMatch(/replied STOP/);
+    await WhatsAppOptOut.deleteMany({});
+
+    sendTemplate.mockRejectedValueOnce(new WhatsAppApiError(131030, 'Recipient phone number not in allowed list', 400));
+    const notAllowed = await call('POST', `${SHOP}/test`, { phone: PHONE });
+    expect(notAllowed.status).toBe(502);
+    expect(notAllowed.json.error).toMatch(/added as recipients/);
+    expect(notAllowed.text).not.toContain(PHONE);
+  });
+});
+
+describe('POST connect-token', () => {
+  const body = { wabaId: WABA, phoneNumberId: PNID, accessToken: TOKEN };
+
+  test('checks the number with Meta, subscribes webhooks and stores the token encrypted', async () => {
+    const r = await call('POST', `${SHOP}/connect-token`, body);
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ connected: true, webhookSubscribed: true });
+    expect(r.text).not.toContain(TOKEN);
+    expect(getWabaPhoneNumber).toHaveBeenCalledWith({ wabaId: WABA, phoneNumberId: PNID, accessToken: TOKEN });
+    expect(subscribeApp).toHaveBeenCalledWith({ wabaId: WABA, accessToken: TOKEN });
+
+    const raw = await mongoose.connection.collection('whatsappaccounts').findOne({ shopDomain: SHOP });
+    expect(raw.status).toBe('connected');
+    expect(raw.displayPhoneNumber).toBe('+1 555-645-8925');
+    expect(raw.accessTokenEnc).not.toContain(TOKEN);
+    expect(decryptSecret(raw.accessTokenEnc)).toBe(TOKEN);
+    expect(raw.lastError).toBeNull();
+  });
+
+  test('rejects bad input before calling Meta', async () => {
+    for (const bad of [
+      { ...body, wabaId: 'abc' },
+      { ...body, phoneNumberId: '1/2' },
+      { ...body, accessToken: 'short' },
+      { ...body, accessToken: 'has spaces in it but is long enough' },
+      { ...body, accessToken: { $ne: null } },
+    ]) {
+      expect((await call('POST', `${SHOP}/connect-token`, bad)).status).toBe(400);
+    }
+    expect(getWabaPhoneNumber).not.toHaveBeenCalled();
+  });
+
+  test("says why Meta refused, and when the number isn't in the WABA", async () => {
+    getWabaPhoneNumber.mockRejectedValueOnce(new WhatsAppApiError(190, 'Invalid OAuth access token.', 401));
+    const expired = await call('POST', `${SHOP}/connect-token`, body);
+    expect(expired.status).toBe(400);
+    expect(expired.json.error).toMatch(/not valid or has expired/);
+
+    getWabaPhoneNumber.mockResolvedValueOnce(null);
+    const missing = await call('POST', `${SHOP}/connect-token`, body);
+    expect(missing.status).toBe(400);
+    expect(missing.json.error).toMatch(/not in this WhatsApp Business Account/);
+    expect(await WhatsAppAccount.countDocuments()).toBe(0);
+  });
+
+  test('still connects when the webhook subscription fails, and says so', async () => {
+    subscribeApp.mockRejectedValueOnce(new WhatsAppApiError(200, 'Permissions error', 403));
+    const r = await call('POST', `${SHOP}/connect-token`, body);
+    expect(r.json).toEqual({ connected: true, webhookSubscribed: false });
+    const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(saved.lastError).toMatch(/webhook subscription failed/);
+  });
+
+  test('a number already connected to another store is refused', async () => {
+    await WhatsAppAccount.create({ shopDomain: OTHER, phoneNumberId: PNID, status: 'connected' });
+    const r = await call('POST', `${SHOP}/connect-token`, body);
+    expect(r.status).toBe(409);
+    expect(await WhatsAppAccount.countDocuments({ shopDomain: SHOP })).toBe(0);
+  });
+});
+
+describe('POST disconnect', () => {
+  test('deletes the token and keeps the row as disconnected', async () => {
+    await connectedAccount();
+    const r = await call('POST', `${SHOP}/disconnect`, {});
+    expect(r.json).toEqual({ disconnected: true });
+    const raw = await mongoose.connection.collection('whatsappaccounts').findOne({ shopDomain: SHOP });
+    expect(raw.status).toBe('disconnected');
+    expect(raw.accessTokenEnc).toBeNull();
+    expect((await call('GET', SHOP)).json.account.status).toBe('disconnected');
+  });
+});
+
+describe('helpers', () => {
+  test('beta list is trimmed and lower-cased', () => {
+    process.env.WHATSAPP_BETA_SHOPS = ' A.myshopify.com,,b.myshopify.com ';
+    expect([...router._helpers.betaShops()]).toEqual(['a.myshopify.com', 'b.myshopify.com']);
+  });
+});
