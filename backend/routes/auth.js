@@ -18,6 +18,10 @@ const { tierFromSubscriptionName } = require('../utils/plans');
 
 const router = express.Router();
 
+// A shop's own *.myshopify.com host. The OAuth code exchange POSTs our client
+// secret to https://<shop>/admin/oauth/access_token, so nothing else may pass.
+const SHOP_RE = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
+
 // Embedded-app URL handle in Shopify admin. Live: 'cartncod-form'. The dev app sets
 // SHOPIFY_APP_HANDLE in backend/.env.dev (see utils/appHandle.js).
 const { APP_HANDLE } = require('../utils/appHandle');
@@ -46,7 +50,7 @@ router.get('/install', async (req, res) => {
   try {
     const shop = (req.query.shop || process.env.SHOP_DOMAIN || '').toString().trim().toLowerCase();
 
-    if (!shop || !/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop)) {
+    if (!shop || !SHOP_RE.test(shop)) {
       return res.status(400).json({ error: 'Missing or invalid ?shop=your-store.myshopify.com' });
     }
 
@@ -97,23 +101,35 @@ router.get('/callback', async (req, res) => {
   try {
     const { shop, code, state } = req.query;
 
-    if (!shop || !code || !state) {
+    // Plain strings only: express parses ?state[$ne]=x into an object, which
+    // would reach Mongo below as a query operator.
+    if (
+      typeof shop !== 'string' || typeof code !== 'string' || typeof state !== 'string' ||
+      !shop || !code || !state
+    ) {
       return res.status(400).json({ error: 'Missing shop, code or state in callback' });
     }
 
-    // Validate + consume the state nonce (single use).
+    // Normalise: lowercase, no surrounding whitespace, no trailing slash.
+    const shopDomain = shop.trim().toLowerCase().replace(/\/+$/, '');
+    if (!SHOP_RE.test(shopDomain)) {
+      return res.status(400).json({ error: 'Invalid shop' });
+    }
+
+    // Shopify signs every OAuth redirect. No valid signature, no install.
+    // Checked before the state is consumed so a forged request can't burn it.
+    if (!verifyHmac(req.query)) {
+      console.warn(`[auth] HMAC verification failed for ${shopDomain} — rejected`);
+      return res.status(401).json({ error: 'Invalid signature' });
+    }
+
+    // Validate + consume the state nonce (single use). It must belong to the
+    // shop that started this install.
     const savedState = await OAuthState.findOneAndDelete({ nonce: state });
-    if (!savedState) {
+    if (!savedState || savedState.shop !== shopDomain) {
       return res.status(400).json({ error: 'Invalid or expired OAuth state' });
     }
 
-    // Validate HMAC (skipped gracefully if secret missing, but logged).
-    if (!verifyHmac(req.query)) {
-      console.warn(`[auth] HMAC verification failed for ${shop} — continuing in dev mode`);
-    }
-
-    // Normalise: lowercase, no surrounding whitespace, no trailing slash.
-    const shopDomain = shop.toString().trim().toLowerCase().replace(/\/+$/, '');
     const tokenData = await exchangeCodeForToken(shopDomain, code);
     const accessToken = tokenData.access_token;
     const accessTokenExpiresAt = tokenData.expires_in

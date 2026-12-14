@@ -13,10 +13,20 @@ const SCOPES = /^[a-z_,]+$/.test(process.env.SHOPIFY_SCOPES || '')
   : DEFAULT_SCOPES;
 const API_VERSION = '2026-10';
 
+// Only a shop's own *.myshopify.com host may receive our client id/secret.
+const SHOP_DOMAIN_RE = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
+
+function assertShopDomain(shop) {
+  if (typeof shop !== 'string' || !SHOP_DOMAIN_RE.test(shop)) {
+    throw new Error('Refusing OAuth request to a non-myshopify.com host');
+  }
+}
+
 /**
  * Build the Shopify OAuth authorization URL the merchant is redirected to.
  */
 function buildAuthUrl(shop, redirectUri, state) {
+  assertShopDomain(shop);
   const params = new URLSearchParams({
     client_id: appForShop(shop).clientId,
     scope: SCOPES,
@@ -137,6 +147,7 @@ async function exchangeCodeForToken(shop, code) {
  * to the shop's app (its early-access app, else the main app).
  */
 async function postTokenRequest(shop, params, app = appForShop(shop)) {
+  assertShopDomain(shop);
   const { data } = await axios.post(
     `https://${shop}/admin/oauth/access_token`,
     new URLSearchParams({
