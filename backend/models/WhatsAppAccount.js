@@ -22,6 +22,12 @@ const WhatsAppAccountSchema = new mongoose.Schema({
     index: true,
   },
   lastError: { type: String, default: null },
+  // Automatic messages the seller switched on (phase W2 saves them, W3 sends them). Default off.
+  messages: {
+    orderConfirmation: { type: Boolean, default: false },
+    abandonedCart: { type: Boolean, default: false },
+    backInStock: { type: Boolean, default: false },
+  },
   connectedAt: { type: Date, default: null },
   disconnectedAt: { type: Date, default: null },
   updatedAt: { type: Date, default: Date.now },

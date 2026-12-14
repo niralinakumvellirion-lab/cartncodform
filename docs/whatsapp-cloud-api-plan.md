@@ -30,5 +30,19 @@ Meta app: ShopiReachBoost (app ID 2205743563355364), business portfolio "Shopi R
   webhook settings.
 - `APP_CREDENTIALS_KEY`: 32-byte key (64 hex chars) already used for early-access app secrets.
 - `WHATSAPP_GRAPH_VERSION` (optional): defaults to `v25.0`.
+- `WHATSAPP_BETA_SHOPS`: comma-separated shop domains that see Settings > WhatsApp (W2). Empty = hidden
+  for everyone. Remove once Embedded Signup (W4) is live.
 
 Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook`
+
+## W2: seller settings (done)
+- Admin: Settings > WhatsApp (`frontend/app/admin/screens/WhatsAppSettings.jsx`), shown only for
+  `WHATSAPP_BETA_SHOPS`.
+- Routes `routes/whatsappCloud.js` at `/api/whatsapp-cloud/:shopDomain` (requireAuth + requireStoreOwner):
+  `GET` status, `PUT /messages` switches (orderConfirmation, abandonedCart, backInStock; stored on
+  `WhatsAppAccount.messages`, default off, read by W3), `POST /test` (Meta's `hello_world`, en_US,
+  5 per hour), `POST /connect-token`, `POST /disconnect`.
+- Connect with an access token (beta bridge until W4): the seller pastes WABA ID, phone number ID and
+  a token in their own admin. The backend checks the number belongs to the WABA
+  (`GET /{waba}/phone_numbers`), subscribes our app to the WABA (`POST /{waba}/subscribed_apps`) and
+  stores the token encrypted. W4 replaces this with Embedded Signup and the same storage.

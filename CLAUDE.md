@@ -42,6 +42,7 @@ Flow builder · campaigns · email editor · segments UI · multi-store · SMS �
 - `backend/server.js` — app setup + job poller
 - `backend/services/whatsappSender.js` — the only WhatsApp Cloud API send path (opt-out + connection gates)
 - `backend/routes/whatsappWebhook.js` — Meta webhook: delivery status, STOP/START, disconnect
+- `backend/routes/whatsappCloud.js` — seller WhatsApp settings API (beta: `WHATSAPP_BETA_SHOPS`); UI in `frontend/app/admin/screens/WhatsAppSettings.jsx`
 - `backend/models/` — one file per model
 - `frontend/app/admin/page.js` — current admin (being split per screen in Phase G)
 - `frontend/lib/api.js` — session-token fetch helper; use it for every admin call

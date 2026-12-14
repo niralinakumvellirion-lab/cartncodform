@@ -1,0 +1,288 @@
+'use client';
+
+// Phase W2: Settings > WhatsApp. Shows the seller's WhatsApp Cloud API connection, a test message,
+// and which automatic messages are on. The backend decides everything (routes/whatsappCloud.js);
+// this file only fetches and renders. Hidden unless the backend says `available` (beta shops).
+import { useState, useEffect, useCallback } from 'react';
+import { Banner, Button } from '@shopify/polaris';
+import { apiGet, apiSend } from '../../../lib/api';
+
+export const WA_MESSAGE_TYPES = [
+  {
+    key: 'orderConfirmation',
+    label: 'Order confirmation',
+    help: 'Right after an order is placed, with the order number and total.',
+  },
+  {
+    key: 'abandonedCart',
+    label: 'Abandoned cart',
+    help: 'One reminder when a customer leaves items in the cart.',
+  },
+  {
+    key: 'backInStock',
+    label: 'Back in stock',
+    help: 'When a product a customer asked about is available again.',
+  },
+];
+
+function base(shop) {
+  return `/api/whatsapp-cloud/${encodeURIComponent(shop)}`;
+}
+
+/** Loads the WhatsApp status once per shop. `data` stays null until loaded or on error. */
+export function useWhatsAppStatus(shop) {
+  const [data, setData] = useState(null);
+  const reload = useCallback(async () => {
+    if (!shop) return;
+    try {
+      const d = await apiGet(base(shop));
+      setData(d && typeof d === 'object' ? d : null);
+    } catch {
+      setData(null);
+    }
+  }, [shop]);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+  return { data, reload, setData };
+}
+
+/** One-line summary for the Settings section header. */
+export function whatsappSummary(data) {
+  if (!data || !data.available) return '';
+  const a = data.account || {};
+  if (a.status === 'connected') {
+    const on = WA_MESSAGE_TYPES.filter((m) => data.messages && data.messages[m.key]).length;
+    return `Connected · ${a.displayPhoneNumber || a.verifiedName || 'your number'} · ${on} of ${WA_MESSAGE_TYPES.length} messages on`;
+  }
+  if (a.status === 'error') return 'Needs attention · connect again';
+  return 'Not connected · send from your own WhatsApp Business number';
+}
+
+const CSS =
+  '.wa-block{padding:12px 0;border-top:1px solid #EBEBEB}' +
+  '.wa-block:first-child{border-top:0;padding-top:0}' +
+  '.wa-h{font-size:13px;font-weight:650;color:#303030;margin:0 0 6px}' +
+  '.wa-p{font-size:13px;line-height:20px;color:#616161;margin:0 0 8px}' +
+  '.wa-status{display:flex;align-items:center;gap:8px;font-size:13px;color:#303030}' +
+  '.wa-dot{width:8px;height:8px;border-radius:50%;background:#d1d5db;flex-shrink:0}' +
+  '.wa-dot.is-on{background:#16a34a}.wa-dot.is-err{background:#d72c0d}' +
+  '.wa-row{display:flex;gap:10px;align-items:flex-start;padding:6px 0}' +
+  '.wa-row input[type=checkbox]{margin-top:3px;width:16px;height:16px;accent-color:#303030}' +
+  '.wa-row label{font-size:13px;color:#303030;font-weight:550}' +
+  '.wa-row .wa-p{margin:0}' +
+  '.wa-field{display:flex;flex-direction:column;gap:4px;margin:0 0 10px}' +
+  '.wa-field label{font-size:13px;color:#303030;font-weight:550}' +
+  '.wa-field input{height:34px;border:1px solid #8A8A8A;border-radius:8px;padding:0 10px;font-size:13px;font-family:inherit;max-width:360px}' +
+  '.wa-inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}' +
+  '.wa-inline input{height:34px;border:1px solid #8A8A8A;border-radius:8px;padding:0 10px;font-size:13px;font-family:inherit;width:220px}' +
+  '.wa-ok{font-size:13px;color:#0C5132;margin:8px 0 0}' +
+  '.wa-err{font-size:13px;color:#8E1F0B;background:#FEE9E8;border-radius:8px;padding:8px 12px;margin:8px 0 0;overflow-wrap:anywhere}';
+
+export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
+  const account = (data && data.account) || {};
+  const connected = account.status === 'connected';
+  const messages = (data && data.messages) || {};
+  const stats = (data && data.stats) || {};
+
+  const [toggleErr, setToggleErr] = useState('');
+  const [savingKey, setSavingKey] = useState('');
+  const [testPhone, setTestPhone] = useState('');
+  const [testBusy, setTestBusy] = useState(false);
+  const [testMsg, setTestMsg] = useState({ ok: '', err: '' });
+  const [form, setForm] = useState({ wabaId: '', phoneNumberId: '', accessToken: '' });
+  const [connectBusy, setConnectBusy] = useState(false);
+  const [connectErr, setConnectErr] = useState('');
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [disconnectErr, setDisconnectErr] = useState('');
+
+  async function toggle(key) {
+    const next = !messages[key];
+    setSavingKey(key);
+    setToggleErr('');
+    try {
+      const res = await apiSend(`${base(shop)}/messages`, 'PUT', { [key]: next });
+      if (setData && res && res.messages) setData((d) => (d ? { ...d, messages: res.messages } : d));
+      else await reload();
+    } catch (err) {
+      setToggleErr(err.message || 'Could not save. Try again.');
+    } finally {
+      setSavingKey('');
+    }
+  }
+
+  async function sendTest(e) {
+    e.preventDefault();
+    setTestBusy(true);
+    setTestMsg({ ok: '', err: '' });
+    try {
+      await apiSend(`${base(shop)}/test`, 'POST', { phone: testPhone });
+      setTestMsg({ ok: 'Sent. Check WhatsApp on that phone.', err: '' });
+      reload();
+    } catch (err) {
+      setTestMsg({ ok: '', err: err.message || 'Could not send. Try again.' });
+    } finally {
+      setTestBusy(false);
+    }
+  }
+
+  async function connect(e) {
+    e.preventDefault();
+    setConnectBusy(true);
+    setConnectErr('');
+    try {
+      await apiSend(`${base(shop)}/connect-token`, 'POST', form);
+      await reload();
+    } catch (err) {
+      setConnectErr(err.message || 'Could not connect. Check the IDs and the token.');
+    } finally {
+      // The token never stays in the page after an attempt.
+      setForm((f) => ({ ...f, accessToken: '' }));
+      setConnectBusy(false);
+    }
+  }
+
+  async function disconnect() {
+    setDisconnectErr('');
+    try {
+      await apiSend(`${base(shop)}/disconnect`, 'POST', {});
+      setConfirmDisconnect(false);
+      await reload();
+    } catch (err) {
+      setDisconnectErr(err.message || 'Could not disconnect. Try again.');
+    }
+  }
+
+  const statusText = connected
+    ? `Connected: ${account.displayPhoneNumber || 'your number'}${account.verifiedName ? ` (${account.verifiedName})` : ''}`
+    : account.status === 'error'
+      ? 'Needs attention'
+      : 'Not connected';
+
+  return (
+    <div>
+      <style>{CSS}</style>
+
+      <div className="wa-block">
+        <div className="wa-status" role="status">
+          <span className={`wa-dot${connected ? ' is-on' : account.status === 'error' ? ' is-err' : ''}`} aria-hidden="true" />
+          <span>{statusText}</span>
+        </div>
+        {account.status === 'error' ? (
+          <div style={{ marginTop: 10 }}>
+            <Banner tone="critical" title="WhatsApp stopped sending">
+              <p>{account.lastError || 'Meta rejected the access token.'} Connect again to keep sending.</p>
+            </Banner>
+          </div>
+        ) : null}
+        {connected ? (
+          <p className="wa-p" style={{ marginTop: 8 }}>
+            Last 30 days: {stats.sent || 0} sent · {stats.delivered || 0} delivered · {stats.read || 0} read ·{' '}
+            {stats.failed || 0} failed · {data.optOuts || 0} replied STOP
+          </p>
+        ) : null}
+      </div>
+
+      {connected ? (
+        <>
+          <div className="wa-block">
+            <h3 className="wa-h">Automatic messages</h3>
+            <p className="wa-p">Sent from your number, only to customers who agreed. Anyone who replies STOP gets nothing more.</p>
+            {WA_MESSAGE_TYPES.map((m) => {
+              const id = `wa-msg-${m.key}`;
+              return (
+                <div className="wa-row" key={m.key}>
+                  <input
+                    id={id}
+                    type="checkbox"
+                    checked={!!messages[m.key]}
+                    disabled={savingKey !== ''}
+                    onChange={() => toggle(m.key)}
+                  />
+                  <div>
+                    <label htmlFor={id}>{m.label}</label>
+                    <p className="wa-p">{m.help}</p>
+                  </div>
+                </div>
+              );
+            })}
+            {toggleErr ? <p className="wa-err" role="alert">{toggleErr}</p> : null}
+          </div>
+
+          <form className="wa-block" onSubmit={sendTest}>
+            <h3 className="wa-h">Send a test message</h3>
+            <p className="wa-p">Sends Meta&apos;s &quot;hello_world&quot; message to your own phone.</p>
+            <div className="wa-inline">
+              <label htmlFor="wa-test-phone" style={{ position: 'absolute', left: -9999 }}>Your WhatsApp number</label>
+              <input
+                id="wa-test-phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="+91 98765 43210"
+                value={testPhone}
+                onChange={(e) => setTestPhone(e.target.value)}
+              />
+              <Button submit loading={testBusy} disabled={!testPhone.trim()}>Send test</Button>
+            </div>
+            {testMsg.ok ? <p className="wa-ok" role="status">{testMsg.ok}</p> : null}
+            {testMsg.err ? <p className="wa-err" role="alert">{testMsg.err}</p> : null}
+          </form>
+
+          <div className="wa-block">
+            {confirmDisconnect ? (
+              <>
+                <p className="wa-p">Disconnect WhatsApp? Messages stop at once and the access token is deleted.</p>
+                <div className="wa-inline">
+                  <Button tone="critical" onClick={disconnect}>Yes, disconnect</Button>
+                  <Button onClick={() => setConfirmDisconnect(false)}>Cancel</Button>
+                </div>
+              </>
+            ) : (
+              <Button onClick={() => setConfirmDisconnect(true)}>Disconnect</Button>
+            )}
+            {disconnectErr ? <p className="wa-err" role="alert">{disconnectErr}</p> : null}
+          </div>
+        </>
+      ) : null}
+
+      {!connected && data && data.connectWithToken ? (
+        <form className="wa-block" onSubmit={connect} autoComplete="off">
+          <h3 className="wa-h">Connect with an access token</h3>
+          <p className="wa-p">
+            For testing until the &quot;Connect WhatsApp&quot; button is ready. Find these in your Meta app under
+            WhatsApp &gt; API Setup.
+          </p>
+          <div className="wa-field">
+            <label htmlFor="wa-waba">WhatsApp Business Account ID</label>
+            <input id="wa-waba" inputMode="numeric" value={form.wabaId} onChange={(e) => setForm({ ...form, wabaId: e.target.value })} />
+          </div>
+          <div className="wa-field">
+            <label htmlFor="wa-pnid">Phone number ID</label>
+            <input id="wa-pnid" inputMode="numeric" value={form.phoneNumberId} onChange={(e) => setForm({ ...form, phoneNumberId: e.target.value })} />
+          </div>
+          <div className="wa-field">
+            <label htmlFor="wa-token">Access token</label>
+            <input
+              id="wa-token"
+              type="password"
+              autoComplete="new-password"
+              spellCheck={false}
+              value={form.accessToken}
+              onChange={(e) => setForm({ ...form, accessToken: e.target.value })}
+            />
+          </div>
+          <Button
+            submit
+            variant="primary"
+            loading={connectBusy}
+            disabled={!form.wabaId.trim() || !form.phoneNumberId.trim() || !form.accessToken.trim()}
+          >
+            Connect
+          </Button>
+          {connectErr ? <p className="wa-err" role="alert">{connectErr}</p> : null}
+        </form>
+      ) : null}
+    </div>
+  );
+}

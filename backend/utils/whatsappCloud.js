@@ -60,9 +60,60 @@ async function sendTemplate({ phoneNumberId, accessToken, to, name, language = '
     );
     return { wamid: (data && data.messages && data.messages[0] && data.messages[0].id) || null };
   } catch (err) {
-    const e = err && err.response && err.response.data && err.response.data.error;
-    const title = e && typeof e.message === 'string' ? e.message.slice(0, 200) : err.message;
-    throw new WhatsAppApiError(e && e.code, title, err && err.response && err.response.status);
+    throw graphError(err);
+  }
+}
+
+// Meta's error -> WhatsAppApiError (code + Meta's short message, cut to 200 chars, no PII).
+function graphError(err) {
+  const e = err && err.response && err.response.data && err.response.data.error;
+  const title = e && typeof e.message === 'string' ? e.message.slice(0, 200) : err && err.message;
+  return new WhatsAppApiError(e && e.code, title, err && err.response && err.response.status);
+}
+
+const GRAPH_ID_RE = /^\d{5,30}$/;
+
+/**
+ * Find one number in a WhatsApp Business Account the token can see. Proves the token works, the
+ * WABA is reachable with it and the number belongs to that WABA.
+ * Returns { displayPhoneNumber, verifiedName } or null when the number is not in the WABA.
+ */
+async function getWabaPhoneNumber({ wabaId, phoneNumberId, accessToken }) {
+  if (!GRAPH_ID_RE.test(String(wabaId || '')) || !GRAPH_ID_RE.test(String(phoneNumberId || ''))) {
+    throw new WhatsAppApiError(null, 'invalid id');
+  }
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  let data;
+  try {
+    ({ data } = await axios.get(`${GRAPH_URL}/${graphVersion()}/${wabaId}/phone_numbers`, {
+      params: { fields: 'id,display_phone_number,verified_name', limit: 100 },
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 15000,
+    }));
+  } catch (err) {
+    throw graphError(err);
+  }
+  const rows = (data && Array.isArray(data.data) && data.data) || [];
+  const row = rows.find((r) => r && String(r.id) === String(phoneNumberId));
+  if (!row) return null;
+  return {
+    displayPhoneNumber: typeof row.display_phone_number === 'string' ? row.display_phone_number : null,
+    verifiedName: typeof row.verified_name === 'string' ? row.verified_name : null,
+  };
+}
+
+/** Subscribe our app to the WABA's webhooks (idempotent). Returns true on success. */
+async function subscribeApp({ wabaId, accessToken }) {
+  if (!GRAPH_ID_RE.test(String(wabaId || ''))) throw new WhatsAppApiError(null, 'invalid id');
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  try {
+    const { data } = await axios.post(`${GRAPH_URL}/${graphVersion()}/${wabaId}/subscribed_apps`, null, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 15000,
+    });
+    return Boolean(data && data.success);
+  } catch (err) {
+    throw graphError(err);
   }
 }
 
@@ -105,6 +156,8 @@ module.exports = {
   e164ToWaId,
   waIdToE164,
   sendTemplate,
+  getWabaPhoneNumber,
+  subscribeApp,
   verifySignature,
   isStopReply,
   isStartReply,
