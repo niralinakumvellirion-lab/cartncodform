@@ -292,3 +292,33 @@ describe('sunburst on phones follows the computer (phase 108z4)', () => {
     expect(SETTINGS_SRC).toMatch(/\.\.\.raysCarry, \[f\.key\]: v/);
   });
 });
+
+// Phase 108z6 — the seller colours both ray parts.
+describe('second ray colour (phase 108z6)', () => {
+  test('second colour paints the rays between, as clearly as the first', () => {
+    show({ styleId: 'offer_clean', styleFields: { ofBgEffect: 'rays' } });
+    const look = window.__ccf_test.raysLook;
+    expect(look({ ofRaysColor: '#ff69b4', ofRaysColor2: '#808080' }, true).background)
+      .toBe('repeating-conic-gradient(rgba(255,105,180,0.12) 0deg 10deg,rgba(128,128,128,0.22) 10deg 20deg)');
+    expect(look({ ofRaysColor2: '#00ff00', ofRaysStrength: 'strong' }, false).background)
+      .toContain('rgba(0,255,0,0.36)');
+    // not picked: dark between-rays as before
+    expect(look({}, false).background).toContain('rgba(0,0,0,0.18)');
+    expect(look({ ofRaysColor2: 'bad' }, false)).toEqual(look({}, false));
+  });
+  test('admin matches the store, field shows with rays on, and is saved', () => {
+    show({ styleId: 'offer_clean', styleFields: { ofBgEffect: 'rays' } });
+    const { raysLook, POPUP_STYLES, withDesktopRays } = require('../../frontend/app/admin/lib/popupStyles');
+    const store = window.__ccf_test;
+    [{ ofRaysColor2: '#123456' }, { ofRaysColor: '#ff0000', ofRaysColor2: '#000000', ofRaysStrength: 'soft' }]
+      .forEach((c) => [true, false].forEach((ph) => expect(raysLook(c, ph)).toEqual(store.raysLook(c, ph))));
+    const f = POPUP_STYLES.offer_coupon.extraFields.find((x) => x.key === 'ofRaysColor2');
+    expect(f).toMatchObject({ type: 'color', showWhen: { ofBgEffect: 'rays' } });
+    expect(sanitizeStyleFields({ ofRaysColor2: '#ABCDEF' })).toEqual({ ofRaysColor2: '#abcdef' });
+    // phones inherit it with the rest of the computer sunburst
+    const d = { ofBgEffect: 'rays', ofRaysColor2: '#abcdef' };
+    expect(withDesktopRays({}, d).ofRaysColor2).toBe('#abcdef');
+    expect(store.withDesktopRays({}, d).ofRaysColor2).toBe('#abcdef');
+  });
+});
+
