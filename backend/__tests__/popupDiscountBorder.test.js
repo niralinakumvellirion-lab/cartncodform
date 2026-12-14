@@ -213,7 +213,7 @@ describe('sunburst rays (phase 108z)', () => {
     show({ styleId: 'offer_clean', styleFields: { ofBgEffect: 'rays' } });
     const look = window.__ccf_test.raysLook;
     const l = look({ ofRaysColor: '#FFCC00', ofRaysStrength: 'strong', ofRaysCount: '12', ofRaysSpeed: 'fast' }, true);
-    expect(l.background).toBe('repeating-conic-gradient(rgba(255,204,0,0.36) 0deg 15deg,rgba(0,0,0,0.14) 15deg 30deg)');
+    expect(l.background).toBe('repeating-conic-gradient(rgba(255,204,0,0.85) 0deg 15deg,rgba(0,0,0,0.85) 15deg 30deg)');
     expect(l.seconds).toBe(20);
     expect(look({ ofRaysSpeed: 'off' }, false).seconds).toBe(0);
     expect(look({ ofRaysCount: '24' }, false).background).toContain('0deg 7.5deg');
@@ -295,15 +295,15 @@ describe('sunburst on phones follows the computer (phase 108z4)', () => {
 
 // Phase 108z6 — the seller colours both ray parts.
 describe('second ray colour (phase 108z6)', () => {
-  test('second colour paints the rays between, as clearly as the first', () => {
+  test('picked colours are drawn strongly; untouched colours keep the soft look', () => {
     show({ styleId: 'offer_clean', styleFields: { ofBgEffect: 'rays' } });
     const look = window.__ccf_test.raysLook;
     expect(look({ ofRaysColor: '#ff69b4', ofRaysColor2: '#808080' }, true).background)
-      .toBe('repeating-conic-gradient(rgba(255,105,180,0.12) 0deg 10deg,rgba(128,128,128,0.22) 10deg 20deg)');
+      .toBe('repeating-conic-gradient(rgba(255,105,180,0.5) 0deg 10deg,rgba(128,128,128,0.5) 10deg 20deg)');
     expect(look({ ofRaysColor2: '#00ff00', ofRaysStrength: 'strong' }, false).background)
-      .toContain('rgba(0,255,0,0.36)');
-    // not picked: dark between-rays as before
-    expect(look({}, false).background).toContain('rgba(0,0,0,0.18)');
+      .toContain('rgba(0,255,0,0.85)');
+    // nothing picked: soft white / dark as before
+    expect(look({}, false).background).toBe('repeating-conic-gradient(rgba(255,255,255,0.26) 0deg 10deg,rgba(0,0,0,0.18) 10deg 20deg)');
     expect(look({ ofRaysColor2: 'bad' }, false)).toEqual(look({}, false));
   });
   test('admin matches the store, field shows with rays on, and is saved', () => {
@@ -319,6 +319,39 @@ describe('second ray colour (phase 108z6)', () => {
     const d = { ofBgEffect: 'rays', ofRaysColor2: '#abcdef' };
     expect(withDesktopRays({}, d).ofRaysColor2).toBe('#abcdef');
     expect(store.withDesktopRays({}, d).ofRaysColor2).toBe('#abcdef');
+  });
+});
+
+// Phase 108z7 — the seller's dark-shade reference: grey and near-black rays.
+describe('dark shade sunburst (phase 108z7)', () => {
+  const parts = (bg) => [...bg.matchAll(/rgba\((\d+),(\d+),(\d+),([0-9.]+)\)/g)].map((m) => m.slice(1).map(Number));
+  test('black + black (saved on the store) still shows: second becomes dark grey, drawn strongly', () => {
+    show({ styleId: 'offer_clean', styleFields: { ofBgEffect: 'rays' } });
+    const [a, b] = parts(window.__ccf_test.raysLook({ ofRaysColor: '#000000', ofRaysColor2: '#000000' }, true).background);
+    expect(a).toEqual([0, 0, 0, 0.5]);
+    expect(b.slice(0, 3)).toEqual([56, 56, 56]);
+    expect(b[3]).toBe(0.5);
+  });
+  test('same light colour: second is a darker shade', () => {
+    show({ styleId: 'offer_clean', styleFields: { ofBgEffect: 'rays' } });
+    const [a, b] = parts(window.__ccf_test.raysLook({ ofRaysColor: '#ffcc00', ofRaysColor2: '#ffcc00' }, false).background);
+    expect(a.slice(0, 3)).toEqual([255, 204, 0]);
+    expect(b.slice(0, 3)).toEqual([179, 143, 0]);
+  });
+  test('two different picked colours each show clearly (>= 0.35)', () => {
+    show({ styleId: 'offer_clean', styleFields: { ofBgEffect: 'rays' } });
+    const look = window.__ccf_test.raysLook;
+    ['soft', 'medium', 'strong', 'auto'].forEach((st) => [true, false].forEach((ph) => {
+      parts(look({ ofRaysColor: '#3a3a3a', ofRaysColor2: '#0d0d0d', ofRaysStrength: st }, ph).background)
+        .forEach((p) => expect(p[3]).toBeGreaterThanOrEqual(0.35));
+    }));
+  });
+  test('admin preview draws exactly the store rays', () => {
+    show({ styleId: 'offer_clean', styleFields: { ofBgEffect: 'rays' } });
+    const { raysLook } = require('../../frontend/app/admin/lib/popupStyles');
+    [{ ofRaysColor: '#000000', ofRaysColor2: '#000000' }, { ofRaysColor: '#ffcc00', ofRaysColor2: '#ffcc00', ofRaysStrength: 'soft' },
+      { ofRaysColor: '#3a3a3a', ofRaysColor2: '#0d0d0d', ofRaysCount: '24', ofRaysSpeed: 'off' }, {}, { ofRaysStrength: 'strong' }]
+      .forEach((c) => [true, false].forEach((ph) => expect(raysLook(c, ph)).toEqual(window.__ccf_test.raysLook(c, ph))));
   });
 });
 
