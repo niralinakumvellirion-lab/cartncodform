@@ -37,7 +37,7 @@
   function loadPhoto() {
     if (!photoUrl || photo || typeof Image === 'undefined') return;
     var im = new Image();
-    im.onload = function () { photo = im; if (ui.canvas && !game.running) draw(); };
+    im.onload = function () { photo = im; if (ui.canvas && !game.running) { if (isFly()) flyDraw(); else draw(); } };
     im.src = photoUrl;
   }
   /** Product photo (or the item emoji) for the strip and the rules. */
@@ -112,6 +112,7 @@
   function isLuck() { return isWheel() || isScratch() || isGift(); }
   function isCards() { return !!(cfg && cfg.game === 'cards'); } // phase 83d: Find the product
   function isTap() { return !!(cfg && cfg.game === 'tap'); } // phase 83f: Tap the product
+  function isFly() { return !!(cfg && cfg.game === 'fly'); } // phase 99: Fly the bag
   function noBoard() { return isLuck() || isCards() || isTap(); } // games without the catch board
   function itemIcon() { return ITEMS[cfg && cfg.item] || ITEMS.tee; }
   function itemName() { return NAMES[cfg && cfg.item] || 'tee'; }
@@ -174,6 +175,7 @@
       '.ccf-pw-gbox.is-pick{animation:ccfpwwig .45s ease-in-out infinite}.ccf-pw-gbox.is-open{font-size:17px;font-weight:900;text-align:center}' +
       '@keyframes ccfpwwig{0%,100%{transform:rotate(0)}25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}' +
       '@media (prefers-reduced-motion:reduce){.ccf-pw-gbox.is-pick{animation:none}}' +
+      '.ccf-pw-canvas.is-fly{cursor:pointer}.ccf-pw-applied{font-size:13px;font-weight:700;color:#0C5132;margin:0 0 8px}' +
       '.ccf-pw-canvas{display:block;margin:0 auto;width:auto;max-width:100%;height:min(480px,calc(100vh - 136px));aspect-ratio:3/4;border-radius:12px;touch-action:none;cursor:none}' +
       '.ccf-pw-card{position:absolute;left:28px;right:28px;top:50%;transform:translateY(-50%);background:#FFFBEA;border:2px solid #111;border-radius:14px;padding:18px;box-shadow:5px 5px 0 #111;text-align:left}' +
       '.ccf-pw-card h3{margin:0 0 10px;font-size:22px;font-weight:800;letter-spacing:.01em;text-transform:uppercase;color:#111}' +
@@ -219,7 +221,7 @@
     ico.setAttribute('aria-hidden', 'true');
     var txt = el('div', 'ccf-pw-txt');
     txt.appendChild(el('div', 'ccf-pw-t1', stripTitle(cfg.title, cfg.topPercent)));
-    txt.appendChild(el('div', 'ccf-pw-t2', isCards() ? 'Find the product · when you pay online' : isLuck() ? (isScratch() ? 'Scratch' : isGift() ? 'Pick a box' : 'Spin') + ' to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
+    txt.appendChild(el('div', 'ccf-pw-t2', isCards() ? 'Find the product · when you pay online' : isFly() ? 'Fly the bag · when you pay online' : isLuck() ? (isScratch() ? 'Scratch' : isGift() ? 'Pick a box' : 'Spin') + ' to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
     var btn = el('button', 'ccf-pw-play', cfg.buttonText || 'Play');
     btn.type = 'button';
     btn.addEventListener('click', open);
@@ -246,8 +248,9 @@
     ui.hud = el('div', 'ccf-pw-hud');
     ui.score = el('b', '', '0');
     ui.time = el('b', '', String(cfg.duration));
-    var s1 = el('div'); s1.appendChild(el('small', '', 'SCORE')); s1.appendChild(ui.score);
-    var s2 = el('div'); s2.appendChild(el('small', '', 'TIME')); s2.appendChild(ui.time);
+    if (isFly()) ui.time.textContent = '0%'; // phase 99: GAPS / DISCOUNT
+    var s1 = el('div'); s1.appendChild(el('small', '', isFly() ? 'GAPS' : 'SCORE')); s1.appendChild(ui.score);
+    var s2 = el('div'); s2.appendChild(el('small', '', isFly() ? 'DISCOUNT' : 'TIME')); s2.appendChild(ui.time);
     ui.hud.appendChild(s1);
     ui.hud.appendChild(s2);
     ui.stage = el('div', 'ccf-pw-stage');
@@ -259,7 +262,8 @@
       ui.canvas = el('canvas', 'ccf-pw-canvas');
       ui.canvas.width = W;
       ui.canvas.height = H;
-      ui.canvas.setAttribute('aria-label', 'Game area. Move the basket with the mouse, your finger or the arrow keys.');
+      ui.canvas.setAttribute('aria-label', isFly() ? 'Game area. Tap, click or press Space to fly the bag up.' : 'Game area. Move the basket with the mouse, your finger or the arrow keys.');
+      if (isFly()) ui.canvas.className += ' is-fly';
       ui.canvas.tabIndex = 0;
       ui.stage.appendChild(ui.canvas);
     }
@@ -275,7 +279,11 @@
     ui.prevOverflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
     document.addEventListener('keydown', onKey, true);
-    if (!noBoard()) {
+    if (isFly()) {
+      flyBind();
+      flyReset();
+      flyDraw();
+    } else if (!noBoard()) {
       bindPointer();
       game.reset();
       draw();
@@ -286,6 +294,7 @@
 
   function close() {
     stopLoop();
+    flyStop();
     clearInterval(ui.countTimer);
     clearTimeout(ui.spinTimer);
     document.removeEventListener('keydown', onKey, true);
@@ -321,6 +330,11 @@
   }
   function prizeChips(c) {
     var wrap = el('div', 'ccf-pw-prizes');
+    if (isFly()) {
+      flyLevels().forEach(function (l) { wrap.appendChild(el('span', '', l.gaps + ' gaps → ' + l.percent + '%')); });
+      c.appendChild(wrap);
+      return;
+    }
     (cfg.prizes || []).forEach(function (p) { wrap.appendChild(el('span', '', p.minScore + ' pts → ' + p.percent + '% off')); });
     c.appendChild(wrap);
   }
@@ -331,6 +345,7 @@
     if (isGift()) { showGift(errorText); return; }
     if (isCards()) { showCards(errorText); return; }
     if (isTap()) { showTap(errorText); return; }
+    if (isFly()) { showFly(errorText); return; }
     var c = card();
     heading(c, 'Catch the', itemName());
     var ul = el('ul', 'ccf-pw-rules');
@@ -360,7 +375,7 @@
     if (design) c.appendChild(el('p', '', 'Preview in the theme editor.'));
   }
 
-  function countdown() {
+  function countdown(after) {
     hideCard();
     var n = 3;
     var box = el('div', 'ccf-pw-count', String(n));
@@ -370,7 +385,7 @@
       if (n <= 0) {
         clearInterval(ui.countTimer);
         if (box.parentNode) box.parentNode.removeChild(box);
-        start();
+        (after || start)();
       } else {
         box.textContent = String(n);
       }
@@ -1096,6 +1111,7 @@
   function onKey(e) {
     if (!ui.back) return;
     if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if ((fly.st === 'wait' || fly.st === 'play') && (e.key === ' ' || e.key === 'ArrowUp')) { e.preventDefault(); flyFlap(); return; }
     if (game.running && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
       game.x = Math.max(BASKET_W / 2, Math.min(W - BASKET_W / 2, game.x + (e.key === 'ArrowLeft' ? -28 : 28)));
@@ -1114,7 +1130,7 @@
   function end(score) {
     clearInterval(ui.countTimer);
     stopLoop();
-    draw();
+    if (isFly()) flyDraw(); else draw();
     var c = card();
     c.appendChild(el('p', '', 'Checking your score…'));
     if (!round) { showIntro('Something went wrong. Please try again.'); return; }
@@ -1130,6 +1146,10 @@
 
   function nextLevel(percent) {
     var next = null;
+    if (isFly()) {
+      flyLevels().forEach(function (l) { if (l.percent > percent && (!next || l.gaps < next.gaps)) next = l; });
+      return next;
+    }
     (cfg.prizes || []).forEach(function (p) { if (p.percent > percent && (!next || p.minScore < next.minScore)) next = p; });
     return next;
   }
@@ -1145,10 +1165,10 @@
       return;
     }
     var c = card();
-    c.appendChild(el('p', '', 'You scored'));
+    c.appendChild(el('p', '', isFly() ? 'Gaps passed' : 'You scored'));
     c.appendChild(el('div', 'ccf-pw-big', String(round.score)));
-    var first = (cfg.prizes || [])[0];
-    c.appendChild(el('p', '', first ? 'So close! Score ' + first.minScore + ' for ' + first.percent + '% off.' : 'Nice try!'));
+    var first = isFly() ? flyLevels()[0] : (cfg.prizes || [])[0];
+    c.appendChild(el('p', '', !first ? 'Nice try!' : isFly() ? 'So close! Pass ' + first.gaps + ' gaps for ' + first.percent + '% off.' : 'So close! Score ' + first.minScore + ' for ' + first.percent + '% off.'));
     if (round.playsLeft > 0) button(c, 'Play again (' + round.playsLeft + ' left)', function () { showIntro(); });
     else c.appendChild(el('p', '', 'No plays left today. Come back tomorrow!'));
     button(c, 'Continue shopping', close, true);
@@ -1156,7 +1176,7 @@
 
   function showWin() {
     var c = card();
-    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : isScratch() ? 'You scratched ' + round.percent + '% off!' : isGift() ? 'Your box had ' + round.percent + '% off!' : isCards() ? (round.card === 'product' ? 'You found the product card!' : 'You found a small treat!') : 'You scored ' + round.score + '!'));
+    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : isScratch() ? 'You scratched ' + round.percent + '% off!' : isGift() ? 'Your box had ' + round.percent + '% off!' : isCards() ? (round.card === 'product' ? 'You found the product card!' : 'You found a small treat!') : isFly() ? 'You passed ' + round.score + ' gaps!' : 'You scored ' + round.score + '!'));
     var win = el('div', 'ccf-pw-win');
     win.appendChild(el('small', '', 'You won'));
     win.appendChild(el('b', '', 'Extra ' + round.percent + '% off'));
@@ -1180,10 +1200,10 @@
     c.appendChild(label);
     c.appendChild(input);
     c.appendChild(consent);
-    var b = button(c, 'Get my code', function () {
+    var b = button(c, 'Apply my discount', function () {
       var email = String(input.value || '').trim();
       if (!EMAIL_RE.test(email)) { err.textContent = 'Please enter a valid email.'; input.focus(); return; }
-      if (!tick.checked) { err.textContent = 'Please tick the box to get your code.'; return; }
+      if (!tick.checked) { err.textContent = 'Please tick the box to apply your discount.'; return; }
       b.disabled = true;
       err.textContent = '';
       post('/claim', { sessionId: sessionId(), roundId: round.id, email: email, consent: true }).then(function (j) {
@@ -1204,7 +1224,9 @@
     win.appendChild(el('b', '', 'Extra ' + j.percent + '% off'));
     win.appendChild(el('small', '', 'when you pay online'));
     c.appendChild(win);
+    // Phase 99: the discount goes into the cart by itself, so no code is shown. The code appears only if that fails.
     var row = el('div', 'ccf-pw-code');
+    row.style.display = 'none';
     var code = el('code', '', j.code);
     var copy = el('button', '', 'Copy');
     copy.type = 'button';
@@ -1219,16 +1241,252 @@
     row.appendChild(copy);
     c.appendChild(row);
     var days = cfg.codeDays || 7;
-    c.appendChild(el('p', '', 'Pay online to use it · ' + days + ' day' + (days === 1 ? '' : 's') + ', one use.' + (j.reused ? ' Already sent to this email.' : '')));
-    if (demo) c.appendChild(el('p', 'ccf-pw-err', 'Sample code (preview only).'));
-    button(c, 'Apply to my cart', function () {
+    c.appendChild(el('p', '', 'Pay online at checkout · valid ' + days + ' day' + (days === 1 ? '' : 's') + '.'));
+    // If adding fails, the button applies it the old way (Shopify's /discount/CODE link) and the code is shown.
+    var applied = el('p', 'ccf-pw-applied', demo ? '✓ Added to your cart (preview)' : 'Adding it to your cart…');
+    applied.setAttribute('role', 'status');
+    c.insertBefore(applied, row);
+    var isIn = false;
+    var applyBtn = button(c, 'Apply to my cart', function () {
       if (demo) return; // preview: nowhere to apply it
+      if (isIn) { window.location.href = cartUrl(); return; }
       var back = window.location.pathname + window.location.search;
       window.location.href = '/discount/' + encodeURIComponent(j.code) + '?redirect=' + encodeURIComponent(back);
     });
+    if (!demo) {
+      autoApply(j.code).then(function () {
+        applied.textContent = '✓ Added to your cart';
+        applyBtn.textContent = 'Go to cart';
+        isIn = true;
+      }, function () {
+        applied.textContent = 'Tap “Apply to my cart”, or use this code at checkout:';
+        row.style.display = '';
+      });
+    } else {
+      applyBtn.textContent = 'Go to cart';
+    }
     var next = isCards() ? null : nextLevel(j.percent);
     if (next && round && round.playsLeft > 0) button(c, 'Play again for ' + next.percent + '% off', function () { showIntro(); }, true);
     else button(c, 'Continue shopping', close, true);
+  }
+
+  /** Phase 99: Shopify's /discount/CODE page saves the code on the shopper's cart (same site, a cookie). */
+  function rootUrl() {
+    var r = window.Shopify && window.Shopify.routes && window.Shopify.routes.root;
+    return typeof r === 'string' && r.charAt(0) === '/' ? r : '/';
+  }
+  function cartUrl() { return rootUrl() + 'cart'; }
+  function autoApply(code) {
+    try {
+      return fetch(rootUrl() + 'discount/' + encodeURIComponent(code) + '?redirect=' + encodeURIComponent(cartUrl()), { credentials: 'same-origin', redirect: 'follow' })
+        .then(function (r) { if (!r || !r.ok) throw new Error('not applied'); return true; });
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  }
+
+  // ── Fly the bag (phase 99) ── tap to keep the bag flying through the gaps; each gap counts; more gaps, more off.
+  var fly = { st: 'off', raf: null };
+  var FLY_X = 95;
+  var POST_W = 58;
+  var FLOOR = 30;
+  function flyLevels() {
+    var l = (cfg && cfg.flyPrizes && cfg.flyPrizes.length ? cfg.flyPrizes : [{ gaps: 5, percent: 5 }]).slice();
+    return l.sort(function (a, b) { return a.gaps - b.gaps; });
+  }
+  function flyTop() { var l = flyLevels(); return l[l.length - 1].gaps; }
+  function flyWon(n) { var p = 0; flyLevels().forEach(function (l) { if (n >= l.gaps) p = Math.max(p, l.percent); }); return p; }
+  function flyNextLevel(n) { var l = flyLevels(); for (var i = 0; i < l.length; i++) if (n < l[i].gaps) return l[i]; return null; }
+  /** Starts gentle and gets a little harder with every gap (the server's time check assumes these speeds). */
+  function flyTune() {
+    var k = Math.min(fly.gaps || 0, 20);
+    return { sp: 1.5 + k * 0.06, gap: Math.max(150, 215 - k * 3.2), dist: Math.max(200, 260 - k * 3), step: 60 + k * 5, g: 0.19 + k * 0.004, flap: -4.4 - k * 0.05 };
+  }
+  function showFly(errorText) {
+    var c = card();
+    heading(c, 'Fly the', 'bag');
+    c.appendChild(el('p', '', 'Tap to fly. More gaps, more off.'));
+    prizeChips(c);
+    var err = el('p', 'ccf-pw-err', errorText || '');
+    var b = button(c, 'Play', function () {
+      b.disabled = true;
+      err.textContent = '';
+      post('/start', { sessionId: sessionId() }).then(function (j) {
+        round = { id: j.roundId, playsLeft: j.playsLeft };
+        flyReset();
+        flyDraw();
+        countdown(flyWait);
+      }).catch(function (e) {
+        b.disabled = false;
+        err.textContent = e.message;
+      });
+    });
+    c.appendChild(err);
+    if (design) c.appendChild(el('p', '', 'Preview in the theme editor.'));
+  }
+  function flyReset() {
+    flyStop();
+    fly.st = 'ready';
+    fly.gaps = 0;
+    fly.y = H / 2 - 10;
+    fly.v = 0;
+    fly.bob = 0;
+    fly.posts = [];
+    fly.flash = null;
+    var t = flyTune();
+    flySpawn(W + 60, (H - FLOOR - t.gap) / 2);
+    flySpawn(W + 60 + t.dist);
+    if (ui.score) ui.score.textContent = '0';
+    if (ui.time) ui.time.textContent = '0%';
+  }
+  function flySpawn(x, top) {
+    var t = flyTune();
+    var prev = fly.posts.length ? fly.posts[fly.posts.length - 1].top : (H - FLOOR - t.gap) / 2;
+    if (top == null) top = prev + (Math.random() * 2 - 1) * t.step;
+    top = Math.max(50, Math.min(H - FLOOR - t.gap - 40, top));
+    fly.posts.push({ x: x, top: top, gap: t.gap, done: false });
+  }
+  function flyBind() {
+    ui.canvas.addEventListener('pointerdown', function (e) { if (fly.st === 'wait' || fly.st === 'play') { e.preventDefault(); flyFlap(); } });
+  }
+  function flyWait() {
+    fly.st = 'wait';
+    fly.last = 0;
+    if (ui.canvas && ui.canvas.focus) { try { ui.canvas.focus(); } catch (e) {} }
+    if (ui.live) ui.live.textContent = 'Tap to fly.';
+    fly.raf = schedule(flyFrame);
+  }
+  function flyFlap() {
+    if (fly.st === 'wait') fly.st = 'play';
+    if (fly.st === 'play') fly.v = flyTune().flap;
+  }
+  function flyStop() {
+    if (fly.raf != null) {
+      if (window.cancelAnimationFrame) window.cancelAnimationFrame(fly.raf); else clearTimeout(fly.raf);
+    }
+    fly.raf = null;
+    if (fly.st === 'wait' || fly.st === 'play') fly.st = 'off';
+  }
+  function flyFrame(now) {
+    if (!ui.back || (fly.st !== 'wait' && fly.st !== 'play')) return;
+    var k = fly.last ? Math.min(3, (now - fly.last) / 16.67) : 1;
+    fly.last = now;
+    if (fly.st === 'wait') {
+      fly.bob += 0.08 * k;
+      fly.y = H / 2 - 10 + Math.sin(fly.bob) * 6;
+      flyDraw();
+      fly.raf = schedule(flyFrame);
+      return;
+    }
+    var t = flyTune();
+    fly.v = Math.min(fly.v + t.g * k, 6.5);
+    fly.y += fly.v * k;
+    for (var i = 0; i < fly.posts.length; i++) fly.posts[i].x -= t.sp * k;
+    if (fly.posts[0].x < -80) { fly.posts.shift(); flySpawn(fly.posts[fly.posts.length - 1].x + t.dist); }
+    for (var j = 0; j < fly.posts.length; j++) {
+      var p = fly.posts[j];
+      if (!p.done && p.x + POST_W < FLY_X - 14) {
+        p.done = true;
+        var before = flyWon(fly.gaps);
+        fly.gaps += 1;
+        var won = flyWon(fly.gaps);
+        if (ui.score) ui.score.textContent = String(fly.gaps);
+        if (ui.time) ui.time.textContent = won + '%';
+        if (won > before) { fly.flash = { text: won + '% OFF!', until: now + 1100 }; if (ui.live) ui.live.textContent = won + '% off unlocked.'; }
+      }
+      if (FLY_X + 12 > p.x && FLY_X - 12 < p.x + POST_W && (fly.y - 40 < p.top || fly.y + 18 > p.top + p.gap)) return flyOver();
+    }
+    if (fly.y > H - FLOOR - 16) return flyOver();
+    if (fly.y < 46) { fly.y = 46; fly.v = 0; }
+    if (fly.gaps >= flyTop()) return flyOver();
+    flyDraw(now);
+    fly.raf = schedule(flyFrame);
+  }
+  function flyOver() {
+    flyStop();
+    fly.st = 'over';
+    end(fly.gaps);
+  }
+  function flyRound(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function flyPost(ctx, x, y, h, cap, accent) {
+    ctx.fillStyle = 'rgba(0,0,0,.25)';
+    ctx.fillRect(x + 4, y + 4, POST_W, h);
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 3;
+    ctx.fillRect(x, y, POST_W, h);
+    ctx.strokeRect(x, y, POST_W, h);
+    ctx.fillStyle = accent;
+    flyRound(ctx, x - 6, cap, POST_W + 12, 16, 4);
+    ctx.fill();
+    ctx.stroke();
+  }
+  function flyText(ctx, text, y, size, fill) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 ' + size + 'px system-ui, sans-serif';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#111';
+    ctx.strokeText(text, W / 2, y);
+    ctx.fillStyle = fill;
+    ctx.fillText(text, W / 2, y);
+  }
+  function flyDraw(now) {
+    var ctx = ui.canvas && ui.canvas.getContext ? safeCtx(ui.canvas) : null;
+    if (!ctx || !fly.posts) return;
+    var accent = (cfg && cfg.accentColor) || '#F5C518';
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#8FB3FF';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    [[60, 70], [230, 120], [150, 200]].forEach(function (q) { ctx.beginPath(); ctx.ellipse(q[0], q[1], 34, 12, 0, 0, Math.PI * 2); ctx.fill(); });
+    fly.posts.forEach(function (p) {
+      flyPost(ctx, p.x, -4, p.top + 4, p.top - 16, accent);
+      flyPost(ctx, p.x, p.top + p.gap, H - FLOOR - (p.top + p.gap), p.top + p.gap, accent);
+    });
+    ctx.fillStyle = '#111';
+    ctx.fillRect(0, H - FLOOR, W, FLOOR);
+    // the bag on its balloon
+    var tilt = fly.st === 'play' ? Math.max(-0.3, Math.min(0.35, fly.v / 14)) : 0;
+    ctx.save();
+    ctx.translate(FLY_X, fly.y);
+    ctx.rotate(tilt);
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(0, -22); ctx.stroke();
+    ctx.fillStyle = '#FF6B6B';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(0, -34, 13, 15, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.7)';
+    ctx.beginPath(); ctx.ellipse(-5, -39, 3, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = accent;
+    flyRound(ctx, -16, -6, 32, 28, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(0, -4, 7, Math.PI, 0); ctx.stroke();
+    ctx.restore();
+    if (fly.st === 'wait') flyText(ctx, 'TAP TO FLY', H / 2 + 70, 22, '#fff');
+    if (fly.st === 'play') {
+      var next = flyNextLevel(fly.gaps);
+      if (next) {
+        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fff';
+        ctx.fillText('Next: ' + next.percent + '% at ' + next.gaps + ' gaps', W / 2, H - FLOOR / 2);
+      }
+      if (fly.flash && now && now < fly.flash.until) flyText(ctx, fly.flash.text, 140, 28, accent);
+    }
   }
 
   // ── Admin preview: answers the server would give, made up locally (same prize rules) ──
@@ -1272,6 +1530,10 @@
       demoStart = Date.now();
       return Promise.resolve({ ok: true, roundId: hex, game: cfg.game || 'catch', duration: cfg.duration, playsLeft: 9 });
     }
+    if (path === '/finish' && cfg.game === 'fly') {
+      var gaps = Math.min(flyTop(), Math.max(0, Math.floor(Number(body && body.score) || 0)));
+      return Promise.resolve({ ok: true, score: gaps, percent: flyWon(gaps) });
+    }
     if (path === '/finish') {
       var luck = cfg.game === 'wheel' || cfg.game === 'scratch' || cfg.game === 'gift';
       var score = luck ? 0 : Math.min(600, Math.max(0, Math.floor(Number(body && body.score) || 0)));
@@ -1296,6 +1558,11 @@
         cfg.levels = { easy: { percent: cl.easy, swaps: 5 }, normal: { percent: cl.normal, swaps: 7 }, hard: { percent: cl.hard, swaps: 10 } };
         cfg.cardSmall = cfg.cardSmall || 3;
         cfg.topPercent = cl.hard;
+      }
+      if (cfg.game === 'fly') {
+        cfg.flyPrizes = cfg.flyPrizes && cfg.flyPrizes.length ? cfg.flyPrizes : [{ gaps: 5, percent: 5 }, { gaps: 10, percent: 10 }, { gaps: 15, percent: 15 }, { gaps: 20, percent: 20 }];
+        cfg.topPercent = Math.max.apply(null, cfg.flyPrizes.map(function (p) { return p.percent; }));
+        cfg.duration = 0;
       }
       cfg.codeDays = cfg.codeDays || 7;
       renderStrip();
@@ -1325,6 +1592,7 @@
     end: function (score) { end(score); },
     game: game,
     state: function () { return { cfg: cfg, round: round, open: !!ui.back }; },
+    fly: fly,
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

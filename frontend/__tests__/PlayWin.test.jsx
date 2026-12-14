@@ -6,8 +6,8 @@ import fs from 'fs';
 import path from 'path';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
-import PlayWinScreen, { prizeProblem, prizeSummary } from '../app/admin/screens/PlayWin';
-import PlayWinPreview, { stripTitle, topPercent } from '../app/admin/screens/PlayWinPreview';
+import PlayWinScreen, { prizeProblem, prizeSummary, flyProblem, flySummary } from '../app/admin/screens/PlayWin';
+import PlayWinPreview, { stripTitle, topPercent, flyPrizesOf, demoDoc } from '../app/admin/screens/PlayWinPreview';
 
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
@@ -274,4 +274,49 @@ test('Game look: colour boxes set the colour in one click; the chosen one is mar
   expect(screen.getByLabelText('Colour hex')).toHaveValue('#8B5CF6');
   expect(within(group).getByRole('radio', { name: 'Purple' })).toHaveAttribute('aria-checked', 'true');
   expect(within(group).getByRole('radio', { name: 'Yellow' })).toHaveAttribute('aria-checked', 'false');
+});
+
+// ── Phase 99: Fly the bag ────────────────────────────────────────────────────────────────────────────────────
+test('flyProblem / flySummary: same checks as the server', () => {
+  const L = [{ gaps: 5, percent: 5 }, { gaps: 10, percent: 10 }];
+  expect(flyProblem(L)).toBe('');
+  expect(flySummary([{ gaps: 10, percent: 10 }, { gaps: 5, percent: 5 }])).toBe('5 gaps → 5% · 10 gaps → 10%');
+  expect(flyProblem([])).toMatch(/1 to 4/);
+  expect(flyProblem([1, 2, 3, 4, 5].map((n) => ({ gaps: n, percent: n })))).toMatch(/1 to 4/);
+  expect(flyProblem([{ gaps: 0, percent: 5 }])).toMatch(/Gaps must be 1 to 50/);
+  expect(flyProblem([{ gaps: 5, percent: 40 }])).toMatch(/1 to 30%/);
+  expect(flyProblem([{ gaps: 5, percent: 5 }, { gaps: 5, percent: 8 }])).toMatch(/different number/);
+  expect(flyProblem([{ gaps: 5, percent: 9 }, { gaps: 10, percent: 8 }])).toMatch(/bigger discount/);
+  expect(flyPrizesOf({})).toHaveLength(4);
+  expect(demoDoc({ game: 'fly', prizes: [] })).toContain('&quot;flyPrizes&quot;:[{&quot;gaps&quot;:5,&quot;percent&quot;:5}');
+});
+
+test('Fly the bag: in the picker; seller sets gaps → discount (up to 4); checks; Save sends them', async () => {
+  await renderScreen();
+  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-fly'));
+  expect(screen.getByText(/A tap-to-fly game on your product page/)).toBeInTheDocument();
+  expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;fly&quot;');
+  fireEvent.click(screen.getByRole('button', { name: 'Prizes' }));
+  expect(screen.getByLabelText('Level 4 gaps')).toHaveValue(20);
+  expect(screen.getByLabelText('Level 4 discount')).toHaveValue(20);
+  expect(screen.queryByText('+ Add a level')).toBeNull(); // 4 is the most
+  fireEvent.change(screen.getByLabelText('Level 2 discount'), { target: { value: '3' } });
+  expect(screen.getByRole('alert')).toHaveTextContent('More gaps must give a bigger discount.');
+  fireEvent.change(screen.getByLabelText('Level 2 discount'), { target: { value: '8' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Remove level 4' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(apiSend).toHaveBeenCalled());
+  expect(apiSend.mock.calls[0][2]).toMatchObject({ game: 'fly', flyPrizes: [{ gaps: 5, percent: 5 }, { gaps: 10, percent: 8 }, { gaps: 15, percent: 15 }] });
+});
+
+test('Fly the bag preview: strip text, top prize; the prize card says the code is already in the cart', () => {
+  const s = { ...SETTINGS, game: 'fly', flyPrizes: [{ gaps: 5, percent: 5 }, { gaps: 20, percent: 25 }] };
+  const { unmount } = render(<PlayWinPreview settings={s} shopName="Demo" mode="strip" />);
+  expect(screen.getByText('Fly the bag · when you pay online')).toBeInTheDocument();
+  unmount();
+  render(<PlayWinPreview settings={s} shopName="Demo" mode="prize" />);
+  expect(screen.getByText(/Extra 25% off/)).toBeInTheDocument();
+  expect(screen.getByText(/Added to your cart/)).toBeInTheDocument();
+  expect(screen.getByText('Go to cart')).toBeInTheDocument();
 });

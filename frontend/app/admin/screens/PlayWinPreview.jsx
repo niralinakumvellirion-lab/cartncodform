@@ -22,10 +22,16 @@ export const GAMES = [
   ['gift', '🎁', 'Pick a gift box', 'Choose 1 of 3 gift boxes. Every box has a prize.', 'luck'],
   ['tap', '👆', 'Tap the product', 'Tap the product as it pops up, avoid the bombs. 20 seconds.', 'skill'],
   ['cards', '🃏', 'Find the product', 'Three cards are shuffled; shoppers follow the product card. Harder levels win a bigger discount.', 'cards'],
+  ['fly', '🎈', 'Fly the bag', 'Tap to fly the bag through the gaps. More gaps win a bigger discount.', 'fly'],
 ];
 export const gameInfo = (key) => GAMES.find(([k]) => k === key) || GAMES[0];
 export const isLuck = (key) => gameInfo(key)[4] === 'luck';
 export const isCards = (key) => key === 'cards'; // phase 83d
+export const isFly = (key) => key === 'fly'; // phase 99
+/** Phase 99 — Fly the bag: gaps passed → discount, 1 to 4 levels. */
+export const FLY_DEFAULTS = [{ gaps: 5, percent: 5 }, { gaps: 10, percent: 10 }, { gaps: 15, percent: 15 }, { gaps: 20, percent: 20 }];
+export const flyPrizesOf = (s) => (s && Array.isArray(s.flyPrizes) && s.flyPrizes.length ? s.flyPrizes : FLY_DEFAULTS).map((l) => ({ gaps: Number(l.gaps), percent: Number(l.percent) }));
+export const flyTop = (levels) => Math.max(0, ...levels.map((l) => Number(l.percent) || 0));
 /** Seconds of the skill games (catch 30, tap 20). */
 export const skillSeconds = (key) => (key === 'tap' ? 20 : 30);
 export const CARD_DEFAULTS = { easy: 5, normal: 10, hard: 15 };
@@ -58,7 +64,7 @@ export function demoDoc(s, shopName = 'Your store') {
     game: s.game || 'catch', item: s.item || 'tee', title: s.title, buttonText: s.buttonText,
     accentColor: /^#[0-9A-Fa-f]{6}$/.test(s.accentColor || '') ? s.accentColor : '#F5C518',
     prizes: (s.prizes || []).map((p) => ({ minScore: Number(p.minScore), percent: Number(p.percent) })), codeDays: Number(s.codeDays) || 7,
-    cardLevels: cardLevelsOf(s), cardSmall: cardSmallOf(s),
+    cardLevels: cardLevelsOf(s), cardSmall: cardSmallOf(s), flyPrizes: flyPrizesOf(s),
   };
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<link rel="stylesheet" href="https://cdn.shopify.com/static/fonts/inter/v4/styles.css">'
@@ -128,7 +134,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
   const s = settings || {};
   const accent = /^#[0-9A-Fa-f]{6}$/.test(s.accentColor || '') ? s.accentColor : '#F5C518';
   const ink = inkOn(accent);
-  const top = isCards(s.game) ? cardLevelsOf(s).hard : topPercent(s.prizes);
+  const top = isCards(s.game) ? cardLevelsOf(s).hard : isFly(s.game) ? flyTop(flyPrizesOf(s)) : topPercent(s.prizes);
   const icon = ICON[s.item] || ICON.tee;
   const prizes = s.prizes || [];
   const luck = isLuck(s.game);
@@ -138,7 +144,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
       <span className="pwp-ico" style={{ background: rgba(accent, 0.35) }} aria-hidden="true">{icon}</span>
       <span className="pwp-txt">
         <span className="pwp-t1">{stripTitle(s.title, top)}</span>
-        <span className="pwp-t2">{isCards(s.game) ? 'Find the product · when you pay online' : luck ? `${luckWord(s.game).verb} to win · when you pay online` : `${skillSeconds(s.game)}-second game · when you pay online`}</span>
+        <span className="pwp-t2">{isCards(s.game) ? 'Find the product · when you pay online' : isFly(s.game) ? 'Fly the bag · when you pay online' : luck ? `${luckWord(s.game).verb} to win · when you pay online` : `${skillSeconds(s.game)}-second game · when you pay online`}</span>
       </span>
       <span className="pwp-play">{s.buttonText || 'Play'}</span>
     </div>
@@ -199,9 +205,9 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
                     <b>Extra {top}% off</b>
                     <small>when you pay online</small>
                   </div>
-                  <div className="pwp-code"><code>PLAY-7KQ2M9XA</code><span>Copy</span></div>
-                  <p>Use it at checkout when you pay online. One use, valid for {s.codeDays || 7} day{Number(s.codeDays) === 1 ? '' : 's'}.</p>
-                  <span className="pwp-btn">Apply to my cart</span>
+                  <p className="pwp-applied" style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: '#0C5132' }}>✓ Added to your cart</p>
+                  <p>Pay online at checkout · valid {s.codeDays || 7} day{Number(s.codeDays) === 1 ? '' : 's'}.</p>
+                  <span className="pwp-btn">Go to cart</span>
                 </div>
               )}
             </div>
@@ -209,7 +215,9 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
         )}
         {mode === 'prize' && !luck && (
           <div className="pwp-game">
-            <div className="pwp-hud"><span><small>SCORE</small><b>{mode === 'prize' ? prizes.length ? prizes[prizes.length - 1].minScore : 0 : 0}</b></span><span><small>TIME</small><b>{mode === 'prize' ? 0 : 30}</b></span></div>
+            {isFly(s.game)
+              ? <div className="pwp-hud"><span><small>GAPS</small><b>{Math.max(0, ...flyPrizesOf(s).map((l) => l.gaps))}</b></span><span><small>DISCOUNT</small><b>{top}%</b></span></div>
+              : <div className="pwp-hud"><span><small>SCORE</small><b>{mode === 'prize' ? prizes.length ? prizes[prizes.length - 1].minScore : 0 : 0}</b></span><span><small>TIME</small><b>{mode === 'prize' ? 0 : 30}</b></span></div>}
             <div className="pwp-stage">
               {mode === 'game' ? (
                 <div className="pwp-card" data-testid="pwp-intro">
@@ -230,17 +238,17 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
                     <b>Extra {top}% off</b>
                     <small>when you pay online</small>
                   </div>
-                  <div className="pwp-code"><code>PLAY-7KQ2M9XA</code><span>Copy</span></div>
-                  <p>Use it at checkout when you pay online. One use, valid for {s.codeDays || 7} day{Number(s.codeDays) === 1 ? '' : 's'}.</p>
-                  <span className="pwp-btn">Apply to my cart</span>
+                  <p className="pwp-applied" style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: '#0C5132' }}>✓ Added to your cart</p>
+                  <p>Pay online at checkout · valid {s.codeDays || 7} day{Number(s.codeDays) === 1 ? '' : 's'}.</p>
+                  <span className="pwp-btn">Go to cart</span>
                 </div>
               )}
-              <div className="pwp-basket" style={{ background: accent, color: ink }}>{String(shopName).trim().split(/[\s-]+/)[0].slice(0, 7).toUpperCase()}</div>
+              {!isFly(s.game) && <div className="pwp-basket" style={{ background: accent, color: ink }}>{String(shopName).trim().split(/[\s-]+/)[0].slice(0, 7).toUpperCase()}</div>}
             </div>
           </div>
         )}
       </div>
-      <p className="pwp-foot">{mode === 'game' ? 'This is the real game — play it here. It is a preview: no real codes are made and nothing is saved.' : luck ? (s.game === 'scratch' ? 'A preview. Shoppers scratch the foil with a finger or the mouse (or tap Reveal). They enter an email and tick a consent box before they see the code.' : s.game === 'gift' ? 'A preview. Shoppers pick one of three gift boxes; every box has a prize. They enter an email and tick a consent box before they see the code.' : 'A preview. The photo of the product the shopper is viewing sits in the middle of the wheel. Shoppers enter an email and tick a consent box before they see the code.') : 'A preview. In the game, the photo of the product the shopper is viewing falls from the top. Shoppers enter an email and tick a consent box before they see the code.'}</p>
+      <p className="pwp-foot">{mode === 'game' ? 'This is the real game — play it here. It is a preview: no real codes are made and nothing is saved.' : luck ? (s.game === 'scratch' ? 'A preview. Shoppers scratch the foil with a finger or the mouse (or tap Reveal). They enter an email and tick a consent box before they see the code.' : s.game === 'gift' ? 'A preview. Shoppers pick one of three gift boxes; every box has a prize. They enter an email and tick a consent box before they see the code.' : 'A preview. The photo of the product the shopper is viewing sits in the middle of the wheel. Shoppers enter an email and tick a consent box before they see the code.') : isFly(s.game) ? 'A preview. Shoppers tap to fly the bag through the gaps; the more gaps, the bigger the discount. After an email and a consent tick, the code goes into their cart by itself.' : 'A preview. In the game, the photo of the product the shopper is viewing falls from the top. Shoppers enter an email and tick a consent box before they see the code.'}</p>
     </section>
   );
 }
@@ -280,9 +288,6 @@ const CSS = `
 .pwp-win{border-radius:10px;padding:8px 10px;margin-bottom:10px}
 .pwp-win small{display:block;font-size:11.5px}
 .pwp-win b{display:block;font-size:21px;font-weight:900;text-transform:uppercase}
-.pwp-code{display:flex;gap:6px;margin-bottom:8px}
-.pwp-code code{flex:1;border:2px dashed #111;border-radius:8px;padding:7px;text-align:center;font-weight:800;letter-spacing:.06em;background:#fff;font-family:inherit;font-size:14px}
-.pwp-code span{border:2px solid #111;border-radius:8px;padding:7px 9px;font-weight:700;font-size:12px;background:#fff}
 .pwp-basket{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);width:66px;height:34px;border:3px solid #111;border-radius:4px 4px 10px 10px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800}
 .pwp-foot{font-size:12px;color:#616161;margin:10px 0 0;text-align:center}
 .pwp-scratch{position:relative;width:240px;height:130px;border:3px solid #111;border-radius:14px;overflow:hidden;box-shadow:5px 5px 0 #111;background:#fff}

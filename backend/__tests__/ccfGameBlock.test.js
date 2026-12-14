@@ -37,6 +37,7 @@ async function load({ config = CFG, design = 'false', reply = {}, image = '' } =
   global.fetch = jest.fn((url, opts) => {
     const u = String(url);
     if (u.includes('/game/config')) return Promise.resolve({ ok: true, json: () => Promise.resolve(config) });
+    if (u.includes('/discount/')) { calls.push({ path: '/discount', url: u, opts }); return Promise.resolve({ ok: replies['/discount'] !== false }); }
     const key = Object.keys(replies).find((k) => u.includes(`/game${k}?`));
     calls.push({ path: key, body: JSON.parse(opts.body), url: u });
     const r = replies[key];
@@ -98,18 +99,18 @@ test('full play: start on the server, countdown, finish, claim with email + cons
   expect(card().textContent).toContain('Extra 7% off');
 
   const email = document.getElementById('ccf-pw-email');
-  btn('Get my code').click();
+  btn('Apply my discount').click();
   expect(card().querySelector('.ccf-pw-err').textContent).toMatch(/valid email/);
   email.value = 'me@example.com';
-  btn('Get my code').click();
+  btn('Apply my discount').click();
   expect(card().querySelector('.ccf-pw-err').textContent).toMatch(/tick the box/);
   expect(calls).toHaveLength(2);
   card().querySelector('input[type="checkbox"]').checked = true;
-  btn('Get my code').click();
+  btn('Apply my discount').click();
   await flush();
   expect(calls[2]).toMatchObject({ path: '/claim', body: { email: 'me@example.com', consent: true } });
-  expect(card().querySelector('code').textContent).toBe('PLAY-ABCD2345');
-  expect(card().textContent).toContain('7 days, one use');
+  expect(card().querySelector('.ccf-pw-code').style.display).toBe('none'); // no code to copy: it goes into the cart
+  expect(card().textContent).toContain('Pay online at checkout · valid 7 days.');
   expect(btn('Play again for 10% off')).toBeTruthy();
 });
 
@@ -278,12 +279,12 @@ describe('preview mode (admin)', () => {
     expect(card().textContent).toMatch(/The wheel stopped on (5|7|10)% off!/);
     document.querySelector('#ccf-pw-email').value = 'a@b.co';
     document.querySelector('.ccf-pw-consent input').checked = true;
-    btn('Get my code').click();
+    btn('Apply my discount').click();
     for (let i = 0; i < 12; i++) await Promise.resolve();
-    expect(card().querySelector('code').textContent).toMatch(/^DEMO-[0-9A-F]{8}$/);
-    expect(card().textContent).toContain('Sample code (preview only).');
+    expect(card().querySelector('.ccf-pw-code').style.display).toBe('none');
     const before = window.location.href;
-    btn('Apply to my cart').click();
+    expect(card().textContent).toContain('Added to your cart (preview)');
+    btn('Go to cart').click();
     expect(window.location.href).toBe(before);
     expect(global.fetch).not.toHaveBeenCalled();
     expect(localStorage.length).toBe(0);
@@ -404,5 +405,99 @@ describe('Tap the product (phase 83f)', () => {
     spy.mockRestore();
     const fin = calls.find((c) => c.path === '/finish');
     expect(fin.body.score).toBe(10);
+  });
+});
+
+// ── Phase 99: Fly the bag + the code goes into the cart by itself ───────────────────────────────────────────────
+describe('auto-apply (phase 99)', () => {
+  async function toCode(reply) {
+    await load({ reply });
+    btn('Play').click();
+    btn('Play').click();
+    await flush();
+    window.__ccfGame.end(260);
+    await flush();
+    document.getElementById('ccf-pw-email').value = 'me@example.com';
+    card().querySelector('input[type="checkbox"]').checked = true;
+    btn('Apply my discount').click();
+    await flush();
+  }
+
+  test('after the code is made it is added to the cart (Shopify /discount/CODE), no copying needed', async () => {
+    await toCode();
+    const d = calls.find((c) => c.path === '/discount');
+    expect(d.url).toBe('/discount/PLAY-ABCD2345?redirect=%2Fcart');
+    expect(d.opts).toMatchObject({ credentials: 'same-origin' });
+    expect(card().textContent).toContain('Added to your cart');
+    expect(btn('Go to cart')).toBeTruthy();
+    expect(card().querySelector('.ccf-pw-code').style.display).toBe('none'); // no code shown when it is in the cart
+  });
+
+  test('if adding fails, the Apply button stays', async () => {
+    await toCode({ '/discount': false });
+    expect(card().textContent).toMatch(/Tap .Apply to my cart., or use this code at checkout/);
+    expect(card().querySelector('.ccf-pw-code').style.display).toBe(''); // the code shows only now
+    expect(card().querySelector('code').textContent).toBe('PLAY-ABCD2345');
+    expect(btn('Apply to my cart')).toBeTruthy();
+    expect(btn('Go to cart')).toBeUndefined();
+  });
+});
+
+describe('Fly the bag (phase 99)', () => {
+  const FLY = {
+    ...CFG, game: 'fly', duration: 0, topPercent: 20,
+    flyPrizes: [{ gaps: 5, percent: 5 }, { gaps: 10, percent: 10 }, { gaps: 15, percent: 15 }, { gaps: 20, percent: 20 }],
+  };
+
+  test('strip and intro: gaps → discount levels; HUD is GAPS / DISCOUNT on a canvas board', async () => {
+    await load({ config: FLY });
+    expect(strip().textContent).toContain('Play & win extra 20% off');
+    expect(strip().textContent).toContain('Fly the bag · when you pay online');
+    btn('Play').click();
+    expect(card().textContent).toContain('Fly the bag');
+    expect(card().textContent).toContain('5 gaps → 5%');
+    expect(card().textContent).toContain('20 gaps → 20%');
+    expect(document.querySelector('.ccf-pw-hud').textContent).toMatch(/GAPS0DISCOUNT0%/);
+    expect(document.querySelector('canvas.ccf-pw-canvas.is-fly')).not.toBeNull();
+  });
+
+  test('round: start on the server; the bag waits for the first tap; with no more taps it falls and the gaps go to the server', async () => {
+    await load({ config: FLY, reply: { '/start': { ok: true, roundId: 'a'.repeat(32), game: 'fly', duration: 0, playsLeft: 2 }, '/finish': { ok: true, score: 0, percent: 0 } } });
+    btn('Play').click();
+    jest.useFakeTimers();
+    btn('Play').click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(calls[0].path).toBe('/start');
+    jest.advanceTimersByTime(2500); // 3-2-1
+    const fly = window.__ccfGame.fly;
+    expect(fly.st).toBe('wait');
+    const y0 = fly.y;
+    for (let i = 0; i < 60; i++) jest.advanceTimersByTime(16);
+    expect(fly.st).toBe('wait'); // floats, does not fall
+    expect(Math.abs(fly.y - y0)).toBeLessThan(14);
+    document.querySelector('canvas.ccf-pw-canvas').dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
+    expect(fly.st).toBe('play');
+    for (let i = 0; i < 400 && fly.st === 'play'; i++) jest.advanceTimersByTime(16);
+    expect(fly.st).toBe('over');
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(calls[1]).toMatchObject({ path: '/finish', body: { roundId: 'a'.repeat(32), score: 0 } });
+    expect(card().textContent).toContain('Gaps passed');
+    expect(card().textContent).toContain('Pass 5 gaps for 5% off');
+  });
+
+  test('a win says how many gaps; play again aims at the next level', async () => {
+    await load({ config: FLY, reply: { '/finish': { ok: true, score: 12, percent: 10 }, '/claim': { ok: true, code: 'PLAY-ABCD2345', percent: 10, reused: false } } });
+    btn('Play').click();
+    btn('Play').click();
+    await flush();
+    window.__ccfGame.end(12);
+    await flush();
+    expect(card().textContent).toContain('You passed 12 gaps!');
+    expect(card().textContent).toContain('Extra 10% off');
+    document.getElementById('ccf-pw-email').value = 'me@example.com';
+    card().querySelector('input[type="checkbox"]').checked = true;
+    btn('Apply my discount').click();
+    await flush();
+    expect(btn('Play again for 15% off')).toBeTruthy();
   });
 });
