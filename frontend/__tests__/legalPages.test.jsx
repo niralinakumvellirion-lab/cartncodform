@@ -38,7 +38,7 @@ describe('Privacy page', () => {
   });
 
   it('includes the effective date', () => {
-    expect(privacySrc).toContain('October 28, 2026');
+    expect(privacySrc).toContain('December 14, 2026');
   });
 
   it('includes the business name', () => {
@@ -206,5 +206,27 @@ describe('Registered business details', () => {
   it('terms and privacy show the Udyam registration number', () => {
     expect(termsSrc).toContain(UDYAM);
     expect(privacySrc).toContain(UDYAM);
+  });
+});
+
+// ── WhatsApp / Meta disclosure (needed for Meta App Review) ──────────────────
+describe('Privacy page: WhatsApp Business Platform', () => {
+  it('has a WhatsApp Business Platform (Meta) section', () => {
+    expect(privacySrc).toContain('WhatsApp Business Platform (Meta)');
+  });
+
+  it('lists Meta among the third parties', () => {
+    expect(privacySrc).toContain('Meta Platforms (WhatsApp Business Platform)');
+  });
+
+  it('explains how to disconnect and delete Meta data', () => {
+    expect(privacySrc).toContain('id="meta-data-deletion"');
+    expect(privacySrc).toContain('Business integrations');
+    expect(privacySrc).toContain('within 30 days');
+  });
+
+  it('numbers its sections 1 to 10 in order', () => {
+    const nums = [...privacySrc.matchAll(/<Section title="(\d+)\./g)].map((m) => Number(m[1]));
+    expect(nums).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
 });
