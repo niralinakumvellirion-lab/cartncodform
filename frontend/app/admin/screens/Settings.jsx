@@ -935,6 +935,8 @@ function frameSpec(key, device, popupCfg, styleFields) {
 // Phase 108z: sunburst rays over the dark backdrop, under the popup. Same
 // strings as ccf-push.js ccfSkRays (tested in popupDiscountBorder.test.js).
 const CCF_RAYS_BG = 'repeating-conic-gradient(rgba(255,255,255,0.26) 0deg 10deg,rgba(0,0,0,0.18) 10deg 20deg)';
+// Phase 108z2: softer white on phones.
+const CCF_RAYS_BG_PHONE = 'repeating-conic-gradient(rgba(255,255,255,0.12) 0deg 10deg,rgba(0,0,0,0.22) 10deg 20deg)';
 const CCF_RAYS_MASK = 'radial-gradient(circle,#000 0,#000 40%,rgba(0,0,0,0.6) 75%)';
 const CCF_RAYS_CSS = '.ccfp-rays{animation:ccfpRays 60s linear infinite}@keyframes ccfpRays{to{transform:translate(-50%,-50%) rotate(360deg)}}';
 function DeviceFrameThumb({ device, spec, children, maxH = 210, rays = false }) {
@@ -1014,7 +1016,7 @@ function DeviceFrameThumb({ device, spec, children, maxH = 210, rays = false }) 
           <style>{CCF_RAYS_CSS}</style>
           <div className="ccfp-rays" style={{ position: 'absolute', left: '50%', top: spec.anchor === 'bottom' ? '72%' : '50%',
             width: Math.max(W, H) * 3, height: Math.max(W, H) * 3, transform: 'translate(-50%,-50%)',
-            background: CCF_RAYS_BG, WebkitMaskImage: CCF_RAYS_MASK, maskImage: CCF_RAYS_MASK }} />
+            background: phone ? CCF_RAYS_BG_PHONE : CCF_RAYS_BG, WebkitMaskImage: CCF_RAYS_MASK, maskImage: CCF_RAYS_MASK }} />
         </div>
       )}
       <div className="ccf-frame-pop" style={{ position: 'absolute', width: spec.width, ...anchorStyle }}>

@@ -204,6 +204,18 @@ describe('sunburst rays (phase 108z)', () => {
     expect(light).not.toBeNull();
     expect(parseFloat(light[1])).toBeGreaterThanOrEqual(0.2);
   });
+  test('phone rays have a softer white than desktop (phase 108z2)', () => {
+    show({ styleId: 'offer_sheet', styleFields: { ofBgEffect: 'rays' } }, WORDS, 375);
+    const css = document.getElementById('ccf-sk-rays-styles').textContent;
+    const phone = css.match(/@media \(max-width:600px\)\{\.ccf-sk-rays-disc\{background:(repeating-conic-gradient\([^}]+\))\}\}/);
+    expect(phone).not.toBeNull();
+    const white = (g) => parseFloat(g.match(/rgba\(255,255,255,([0-9.]+)\)/)[1]);
+    const desk = css.match(/\.ccf-sk-rays-disc\{[^}]*background:(repeating-conic-gradient\([^;]+\))/)[1];
+    expect(white(phone[1])).toBeLessThan(white(desk));
+    expect(white(phone[1])).toBeLessThanOrEqual(0.14);
+    expect(SETTINGS.match(/const CCF_RAYS_BG_PHONE = '([^']+)'/)[1]).toBe(phone[1]);
+    expect(SETTINGS).toMatch(/background: phone \? CCF_RAYS_BG_PHONE : CCF_RAYS_BG/);
+  });
   test('admin preview draws the same rays as the store', () => {
     show({ styleId: 'offer_clean', styleFields: { ofBgEffect: 'rays' } });
     const css = document.getElementById('ccf-sk-rays-styles').textContent;
