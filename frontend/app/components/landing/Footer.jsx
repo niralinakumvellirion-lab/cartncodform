@@ -40,7 +40,7 @@ export default function Footer() {
         </div>
 
         <p className="mt-12 text-xs text-stone-500">
-          © {new Date().getFullYear()} ShopiReachBoost, 253, Abhishek Arcade, Yogi Chows, Punagam, Surat, Gujarat 395010, India. Shopify is a trademark of Shopify Inc.
+          © {new Date().getFullYear()} ShopiReachBoost, 253, Abhishek Arcade, Yogi Chowk, Punagam, Surat, Gujarat 395010, India. Shopify is a trademark of Shopify Inc.
         </p>
       </div>
     </footer>

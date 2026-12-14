@@ -127,7 +127,7 @@ export default function TermsPage() {
         <Section title="11. Contact">
           <p>
             ShopiReachBoost AI (operated by ShopiReachBoost)<br />
-            253, Abhishek Arcade, Yogi Chows, Punagam<br />
+            253, Abhishek Arcade, Yogi Chowk, Punagam<br />
             Surat, Gujarat 395010, India<br />
             Udyam Registration No. UDYAM-GJ-22-0705742<br />
             <a

@@ -192,7 +192,7 @@ describe('Legal owner name', () => {
 
 // ── Registered business address (must match the Udyam certificate exactly) ───
 describe('Registered business details', () => {
-  const ADDRESS = '253, Abhishek Arcade, Yogi Chows, Punagam';
+  const ADDRESS = '253, Abhishek Arcade, Yogi Chowk, Punagam';
   const CITY = 'Surat, Gujarat 395010, India';
   const UDYAM = 'UDYAM-GJ-22-0705742';
 
