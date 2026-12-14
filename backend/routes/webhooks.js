@@ -45,6 +45,9 @@ const RestockRequest = require('../models/RestockRequest');
 const PriceDropConfig = require('../models/PriceDropConfig');
 const PriceDropRequest = require('../models/PriceDropRequest');
 const TryOnImage = require('../models/TryOnImage');
+const WhatsAppAccount = require('../models/WhatsAppAccount');
+const WhatsAppMessage = require('../models/WhatsAppMessage');
+const WhatsAppOptOut = require('../models/WhatsAppOptOut');
 
 // All models that hold shopDomain-scoped data and must be wiped on shop/redact.
 // ALLOWLIST (intentionally excluded): SubscriptionEvent (billing analytics, no shopper PII),
@@ -85,6 +88,9 @@ const SHOP_REDACT_MODELS = [
   Store,
   StorefrontEvent,
   TryOnImage,
+  WhatsAppAccount,
+  WhatsAppMessage,
+  WhatsAppOptOut,
 ];
 
 const router = express.Router();
@@ -860,6 +866,24 @@ async function runCustomersRedact(cr) {
     if (restockOr.length) {
       await RestockRequest.deleteMany({ shopDomain, $or: restockOr });
       await PriceDropRequest.deleteMany({ shopDomain, $or: restockOr });
+    }
+
+    // WhatsApp Cloud API send log and opt-out rows for this shopper's number(s).
+    const waPhones = new Set();
+    if (customerPhone) {
+      const { normalizePhone: toE164 } = require('../utils/phone');
+      waPhones.add(customerPhone);
+      const e164 = toE164(customerPhone);
+      if (e164) waPhones.add(e164);
+    }
+    for (const p of profiles) {
+      for (const ph of p.identifiers?.phones || []) waPhones.add(ph);
+      if (p.channels?.whatsapp?.phone) waPhones.add(p.channels.whatsapp.phone);
+    }
+    if (waPhones.size) {
+      const phoneIn = { $in: [...waPhones] };
+      await WhatsAppMessage.deleteMany({ shopDomain, phone: phoneIn });
+      await WhatsAppOptOut.deleteMany({ shopDomain, phone: phoneIn });
     }
 
     await ComplianceRequest.updateOne(

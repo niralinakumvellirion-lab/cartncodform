@@ -1,0 +1,111 @@
+// Thin client for Meta's WhatsApp Cloud API plus webhook helpers.
+// No database access here; services/whatsappSender.js decides who may be messaged.
+// Never log the access token, phone numbers or message text.
+const crypto = require('crypto');
+const axios = require('axios');
+
+const GRAPH_URL = 'https://graph.facebook.com';
+
+function graphVersion() {
+  const v = String(process.env.WHATSAPP_GRAPH_VERSION || '').trim();
+  return /^v\d+\.\d+$/.test(v) ? v : 'v25.0';
+}
+
+class WhatsAppApiError extends Error {
+  constructor(code, title, httpStatus) {
+    super(`WhatsApp API error${code ? ` ${code}` : ''}: ${title || 'request failed'}`);
+    this.name = 'WhatsAppApiError';
+    this.code = code || null;
+    this.title = title || null;
+    this.httpStatus = httpStatus || null;
+  }
+}
+
+// "+919876543210" -> "919876543210" (the Cloud API's `to` / `wa_id` form).
+function e164ToWaId(e164) {
+  return typeof e164 === 'string' && /^\+\d{8,15}$/.test(e164) ? e164.slice(1) : null;
+}
+
+// "919876543210" -> "+919876543210".
+function waIdToE164(waId) {
+  return typeof waId === 'string' && /^\d{8,15}$/.test(waId) ? `+${waId}` : null;
+}
+
+/**
+ * Send an approved template message from a seller's number.
+ * Returns { wamid }. Throws WhatsAppApiError (code + Meta's short message, no PII).
+ */
+async function sendTemplate({ phoneNumberId, accessToken, to, name, language = 'en', components }) {
+  if (typeof phoneNumberId !== 'string' || !/^\d+$/.test(phoneNumberId)) {
+    throw new WhatsAppApiError(null, 'invalid phone number id');
+  }
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  const waId = e164ToWaId(to);
+  if (!waId) throw new WhatsAppApiError(null, 'invalid recipient number');
+  if (typeof name !== 'string' || !/^[a-z0-9_]{1,512}$/.test(name)) {
+    throw new WhatsAppApiError(null, 'invalid template name');
+  }
+
+  const template = { name, language: { code: language } };
+  if (Array.isArray(components) && components.length) template.components = components;
+
+  try {
+    const { data } = await axios.post(
+      `${GRAPH_URL}/${graphVersion()}/${phoneNumberId}/messages`,
+      { messaging_product: 'whatsapp', recipient_type: 'individual', to: waId, type: 'template', template },
+      {
+        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        timeout: 15000,
+      }
+    );
+    return { wamid: (data && data.messages && data.messages[0] && data.messages[0].id) || null };
+  } catch (err) {
+    const e = err && err.response && err.response.data && err.response.data.error;
+    const title = e && typeof e.message === 'string' ? e.message.slice(0, 200) : err.message;
+    throw new WhatsAppApiError(e && e.code, title, err && err.response && err.response.status);
+  }
+}
+
+/**
+ * Meta signs every webhook POST: X-Hub-Signature-256: sha256=<hex HMAC of the raw body>,
+ * keyed with the Meta app secret.
+ */
+function verifySignature(rawBody, header, appSecret) {
+  if (!appSecret || typeof rawBody !== 'string' || typeof header !== 'string') return false;
+  if (!header.startsWith('sha256=')) return false;
+  const expected = crypto.createHmac('sha256', appSecret).update(rawBody, 'utf8').digest('hex');
+  const given = header.slice('sha256='.length);
+  if (given.length !== expected.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(given));
+  } catch {
+    return false;
+  }
+}
+
+// Exact replies only, so "stop sending the blue one" or "cancel my order" never opts anyone out.
+const STOP_REPLIES = new Set(['STOP', 'STOP ALL', 'STOPALL', 'UNSUBSCRIBE', 'OPT OUT', 'OPTOUT', 'STOP PROMOTIONS']);
+const START_REPLIES = new Set(['START', 'UNSTOP', 'SUBSCRIBE', 'OPT IN', 'OPTIN']);
+
+function normaliseReply(text) {
+  return String(text || '')
+    .toUpperCase()
+    .replace(/[^A-Z ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const isStopReply = (text) => STOP_REPLIES.has(normaliseReply(text));
+const isStartReply = (text) => START_REPLIES.has(normaliseReply(text));
+
+module.exports = {
+  GRAPH_URL,
+  graphVersion,
+  WhatsAppApiError,
+  e164ToWaId,
+  waIdToE164,
+  sendTemplate,
+  verifySignature,
+  isStopReply,
+  isStartReply,
+};
