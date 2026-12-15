@@ -9,6 +9,7 @@ import { TEMPLATES } from './OfferTemplates';
 import { resolvePostOrderColors } from '../lib/postOrderColors';
 import { resolveProductBoxColors } from '../lib/productBoxColors';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
+import { useWhatsAppStatus, whatsappCaptureHelp } from './WhatsAppSettings';
 
 // ── Module-scope helpers shared by Method 3 and Method 4 panels ──────────────
 
@@ -789,6 +790,7 @@ const HOME_CSS = `
 `;
 
 export default function Discounts({ shop }) {
+  const wa = useWhatsAppStatus(shop); // for the WhatsApp number help: what is really sent
   const [config, setConfig] = useState({});
   const [loading, setLoading] = useState(true);
   const [offerOpen, setOfferOpen] = useState(false);
@@ -1237,7 +1239,7 @@ export default function Discounts({ shop }) {
                   Collect WhatsApp number in the popup
                 </div>
                 <div style={{ fontSize: 12, color: DS.gray400, marginTop: 2, lineHeight: 1.5 }}>
-                  Visitors can share their WhatsApp number and consent to messages. You message them yourself from Customers — nothing is sent automatically.
+                  {whatsappCaptureHelp(wa.data)}
                 </div>
               </div>
               <div

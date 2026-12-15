@@ -250,7 +250,8 @@ describe('copy', () => {
   it('no "Profiles dashboard" (there is no such page) and no old save-button name', () => {
     expect(src).not.toMatch(/Profiles dashboard/);
     expect(src).not.toMatch(/Save discount settings/);
-    expect(src).toMatch(/You message them yourself from Customers/);
+    // The WhatsApp number help now follows the shop's WhatsApp status (whatsappCaptureHelp.test.jsx).
+    expect(src).toMatch(/\{whatsappCaptureHelp\(wa\.data\)\}/);
   });
   it('no dimmed "… is off" covers over previews', () => {
     expect(src).not.toMatch(/opacity: 0\.55/);
