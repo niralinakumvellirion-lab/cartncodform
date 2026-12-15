@@ -3570,8 +3570,8 @@ export default function Settings({ shop, mode = 'settings' }) {
           const galleryCfg = withStoreLook(thumbDevice === 'mobile' ? mergeConfig(popup, mobilePopup) : popup, c.styleId);
           // Phase 109f: just the popup itself — no computer or phone frame.
           const previewNode = (
-            <div data-plain-thumb="1" style={{ height: 210, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-              <div style={{ zoom: 0.62, width: 360 }}>
+            <div data-plain-thumb="1" style={{ height: 250, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+              <div style={{ zoom: 0.5, width: 360 }}>
                 <StyleCardPreview styleId={c.styleId} cfg={galleryCfg} styleFields={activeStyleFields}
                   emailFieldEnabled={previewShowEmailField} waFieldEnabled={false} compact={false} {...commonPreviewProps} />
               </div>
