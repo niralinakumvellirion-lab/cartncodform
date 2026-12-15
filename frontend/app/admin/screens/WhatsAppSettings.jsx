@@ -84,6 +84,34 @@ export function useWhatsAppStatus(shop) {
   return { data, reload, setData };
 }
 
+// What each automatic message means for a shopper who shared their number (Discounts > Popup help).
+const CAPTURE_PHRASES = {
+  orderConfirmation: 'order confirmations for orders placed at Shopify checkout',
+  abandonedCart: 'cart reminders',
+};
+
+/**
+ * Help under Discounts > Popup > "Collect WhatsApp number in the popup": what happens to the numbers
+ * shoppers share, from the same status the WhatsApp settings show (null while loading or on error).
+ * Only messages that are switched on AND approved by Meta count as sending.
+ */
+export function whatsappCaptureHelp(data) {
+  const lead = 'Visitors can share their WhatsApp number and agree to messages.';
+  if (!data || !data.available) return `${lead} You message them yourself from Customers.`;
+  const a = data.account || {};
+  if (a.status !== 'connected') {
+    return `${lead} Connect your WhatsApp number in Settings, WhatsApp, to send them order confirmations and cart reminders automatically. Until then, message them yourself from Customers.`;
+  }
+  const templates = data.templates || {};
+  const sending = LIVE_TYPES.filter(
+    (m) => data.messages && data.messages[m.key] && templates[m.key] && templates[m.key].status === 'APPROVED',
+  ).map((m) => CAPTURE_PHRASES[m.key]);
+  if (!sending.length) {
+    return `${lead} No automatic WhatsApp message is sending yet: see Settings, WhatsApp. Until then, message them yourself from Customers.`;
+  }
+  return `${lead} Those who agree get ${sending.join(' and ')} on WhatsApp automatically. You can also message them yourself from Customers.`;
+}
+
 /** One-line summary for the Settings section header. */
 export function whatsappSummary(data) {
   if (!data || !data.available) return '';
