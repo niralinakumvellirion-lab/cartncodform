@@ -9,7 +9,8 @@ import { OfferScreen, CodScreen, LockScreen } from './screens';
 
 // The features in order of how much they help a small Indian D2C store (owner's priority, 2026-12-15):
 // COD first, then winning back lost carts, bigger orders, knowing each shopper, fewer returns, first visits.
-// WaveStream's phones link to these ids.
+// WaveStream's phones link to these ids. Pictures with a phone and cards stack them at lg (1024–1279 px),
+// where the picture column is too narrow to put readable cards beside the phone.
 export const CHAPTER_IDS = ['cod', 'comes-back', 'offers', 'shoppers', 'size-finder', 'first-visits'];
 
 function Chapter({ n, kicker, title, text, points, children, flip = false, wide = false, id }) {
@@ -51,7 +52,7 @@ export default function Journey() {
         points={['COD popup with pincode and phone checks', 'Order confirmation on WhatsApp, from your own number', 'Prepaid offer to cut cash orders', 'Sticky add to cart on phones and computers']}
       >
         <Swatch tone="terracotta" className="p-6 sm:p-8">
-          <div className="grid gap-5 sm:grid-cols-[auto_1fr] sm:items-center">
+          <div className="grid gap-5 sm:grid-cols-[auto_1fr] sm:items-center lg:grid-cols-1 xl:grid-cols-[auto_1fr]">
             <PhoneFrame width={240} className="mx-auto">
               <CodScreen />
             </PhoneFrame>
@@ -71,7 +72,7 @@ export default function Journey() {
         points={['WhatsApp cart reminder an hour after checkout, from your own number', 'Quiet hours at night and a weekly limit per shopper', 'Message text written in your brand’s tone', 'Back in stock sign-up can take a WhatsApp number']}
       >
         <Swatch tone="rose" className="p-6 sm:p-10">
-          <div className="grid gap-5 sm:grid-cols-[0.95fr_1.05fr] sm:items-center">
+          <div className="grid gap-5 sm:grid-cols-[0.95fr_1.05fr] sm:items-center lg:grid-cols-1 xl:grid-cols-[0.95fr_1.05fr]">
             <PhoneFrame width={250} mode="lock" className="mx-auto">
               <LockScreen />
             </PhoneFrame>
