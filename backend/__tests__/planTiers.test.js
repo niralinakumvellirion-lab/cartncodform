@@ -223,7 +223,7 @@ describe('COD form and order (App Proxy)', () => {
     const r = await fetch(`${base}/apps/cartncodform/cod-order?${q()}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Ravi', phone: '9876543210', address: 'MG Road', productName: 'Tee', productPrice: 499 }),
+      body: JSON.stringify({ name: 'Ravi', phone: '9825031847', pincode: '560001', address: 'MG Road', productName: 'Tee', productPrice: 499 }),
     });
     expect(r.status).toBe(402);
     expect(await r.json()).toMatchObject({ success: false, code: 'PLAN_LIMIT' });

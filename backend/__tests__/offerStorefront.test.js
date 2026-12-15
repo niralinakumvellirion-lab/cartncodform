@@ -74,7 +74,7 @@ async function order(productId) {
   const q = new URLSearchParams({ shop: SHOP, signature: 'valid' });
   const r = await fetch(`${base}/apps/cartncodform/cod-order?${q}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'T', phone: '9999999999', address: 'Street 1', productName: 'X', productPrice: 100, quantity: 2, productId }),
+    body: JSON.stringify({ name: 'T', phone: '9825031847', pincode: '380015', address: 'Street 1', productName: 'X', productPrice: 100, quantity: 2, productId }),
   });
   expect(r.status).toBe(201);
   return CodOrder.findOne({ shopDomain: SHOP }).sort({ _id: -1 }).lean();

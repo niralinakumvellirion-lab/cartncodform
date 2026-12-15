@@ -32,6 +32,7 @@ const { publicOffer, offerForProduct } = require('../utils/offers');
 const { loadOffers } = require('../services/offers');
 const { borderOfferWords, pickBorderOffer } = require('../utils/borderOffer');
 const { resolveProductBoxColors } = require('../utils/productBoxColors');
+const { checkCodContact } = require('../utils/codChecks');
 
 /**
  * Escape a string for safe interpolation into HTML text / attribute context.
@@ -696,6 +697,7 @@ router.get('/cod-form', async (req, res) => {
   textarea { min-height: 84px; resize: vertical; }
   input::placeholder, textarea::placeholder { color: #a1a1aa; }
   input:focus, textarea:focus { outline: none; border-color: #18181b; box-shadow: 0 0 0 1px #18181b; }
+  input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: #b91c1c; box-shadow: 0 0 0 1px #b91c1c; }
   .row { display: flex; gap: 12px; }
   .row > div { flex: 1; min-width: 0; }
   button {
@@ -821,7 +823,7 @@ ${poColors ? `  /* post-order colour overrides */
       <input type="text" id="ccf-name" name="name" autocomplete="name" placeholder="Your full name" />
 
       <label for="ccf-phone">Phone number <span class="req">*</span></label>
-      <input type="tel" id="ccf-phone" name="phone" autocomplete="tel" inputmode="tel" placeholder="We call to confirm your order" />
+      <input type="tel" id="ccf-phone" name="phone" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="We call to confirm your order" />
 
       <label for="ccf-email">Email <span class="opt">(optional, for order updates)</span></label>
       <input type="email" id="ccf-email" name="email" placeholder="you@example.com" autocomplete="email" />
@@ -835,8 +837,8 @@ ${poColors ? `  /* post-order colour overrides */
           <input type="text" id="ccf-city" name="city" autocomplete="address-level2" />
         </div>
         <div>
-          <label for="ccf-pincode">Pincode <span class="opt">(optional)</span></label>
-          <input type="text" id="ccf-pincode" name="pincode" autocomplete="postal-code" inputmode="numeric" />
+          <label for="ccf-pincode">Pincode <span class="req">*</span></label>
+          <input type="text" id="ccf-pincode" name="pincode" autocomplete="postal-code" inputmode="numeric" maxlength="7" placeholder="6 digits" />
         </div>
       </div>
 
@@ -865,6 +867,36 @@ ${poColors ? `  /* post-order colour overrides */
     errBox.textContent = text;
     errBox.style.display = 'block';
   }
+
+  // Same rules as backend/utils/codChecks.js: the server decides, this only shows the message
+  // before sending. Written without backslashes (this script sits inside a server template string).
+  var PHONE_ERROR = 'Enter a valid 10-digit mobile number.';
+  var PINCODE_ERROR = 'Enter your 6-digit pincode.';
+  function ccfAllSame(d) {
+    for (var i = 1; i < d.length; i++) { if (d.charAt(i) !== d.charAt(0)) return false; }
+    return true;
+  }
+  function ccfJunkDigits(d) {
+    return ccfAllSame(d) || '01234567890123456789'.indexOf(d) !== -1 || '98765432109876543210'.indexOf(d) !== -1;
+  }
+  function phoneProblem(v) {
+    var s = String(v || '').replace(/[^0-9+]/g, '');
+    if (s.charAt(0) === '+' && s.indexOf('+91') !== 0) return s.length >= 8 ? '' : PHONE_ERROR; // other countries: the server checks
+    s = s.replace(/^[+]?91(?=[0-9]{10}$)/, '').replace(/^0(?=[0-9]{10}$)/, '');
+    return (/^[6-9][0-9]{9}$/.test(s) && !ccfJunkDigits(s)) ? '' : PHONE_ERROR;
+  }
+  function pincodeProblem(v) {
+    return /^[1-9][0-9]{5}$/.test(String(v || '').split(' ').join('')) ? '' : PINCODE_ERROR;
+  }
+  function markField(id, text) {
+    var el = document.getElementById(id);
+    if (el) { el.setAttribute('aria-invalid', 'true'); el.focus(); }
+    if (text) showError(text);
+  }
+  ['ccf-phone', 'ccf-pincode'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('input', function () { el.removeAttribute('aria-invalid'); });
+  });
 
   // ── Tier discount helpers (must match backend/utils/quantityTiers.js) ──────
   function qtPickTier(tiers, qty) {
@@ -1115,6 +1147,10 @@ ${poColors ? `  /* post-order colour overrides */
       showError('Name, phone and address are required.');
       return;
     }
+    var phoneErr = phoneProblem(phone);
+    if (phoneErr) { markField('ccf-phone', phoneErr); return; }
+    var pinErr = pincodeProblem(data.get('pincode'));
+    if (pinErr) { markField('ccf-pincode', pinErr); return; }
 
     btn.disabled = true;
     btn.textContent = 'Placing your order…';
@@ -1144,6 +1180,7 @@ ${poColors ? `  /* post-order colour overrides */
       })
       .then(function (result) {
         if (!result.ok || !result.body.success) {
+          if (result.body && (result.body.field === 'phone' || result.body.field === 'pincode')) markField('ccf-' + result.body.field);
           throw new Error((result.body && result.body.error) || 'Order failed. Please try again.');
         }
         card.innerHTML = '';
@@ -1328,6 +1365,13 @@ router.post('/cod-order', async (req, res) => {
         .json({ success: false, error: 'shop, name, phone and address are required' });
     }
 
+    // A mobile number the seller can call and a 6-digit pincode (utils/codChecks.js). Checked before
+    // the plan limit and before anything is saved. The form shows `error` and marks `field`.
+    const contact = checkCodContact({ phone, pincode });
+    if (!contact.ok) {
+      return res.status(400).json({ success: false, field: contact.field, error: contact.error });
+    }
+
     if (await isAtLimit(shop, 'codOrders')) {
       return res.status(402).json({ success: false, code: 'PLAN_LIMIT', error: COD_UNAVAILABLE_TEXT });
     }
@@ -1377,7 +1421,7 @@ router.post('/cod-order', async (req, res) => {
       email: cleanEmail,
       address: String(address).trim(),
       city: String(city || '').trim(),
-      pincode: String(pincode || '').trim(),
+      pincode: contact.pincode,
       productName: String(productName || '').trim(),
       productPrice: cleanPrice,
       quantity: cleanQty,
