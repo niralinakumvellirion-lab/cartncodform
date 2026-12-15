@@ -138,7 +138,7 @@ describe('POST /cod-order', () => {
     const q = new URLSearchParams({ shop: SHOP, signature: 'valid' });
     const r = await fetch(`${base}/apps/cartncodform/cod-order?${q}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ shopDomain: SHOP, name: 'Test', phone: '9999999999', address: 'Street 1', productName: 'Choli', productPrice: 20.79, quantity: 2, ...body }),
+      body: JSON.stringify({ shopDomain: SHOP, name: 'Test', phone: '9825031847', pincode: '380015', address: 'Street 1', productName: 'Choli', productPrice: 20.79, quantity: 2, ...body }),
     });
     return { status: r.status, body: await r.json() };
   }
@@ -224,7 +224,8 @@ describe('COD form page', () => {
     }
     expect(d.getElementById('submit-btn').textContent).toBe('Place order · Pay on delivery');
     d.getElementById('ccf-name').value = 'Asha';
-    d.getElementById('ccf-phone').value = '9999999999';
+    d.getElementById('ccf-phone').value = '9825031847';
+    d.getElementById('ccf-pincode').value = '380015';
     d.getElementById('ccf-address').value = 'Street 1';
     d.getElementById('cod-form').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
     await new Promise((r) => setTimeout(r, 20));

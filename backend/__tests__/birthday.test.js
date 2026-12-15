@@ -497,8 +497,8 @@ describe('POST /cod-order — first-order and hasBirthday (Phase 3 verify)', () 
     return {
       query: { shop: SHOP },
       body: {
-        shopDomain: SHOP, name: 'Test User', phone: '9876543210',
-        address: '1 MG Rd', email: '', city: '', pincode: '', quantity: 1,
+        shopDomain: SHOP, name: 'Test User', phone: '9825031847',
+        address: '1 MG Rd', email: '', city: '', pincode: '560001', quantity: 1,
         productName: 'Widget', productPrice: 500, productId: 'pid1',
         ...over,
       },

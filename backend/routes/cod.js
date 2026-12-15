@@ -5,6 +5,7 @@ const { sendNewCodOrderEmail } = require('../utils/email');
 const { sendPushToStore } = require('../utils/pushNotification');
 const { requireAuth } = require('../middleware/requireOwner');
 const { upsertProfile } = require('../services/profileService');
+const { checkCodContact } = require('../utils/codChecks');
 
 const router = express.Router();
 
@@ -34,13 +35,19 @@ router.post('/order', async (req, res) => {
         .json({ error: 'shopDomain, name, phone and address are required' });
     }
 
+    // A mobile number the seller can call and a 6-digit pincode (utils/codChecks.js).
+    const contact = checkCodContact({ phone, pincode });
+    if (!contact.ok) {
+      return res.status(400).json({ field: contact.field, error: contact.error });
+    }
+
     const order = await CodOrder.create({
       shopDomain: shopDomain.trim().toLowerCase(),
       name: name.trim(),
       phone: phone.trim(),
       address: address.trim(),
       city: (city || '').trim(),
-      pincode: (pincode || '').trim(),
+      pincode: contact.pincode,
       productName: (productName || '').trim(),
       productPrice: Number(productPrice) || 0,
       quantity: Number(quantity) || 1,

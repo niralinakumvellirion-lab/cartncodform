@@ -45,10 +45,11 @@ function CodForm() {
     e.preventDefault();
     setError('');
 
-    if (!form.name.trim() || !form.phone.trim() || !form.address.trim()) {
-      setError('Name, phone and address are required.');
+    if (!form.name.trim() || !form.phone.trim() || !form.address.trim() || !form.pincode.trim()) {
+      setError('Name, phone, address and pincode are required.');
       return;
     }
+    // The phone and pincode rules live in the backend (utils/codChecks.js); its message is shown below.
 
     setSubmitting(true);
     try {
@@ -148,9 +149,11 @@ function CodForm() {
                 className="input"
               />
             </Field>
-            <Field label="Pincode">
+            <Field label="Pincode" required>
               <input
                 type="text"
+                inputMode="numeric"
+                maxLength={7}
                 value={form.pincode}
                 onChange={(e) => update('pincode', e.target.value)}
                 className="input"
