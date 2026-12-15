@@ -1,7 +1,7 @@
 /**
  * Landing page copy talks to the seller ("you", "your shoppers"), not about "her", and makes no
- * claim the COD form cannot back: the real form (backend/routes/proxy.js /cod-form) has pincode as
- * an optional field and only checks that name, phone and address are filled in.
+ * claim the COD form cannot back. The pincode and phone checks it names are the backend's own
+ * (backend/utils/codChecks.js): real mobile numbers, pincodes on India Post's list, city filled in.
  */
 import { render } from '@testing-library/react';
 import fs from 'fs';
@@ -48,11 +48,35 @@ describe('landing copy speaks to the seller', () => {
 });
 
 describe('no claims the COD form cannot back', () => {
-  it('nothing promises pincode or phone checks', () => {
+  const landingFiles = () => {
     const files = fs.readdirSync(LANDING).filter((f) => f.endsWith('.jsx')).map((f) => `app/components/landing/${f}`);
-    files.push('app/layout.js', 'app/opengraph-image.jsx');
-    for (const f of files) {
-      expect([f, read(f)]).not.toEqual([f, expect.stringMatching(/(pincode|phone)( and phone)? (checks?|validation|verif)/i)]);
+    return files.concat('app/layout.js', 'app/opengraph-image.jsx');
+  };
+
+  it('the COD section and the hero name the pincode and phone checks', () => {
+    const { container: j } = render(<Journey />);
+    const cod = j.querySelector('#cod').textContent;
+    expect(cod).toContain('Pincode and phone checks, with the city filled in');
+    expect(cod).toContain('It takes only real mobile numbers and pincodes on India Post’s list, and fills in the city from the pincode.');
+    expect(cod).toContain('name, phone, address and pincode');
+    expect(cod).not.toMatch(/nothing more/);
+    const { container: h } = render(<Hero />);
+    expect(h.textContent).toContain('A COD form with pincode and phone checks');
+  });
+
+  it('those checks are what the COD form really does (backend/utils/codChecks.js)', () => {
+    const { checkCodPhone, checkPincode } = require('../../backend/utils/codChecks');
+    expect(checkCodPhone('98250 31847').ok).toBe(true);
+    for (const fake of ['9999999999', '9876543210', '2226543210', '12345']) expect(checkCodPhone(fake).ok).toBe(false);
+    expect(checkPincode('999999').ok).toBe(false); // well formed, not on India Post's list
+    expect(checkPincode('380015')).toMatchObject({ ok: true, city: 'Ahmedabad', state: 'Gujarat' });
+    expect(read('../backend/routes/proxy.js')).toContain('Pincode <span class="req">*</span>');
+  });
+
+  it('nothing promises more than that: no OTP, delivery or serviceability checks', () => {
+    for (const f of landingFiles()) {
+      expect([f, read(f)]).not.toEqual([f, expect.stringMatching(/\b(otp|one[- ]time password|serviceab\w*|deliverab\w*|fake[- ]order)/i)]);
+      expect([f, read(f)]).not.toEqual([f, expect.stringMatching(/(pincode|phone)s? (validation|verif\w*)/i)]);
     }
   });
 });

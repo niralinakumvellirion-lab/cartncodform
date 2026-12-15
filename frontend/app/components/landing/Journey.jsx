@@ -50,8 +50,8 @@ export default function Journey() {
         n="01"
         kicker="Cash on Delivery"
         title="Take COD orders right on the product page"
-        text="Your shoppers order Cash on Delivery from a short form that opens over the product page: name, phone and address, nothing more. A small prepaid discount nudges them to pay online, and the buy button stays on screen as they scroll. Shoppers who ticked the WhatsApp box get the order confirmation on WhatsApp."
-        points={['COD form in a popup, without leaving the product page', 'Order confirmation on WhatsApp, from your own number', 'Prepaid offer to cut cash orders', 'Sticky add to cart on phones and computers']}
+        text="Your shoppers order Cash on Delivery from a short form that opens over the product page: name, phone, address and pincode. It takes only real mobile numbers and pincodes on India Post’s list, and fills in the city from the pincode. A small prepaid discount nudges them to pay online, and the buy button stays on screen as they scroll. Shoppers who ticked the WhatsApp box get the order confirmation on WhatsApp."
+        points={['COD form in a popup, without leaving the product page', 'Pincode and phone checks, with the city filled in', 'Order confirmation on WhatsApp, from your own number', 'Prepaid offer to cut cash orders', 'Sticky add to cart on phones and computers']}
       >
         <Swatch tone="terracotta" className="p-6 sm:p-8">
           <div className="grid gap-5 sm:grid-cols-[auto_1fr] sm:items-center lg:grid-cols-1 xl:grid-cols-[auto_1fr]">
