@@ -102,6 +102,15 @@ const OFFER_SHARED_FIELDS = [
   { key: 'ofFieldIcons', type: 'boolean', label: 'Icons in boxes', default: true },
 ];
 const TITLE_BAR_FIELD = { key: 'ofTitleBar', type: 'boolean', label: 'Line under title', default: true };
+// Phase 109e: the shared rows, so the editor can show a style's own rows apart.
+export const OFFER_SHARED_KEYS = [...OFFER_SHARED_FIELDS, TITLE_BAR_FIELD].map((f) => f.key);
+export function offerFieldGroup(key) {
+  if (OFFER_SHARED_KEYS.indexOf(key) === -1) return 'own';
+  if (/^ofBorder/.test(key)) return 'border';
+  if (/^ofBgEffect$|^ofRays/.test(key)) return 'background';
+  if (/^ofButton/.test(key) || key === 'buttonEffect') return 'button';
+  return 'form';
+}
 const offerExtra = (own, noTitleBar) => [...own, ...OFFER_SHARED_FIELDS, ...(noTitleBar ? [] : [TITLE_BAR_FIELD])];
 const OFFER_DEFAULTS = { ofBorder: 'text', buttonEffect: 'style', ofButtonShape: 'rounded', ofFieldIcons: true, ofTitleBar: true };
 const COLOR_FIELD = (key, label, def) => ({ key, type: 'color', label, default: def });

@@ -5,7 +5,7 @@ import { Banner, Button } from '@shopify/polaris';
 import { apiGet, apiSend, BACKEND_URL } from '../../../lib/api';
 import { useWhatsAppStatus, WhatsAppSettingsCard, whatsappSummary } from './WhatsAppSettings';
 import PopupBehaviourCard from './PopupBehaviourCard';
-import { POPUP_STYLES, STYLE_ORDER, getStyle, getStyleFieldValue, resolveStyleId, MOBILE_ONLY_STYLE_IDS, resolveColorSource, raysLook, RAYS_KEYS, withDesktopRays } from '../lib/popupStyles';
+import { POPUP_STYLES, STYLE_ORDER, getStyle, getStyleFieldValue, resolveStyleId, MOBILE_ONLY_STYLE_IDS, resolveColorSource, raysLook, RAYS_KEYS, withDesktopRays, offerFieldGroup } from '../lib/popupStyles';
 
 const DS = {
   page: {
@@ -1100,7 +1100,7 @@ function FramedStyleThumb({ device, styleId, layout, cfg, styleFields, emailFiel
 // A style-gallery card: a small, LIVE (not static) preview of the actual
 // style/layout, scaled down via CSS transform so it's the merchant's real
 // current settings, not a screenshot.
-function GalleryCard({ card, selected, mobileOnly, previewNode, onClick }) {
+function GalleryCard({ card, selected, mobileOnly, previewNode, onClick, usedOn }) {
   return (
     <button
       type="button"
@@ -1135,7 +1135,7 @@ function GalleryCard({ card, selected, mobileOnly, previewNode, onClick }) {
               Mobile only
             </span>
           )}
-          {selected && <span style={{ fontSize: 10, fontWeight: 700, color: '#005BD3' }}>✓ Selected</span>}
+          {selected && <span style={{ fontSize: 10, fontWeight: 700, color: '#005BD3' }}>✓ {usedOn || 'Selected'}</span>}
         </div>
         <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2, lineHeight: 1.4 }}>
           {card.desc}
@@ -2756,6 +2756,7 @@ export default function Settings({ shop, mode = 'settings' }) {
   // customizer fresh" (no editor to go back to yet). Reset whenever the
   // whole customizer closes, so the next open starts clean.
   const [hasVisitedEditor, setHasVisitedEditor] = useState(false);
+  const [stylePick, setStylePick] = useState(null); // Phase 109e
   const [editingField, setEditingField] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -3477,6 +3478,30 @@ export default function Settings({ shop, mode = 'settings' }) {
     reader.readAsDataURL(file);
   }
 
+  // Phase 109e: pick a style, then where it shows.
+  const phoneStyleId = resolveStyleId((popup.mobileStyleOverride && mobilePopup.styleId) || popup.styleId || 'classic', 'mobile');
+  function applyStyleOn(id, where) {
+    if (where === 'mobile') {
+      setMobilePopup((m) => ({ ...m, styleId: id }));
+      setPopup((p) => ({ ...p, mobileStyleOverride: true }));
+      setPopupDevice('mobile');
+    } else if (where === 'desktop') {
+      // Phones keep the look they had.
+      if (!popup.mobileStyleOverride) {
+        setMobilePopup((m) => ({ ...m, styleId: phoneStyleId,
+          styleFields: m.styleFields && Object.keys(m.styleFields).length ? m.styleFields : (popup.styleFields || {}) }));
+      }
+      setPopup((p) => ({ ...p, styleId: id, mobileStyleOverride: true }));
+      setPopupDevice('desktop');
+    } else {
+      setPopup((p) => ({ ...p, styleId: id, mobileStyleOverride: false }));
+      setPopupDevice('desktop');
+    }
+    setStylePick(null);
+    setPopupEditorOpen(true);
+    setHasVisitedEditor(true);
+  }
+
   const deviceToggle = (
     <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', background: '#f3f4f6',
                   borderRadius: '10px', padding: '4px' }}>
@@ -3531,10 +3556,11 @@ export default function Settings({ shop, mode = 'settings' }) {
           the ONLY other place this toggle rendered was inside the
           editor — unreachable until a style was already picked), so the
           4 mobile-only styles had no discovery path at all. */}
-      {deviceToggle}
+      {/* Phase 109e: one gallery of every style for both devices; Desktop or
+          Mobile is chosen after a style is clicked (stylePick dialog). */}
+      <p style={{ margin: '0 0 12px', fontSize: 13, color: '#616161' }}>Pick a style, then choose where it shows: computers, phones or both.</p>
       <div style={{ display: 'grid',
-        gridTemplateColumns: isMobileView ? 'repeat(2, 1fr)'
-          : (popupDevice === 'mobile' ? 'repeat(auto-fill, minmax(150px, 1fr))' : 'repeat(auto-fill, minmax(250px, 1fr))'),
+        gridTemplateColumns: isMobileView ? 'repeat(2, 1fr)' : 'repeat(auto-fill, minmax(250px, 1fr))',
         gap: '12px' }}>
         {GALLERY_CARDS
           // mobile-only-visibility: hide these 4 cards entirely on the
@@ -3544,12 +3570,12 @@ export default function Settings({ shop, mode = 'settings' }) {
           // it" UX layer for the one path a merchant actually takes.
           // Classic-Split has no mobile layout (mobilePopup.layout is card only),
           // so it is not offered on the Mobile tab at all.
-          .filter((c) => popupDevice === 'mobile'
-            ? c.layout !== 'split'
-            : !MOBILE_ONLY_STYLE_IDS.includes(c.styleId))
           .map((c) => {
-          const selected = c.styleId === activeStyleId &&
-            (c.layout == null || (activePopup.layout || 'split') === c.layout);
+          const onDesk = resolveStyleId(popup.styleId || 'classic', 'desktop') === c.styleId;
+          const onPhone = phoneStyleId === c.styleId;
+          const selected = onDesk || onPhone;
+          const usedOn = onDesk && onPhone ? 'Desktop & mobile' : onDesk ? 'On desktop' : onPhone ? 'On mobile' : '';
+          const thumbDevice = MOBILE_ONLY_STYLE_IDS.includes(c.styleId) ? 'mobile' : 'desktop';
           const commonPreviewProps = {
             step: 'prompt', email: '', onEmailChange: () => {}, onAllow: () => {}, onDismiss: () => {},
             wantsDiscount: previewWantsDiscount, unlockedInfo: previewUnlockedInfo,
@@ -3559,42 +3585,68 @@ export default function Settings({ shop, mode = 'settings' }) {
             // <button> too — see ClosePreviewButton's interactive prop.
             interactive: false,
           };
-          const galleryCfg = withStoreLook(popupDevice === 'mobile' ? mergeConfig(popup, mobilePopup) : popup, c.styleId);
+          const galleryCfg = withStoreLook(thumbDevice === 'mobile' ? mergeConfig(popup, mobilePopup) : popup, c.styleId);
           const previewNode = (
-            <FramedStyleThumb device={popupDevice} styleId={c.styleId} layout={c.layout}
+            <FramedStyleThumb device={thumbDevice} styleId={c.styleId} layout={c.layout}
               cfg={galleryCfg} styleFields={activeStyleFields} emailFieldEnabled={previewShowEmailField}
               discountOfferText={previewDiscountOfferText} discountOfferHeadline={discountRules.offerHeadline}
               previewProps={commonPreviewProps} />
           );
           return (
-            <GalleryCard key={c.key} card={c} selected={selected}
+            <GalleryCard key={c.key} card={c} selected={selected} usedOn={usedOn}
               mobileOnly={MOBILE_ONLY_STYLE_IDS.includes(c.styleId)}
               previewNode={previewNode}
-              onClick={() => {
-                if (MOBILE_ONLY_STYLE_IDS.includes(c.styleId)) {
-                  // mobile-only-force-override: always targets
-                  // mobilePopup.styleId and turns the override on in the
-                  // same action — never falls through to popup.styleId
-                  // (desktop's gallery never offers these, and its
-                  // renderer has no branch for them). See Q3 in
-                  // audits/mobile-popup-styles-proposal.txt.
-                  setMobilePopup((p) => ({ ...p, styleId: c.styleId,
-                    ...(c.layout ? { layout: c.layout } : {}) }));
-                  setPopup((p) => ({ ...p, mobileStyleOverride: true }));
-                } else {
-                  setActiveStyle((p) => ({ ...p, styleId: c.styleId,
-                    ...(c.layout ? { layout: c.layout } : {}) }));
-                }
-                setPopupEditorOpen(true);
-                setHasVisitedEditor(true);
-              }} />
+              onClick={() => setStylePick(c.styleId)} />
           );
         })}
       </div>
+      {stylePick ? (
+        <div role="dialog" aria-modal="true" aria-label="Where should this style show?"
+          onClick={(e) => { if (e.target === e.currentTarget) setStylePick(null); }}
+          style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,0.35)', display: 'flex',
+            alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div style={{ background: '#fff', borderRadius: 12, padding: 20, width: '100%', maxWidth: 400,
+            boxShadow: '0 12px 40px rgba(0,0,0,0.2)' }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#1a1a1a' }}>
+              Where should {POPUP_STYLES[stylePick].name} show?
+            </div>
+            <div style={{ fontSize: 13, color: '#616161', margin: '4px 0 16px' }}>
+              {MOBILE_ONLY_STYLE_IDS.includes(stylePick)
+                ? 'This style is made for phones, so it shows on mobile only.'
+                : 'You can change the details for each one after this.'}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {(MOBILE_ONLY_STYLE_IDS.includes(stylePick)
+                ? [['mobile', 'Mobile']]
+                : [['both', 'Desktop and mobile'], ['desktop', 'Desktop only'], ['mobile', 'Mobile only']]
+              ).map(([where, label]) => (
+                <button key={where} type="button" onClick={() => applyStyleOn(stylePick, where)}
+                  style={{ textAlign: 'left', padding: '12px 14px', minHeight: 44, borderRadius: 8, fontSize: 14,
+                    fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', border: '1px solid #c9c9c9',
+                    background: '#fff', color: '#303030' }}>
+                  {label}
+                </button>
+              ))}
+              <button type="button" onClick={() => setStylePick(null)}
+                style={{ padding: '10px', minHeight: 40, borderRadius: 8, fontSize: 14, cursor: 'pointer',
+                  fontFamily: 'inherit', border: 'none', background: 'none', color: '#616161' }}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 
   // --- STEP 2: editor (preview on top, compact settings below) ---------
+  // Phase 109e: rows split into the style's own and the shared groups.
+  const STYLE_ROW_GROUPS = [['border', 'Discount border'], ['background', 'Background behind popup'],
+    ['button', 'Button'], ['form', 'Card and form boxes']];
+  function styleRowsIn(group) {
+    const fields = POPUP_STYLES[activeStyleId].extraFields;
+    return styleExtraFieldRows.filter((row, i) => row && offerFieldGroup(fields[i].key) === group);
+  }
   const isOfferStyle = POPUP_STYLES[activeStyleId].family === 'offer';
   const styleExtraFieldRows = POPUP_STYLES[activeStyleId].extraFields.map((f) => {
     if (f.showWhen) {
@@ -3827,6 +3879,17 @@ export default function Settings({ shop, mode = 'settings' }) {
         {popupPreviewCard}
       </div>
       <div className="ccf-editor-details" data-editor-details="1">
+      {/* Phase 109e: this style's own details first, under its name. */}
+      <div style={{ fontSize: 13, color: '#616161', marginBottom: 4 }}>
+        Editing <b style={{ color: '#1a1a1a' }}>{POPUP_STYLES[activeStyleId].name}</b> on {popupDevice === 'mobile' ? 'mobile' : 'desktop'}
+        {popupDevice === 'mobile' && !popup.mobileStyleOverride ? ' (same style as desktop)' : ''}
+      </div>
+      {styleRowsIn('own').length > 0 && (
+        <>
+          <SectionHeading>{POPUP_STYLES[activeStyleId].name} details</SectionHeading>
+          <div className="ccf-settings-grid">{styleRowsIn('own')}</div>
+        </>
+      )}
 
       {/* BELOW: compact settings. popup-customizer-2col: rows inside each
           group flow into two columns above ~900px (.ccf-settings-grid);
@@ -3983,14 +4046,17 @@ export default function Settings({ shop, mode = 'settings' }) {
       </div>
       </>)}
 
-      {styleExtraFieldRows.some(Boolean) && (
-        <>
-          <SectionHeading>Style options</SectionHeading>
-          <div className="ccf-settings-grid">
-            {styleExtraFieldRows}
+      {/* Phase 109e: the shared "Unlock offer" rows, grouped. The style's own
+          rows sit at the top of the details (styleOwnRows). */}
+      {STYLE_ROW_GROUPS.map(([g, title]) => {
+        const rows = styleRowsIn(g);
+        return rows.length ? (
+          <div key={g}>
+            <SectionHeading>{title}</SectionHeading>
+            <div className="ccf-settings-grid">{rows}</div>
           </div>
-        </>
-      )}
+        ) : null;
+      })}
 
       {popupDevice === 'mobile' && (
         <>
