@@ -229,14 +229,15 @@ describe('queueOrderConfirmation', () => {
 });
 
 describe('queueAbandonedCart', () => {
-  test('queues one reminder an hour after the last checkout update', async () => {
+  test('queues one reminder 5 minutes after the last checkout update', async () => {
     await setup();
     const before = Date.now();
     await auto.queueAbandonedCart(SHOP, checkout());
     const row = await WhatsAppOutbox.findOne({ shopDomain: SHOP }).lean();
     expect(row).toMatchObject({ kind: 'abandoned_cart', refId: 'chk_1', cartToken: 'cart_1', phone: PHONE, status: 'queued' });
     expect(row.vars).toEqual(['Priya', 'Blue Kurta', 'Demo Store', checkout().abandoned_checkout_url]);
-    expect(row.sendAfter.getTime()).toBeGreaterThanOrEqual(before + 60 * MIN - 1000);
+    expect(row.sendAfter.getTime()).toBeGreaterThanOrEqual(before + 5 * MIN - 1000);
+    expect(row.sendAfter.getTime()).toBeLessThanOrEqual(Date.now() + 5 * MIN);
   });
 
   test('a later update pushes the reminder back and refreshes the cart', async () => {
@@ -302,13 +303,15 @@ describe('processWhatsAppOutbox', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  test('a cart reminder waits for its hour', async () => {
+  test('a cart reminder waits its 5 minutes', async () => {
     await setup();
     await auto.queueAbandonedCart(SHOP, checkout());
     send.mockResolvedValue({ sent: true, wamid: 'w' });
     await run();
     expect(send).not.toHaveBeenCalled();
-    await run(later(61 * MIN));
+    await run(later(4 * MIN));
+    expect(send).not.toHaveBeenCalled();
+    await run(later(6 * MIN));
     expect(send).toHaveBeenCalledTimes(1);
   });
 

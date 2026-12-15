@@ -30,7 +30,7 @@ describe('WhatsApp messages on the landing page', () => {
     expect(cod.textContent).toContain(WA_MESSAGES.order_confirmation.text);
     expect(cod.textContent).toContain('Order confirmation on WhatsApp, from your own number');
     expect(back.textContent).toContain(WA_MESSAGES.abandoned_cart.text);
-    expect(back.textContent).toContain('WhatsApp cart reminder an hour after checkout');
+    expect(back.textContent).toContain('WhatsApp cart reminder 5 minutes after checkout');
     expect(back.textContent).toContain('ticked the WhatsApp box');
   });
 
