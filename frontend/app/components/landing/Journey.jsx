@@ -1,4 +1,5 @@
-import GamesPlayground from './GamesPlayground';
+import WaveStream from './WaveStream';
+import { GAMES } from './gameScreens';
 import SizePlayground from './SizePlayground';
 import ShopperInsights from './ShopperInsights';
 import Icon from './icons';
@@ -15,25 +16,45 @@ import { OfferScreen, CodScreen, LockScreen } from './screens';
 // where the picture column is too narrow to put readable cards beside the phone.
 export const CHAPTER_IDS = ['cod', 'comes-back', 'offers', 'shoppers', 'size-finder', 'first-visits'];
 
-function Chapter({ n, kicker, title, text, points, children, flip = false, wide = false, id }) {
+function ChapterText({ n, kicker, title, text, points }) {
+  return (
+    <>
+      <p className="flex items-baseline gap-3 text-sm text-stone-500">
+        <span className="font-display text-[28px] leading-none text-stone-300">{n}</span>
+        {kicker}
+      </p>
+      <h2 className="mt-4 font-display text-[38px] leading-[1.05] text-stone-900 sm:text-[48px]">{title}</h2>
+      <p className="mt-5 max-w-md text-[17px] leading-relaxed text-stone-600">{text}</p>
+      <ul className="mt-7 space-y-2.5">
+        {points.map((p) => (
+          <li key={p} className="flex items-start gap-2.5 text-[15px] text-stone-800">
+            <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+            {p}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+// `stack`: the text on top, then the picture across the full width (the games strip).
+function Chapter({ n, kicker, title, text, points, children, flip = false, wide = false, stack = false, id }) {
+  const words = { n, kicker, title, text, points };
+  if (stack) {
+    return (
+      <section id={id} className="scroll-mt-20 border-b border-stone-200 py-20 lg:py-28">
+        <div className="mx-auto max-w-6xl px-5 sm:px-8">
+          <ChapterText {...words} />
+        </div>
+        <div className="mt-12">{children}</div>
+      </section>
+    );
+  }
   return (
     <section id={id} className="scroll-mt-20 border-b border-stone-200">
       <div className={`mx-auto grid max-w-6xl items-center gap-12 px-5 py-20 sm:px-8 lg:gap-20 lg:py-28 ${wide ? (flip ? 'lg:grid-cols-[1.5fr_0.8fr] lg:gap-14' : 'lg:grid-cols-[0.8fr_1.5fr] lg:gap-14') : flip ? 'lg:grid-cols-[1.15fr_1fr]' : 'lg:grid-cols-[1fr_1.15fr]'}`}>
         <div className={flip ? 'lg:order-2' : ''}>
-          <p className="flex items-baseline gap-3 text-sm text-stone-500">
-            <span className="font-display text-[28px] leading-none text-stone-300">{n}</span>
-            {kicker}
-          </p>
-          <h2 className="mt-4 font-display text-[38px] leading-[1.05] text-stone-900 sm:text-[48px]">{title}</h2>
-          <p className="mt-5 max-w-md text-[17px] leading-relaxed text-stone-600">{text}</p>
-          <ul className="mt-7 space-y-2.5">
-            {points.map((p) => (
-              <li key={p} className="flex items-start gap-2.5 text-[15px] text-stone-800">
-                <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-                {p}
-              </li>
-            ))}
-          </ul>
+          <ChapterText {...words} />
         </div>
         <div className={flip ? 'lg:order-1' : ''}>{children}</div>
       </div>
@@ -140,19 +161,14 @@ export default function Journey() {
       <Chapter
         id="first-visits"
         n="06"
-        flip
-        wide
+        stack
         kicker="First visits"
         title="Turn new visitors into email sign-ups"
         text="A short game greets new visitors and gives them a real discount code. They stay longer, and you get their email in return."
         points={['Seven games: three of luck, four of skill', 'You choose the discount for each prize', 'Your product photo inside the game']}
       >
-        <Swatch tone="marigold" className="p-5 sm:p-8">
-          <GamesPlayground />
-          <p className="mt-5 text-center text-[12px] text-stone-600">
-            These are the real games shoppers play, in demo mode. No real code is made and nothing is saved.
-          </p>
-        </Swatch>
+        {/* All seven games at once, moving like the hero's phones, so visitors see there are games to play. */}
+        <WaveStream steps={GAMES} label="The seven Play and win games" />
       </Chapter>
     </div>
   );
