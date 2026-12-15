@@ -121,12 +121,16 @@ function ShopperMock() {
   );
 }
 
-export default function ShopperInsights() {
+// One of Journey's numbered chapters (`n`), laid out like a flipped Chapter: picture left, text right.
+export default function ShopperInsights({ n }) {
   return (
     <section id="shoppers" className="scroll-mt-20 border-b border-stone-200">
       <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[1.2fr_1fr] lg:gap-20 lg:py-28">
         <div className="lg:order-2">
-          <p className="text-sm text-stone-500">Know every shopper</p>
+          <p className="flex items-baseline gap-3 text-sm text-stone-500">
+            {n && <span className="font-display text-[28px] leading-none text-stone-300">{n}</span>}
+            Know every shopper
+          </p>
           <h2 className="mt-4 font-display text-[38px] leading-[1.05] text-stone-900 sm:text-[48px]">
             See what every shopper looked at and did
           </h2>
@@ -145,7 +149,7 @@ export default function ShopperInsights() {
         </div>
 
         <div className="lg:order-1">
-          <Swatch tone="leaf" className="p-5 sm:p-8">
+          <Swatch tone="marigold" className="p-5 sm:p-8">
             <ShopperMock />
           </Swatch>
           <p className="mt-4 text-center text-[12px] text-stone-500">

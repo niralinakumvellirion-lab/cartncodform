@@ -9,7 +9,7 @@ export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
 const HEADLINE = ['Every visitor is a chance.', 'Stop letting them leave quietly.'];
-const FEATURES = ['Play and win', 'Size finder', 'Quantity offers', 'COD form', 'Push and email'];
+const FEATURES = ['COD form', 'Push and email', 'Quantity offers', 'Size finder', 'Play and win'];
 
 function Logo() {
   return (

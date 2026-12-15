@@ -2,7 +2,7 @@ import { whatsappLink, WhatsAppIcon } from './whatsapp';
 import Icon from './icons';
 import WaveStream from './WaveStream';
 
-// One shopper's visit in five real-size phone screens (WaveStream): the page's signature.
+// Five real-size phone screens (WaveStream), in the features' priority order: the page's signature.
 export default function Hero() {
   return (
     <section className="border-b border-stone-200">
@@ -16,9 +16,9 @@ export default function Hero() {
           </div>
           <div className="lg:pb-3">
             <p className="text-[17px] leading-relaxed text-stone-600">
-              Games, offers and follow-ups that turn a visit into an order, and an order into a repeat.
-              Play-and-win discounts, quantity offers, a size finder, a COD form, push and email, in one
-              Shopify app.
+              Turn a visit into an order, and an order into a repeat. A COD form with pincode checks, cart
+              reminders by push and email, quantity offers, a timeline for every shopper, a size finder and
+              play-and-win games, in one Shopify app.
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-4">
               <a

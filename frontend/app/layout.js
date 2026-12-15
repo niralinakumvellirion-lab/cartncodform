@@ -8,7 +8,7 @@ import { CLIENT_ID_HEADER, defaultClientId } from '../lib/appClientId';
 // No canonical or og:url here: every page would inherit them and point at the home page.
 const SITE_TITLE = 'ShopiReachBoost AI · COD form, offers and follow-ups for Shopify';
 const SITE_DESCRIPTION =
-  'One Shopify app for Indian D2C stores: play-and-win discounts, a size finder, quantity offers, a COD form, and push and email follow-ups.';
+  'One Shopify app for Indian D2C stores: a COD form with pincode checks, push and email follow-ups, quantity offers, a size finder and play-and-win games.';
 
 export const metadata = {
   metadataBase: new URL('https://www.shopireachboost.com'),

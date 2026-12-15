@@ -1,14 +1,14 @@
 import { Swatch } from './previews';
-import ShopperInsights from './ShopperInsights';
 
 // The seller's side: one admin view, then which features matter most per store type.
+// Same priority order as the feature chapters (Journey.jsx).
 const SWITCHES = [
-  ['Play and win', true],
-  ['Find my size', true],
-  ['Quantity offers', true],
   ['Cash on Delivery form', true],
   ['Prepaid offer', false],
   ['Web push and email', true],
+  ['Quantity offers', true],
+  ['Find my size', true],
+  ['Play and win', true],
 ];
 
 const STORES = [
@@ -83,9 +83,7 @@ export default function SellerSide() {
         </div>
       </section>
 
-      <ShopperInsights />
-
-      <section className="border-b border-stone-200 bg-white">
+      <section className="border-b border-stone-200">
         <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-28">
           <h2 className="max-w-2xl font-display text-[38px] leading-[1.05] text-stone-900 sm:text-[48px]">
             Made for the stores Indian shoppers love

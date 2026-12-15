@@ -8,12 +8,14 @@ import { GameScreen, SizeScreen, OfferScreen, CodScreen, LockScreen } from './sc
 // The places along the row alternate up, down, up, down; a phone rises or drops as it travels, so the 2nd
 // phone arrives up where the 1st was, the 3rd arrives down where the 2nd was, and so on. Phones stay
 // upright (no tilt, no bobbing). The five phones are drawn twice so the line never runs out.
-const STEPS = [
-  { n: '01', label: 'Arrives', Screen: GameScreen },
-  { n: '02', label: 'Picks a size', Screen: SizeScreen },
-  { n: '03', label: 'Adds one more', Screen: OfferScreen },
-  { n: '04', label: 'Orders', Screen: CodScreen },
-  { n: '05', label: 'Comes back', Screen: LockScreen, lock: true },
+// Same priority order as the feature chapters (Journey.jsx); each phone links to its chapter.
+// No numbers: the shopper timeline (chapter 04) has no phone, so they would skip one.
+export const STEPS = [
+  { href: '#cod', label: 'Cash on Delivery', Screen: CodScreen },
+  { href: '#comes-back', label: 'Cart reminders', Screen: LockScreen, lock: true },
+  { href: '#offers', label: 'Quantity offers', Screen: OfferScreen },
+  { href: '#size-finder', label: 'Size finder', Screen: SizeScreen },
+  { href: '#first-visits', label: 'Play and win', Screen: GameScreen },
 ];
 const ITEMS = [...STEPS, ...STEPS];
 const PHONE_W = 196;
@@ -96,7 +98,7 @@ export default function WaveStream({ speed = 30 }) {
           <a
             key={i}
             ref={(el) => { cards.current[i] = el; }}
-            href={`#chapter-${(i % STEPS.length) + 1}`}
+            href={s.href}
             aria-hidden={i >= STEPS.length ? 'true' : undefined}
             tabIndex={i >= STEPS.length ? -1 : undefined}
             className="group absolute left-0 top-3 will-change-transform"
@@ -105,8 +107,7 @@ export default function WaveStream({ speed = 30 }) {
             <PhoneFrame width={PHONE_W} mode={s.lock ? 'lock' : 'browser'}>
               <Screen />
             </PhoneFrame>
-            <p className="mt-3 flex items-baseline gap-2 text-[14px] text-stone-900">
-              <span className="font-display text-[18px] text-stone-400">{s.n}</span>
+            <p className="mt-3 text-[14px] text-stone-900">
               <span className="underline-offset-4 group-hover:underline">{s.label}</span>
             </p>
           </a>
