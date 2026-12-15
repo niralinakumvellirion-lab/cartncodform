@@ -1,0 +1,82 @@
+import { ImageResponse } from 'next/og';
+
+// Link preview image (WhatsApp, Google, X, LinkedIn) for shopireachboost.com.
+// Next.js turns this into a 1200x630 PNG at build time and adds the og:image tags for every page.
+// The logo is drawn inline (same shapes as public/logo.png) so nothing is read from disk.
+
+export const alt = 'ShopiReachBoost AI: games, offers, a COD form and follow-ups for Indian Shopify stores';
+export const size = { width: 1200, height: 630 };
+export const contentType = 'image/png';
+
+const HEADLINE = ['Every visitor is a chance.', 'Stop letting them leave quietly.'];
+const FEATURES = ['Play and win', 'Size finder', 'Quantity offers', 'COD form', 'Push and email'];
+
+function Logo() {
+  return (
+    <svg width="76" height="76" viewBox="0 0 256 256">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#6366F1" />
+          <stop offset="1" stopColor="#4F46E5" />
+        </linearGradient>
+      </defs>
+      <rect width="256" height="256" rx="56" fill="url(#g)" />
+      <rect x="54" y="160" width="40" height="42" rx="8" fill="rgba(255,255,255,0.55)" />
+      <rect x="108" y="134" width="40" height="68" rx="8" fill="rgba(255,255,255,0.75)" />
+      <rect x="162" y="110" width="40" height="92" rx="8" fill="#FFFFFF" />
+      <path d="M50 120 L100 80 L134 106 L192 56" stroke="#FFFFFF" strokeWidth="12" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M166 52 L196 50 L194 80" stroke="#FFFFFF" strokeWidth="12" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export default function OpengraphImage() {
+  return new ImageResponse(
+    (
+      <div
+        style={{
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          background: '#FBFAF8',
+          padding: '60px 72px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center' }}>
+          <Logo />
+          <div style={{ marginLeft: 22, fontSize: 40, color: '#1C1917' }}>ShopiReachBoost</div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <div style={{ fontSize: 28, color: '#57534E' }}>For Indian D2C stores on Shopify</div>
+          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 14, fontSize: 64, lineHeight: 1.08 }}>
+            <div style={{ color: '#1C1917' }}>{HEADLINE[0]}</div>
+            <div style={{ color: '#4F46E5' }}>{HEADLINE[1]}</div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex' }}>
+          {FEATURES.map((f) => (
+            <div
+              key={f}
+              style={{
+                marginRight: 12,
+                padding: '10px 20px',
+                fontSize: 24,
+                color: '#44403C',
+                background: '#FFFFFF',
+                border: '2px solid #E7E5E4',
+                borderRadius: 999,
+              }}
+            >
+              {f}
+            </div>
+          ))}
+        </div>
+      </div>
+    ),
+    { ...size },
+  );
+}
