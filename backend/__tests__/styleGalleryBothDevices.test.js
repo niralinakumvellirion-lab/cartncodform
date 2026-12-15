@@ -29,6 +29,11 @@ test('Desktop and Mobile tabs use SVG icons, not emoji', () => {
   expect((tog.match(/<svg aria-hidden="true"/g) || []).length).toBe(2);
 });
 
+test('Phase 109g: Mobile tab on the left and open first', () => {
+  expect(SRC).toContain("[{ key: 'mobile', label: 'Mobile' }, { key: 'desktop', label: 'Desktop' }]");
+  expect(SRC).toContain("const [popupDevice, setPopupDevice] = useState('mobile');");
+});
+
 test("editor shows the style's own details under its name, shared rows grouped", () => {
   expect(SRC).toContain('{POPUP_STYLES[activeStyleId].name} details');
   expect(SRC).toContain("['border', 'Discount border']");
