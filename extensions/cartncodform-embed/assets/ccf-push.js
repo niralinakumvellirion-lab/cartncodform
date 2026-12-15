@@ -5402,6 +5402,107 @@
     }, 500);
   }
 
+
+  // Phase 109c: the seller picks when the popup shows (Popup page → "When to
+  // show the popup"). Defaults match backend/utils/popupBehaviour.js.
+  var CCF_MOMENT_DEFAULTS = { land: true, landDelay: 3, product: true, productDelay: 3, scroll: false, cart: true, exit: false, repeat: 'next', maxPerVisit: 3 };
+  function ccfMomentsSettings() {
+    var raw = (popupConfig && popupConfig.behaviour) || {};
+    var out = {}, k;
+    for (k in CCF_MOMENT_DEFAULTS) out[k] = CCF_MOMENT_DEFAULTS[k];
+    ['land', 'product', 'scroll', 'cart', 'exit'].forEach(function (n) { if (typeof raw[n] === 'boolean') out[n] = raw[n]; });
+    [['landDelay', [0, 3, 5, 10]], ['productDelay', [0, 3, 5, 10]], ['maxPerVisit', [1, 2, 3, 5]]].forEach(function (p) {
+      var n = Number(raw[p[0]]);
+      if (p[1].indexOf(n) !== -1) out[p[0]] = n;
+    });
+    if (['never', 'next', '30s'].indexOf(raw.repeat) !== -1) out.repeat = raw.repeat;
+    return out;
+  }
+  var CCF_MOMENT_SHOWS_KEY = 'ccf_moment_shows';
+  var CCF_MOMENT_CLOSED_KEY = 'ccf_moment_closed';
+  var CCF_MOMENT_LANDED_KEY = 'ccf_moment_landed';
+  function ccfSessNum(k) { try { return Number(sessionStorage.getItem(k)) || 0; } catch (e) { return 0; } }
+  function ccfSessSet(k, v) { try { sessionStorage.setItem(k, String(v)); } catch (e) {} }
+  // May an automatic moment open the popup right now? (per visit = per tab session)
+  function ccfMomentAllowed(s) {
+    if (!ccfPopupOn() || ccfProductDone()) return false;
+    if (document.getElementById('ccf-push-prompt')) return false;
+    if (document.querySelector('#ccf-unlock-sheet, #ccf-bday-overlay')) return false;
+    var shows = ccfSessNum(CCF_MOMENT_SHOWS_KEY);
+    if (shows >= s.maxPerVisit) return false;
+    if (shows > 0 && s.repeat === 'never') return false;
+    if (shows > 0 && s.repeat === '30s' && Date.now() - ccfSessNum(CCF_MOMENT_CLOSED_KEY) < 30000) return false;
+    return true;
+  }
+  var ccfMomentWatch = null;
+  function ccfWatchMomentClose() {
+    if (ccfMomentWatch) return;
+    ccfMomentWatch = setInterval(function () {
+      if (document.getElementById('ccf-push-prompt')) return;
+      clearInterval(ccfMomentWatch); ccfMomentWatch = null;
+      ccfSessSet(CCF_MOMENT_CLOSED_KEY, Date.now());
+      // "After 30 seconds": back again on this page 30 s after the close.
+      if (ccfMomentsSettings().repeat === '30s') ccfMomentAfter(30000, 'again');
+    }, 500);
+  }
+  function ccfMoment(name) {
+    var s = ccfMomentsSettings();
+    if ((name !== 'again' && !s[name]) || !ccfMomentAllowed(s)) return false;
+    ccfOpenMainPopup('moment_' + name);
+    if (!document.getElementById('ccf-push-prompt')) return false;
+    ccfSessSet(CCF_MOMENT_SHOWS_KEY, ccfSessNum(CCF_MOMENT_SHOWS_KEY) + 1);
+    ccfWatchMomentClose();
+    return true;
+  }
+  // Waits ms of visible time (a hidden tab doesn't count), then tries the moment.
+  function ccfMomentAfter(ms, name) {
+    var elapsed = 0, last = Date.now();
+    var t = setInterval(function () {
+      var now = Date.now();
+      if (!document.hidden) elapsed += now - last;
+      last = now;
+      if (elapsed < ms) return;
+      clearInterval(t);
+      ccfMoment(name);
+    }, 250);
+  }
+  var ccfMomentsStarted = false;
+  function ccfStartMoments() {
+    if (ccfMomentsStarted || !ccfPopupOn()) return;
+    ccfMomentsStarted = true;
+    var s = ccfMomentsSettings();
+    var isProduct = getPageType() === 'product';
+    var firstPage = !ccfSessNum(CCF_MOMENT_LANDED_KEY);
+    ccfSessSet(CCF_MOMENT_LANDED_KEY, 1);
+    if (isProduct && s.product) ccfMomentAfter(s.productDelay * 1000, 'product');
+    else if (firstPage && s.land) ccfMomentAfter(s.landDelay * 1000, 'land');
+    if (s.scroll) {
+      var onHalf = function () {
+        var h = document.documentElement.scrollHeight - window.innerHeight;
+        if (h > 200 && window.scrollY / h >= 0.5) { window.removeEventListener('scroll', onHalf); ccfMoment('scroll'); }
+      };
+      window.addEventListener('scroll', onHalf, { passive: true });
+    }
+    if (s.exit) {
+      var exitDone = false;
+      var leave = function () { if (exitDone) return; if (ccfMoment('exit')) exitDone = true; };
+      // Computer: the mouse leaves through the top of the page.
+      document.addEventListener('mouseout', function (e) {
+        if (window.innerWidth > 768 && !e.relatedTarget && e.clientY <= 10) leave();
+      });
+      // Phone: after reading down the page, a fast scroll back up.
+      var maxY = 0, marks = [];
+      window.addEventListener('scroll', function () {
+        if (window.innerWidth > 768) return;
+        var y = window.scrollY, now = Date.now();
+        if (y > maxY) maxY = y;
+        marks.push([now, y]);
+        while (marks.length && now - marks[0][0] > 500) marks.shift();
+        if (maxY >= 600 && marks.length && marks[0][1] - y >= 300) leave();
+      }, { passive: true });
+    }
+  }
+
   // Phase 108v: the main popup, asked for by the price line or a tier box.
   function ccfOpenMainPopup(trigger) {
     if (document.getElementById('ccf-push-prompt')) return;
@@ -6297,13 +6398,8 @@
       // window.fetch monkey-patch (initTracking), after the cart
       // token has actually rotated — see fetchPromise.then() there.
 
-      // Trigger 3 — ADD TO CART soft prompt (session-guarded internally).
-      // Do not show on product pages, even when add-to-cart fires there.
-      try {
-        if (getPageType() !== 'product') {
-          showSoftPrompt('add_to_cart', null);
-        }
-      } catch (e) {}
+      // Phase 109c: "Taps Add to cart" moment (any page, seller's choice).
+      try { ccfMoment('cart'); } catch (e) {}
     });
   }
 
@@ -6623,13 +6719,8 @@
               trackEvent('add_to_cart', addToCartMeta);
             });
 
-          // Trigger 3 — ADD TO CART soft prompt (session-guarded internally).
-          // Do not show on product pages, even when add-to-cart fires there.
-          try {
-            if (getPageType() !== 'product') {
-              showSoftPrompt('add_to_cart', addedPid ? String(addedPid) : null);
-            }
-          } catch (e) {}
+          // Phase 109c: "Taps Add to cart" moment (any page, seller's choice).
+          try { ccfMoment('cart'); } catch (e) {}
         } catch(e) {}
       }
       if (isCartChange) {
@@ -6713,8 +6804,9 @@
     // bare setTimeout racing the config fetch (which can lose on a cold
     // backend and silently never show the nudge).
     Promise.all([fetchPopupConfig(), fetchDiscountConfig()]).then(function () {
-      initIntentTriggers();
-      ccfProductPopupLoop(); // Phase 108w
+      // Phase 109c: the seller's chosen moments replace the old fixed timers
+      // (initIntentTriggers / ccfProductPopupLoop are no longer started).
+      ccfStartMoments();
       ccfKeepProductLine(); // Phase 108y
       ccfSyncDetailsAttr();
 
@@ -6755,6 +6847,8 @@
   if (typeof window !== 'undefined' && window.__ccf_test) {
     window.__ccf_test.showBirthdayStep = ccfShowBirthdayStep;
     window.__ccf_test.productPopupLoop = ccfProductPopupLoop; // Phase 108w
+    window.__ccf_test.startMoments = ccfStartMoments; // Phase 109c
+    window.__ccf_test.moment = ccfMoment; // Phase 109c
     window.__ccf_test.raysLook = ccfRaysLook; // Phase 108z3
     window.__ccf_test.withDesktopRays = ccfWithDesktopRays; // Phase 108z4
     window.__ccf_test.keepProductLine = ccfKeepProductLine; // Phase 108y
