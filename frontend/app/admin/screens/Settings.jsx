@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useMemo, useId } from 'react';
 import { Banner, Button } from '@shopify/polaris';
 import { apiGet, apiSend, BACKEND_URL } from '../../../lib/api';
 import { useWhatsAppStatus, WhatsAppSettingsCard, whatsappSummary } from './WhatsAppSettings';
+import PopupBehaviourCard from './PopupBehaviourCard';
 import { POPUP_STYLES, STYLE_ORDER, getStyle, getStyleFieldValue, resolveStyleId, MOBILE_ONLY_STYLE_IDS, resolveColorSource, raysLook, RAYS_KEYS, withDesktopRays } from '../lib/popupStyles';
 
 const DS = {
@@ -4369,6 +4370,18 @@ export default function Settings({ shop, mode = 'settings' }) {
         // sits unused.
         <div style={{ maxWidth: '960px', margin: '0 auto' }}>
           {popupMode ? popupSwitchCard : null}
+          {/* Phase 109c: when the popup shows — saved on its own. */}
+          {popupMode && popupOn ? (
+            <PopupBehaviourCard shop={shop} initial={popup.behaviour} onSaved={(bh) => {
+              setPopup((p) => ({ ...p, behaviour: bh }));
+              setBaseline((bl) => {
+                if (bl === null) return bl;
+                const o = JSON.parse(bl);
+                o.popup = { ...(o.popup || {}), behaviour: bh };
+                return JSON.stringify(o);
+              });
+            }} />
+          ) : null}
           {/* Phase 101c: popup styles show only while the popup is on. */}
           {!popupMode || popupOn ? popupCard : null}
         </div>

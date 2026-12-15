@@ -91,6 +91,8 @@ const storeSchema = new mongoose.Schema({
     // the popup. Phase 109b: always on (utils/tiersNeedDetails.js); this old
     // switch value is no longer read.
     tiersNeedDetails: { type: Boolean, default: false },
+    // Phase 109c: when the popup shows (utils/popupBehaviour.js). Unset = defaults.
+    behaviour: { type: Object, default: undefined },
     position: {
       type: String,
       enum: ['bottom-right', 'bottom-left', 'center', 'top-right', 'top-left'],

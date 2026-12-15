@@ -773,8 +773,10 @@ router.get('/:shopDomain/popup', requireAuth, requireStoreOwner, async (req, res
     } catch (e) {
       borderOffer = [];
     }
+    const popupOut = Object.assign({}, (store.toObject ? store.toObject().popup : store.popup) || {});
+    popupOut.behaviour = require('../utils/popupBehaviour').normalizeBehaviour(popupOut.behaviour);
     return res.json({
-      popup: store.popup || {},
+      popup: popupOut,
       mobilePopup: store.mobilePopup || {},
       // Phase 107: the store's own button colour, for "Match my store".
       themeColor: store.themeColor || '',
@@ -832,6 +834,10 @@ router.patch('/:shopDomain/popup', requireAuth, requireStoreOwner, async (req, r
       set['popup.enabled'] = req.body.enabled;
     }
     // Phase 109b: "tier discount only after popup details" is always on; no switch to save.
+    // Phase 109c: when the popup shows.
+    if (req.body.behaviour && typeof req.body.behaviour === 'object') {
+      set['popup.behaviour'] = require('../utils/popupBehaviour').normalizeBehaviour(req.body.behaviour);
+    }
 
     // popup-responsive: merge mobilePopup fields individually, same as the
     // desktop popup.* fields above — a wholesale `set.mobilePopup = req.body
