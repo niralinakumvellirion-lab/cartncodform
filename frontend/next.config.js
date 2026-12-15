@@ -32,8 +32,18 @@ const ADMIN_PAGES = [
   'activity', 'automation', 'cod', 'customers', 'dashboard', 'discounts', 'email-templates', 'insights',
   'journey', 'messages', 'plans', 'queue', 'reviews', 'settings-page', 'signals', 'size-finder', 'sticky-cart',
 ];
-// The platform host rewrites every path to /platform (lib/hostRouting.js): leave it alone.
-const NOT_PLATFORM_HOST = [{ type: 'host', value: 'admin.shopireachboost.com' }];
+// The platform host rewrites every path to /platform (lib/hostRouting.js): no admin redirects there.
+const PLATFORM_HOST = [{ type: 'host', value: 'admin.shopireachboost.com' }];
+
+// Platform admin: security headers (no framing, no indexing).
+const PLATFORM_HEADERS = [
+  { key: 'X-Frame-Options',           value: 'DENY' },
+  { key: 'Content-Security-Policy',    value: `frame-ancestors 'none'; ${platformCSP}` },
+  { key: 'X-Content-Type-Options',     value: 'nosniff' },
+  { key: 'Referrer-Policy',            value: 'no-referrer' },
+  { key: 'Cache-Control',              value: 'no-store' },
+  { key: 'X-Robots-Tag',               value: 'noindex, nofollow' },
+];
 
 const nextConfig = {
   reactStrictMode: true,
@@ -50,7 +60,7 @@ const nextConfig = {
         source: `/${page}/:path*`,
         destination: `/admin/${page}/:path*`,
         permanent: false,
-        missing: NOT_PLATFORM_HOST,
+        missing: PLATFORM_HOST,
       })),
     ];
   },
@@ -81,17 +91,14 @@ const nextConfig = {
       },
 
       // ── Platform admin: security headers (no framing, no indexing) ───────
-      {
-        source: '/platform/:path*',
-        headers: [
-          { key: 'X-Frame-Options',           value: 'DENY' },
-          { key: 'Content-Security-Policy',    value: `frame-ancestors 'none'; ${platformCSP}` },
-          { key: 'X-Content-Type-Options',     value: 'nosniff' },
-          { key: 'Referrer-Policy',            value: 'no-referrer' },
-          { key: 'Cache-Control',              value: 'no-store' },
-          { key: 'X-Robots-Tag',               value: 'noindex, nofollow' },
-        ],
-      },
+      // /platform/* as requested (local dev, where every host serves it).
+      { source: '/platform/:path*', headers: PLATFORM_HEADERS },
+      // admin.shopireachboost.com: middleware rewrites /login → /platform/login, but `source` is matched
+      // against the URL as requested, so the rule above never applies there. Match the host instead.
+      // Not '/:path*': Next.js matches sources strictly, and '/:path*' misses '/'. Skips /_next/static/,
+      // whose immutable Cache-Control the no-store above would replace (JS/CSS can't be framed anyway).
+      // Last, so its CSP wins over the /admin rule on that host (those paths are 404 there anyway).
+      { source: '/((?!_next/static/).*)', has: PLATFORM_HOST, headers: PLATFORM_HEADERS },
     ];
   },
 };
