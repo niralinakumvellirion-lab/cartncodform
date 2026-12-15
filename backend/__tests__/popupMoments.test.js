@@ -60,6 +60,12 @@ describe('backend settings', () => {
     expect(src).toContain('When to show the popup');
     expect(src).toContain("{ behaviour: b }");
   });
+  test('Phase 109d: details stay folded until "Manage behaviour" is clicked', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'frontend/app/admin/screens/PopupBehaviourCard.jsx'), 'utf8');
+    expect(src).toMatch(/useState\(false\); \/\/ Phase 109d/);
+    expect(src).toContain('Manage behaviour');
+    expect(src).toMatch(/if \(!open\) \{/);
+  });
 });
 
 describe('storefront moments', () => {
