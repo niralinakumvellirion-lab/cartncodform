@@ -40,7 +40,10 @@ describe('feature chapters in priority order', () => {
   });
 
   it('alternates picture and text sides from one chapter to the next', () => {
-    const textOnRight = sections.map((s) => s.querySelector('h2').parentElement.className.includes('lg:order-2'));
+    // Chapter 06 is the exception: its text sits above the games strip, which runs the full width.
+    const sideBySide = sections.filter((s) => s.id !== 'first-visits');
+    expect(sideBySide).toHaveLength(5);
+    const textOnRight = sideBySide.map((s) => s.querySelector('h2').parentElement.className.includes('lg:order-2'));
     textOnRight.forEach((v, i) => expect(v).toBe(i % 2 === 1));
   });
 });

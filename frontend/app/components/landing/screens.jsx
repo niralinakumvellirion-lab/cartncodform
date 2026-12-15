@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ProductArt } from './previews';
 
 // ── loop helpers ──
-function useReduced() {
+export function useReduced() {
   const [r, setR] = useState(false);
   useEffect(() => {
     const m = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -21,7 +21,7 @@ function useReduced() {
 }
 
 /** The current step of a loop: each step lasts durations[i] ms. Reduced motion → the `still` step, no timers. */
-function useLoop(durations, still) {
+export function useLoop(durations, still) {
   const reduced = useReduced();
   const [i, setI] = useState(0);
   useEffect(() => {
@@ -65,7 +65,7 @@ function useCount(from, to, on, ms = 1400) {
 }
 
 /** A finger tap: a ring that pops on the parent's centre after `delay` ms. The parent must be relative. */
-function Tap({ on, delay = 0 }) {
+export function Tap({ on, delay = 0 }) {
   if (!on) return null;
   return (
     <span className="pointer-events-none absolute left-1/2 top-1/2 z-30 -translate-x-1/2 -translate-y-1/2">
@@ -78,7 +78,7 @@ function Tap({ on, delay = 0 }) {
 }
 
 // ── shared page parts ──
-function ProductPage({ imageH = 412, tone = 'terracotta', children }) {
+export function ProductPage({ imageH = 412, tone = 'terracotta', children }) {
   return (
     <div className="bg-white">
       <div className="relative">
@@ -103,7 +103,7 @@ function ProductPage({ imageH = 412, tone = 'terracotta', children }) {
   );
 }
 
-function Dim({ show = true }) {
+export function Dim({ show = true }) {
   return <div className={`absolute inset-0 bg-stone-950/45 transition-opacity duration-300 ${show ? 'opacity-100' : 'opacity-0'}`} />;
 }
 

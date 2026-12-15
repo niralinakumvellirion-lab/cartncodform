@@ -67,3 +67,14 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .lp-anim, .lp-anim * { animation: none !important; transition: none !important; }
 }
+/* Play & win strip (landing/gameScreens.jsx) */
+@keyframes gwWiggle { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-6deg); } 40% { transform: rotate(5deg); } 60% { transform: rotate(-3deg); } 80% { transform: rotate(2deg); } }
+@keyframes gwFall { from { transform: translateY(-80px); } to { transform: translateY(560px); } }
+@keyframes gwBasket { 0%, 100% { transform: translateX(-110px); } 25% { transform: translateX(40px); } 50% { transform: translateX(110px); } 75% { transform: translateX(-30px); } }
+@keyframes gwCloud { from { transform: translateX(420px); } to { transform: translateX(-160px); } }
+@keyframes gwPipes { from { transform: translateX(0); } to { transform: translateX(-480px); } }
+/* Fly the bag: the posts move 480px in 4s. The bag is between the posts of gap A (high) from 32% to 51%
+   and of gap B (low) from 82% to 101%; see FlyGame in landing/gameScreens.jsx. */
+@keyframes gwBob { 0%, 100% { transform: translateY(60px); } 12% { transform: translateY(40px); } 25% { transform: translateY(-40px); } 32% { transform: translateY(-75px); } 42% { transform: translateY(-85px); } 51% { transform: translateY(-60px); } 60% { transform: translateY(-10px); } 70% { transform: translateY(40px); } 80% { transform: translateY(62px); } 90% { transform: translateY(75px); } }
+@keyframes gwLid { 0% { transform: translateY(0) rotate(0); } 100% { transform: translateY(-54px) rotate(-18deg); opacity: 0; } }
+@keyframes gwPop { from { transform: translateY(115%); } to { transform: translateY(0); } }
