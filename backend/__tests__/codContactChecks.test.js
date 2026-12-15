@@ -27,7 +27,9 @@ const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const Store = require('../models/Store');
 const CodOrder = require('../models/CodOrder');
-const { checkCodPhone, checkPincode, checkCodContact, PHONE_ERROR, PINCODE_ERROR } = require('../utils/codChecks');
+const {
+  checkCodPhone, checkPincode, checkCodContact, PHONE_ERROR, PINCODE_ERROR, PINCODE_UNKNOWN_ERROR,
+} = require('../utils/codChecks');
 
 const SHOP = 'checks-shop.myshopify.com';
 let mongod;
@@ -103,7 +105,9 @@ describe('codChecks', () => {
   it('both together: the first problem names its field', () => {
     expect(checkCodContact({ phone: '9999999999', pincode: '' })).toEqual({ ok: false, field: 'phone', error: PHONE_ERROR });
     expect(checkCodContact({ phone: '9825031847', pincode: '12' })).toEqual({ ok: false, field: 'pincode', error: PINCODE_ERROR });
-    expect(checkCodContact({ phone: '9825031847', pincode: '380 015' })).toEqual({ ok: true, phone: '+919825031847', pincode: '380015' });
+    expect(checkCodContact({ phone: '9825031847', pincode: '380 015' })).toEqual({
+      ok: true, phone: '+919825031847', pincode: '380015', city: 'Ahmedabad', state: 'Gujarat',
+    });
   });
 });
 
@@ -162,12 +166,20 @@ describe('COD form shows the same checks before sending', () => {
     const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Choli', price: '1299', quantity: '1' });
     const html = await (await fetch(`${base}/apps/cartncodform/cod-form?${q}`)).text();
     const sent = [];
+    const lookups = [];
     let reply = { success: false, error: 'Server said no.' };
     const dom = new JSDOM(html, {
       runScripts: 'dangerously',
       url: 'https://store.example/apps/cartncodform/cod-form',
       beforeParse(w) {
         w.fetch = (url, opts) => {
+          if (String(url).endsWith('/pincode')) { // answered like the real route
+            const pin = JSON.parse(opts.body).pincode;
+            lookups.push(pin);
+            const r = checkPincode(pin);
+            const body = r.ok ? { found: true, pincode: r.pincode, city: r.city, state: r.state } : { found: false, error: r.error };
+            return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
+          }
           sent.push(JSON.parse(opts.body));
           return Promise.resolve({ ok: !!reply.success, json: () => Promise.resolve(reply) });
         };
@@ -184,7 +196,13 @@ describe('COD form shows the same checks before sending', () => {
       d.getElementById('cod-form').dispatchEvent(new dom.window.Event('submit', { cancelable: true }));
       await new Promise((r) => setTimeout(r, 20));
     };
-    return { dom, d, sent, fill, submit, setReply: (x) => { reply = x; } };
+    const typePin = async (v) => {
+      const el = d.getElementById('ccf-pincode');
+      el.value = v;
+      el.dispatchEvent(new dom.window.Event('input'));
+      await new Promise((r) => setTimeout(r, 20));
+    };
+    return { dom, d, sent, lookups, fill, submit, typePin, setReply: (x) => { reply = x; } };
   }
 
   it('pincode is a required field now', async () => {
@@ -238,6 +256,131 @@ describe('COD form shows the same checks before sending', () => {
     await submit();
     expect(d.getElementById('ccf-pincode').getAttribute('aria-invalid')).toBe('true');
     expect(d.getElementById('err').textContent).toBe(PINCODE_ERROR);
+    dom.window.close();
+  });
+});
+
+describe('pincode on India Post\u2019s list (utils/pincodes.js)', () => {
+  it('a 6-digit pincode that does not exist is refused, a real one gives its city', () => {
+    expect(checkPincode('999999')).toEqual({ ok: false, error: PINCODE_UNKNOWN_ERROR });
+    expect(checkPincode('123456').ok).toBe(false);
+    expect(checkPincode('560001')).toEqual({ ok: true, pincode: '560001', city: 'Bengaluru', state: 'Karnataka' });
+    expect(checkCodContact({ phone: '9825031847', pincode: '999999' })).toEqual({ ok: false, field: 'pincode', error: PINCODE_UNKNOWN_ERROR });
+  });
+
+  it('storefront order: unknown pincode refused, blank city filled, typed city kept', async () => {
+    let r = await postProxy(order({ pincode: '999999' }));
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ success: false, field: 'pincode', error: PINCODE_UNKNOWN_ERROR });
+    expect(await CodOrder.countDocuments()).toBe(0);
+
+    r = await postProxy(order({ pincode: '380015', city: '' }));
+    expect(r.status).toBe(201);
+    r = await postProxy(order({ pincode: '380015', city: 'Navrangpura' }));
+    expect(r.status).toBe(201);
+    const cities = (await CodOrder.find({ shopDomain: SHOP }).sort({ createdAt: 1 }).lean()).map((o) => o.city);
+    expect(cities).toEqual(['Ahmedabad', 'Navrangpura']);
+  });
+
+  it('standalone page order: unknown pincode refused, blank city filled', async () => {
+    let r = await postApi(order({ pincode: '100000' }));
+    expect(r.status).toBe(400);
+    expect((await r.json()).error).toBe(PINCODE_UNKNOWN_ERROR);
+    r = await postApi(order({ pincode: '110001' }));
+    expect(r.status).toBe(201);
+    expect((await CodOrder.findOne({ shopDomain: SHOP }).lean()).city).toBe('New Delhi');
+  });
+
+  it('POST /pincode: signed only; found -> city and state; not found -> message', async () => {
+    const ask = (pincode, signature = 'valid') => fetch(`${base}/apps/cartncodform/pincode?${new URLSearchParams({ shop: SHOP, signature })}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pincode }),
+    });
+    expect((await ask('380015', 'bad')).status).toBe(403);
+    expect(await (await ask('380 015')).json()).toEqual({ found: true, pincode: '380015', city: 'Ahmedabad', state: 'Gujarat' });
+    expect(await (await ask('999999')).json()).toEqual({ found: false, error: PINCODE_UNKNOWN_ERROR });
+    expect(await (await ask('38001')).json()).toEqual({ found: false, error: PINCODE_ERROR });
+  });
+});
+
+describe('COD form fills City from the pincode', () => {
+  async function openForm({ refuse = false } = {}) {
+    const { JSDOM } = require('jsdom');
+    const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Choli', price: '1299', quantity: '1' });
+    const html = await (await fetch(`${base}/apps/cartncodform/cod-form?${q}`)).text();
+    const lookups = [];
+    const dom = new JSDOM(html, {
+      runScripts: 'dangerously',
+      url: 'https://store.example/apps/cartncodform/cod-form',
+      beforeParse(w) {
+        w.fetch = (url, opts) => {
+          const pin = JSON.parse(opts.body).pincode;
+          lookups.push([url, pin]);
+          if (refuse) return Promise.resolve({ ok: false, json: () => Promise.resolve({ found: false, error: 'Invalid signature' }) });
+          const r = checkPincode(pin);
+          const body = r.ok ? { found: true, pincode: r.pincode, city: r.city, state: r.state } : { found: false, error: r.error };
+          return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
+        };
+      },
+    });
+    const d = dom.window.document;
+    const typePin = async (v) => {
+      const el = d.getElementById('ccf-pincode');
+      el.value = v;
+      el.dispatchEvent(new dom.window.Event('input'));
+      await new Promise((r) => setTimeout(r, 20));
+    };
+    const hint = () => d.getElementById('ccf-pin-hint');
+    return { dom, d, lookups, typePin, hint };
+  }
+
+  it('asks once 6 digits are typed, fills an empty City and shows city, state', async () => {
+    const { dom, d, lookups, typePin, hint } = await openForm();
+    await typePin('3800');
+    expect(lookups).toHaveLength(0);
+    await typePin('380015');
+    expect(lookups).toEqual([['/apps/cartncodform/pincode', '380015']]);
+    expect(d.getElementById('ccf-city').value).toBe('Ahmedabad');
+    expect(hint().textContent).toBe('Ahmedabad, Gujarat');
+    expect(hint().style.display).toBe('block');
+    await typePin('560001'); // City was ours, so it follows the new pincode
+    expect(d.getElementById('ccf-city').value).toBe('Bengaluru');
+    await typePin('999999'); // and goes away when the pincode stops being real
+    expect(d.getElementById('ccf-city').value).toBe('');
+    await typePin('380015');
+    await typePin('38001');
+    expect(d.getElementById('ccf-city').value).toBe('');
+    dom.window.close();
+  });
+
+  it('never overwrites a city the shopper typed', async () => {
+    const { dom, d, typePin, hint } = await openForm();
+    d.getElementById('ccf-city').value = 'Navrangpura';
+    await typePin('380015');
+    expect(d.getElementById('ccf-city').value).toBe('Navrangpura');
+    expect(hint().textContent).toBe('Ahmedabad, Gujarat');
+    await typePin('999999');
+    expect(d.getElementById('ccf-city').value).toBe('Navrangpura');
+    dom.window.close();
+  });
+
+  it('if the lookup is refused, the shopper sees nothing from it', async () => {
+    const { dom, d, lookups, typePin, hint } = await openForm({ refuse: true });
+    await typePin('380015');
+    expect(lookups).toHaveLength(1);
+    expect(hint().textContent).toBe('');
+    expect(d.getElementById('ccf-pincode').hasAttribute('aria-invalid')).toBe(false);
+    dom.window.close();
+  });
+
+  it('a pincode India Post does not have: message under the row and a red field', async () => {
+    const { dom, d, typePin, hint } = await openForm();
+    await typePin('999999');
+    expect(hint().textContent).toBe(PINCODE_UNKNOWN_ERROR);
+    expect(hint().className).toContain('bad');
+    expect(d.getElementById('ccf-pincode').getAttribute('aria-invalid')).toBe('true');
+    expect(d.getElementById('ccf-city').value).toBe('');
+    await typePin('99999'); // back under 6 digits: the note goes away
+    expect(hint().style.display).toBe('none');
     dom.window.close();
   });
 });

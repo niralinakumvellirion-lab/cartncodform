@@ -32,7 +32,7 @@ const { publicOffer, offerForProduct } = require('../utils/offers');
 const { loadOffers } = require('../services/offers');
 const { borderOfferWords, pickBorderOffer } = require('../utils/borderOffer');
 const { resolveProductBoxColors } = require('../utils/productBoxColors');
-const { checkCodContact } = require('../utils/codChecks');
+const { checkCodContact, checkPincode } = require('../utils/codChecks');
 
 /**
  * Escape a string for safe interpolation into HTML text / attribute context.
@@ -700,6 +700,8 @@ router.get('/cod-form', async (req, res) => {
   input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: #b91c1c; box-shadow: 0 0 0 1px #b91c1c; }
   .row { display: flex; gap: 12px; }
   .row > div { flex: 1; min-width: 0; }
+  .pin-hint { display: none; margin: 6px 0 0; font-size: 12px; color: #52525b; }
+  .pin-hint.bad { color: #b91c1c; }
   button {
     width: 100%;
     margin-top: 20px;
@@ -841,6 +843,7 @@ ${poColors ? `  /* post-order colour overrides */
           <input type="text" id="ccf-pincode" name="pincode" autocomplete="postal-code" inputmode="numeric" maxlength="7" placeholder="6 digits" />
         </div>
       </div>
+      <div class="pin-hint" id="ccf-pin-hint" aria-live="polite"></div>
 
       <div class="msg err" id="err" role="alert" style="display:none"></div>
 
@@ -897,6 +900,59 @@ ${poColors ? `  /* post-order colour overrides */
     var el = document.getElementById(id);
     if (el) el.addEventListener('input', function () { el.removeAttribute('aria-invalid'); });
   });
+
+  // Pincode -> city from India Post's list (POST /pincode). Fills City unless the shopper typed
+  // their own; shows "Ahmedabad, Gujarat" or the not-found message under the row. If the lookup
+  // fails, nothing is shown: the order route checks the pincode again.
+  var pinEl = document.getElementById('ccf-pincode');
+  var cityEl = document.getElementById('ccf-city');
+  var pinHint = document.getElementById('ccf-pin-hint');
+  var cityAuto = '';
+  var pinAsked = '';
+  function pinValue() { return String(pinEl.value || '').split(' ').join(''); }
+  function setPinHint(text, bad) {
+    if (!pinHint) return;
+    pinHint.textContent = text || '';
+    pinHint.className = bad ? 'pin-hint bad' : 'pin-hint';
+    pinHint.style.display = text ? 'block' : 'none';
+  }
+  function clearAutoCity() { // only a city we filled, never one the shopper typed
+    if (cityEl && cityAuto && cityEl.value === cityAuto) cityEl.value = '';
+    cityAuto = '';
+  }
+  function lookupPin() {
+    var pin = pinValue();
+    if (pin === pinAsked) return;
+    if (pincodeProblem(pin)) { pinAsked = ''; setPinHint(''); clearAutoCity(); return; }
+    pinAsked = pin;
+    fetch('/apps/cartncodform/pincode', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pincode: pin })
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (body) {
+        if (!body) { pinAsked = ''; return; } // refused or down: say nothing, the order route checks again
+        if (pin !== pinValue()) return; // the shopper has typed on
+        if (body.found) {
+          if (body.city && cityEl && (!cityEl.value.trim() || cityEl.value === cityAuto)) {
+            cityEl.value = body.city;
+            cityAuto = body.city;
+          }
+          setPinHint([body.city, body.state].filter(Boolean).join(', '), false);
+          pinEl.removeAttribute('aria-invalid');
+        } else if (body.error) {
+          setPinHint(body.error, true);
+          pinEl.setAttribute('aria-invalid', 'true');
+          clearAutoCity();
+        }
+      })
+      .catch(function () { pinAsked = ''; });
+  }
+  if (pinEl) {
+    pinEl.addEventListener('input', lookupPin);
+    pinEl.addEventListener('change', lookupPin);
+  }
 
   // ── Tier discount helpers (must match backend/utils/quantityTiers.js) ──────
   function qtPickTier(tiers, qty) {
@@ -1339,6 +1395,20 @@ router.post('/prepaid-checkout', async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// COD form: the shopper typed a 6-digit pincode -> is it on India Post's list, and which
+// city / state (utils/pincodes.js). The form fills City with it. POST so the pincode stays
+// out of URLs and access logs; nothing is logged or saved. The order route checks it again.
+// ---------------------------------------------------------------------------
+router.post('/pincode', (req, res) => {
+  if (!verifyProxySignature(req.query)) {
+    return res.status(403).json({ found: false, error: 'Invalid signature' });
+  }
+  const r = checkPincode(req.body && req.body.pincode);
+  if (!r.ok) return res.json({ found: false, error: r.error });
+  return res.json({ found: true, pincode: r.pincode, city: r.city, state: r.state });
+});
+
 router.post('/cod-order', async (req, res) => {
   if (!verifyProxySignature(req.query)) {
     console.warn('[proxy] Invalid or missing App Proxy signature on /cod-order — rejecting');
@@ -1420,7 +1490,7 @@ router.post('/cod-order', async (req, res) => {
       phone: String(phone).trim(),
       email: cleanEmail,
       address: String(address).trim(),
-      city: String(city || '').trim(),
+      city: String(city || '').trim() || contact.city || '', // blank -> the pincode's city (utils/pincodes.js)
       pincode: contact.pincode,
       productName: String(productName || '').trim(),
       productPrice: cleanPrice,

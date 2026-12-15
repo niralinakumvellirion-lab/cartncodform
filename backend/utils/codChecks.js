@@ -1,15 +1,18 @@
 'use strict';
 
 /**
- * COD form checks: a phone number the seller can call or WhatsApp, and a 6-digit Indian pincode.
+ * COD form checks: a phone number the seller can call or WhatsApp, and a pincode on India Post's list
+ * (utils/pincodes.js), which also gives the city.
  * Used by both COD order routes (routes/proxy.js /cod-order, routes/cod.js /order). The storefront
  * form repeats the same rules in its inline script only to show the message before sending.
  * Pure functions, no logging (the values are shopper PII).
  */
 const { parsePhoneNumber } = require('libphonenumber-js');
+const { lookupPincode } = require('./pincodes');
 
 const PHONE_ERROR = 'Enter a valid 10-digit mobile number.';
 const PINCODE_ERROR = 'Enter your 6-digit pincode.';
+const PINCODE_UNKNOWN_ERROR = "We couldn't find this pincode. Please check it.";
 
 const ASCENDING = '01234567890123456789';
 const DESCENDING = '98765432109876543210';
@@ -45,20 +48,27 @@ function checkCodPhone(raw) {
   return { ok: true, phone: parsed.number, national };
 }
 
-/** -> { ok: true, pincode: '380015' } | { ok: false, error }. Spaces are ignored ("380 015"). */
+/**
+ * -> { ok: true, pincode: '380015', city: 'Ahmedabad', state: 'Gujarat' } | { ok: false, error }.
+ * Spaces are ignored ("380 015"). city/state are '' for the few pincodes India Post lists without one.
+ */
 function checkPincode(raw) {
   const pin = String(raw == null ? '' : raw).replace(/\s+/g, '');
   if (!/^[1-9]\d{5}$/.test(pin)) return { ok: false, error: PINCODE_ERROR };
-  return { ok: true, pincode: pin };
+  const place = lookupPincode(pin);
+  if (!place) return { ok: false, error: PINCODE_UNKNOWN_ERROR };
+  return { ok: true, pincode: pin, city: place.city, state: place.state };
 }
 
-/** Both checks; the first problem wins. -> { ok: true, phone, pincode } | { ok: false, field, error } */
+/** Both checks; the first problem wins. -> { ok: true, phone, pincode, city, state } | { ok: false, field, error } */
 function checkCodContact({ phone, pincode } = {}) {
   const p = checkCodPhone(phone);
   if (!p.ok) return { ok: false, field: 'phone', error: p.error };
   const pin = checkPincode(pincode);
   if (!pin.ok) return { ok: false, field: 'pincode', error: pin.error };
-  return { ok: true, phone: p.phone, pincode: pin.pincode };
+  return { ok: true, phone: p.phone, pincode: pin.pincode, city: pin.city, state: pin.state };
 }
 
-module.exports = { checkCodPhone, checkPincode, checkCodContact, isJunkDigits, PHONE_ERROR, PINCODE_ERROR };
+module.exports = {
+  checkCodPhone, checkPincode, checkCodContact, isJunkDigits, PHONE_ERROR, PINCODE_ERROR, PINCODE_UNKNOWN_ERROR,
+};

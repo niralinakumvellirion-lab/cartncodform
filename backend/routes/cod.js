@@ -46,7 +46,7 @@ router.post('/order', async (req, res) => {
       name: name.trim(),
       phone: phone.trim(),
       address: address.trim(),
-      city: (city || '').trim(),
+      city: (city || '').trim() || contact.city || '', // blank -> the pincode's city (utils/pincodes.js)
       pincode: contact.pincode,
       productName: (productName || '').trim(),
       productPrice: Number(productPrice) || 0,
