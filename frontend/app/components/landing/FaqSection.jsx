@@ -19,7 +19,7 @@ const FAQS = [
   },
   {
     q: 'Does it send WhatsApp messages?',
-    a: 'Yes, from your own WhatsApp Business number: an order confirmation when an order comes in, and a cart reminder an hour after a shopper leaves checkout. They go only to shoppers who ticked the WhatsApp box on your store, and a STOP reply stops them. Meta reviews the two messages for your number before the first one goes out, and Meta’s message charges go to your WhatsApp Business account. Back in stock alerts on WhatsApp you still send yourself, from the app.',
+    a: 'Yes, from your own WhatsApp Business number: an order confirmation when an order comes in, and a cart reminder 5 minutes after a shopper leaves checkout. They go only to shoppers who ticked the WhatsApp box on your store, and a STOP reply stops them. Meta reviews the two messages for your number before the first one goes out, and Meta’s message charges go to your WhatsApp Business account. Back in stock alerts on WhatsApp you still send yourself, from the app.',
   },
   {
     q: 'Who writes the push and email text?',

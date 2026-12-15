@@ -30,7 +30,7 @@ const cloud = require('../utils/whatsappCloud');
 const T = require('../utils/whatsappTemplates');
 const sender = require('./whatsappSender');
 
-const CART_DELAY_MS = 60 * 60 * 1000; // abandoned cart: 1 hour after the last checkout update
+const CART_DELAY_MS = 5 * 60 * 1000; // abandoned cart: 5 minutes after the last checkout update
 const MAX_QUEUE_AGE_MS = 24 * 60 * 60 * 1000; // never send a reminder about something a day old
 const STUCK_MS = 10 * 60 * 1000; // a row left in `sending` this long is failed, never resent
 const QUIET_RETRY_MS = 15 * 60 * 1000;

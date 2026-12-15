@@ -61,7 +61,7 @@ Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook
   Numbers that replied STOP are refused again by `whatsappSender`.
 - Queue: `WhatsAppOutbox`, one row per (shop, kind, order id / checkout token), so Shopify retries
   never send twice. orders/create queues the confirmation at once and skips that checkout's cart
-  reminder; checkouts/create|update queues the reminder 60 min after the last update. The 30 s poller
+  reminder; checkouts/create|update queues the reminder 5 min after the last update. The 30 s poller
   (`services/whatsappAutomation.processWhatsAppOutbox`) re-checks store, switch, template and consent,
   holds cart reminders in quiet hours, retries Meta rate-limit errors 3 times, and never resends a row
   that was mid-send. Rows are kept 14 days.

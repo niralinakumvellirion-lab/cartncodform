@@ -92,7 +92,7 @@ export default function Journey() {
         kicker="Cart reminders and alerts"
         title="Win back carts on WhatsApp, push and email"
         text="Shoppers who ticked the WhatsApp box get their cart reminder on WhatsApp. Web push reaches visitors who never shared a phone number, and emails follow up the rest. Back in stock and price drop alerts tell shoppers exactly what they were waiting for."
-        points={['WhatsApp cart reminder an hour after checkout, from your own number', 'Quiet hours at night and a weekly limit per shopper', 'Message text written in your brand’s tone', 'Back in stock sign-up can take a WhatsApp number']}
+        points={['WhatsApp cart reminder 5 minutes after checkout, from your own number', 'Quiet hours at night and a weekly limit per shopper', 'Message text written in your brand’s tone', 'Back in stock sign-up can take a WhatsApp number']}
       >
         <Swatch tone="rose" className="p-6 sm:p-10">
           <div className="grid gap-5 sm:grid-cols-[0.95fr_1.05fr] sm:items-center lg:grid-cols-1 xl:grid-cols-[0.95fr_1.05fr]">
