@@ -5428,6 +5428,7 @@
     if (!ccfPopupOn() || ccfProductDone()) return false;
     if (document.getElementById('ccf-push-prompt')) return false;
     if (document.querySelector('#ccf-unlock-sheet, #ccf-bday-overlay')) return false;
+    if (ccfCartDrawerOpen()) return false; // never over a cart drawer: its Checkout button would be hidden
     var shows = ccfSessNum(CCF_MOMENT_SHOWS_KEY);
     if (shows >= s.maxPerVisit) return false;
     if (shows > 0 && s.repeat === 'never') return false;
@@ -5453,6 +5454,39 @@
     ccfSessSet(CCF_MOMENT_SHOWS_KEY, ccfSessNum(CCF_MOMENT_SHOWS_KEY) + 1);
     ccfWatchMomentClose();
     return true;
+  }
+  // A cart drawer is open (2026-12-15: the popup opened over the app's "Buy more, save more" drawer
+  // after Add to cart, and its dark layer hid the drawer's Checkout button). The app's own drawer
+  // (ccf-bxgy-cart.js) is in the page only while open; a theme's drawer (Dawn, Horizon, most themes)
+  // counts when it is shown, big (not a cart icon) and on screen (a closed one is parked off the side).
+  // Some drawers are display:contents wrappers (no size of their own) around a <dialog>, e.g.
+  // the test store's Horizon: theme-drawer#cart-drawer > dialog.theme-drawer__dialog.
+  var CCF_THEME_CART_DRAWERS = 'cart-drawer, cart-drawer-component dialog, #CartDrawer, #cart-drawer, .cart-drawer, [id*="CartDrawer"], [id*="cart-drawer"], ' +
+    'cart-drawer dialog, [id*="CartDrawer"] dialog, [id*="cart-drawer"] dialog';
+  function ccfCartDrawerOpen() {
+    if (document.querySelector('[data-ccf-bxgy] .ccfbx')) return true;
+    var els;
+    try { els = document.querySelectorAll(CCF_THEME_CART_DRAWERS); } catch (e) { return false; }
+    for (var i = 0; i < els.length; i++) {
+      var cs = window.getComputedStyle(els[i]);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) continue;
+      var r = els[i].getBoundingClientRect();
+      if (r.width >= 200 && r.height >= 200 && r.left < window.innerWidth && r.right > 0 && r.top < window.innerHeight && r.bottom > 0) return true;
+    }
+    return false;
+  }
+  // "Taps Add to cart": wait until the add has had time to open a cart drawer, then try the moment
+  // (it is refused while a drawer is open). Each call restarts the wait, so the last signal counts:
+  // 3 s after the tap (themes that don't add by fetch), 1.2 s after an add request has finished.
+  var CCF_CART_TAP_WAIT_MS = 3000;
+  var CCF_CART_AFTER_ADD_MS = 1200;
+  var ccfCartMomentTimer = null;
+  function ccfCartMoment(ms) {
+    if (ccfCartMomentTimer) clearTimeout(ccfCartMomentTimer);
+    ccfCartMomentTimer = setTimeout(function () {
+      ccfCartMomentTimer = null;
+      ccfMoment('cart');
+    }, ms);
   }
   // Waits ms of visible time (a hidden tab doesn't count), then tries the moment.
   function ccfMomentAfter(ms, name) {
@@ -6398,8 +6432,8 @@
       // window.fetch monkey-patch (initTracking), after the cart
       // token has actually rotated — see fetchPromise.then() there.
 
-      // Phase 109c: "Taps Add to cart" moment (any page, seller's choice).
-      try { ccfMoment('cart'); } catch (e) {}
+      // Phase 109c: "Taps Add to cart" moment (any page, seller's choice), after the wait.
+      try { ccfCartMoment(CCF_CART_TAP_WAIT_MS); } catch (e) {}
     });
   }
 
@@ -6719,8 +6753,8 @@
               trackEvent('add_to_cart', addToCartMeta);
             });
 
-          // Phase 109c: "Taps Add to cart" moment (any page, seller's choice).
-          try { ccfMoment('cart'); } catch (e) {}
+          // Phase 109c: "Taps Add to cart" moment (any page, seller's choice), after the wait.
+          try { ccfCartMoment(CCF_CART_TAP_WAIT_MS); } catch (e) {}
         } catch(e) {}
       }
       if (isCartChange) {
@@ -6737,6 +6771,9 @@
       }
 
       var fetchPromise = origFetch.apply(this, arguments);
+      if (isCartAdd) {
+        fetchPromise.then(function () { ccfCartMoment(CCF_CART_AFTER_ADD_MS); }, function () {});
+      }
 
       // After a cart add/change completes, re-sync the subscription's
       // cartToken so it reflects the POST-rotation cart state — this
