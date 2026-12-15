@@ -22,6 +22,19 @@ const REPEAT_HINT = {
 const MAXES = [1, 2, 3, 5];
 const JOURNEY = [['land', 'Lands on the home page'], ['scroll', 'Scrolls halfway down'], ['product', 'Opens a product page'], ['cart', 'Taps Add to cart'], ['exit', 'Goes to leave the store']];
 
+// Phase 109d: one line for the folded card ("Manage behaviour").
+export function behaviourSummary(b) {
+  const parts = [];
+  if (b.land) parts.push(`lands on the store${b.landDelay ? ` (${b.landDelay} s)` : ''}`);
+  if (b.product) parts.push(`opens a product${b.productDelay ? ` (${b.productDelay} s)` : ''}`);
+  if (b.scroll) parts.push('scrolls halfway');
+  if (b.cart) parts.push('adds to cart');
+  if (b.exit) parts.push('is about to leave');
+  const when = parts.length ? `Shows when a shopper ${parts.join(', ')}` : 'Shows only when a shopper taps “Unlock this price”';
+  const times = b.maxPerVisit === 1 ? 'once' : `up to ${b.maxPerVisit} times`;
+  return `${when}. ${times.charAt(0).toUpperCase()}${times.slice(1)} per visit.`;
+}
+
 // One visit, the shopper closes the popup each time.
 export function walkThrough(b) {
   let shown = 0;
@@ -49,6 +62,7 @@ export default function PopupBehaviourCard({ shop, initial, onSaved }) {
   const [saved, setSaved] = useState(JSON.stringify(start));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [open, setOpen] = useState(false); // Phase 109d: folded until "Manage behaviour"
   useEffect(() => {
     const s = { ...DEFAULTS, ...(initial || {}) };
     setB(s); setSaved(JSON.stringify(s));
@@ -68,6 +82,22 @@ export default function PopupBehaviourCard({ shop, initial, onSaved }) {
   }
   const { steps, shown } = walkThrough(b);
 
+  if (!open) {
+    return (
+      <section className="st-card" aria-label="Popup behaviour" style={{ padding: '12px 16px', marginBottom: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+            <div style={{ fontSize: 15, fontWeight: 650, color: '#303030' }}>Popup behaviour</div>
+            <div style={{ fontSize: 13, color: '#616161', marginTop: 2, lineHeight: 1.45 }}>{behaviourSummary(b)}{dirty ? <b style={{ color: '#B45309' }}> Not saved yet.</b> : null}</div>
+          </div>
+          <button type="button" aria-expanded="false" onClick={() => setOpen(true)} style={{ background: '#fff', color: '#303030', border: '1px solid #c9c9c9', borderRadius: 8, padding: '8px 14px', fontSize: 14, fontWeight: 600, minHeight: 40, cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0 }}>
+            Manage behaviour
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section aria-label="When to show the popup" style={{ marginBottom: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -76,6 +106,9 @@ export default function PopupBehaviourCard({ shop, initial, onSaved }) {
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#616161' }}>Pick the moments your popup appears. Shoppers who already filled it never see it again.</p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <button type="button" aria-expanded="true" onClick={() => setOpen(false)} style={{ background: '#fff', color: '#303030', border: '1px solid #c9c9c9', borderRadius: 8, padding: '10px 14px', fontSize: 14, fontWeight: 600, minHeight: 40, cursor: 'pointer', fontFamily: 'inherit' }}>
+            Close
+          </button>
           {msg ? <span role={msg === 'Saved' ? 'status' : 'alert'} style={{ fontSize: 13, color: msg === 'Saved' ? '#29845A' : '#DC2626' }}>{msg}</span> : null}
           <button type="button" onClick={save} disabled={!dirty || busy} style={{ background: dirty ? '#303030' : '#b5b5b5', color: '#fff', border: 0, borderRadius: 8, padding: '10px 18px', fontSize: 14, fontWeight: 600, minHeight: 40, cursor: dirty && !busy ? 'pointer' : 'default', fontFamily: 'inherit' }}>
             {busy ? 'Saving…' : 'Save'}
