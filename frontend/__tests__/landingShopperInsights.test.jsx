@@ -42,12 +42,11 @@ describe('ShopperInsights section', () => {
     expect(screen.getByText('Add-to-cart rate')).toBeInTheDocument();
   });
 
-  it('sits between the admin overview and the store types on the page', () => {
+  it('is no longer part of the seller-side block (it is feature chapter 04 now)', () => {
     const { container } = render(<SellerSide />);
     const headings = [...container.querySelectorAll('h2')].map((h) => h.textContent);
     expect(headings).toEqual([
       'Everything switches on from your Shopify admin',
-      'See what every shopper looked at and did',
       'Made for the stores Indian shoppers love',
     ]);
   });

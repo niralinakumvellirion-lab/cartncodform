@@ -1,11 +1,16 @@
 import GamesPlayground from './GamesPlayground';
 import SizePlayground from './SizePlayground';
+import ShopperInsights from './ShopperInsights';
 import Icon from './icons';
 import { Swatch, Card, ProductArt } from './previews';
 import PhoneFrame from './PhoneFrame';
 import { OfferScreen, CodScreen, LockScreen } from './screens';
 
-// Five chapters of one shopper's visit. Each one shows a service at the moment it helps.
+// The features in order of how much they help a small Indian D2C store (owner's priority, 2026-12-15):
+// COD first, then winning back lost carts, bigger orders, knowing each shopper, fewer returns, first visits.
+// WaveStream's phones link to these ids.
+export const CHAPTER_IDS = ['cod', 'comes-back', 'offers', 'shoppers', 'size-finder', 'first-visits'];
+
 function Chapter({ n, kicker, title, text, points, children, flip = false, wide = false, id }) {
   return (
     <section id={id} className="scroll-mt-20 border-b border-stone-200">
@@ -35,62 +40,11 @@ function Chapter({ n, kicker, title, text, points, children, flip = false, wide 
 export default function Journey() {
   return (
     <div id="journey">
-      {/* 01 Arrives: Play and win */}
+      {/* 01 Cash on Delivery: COD form + prepaid + sticky */}
       <Chapter
-        id="chapter-1"
-        wide
+        id="cod"
         n="01"
-        kicker="The shopper arrives"
-        title="Give a new visitor something to play for"
-        text="A short game greets new visitors and gives a real discount code. They stay longer, and you get their email in return."
-        points={['Seven games: three of luck, four of skill', 'You choose the discount for each prize', 'Your product photo inside the game']}
-      >
-        <Swatch tone="marigold" className="p-5 sm:p-8">
-          <GamesPlayground />
-          <p className="mt-5 text-center text-[12px] text-stone-600">
-            These are the real games shoppers play, in demo mode. No real code is made and nothing is saved.
-          </p>
-        </Swatch>
-      </Chapter>
-
-      {/* 02 Browses: Find my size + reviews */}
-      <Chapter
-        id="chapter-2"
-        n="02"
-        flip
-        wide
-        kicker="She browses"
-        title="Answer “will it fit?” before she asks"
-        text="The size finder asks for height and weight and gives the right size, with AI try-on pictures. Photo reviews from other buyers do the rest."
-        points={['Size charts for lehenga, chaniya choli, kurti, dress and shirt', 'AI try-on pictures on your own products', 'Star ratings, photo reviews and a verified owner badge']}
-      >
-        <Swatch tone="leaf" className="p-5 sm:p-8">
-          <SizePlayground />
-        </Swatch>
-      </Chapter>
-
-      {/* 03 Decides: Offers */}
-      <Chapter
-        id="chapter-3"
-        n="03"
-        kicker="She decides"
-        title="Make the second item the easy choice"
-        text="Quantity offers, buy X get Y free and bundles sit right on the product page, in your theme’s colours. In the cart, a progress bar shows how close the next saving is."
-        points={['Buy more save more, buy 2 get 1 free, bundles', 'Cart progress bar with a small celebration when a step unlocks', 'Ready-made offer templates to start from']}
-      >
-        <Swatch tone="indigo" className="flex justify-center px-6 py-10 sm:px-10">
-          <PhoneFrame width={300}>
-            <OfferScreen />
-          </PhoneFrame>
-        </Swatch>
-      </Chapter>
-
-      {/* 04 Buys: COD + prepaid + sticky */}
-      <Chapter
-        id="chapter-4"
-        n="04"
-        flip
-        kicker="She buys"
+        kicker="Cash on Delivery"
         title="Let her pay the way she trusts"
         text="A Cash on Delivery form opens right on the product page, with pincode and phone checks. A small prepaid discount nudges her to pay online, and the buy button stays on screen as she scrolls."
         points={['COD popup with pincode and phone checks', 'Prepaid offer to cut cash orders', 'Sticky add to cart on phones and computers']}
@@ -102,11 +56,12 @@ export default function Journey() {
         </Swatch>
       </Chapter>
 
-      {/* 05 Comes back: push, email, back in stock */}
+      {/* 02 Cart reminders and alerts: push, email, back in stock, price drop */}
       <Chapter
-        id="chapter-5"
-        n="05"
-        kicker="She comes back"
+        id="comes-back"
+        n="02"
+        flip
+        kicker="Cart reminders and alerts"
         title="Bring her back without spamming her"
         text="Web push reaches visitors who never shared a phone number. Emails follow up abandoned carts. Back in stock and price drop alerts tell shoppers exactly what they were waiting for."
         points={['Quiet hours at night and a weekly limit per shopper', 'Message text written in your brand’s tone', 'Back in stock sign-up can take a WhatsApp number']}
@@ -136,6 +91,59 @@ export default function Journey() {
               </Card>
             </div>
           </div>
+        </Swatch>
+      </Chapter>
+
+      {/* 03 Bigger orders: quantity offers, bundles, cart progress */}
+      <Chapter
+        id="offers"
+        n="03"
+        kicker="Bigger orders"
+        title="Make the second item the easy choice"
+        text="Quantity offers, buy X get Y free and bundles sit right on the product page, in your theme’s colours. In the cart, a progress bar shows how close the next saving is."
+        points={['Buy more save more, buy 2 get 1 free, bundles', 'Cart progress bar with a small celebration when a step unlocks', 'Ready-made offer templates to start from']}
+      >
+        <Swatch tone="indigo" className="flex justify-center px-6 py-10 sm:px-10">
+          <PhoneFrame width={300}>
+            <OfferScreen />
+          </PhoneFrame>
+        </Swatch>
+      </Chapter>
+
+      {/* 04 Know every shopper: timeline + Insights (seller side) */}
+      <ShopperInsights n="04" />
+
+      {/* 05 Fewer returns: size finder + reviews */}
+      <Chapter
+        id="size-finder"
+        n="05"
+        wide
+        kicker="Fewer returns"
+        title="Answer “will it fit?” before she asks"
+        text="The size finder asks for height and weight and gives the right size, with AI try-on pictures. Photo reviews from other buyers do the rest."
+        points={['Size charts for lehenga, chaniya choli, kurti, dress and shirt', 'AI try-on pictures on your own products', 'Star ratings, photo reviews and a verified owner badge']}
+      >
+        <Swatch tone="leaf" className="p-5 sm:p-8">
+          <SizePlayground />
+        </Swatch>
+      </Chapter>
+
+      {/* 06 First visits: play and win */}
+      <Chapter
+        id="first-visits"
+        n="06"
+        flip
+        wide
+        kicker="First visits"
+        title="Give a new visitor something to play for"
+        text="A short game greets new visitors and gives a real discount code. They stay longer, and you get their email in return."
+        points={['Seven games: three of luck, four of skill', 'You choose the discount for each prize', 'Your product photo inside the game']}
+      >
+        <Swatch tone="marigold" className="p-5 sm:p-8">
+          <GamesPlayground />
+          <p className="mt-5 text-center text-[12px] text-stone-600">
+            These are the real games shoppers play, in demo mode. No real code is made and nothing is saved.
+          </p>
         </Swatch>
       </Chapter>
     </div>
