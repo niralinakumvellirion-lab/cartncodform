@@ -62,14 +62,14 @@ describe('other feature lists use the same order', () => {
   it('hero line, site description and preview chips start with COD and end with games', () => {
     expect(ascending(firstIndex(src('app/components/landing/Hero.jsx'), ['COD form', 'reminders', 'quantity offers', 'timeline', 'size finder', 'play-and-win']))).toBe(true);
     expect(ascending(firstIndex(src('app/layout.js'), ['a COD form', 'push and email', 'quantity offers', 'a size finder', 'play-and-win']))).toBe(true);
-    expect(src('app/opengraph-image.jsx')).toContain("['COD form', 'Push and email', 'Quantity offers', 'Size finder', 'Play and win']");
+    expect(src('app/opengraph-image.jsx')).toContain("['COD form', 'WhatsApp, push, email', 'Quantity offers', 'Size finder', 'Play and win']");
   });
 
   it('the admin mock lists its switches COD first, games last', () => {
     const { container } = render(<SellerSide />);
     const items = [...container.querySelectorAll('li')].map((li) => li.textContent.trim()).filter((t) =>
-      ['Cash on Delivery form', 'Prepaid offer', 'Web push and email', 'Quantity offers', 'Find my size', 'Play and win'].includes(t),
+      ['Cash on Delivery form', 'Prepaid offer', 'Web push and email', 'WhatsApp messages', 'Quantity offers', 'Find my size', 'Play and win'].includes(t),
     );
-    expect(items).toEqual(['Cash on Delivery form', 'Prepaid offer', 'Web push and email', 'Quantity offers', 'Find my size', 'Play and win']);
+    expect(items).toEqual(['Cash on Delivery form', 'Prepaid offer', 'Web push and email', 'WhatsApp messages', 'Quantity offers', 'Find my size', 'Play and win']);
   });
 });

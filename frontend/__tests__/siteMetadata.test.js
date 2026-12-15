@@ -74,7 +74,7 @@ describe('link preview image', () => {
     expect(text).toContain('Every visitor is a chance.');
     expect(text).toContain('Stop letting them leave quietly.');
     expect(text).toContain('For Indian D2C stores on Shopify');
-    ['Play and win', 'Size finder', 'Quantity offers', 'COD form', 'Push and email'].forEach((f) =>
+    ['Play and win', 'Size finder', 'Quantity offers', 'COD form', 'WhatsApp, push, email'].forEach((f) =>
       expect(text).toContain(f),
     );
   });

@@ -4,6 +4,7 @@ import ShopperInsights from './ShopperInsights';
 import Icon from './icons';
 import { Swatch, Card, ProductArt } from './previews';
 import PhoneFrame from './PhoneFrame';
+import WhatsAppChat from './WhatsAppChat';
 import { OfferScreen, CodScreen, LockScreen } from './screens';
 
 // The features in order of how much they help a small Indian D2C store (owner's priority, 2026-12-15):
@@ -40,31 +41,34 @@ function Chapter({ n, kicker, title, text, points, children, flip = false, wide 
 export default function Journey() {
   return (
     <div id="journey">
-      {/* 01 Cash on Delivery: COD form + prepaid + sticky */}
+      {/* 01 Cash on Delivery: COD form + WhatsApp order confirmation + prepaid + sticky */}
       <Chapter
         id="cod"
         n="01"
         kicker="Cash on Delivery"
         title="Let her pay the way she trusts"
-        text="A Cash on Delivery form opens right on the product page, with pincode and phone checks. A small prepaid discount nudges her to pay online, and the buy button stays on screen as she scrolls."
-        points={['COD popup with pincode and phone checks', 'Prepaid offer to cut cash orders', 'Sticky add to cart on phones and computers']}
+        text="A Cash on Delivery form opens right on the product page, with pincode and phone checks. A small prepaid discount nudges her to pay online, and the buy button stays on screen as she scrolls. Once she orders, the confirmation reaches her on WhatsApp."
+        points={['COD popup with pincode and phone checks', 'Order confirmation on WhatsApp, from your own number', 'Prepaid offer to cut cash orders', 'Sticky add to cart on phones and computers']}
       >
-        <Swatch tone="terracotta" className="flex justify-center px-6 py-10 sm:px-10">
-          <PhoneFrame width={300}>
-            <CodScreen />
-          </PhoneFrame>
+        <Swatch tone="terracotta" className="p-6 sm:p-8">
+          <div className="grid gap-5 sm:grid-cols-[auto_1fr] sm:items-center">
+            <PhoneFrame width={240} className="mx-auto">
+              <CodScreen />
+            </PhoneFrame>
+            <WhatsAppChat kind="order_confirmation" />
+          </div>
         </Swatch>
       </Chapter>
 
-      {/* 02 Cart reminders and alerts: push, email, back in stock, price drop */}
+      {/* 02 Cart reminders and alerts: WhatsApp, push, email, back in stock, price drop */}
       <Chapter
         id="comes-back"
         n="02"
         flip
         kicker="Cart reminders and alerts"
         title="Bring her back without spamming her"
-        text="Web push reaches visitors who never shared a phone number. Emails follow up abandoned carts. Back in stock and price drop alerts tell shoppers exactly what they were waiting for."
-        points={['Quiet hours at night and a weekly limit per shopper', 'Message text written in your brand’s tone', 'Back in stock sign-up can take a WhatsApp number']}
+        text="Shoppers who ticked the WhatsApp box get their cart reminder on WhatsApp. Web push reaches visitors who never shared a phone number, and emails follow up the rest. Back in stock and price drop alerts tell shoppers exactly what they were waiting for."
+        points={['WhatsApp cart reminder an hour after checkout, from your own number', 'Quiet hours at night and a weekly limit per shopper', 'Message text written in your brand’s tone', 'Back in stock sign-up can take a WhatsApp number']}
       >
         <Swatch tone="rose" className="p-6 sm:p-10">
           <div className="grid gap-5 sm:grid-cols-[0.95fr_1.05fr] sm:items-center">
@@ -84,6 +88,7 @@ export default function Journey() {
                 </div>
                 <div className="mt-3 w-fit rounded-md bg-stone-900 px-4 py-2 text-[12px] text-white">Return to cart</div>
               </Card>
+              <WhatsAppChat kind="abandoned_cart" />
               <Card className="p-4 text-[12px]">
                 <p className="font-medium text-stone-900">Sold out in M</p>
                 <p className="mt-1 text-stone-600">Tell me when it’s back</p>

@@ -6,6 +6,7 @@ const SWITCHES = [
   ['Cash on Delivery form', true],
   ['Prepaid offer', false],
   ['Web push and email', true],
+  ['WhatsApp messages', true],
   ['Quantity offers', true],
   ['Find my size', true],
   ['Play and win', true],

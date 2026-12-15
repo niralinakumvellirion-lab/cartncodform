@@ -14,8 +14,8 @@ const FAQS = [
     a: 'The app’s storefront scripts load with defer, so they do not hold up your page from showing.',
   },
   {
-    q: 'Why push and email instead of WhatsApp messages?',
-    a: 'Bulk WhatsApp messages cost money per message and can get your number blocked. Web push reaches visitors who never gave a phone number, and email reaches those who did. Back in stock is the one place shoppers can leave a WhatsApp number, and you message them yourself.',
+    q: 'Does it send WhatsApp messages?',
+    a: 'Yes, from your own WhatsApp Business number: an order confirmation when an order comes in, and a cart reminder an hour after a shopper leaves checkout. They go only to shoppers who ticked the WhatsApp box on your store, and a STOP reply stops them. Meta reviews the two messages for your number before the first one goes out, and Meta’s message charges go to your WhatsApp Business account. Back in stock alerts on WhatsApp you still send yourself, from the app.',
   },
   {
     q: 'Who writes the push and email text?',
