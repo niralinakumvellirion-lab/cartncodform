@@ -1,4 +1,5 @@
 import { Swatch } from './previews';
+import ShopperInsights from './ShopperInsights';
 
 // The seller's side: one admin view, then which features matter most per store type.
 const SWITCHES = [
@@ -82,7 +83,9 @@ export default function SellerSide() {
         </div>
       </section>
 
-      <section className="border-b border-stone-200">
+      <ShopperInsights />
+
+      <section className="border-b border-stone-200 bg-white">
         <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-28">
           <h2 className="max-w-2xl font-display text-[38px] leading-[1.05] text-stone-900 sm:text-[48px]">
             Made for the stores Indian shoppers love
