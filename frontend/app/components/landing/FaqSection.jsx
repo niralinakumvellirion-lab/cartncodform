@@ -14,6 +14,10 @@ const FAQS = [
     a: 'The app’s storefront scripts load with defer, so they do not hold up your page from showing.',
   },
   {
+    q: 'Can it stop fake COD orders?',
+    a: 'It stops the easy ones. The COD form takes only a real Indian mobile number, so 9999999999, 1234567890 and landlines are turned away, and the pincode must be on India Post’s list. A prepaid discount nudges shoppers to pay online instead. There is no OTP, so someone can still type a real number that isn’t theirs. That’s why every COD order waits in the app until you call the shopper and tap Confirm or Cancel.',
+  },
+  {
     q: 'Does it send WhatsApp messages?',
     a: 'Yes, from your own WhatsApp Business number: an order confirmation when an order comes in, and a cart reminder an hour after a shopper leaves checkout. They go only to shoppers who ticked the WhatsApp box on your store, and a STOP reply stops them. Meta reviews the two messages for your number before the first one goes out, and Meta’s message charges go to your WhatsApp Business account. Back in stock alerts on WhatsApp you still send yourself, from the app.',
   },

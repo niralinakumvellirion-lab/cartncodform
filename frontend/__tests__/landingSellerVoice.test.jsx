@@ -75,8 +75,32 @@ describe('no claims the COD form cannot back', () => {
 
   it('nothing promises more than that: no OTP, delivery or serviceability checks', () => {
     for (const f of landingFiles()) {
-      expect([f, read(f)]).not.toEqual([f, expect.stringMatching(/\b(otp|one[- ]time password|serviceab\w*|deliverab\w*|fake[- ]order)/i)]);
-      expect([f, read(f)]).not.toEqual([f, expect.stringMatching(/(pincode|phone)s? (validation|verif\w*)/i)]);
+      // The FAQ says plainly that there is no OTP; that sentence is the only mention allowed.
+      const text = read(f).replace('There is no OTP', '');
+      expect([f, text]).not.toEqual([f, expect.stringMatching(/\b(otp|one[- ]time password|serviceab\w*|deliverab\w*|fake[- ]order)/i)]);
+      expect([f, text]).not.toEqual([f, expect.stringMatching(/(pincode|phone)s? (validation|verif\w*)/i)]);
+      expect([f, text]).not.toEqual([f, expect.stringMatching(/(stops?|blocks?|prevents?) (all|every) fake/i)]);
     }
+  });
+
+  it('the fake COD orders FAQ says what the app does and what it does not', () => {
+    const { container } = render(<FaqSection />);
+    const item = [...container.querySelectorAll('details')].find((d) => d.querySelector('summary').textContent === 'Can it stop fake COD orders?');
+    expect(item).toBeTruthy();
+    const a = item.querySelector('p').textContent;
+    expect(a).toMatch(/^It stops the easy ones\./);
+    expect(a).toContain('There is no OTP');
+
+    // Every number it names as turned away really is, and the pincode rule is the real one.
+    const { checkCodPhone, checkPincode } = require('../../backend/utils/codChecks');
+    for (const n of a.match(/\b\d{10}\b/g)) expect([n, checkCodPhone(n).ok]).toEqual([n, false]);
+    expect(checkCodPhone('2226543210').ok).toBe(false); // landline
+    expect(checkPincode('999999').ok).toBe(false);
+
+    // The prepaid offer and the Confirm / Cancel step exist in the app.
+    expect(read('../backend/utils/prepaidOffer.js')).toMatch(/createPrepaidCheckout/);
+    const codOrders = read('app/admin/screens/CodOrders.jsx');
+    expect(codOrders).toContain('Call each shopper to check the order, then tap Confirm or Cancel.');
+    expect(read('../backend/routes/cod.js')).toContain("const allowed = ['pending', 'confirmed', 'cancelled'];");
   });
 });
