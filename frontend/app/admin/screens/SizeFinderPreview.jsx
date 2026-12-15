@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import { useEffect, useState } from 'react';
 import { apiSend } from '../../../lib/api';
 
@@ -805,7 +806,7 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
 
   return (
     <section className="sfp" style={{ '--sfp-accent': accent, '--sfp-tint': `${accent}14` }} aria-label="Live preview">
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
       <div className="sfp-top">
         <div>
           <p className="sfp-label">{simple ? 'What shoppers see' : 'Live preview'}</p>

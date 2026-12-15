@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import React, { useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
@@ -314,7 +315,7 @@ export default function PlayWinScreen({ shop }) {
 
   return (
     <div style={ui.page}>
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
       <div className={`pw-layout${enabled && allowed ? '' : ' is-off'}`}>
         <div className="pw-main">
           {dirty && (

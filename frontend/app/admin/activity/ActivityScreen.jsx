@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import { useState, useEffect } from 'react';
 import { apiGet } from '../../../lib/api';
 import { ShimmerRow, ShimmerTable } from '../components/Shimmer';
@@ -167,7 +168,7 @@ export default function ActivityScreen({ shop, initialType, initialFrom, initial
 
   return (
     <div style={ui.page}>
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
       {/* 1. HEADER */}
       <header style={{ padding: '4px 2px 0', marginBottom: 16 }}>
         <h1 style={ui.h1}>Activity</h1>

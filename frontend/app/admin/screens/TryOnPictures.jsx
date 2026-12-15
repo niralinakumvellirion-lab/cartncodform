@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import { useEffect, useRef, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 
@@ -133,7 +134,7 @@ export default function TryOnPictures({ shop, cardStyle }) {
 
   return (
     <section style={cardStyle} aria-label="Try-on pictures">
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
       <div className="ton-head">
         <div>
           <h2 className="ton-title">Try-on pictures</h2>

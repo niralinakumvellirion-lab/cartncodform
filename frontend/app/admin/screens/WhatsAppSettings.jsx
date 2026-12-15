@@ -4,6 +4,7 @@
 // which automatic messages are on and whether Meta approved each one's template. The backend decides
 // everything (routes/whatsappCloud.js);
 // this file only fetches and renders. Hidden unless the backend says `available` (beta shops).
+import InlineStyle from '../../components/InlineStyle';
 import { useState, useEffect, useCallback } from 'react';
 import { Banner, Button } from '@shopify/polaris';
 import { apiGet, apiSend } from '../../../lib/api';
@@ -201,7 +202,7 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
 
   return (
     <div>
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
 
       <div className="wa-block">
         <div className="wa-status" role="status">

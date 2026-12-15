@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import { useMoney } from '../components/money';
@@ -115,7 +116,7 @@ export default function CodOrders({ shop, onOrders }) {
 
   return (
     <>
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
       {error && <div className="co-error" role="alert">{error}</div>}
 
       <section className="co-card" aria-label="Results">

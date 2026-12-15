@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import { useState, useEffect } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import { ShimmerCard } from '../components/Shimmer';
@@ -205,7 +206,7 @@ export default function AutomationScreen({ shop }) {
 
   return (
     <div style={ui.page}>
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
       {dirty && (
         <div className="au-unsaved" role="region" aria-label="Unsaved changes">
           <span className="au-unsavedtext">{saving ? 'Saving…' : 'Unsaved changes'}</span>

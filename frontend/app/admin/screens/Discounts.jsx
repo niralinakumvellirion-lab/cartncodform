@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import { useState, useEffect } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import Offers from './Offers';
@@ -239,7 +240,7 @@ function BannerPreview({ banner, pct }) {
 
   return (
     <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-      <style>{previewCss}</style>
+      <InlineStyle css={previewCss} />
       {/* desktop strip */}
       <div style={{ flex: '1 1 280px' }}>
         <div style={lblStyle}>Desktop</div>
@@ -983,7 +984,7 @@ export default function Discounts({ shop }) {
 
   return (
     <div style={{ ...DS.page, maxWidth: tab === 'home' ? 1000 : tab === 'tiers' && offerOpen ? 1240 : 760 }}>
-      <style>{FOCUS_CSS + HOME_CSS}</style>
+      <InlineStyle css={FOCUS_CSS + HOME_CSS} />
       {tab === 'home' ? (
         <DiscountsHome config={config} offers={offers} loading={loading} error={error} shop={shop} dirty={TAB_DIRTY} onOpen={changeTab}
           onTemplate={(values) => {

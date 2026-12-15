@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { planFeatures, priceLabel } from './Plans';
 import { useCurrency, currencySymbol } from '../components/money';
@@ -392,7 +393,7 @@ export default function PrepaidTour({ plan, startAt = 0, onUpgrade, onClose }) {
   return (
     <SymCtx.Provider value={sym}>
     <div className="ccft-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
       <div
         className={`ccft-dialog${paused ? ' paused' : ''}`}
         role="dialog"
