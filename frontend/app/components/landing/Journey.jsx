@@ -9,6 +9,8 @@ import { OfferScreen, CodScreen, LockScreen } from './screens';
 
 // The features in order of how much they help a small Indian D2C store (owner's priority, 2026-12-15):
 // COD first, then winning back lost carts, bigger orders, knowing each shopper, fewer returns, first visits.
+// Headlines talk to the seller ("you", "your shoppers"), never "she": the reader is the seller, and not every
+// store sells to women.
 // WaveStream's phones link to these ids. Pictures with a phone and cards stack them at lg (1024–1279 px),
 // where the picture column is too narrow to put readable cards beside the phone.
 export const CHAPTER_IDS = ['cod', 'comes-back', 'offers', 'shoppers', 'size-finder', 'first-visits'];
@@ -47,9 +49,9 @@ export default function Journey() {
         id="cod"
         n="01"
         kicker="Cash on Delivery"
-        title="Let her pay the way she trusts"
-        text="A Cash on Delivery form opens right on the product page, with pincode and phone checks. A small prepaid discount nudges her to pay online, and the buy button stays on screen as she scrolls. Once she orders, the confirmation reaches her on WhatsApp."
-        points={['COD popup with pincode and phone checks', 'Order confirmation on WhatsApp, from your own number', 'Prepaid offer to cut cash orders', 'Sticky add to cart on phones and computers']}
+        title="Take COD orders right on the product page"
+        text="Your shoppers order Cash on Delivery from a short form that opens over the product page: name, phone and address, nothing more. A small prepaid discount nudges them to pay online, and the buy button stays on screen as they scroll. Shoppers who ticked the WhatsApp box get the order confirmation on WhatsApp."
+        points={['COD form in a popup, without leaving the product page', 'Order confirmation on WhatsApp, from your own number', 'Prepaid offer to cut cash orders', 'Sticky add to cart on phones and computers']}
       >
         <Swatch tone="terracotta" className="p-6 sm:p-8">
           <div className="grid gap-5 sm:grid-cols-[auto_1fr] sm:items-center lg:grid-cols-1 xl:grid-cols-[auto_1fr]">
@@ -67,7 +69,7 @@ export default function Journey() {
         n="02"
         flip
         kicker="Cart reminders and alerts"
-        title="Bring her back without spamming her"
+        title="Win back carts on WhatsApp, push and email"
         text="Shoppers who ticked the WhatsApp box get their cart reminder on WhatsApp. Web push reaches visitors who never shared a phone number, and emails follow up the rest. Back in stock and price drop alerts tell shoppers exactly what they were waiting for."
         points={['WhatsApp cart reminder an hour after checkout, from your own number', 'Quiet hours at night and a weekly limit per shopper', 'Message text written in your brand’s tone', 'Back in stock sign-up can take a WhatsApp number']}
       >
@@ -105,8 +107,8 @@ export default function Journey() {
         id="offers"
         n="03"
         kicker="Bigger orders"
-        title="Make the second item the easy choice"
-        text="Quantity offers, buy X get Y free and bundles sit right on the product page, in your theme’s colours. In the cart, a progress bar shows how close the next saving is."
+        title="Get bigger orders from the same visitors"
+        text="Quantity offers, buy X get Y free and bundles sit right on your product page, in your theme’s colours. In the cart, a progress bar shows shoppers how close the next saving is."
         points={['Buy more save more, buy 2 get 1 free, bundles', 'Cart progress bar with a small celebration when a step unlocks', 'Ready-made offer templates to start from']}
       >
         <Swatch tone="indigo" className="flex justify-center px-6 py-10 sm:px-10">
@@ -125,8 +127,8 @@ export default function Journey() {
         n="05"
         wide
         kicker="Fewer returns"
-        title="Answer “will it fit?” before she asks"
-        text="The size finder asks for height and weight and gives the right size, with AI try-on pictures. Photo reviews from other buyers do the rest."
+        title="Cut wrong-size returns before they start"
+        text="Your size finder asks shoppers for their height and weight and gives the right size, with AI try-on pictures. Photo reviews from other buyers do the rest."
         points={['Size charts for lehenga, chaniya choli, kurti, dress and shirt', 'AI try-on pictures on your own products', 'Star ratings, photo reviews and a verified owner badge']}
       >
         <Swatch tone="leaf" className="p-5 sm:p-8">
@@ -141,8 +143,8 @@ export default function Journey() {
         flip
         wide
         kicker="First visits"
-        title="Give a new visitor something to play for"
-        text="A short game greets new visitors and gives a real discount code. They stay longer, and you get their email in return."
+        title="Turn new visitors into email sign-ups"
+        text="A short game greets new visitors and gives them a real discount code. They stay longer, and you get their email in return."
         points={['Seven games: three of luck, four of skill', 'You choose the discount for each prize', 'Your product photo inside the game']}
       >
         <Swatch tone="marigold" className="p-5 sm:p-8">
