@@ -54,7 +54,7 @@ function ShopperMock() {
       </div>
 
       <div className="grid sm:grid-cols-[0.9fr_1.1fr]">
-        {/* The shopper and what she wants */}
+        {/* The shopper and what they want (the admin's wording) */}
         <div className="border-b border-stone-200 p-5 sm:border-b-0 sm:border-r">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand/10 text-[13px] font-medium text-brand">
@@ -75,7 +75,7 @@ function ShopperMock() {
               </div>
             ))}
           </dl>
-          <p className="mt-5 text-[12px] text-stone-500">What she wants</p>
+          <p className="mt-5 text-[12px] text-stone-500">What they want</p>
           <ul className="mt-2 space-y-2">
             {WANTS.map((p) => (
               <li key={p.name} className="flex items-center gap-2.5">

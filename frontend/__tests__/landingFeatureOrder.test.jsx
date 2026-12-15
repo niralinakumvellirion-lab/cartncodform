@@ -10,12 +10,12 @@ import { STEPS } from '../app/components/landing/WaveStream';
 import SellerSide from '../app/components/landing/SellerSide';
 
 const PRIORITY = [
-  ['cod', '01', 'Cash on Delivery', 'Let her pay the way she trusts'],
-  ['comes-back', '02', 'Cart reminders and alerts', 'Bring her back without spamming her'],
-  ['offers', '03', 'Bigger orders', 'Make the second item the easy choice'],
+  ['cod', '01', 'Cash on Delivery', 'Take COD orders right on the product page'],
+  ['comes-back', '02', 'Cart reminders and alerts', 'Win back carts on WhatsApp, push and email'],
+  ['offers', '03', 'Bigger orders', 'Get bigger orders from the same visitors'],
   ['shoppers', '04', 'Know every shopper', 'See what every shopper looked at and did'],
-  ['size-finder', '05', 'Fewer returns', 'Answer “will it fit?” before she asks'],
-  ['first-visits', '06', 'First visits', 'Give a new visitor something to play for'],
+  ['size-finder', '05', 'Fewer returns', 'Cut wrong-size returns before they start'],
+  ['first-visits', '06', 'First visits', 'Turn new visitors into email sign-ups'],
 ];
 
 const src = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');

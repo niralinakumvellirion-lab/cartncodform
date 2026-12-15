@@ -19,7 +19,7 @@ describe('ShopperInsights section', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'See what every shopper looked at and did' })).toBeInTheDocument();
     POINTS.forEach((p) => expect(screen.getByText(p)).toBeInTheDocument());
     expect(screen.getByText('Priya S.')).toBeInTheDocument();
-    expect(screen.getByText('What she wants')).toBeInTheDocument();
+    expect(screen.getByText('What they want')).toBeInTheDocument();
     expect(screen.getByText('Viewed 4 times')).toBeInTheDocument();
   });
 

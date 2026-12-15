@@ -16,7 +16,7 @@ export default function Hero() {
           </div>
           <div className="lg:pb-3">
             <p className="text-[17px] leading-relaxed text-stone-600">
-              Turn a visit into an order, and an order into a repeat. A COD form with pincode checks, order
+              Turn a visit into an order, and an order into a repeat. A COD form on the product page, order
               confirmations and cart reminders on WhatsApp, push and email, quantity offers, a timeline for
               every shopper, a size finder and play-and-win games, in one Shopify app.
             </p>
