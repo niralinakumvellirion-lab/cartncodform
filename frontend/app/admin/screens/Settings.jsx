@@ -2714,7 +2714,8 @@ export default function Settings({ shop, mode = 'settings' }) {
   const [popup, setPopup] = useState({});
   // popup-responsive: separate mobile (<=600px) override config + device tab.
   const [mobilePopup, setMobilePopup] = useState({});
-  const [popupDevice, setPopupDevice] = useState('desktop');
+  // Phase 109g: the editor opens on the phone preview (Mobile tab first).
+  const [popupDevice, setPopupDevice] = useState('mobile');
   // Phase 107: the store's own button colour (seen on the storefront).
   const [storeThemeColor, setStoreThemeColor] = useState('');
   // Phase 108s: the seller's offer words for the popup border.
@@ -3480,7 +3481,7 @@ export default function Settings({ shop, mode = 'settings' }) {
   const deviceToggle = (
     <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', background: '#f3f4f6',
                   borderRadius: '10px', padding: '4px' }}>
-      {[{ key: 'desktop', label: 'Desktop' }, { key: 'mobile', label: 'Mobile' }].map((tab) => (
+      {[{ key: 'mobile', label: 'Mobile' }, { key: 'desktop', label: 'Desktop' }].map((tab) => (
         <button
           key={tab.key}
           onClick={() => setPopupDevice(tab.key)}
