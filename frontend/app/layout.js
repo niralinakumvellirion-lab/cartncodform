@@ -3,10 +3,29 @@ import { headers } from 'next/headers';
 import AdminHead from './components/AdminHead';
 import { CLIENT_ID_HEADER, defaultClientId } from '../lib/appClientId';
 
+// Site-wide defaults; the home page (app/page.js) has no metadata of its own, so this is what Google
+// and WhatsApp link previews show for shopireachboost.com. The preview image is app/opengraph-image.jsx.
+// No canonical or og:url here: every page would inherit them and point at the home page.
+const SITE_TITLE = 'ShopiReachBoost AI · COD form, offers and follow-ups for Shopify';
+const SITE_DESCRIPTION =
+  'One Shopify app for Indian D2C stores: play-and-win discounts, a size finder, quantity offers, a COD form, and push and email follow-ups.';
+
 export const metadata = {
-  title: 'ShopiReachBoost AI',
-  description:
-    'Multi-store Shopify platform to recover abandoned carts and accept Cash on Delivery orders.',
+  metadataBase: new URL('https://www.shopireachboost.com'),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  openGraph: {
+    type: 'website',
+    siteName: 'ShopiReachBoost AI',
+    locale: 'en_IN',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
   icons: {
     icon: [{ url: '/favicon.ico', sizes: 'any' }, { url: '/logo.png', type: 'image/png' }],
     apple: '/apple-touch-icon.png',
