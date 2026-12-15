@@ -4,6 +4,7 @@
  * Phase 95 — live preview of the sticky add to cart bar. It draws with the very same code the store
  * uses (lib/stickyCartCore.js = the core of ccf-sticky-atc.js), on a sample product page.
  */
+import InlineStyle from '../../components/InlineStyle';
 import { useEffect, useRef, useState } from 'react';
 import CORE from '../../../lib/stickyCartCore';
 
@@ -81,7 +82,7 @@ export default function StickyCartPreview({ settings, themeColor = '', device = 
 
   return (
     <div ref={boxRef} data-testid="sticky-preview" data-device={device}>
-      <style>{FRAME_CSS + css}</style>
+      <InlineStyle css={FRAME_CSS + css} />
       <div style={{ width: frameW * scale, height: frameH * scale, margin: '0 auto' }}>
         <div className="ccfsa-frame" style={{ width: frameW, height: frameH, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
           <PageSkeleton mobile={mobile} />

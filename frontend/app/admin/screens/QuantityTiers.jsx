@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import { useState, useCallback, useRef } from 'react';
 import { apiSend } from '../../../lib/api';
 import { TierPreview } from './QuantityTiersPreview';
@@ -638,7 +639,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
 
       {/* ── Phase 93b: settings on the left, live preview on the right that stays on screen while the
           seller scrolls (on a narrow screen the preview comes first, above the settings) ── */}
-      <style>{SPLIT_CSS}</style>
+      <InlineStyle css={SPLIT_CSS} />
       <div className="qt-cq">
       <div className={enabled ? 'qt-split' : 'qt-split qt-solo'}>
       <div className="qt-form">
@@ -1249,7 +1250,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
       {embedPrompt && (
         <div role="dialog" aria-modal="true" aria-label="Turn on in your theme" data-testid="embed-overlay" style={styles.overlay}>
           <div style={styles.overlayBox}>
-            <style>{'@keyframes ccfBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}'}</style>
+            <InlineStyle css={'@keyframes ccfBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}'} />
             <div style={styles.overlayBar}>
               <span style={{ fontSize: 12, color: '#6B7280' }}>Theme editor</span>
               <span style={styles.overlaySave}>Save</span>

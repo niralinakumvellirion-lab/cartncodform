@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import React, { useEffect, useState } from 'react';
 import { apiGet } from '../../../lib/api';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
@@ -52,7 +53,7 @@ export default function CodHome({ shop }) {
 
   return (
     <div className="cod-page">
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
       <header className="cod-head">
         <h1 className="cod-h1">Cash on delivery</h1>
         <p className="cod-subtitle">Shoppers tap the COD button on a product, fill in a short form and pay when it arrives.</p>

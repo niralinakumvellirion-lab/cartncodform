@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import { useState, useEffect, useCallback } from 'react';
 import { apiGet } from '../../../lib/api';
 import { useMoney } from '../components/money';
@@ -77,7 +78,7 @@ export default function Insights({ shop }) {
 
   return (
     <div style={ui.page}>
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
       <header style={{ padding: '4px 2px 0', marginBottom: 16 }}>
         <h1 style={ui.h1}>Insights</h1>
         <p style={ui.sub}>How shoppers look at your products this week: views, time on page and how often they add to cart.</p>

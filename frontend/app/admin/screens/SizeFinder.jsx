@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import { useEffect, useRef, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
@@ -776,7 +777,7 @@ export default function SizeFinderScreen({ shop }) {
 
   return (
     <div style={ui.page}>
-      <style>{LAYOUT_CSS}</style>
+      <InlineStyle css={LAYOUT_CSS} />
       <div className={`sf-layout${settings.enabled && isOn && !showPicker ? '' : ' is-off'}`} ref={layoutRef}>
       <div className="sf-main">
       {storeType !== '' && !choosing && dirty && (

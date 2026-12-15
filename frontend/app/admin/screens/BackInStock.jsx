@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { ShimmerCard } from '../components/Shimmer';
 import { useRouter } from 'next/navigation';
@@ -523,7 +524,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
 
   return (
     <div style={ui.page}>
-      <style>{LAYOUT_CSS}</style>
+      <InlineStyle css={LAYOUT_CSS} />
       <div className={`bis-layout${enabled ? '' : ' is-off'}`} ref={layoutRef}>
         <div className="bis-main">
           {dirty && (

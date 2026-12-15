@@ -1,4 +1,5 @@
 'use client';
+import InlineStyle from '../../../components/InlineStyle';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { GOOGLE_FONTS_HREF } from './lib';
 import _eng from '../../lib/emailEngine';
@@ -323,7 +324,7 @@ export default function PreviewStage({
       )}
 
       {/* Mailbox area — scrolls with wheel/trackpad, scrollbar hidden (phase 72) */}
-      <style>{'.es-mailbox{scrollbar-width:none;-ms-overflow-style:none}.es-mailbox::-webkit-scrollbar{display:none;width:0;height:0}'}</style>
+      <InlineStyle css={'.es-mailbox{scrollbar-width:none;-ms-overflow-style:none}.es-mailbox::-webkit-scrollbar{display:none;width:0;height:0}'} />
       <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <div ref={boxRef} data-testid="mailbox" className="es-mailbox" onScroll={checkMore} style={{
         flex: 1,

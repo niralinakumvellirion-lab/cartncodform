@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import { useState } from 'react';
 
 // Mirrors backend/utils/restock.js TEXT_DEFAULTS / TEXT_MAX and the storefront look (ccf-restock.js).
@@ -234,7 +235,7 @@ export default function BackInStockPreview({ kind = 'restock', settings, show = 
 
   return (
     <section className={`bp${simple ? ' is-simple' : ''}`} style={{ '--bp-accent': accent }} aria-label="Live preview">
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
       <div className="bp-top">
         <div>
           <p className="bp-label">{simple ? 'What shoppers see' : 'Live preview'}</p>

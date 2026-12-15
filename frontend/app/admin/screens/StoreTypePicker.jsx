@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import { useMemo, useRef, useState } from 'react';
 
 /**
@@ -69,7 +70,7 @@ export default function StoreTypePicker({ catalog, current, onPick, onCancel }) 
 
   return (
     <section className="stp" aria-label="What does your store sell?">
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
       <div className="stp-hero">
         <span className="stp-badge">Step 1 · Set up for your store</span>
         <h2 className="stp-h">What does your store sell?</h2>
@@ -158,7 +159,7 @@ export function StoreTypeCard({ type, onChange }) {
   if (!type) return null;
   return (
     <section className="stp-chosen" aria-label="Your store type">
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
       <TypeIcon id={type.id} size={36} />
       <span className="stp-rcopy">
         <small className="stp-k">Your store sells</small>
@@ -180,7 +181,7 @@ export function NotNeededCard({ shop, query }) {
   ];
   return (
     <section className="stp-nn" aria-label="Find my size isn't needed">
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
       <TypeIcon id="none" size={52} />
       <h2 className="stp-h" style={{ fontSize: 18 }}>Find my size isn&apos;t needed for {query ? `“${query}”` : 'your products'}</h2>
       <p className="stp-sub">Products like electronics, beauty and home decor don&apos;t come in sizes, so shoppers won&apos;t see a size button. These features fit your store better:</p>

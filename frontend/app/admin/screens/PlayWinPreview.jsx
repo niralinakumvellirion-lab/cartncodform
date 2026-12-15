@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import React from 'react';
 
 /** Falling item per choice — same emoji as the storefront game (ccf-game.js). */
@@ -152,7 +153,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
 
   return (
     <section className="pwp" aria-label="Preview">
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
       <div className="pwp-head">
         <span className="pwp-title">What shoppers see</span>
         {toolbar}

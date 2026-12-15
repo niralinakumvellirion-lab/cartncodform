@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
@@ -357,7 +358,7 @@ export default function Reviews({ shop }) {
 
   return (
     <div style={ui.page}>
-      <style>{CSS}</style>
+      <InlineStyle css={CSS} />
       <div className="rv-layout">
         <div className="rv-main">
           {dirty && (

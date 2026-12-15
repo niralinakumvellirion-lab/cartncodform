@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import { useState, useEffect, useRef, useMemo, useId } from 'react';
 import { Banner, Button } from '@shopify/polaris';
 import { apiGet, apiSend, BACKEND_URL } from '../../../lib/api';
@@ -1012,7 +1013,7 @@ function DeviceFrameThumb({ device, spec, children, maxH = 210, rays = null }) {
       {rays && (
         <div data-ccfp-rays="1" aria-hidden="true" style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none',
           ...(spec.overlay ? {} : { background: 'rgba(0,0,0,0.6)' }) }}>
-          <style>{CCF_RAYS_CSS}</style>
+          <InlineStyle css={CCF_RAYS_CSS} />
           <div className="ccfp-rays" style={{ position: 'absolute', left: '50%', top: spec.anchor === 'bottom' ? '72%' : '50%',
             width: Math.max(W, H) * 3, height: Math.max(W, H) * 3, transform: 'translate(-50%,-50%)',
             ...(rays.seconds ? { animationDuration: rays.seconds + 's' } : { animation: 'none' }),
@@ -1052,7 +1053,7 @@ function DeviceFrameThumb({ device, spec, children, maxH = 210, rays = null }) {
 
   return (
     <div ref={hostRef} style={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
-      <style>{'.ccf-frame-pop > * { width: 100% !important; max-width: none !important; box-sizing: border-box; }'}</style>
+      <InlineStyle css={'.ccf-frame-pop > * { width: 100% !important; max-width: none !important; box-sizing: border-box; }'} />
       <div style={{ width: W * k, height: H * k, position: 'relative', flexShrink: 0 }}>
         <div style={{ width: W, height: H, transform: `scale(${k})`, transformOrigin: 'top left',
           position: 'absolute', top: 0, left: 0 }}>
@@ -2122,7 +2123,7 @@ function StyleCardPreview({
         borderRadius: sheet ? `${cr}px ${cr}px 0 0` : cr, overflow: 'hidden',
         ...(v === 'coupon' && SF.couponCutouts !== false ? { WebkitMask: COUPON_NOTCH_MASK, mask: COUPON_NOTCH_MASK } : {}),
         padding: sheet ? '12px 22px 22px' : v === 'side' ? '22px 22px 20px 28px' : '22px 22px 20px', boxShadow: cardShadow }}>
-        <style>{SKETCH_PREVIEW_CSS}</style>
+        <InlineStyle css={SKETCH_PREVIEW_CSS} />
         {hlMark('card', Math.max(0, cr - 2))}
         {v === 'gift' && (
           <div aria-hidden="true" style={{ position: 'relative', height: 84, margin: '-22px -22px 30px',
@@ -3680,7 +3681,7 @@ export default function Settings({ shop, mode = 'settings' }) {
           <div style={rowLabelStyle}>{f.label}</div>
           <div role="radiogroup" aria-label={f.label} style={{ flex: 1, display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))', gap: 8 }}>
-            <style>{SKETCH_PREVIEW_CSS}</style>
+            <InlineStyle css={SKETCH_PREVIEW_CSS} />
             {f.options.map((o) => {
               const fx = o.value === 'style' ? own : o.value === 'none' ? '' : o.value;
               const on = cur === o.value;
@@ -4301,7 +4302,7 @@ export default function Settings({ shop, mode = 'settings' }) {
 
   return (
     <div style={DS.page}>
-      <style>{
+      <InlineStyle css={
         '.ccf-style-card:focus-visible,.ccf-style-focus:focus-visible{' +
         'outline:2px solid #303030;outline-offset:2px;}' +
         // Matches ccf-push.js's own @keyframes ccfSpin/.ccf-spin exactly —
@@ -4341,7 +4342,7 @@ export default function Settings({ shop, mode = 'settings' }) {
         '.ccf-text-row{border-radius:6px;transition:background 0.12s;}' +
         '.ccf-text-row:hover{background:#f9fafb;}' +
         '.ccf-text-row:hover .ccf-text-row-value{color:#005BD3 !important;}' + ST_CSS
-      }</style>
+      } />
       {dirty && (
         <div className="st-unsaved" role="region" aria-label="Unsaved changes">
           <span className="st-unsavedtext">{saving ? 'Saving…' : 'Unsaved changes'}</span>

@@ -1,5 +1,6 @@
 'use client';
 
+import InlineStyle from '../../components/InlineStyle';
 import React, { useState } from 'react';
 import { priceLabel } from './Plans';
 import PrepaidTour from './PrepaidTour';
@@ -86,7 +87,7 @@ export default function PrepaidLocked({ data, onBack = null }) {
 
   return (
     <div style={ui.page}>
-      <style>{MOTION}</style>
+      <InlineStyle css={MOTION} />
       {onBack ? <button type="button" onClick={onBack} style={ui.back}>← Cash on delivery</button> : null}
 
       <div style={ui.titleBar}>
