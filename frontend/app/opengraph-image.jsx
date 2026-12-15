@@ -9,7 +9,7 @@ export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
 const HEADLINE = ['Every visitor is a chance.', 'Stop letting them leave quietly.'];
-const FEATURES = ['COD form', 'Push and email', 'Quantity offers', 'Size finder', 'Play and win'];
+const FEATURES = ['COD form', 'WhatsApp, push, email', 'Quantity offers', 'Size finder', 'Play and win'];
 
 function Logo() {
   return (
@@ -62,9 +62,10 @@ export default function OpengraphImage() {
             <div
               key={f}
               style={{
+                flexShrink: 0,
                 marginRight: 12,
-                padding: '10px 20px',
-                fontSize: 24,
+                padding: '10px 18px',
+                fontSize: 22,
                 color: '#44403C',
                 background: '#FFFFFF',
                 border: '2px solid #E7E5E4',

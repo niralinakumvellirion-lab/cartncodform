@@ -18,6 +18,7 @@ const DETAILS = [
   ['Last seen', 'Today'],
   ['Orders', '1 order'],
   ['Push', 'Subscribed'],
+  ['WhatsApp', 'Opted in'],
 ];
 
 const WANTS = [
