@@ -493,6 +493,67 @@ describe('POST connect-embedded (phase W4)', () => {
   });
 });
 
+describe('a different WhatsApp account starts with fresh templates (W4 fix)', () => {
+  const NEW_WABA = '2020202020202020';
+  const tpl = (key, status, id) => ({
+    shopDomain: SHOP, key, name: `srb_${key}_v1`, language: 'en', status, metaTemplateId: id,
+  });
+
+  beforeEach(async () => {
+    process.env.META_APP_ID = APP_ID;
+    process.env.WHATSAPP_ES_CONFIG_ID = CONFIG_ID;
+    process.env.META_APP_SECRET = 'app-secret-for-tests';
+    await connectedAccount({ messages: { orderConfirmation: true, abandonedCart: false } });
+    await WhatsAppTemplate.create([tpl('order_confirmation', 'APPROVED', '111'), tpl('abandoned_cart', 'APPROVED', '222')]);
+    createTemplate.mockResolvedValue({ id: '5551', status: 'PENDING', category: 'UTILITY' });
+  });
+
+  test('Connect WhatsApp with a new account forgets the old approvals and adds the templates that are on', async () => {
+    const r = await call('POST', `${SHOP}/connect-embedded`, { code: CODE, wabaId: NEW_WABA, phoneNumberId: PNID, flow: 'cloud' });
+    expect(r.status).toBe(200);
+    expect(createTemplate).toHaveBeenCalledTimes(1);
+    expect(createTemplate.mock.calls[0][0]).toMatchObject({ wabaId: NEW_WABA, accessToken: TOKEN });
+    expect(createTemplate.mock.calls[0][0].body.name).toBe('srb_order_confirmation_v1');
+    const rows = await WhatsAppTemplate.find({ shopDomain: SHOP }).lean();
+    expect(rows.map((t) => [t.key, t.status, t.metaTemplateId])).toEqual([['order_confirmation', 'PENDING', '5551']]);
+    const { json } = await call('GET', SHOP);
+    expect(json.templates.orderConfirmation.status).toBe('PENDING');
+    expect(json.templates.abandonedCart.status).toBe('NOT_CREATED');
+  });
+
+  test('a reconnect to the same account keeps the approved templates', async () => {
+    const r = await call('POST', `${SHOP}/connect-embedded`, { code: CODE, wabaId: WABA, phoneNumberId: PNID, flow: 'cloud' });
+    expect(r.status).toBe(200);
+    expect(createTemplate).not.toHaveBeenCalled();
+    const rows = await WhatsAppTemplate.find({ shopDomain: SHOP }).sort({ key: 1 }).lean();
+    expect(rows.map((t) => [t.key, t.status])).toEqual([['abandoned_cart', 'APPROVED'], ['order_confirmation', 'APPROVED']]);
+  });
+
+  test('a token for another account does the same', async () => {
+    const r = await call('POST', `${SHOP}/connect-token`, { wabaId: NEW_WABA, phoneNumberId: PNID, accessToken: TOKEN });
+    expect(r.status).toBe(200);
+    expect(createTemplate.mock.calls[0][0]).toMatchObject({ wabaId: NEW_WABA });
+    expect(await WhatsAppTemplate.countDocuments({ shopDomain: SHOP, status: 'APPROVED' })).toBe(0);
+  });
+
+  test('a new account whose number failed to register forgets the old approvals but adds nothing yet', async () => {
+    registerPhone.mockRejectedValueOnce(new WhatsAppApiError(133005, 'Two step verification PIN Mismatch', 400));
+    const r = await call('POST', `${SHOP}/connect-embedded`, { code: CODE, wabaId: NEW_WABA, phoneNumberId: PNID, flow: 'cloud' });
+    expect(r.status).toBe(502);
+    expect(createTemplate).not.toHaveBeenCalled();
+    expect(await WhatsAppTemplate.countDocuments({ shopDomain: SHOP })).toBe(0);
+  });
+
+  test('Meta refusing the new template still connects, with the reason on the template', async () => {
+    createTemplate.mockRejectedValueOnce(new WhatsAppApiError(100, 'Invalid parameter', 400));
+    getTemplatesByName.mockResolvedValueOnce([]);
+    const r = await call('POST', `${SHOP}/connect-embedded`, { code: CODE, wabaId: NEW_WABA, phoneNumberId: PNID, flow: 'cloud' });
+    expect(r.status).toBe(200);
+    const row = await WhatsAppTemplate.findOne({ shopDomain: SHOP, key: 'order_confirmation' }).lean();
+    expect(row.status).toBe('CREATE_FAILED');
+  });
+});
+
 describe('POST disconnect', () => {
   test('deletes the token and keeps the row as disconnected', async () => {
     await connectedAccount();

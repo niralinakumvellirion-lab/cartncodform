@@ -159,6 +159,15 @@ async function ensureTemplate(shopDomain, key) {
   return WhatsAppTemplate.findOne({ shopDomain: shop, key }).lean();
 }
 
+/**
+ * The shop connected a different WhatsApp Business Account: templates approved in the old one do not
+ * exist in the new one, so forget them (phase W4). Sending then waits until Meta approves the new ones.
+ */
+async function resetTemplates(shopDomain) {
+  const res = await WhatsAppTemplate.deleteMany({ shopDomain: lower(shopDomain) });
+  return res.deletedCount || 0;
+}
+
 /** Refresh template statuses from Meta (at most once a minute per shop unless forced). */
 async function syncTemplates(shopDomain, { force = false, now = new Date() } = {}) {
   const shop = lower(shopDomain);
@@ -456,6 +465,7 @@ async function processWhatsAppOutbox(now = new Date(), overrides = {}) {
 module.exports = {
   CART_DELAY_MS,
   ensureTemplate,
+  resetTemplates,
   syncTemplates,
   applyTemplateStatusEvent,
   templateSummary,
