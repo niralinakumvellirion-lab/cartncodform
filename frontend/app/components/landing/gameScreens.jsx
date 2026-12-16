@@ -279,6 +279,42 @@ export function GiftGame() {
   );
 }
 
+// ── Lantern pop (luck) ── five lanterns rise and sway (gwLantern), one is tapped and bursts into its prize.
+const LANTERN_STEPS = [2200, 1400, 1800, 3000];
+const LANTERNS = [[22, 150, '#F76B15', 0], [92, 220, '#E5484D', 0.6], [160, 120, '#F5A524', 1.1], [228, 220, '#D6409F', 0.3], [298, 150, '#F76B15', 0.9]];
+export function LanternGame() {
+  const step = useLoop(LANTERN_STEPS, 0);
+  if (step === 3) return <Frame><WinCard pct="10%" line="Your lantern had 10% off." /></Frame>;
+  return (
+    <Frame>
+      <div className="relative mt-[46px] h-[440px] overflow-hidden rounded-[12px] border-[3px] border-[#111]" style={{ background: 'linear-gradient(#0B1240, #3A1D5C)' }}>
+        {[[30, 40], [120, 70], [210, 30], [330, 90], [60, 300], [250, 260], [180, 200]].map(([x, y]) => (
+          <span key={`${x}-${y}`} className="absolute h-[3px] w-[3px] rounded-full bg-white/80" style={{ left: x, top: y }} />
+        ))}
+        <span className="absolute right-[34px] top-[30px] h-[40px] w-[40px] rounded-full" style={{ boxShadow: '-10px -6px 0 0 #FFF6D5' }} />
+        {LANTERNS.map(([x, y, c, d], i) => {
+          const open = step === 2 && i === 2;
+          return (
+            <div key={i} className="absolute" style={{ left: x, top: y, animation: `gwLantern 3s ease-in-out ${-d}s infinite` }}>
+              {open ? (
+                <span className="flex h-[58px] w-[86px] flex-col items-center justify-center rounded-[12px] border-[3px] border-[#111]" style={{ background: YELLOW, animation: 'popIn .35s ease-out both' }}>
+                  <b className="text-[24px] font-extrabold leading-none text-[#111]">10%</b>
+                  <small className="text-[10px] font-extrabold text-[#111]">EXTRA OFF</small>
+                </span>
+              ) : (
+                <span className="block h-[70px] w-[46px] rounded-[40%] border-[3px] border-[#111]" style={{ background: `radial-gradient(ellipse at center, #FFE6A0 0 30%, ${c} 60%)`, boxShadow: '0 0 30px rgba(255,190,80,.55)' }} />
+              )}
+              {!open && <Tap on={step === 1 && i === 2} delay={200} />}
+            </div>
+          );
+        })}
+        <span className="absolute inset-x-0 bottom-0 h-[50px] bg-[#120A2A]" />
+        {step === 0 && <p className="absolute inset-x-0 top-[340px] text-center text-[20px] font-extrabold text-white" style={{ textShadow: `2px 2px 0 ${INK}` }}>TAP A LANTERN</p>}
+      </div>
+    </Frame>
+  );
+}
+
 // ── 4. Catch the product (skill) ──
 // +10 a product, +30 a star (as in the real game); 250 points is the 10% level in the demo prizes.
 const CATCH_SCORES = [0, 10, 40, 50, 60, 90, 100, 130, 140, 170, 180, 210, 240, 250];
@@ -527,6 +563,7 @@ export const GAMES = [
   { key: 'wheel', label: 'Spin the wheel', kind: 'Luck', Screen: WheelGame },
   { key: 'scratch', label: 'Scratch card', kind: 'Luck', Screen: ScratchGame },
   { key: 'gift', label: 'Pick a gift box', kind: 'Luck', Screen: GiftGame },
+  { key: 'lantern', label: 'Lantern pop', kind: 'Luck', Screen: LanternGame },
   { key: 'catch', label: 'Catch the product', kind: 'Skill', Screen: CatchGame },
   { key: 'tap', label: 'Tap the product', kind: 'Skill', Screen: TapGame },
   { key: 'cards', label: 'Find the product', kind: 'Skill', Screen: CardsGame },

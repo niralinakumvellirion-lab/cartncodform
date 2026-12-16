@@ -317,6 +317,62 @@ describe('Pick a gift box (phase 83c)', () => {
   });
 });
 
+// ── Phase 115: Lantern pop ──
+describe('Lantern pop (phase 115)', () => {
+  const LANTERN = { ...CFG, game: 'lantern', duration: 0 };
+  const RID = 'd'.repeat(32);
+  async function startLantern(finish) {
+    await load({ config: LANTERN, reply: { '/start': { ok: true, roundId: RID, game: 'lantern', duration: 0, playsLeft: 2 }, '/finish': finish } });
+    btn('Play').click();
+    jest.useFakeTimers();
+    btn('Play').click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    return window.__ccfGame.lantern;
+  }
+
+  test('strip and intro: "Pop a lantern to win", the seller\'s prizes, a night-sky board with no HUD', async () => {
+    await load({ config: LANTERN });
+    expect(strip().textContent).toContain('Pop a lantern to win · when you pay online');
+    btn('Play').click();
+    expect(card().textContent).toContain('Lantern');
+    expect(card().textContent).toContain('Every lantern wins!');
+    expect(card().textContent).toContain('5% off');
+    expect(document.querySelector('canvas.ccf-pw-canvas.is-lantern')).not.toBeNull();
+    expect(document.querySelector('.ccf-pw-hud').style.display).toBe('none');
+    expect(window.__ccfGame.lantern.items).toHaveLength(5);
+  });
+
+  test('tapping a lantern (key 3) finishes the round; it opens with the server\'s prize and the win card shows', async () => {
+    const lan = await startLantern({ ok: true, score: 0, percent: 10 });
+    expect(calls[0].path).toBe('/start');
+    expect(lan.st).toBe('rise');
+    jest.advanceTimersByTime(1500);
+    lan.items.forEach((l) => { l.y = 200; });
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
+    expect(lan.st).toBe('wait');
+    expect(lan.pick).toBe(2);
+    jest.advanceTimersByTime(2800);
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(calls[1]).toMatchObject({ path: '/finish', body: { roundId: RID, score: 0 } });
+    expect(lan.items[2].prize).toBe(10);
+    expect(lan.items[2].open).toBeGreaterThan(0);
+    jest.advanceTimersByTime(2000);
+    expect(card().textContent).toContain('Your lantern had 10% off!');
+    expect(card().textContent).toContain('Extra 10% off');
+  });
+
+  test('a lantern still below the sky cannot be picked; a second tap is ignored', async () => {
+    const lan = await startLantern({ ok: true, score: 0, percent: 5 });
+    lan.items[0].y = 600;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+    expect(lan.st).toBe('rise');
+    lan.items[1].y = 200;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
+    expect(lan.pick).toBe(1);
+  });
+});
+
 // ── Phase 83d: Find the product (cards) ────────────────────────────────────────────────────────────────────────
 describe('Find the product (phase 83d)', () => {
   const CARDS = { ...CFG, game: 'cards', duration: 0, topPercent: 15, cardSmall: 3,

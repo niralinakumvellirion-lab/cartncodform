@@ -386,3 +386,18 @@ test('Pop & pick preview: strip text and the top discount', () => {
   expect(screen.getByText(/Extra 18% off/)).toBeInTheDocument();
   expect(screen.getByText('PRODUCTS')).toBeInTheDocument();
 });
+
+test('Lantern pop: a luck game in the picker; uses the luck prizes; preview text', async () => {
+  await renderScreen();
+  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-lantern'));
+  expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;lantern&quot;');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(apiSend).toHaveBeenCalled());
+  expect(apiSend.mock.calls[0][2]).toMatchObject({ game: 'lantern' });
+});
+
+test('Lantern pop preview: strip says "Pop a lantern to win"', () => {
+  render(<PlayWinPreview settings={{ ...SETTINGS, game: 'lantern' }} shopName="Demo" mode="strip" />);
+  expect(screen.getByText('Pop a lantern to win · when you pay online')).toBeInTheDocument();
+});

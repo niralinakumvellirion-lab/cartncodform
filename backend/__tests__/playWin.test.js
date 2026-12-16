@@ -372,6 +372,22 @@ describe('Fly the bag (phase 99)', () => {
   });
 });
 
+describe('Lantern pop (phase 115)', () => {
+  test('a luck game: the server picks one of the seller\'s prizes; the browser score is ignored; too quick is refused', async () => {
+    expect(g.GAMES.lantern).toMatchObject({ kind: 'luck', minMs: 2500 });
+    await store();
+    await config({ game: 'lantern' });
+    const sf = await g.storefrontConfig(SHOP);
+    expect(sf.game).toBe('lantern');
+    const allowed = sf.prizes.map((p) => p.percent);
+    const s1 = await g.startRound({ shop: SHOP, sessionId: SESSION });
+    expect((await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: s1.body.roundId, score: 999, now: later(1000) })).status).toBe(400);
+    const r = await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: s1.body.roundId, score: 999, now: later(3000) });
+    expect(r.body.score).toBe(0);
+    expect(allowed).toContain(r.body.percent);
+  });
+});
+
 describe('Pop & pick (phase 114)', () => {
   test('settings: default 5 / 10 / 15; more products must give more', () => {
     expect(g.sanitizeSettings({ ...ON }).settings.popPrizes).toEqual({ two: 5, four: 10, six: 15 });
