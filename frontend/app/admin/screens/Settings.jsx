@@ -4,7 +4,8 @@ import InlineStyle from '../../components/InlineStyle';
 import { useState, useEffect, useRef, useMemo, useId } from 'react';
 import { Banner, Button } from '@shopify/polaris';
 import { apiGet, apiSend, BACKEND_URL } from '../../../lib/api';
-import { useWhatsAppStatus, WhatsAppSettingsCard, whatsappSummary } from './WhatsAppSettings';
+import { useWhatsAppStatus } from './WhatsAppSettings';
+import { adminHref } from '../components/EmptyState';
 import PopupBehaviourCard from './PopupBehaviourCard';
 import { POPUP_STYLES, STYLE_ORDER, getStyle, getStyleFieldValue, resolveStyleId, MOBILE_ONLY_STYLE_IDS, resolveColorSource, raysLook, RAYS_KEYS, withDesktopRays, offerFieldGroup } from '../lib/popupStyles';
 
@@ -4296,7 +4297,13 @@ export default function Settings({ shop, mode = 'settings' }) {
     { id: 'often', icon: 'clock', title: 'How often', summary: sum.often, action: 'Edit', help: 'Most customers hear from you far less than this. These are ceilings, not targets.', body: howOftenCard },
     { id: 'channels', icon: 'send', title: 'Channels', summary: sum.channels, action: 'View', body: channelsCard },
     ...(wa.data && wa.data.available
-      ? [{ id: 'whatsapp', icon: 'whatsapp', title: 'WhatsApp', summary: whatsappSummary(wa.data), action: 'Manage', help: 'Send order updates from your own WhatsApp Business number. Meta bills you for each message.', body: <WhatsAppSettingsCard shop={shop} data={wa.data} reload={wa.reload} setData={wa.setData} /> }]
+      ? [{ id: 'whatsapp', icon: 'whatsapp', title: 'WhatsApp', summary: 'Moved to Messages → WhatsApp', action: 'Open', help: 'WhatsApp now lives with your other messages.', body: (
+          // Phase 110: WhatsApp moved to Messages → WhatsApp.
+          <div style={{ fontSize: 14, color: '#303030' }}>
+            WhatsApp moved to <b>Messages → WhatsApp</b>.{' '}
+            <a href={adminHref('/admin/whatsapp')} style={{ color: '#005BD3', fontWeight: 600 }}>Open WhatsApp</a>
+          </div>
+        ) }]
       : []),
   ];
 

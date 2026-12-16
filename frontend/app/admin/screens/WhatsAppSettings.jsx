@@ -100,14 +100,14 @@ export function whatsappCaptureHelp(data) {
   if (!data || !data.available) return `${lead} You message them yourself from Customers.`;
   const a = data.account || {};
   if (a.status !== 'connected') {
-    return `${lead} Connect your WhatsApp number in Settings, WhatsApp, to send them order confirmations and cart reminders automatically. Until then, message them yourself from Customers.`;
+    return `${lead} Connect your WhatsApp number in Messages, WhatsApp, to send them order confirmations and cart reminders automatically. Until then, message them yourself from Customers.`;
   }
   const templates = data.templates || {};
   const sending = LIVE_TYPES.filter(
     (m) => data.messages && data.messages[m.key] && templates[m.key] && templates[m.key].status === 'APPROVED',
   ).map((m) => CAPTURE_PHRASES[m.key]);
   if (!sending.length) {
-    return `${lead} No automatic WhatsApp message is sending yet: see Settings, WhatsApp. Until then, message them yourself from Customers.`;
+    return `${lead} No automatic WhatsApp message is sending yet: see Messages, WhatsApp. Until then, message them yourself from Customers.`;
   }
   return `${lead} Those who agree get ${sending.join(' and ')} on WhatsApp automatically. You can also message them yourself from Customers.`;
 }
