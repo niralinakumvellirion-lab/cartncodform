@@ -86,3 +86,29 @@ describe('ensureStoreCurrency', () => {
     await expect(ensureStoreCurrency(store, async () => { throw new Error('no token'); })).resolves.toBeNull();
   });
 });
+
+describe('Phase 111b — refreshStoreCurrency (the seller changed the store currency after install)', () => {
+  const { refreshStoreCurrency, _lastRecheck } = require('../utils/storeCurrency');
+  beforeEach(() => _lastRecheck.clear());
+
+  it('a saved USD store that switched to INR is updated', async () => {
+    const store = await Store.create({ shopDomain: SHOP, accessToken: 't', currencyCode: 'USD' });
+    shopify.fetchShopInfo.mockResolvedValue({ currencyCode: 'INR' });
+    expect(await refreshStoreCurrency(store, async () => 'tok')).toBe('INR');
+    expect((await Store.findOne({ shopDomain: SHOP }).lean()).currencyCode).toBe('INR');
+  });
+
+  it('asks Shopify at most once every 5 minutes', async () => {
+    const store = await Store.create({ shopDomain: SHOP, accessToken: 't', currencyCode: 'USD' });
+    shopify.fetchShopInfo.mockResolvedValue({ currencyCode: 'USD' });
+    await refreshStoreCurrency(store, async () => 'tok');
+    expect(await refreshStoreCurrency(store, async () => 'tok')).toBe('USD');
+    expect(shopify.fetchShopInfo).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed lookup keeps the saved currency', async () => {
+    const store = await Store.create({ shopDomain: SHOP, accessToken: 't', currencyCode: 'USD' });
+    shopify.fetchShopInfo.mockRejectedValue(new Error('down'));
+    expect(await refreshStoreCurrency(store, async () => 'tok')).toBe('USD');
+  });
+});

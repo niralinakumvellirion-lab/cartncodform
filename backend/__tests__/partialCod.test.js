@@ -12,6 +12,7 @@ jest.mock('../utils/shopify', () => ({
   ...jest.requireActual('../utils/shopify'),
   verifyProxySignature: (q) => q && q.signature === 'valid',
   refreshAccessTokenIfNeeded: jest.fn(async () => 'offline-tok'),
+  fetchShopInfo: jest.fn(async () => ({ currencyCode: null })),
 }));
 jest.mock('../middleware/requireOwner', () => {
   const Store = require('../models/Store');
@@ -370,5 +371,17 @@ describe('COD form page', () => {
     const h = await html();
     const m = /<script>([\s\S]*?)<\/script>/.exec(h);
     expect(() => new Function(m[1])).not.toThrow(); // eslint-disable-line no-new-func
+  });
+});
+
+describe('Phase 111b — store switched to rupees after install', () => {
+  it('the settings page asks Shopify again and unlocks', async () => {
+    const { fetchShopInfo } = require('../utils/shopify');
+    await starter({ currencyCode: 'USD' });
+    require('../utils/storeCurrency')._lastRecheck.clear();
+    fetchShopInfo.mockResolvedValue({ currencyCode: 'INR' });
+    const r = await req('GET', `/api/partial-cod/${SHOP}`);
+    expect(r.body.inr).toBe(true);
+    expect((await Store.findOne({ shopDomain: SHOP }).lean()).currencyCode).toBe('INR');
   });
 });

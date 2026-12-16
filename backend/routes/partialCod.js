@@ -27,6 +27,12 @@ async function payload(store) {
 /** GET /api/partial-cod/:shopDomain -> { settings, allowed, inr, planName, upgradePlanName, upgradeUrl } */
 router.get('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
   try {
+    // Phase 111b: a store saved as non-rupee may have switched its Shopify currency to INR since install.
+    if (req.store.currencyCode && req.store.currencyCode !== 'INR') {
+      const { refreshStoreCurrency } = require('../utils/storeCurrency');
+      const { refreshAccessTokenIfNeeded } = require('../utils/shopify');
+      await refreshStoreCurrency(req.store, () => refreshAccessTokenIfNeeded(req.store));
+    }
     return res.json(await payload(req.store));
   } catch (err) {
     console.error('[partial-cod] settings load error:', err.message);
@@ -47,6 +53,11 @@ router.put('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
     const s = checked.settings;
     if (s.enabled && !pc.partialAllowed(req.store)) {
       return res.status(402).json({ error: `Partial COD is included in the ${upgradePlanName()} plan and above.`, code: 'PLAN_FEATURE' });
+    }
+    if (s.enabled && req.store.currencyCode && req.store.currencyCode !== 'INR') {
+      const { refreshStoreCurrency } = require('../utils/storeCurrency');
+      const { refreshAccessTokenIfNeeded } = require('../utils/shopify');
+      await refreshStoreCurrency(req.store, () => refreshAccessTokenIfNeeded(req.store));
     }
     if (s.enabled && req.store.currencyCode && req.store.currencyCode !== 'INR') {
       return res.status(400).json({ error: 'Partial COD works only for stores that sell in Indian rupees (₹).' });

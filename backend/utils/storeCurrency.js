@@ -40,4 +40,31 @@ async function ensureStoreCurrency(store, getToken) {
   return null;
 }
 
-module.exports = { ensureStoreCurrency, _lastTry: lastTry };
+/**
+ * Phase 111b — ask Shopify again even when a currency is saved: the seller may have changed the store currency
+ * (e.g. to INR for Partial COD) after installing. At most once every 5 minutes per shop.
+ * @returns {Promise<string|null>} the currency now saved
+ */
+const RECHECK_MS = 5 * 60 * 1000;
+const lastRecheck = new Map(); // shop → time of the last re-check
+async function refreshStoreCurrency(store, getToken) {
+  if (!store) return null;
+  const shop = store.shopDomain;
+  const saved = CODE.test(store.currencyCode || '') ? store.currencyCode : null;
+  const last = lastRecheck.get(shop);
+  if (last && Date.now() - last < RECHECK_MS) return saved;
+  lastRecheck.set(shop, Date.now());
+  try {
+    const info = await fetchShopInfo(shop, await getToken());
+    if (CODE.test(info.currencyCode || '') && info.currencyCode !== saved) {
+      await Store.updateOne({ shopDomain: shop }, { $set: { currencyCode: info.currencyCode } });
+      store.currencyCode = info.currencyCode;
+      return info.currencyCode;
+    }
+  } catch (err) {
+    console.warn(`[currency] re-check failed for ${shop}: ${err.message}`);
+  }
+  return saved;
+}
+
+module.exports = { ensureStoreCurrency, refreshStoreCurrency, _lastTry: lastTry, _lastRecheck: lastRecheck };
