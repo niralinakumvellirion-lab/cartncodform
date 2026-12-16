@@ -204,6 +204,7 @@ async function sendNewCodOrderEmail(order, ownerEmail, opts = {}) {
     const total = codTotal(order);
     const fmt = (n) => formatMoney(n, opts && opts.currency);
     const disc = codDiscountLine(order);
+    const advance = Number(order.advance && order.advance.amount) || 0; // Phase 111 — Partial COD
 
     const html = shell(
       `<h1 style="font-size:22px;margin:0 0 12px;">New COD Order!</h1>` +
@@ -223,6 +224,10 @@ async function sendNewCodOrderEmail(order, ownerEmail, opts = {}) {
         (disc ? `<tr><td style="padding:4px 0;color:#6b7280;">Discount</td><td style="padding:4px 0;color:#16a34a;">${escapeHtml(disc.label)} −${escapeHtml(fmt(disc.amount))}</td></tr>` : '') +
         `<tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-weight:700;">Total</td>` +
         `<td style="padding:10px 0;border-top:1px solid #e5e7eb;font-weight:700;">${escapeHtml(fmt(total))}</td></tr>` +
+        (advance > 0
+          ? `<tr><td style="padding:4px 0;color:#6b7280;">Paid online (advance)</td><td style="padding:4px 0;color:#16a34a;">${escapeHtml(fmt(advance))}</td></tr>` +
+            `<tr><td style="padding:4px 0;font-weight:700;">Collect in cash</td><td style="padding:4px 0;font-weight:700;">${escapeHtml(fmt(Math.max(0, Math.round((total - advance) * 100) / 100)))}</td></tr>`
+          : '') +
         `</table>` +
         `<p style="margin:32px 0 0;font-size:12px;color:#9ca3af;">Powered by ShopiReachBoost AI</p>`
     );

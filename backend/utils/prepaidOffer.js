@@ -424,6 +424,7 @@ module.exports = {
   rateCheck,
   _resetRateLimits,
   createPrepaidCheckout,
+  resolveProduct,
   paidByCod,
   recordPrepaidUse,
   cleanupExpiredPrepaidCodes,

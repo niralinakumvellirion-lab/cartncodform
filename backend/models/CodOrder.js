@@ -67,6 +67,12 @@ const codOrderSchema = new mongoose.Schema({
   },
   // Amount to collect (price × quantity − discount). null on orders saved before Phase 36.
   total: { type: Number, default: null },
+  // Phase 111 — Partial COD: the part paid online (Razorpay) before delivery. Cash to collect = total − amount.
+  advance: {
+    amount:     { type: Number, default: 0 },
+    rzpOrderId: { type: String, default: '' },
+    paymentId:  { type: String, default: '' },
+  },
   createdAt: {
     type: Date,
     default: Date.now,
