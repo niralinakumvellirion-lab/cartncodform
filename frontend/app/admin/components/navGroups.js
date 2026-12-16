@@ -17,6 +17,13 @@ export const NAV_GROUPS = [
   { id: 'settings', label: 'Settings', tabs: [['/admin/settings-page', 'Settings'], ['/admin/plans', 'Plans']] },
 ];
 
+// Tabs shown for a group. WhatsApp sending is only on for some stores (beta): its tab shows when the
+// backend says it is available, or when you are on that page already.
+export function visibleTabs(group, { whatsappAvailable = false, currentTab = null } = {}) {
+  if (!group) return [];
+  return group.tabs.filter(([path]) => path !== '/admin/whatsapp' || whatsappAvailable || currentTab === path);
+}
+
 const clean = (p) => String(p || '').replace(/\/+$/, '') || '/';
 
 // The tab a path belongs to (a detail page like /admin/queue/123 counts as Queue).

@@ -22,8 +22,8 @@ export default function WhatsAppScreen({ shop }) {
         </div>
       ) : (
         <div style={{ ...card, fontSize: 14, color: '#303030', lineHeight: 1.5 }}>
-          WhatsApp sending is in early access and isn’t on for your store yet. Shoppers can still share their
-          WhatsApp number in the popup, and you can message them yourself from Customers.
+          WhatsApp sending isn’t available for your store. Shoppers can still share their WhatsApp number in
+          the popup, and you can message them yourself from Customers.
         </div>
       )}
     </div>

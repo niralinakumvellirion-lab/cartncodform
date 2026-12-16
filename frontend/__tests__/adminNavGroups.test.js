@@ -1,7 +1,7 @@
 // Phase 110: 6-group admin menu, group tabs, WhatsApp under Messages.
 import fs from 'fs';
 import path from 'path';
-import { NAV_GROUPS, tabFor, keepParams } from '../app/admin/components/navGroups';
+import { NAV_GROUPS, tabFor, keepParams, visibleTabs } from '../app/admin/components/navGroups';
 
 const ADMIN = path.join(__dirname, '../app/admin');
 
@@ -49,4 +49,16 @@ test('Phase 110b: Messages tabs in order of use, list has a header and cut-off l
   expect(src).toContain('<span>When</span><span>Customer</span><span>Message</span>');
   expect(src).toMatch(/title=\{identifier\}[\s\S]{0,300}textOverflow: 'ellipsis'/);
   expect(src).not.toContain("italic: true");
+});
+
+test('WhatsApp tab shows only when sending is on for the store, or when you are on it (phase AR4)', () => {
+  const messages = NAV_GROUPS.find((g) => g.id === 'messages');
+  const labels = (opts) => visibleTabs(messages, opts).map((t) => t[1]);
+  expect(labels({ whatsappAvailable: false, currentTab: '/admin/messages' })).not.toContain('WhatsApp');
+  expect(labels({})).not.toContain('WhatsApp');
+  expect(labels({ whatsappAvailable: true, currentTab: '/admin/messages' })).toContain('WhatsApp');
+  expect(labels({ whatsappAvailable: false, currentTab: '/admin/whatsapp' })).toContain('WhatsApp');
+  // Other tabs are never touched.
+  expect(labels({})).toEqual(['Sent messages', 'Automation', 'Queue', 'Email templates', 'Activity']);
+  expect(visibleTabs(null)).toEqual([]);
 });
