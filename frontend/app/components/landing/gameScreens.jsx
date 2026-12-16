@@ -444,6 +444,44 @@ export function FlyGame() {
   );
 }
 
+// ── 8. Deliver the order (skill) ──
+// The road and the oncoming cars scroll (gwRoad / gwCar in globals.css); the truck slips into a free lane
+// before each car reaches it (gwSwerve), and the % delivered climbs to the warehouse.
+const TRUCK_STEPS = [1400, 2000, 2000, 2000, 2000, 3000];
+export function TruckGame() {
+  const step = useLoop(TRUCK_STEPS, 0);
+  const done = step === 5;
+  const pct = [0, 20, 40, 60, 85, 100][step];
+  const off = pct >= 100 ? '15%' : pct >= 50 ? '10%' : pct >= 25 ? '5%' : '0%';
+  return (
+    <Frame>
+      <Hud left={['Delivered', `${pct}%`]} right={['Discount', off]} />
+      {done ? (
+        <WinCard pct="15%" line="Delivered to the warehouse." />
+      ) : (
+        <div className="relative mt-[10px] h-[440px] overflow-hidden rounded-[12px] border-[3px] border-[#111]" style={{ background: '#7CC46B' }}>
+          <div className="absolute inset-y-0 left-[60px] w-[250px] bg-[#4A4F57]">
+            <span className="absolute inset-y-0 left-0 w-[4px] bg-white" />
+            <span className="absolute inset-y-0 right-0 w-[4px] bg-white" />
+            {[81, 165].map((x) => (
+              <span key={x} className="absolute inset-y-[-48px]" style={{ left: x, width: 4, backgroundImage: 'linear-gradient(rgba(255,255,255,.8) 55%, transparent 55%)', backgroundSize: '4px 48px', animation: 'gwRoad .6s linear infinite' }} />
+            ))}
+          </div>
+          {[[103, 0, '#E5484D'], [270, 1.5, '#3E63DD']].map(([x, d, c]) => (
+            <span key={x} className="absolute top-0 h-[62px] w-[34px] rounded-[9px] border-[3px] border-[#111]" style={{ left: x, background: c, animation: `gwCar 3s linear ${-d}s infinite` }} />
+          ))}
+          <span className="absolute top-[110px] text-[24px]" style={{ left: 172, animation: 'gwCar 3s linear -.8s infinite' }}>⭐</span>
+          <div className="absolute top-[310px] h-[86px] w-[44px]" style={{ left: 164, animation: 'gwSwerve 3s ease-in-out infinite' }}>
+            <span className="absolute left-[4px] top-0 h-[30px] w-[36px] rounded-[8px] border-[3px] border-[#111] bg-white" />
+            <span className="absolute left-0 top-[30px] flex h-[56px] w-[44px] items-center justify-center rounded-[6px] border-[3px] border-[#111]" style={{ background: YELLOW }}><Product size={24} /></span>
+          </div>
+          {step === 0 && <p className="absolute inset-x-0 top-[250px] text-center text-[20px] font-extrabold text-white" style={{ textShadow: `2px 2px 0 ${INK}` }}>DODGE THE CARS</p>}
+        </div>
+      )}
+    </Frame>
+  );
+}
+
 // Same order and wording as the real game list (GamesPlayground.jsx GAMES / public/landing/ccf-game.js).
 export const GAMES = [
   { key: 'wheel', label: 'Spin the wheel', kind: 'Luck', Screen: WheelGame },
@@ -453,4 +491,5 @@ export const GAMES = [
   { key: 'tap', label: 'Tap the product', kind: 'Skill', Screen: TapGame },
   { key: 'cards', label: 'Find the product', kind: 'Skill', Screen: CardsGame },
   { key: 'fly', label: 'Fly the bag', kind: 'Skill', Screen: FlyGame },
+  { key: 'truck', label: 'Deliver the order', kind: 'Skill', Screen: TruckGame },
 ];

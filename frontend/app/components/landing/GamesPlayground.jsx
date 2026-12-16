@@ -16,6 +16,7 @@ const GAMES = [
   { key: 'tap', name: 'Tap the product', line: 'Tap it as it pops up, dodge the bombs. 20 seconds.', kind: 'Skill' },
   { key: 'cards', name: 'Find the product', line: 'Follow the product card as the cards shuffle.', kind: 'Skill' },
   { key: 'fly', name: 'Fly the bag', line: 'Tap to fly through the gaps. More gaps, bigger discount.', kind: 'Skill' },
+  { key: 'truck', name: 'Deliver the order', line: 'Drive the product to the warehouse, dodge the cars.', kind: 'Skill' },
 ];
 
 // Demo only: the win card shows no discount code (it goes into the cart by itself), just "Added to your cart".
@@ -72,6 +73,7 @@ function pageDoc(game) {
     cardLevels: { easy: 5, normal: 10, hard: 15 },
     cardSmall: 3,
     flyPrizes: [{ gaps: 5, percent: 5 }, { gaps: 10, percent: 10 }, { gaps: 15, percent: 15 }, { gaps: 20, percent: 20 }],
+    truckPrizes: { first: 5, half: 10, warehouse: 15 },
   };
   const ic = (d) => `<svg class="ic" viewBox="0 0 24 24"><path d="${d}"/></svg>`;
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'

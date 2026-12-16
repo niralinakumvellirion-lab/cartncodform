@@ -6,8 +6,8 @@ import fs from 'fs';
 import path from 'path';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
-import PlayWinScreen, { prizeProblem, prizeSummary, flyProblem, flySummary } from '../app/admin/screens/PlayWin';
-import PlayWinPreview, { stripTitle, topPercent, flyPrizesOf, demoDoc } from '../app/admin/screens/PlayWinPreview';
+import PlayWinScreen, { prizeProblem, prizeSummary, flyProblem, flySummary, truckProblem, truckSummary } from '../app/admin/screens/PlayWin';
+import PlayWinPreview, { stripTitle, topPercent, flyPrizesOf, truckPrizesOf, demoDoc } from '../app/admin/screens/PlayWinPreview';
 
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
@@ -311,4 +311,41 @@ test('Fly the bag preview: strip text, top prize; the prize card says the code i
   expect(screen.getByText(/Extra 25% off/)).toBeInTheDocument();
   expect(screen.getByText(/Added to your cart/)).toBeInTheDocument();
   expect(screen.getByText('Go to cart')).toBeInTheDocument();
+});
+
+test('Deliver the order: truckProblem / truckSummary match the server', () => {
+  expect(truckProblem({ first: 5, half: 10, warehouse: 15 })).toBe('');
+  expect(truckProblem({ first: 10, half: 10, warehouse: 15 })).toMatch(/First stop < Half way < Warehouse/);
+  expect(truckProblem({ first: 5, half: 10, warehouse: 40 })).toMatch(/1 to 30%/);
+  expect(truckSummary({ first: 5, half: 10, warehouse: 15 })).toBe('First stop 5% · Half way 10% · Warehouse 15%');
+  expect(truckPrizesOf({})).toEqual({ first: 5, half: 10, warehouse: 15 });
+  expect(demoDoc({ game: 'truck', prizes: [] })).toContain('&quot;truckPrizes&quot;:{&quot;first&quot;:5,&quot;half&quot;:10,&quot;warehouse&quot;:15}');
+});
+
+test('Deliver the order: in the picker; seller sets the 3 stop discounts; checks; Save sends them', async () => {
+  await renderScreen();
+  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-truck'));
+  expect(screen.getByText(/A driving game on your product page/)).toBeInTheDocument();
+  expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;truck&quot;');
+  fireEvent.click(screen.getByRole('button', { name: 'Prizes' }));
+  expect(screen.getByLabelText('Warehouse discount')).toHaveValue(15);
+  fireEvent.change(screen.getByLabelText('Half way discount'), { target: { value: '4' } });
+  expect(screen.getByRole('alert')).toHaveTextContent('First stop < Half way < Warehouse');
+  fireEvent.change(screen.getByLabelText('Half way discount'), { target: { value: '12' } });
+  fireEvent.change(screen.getByLabelText('Warehouse discount'), { target: { value: '20' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(apiSend).toHaveBeenCalled());
+  expect(apiSend.mock.calls[0][2]).toMatchObject({ game: 'truck', truckPrizes: { first: 5, half: 12, warehouse: 20 } });
+});
+
+test('Deliver the order preview: strip text and the warehouse discount', () => {
+  const s = { ...SETTINGS, game: 'truck', truckPrizes: { first: 3, half: 8, warehouse: 18 } };
+  const { unmount } = render(<PlayWinPreview settings={s} shopName="Demo" mode="strip" />);
+  expect(screen.getByText('Deliver your order · when you pay online')).toBeInTheDocument();
+  expect(screen.getByText(/extra 18% off/i)).toBeInTheDocument();
+  unmount();
+  render(<PlayWinPreview settings={s} shopName="Demo" mode="prize" />);
+  expect(screen.getByText(/Extra 18% off/)).toBeInTheDocument();
+  expect(screen.getByText('DELIVERED')).toBeInTheDocument();
 });

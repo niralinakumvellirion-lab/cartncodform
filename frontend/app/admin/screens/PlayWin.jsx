@@ -7,7 +7,7 @@ import ThemeBlockSetup from '../components/ThemeBlockSetup';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
 import { useCurrency } from '../components/money';
 import { shopMoney } from './BackInStock';
-import PlayWinPreview, { ITEMS, topPercent, GAMES, gameInfo, isLuck, luckWord, isCards, cardLevelsOf, cardSmallOf, skillSeconds, isFly, flyPrizesOf, flyTop } from './PlayWinPreview';
+import PlayWinPreview, { ITEMS, topPercent, GAMES, gameInfo, isLuck, luckWord, isCards, cardLevelsOf, cardSmallOf, skillSeconds, isFly, flyPrizesOf, flyTop, isTruck, truckPrizesOf } from './PlayWinPreview';
 
 /** Phase 83d — same checks as the server for the card game's discounts. '' = fine. */
 export function cardsProblem(levels, small, maxPercent = 30) {
@@ -32,6 +32,14 @@ export function flyProblem(levels, maxPercent = 30) {
   return '';
 }
 export const flySummary = (levels) => [...levels].sort((a, b) => a.gaps - b.gaps).map((l) => `${l.gaps} gaps → ${l.percent}%`).join(' · ');
+/** Phase 113 — same checks as the server for Deliver the order. '' = fine. */
+export function truckProblem(t, maxPercent = 30) {
+  const v = [t.first, t.half, t.warehouse];
+  if (!v.every((p) => Number.isInteger(p) && p >= 1 && p <= maxPercent)) return `Discounts must be 1 to ${maxPercent}%.`;
+  if (!(t.first < t.half && t.half < t.warehouse)) return 'Further along must give more: First stop < Half way < Warehouse.';
+  return '';
+}
+export const truckSummary = (t) => `First stop ${t.first}% · Half way ${t.half}% · Warehouse ${t.warehouse}%`;
 export const cardsSummary = (l, sm) => `Easy ${l.easy}% · Normal ${l.normal}% · Hard ${l.hard}% · small card ${sm}%`;
 
 const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
@@ -115,8 +123,10 @@ export default function PlayWinScreen({ shop }) {
   const cs = cardSmallOf(settings);
   const fly = isFly(settings.game);
   const fl = flyPrizesOf(settings);
-  const problem = cards ? cardsProblem(cl, cs, limits.maxPercent) : fly ? flyProblem(fl, limits.maxPercent) : prizeProblem(settings.prizes, limits.maxScore, limits.maxPercent);
-  const top = cards ? cl.hard : fly ? flyTop(fl) : topPercent(settings.prizes);
+  const truck = isTruck(settings.game);
+  const tp = truckPrizesOf(settings);
+  const problem = cards ? cardsProblem(cl, cs, limits.maxPercent) : fly ? flyProblem(fl, limits.maxPercent) : truck ? truckProblem(tp, limits.maxPercent) : prizeProblem(settings.prizes, limits.maxScore, limits.maxPercent);
+  const top = cards ? cl.hard : fly ? flyTop(fl) : truck ? tp.warehouse : topPercent(settings.prizes);
   const themeHref = addProductBlockUrl(shop, 'play-win');
   const itemName = (ITEMS.find(([k]) => k === settings.item) || ITEMS[0])[2];
   const luck = isLuck(settings.game);
@@ -156,7 +166,7 @@ export default function PlayWinScreen({ shop }) {
     setSaving(true);
     setError('');
     try {
-      const clean = { ...settings, prizes: [...settings.prizes].sort((a, b) => a.minScore - b.minScore), cardLevels: cl, cardSmall: cs, flyPrizes: [...fl].sort((a, b) => a.gaps - b.gaps) };
+      const clean = { ...settings, prizes: [...settings.prizes].sort((a, b) => a.minScore - b.minScore), cardLevels: cl, cardSmall: cs, flyPrizes: [...fl].sort((a, b) => a.gaps - b.gaps), truckPrizes: tp };
       const d = await apiSend(`/api/play-win/${shop}`, 'PUT', clean);
       setData(d);
       setSettings(d.settings);
@@ -174,9 +184,9 @@ export default function PlayWinScreen({ shop }) {
   }
 
   const sections = [
-    { id: 'game', icon: 'game', title: 'Choose a game', summary: `${gInfo[2]} · ${cards ? 'harder levels win more' : fly ? 'more gaps win more' : luck ? `every ${luckWord(settings.game).noun} wins` : `${skillSeconds(settings.game)}-second skill game`}` },
+    { id: 'game', icon: 'game', title: 'Choose a game', summary: `${gInfo[2]} · ${cards ? 'harder levels win more' : fly ? 'more gaps win more' : truck ? 'further along wins more' : luck ? `every ${luckWord(settings.game).noun} wins` : `${skillSeconds(settings.game)}-second skill game`}` },
     { id: 'look', icon: 'game', title: 'Game look', summary: `${itemName} · ${settings.accentColor} · “${settings.buttonText}” button` },
-    { id: 'prizes', icon: 'gift', title: 'Prizes', summary: `${cards ? cardsSummary(cl, cs) : fly ? flySummary(fl) : prizeSummary(settings.prizes, luck)} · code works ${settings.codeDays} day${settings.codeDays === 1 ? '' : 's'}` },
+    { id: 'prizes', icon: 'gift', title: 'Prizes', summary: `${cards ? cardsSummary(cl, cs) : fly ? flySummary(fl) : truck ? truckSummary(tp) : prizeSummary(settings.prizes, luck)} · code works ${settings.codeDays} day${settings.codeDays === 1 ? '' : 's'}` },
     { id: 'live', icon: 'pin', title: 'Where it shows', summary: 'Product page, under the price' },
   ];
 
@@ -242,6 +252,15 @@ export default function PlayWinScreen({ shop }) {
             <label>Small card<small>a little treat</small>
               <span><input type="number" min={1} max={limits.maxPercent} value={cs} onChange={(e) => set({ cardSmall: Number(e.target.value) })} style={{ ...ui.input, width: 70 }} aria-label="Small card discount" />%</span>
             </label>
+          </div>
+        </>) : truck ? (<>
+          <p className="pw-help" style={{ margin: '0 0 10px' }}>Shoppers drive a truck with your product up the road, dodging cars and bikes. A crash keeps the discount of the last stop they passed.</p>
+          <div className="pw-cardgrid" data-testid="pw-truck-stops">
+            {[['first', 'First stop', 'a quarter of the road'], ['half', 'Half way', 'half the road'], ['warehouse', 'Warehouse', 'the end of the road']].map(([k, label, sub]) => (
+              <label key={k}>{label}<small>{sub}</small>
+                <span><input type="number" min={1} max={limits.maxPercent} value={tp[k]} onChange={(e) => set({ truckPrizes: { ...tp, [k]: Number(e.target.value) } })} style={{ ...ui.input, width: 70 }} aria-label={`${label} discount`} />%</span>
+              </label>
+            ))}
           </div>
         </>) : fly ? (<>
           <p className="pw-help" style={{ margin: '0 0 10px' }}>Shoppers tap to fly the bag through the gaps. It starts easy and gets a little harder. The more gaps they pass, the bigger the discount.</p>
@@ -335,7 +354,7 @@ export default function PlayWinScreen({ shop }) {
                 <span className={`pw-badge${enabled ? ' is-on' : ''}`}>{enabled ? 'On' : 'Off'}</span>
                 {!dirty && message && <span style={ui.ok} role="status">✓ {message}</span>}
               </div>
-              <p className="pw-sub">{fly ? 'A tap-to-fly game on your product page. The more gaps shoppers pass, the bigger the extra discount for paying online; the code goes into their cart by itself.' : luck ? `A quick ${luckWord(settings.game).long} on your product page. Every ${luckWord(settings.game).noun} wins an extra discount for paying online, after the shopper leaves their email.` : `A ${skillSeconds(settings.game)}-second game on your product page. Shoppers win an extra discount for paying online and leave their email.`}</p>
+              <p className="pw-sub">{truck ? 'A driving game on your product page. The further the truck gets with your product, the bigger the extra discount for paying online; the code goes into their cart by itself.' : fly ? 'A tap-to-fly game on your product page. The more gaps shoppers pass, the bigger the extra discount for paying online; the code goes into their cart by itself.' : luck ? `A quick ${luckWord(settings.game).long} on your product page. Every ${luckWord(settings.game).noun} wins an extra discount for paying online, after the shopper leaves their email.` : `A ${skillSeconds(settings.game)}-second game on your product page. Shoppers win an extra discount for paying online and leave their email.`}</p>
             </div>
             {allowed && (
               <label className="pw-switchwrap">
@@ -366,7 +385,7 @@ export default function PlayWinScreen({ shop }) {
               <h2 className="pw-cardtitle">Set up in 3 steps</h2>
               <ol className="pw-checks">
                 <li className="is-done"><span className="pw-mark" aria-hidden="true">✓</span><span className="pw-checklabel">Turn on Play & win<span className="pw-sr"> (done)</span></span></li>
-                <li className="is-done"><span className="pw-mark" aria-hidden="true">✓</span><span className="pw-checklabel">Choose the prizes<span className="pw-sr"> (done)</span><span className="pw-help">{cards ? cardsSummary(cl, cs) : fly ? flySummary(fl) : prizeSummary(settings.prizes, luck)}. Change them in “Prizes”.</span></span></li>
+                <li className="is-done"><span className="pw-mark" aria-hidden="true">✓</span><span className="pw-checklabel">Choose the prizes<span className="pw-sr"> (done)</span><span className="pw-help">{cards ? cardsSummary(cl, cs) : fly ? flySummary(fl) : truck ? truckSummary(tp) : prizeSummary(settings.prizes, luck)}. Change them in “Prizes”.</span></span></li>
                 <li>
                   <span className="pw-mark" aria-hidden="true">3</span>
                   <span className="pw-checklabel">Add Play & win to your product page<span className="pw-help">Do this once in your theme editor, then click Save there.</span></span>

@@ -33,7 +33,7 @@ function fadeFor(w) {
 const useIsoLayout = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 // `steps`: the phones in order ({ label, Screen, href?, lock?, kind? }); without href a phone is not a link.
-// The games strip (Journey.jsx, chapter 06) uses it with the seven games (gameScreens.jsx).
+// The games strip (Journey.jsx, chapter 06) uses it with the eight games (gameScreens.jsx).
 export default function WaveStream({ speed = 30, steps = STEPS, label }) {
   const ITEMS = [...steps, ...steps];
   const TRACK = ITEMS.length * SLOT;
