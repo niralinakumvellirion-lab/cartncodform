@@ -4,7 +4,7 @@ import { useState } from 'react';
 import {
   Card, BlockStack, InlineStack, InlineGrid, Text, TextField, ChoiceList, Button, Banner, Thumbnail, Box, Divider,
 } from '@shopify/polaris';
-import { apiSend, BACKEND_URL } from '../../../lib/api';
+import { apiSend } from '../../../lib/api';
 import { useCurrency, currencySymbol, money } from '../components/money';
 
 export const MAX_PRICE_PRODUCTS = 100;
@@ -48,6 +48,7 @@ export default function PriceEditor({ shopDomain }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState(null);
+  const [approving, setApproving] = useState(false);
   const [confirm, setConfirm] = useState(false);
 
   const all = scope === 'all';
@@ -111,11 +112,19 @@ export default function PriceEditor({ shopDomain }) {
     : `${products.length} product${products.length === 1 ? '' : 's'} (${variantCount} variant${variantCount === 1 ? '' : 's'})`;
   const priceRange = (p) => (!p.prices ? '' : p.prices[0] === p.prices[1] ? fmt(p.prices[0]) : `${fmt(p.prices[0])} – ${fmt(p.prices[1])}`);
 
-  // The store's token predates write_products: reconnect through OAuth, which asks for it.
-  function approvePermission() {
-    const url = `${BACKEND_URL}/api/auth/install?shop=${encodeURIComponent(shopDomain)}`;
-    if (window.top) window.top.location.href = url;
-    else window.location.href = url;
+  // The store's token predates write_products: get a fresh token from this session, inside the app.
+  // (Managed install: Shopify asks the merchant to approve new permissions when the app opens.)
+  async function approvePermission() {
+    setApproving(true);
+    try {
+      await apiSend(`/api/auth/${shopDomain}/reconnect`, 'POST', {});
+      setResult(null);
+      setError('');
+    } catch {
+      setError('Could not refresh the permission. Close the app, open it again from Apps, and try once more.');
+    } finally {
+      setApproving(false);
+    }
   }
 
   return (
@@ -128,7 +137,7 @@ export default function PriceEditor({ shopDomain }) {
               {result.updatedProducts > 0 ? ` ${result.updatedProducts} product${result.updatedProducts === 1 ? ' was' : 's were'} already updated.` : ''}
             </Text>
             <InlineStack>
-              <Button variant="primary" onClick={approvePermission}>Approve permission</Button>
+              <Button variant="primary" loading={approving} onClick={approvePermission}>Approve permission</Button>
             </InlineStack>
           </BlockStack>
         </Banner>

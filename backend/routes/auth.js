@@ -10,9 +10,10 @@ const {
   fetchShopInfo,
   fetchBrandData,
   refreshAccessTokenIfNeeded,
+  exchangeSessionToken,
 } = require('../utils/shopify');
-const { requireAuth } = require('../middleware/requireOwner');
-const { getActiveSubscription, createSubscription, shouldUseTestCharge } = require('../utils/billing');
+const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
+const { getActiveSubscription } = require('../utils/billing');
 const { recordSubscriptionEvent } = require('../utils/subscriptionEvents');
 const { tierFromSubscriptionName } = require('../utils/plans');
 
@@ -246,20 +247,8 @@ router.get('/callback', async (req, res) => {
       return res.redirect(dashboardUrl);
     }
 
-    // No active subscription — send the merchant to Shopify's approval page
-    // (free trial, then monthly). If they decline, or creating it fails, they
-    // land in the app on the "Start your free trial" screen.
-    try {
-      const returnUrl = `${getBackendUrl(req)}/api/auth/billing/callback?shop=${encodeURIComponent(shopDomain)}`;
-      const isTest = await shouldUseTestCharge(shopDomain, accessToken);
-      const { confirmationUrl } = await createSubscription(shopDomain, accessToken, returnUrl, isTest);
-      if (confirmationUrl) {
-        console.log(`[auth] No active subscription for ${shopDomain} — redirecting to Shopify approval page`);
-        return res.redirect(confirmationUrl);
-      }
-    } catch (subErr) {
-      console.error(`[auth] Could not start subscription for ${shopDomain}:`, subErr.message);
-    }
+    // No active subscription: open the app. Plans are Shopify managed pricing, so the app's plan
+    // chooser sends the merchant to Shopify's own plan page (no Billing API charge from here).
     return res.redirect(dashboardUrl);
   } catch (err) {
     const detail = err.response ? JSON.stringify(err.response.data) : err.message;
@@ -301,6 +290,39 @@ router.post('/refresh-token', requireAuth, async (req, res) => {
     // err.response.data is Shopify's OAuth error JSON (no PII); never log the token.
     console.error('[auth] token exchange error:', err.message);
     return res.status(502).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * POST /api/auth/:shopDomain/reconnect
+ * Swaps the caller's live App Bridge session token for a fresh expiring offline token and saves it.
+ * With managed install Shopify asks the merchant to approve new scopes when the app opens, so the fresh
+ * token carries them (e.g. write_discounts, write_products). Replaces the old jump to /api/auth/install.
+ * -> { success: true } | 502 { success: false }
+ */
+router.post('/:shopDomain/reconnect', requireAuth, requireStoreOwner, async (req, res) => {
+  const sessionToken = req.headers.authorization?.split(' ')[1];
+  try {
+    const pair = await exchangeSessionToken(req.store.shopDomain, sessionToken);
+    if (!pair || !pair.accessToken) return res.status(502).json({ success: false });
+    await Store.updateOne(
+      { shopDomain: req.store.shopDomain },
+      {
+        $set: {
+          accessToken: pair.accessToken,
+          accessTokenExpiresAt: pair.accessTokenExpiresAt,
+          refreshToken: pair.refreshToken,
+          refreshTokenExpiresAt: pair.refreshTokenExpiresAt,
+          needsReauth: false,
+        },
+      }
+    );
+    return res.json({ success: true });
+  } catch (err) {
+    // Shopify's OAuth error code only; never log a token.
+    const code = err && err.response && err.response.data && err.response.data.error;
+    console.error('[auth] reconnect failed:', (err.response && err.response.status) || '', code || err.message);
+    return res.status(502).json({ success: false });
   }
 });
 
