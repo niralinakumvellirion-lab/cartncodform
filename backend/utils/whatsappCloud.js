@@ -78,10 +78,9 @@ const GRAPH_ID_RE = /^\d{5,30}$/;
  * WABA is reachable with it and the number belongs to that WABA.
  * Returns { displayPhoneNumber, verifiedName } or null when the number is not in the WABA.
  */
-async function getWabaPhoneNumber({ wabaId, phoneNumberId, accessToken }) {
-  if (!GRAPH_ID_RE.test(String(wabaId || '')) || !GRAPH_ID_RE.test(String(phoneNumberId || ''))) {
-    throw new WhatsAppApiError(null, 'invalid id');
-  }
+/** The numbers in a WhatsApp Business Account (phase W4): [{ id, displayPhoneNumber, verifiedName }]. */
+async function listPhoneNumbers({ wabaId, accessToken }) {
+  if (!GRAPH_ID_RE.test(String(wabaId || ''))) throw new WhatsAppApiError(null, 'invalid id');
   if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
   let data;
   try {
@@ -94,12 +93,22 @@ async function getWabaPhoneNumber({ wabaId, phoneNumberId, accessToken }) {
     throw graphError(err);
   }
   const rows = (data && Array.isArray(data.data) && data.data) || [];
-  const row = rows.find((r) => r && String(r.id) === String(phoneNumberId));
+  return rows
+    .filter((r) => r && GRAPH_ID_RE.test(String(r.id)))
+    .map((r) => ({
+      id: String(r.id),
+      displayPhoneNumber: typeof r.display_phone_number === 'string' ? r.display_phone_number : null,
+      verifiedName: typeof r.verified_name === 'string' ? r.verified_name : null,
+    }));
+}
+
+async function getWabaPhoneNumber({ wabaId, phoneNumberId, accessToken }) {
+  if (!GRAPH_ID_RE.test(String(wabaId || '')) || !GRAPH_ID_RE.test(String(phoneNumberId || ''))) {
+    throw new WhatsAppApiError(null, 'invalid id');
+  }
+  const row = (await listPhoneNumbers({ wabaId, accessToken })).find((r) => r.id === String(phoneNumberId));
   if (!row) return null;
-  return {
-    displayPhoneNumber: typeof row.display_phone_number === 'string' ? row.display_phone_number : null,
-    verifiedName: typeof row.verified_name === 'string' ? row.verified_name : null,
-  };
+  return { displayPhoneNumber: row.displayPhoneNumber, verifiedName: row.verifiedName };
 }
 
 const TEMPLATE_NAME_RE = /^[a-z0-9_]{1,512}$/;
@@ -213,10 +222,17 @@ async function debugToken({ token, appId, appSecret }) {
   }
   const d = (data && data.data) || {};
   const exp = Number(d.expires_at);
+  // The WhatsApp Business Accounts the seller shared, newest first (Meta: "Manage accounts").
+  const scopes = Array.isArray(d.granular_scopes) ? d.granular_scopes : [];
+  const wa = scopes.find((g) => g && g.scope === 'whatsapp_business_management');
+  const wabaIds = (wa && Array.isArray(wa.target_ids) ? wa.target_ids : [])
+    .map(String)
+    .filter((id, i, all) => GRAPH_ID_RE.test(id) && all.indexOf(id) === i);
   return {
     appId: d.app_id != null ? String(d.app_id) : null,
     isValid: d.is_valid === true,
     expiresAt: Number.isFinite(exp) && exp > 0 ? new Date(exp * 1000) : null,
+    wabaIds,
   };
 }
 
@@ -280,6 +296,7 @@ module.exports = {
   waIdToE164,
   sendTemplate,
   getWabaPhoneNumber,
+  listPhoneNumbers,
   subscribeApp,
   createTemplate,
   getTemplatesByName,
