@@ -109,13 +109,14 @@
   function isWheel() { return !!(cfg && cfg.game === 'wheel'); } // phase 83a
   function isScratch() { return !!(cfg && cfg.game === 'scratch'); } // phase 83b
   function isGift() { return !!(cfg && cfg.game === 'gift'); } // phase 83c
-  function isLuck() { return isWheel() || isScratch() || isGift(); }
+  function isLantern() { return !!(cfg && cfg.game === 'lantern'); } // phase 115: Lantern pop
+  function isLuck() { return isWheel() || isScratch() || isGift() || isLantern(); }
   function isCards() { return !!(cfg && cfg.game === 'cards'); } // phase 83d: Find the product
   function isTap() { return !!(cfg && cfg.game === 'tap'); } // phase 83f: Tap the product
   function isPop() { return !!(cfg && cfg.game === 'pop'); } // phase 114: Pop & pick
   function isTruck() { return !!(cfg && cfg.game === 'truck'); } // phase 113: Deliver the order
   function isFly() { return !!(cfg && cfg.game === 'fly'); } // phase 99: Fly the bag
-  function noBoard() { return isLuck() || isCards() || isTap(); } // games without the catch board
+  function noBoard() { return (isLuck() && !isLantern()) || isCards() || isTap(); } // games without the catch board
   function itemIcon() { return ITEMS[cfg && cfg.item] || ITEMS.tee; }
   function itemName() { return NAMES[cfg && cfg.item] || 'tee'; }
 
@@ -177,7 +178,7 @@
       '.ccf-pw-gbox.is-pick{animation:ccfpwwig .45s ease-in-out infinite}.ccf-pw-gbox.is-open{font-size:17px;font-weight:900;text-align:center}' +
       '@keyframes ccfpwwig{0%,100%{transform:rotate(0)}25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}' +
       '@media (prefers-reduced-motion:reduce){.ccf-pw-gbox.is-pick{animation:none}}' +
-      '.ccf-pw-canvas.is-pop{cursor:crosshair}' +
+      '.ccf-pw-canvas.is-pop{cursor:crosshair}.ccf-pw-canvas.is-lantern{cursor:pointer}' +
       '.ccf-pw-canvas.is-truck{cursor:pointer;height:min(400px,calc(100vh - 210px))}.ccf-pw-pad{display:flex;gap:10px;margin-top:10px}.ccf-pw-padbtn{flex:1;height:54px;border:2px solid #111;border-radius:12px;background:#fff;color:#111;font:inherit;font-size:24px;font-weight:900;box-shadow:3px 3px 0 #111;cursor:pointer;touch-action:manipulation}.ccf-pw-padbtn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #111}' +
       '.ccf-pw-canvas.is-fly{cursor:pointer}.ccf-pw-applied{font-size:13px;font-weight:700;color:#0C5132;margin:0 0 8px}' +
       '.ccf-pw-canvas{display:block;margin:0 auto;width:auto;max-width:100%;height:min(480px,calc(100vh - 136px));aspect-ratio:3/4;border-radius:12px;touch-action:none;cursor:none}' +
@@ -225,7 +226,7 @@
     ico.setAttribute('aria-hidden', 'true');
     var txt = el('div', 'ccf-pw-txt');
     txt.appendChild(el('div', 'ccf-pw-t1', stripTitle(cfg.title, cfg.topPercent)));
-    txt.appendChild(el('div', 'ccf-pw-t2', isCards() ? 'Find the product · when you pay online' : isFly() ? 'Fly the bag · when you pay online' : isTruck() ? 'Deliver your order · when you pay online' : isPop() ? 'Pop & pick · when you pay online' : isLuck() ? (isScratch() ? 'Scratch' : isGift() ? 'Pick a box' : 'Spin') + ' to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
+    txt.appendChild(el('div', 'ccf-pw-t2', isCards() ? 'Find the product · when you pay online' : isFly() ? 'Fly the bag · when you pay online' : isTruck() ? 'Deliver your order · when you pay online' : isPop() ? 'Pop & pick · when you pay online' : isLuck() ? (isScratch() ? 'Scratch' : isGift() ? 'Pick a box' : isLantern() ? 'Pop a lantern' : 'Spin') + ' to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
     var btn = el('button', 'ccf-pw-play', cfg.buttonText || 'Play');
     btn.type = 'button';
     btn.addEventListener('click', open);
@@ -280,6 +281,11 @@
       ui.canvas.height = H;
       ui.canvas.setAttribute('aria-label', isFly() ? 'Game area. Tap, click or press Space to fly the bag up.' : 'Game area. Move the basket with the mouse, your finger or the arrow keys.');
       if (isFly()) ui.canvas.className += ' is-fly';
+      if (isLantern()) {
+        ui.hud.style.display = 'none';
+        ui.canvas.className += ' is-lantern';
+        ui.canvas.setAttribute('aria-label', 'Night sky with five lanterns. Tap a lantern, or press 1 to 5, to pop it and see your prize.');
+      }
       if (isPop()) {
         ui.canvas.className += ' is-pop';
         ui.canvas.setAttribute('aria-label', 'Game area. Aim with the mouse, your finger or the arrow keys; let go or press Space to shoot; press S to swap.');
@@ -308,6 +314,10 @@
       flyBind();
       flyReset();
       flyDraw();
+    } else if (isLantern()) {
+      lanBind();
+      lanReset();
+      lanDraw();
     } else if (isPop()) {
       popBind();
       popReset();
@@ -330,6 +340,7 @@
     flyStop();
     truckStop();
     popStop();
+    lanStop();
     clearInterval(ui.countTimer);
     clearTimeout(ui.spinTimer);
     document.removeEventListener('keydown', onKey, true);
@@ -370,6 +381,11 @@
       c.appendChild(wrap);
       return;
     }
+    if (isLantern()) {
+      (cfg.prizes || []).forEach(function (p) { wrap.appendChild(el('span', '', p.percent + '% off')); });
+      c.appendChild(wrap);
+      return;
+    }
     if (isPop()) {
       popLevels().forEach(function (l) { wrap.appendChild(el('span', '', l.n + ' products → ' + l.p + '%')); });
       c.appendChild(wrap);
@@ -388,6 +404,7 @@
     if (isWheel()) { showWheel(errorText); return; }
     if (isScratch()) { showScratch(errorText); return; }
     if (isGift()) { showGift(errorText); return; }
+    if (isLantern()) { showLantern(errorText); return; }
     if (isCards()) { showCards(errorText); return; }
     if (isTap()) { showTap(errorText); return; }
     if (isFly()) { showFly(errorText); return; }
@@ -1159,6 +1176,7 @@
     if (!ui.back) return;
     if (e.key === 'Escape') { e.preventDefault(); close(); return; }
     if ((fly.st === 'wait' || fly.st === 'play') && (e.key === ' ' || e.key === 'ArrowUp')) { e.preventDefault(); flyFlap(); return; }
+    if ((lan.st === 'rise' || lan.st === 'pick') && /^[1-5]$/.test(e.key)) { e.preventDefault(); lanChoose(Number(e.key) - 1); return; }
     if (pop.st === 'play') {
       if (e.key === 'ArrowLeft') { e.preventDefault(); pop.aim = Math.max(0.17, pop.aim - 0.08); return; }
       if (e.key === 'ArrowRight') { e.preventDefault(); pop.aim = Math.min(Math.PI - 0.17, pop.aim + 0.08); return; }
@@ -1239,7 +1257,7 @@
 
   function showWin() {
     var c = card();
-    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : isScratch() ? 'You scratched ' + round.percent + '% off!' : isGift() ? 'Your box had ' + round.percent + '% off!' : isCards() ? (round.card === 'product' ? 'You found the product card!' : 'You found a small treat!') : isFly() ? 'You passed ' + round.score + ' gaps!' : isPop() ? (round.score >= POP_N ? 'You picked all ' + POP_N + ' products!' : 'You picked ' + round.score + ' products!') : isTruck() ? (round.score >= 100 ? 'Delivered to the warehouse!' : round.score >= 50 ? 'Crash, but you made it half way!' : 'Crash, but you reached the first stop!') : 'You scored ' + round.score + '!'));
+    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : isScratch() ? 'You scratched ' + round.percent + '% off!' : isGift() ? 'Your box had ' + round.percent + '% off!' : isLantern() ? 'Your lantern had ' + round.percent + '% off!' : isCards() ? (round.card === 'product' ? 'You found the product card!' : 'You found a small treat!') : isFly() ? 'You passed ' + round.score + ' gaps!' : isPop() ? (round.score >= POP_N ? 'You picked all ' + POP_N + ' products!' : 'You picked ' + round.score + ' products!') : isTruck() ? (round.score >= 100 ? 'Delivered to the warehouse!' : round.score >= 50 ? 'Crash, but you made it half way!' : 'Crash, but you reached the first stop!') : 'You scored ' + round.score + '!'));
     var win = el('div', 'ccf-pw-win');
     win.appendChild(el('small', '', 'You won'));
     win.appendChild(el('b', '', 'Extra ' + round.percent + '% off'));
@@ -1345,6 +1363,235 @@
     } catch (e) {
       return Promise.reject(e);
     }
+  }
+
+  // ── Lantern pop (phase 115) ── a luck game: five lanterns rise into a night sky; the shopper taps one and the
+  // server picks the prize (from the seller's prizes) when the round finishes. The other lanterns then show other
+  // prize amounts, just for the look.
+  var lan = { st: 'off', raf: null };
+  var LAN_X = [50, 118, 180, 242, 310];
+  var LAN_COLS = ['#F76B15', '#E5484D', '#F5A524', '#D6409F', '#F76B15'];
+  var lanDpr = 1;
+  function showLantern(errorText) {
+    lanReset();
+    lanDraw();
+    var c = card();
+    heading(c, 'Lantern', 'pop');
+    c.appendChild(el('p', '', 'Five lanterns float up. Tap one to see your prize. Every lantern wins!'));
+    prizeChips(c);
+    var err = el('p', 'ccf-pw-err', errorText || '');
+    var b = button(c, 'Play', function () {
+      b.disabled = true;
+      err.textContent = '';
+      post('/start', { sessionId: sessionId() }).then(function (j) {
+        round = { id: j.roundId, playsLeft: j.playsLeft };
+        if (ui.card) { ui.card.remove(); ui.card = null; }
+        lanGo();
+      }).catch(function (e) {
+        b.disabled = false;
+        err.textContent = e.message;
+      });
+    });
+    c.appendChild(err);
+    if (design) c.appendChild(el('p', '', 'Preview in the theme editor.'));
+  }
+  function lanReset() {
+    lanStop();
+    lan.st = 'ready';
+    lan.t = 0;
+    lan.last = 0;
+    lan.pick = -1;
+    lan.openAt = 0;
+    lan.sparks = [];
+    lan.hint = null;
+    lan.stars = [];
+    for (var i = 0; i < 50; i++) lan.stars.push({ x: Math.random() * W, y: Math.random() * H * 0.8, r: Math.random() * 1.4 + 0.4, ph: Math.random() * 6 });
+    lan.items = LAN_X.map(function (x, k) {
+      return { x: x, bx: x, y: H + 60 + k * 35 + (k % 2) * 40, ph: Math.random() * 6, col: LAN_COLS[k], prize: 0, open: 0, peek: 0, wait: 0 };
+    });
+    lanDpr = Math.min(2, window.devicePixelRatio || 1);
+    if (ui.canvas && ui.canvas.width !== W * lanDpr) { ui.canvas.width = W * lanDpr; ui.canvas.height = H * lanDpr; }
+  }
+  function lanGo() {
+    lan.st = 'rise';
+    lan.startAt = Date.now();
+    lan.hint = { text: 'Tap a lantern!', until: 0 };
+    if (ui.live) ui.live.textContent = 'Tap a lantern, or press 1 to 5.';
+    if (ui.canvas && ui.canvas.focus) { try { ui.canvas.focus(); } catch (e) {} }
+    lan.raf = schedule(lanFrame);
+  }
+  function lanStop() {
+    if (lan.raf != null) {
+      if (window.cancelAnimationFrame) window.cancelAnimationFrame(lan.raf); else clearTimeout(lan.raf);
+    }
+    lan.raf = null;
+    clearTimeout(lan.timer);
+    if (lan.st !== 'ready') lan.st = 'off';
+  }
+  function lanBind() {
+    ui.canvas.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      if (lan.st !== 'rise' && lan.st !== 'pick') return;
+      var r = ui.canvas.getBoundingClientRect();
+      if (!r.width) return;
+      var px = ((e.clientX - r.left) / r.width) * W;
+      var py = ((e.clientY - r.top) / r.height) * H;
+      var best = -1;
+      var bd = 1e9;
+      lan.items.forEach(function (l, i) {
+        var d = Math.hypot(px - l.x, (py - l.y) * 0.8);
+        if (d < 52 && d < bd) { bd = d; best = i; }
+      });
+      if (best >= 0) lanChoose(best);
+    });
+  }
+  function lanChoose(i) {
+    var l = lan.items[i];
+    if (!l || l.y > H - 20 || !round || (lan.st !== 'rise' && lan.st !== 'pick')) return;
+    lan.st = 'wait';
+    lan.pick = i;
+    l.wait = 1;
+    if (ui.live) ui.live.textContent = 'Opening your lantern…';
+    // the server needs a moment since the round started; the lantern shakes until then
+    var delay = Math.max(0, 2700 - (Date.now() - lan.startAt));
+    lan.timer = setTimeout(function () {
+      if (!round || !ui.back) return;
+      post('/finish', { sessionId: sessionId(), roundId: round.id, score: 0 }).then(function (r) {
+        if (!ui.back) return;
+        round.score = 0;
+        round.percent = r.percent;
+        lanOpen(i, r.percent);
+      }).catch(function (e) { lanStop(); showLantern(e.message); });
+    }, delay);
+  }
+  function lanOpen(i, percent) {
+    var l = lan.items[i];
+    var others = (cfg.prizes || []).map(function (p) { return p.percent; });
+    if (!others.length) others = [percent];
+    lan.items.forEach(function (o) { o.prize = others[Math.floor(Math.random() * others.length)]; });
+    l.prize = percent;
+    l.wait = 0;
+    l.open = 0.001;
+    lan.st = 'open';
+    lan.openAt = lan.now || 0;
+    lan.openReal = Date.now();
+    for (var k = 0; k < 40; k++) {
+      var a = Math.random() * 6.28;
+      var v = 60 + Math.random() * 180;
+      lan.sparks.push({ x: l.x, y: l.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.9 + Math.random() * 0.5, c: ['#F5C518', '#FFE58A', '#FF9F43', '#fff'][k % 4] });
+    }
+    if (ui.live) ui.live.textContent = 'Your lantern had ' + percent + '% off.';
+    lan.timer = setTimeout(function () {
+      lan.items.forEach(function (o, j) { if (j !== i) o.peek = 1; });
+      lan.timer = setTimeout(function () {
+        if (!ui.back) return;
+        lanStop();
+        lan.st = 'done';
+        lanDraw();
+        if (percent > 0) showWin(); else showLose();
+      }, 1000);
+    }, 900);
+  }
+  function lanFrame(now) {
+    if (!ui.back || lan.st === 'off' || lan.st === 'done' || lan.st === 'ready') return;
+    var dt = lan.last ? Math.min(0.04, Math.max(0, (now - lan.last) / 1000)) : 0.016;
+    lan.last = now;
+    lan.now = now;
+    lan.t += dt;
+    if (lan.st === 'open' && !lan.openAt) lan.openAt = now;
+    lan.items.forEach(function (l, i) {
+      var target = 150 + (i % 2) * 70 + (i === 2 ? -30 : 0);
+      if (l.y > target + 1) l.y -= Math.max(14, (l.y - target) * 1.1) * dt;
+      else l.y = target + Math.sin(lan.t * 1.3 + l.ph) * 6;
+      l.x = l.bx + Math.sin(lan.t * 0.9 + l.ph) * 7 + (l.wait ? Math.sin(lan.t * 40) * 3 : 0);
+      if (l.open) l.open = Math.min(1, (now - lan.openAt) / 700 + 0.001);
+      if (l.peek && l.peek < 1.001) l.peek = Math.min(2, l.peek + dt * 2.5);
+    });
+    if (lan.st === 'rise' && lan.items.every(function (l) { return l.y < H - 30; })) lan.st = 'pick';
+    lan.sparks.forEach(function (p) { p.vy += 120 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; });
+    lan.sparks = lan.sparks.filter(function (p) { return p.life > 0; });
+    lanDraw(now);
+    lan.raf = schedule(lanFrame);
+  }
+  function lanOne(ctx, l, accent) {
+    var glow = 0.55 + 0.25 * Math.sin(lan.t * 3 + l.ph);
+    ctx.save();
+    ctx.translate(l.x, l.y);
+    ctx.rotate(Math.sin(lan.t * 0.9 + l.ph) * 0.05);
+    if (ctx.createRadialGradient) {
+      var gr = ctx.createRadialGradient(0, 0, 4, 0, 0, 70);
+      gr.addColorStop(0, 'rgba(255,190,80,' + (0.45 * glow + (l.wait ? 0.3 : 0)) + ')');
+      gr.addColorStop(1, 'rgba(255,190,80,0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.arc(0, 0, 70, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (!l.open) {
+      ctx.fillStyle = l.col; ctx.strokeStyle = '#111'; ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-20, -34); ctx.quadraticCurveTo(-34, 0, -22, 34); ctx.lineTo(22, 34); ctx.quadraticCurveTo(34, 0, 20, -34);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,230,150,' + (0.35 + 0.25 * glow) + ')';
+      ctx.beginPath(); if (ctx.ellipse) ctx.ellipse(0, 4, 13, 24, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1.5;
+      [-9, 0, 9].forEach(function (x) { ctx.beginPath(); ctx.moveTo(x * 0.9, -32); ctx.quadraticCurveTo(x * 1.5, 0, x * 0.9, 33); ctx.stroke(); });
+      ctx.fillStyle = '#111'; ctx.fillRect(-14, -40, 28, 7); ctx.fillRect(-12, 33, 24, 6);
+      ctx.fillStyle = accent;
+      ctx.beginPath(); ctx.moveTo(0, 39); ctx.lineTo(-4, 50); ctx.lineTo(4, 50); ctx.closePath(); ctx.fill();
+      if (l.peek) {
+        ctx.globalAlpha = Math.min(1, l.peek - 1 > 0 ? l.peek - 1 : l.peek);
+        ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
+        flyRound(ctx, -24, -12, 48, 24, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#111'; ctx.font = '800 13px system-ui, sans-serif';
+        ctx.fillText(l.prize + '%', 0, 1);
+        ctx.globalAlpha = 1;
+      }
+    } else {
+      var e = 1 - Math.pow(1 - l.open, 3);
+      ctx.scale(0.6 + 0.6 * e, 0.6 + 0.6 * e);
+      ctx.fillStyle = accent; ctx.strokeStyle = '#111'; ctx.lineWidth = 3;
+      flyRound(ctx, -46, -30, 92, 60, 12); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = inkOn(accent);
+      ctx.font = '900 26px system-ui, sans-serif'; ctx.fillText(l.prize + '%', 0, -5);
+      ctx.font = '800 11px system-ui, sans-serif'; ctx.fillText('EXTRA OFF', 0, 16);
+    }
+    ctx.restore();
+  }
+  function lanDraw(now) {
+    var ctx = ui.canvas && ui.canvas.getContext ? safeCtx(ui.canvas) : null;
+    if (!ctx || !lan.items) return;
+    var accent = (cfg && cfg.accentColor) || '#F5C518';
+    if (ctx.setTransform) ctx.setTransform(lanDpr, 0, 0, lanDpr, 0, 0);
+    if (ctx.createLinearGradient) {
+      var sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#0B1240'); sky.addColorStop(1, '#3A1D5C');
+      ctx.fillStyle = sky;
+    } else ctx.fillStyle = '#0B1240';
+    ctx.fillRect(0, 0, W, H);
+    lan.stars.forEach(function (st) {
+      ctx.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(lan.t * 1.5 + st.ph));
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#FFF6D5'; ctx.beginPath(); ctx.arc(300, 60, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0B1240'; ctx.beginPath(); ctx.arc(290, 54, 20, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#120A2A';
+    ctx.beginPath(); ctx.moveTo(0, H);
+    [[0, 420], [40, 420], [40, 400], [90, 400], [90, 430], [140, 430], [140, 395], [170, 380], [200, 395], [200, 425], [260, 425], [260, 405], [310, 405], [310, 435], [360, 435], [360, H]].forEach(function (p) { ctx.lineTo(p[0], p[1]); });
+    ctx.fill();
+    ctx.fillStyle = '#FFD27A';
+    [[58, 410], [110, 440], [220, 440], [280, 418], [180, 405]].forEach(function (p) { ctx.fillRect(p[0], p[1], 7, 9); });
+    lan.items.forEach(function (l) { if (!l.open) lanOne(ctx, l, accent); });
+    lan.items.forEach(function (l) { if (l.open) lanOne(ctx, l, accent); });
+    lan.sparks.forEach(function (p) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
+      ctx.fillStyle = p.c;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 2.6, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    if (lan.hint && (lan.st === 'rise' || lan.st === 'pick') && lan.t < 2.6) flyText(ctx, lan.hint.text, 64, 22, accent);
   }
 
   // ── Pop & pick (phase 114) ── a bubble board with 6 product balls. Aim and shoot a ball; 3+ of a colour pop, and
@@ -2379,7 +2626,7 @@
       return Promise.resolve({ ok: true, score: gaps, percent: flyWon(gaps) });
     }
     if (path === '/finish') {
-      var luck = cfg.game === 'wheel' || cfg.game === 'scratch' || cfg.game === 'gift';
+      var luck = cfg.game === 'wheel' || cfg.game === 'scratch' || cfg.game === 'gift' || cfg.game === 'lantern';
       var score = luck ? 0 : Math.min(600, Math.max(0, Math.floor(Number(body && body.score) || 0)));
       return Promise.resolve({ ok: true, score: score, percent: luck ? demoLuck() : demoLevel(score) });
     }
@@ -2449,6 +2696,7 @@
     fly: fly,
     truck: truck,
     pop: pop,
+    lantern: lan,
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

@@ -12,6 +12,7 @@ const GAMES = [
   { key: 'wheel', name: 'Spin the wheel', line: 'One spin, every spin wins.', kind: 'Luck' },
   { key: 'scratch', name: 'Scratch card', line: 'Scratch the foil to see the prize.', kind: 'Luck' },
   { key: 'gift', name: 'Pick a gift box', line: 'Choose 1 of 3 boxes. Every box has a prize.', kind: 'Luck' },
+  { key: 'lantern', name: 'Lantern pop', line: 'Tap a rising lantern. Every lantern wins.', kind: 'Luck' },
   { key: 'catch', name: 'Catch the product', line: 'Move the basket, catch the product. 30 seconds.', kind: 'Skill' },
   { key: 'tap', name: 'Tap the product', line: 'Tap it as it pops up, dodge the bombs. 20 seconds.', kind: 'Skill' },
   { key: 'cards', name: 'Find the product', line: 'Follow the product card as the cards shuffle.', kind: 'Skill' },

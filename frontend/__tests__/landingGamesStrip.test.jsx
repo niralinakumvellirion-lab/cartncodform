@@ -1,5 +1,5 @@
 /**
- * Landing page, chapter 06: all nine Play & win games shown at once in a moving strip of phones
+ * Landing page, chapter 06: all ten Play & win games shown at once in a moving strip of phones
  * (the hero's wave flow), so visitors see there are games without pressing anything.
  */
 import { render } from '@testing-library/react';
@@ -15,7 +15,7 @@ describe('games strip', () => {
   let strip;
   beforeAll(() => {
     const { container } = render(<Journey />);
-    strip = container.querySelector('#first-visits [aria-label="The nine Play and win games"]');
+    strip = container.querySelector('#first-visits [aria-label="The ten Play and win games"]');
   });
 
   it('shows every game the app has, by its name in the app, with luck or skill', () => {
@@ -25,7 +25,7 @@ describe('games strip', () => {
       expect(g.label).toBe(title);
       expect(g.kind).toBe(kind === 'luck' ? 'Luck' : 'Skill');
     });
-    expect(GAMES.filter((g) => g.kind === 'Luck')).toHaveLength(3);
+    expect(GAMES.filter((g) => g.kind === 'Luck')).toHaveLength(4);
     expect(GAMES.filter((g) => g.kind === 'Skill')).toHaveLength(6);
   });
 

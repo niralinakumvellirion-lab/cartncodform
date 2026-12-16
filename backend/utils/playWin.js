@@ -44,6 +44,7 @@ const GAMES = Object.freeze({
   wheel: Object.freeze({ kind: 'luck', durationS: 0, minMs: 2500 }),
   scratch: Object.freeze({ kind: 'luck', durationS: 0, minMs: 2500 }), // phase 83b
   gift: Object.freeze({ kind: 'luck', durationS: 0, minMs: 2500 }), // phase 83c
+  lantern: Object.freeze({ kind: 'luck', durationS: 0, minMs: 2500 }), // phase 115: Lantern pop
   cards: Object.freeze({ kind: 'cards', durationS: 0, minMs: 2500 }), // phase 83d: "Find the product"
   tap: Object.freeze({ kind: 'skill', durationS: 20, minMs: 17 * 1000 }), // phase 83f: "Tap the product", 20 s
   fly: Object.freeze({ kind: 'fly', durationS: 0, minMs: 0 }), // phase 99: "Fly the bag", no time limit
