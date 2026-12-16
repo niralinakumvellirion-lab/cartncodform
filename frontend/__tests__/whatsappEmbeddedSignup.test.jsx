@@ -135,6 +135,7 @@ describe('Connect WhatsApp button', () => {
     fireEvent.click(btn);
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${WA}/connect-embedded`, 'POST', {
       code: 'AQBx-code', wabaId: '1920206902685580', phoneNumberId: '1469284262945449', flow: 'cloud',
+      pageUrl: window.location.href,
     }));
     await waitFor(() => expect(reload).toHaveBeenCalled());
   });
@@ -158,7 +159,7 @@ describe('Connect WhatsApp button', () => {
     await waitFor(() => expect(btn).not.toBeDisabled());
     fireEvent.click(btn);
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${WA}/connect-embedded`, 'POST', {
-      code: 'AQBx-code', wabaId: '', phoneNumberId: '', flow: 'cloud',
+      code: 'AQBx-code', wabaId: '', phoneNumberId: '', flow: 'cloud', pageUrl: window.location.href,
     }), { timeout: 4500 });
     expect(screen.queryByText(/did not say/)).toBeNull();
   }, 10000);
