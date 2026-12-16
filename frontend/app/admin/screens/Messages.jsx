@@ -23,7 +23,7 @@ function PageHeader({ title, subtitle, action }) {
         {action && (
           <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
         )}
-      </div>
+      </div>
     </div>
   );
 }
@@ -73,17 +73,16 @@ function getStatusConfig(status, outcome, revenue, fmt = money) {
   if (outcome === 'clicked')
     return {
       label: 'clicked',
-      bg: '#f3f4f6',
-      color: '#374151',
+      bg: '#eaf4ff',
+      color: '#00527c',
       bold: false,
     };
   if (status === 'skipped')
     return {
-      label: 'skipped — bought first',
-      bg: 'transparent',
-      color: '#9ca3af',
+      label: 'skipped · bought first',
+      bg: '#f1f1f1',
+      color: '#616161',
       bold: false,
-      italic: true,
     };
   if (status === 'failed')
     return {
@@ -102,7 +101,7 @@ function getStatusConfig(status, outcome, revenue, fmt = money) {
     };
   }
   const outcomeMap = {
-    opened: { label: 'opened', bg: '#f3f4f6', color: '#374151' },
+    opened: { label: 'opened', bg: '#eaf4ff', color: '#00527c' },
   };
   return (
     outcomeMap[outcome] || {
@@ -158,6 +157,11 @@ function WhatsAppIcon() {
     </svg>
   );
 }
+
+// Phase 110b: one grid for the header and every row; channel in a tinted square.
+const ROW_COLUMNS = '104px minmax(0, 220px) minmax(0, 1fr) 180px';
+const CHANNEL_NAMES = { push: 'Push', email: 'Email', whatsapp: 'WhatsApp' };
+const CHANNEL_TINT = { push: '#eaf4ff', email: '#f1f1f1', whatsapp: '#e8f8ee' };
 
 function ChannelIcon({ channel }) {
   if (channel === 'email') return <EnvelopeIcon />;
@@ -255,8 +259,8 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
   return (
     <div style={DS.page}>
       <PageHeader
-        title="Messages"
-        subtitle="Notification history and performance"
+        title="Sent messages"
+        subtitle="Every message the app sent, and what happened next"
       />
 
       {error && (
@@ -407,7 +411,14 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
             ) : filter === 'whatsapp' ? 'No WhatsApp messages in this period.' : 'No messages of this kind in this period.'}
           </div>
         ) : (
-          filteredMessages.map((m, i) => {
+          <>
+          {!isMobileView && (
+            <div role="row" style={{ display: 'grid', gridTemplateColumns: ROW_COLUMNS, gap: '16px', padding: '10px 20px',
+              background: '#f7f7f7', borderBottom: '1px solid #ebebeb', fontSize: '12px', fontWeight: 600, color: '#616161' }}>
+              <span>When</span><span>Customer</span><span>Message</span><span style={{ justifySelf: 'end' }}>Result</span>
+            </div>
+          )}
+          {filteredMessages.map((m, i) => {
             const profile = m.profileId;
             const identifier =
               getCustomerEmail(profile) ||
@@ -524,10 +535,10 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPreview(m); } }}
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: '110px 180px 24px 1fr auto',
+                  gridTemplateColumns: ROW_COLUMNS,
                   alignItems: 'center',
                   gap: '16px',
-                  padding: '14px 20px',
+                  padding: '12px 20px',
                   borderBottom:
                     i < filteredMessages.length - 1
                       ? '1px solid #f9fafb'
@@ -539,51 +550,59 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
                 <div
                   style={{
                     fontSize: '12px',
-                    color: '#9ca3af',
+                    color: '#616161',
                     whiteSpace: 'nowrap',
                   }}
                 >
                   {timeStr}
                 </div>
 
-                {/* Customer + signal */}
-                <div>
+                {/* Customer + signal — Phase 110b: long emails cut with "…" */}
+                <div style={{ minWidth: 0 }}>
                   <div
+                    title={identifier}
                     style={{
                       fontSize: '13px',
-                      fontWeight: '500',
-                      color: '#111827',
+                      fontWeight: '550',
+                      color: '#303030',
                       marginBottom: '2px',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
                     }}
                   >
                     {identifier}
                   </div>
-                  <div style={{ fontSize: '11px', color: '#005BD3' }}>
+                  <div style={{ fontSize: '12px', color: '#616161', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {signalLabel}
                   </div>
                 </div>
 
-                {/* Channel icon */}
-                <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <ChannelIcon channel={m.channel} />
-                </div>
-
-                {/* Message copy */}
-                <div
-                  style={{
-                    fontSize: '13px',
-                    color: '#374151',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {msgText}
+                {/* Channel + message copy */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                  <span title={CHANNEL_NAMES[m.channel] || 'Push'} style={{ width: 28, height: 28, borderRadius: 8, flexShrink: 0,
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                    background: CHANNEL_TINT[m.channel] || CHANNEL_TINT.push }}>
+                    <ChannelIcon channel={m.channel} />
+                  </span>
+                  <span
+                    style={{
+                      fontSize: '13px',
+                      color: '#303030',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      minWidth: 0,
+                    }}
+                  >
+                    {msgText}
+                  </span>
                 </div>
 
                 {/* Status badge */}
                 <div
                   style={{
+                    justifySelf: 'end',
                     padding: '3px 10px',
                     background: statusCfg.bg,
                     color: statusCfg.color,
@@ -600,7 +619,8 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
                 </div>
               </div>
             );
-          })
+          })}
+          </>
         )}
       </div>
 

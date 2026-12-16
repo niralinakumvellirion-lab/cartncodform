@@ -4,8 +4,9 @@ export const NAV_GROUPS = [
   { id: 'home', label: 'Home', tabs: [['/admin/dashboard', 'Dashboard']] },
   { id: 'customers', label: 'Customers', tabs: [['/admin/customers', 'Customers']] },
   { id: 'messages', label: 'Messages', tabs: [
-    ['/admin/messages', 'Messages'], ['/admin/automation', 'Automation'], ['/admin/queue', 'Queue'],
-    ['/admin/activity', 'Activity'], ['/admin/email-templates', 'Email templates'], ['/admin/whatsapp', 'WhatsApp'],
+    // Phase 110b: most used first.
+    ['/admin/messages', 'Sent messages'], ['/admin/automation', 'Automation'], ['/admin/queue', 'Queue'],
+    ['/admin/whatsapp', 'WhatsApp'], ['/admin/email-templates', 'Email templates'], ['/admin/activity', 'Activity'],
   ] },
   { id: 'widgets', label: 'Store widgets', tabs: [
     ['/admin/popup', 'Popup'], ['/admin/play-win', 'Play & win'], ['/admin/sticky-cart', 'Sticky add to cart'],
