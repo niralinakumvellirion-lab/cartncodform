@@ -443,6 +443,91 @@ describe('auto-apply (phase 99)', () => {
   });
 });
 
+describe('Pop & pick (phase 114)', () => {
+  const POP = { ...CFG, game: 'pop', duration: 0, topPercent: 15, popPrizes: { two: 5, four: 10, six: 15 } };
+  const RID = 'c'.repeat(32);
+  async function startPop(finish) {
+    await load({ config: POP, reply: { '/start': { ok: true, roundId: RID, game: 'pop', duration: 0, playsLeft: 2 }, '/finish': finish } });
+    btn('Play').click();
+    jest.useFakeTimers();
+    btn('Play').click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    jest.advanceTimersByTime(2500); // 3-2-1
+    return window.__ccfGame.pop;
+  }
+  // Aim at a product ball with a clear path, turn its left neighbour the same colour, and shoot that colour.
+  function setUpShotAtProduct(pop) {
+    let tgt = null;
+    for (let r = 6; r >= 2 && !tgt; r--) pop.grid[r].forEach((b, c) => { if (!tgt && b && b.p) tgt = [r, c]; });
+    const col = pop.grid[tgt[0]][tgt[1]].c;
+    for (let r = tgt[0] + 1; r <= 12; r++) pop.grid[r] = pop.grid[r].map(() => null);
+    pop.grid[tgt[0]][tgt[1] - 1].c = col;
+    pop.ball = col;
+    const x = 20 + tgt[1] * 32 + (tgt[0] % 2 ? 16 : 0);
+    const y = 24 + tgt[0] * 16 * Math.sqrt(3);
+    pop.aim = pop.ang = Math.atan2(446 - y, x - 180);
+  }
+
+  test('strip and intro: products → discount; HUD is PRODUCTS / DISCOUNT / SHOTS; a board with 6 product balls', async () => {
+    await load({ config: POP });
+    expect(strip().textContent).toContain('Play & win extra 15% off');
+    expect(strip().textContent).toContain('Pop & pick · when you pay online');
+    btn('Play').click();
+    expect(card().textContent).toContain('2 products → 5%');
+    expect(card().textContent).toContain('6 products → 15%');
+    expect(document.querySelector('.ccf-pw-hud').textContent).toMatch(/PRODUCTS0\/6DISCOUNT0%SHOTS30/);
+    expect(document.querySelector('canvas.ccf-pw-canvas.is-pop')).not.toBeNull();
+    const pop = window.__ccfGame.pop;
+    expect(pop.grid.flat().filter((b) => b && b.p)).toHaveLength(6);
+  });
+
+  test('a shot pops a group of 3+ with a product in it: the product is picked and a shot is used', async () => {
+    const pop = await startPop({ ok: true, score: 0, percent: 0 });
+    expect(pop.st).toBe('play');
+    setUpShotAtProduct(pop);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(pop.shots).toBe(29);
+    for (let i = 0; i < 80 && pop.fly; i++) jest.advanceTimersByTime(16);
+    expect(pop.got).toBeGreaterThanOrEqual(1);
+    expect(document.querySelector('.ccf-pw-hud').textContent).toContain('SHOTS29');
+  });
+
+  test('swap trades the ball in the shooter with the next one', async () => {
+    const pop = await startPop({ ok: true, score: 0, percent: 0 });
+    pop.ball = 0; pop.next = 2;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }));
+    expect([pop.ball, pop.next]).toEqual([2, 0]);
+  });
+
+  test('picking the last product ends the game: the board clears and the count goes to the server', async () => {
+    const pop = await startPop({ ok: true, score: 6, percent: 15 });
+    pop.got = 5;
+    setUpShotAtProduct(pop);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    for (let i = 0; i < 80 && pop.st === 'play'; i++) jest.advanceTimersByTime(16);
+    expect(pop.st).toBe('over');
+    expect(pop.grid.flat().filter(Boolean)).toHaveLength(0);
+    for (let i = 0; i < 120 && calls.length < 2; i++) { jest.advanceTimersByTime(16); await Promise.resolve(); }
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(calls[1].path).toBe('/finish');
+    expect(calls[1].body.score).toBeGreaterThanOrEqual(6);
+    expect(card().textContent).toContain('You picked all 6 products!');
+    expect(card().textContent).toContain('Extra 15% off');
+  });
+
+  test('out of shots with no product: no prize, try again', async () => {
+    const pop = await startPop({ ok: true, score: 0, percent: 0 });
+    pop.shots = 1;
+    pop.aim = pop.ang = 0.5;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    for (let i = 0; i < 200 && calls.length < 2; i++) { jest.advanceTimersByTime(16); await Promise.resolve(); }
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(calls[1]).toMatchObject({ path: '/finish', body: { roundId: RID } });
+    expect(card().textContent).toContain('Products picked');
+    expect(card().textContent).toContain('Pick 2 products for 5% off.');
+  });
+});
+
 describe('Deliver the order (phase 113)', () => {
   const TRUCK = { ...CFG, game: 'truck', duration: 0, topPercent: 15, truckPrizes: { first: 5, half: 10, warehouse: 15 } };
   const RID = 'b'.repeat(32);

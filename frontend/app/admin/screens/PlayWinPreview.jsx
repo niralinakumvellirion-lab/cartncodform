@@ -25,12 +25,20 @@ export const GAMES = [
   ['cards', '🃏', 'Find the product', 'Three cards are shuffled; shoppers follow the product card. Harder levels win a bigger discount.', 'cards'],
   ['fly', '🎈', 'Fly the bag', 'Tap to fly the bag through the gaps. More gaps win a bigger discount.', 'fly'],
   ['truck', '🚚', 'Deliver the order', 'Drive the truck with the product to the warehouse, dodging cars and bikes. Further = bigger discount.', 'truck'],
+  ['pop', '🫧', 'Pop & pick', 'Shoot balls to pop 3 or more of a colour and pick the products inside. More products = bigger discount.', 'pop'],
 ];
 export const gameInfo = (key) => GAMES.find(([k]) => k === key) || GAMES[0];
 export const isLuck = (key) => gameInfo(key)[4] === 'luck';
 export const isCards = (key) => key === 'cards'; // phase 83d
 export const isFly = (key) => key === 'fly'; // phase 99
 export const isTruck = (key) => key === 'truck'; // phase 113
+export const isPop = (key) => key === 'pop'; // phase 114
+/** Phase 114 — Pop & pick: discount for picking 2, 4 and all 6 products. */
+export const POP_DEFAULTS = { two: 5, four: 10, six: 15 };
+export const popPrizesOf = (s) => {
+  const t = (s && s.popPrizes) || POP_DEFAULTS;
+  return { two: Number(t.two), four: Number(t.four), six: Number(t.six) };
+};
 /** Phase 113 — Deliver the order: discount at the first stop, half way and the warehouse. */
 export const TRUCK_DEFAULTS = { first: 5, half: 10, warehouse: 15 };
 export const truckPrizesOf = (s) => {
@@ -73,7 +81,7 @@ export function demoDoc(s, shopName = 'Your store') {
     game: s.game || 'catch', item: s.item || 'tee', title: s.title, buttonText: s.buttonText,
     accentColor: /^#[0-9A-Fa-f]{6}$/.test(s.accentColor || '') ? s.accentColor : '#F5C518',
     prizes: (s.prizes || []).map((p) => ({ minScore: Number(p.minScore), percent: Number(p.percent) })), codeDays: Number(s.codeDays) || 7,
-    cardLevels: cardLevelsOf(s), cardSmall: cardSmallOf(s), flyPrizes: flyPrizesOf(s), truckPrizes: truckPrizesOf(s),
+    cardLevels: cardLevelsOf(s), cardSmall: cardSmallOf(s), flyPrizes: flyPrizesOf(s), truckPrizes: truckPrizesOf(s), popPrizes: popPrizesOf(s),
   };
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<link rel="stylesheet" href="https://cdn.shopify.com/static/fonts/inter/v4/styles.css">'
@@ -143,7 +151,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
   const s = settings || {};
   const accent = /^#[0-9A-Fa-f]{6}$/.test(s.accentColor || '') ? s.accentColor : '#F5C518';
   const ink = inkOn(accent);
-  const top = isCards(s.game) ? cardLevelsOf(s).hard : isFly(s.game) ? flyTop(flyPrizesOf(s)) : isTruck(s.game) ? truckPrizesOf(s).warehouse : topPercent(s.prizes);
+  const top = isCards(s.game) ? cardLevelsOf(s).hard : isFly(s.game) ? flyTop(flyPrizesOf(s)) : isTruck(s.game) ? truckPrizesOf(s).warehouse : isPop(s.game) ? popPrizesOf(s).six : topPercent(s.prizes);
   const icon = ICON[s.item] || ICON.tee;
   const prizes = s.prizes || [];
   const luck = isLuck(s.game);
@@ -153,7 +161,7 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
       <span className="pwp-ico" style={{ background: rgba(accent, 0.35) }} aria-hidden="true">{icon}</span>
       <span className="pwp-txt">
         <span className="pwp-t1">{stripTitle(s.title, top)}</span>
-        <span className="pwp-t2">{isCards(s.game) ? 'Find the product · when you pay online' : isFly(s.game) ? 'Fly the bag · when you pay online' : isTruck(s.game) ? 'Deliver your order · when you pay online' : luck ? `${luckWord(s.game).verb} to win · when you pay online` : `${skillSeconds(s.game)}-second game · when you pay online`}</span>
+        <span className="pwp-t2">{isCards(s.game) ? 'Find the product · when you pay online' : isFly(s.game) ? 'Fly the bag · when you pay online' : isTruck(s.game) ? 'Deliver your order · when you pay online' : isPop(s.game) ? 'Pop & pick · when you pay online' : luck ? `${luckWord(s.game).verb} to win · when you pay online` : `${skillSeconds(s.game)}-second game · when you pay online`}</span>
       </span>
       <span className="pwp-play">{s.buttonText || 'Play'}</span>
     </div>
@@ -224,7 +232,9 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
         )}
         {mode === 'prize' && !luck && (
           <div className="pwp-game">
-            {isTruck(s.game)
+            {isPop(s.game)
+              ? <div className="pwp-hud"><span><small>PRODUCTS</small><b>6/6</b></span><span><small>DISCOUNT</small><b>{top}%</b></span></div>
+              : isTruck(s.game)
               ? <div className="pwp-hud"><span><small>DELIVERED</small><b>100%</b></span><span><small>DISCOUNT</small><b>{top}%</b></span></div>
               : isFly(s.game)
               ? <div className="pwp-hud"><span><small>GAPS</small><b>{Math.max(0, ...flyPrizesOf(s).map((l) => l.gaps))}</b></span><span><small>DISCOUNT</small><b>{top}%</b></span></div>
@@ -254,12 +264,12 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
                   <span className="pwp-btn">Go to cart</span>
                 </div>
               )}
-              {!isFly(s.game) && !isTruck(s.game) && <div className="pwp-basket" style={{ background: accent, color: ink }}>{String(shopName).trim().split(/[\s-]+/)[0].slice(0, 7).toUpperCase()}</div>}
+              {!isFly(s.game) && !isTruck(s.game) && !isPop(s.game) && <div className="pwp-basket" style={{ background: accent, color: ink }}>{String(shopName).trim().split(/[\s-]+/)[0].slice(0, 7).toUpperCase()}</div>}
             </div>
           </div>
         )}
       </div>
-      <p className="pwp-foot">{mode === 'game' ? 'This is the real game — play it here. It is a preview: no real codes are made and nothing is saved.' : luck ? (s.game === 'scratch' ? 'A preview. Shoppers scratch the foil with a finger or the mouse (or tap Reveal). They enter an email and tick a consent box before they see the code.' : s.game === 'gift' ? 'A preview. Shoppers pick one of three gift boxes; every box has a prize. They enter an email and tick a consent box before they see the code.' : 'A preview. The photo of the product the shopper is viewing sits in the middle of the wheel. Shoppers enter an email and tick a consent box before they see the code.') : isTruck(s.game) ? 'A preview. Shoppers steer the truck with the product past cars and bikes. The further they drive, the bigger the discount: first stop, half way, then the warehouse. After an email and a consent tick, the code goes into their cart by itself.' : isFly(s.game) ? 'A preview. Shoppers tap to fly the bag through the gaps; the more gaps, the bigger the discount. After an email and a consent tick, the code goes into their cart by itself.' : 'A preview. In the game, the photo of the product the shopper is viewing falls from the top. Shoppers enter an email and tick a consent box before they see the code.'}</p>
+      <p className="pwp-foot">{mode === 'game' ? 'This is the real game — play it here. It is a preview: no real codes are made and nothing is saved.' : luck ? (s.game === 'scratch' ? 'A preview. Shoppers scratch the foil with a finger or the mouse (or tap Reveal). They enter an email and tick a consent box before they see the code.' : s.game === 'gift' ? 'A preview. Shoppers pick one of three gift boxes; every box has a prize. They enter an email and tick a consent box before they see the code.' : 'A preview. The photo of the product the shopper is viewing sits in the middle of the wheel. Shoppers enter an email and tick a consent box before they see the code.') : isPop(s.game) ? 'A preview. Shoppers shoot balls to pop 3 or more of a colour; the balls holding your product are picked. More products, bigger discount. After an email and a consent tick, the code goes into their cart by itself.' : isTruck(s.game) ? 'A preview. Shoppers steer the truck with the product past cars and bikes. The further they drive, the bigger the discount: first stop, half way, then the warehouse. After an email and a consent tick, the code goes into their cart by itself.' : isFly(s.game) ? 'A preview. Shoppers tap to fly the bag through the gaps; the more gaps, the bigger the discount. After an email and a consent tick, the code goes into their cart by itself.' : 'A preview. In the game, the photo of the product the shopper is viewing falls from the top. Shoppers enter an email and tick a consent box before they see the code.'}</p>
     </section>
   );
 }
