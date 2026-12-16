@@ -41,6 +41,9 @@ const storeSchema = new mongoose.Schema({
   shopGid: { type: String, default: null },
   subscriptionId: { type: String },
   subscriptionStatus: { type: String },
+  // Set by app/uninstalled, cleared when the store is set up again on reinstall. Shopify's later
+  // "subscription cancelled" notice must not hide an uninstall, so this is kept apart from the status.
+  uninstalledAt: { type: Date, default: null },
   planUpdatedAt: { type: Date },
   isTest:     { type: Boolean, default: false },
   isInternal: { type: Boolean, default: false },

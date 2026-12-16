@@ -498,11 +498,28 @@ async function handleAppSubscriptionUpdate(req, res) {
     // Read current plan before update so we can record fromPlan accurately.
     let fromPlan = null;
     let currentSubId = null;
+    let uninstalled = false;
     try {
-      const current = await Store.findOne({ shopDomain }, { plan: 1, subscriptionId: 1 }).lean();
+      const current = await Store.findOne({ shopDomain }, { plan: 1, subscriptionId: 1, subscriptionStatus: 1, uninstalledAt: 1 }).lean();
       fromPlan = current?.plan ?? null;
       currentSubId = current?.subscriptionId || null;
+      uninstalled = !!current && (current.subscriptionStatus === 'uninstalled' || !!current.uninstalledAt);
     } catch { /* non-fatal */ }
+
+    // Shopify ends the subscription after an uninstall. Record that, but keep the store marked
+    // uninstalled so a reinstall sets it up again (fresh token, plan chosen again).
+    if (!isActive && uninstalled) {
+      await recordSubscriptionEvent({
+        shopDomain,
+        eventType:     'ended',
+        fromPlan,
+        toPlan:        'free',
+        shopifyStatus: status || null,
+        planTier:      null,
+        source:        'webhook',
+      });
+      return res.status(200).json({ received: true });
+    }
 
     // Changing plan (e.g. Starter -> Growth) activates the new subscription and cancels the old one, and
     // the two webhooks can arrive in either order. The old one ending must not undo the new one.
@@ -572,6 +589,7 @@ async function handleAppUninstalled(req, res) {
       {
         plan: 'free',
         subscriptionStatus: 'uninstalled',
+        uninstalledAt: new Date(),
         planUpdatedAt: new Date(),
       }
     );

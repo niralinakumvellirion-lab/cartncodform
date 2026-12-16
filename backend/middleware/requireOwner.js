@@ -124,7 +124,7 @@ function makeStoreOwner() {
 
       // Installed by Shopify itself (managed install / App Store review) or re-installed after an
       // uninstall: no usable Store yet. Set it up from this request's own session token.
-      if (!store || store.subscriptionStatus === 'uninstalled') {
+      if (!store || store.subscriptionStatus === 'uninstalled' || store.uninstalledAt) {
         const header = typeof req.get === 'function' ? req.get('Authorization') || '' : '';
         if (header.startsWith('Bearer ')) {
           let fresh = await bootstrapStore(req.shopDomain, header.slice(7));
