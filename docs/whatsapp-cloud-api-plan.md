@@ -32,7 +32,10 @@ Meta app: ShopiReachBoost (app ID 2205743563355364), business portfolio "Shopi R
 - `APP_CREDENTIALS_KEY`: 32-byte key (64 hex chars) already used for early-access app secrets.
 - `WHATSAPP_GRAPH_VERSION` (optional): defaults to `v25.0`.
 - `WHATSAPP_BETA_SHOPS`: comma-separated shop domains that see Settings > WhatsApp (W2). Empty = hidden
-  for everyone. Remove once Embedded Signup (W4) is live.
+  for everyone. Remove once Embedded Signup (W4) passes App Review (W5).
+- `META_APP_ID`: the Meta app ID (2205743563355364). Public; W4.
+- `WHATSAPP_ES_CONFIG_ID`: the Embedded Signup configuration ID (29556832653958576). Public; W4. The
+  Connect WhatsApp button shows only when META_APP_ID, WHATSAPP_ES_CONFIG_ID and META_APP_SECRET are set.
 
 Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook`
 
@@ -67,3 +70,27 @@ Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook
   that was mid-send. Rows are kept 14 days.
 - Owner steps: subscribe the `message_template_status_update` webhook field in the Meta app; use a
   System User token that does not expire (a Graph API Explorer token stops working after about an hour).
+
+## W4: Connect WhatsApp button (built, not live)
+- Meta: Facebook Login for Business configuration 29556832653958576, made from Meta's template "WhatsApp
+  embedded sign-up configuration with 60-day expiry token" (system-user token, WhatsApp accounts,
+  whatsapp_business_management + whatsapp_business_messaging).
+- Admin (`WhatsAppSettings.jsx`, `lib/whatsappEmbeddedSignup.js`): loads Facebook's JS SDK, `FB.login` with
+  `config_id`, `response_type: 'code'`, `override_default_response_type: true`. The popup's
+  `WA_EMBEDDED_SIGNUP` window message (origin facebook.com or *.facebook.com only) gives `waba_id` and
+  `phone_number_id`; the code and both IDs go to `POST /api/whatsapp-cloud/:shop/connect-embedded`.
+  The access-token form stays behind "Connect with an access token instead".
+- Backend: swaps the code (`GET /oauth/access_token`, code lives 5 minutes), checks with `debug_token` that
+  the token is ours and reads its end date (`tokenExpiresAt`), checks the number is in the WABA, refuses a
+  number another store has, subscribes our app, registers the number (`POST /{phone_number_id}/register`
+  with a 6-digit PIN kept encrypted as `registrationPinEnc`, reused on reconnect; skipped for the
+  WhatsApp Business app flow), saves `connectedVia: 'embedded_signup'`. A failed registration is saved
+  as `status: 'error'` with a plain reason.
+- 60-day token: Meta documents no refresh for it. The screen warns 14 days before the end date and offers
+  Reconnect WhatsApp; once past, the sender refuses (`token_expired`) and the screen says messages stopped.
+- Tech Provider: no credit line to share. The seller adds a payment method in WhatsApp Manager.
+- Owner steps in Meta before it works: Facebook Login for Business > Settings: Client OAuth login, Web
+  OAuth login, Enforce HTTPS, Embedded Browser OAuth Login, Strict Mode, Login with the JavaScript SDK all
+  Yes; app.shopireachboost.com in Allowed Domains (JS SDK) and Valid OAuth Redirect URIs; the
+  `account_update` webhook field subscribed. Then META_APP_ID and WHATSAPP_ES_CONFIG_ID on Render.
+- Until App Review (W5) only people with a role on the Meta app can finish the popup.

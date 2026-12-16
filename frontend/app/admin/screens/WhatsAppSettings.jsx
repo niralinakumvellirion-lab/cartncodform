@@ -1,13 +1,17 @@
 'use client';
 
-// Phase W2/W3: Settings > WhatsApp. Shows the seller's WhatsApp Cloud API connection, a test message,
-// which automatic messages are on and whether Meta approved each one's template. The backend decides
-// everything (routes/whatsappCloud.js);
+// Phase W2/W3/W4: Settings > WhatsApp. Shows the seller's WhatsApp Cloud API connection, the Connect
+// WhatsApp button (Meta Embedded Signup, W4), a test message, which automatic messages are on and whether
+// Meta approved each one's template. The backend decides everything (routes/whatsappCloud.js);
 // this file only fetches and renders. Hidden unless the backend says `available` (beta shops).
 import InlineStyle from '../../components/InlineStyle';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Banner, Button } from '@shopify/polaris';
 import { apiGet, apiSend } from '../../../lib/api';
+import { loadFacebookSdk, parseSignupMessage, tokenExpiryNote, waitFor } from '../lib/whatsappEmbeddedSignup';
+
+// How long to wait for the popup's session info after FB.login returns the code.
+const SESSION_INFO_WAIT_MS = 5000;
 
 export const WA_MESSAGE_TYPES = [
   {
@@ -116,6 +120,8 @@ export function whatsappCaptureHelp(data) {
 export function whatsappSummary(data) {
   if (!data || !data.available) return '';
   const a = data.account || {};
+  const expiry = tokenExpiryNote(a);
+  if (expiry && expiry.ended) return 'Needs attention · connect again';
   if (a.status === 'connected') {
     const on = LIVE_TYPES.filter((m) => data.messages && data.messages[m.key]).length;
     return `Connected · ${a.displayPhoneNumber || a.verifiedName || 'your number'} · ${on} of ${LIVE_TYPES.length} messages on`;
@@ -143,7 +149,89 @@ const CSS =
   '.wa-inline input{height:34px;border:1px solid #8A8A8A;border-radius:8px;padding:0 10px;font-size:13px;font-family:inherit;width:220px}' +
   '.wa-ok{font-size:13px;color:#0C5132;margin:8px 0 0}' +
   '.wa-row .wa-note{margin:4px 0 0}' +
-  '.wa-err{font-size:13px;color:#8E1F0B;background:#FEE9E8;border-radius:8px;padding:8px 12px;margin:8px 0 0;overflow-wrap:anywhere}';
+  '.wa-err{font-size:13px;color:#8E1F0B;background:#FEE9E8;border-radius:8px;padding:8px 12px;margin:8px 0 0;overflow-wrap:anywhere}' +
+  '.wa-link{background:none;border:0;padding:0;font:inherit;font-size:13px;color:#005BD3;text-decoration:underline;cursor:pointer}';
+
+/**
+ * Phase W4: the Connect WhatsApp button. Opens Meta's Embedded Signup popup (FB.login with our
+ * configuration), waits for the popup to say which WABA and number the seller picked, then hands the
+ * code and IDs to the backend, which swaps the code for a token and checks everything with Meta.
+ */
+export function ConnectWhatsAppButton({ shop, config, label = 'Connect WhatsApp', primary = true, onDone }) {
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const session = useRef(null);
+
+  useEffect(() => {
+    let live = true;
+    loadFacebookSdk(config)
+      .then(() => { if (live) setReady(true); })
+      .catch(() => {
+        if (live) setErr('Could not load the Meta sign-in. Check your connection or turn off a blocker for facebook.com, then reload.');
+      });
+    return () => { live = false; };
+  }, [config]);
+
+  useEffect(() => {
+    function onMessage(event) {
+      const info = parseSignupMessage(event.origin, event.data);
+      if (info) session.current = info;
+    }
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  async function finish(code) {
+    const info = await waitFor(() => (session.current && session.current.kind === 'finish' ? session.current : null), SESSION_INFO_WAIT_MS);
+    if (!info || !info.wabaId || !info.phoneNumberId) {
+      setErr('Meta did not say which WhatsApp number you picked. Click the button again and choose a number.');
+      setBusy(false);
+      return;
+    }
+    try {
+      await apiSend(`${base(shop)}/connect-embedded`, 'POST', {
+        code, wabaId: info.wabaId, phoneNumberId: info.phoneNumberId, flow: info.flow,
+      });
+    } catch (e) {
+      setErr(e.message || 'Could not connect. Try again.');
+    }
+    setBusy(false);
+    if (onDone) await onDone();
+  }
+
+  function start() {
+    if (!ready || busy || !window.FB) return;
+    setErr('');
+    session.current = null;
+    setBusy(true);
+    // FB.login must run straight from the click (popup blockers) and takes a plain callback, not an async one.
+    window.FB.login(
+      (response) => {
+        const code = response && response.authResponse && response.authResponse.code;
+        if (code) {
+          finish(code);
+          return;
+        }
+        const s = session.current;
+        setErr(s && s.kind === 'error' && s.message
+          ? `Meta stopped the setup: ${s.message}`
+          : 'The WhatsApp setup was closed before the end. Nothing changed.');
+        setBusy(false);
+      },
+      { config_id: config.configId, response_type: 'code', override_default_response_type: true, extras: { setup: {} } }
+    );
+  }
+
+  return (
+    <div>
+      <Button variant={primary ? 'primary' : undefined} onClick={start} loading={busy} disabled={!ready}>
+        {label}
+      </Button>
+      {err ? <p className="wa-err" role="alert">{err}</p> : null}
+    </div>
+  );
+}
 
 export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
   const account = (data && data.account) || {};
@@ -162,6 +250,9 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
   const [connectErr, setConnectErr] = useState('');
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [disconnectErr, setDisconnectErr] = useState('');
+  const [showTokenForm, setShowTokenForm] = useState(false);
+  const es = (data && data.embeddedSignup) || null;
+  const expiry = tokenExpiryNote(account);
 
   async function toggle(key) {
     const next = !messages[key];
@@ -242,6 +333,18 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
             <Banner tone="critical" title="WhatsApp stopped sending">
               <p>{account.lastError || 'Meta rejected the access token.'} Connect again to keep sending.</p>
             </Banner>
+          </div>
+        ) : null}
+        {expiry ? (
+          <div style={{ marginTop: 10 }}>
+            <Banner tone={expiry.tone} title={expiry.ended ? 'WhatsApp stopped sending' : 'Reconnect WhatsApp soon'}>
+              <p>{expiry.text}</p>
+            </Banner>
+            {es ? (
+              <div style={{ marginTop: 10 }}>
+                <ConnectWhatsAppButton shop={shop} config={es} label="Reconnect WhatsApp" onDone={reload} />
+              </div>
+            ) : null}
           </div>
         ) : null}
         {connected ? (
@@ -325,12 +428,31 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
         </>
       ) : null}
 
-      {!connected && data && data.connectWithToken ? (
+      {!connected && es ? (
+        <div className="wa-block">
+          <h3 className="wa-h">Connect your WhatsApp number</h3>
+          <p className="wa-p">
+            Log in with Facebook, pick or create your WhatsApp Business account and verify your number with a code. Messages
+            then go out from your number, and Meta bills you for them: add a payment method in WhatsApp Manager when Meta
+            asks.
+          </p>
+          <ConnectWhatsAppButton shop={shop} config={es} onDone={reload} />
+          {data.connectWithToken && !showTokenForm ? (
+            <p className="wa-p" style={{ marginTop: 10 }}>
+              <button type="button" className="wa-link" onClick={() => setShowTokenForm(true)}>
+                Connect with an access token instead
+              </button>
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {!connected && data && data.connectWithToken && (!es || showTokenForm) ? (
         <form className="wa-block" onSubmit={connect} autoComplete="off">
           <h3 className="wa-h">Connect with an access token</h3>
           <p className="wa-p">
-            For testing until the &quot;Connect WhatsApp&quot; button is ready. Find these in your Meta app under
-            WhatsApp &gt; API Setup.
+            {es ? 'For testing. ' : 'For testing until the "Connect WhatsApp" button is ready. '}
+            Find these in your Meta app under WhatsApp &gt; API Setup.
           </p>
           <div className="wa-field">
             <label htmlFor="wa-waba">WhatsApp Business Account ID</label>

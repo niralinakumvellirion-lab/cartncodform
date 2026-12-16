@@ -14,18 +14,24 @@
  *                                     WABA (phase W3). backInStock can only be off until it ships.
  *   POST /:shopDomain/test            { phone }  Meta's hello_world template, 5 per hour
  *   POST /:shopDomain/connect-token   { wabaId, phoneNumberId, accessToken }  beta connect
+ *   POST /:shopDomain/connect-embedded { code, wabaId, phoneNumberId, flow }  Connect WhatsApp button
+ *                                     (Meta Embedded Signup, phase W4)
  *   POST /:shopDomain/disconnect      deletes the access token
  *
- * Never logs or returns access tokens or phone numbers.
+ * Embedded Signup is offered only when META_APP_ID, WHATSAPP_ES_CONFIG_ID and META_APP_SECRET are set.
+ * Never logs or returns access tokens, signup codes, PINs or phone numbers.
  */
 
+const crypto = require('crypto');
 const express = require('express');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
 const WhatsAppMessage = require('../models/WhatsAppMessage');
 const WhatsAppOptOut = require('../models/WhatsAppOptOut');
-const { encryptSecret } = require('../utils/appCredentials');
-const { getWabaPhoneNumber, subscribeApp, WhatsAppApiError } = require('../utils/whatsappCloud');
+const { encryptSecret, decryptSecret } = require('../utils/appCredentials');
+const {
+  getWabaPhoneNumber, subscribeApp, exchangeCode, debugToken, registerPhone, graphVersion, WhatsAppApiError,
+} = require('../utils/whatsappCloud');
 const { sendWhatsAppTemplate, disconnectAccount } = require('../services/whatsappSender');
 const automation = require('../services/whatsappAutomation');
 const { TEMPLATES } = require('../utils/whatsappTemplates');
@@ -75,6 +81,15 @@ function requireBeta(req, res, next) {
   next();
 }
 
+/** What the admin needs to open Meta's Embedded Signup, or null while it is not set up. */
+function embeddedSignupConfig() {
+  const appId = String(process.env.META_APP_ID || '').trim();
+  const configId = String(process.env.WHATSAPP_ES_CONFIG_ID || '').trim();
+  const secret = String(process.env.META_APP_SECRET || '').trim();
+  if (!ID_RE.test(appId) || !ID_RE.test(configId) || !secret) return null;
+  return { appId, configId, graphVersion: graphVersion() };
+}
+
 function messagesOf(account) {
   const m = (account && account.messages) || {};
   const out = {};
@@ -91,6 +106,8 @@ function publicAccount(account) {
     displayPhoneNumber: account.displayPhoneNumber || null,
     verifiedName: account.verifiedName || null,
     connectedAt: account.connectedAt || null,
+    connectedVia: account.connectedVia || null,
+    tokenExpiresAt: account.tokenExpiresAt || null,
     lastError: account.lastError || null,
   };
 }
@@ -134,6 +151,73 @@ function connectError(err) {
   return `Meta refused the request${Number.isFinite(code) && code ? ` (error ${code})` : ''}.`;
 }
 
+// The signup code could not be swapped for a token. Meta answers 100 for an expired or used code.
+function exchangeError(err) {
+  const code = Number(err && err.code);
+  if (code === 100 || code === 190) {
+    return 'The Meta sign-in expired before it reached us. Click Connect WhatsApp again.';
+  }
+  return `Meta did not finish the sign-in${Number.isFinite(code) && code ? ` (error ${code})` : ''}. Click Connect WhatsApp again.`;
+}
+
+// Registering the number failed: the number cannot send yet. 133005: a different two-step PIN is set.
+function registerError(err) {
+  const code = Number(err && err.code);
+  if (code === 133005) {
+    return 'This number already has a two-step verification PIN. Turn it off in WhatsApp Manager, then connect again.';
+  }
+  return `Meta did not finish setting up this number${Number.isFinite(code) && code ? ` (error ${code})` : ''}. Connect again.`;
+}
+
+function newPin() {
+  return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+}
+
+/**
+ * Save a checked connection for the shop (both connect routes). The routes refuse a number another
+ * store has before touching Meta; the unique index catches a race. Returns { ok: true } or { status, error }.
+ */
+async function saveConnection(shop, { wabaId, phoneNumberId, info, accessToken, set }) {
+  const now = new Date();
+  try {
+    await WhatsAppAccount.updateOne(
+      { shopDomain: shop },
+      {
+        $set: {
+          wabaId,
+          phoneNumberId,
+          displayPhoneNumber: info.displayPhoneNumber,
+          verifiedName: info.verifiedName,
+          accessTokenEnc: encryptSecret(accessToken),
+          connectedAt: now,
+          disconnectedAt: null,
+          updatedAt: now,
+          ...set,
+        },
+      },
+      { upsert: true }
+    );
+  } catch (err) {
+    if (err && err.code === 11000) {
+      return { status: 409, error: 'This WhatsApp number is already connected to another store.' };
+    }
+    throw err;
+  }
+  return { ok: true };
+}
+
+// Webhooks (delivery status, STOP replies) only arrive once our app is subscribed to the WABA.
+async function trySubscribe(shop, wabaId, accessToken) {
+  try {
+    return await subscribeApp({ wabaId, accessToken });
+  } catch (err) {
+    console.warn(`[whatsapp-cloud] webhook subscribe failed for ${shop}: ${err.message}`);
+    return false;
+  }
+}
+
+const WEBHOOK_WARNING = 'Delivery updates and STOP replies may not arrive: webhook subscription failed.';
+
 router.get('/:shopDomain', ...guard, async (req, res) => {
   const shop = shopOf(req);
   if (!isAvailable(shop)) return res.json({ available: false });
@@ -141,7 +225,7 @@ router.get('/:shopDomain', ...guard, async (req, res) => {
     const since = new Date(Date.now() - 30 * DAY_MS);
     const [account, byStatus, optOuts] = await Promise.all([
       WhatsAppAccount.findOne({ shopDomain: shop })
-        .select('status wabaId phoneNumberId displayPhoneNumber verifiedName connectedAt lastError messages')
+        .select('status wabaId phoneNumberId displayPhoneNumber verifiedName connectedAt connectedVia tokenExpiresAt lastError messages')
         .lean(),
       WhatsAppMessage.aggregate([
         { $match: { shopDomain: shop, createdAt: { $gte: since } } },
@@ -169,6 +253,7 @@ router.get('/:shopDomain', ...guard, async (req, res) => {
     return res.json({
       available: true,
       connectWithToken: true,
+      embeddedSignup: embeddedSignupConfig(),
       account: publicAccount(account),
       messages: messagesOf(account),
       templates,
@@ -264,44 +349,122 @@ router.post('/:shopDomain/connect-token', ...guard, requireBeta, async (req, res
   }
 
   try {
-    const taken = await WhatsAppAccount.exists({ phoneNumberId, shopDomain: { $ne: shop } });
-    if (taken) return res.status(409).json({ error: 'This WhatsApp number is already connected to another store.' });
-
-    // Webhooks (delivery status, STOP replies) only arrive once our app is subscribed to the WABA.
-    let subscribed = false;
-    try {
-      subscribed = await subscribeApp({ wabaId, accessToken });
-    } catch (err) {
-      console.warn(`[whatsapp-cloud] webhook subscribe failed for ${shop}: ${err.message}`);
+    if (await WhatsAppAccount.exists({ phoneNumberId, shopDomain: { $ne: shop } })) {
+      return res.status(409).json({ error: 'This WhatsApp number is already connected to another store.' });
     }
-
-    const now = new Date();
-    await WhatsAppAccount.updateOne(
-      { shopDomain: shop },
-      {
-        $set: {
-          wabaId,
-          phoneNumberId,
-          displayPhoneNumber: info.displayPhoneNumber,
-          verifiedName: info.verifiedName,
-          accessTokenEnc: encryptSecret(accessToken),
-          tokenExpiresAt: null,
-          status: 'connected',
-          lastError: subscribed ? null : 'Delivery updates and STOP replies may not arrive: webhook subscription failed.',
-          connectedAt: now,
-          disconnectedAt: null,
-          updatedAt: now,
-        },
+    const subscribed = await trySubscribe(shop, wabaId, accessToken);
+    const saved = await saveConnection(shop, {
+      wabaId,
+      phoneNumberId,
+      info,
+      accessToken,
+      set: {
+        tokenExpiresAt: null,
+        connectedVia: 'token',
+        status: 'connected',
+        lastError: subscribed ? null : WEBHOOK_WARNING,
       },
-      { upsert: true }
-    );
+    });
+    if (!saved.ok) return res.status(saved.status).json({ error: saved.error });
     console.log(`[whatsapp-cloud] connected with an access token for ${shop}`);
     return res.json({ connected: true, webhookSubscribed: subscribed });
   } catch (err) {
-    if (err && err.code === 11000) {
+    return serverError(res, 'connect', err);
+  }
+});
+
+// Phase W4: the seller finished Meta's Embedded Signup popup. The admin sends the code from FB.login
+// and the WABA / number the popup reported; everything else is checked here with Meta.
+router.post('/:shopDomain/connect-embedded', ...guard, requireBeta, async (req, res) => {
+  const shop = shopOf(req);
+  const config = embeddedSignupConfig();
+  if (!config) return res.status(503).json({ error: 'Connect WhatsApp is not set up yet. Use an access token for now.' });
+  const appSecret = String(process.env.META_APP_SECRET || '').trim();
+
+  const body = req.body || {};
+  const code = typeof body.code === 'string' ? body.code.trim() : '';
+  const wabaId = typeof body.wabaId === 'string' ? body.wabaId.trim() : '';
+  const phoneNumberId = typeof body.phoneNumberId === 'string' ? body.phoneNumberId.trim() : '';
+  // WhatsApp Business app onboarding (the number stays on the seller's app): Meta registers it, we must not.
+  const businessApp = body.flow === 'business_app';
+  if (code.length < 10 || code.length > 2048 || /\s/.test(code)) {
+    return res.status(400).json({ error: 'The Meta sign-in did not finish. Click Connect WhatsApp again.' });
+  }
+  if (!ID_RE.test(wabaId) || !ID_RE.test(phoneNumberId)) {
+    return res.status(400).json({ error: 'Meta did not say which WhatsApp number you picked. Click Connect WhatsApp again and choose a number.' });
+  }
+
+  let accessToken;
+  try {
+    accessToken = await exchangeCode({ code, appId: config.appId, appSecret });
+  } catch (err) {
+    if (err instanceof WhatsAppApiError) return res.status(400).json({ error: exchangeError(err) });
+    return serverError(res, 'code exchange', err);
+  }
+
+  // The token must be ours; its real end date decides when the seller has to reconnect.
+  let tokenExpiresAt = null;
+  try {
+    const t = await debugToken({ token: accessToken, appId: config.appId, appSecret });
+    if (t.appId && t.appId !== config.appId) {
+      return res.status(400).json({ error: 'That Meta sign-in was not for this app. Click Connect WhatsApp again.' });
+    }
+    tokenExpiresAt = t.expiresAt;
+  } catch (err) {
+    // Not fatal: sending works; we just cannot warn before the token ends.
+    console.warn(`[whatsapp-cloud] token check failed for ${shop}: ${err.message}`);
+  }
+
+  let info;
+  try {
+    info = await getWabaPhoneNumber({ wabaId, phoneNumberId, accessToken });
+  } catch (err) {
+    if (err instanceof WhatsAppApiError) return res.status(400).json({ error: connectError(err) });
+    return serverError(res, 'embedded lookup', err);
+  }
+  if (!info) return res.status(400).json({ error: 'That number is not in the WhatsApp Business Account you picked.' });
+
+  try {
+    if (await WhatsAppAccount.exists({ phoneNumberId, shopDomain: { $ne: shop } })) {
       return res.status(409).json({ error: 'This WhatsApp number is already connected to another store.' });
     }
-    return serverError(res, 'connect', err);
+    const subscribed = await trySubscribe(shop, wabaId, accessToken);
+
+    // Register the number for the Cloud API. A reconnect reuses the PIN we set the first time.
+    const prev = await WhatsAppAccount.findOne({ shopDomain: shop }).select('phoneNumberId registrationPinEnc').lean();
+    const samePin = prev && prev.phoneNumberId === phoneNumberId && prev.registrationPinEnc
+      ? decryptSecret(prev.registrationPinEnc) : null;
+    const pin = /^\d{6}$/.test(String(samePin || '')) ? samePin : newPin();
+    let registerFailed = null;
+    if (!businessApp) {
+      try {
+        await registerPhone({ phoneNumberId, accessToken, pin });
+      } catch (err) {
+        if (!(err instanceof WhatsAppApiError)) throw err;
+        registerFailed = registerError(err);
+        console.warn(`[whatsapp-cloud] number registration failed for ${shop}: ${err.message}`);
+      }
+    }
+
+    const saved = await saveConnection(shop, {
+      wabaId,
+      phoneNumberId,
+      info,
+      accessToken,
+      set: {
+        tokenExpiresAt,
+        connectedVia: 'embedded_signup',
+        registrationPinEnc: businessApp ? null : encryptSecret(pin),
+        status: registerFailed ? 'error' : 'connected',
+        lastError: registerFailed || (subscribed ? null : WEBHOOK_WARNING),
+      },
+    });
+    if (!saved.ok) return res.status(saved.status).json({ error: saved.error });
+    if (registerFailed) return res.status(502).json({ error: registerFailed });
+    console.log(`[whatsapp-cloud] connected with Embedded Signup for ${shop}`);
+    return res.json({ connected: true, webhookSubscribed: subscribed, tokenExpiresAt });
+  } catch (err) {
+    return serverError(res, 'embedded connect', err);
   }
 });
 
@@ -316,5 +479,5 @@ router.post('/:shopDomain/disconnect', ...guard, requireBeta, async (req, res) =
   }
 });
 
-router._helpers = { betaShops, testSendError, connectError };
+router._helpers = { betaShops, testSendError, connectError, exchangeError, registerError, embeddedSignupConfig, newPin };
 module.exports = router;

@@ -170,6 +170,76 @@ async function subscribeApp({ wabaId, accessToken }) {
   }
 }
 
+// ── Embedded Signup (phase W4) ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Swap the code from the seller's Embedded Signup popup for their business token (server-side only;
+ * the code lives 5 minutes). Returns the token string. Never log the code or the token.
+ */
+async function exchangeCode({ code, appId, appSecret }) {
+  if (typeof code !== 'string' || code.length < 10 || code.length > 2048 || /\s/.test(code)) {
+    throw new WhatsAppApiError(null, 'invalid code');
+  }
+  if (!appId || !appSecret) throw new WhatsAppApiError(null, 'app not configured');
+  let data;
+  try {
+    ({ data } = await axios.get(`${GRAPH_URL}/${graphVersion()}/oauth/access_token`, {
+      params: { client_id: appId, client_secret: appSecret, code },
+      timeout: 15000,
+    }));
+  } catch (err) {
+    throw graphError(err);
+  }
+  const token = data && typeof data.access_token === 'string' ? data.access_token : '';
+  if (!token) throw new WhatsAppApiError(null, 'no access token in the reply');
+  return token;
+}
+
+/**
+ * What Meta knows about a token, asked with our app's own token (appId|appSecret).
+ * Returns { appId, isValid, expiresAt } where expiresAt is a Date, or null when it never expires.
+ */
+async function debugToken({ token, appId, appSecret }) {
+  if (!token) throw new WhatsAppApiError(null, 'missing access token');
+  if (!appId || !appSecret) throw new WhatsAppApiError(null, 'app not configured');
+  let data;
+  try {
+    ({ data } = await axios.get(`${GRAPH_URL}/${graphVersion()}/debug_token`, {
+      params: { input_token: token, access_token: `${appId}|${appSecret}` },
+      timeout: 15000,
+    }));
+  } catch (err) {
+    throw graphError(err);
+  }
+  const d = (data && data.data) || {};
+  const exp = Number(d.expires_at);
+  return {
+    appId: d.app_id != null ? String(d.app_id) : null,
+    isValid: d.is_valid === true,
+    expiresAt: Number.isFinite(exp) && exp > 0 ? new Date(exp * 1000) : null,
+  };
+}
+
+/**
+ * Register a number for the Cloud API (needed once before it can send). `pin` becomes the number's
+ * two-step verification PIN: 6 digits. Returns true on success.
+ */
+async function registerPhone({ phoneNumberId, accessToken, pin }) {
+  if (!GRAPH_ID_RE.test(String(phoneNumberId || ''))) throw new WhatsAppApiError(null, 'invalid id');
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  if (!/^\d{6}$/.test(String(pin || ''))) throw new WhatsAppApiError(null, 'invalid pin');
+  try {
+    const { data } = await axios.post(
+      `${GRAPH_URL}/${graphVersion()}/${phoneNumberId}/register`,
+      { messaging_product: 'whatsapp', pin: String(pin) },
+      { headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, timeout: 15000 }
+    );
+    return Boolean(data && data.success);
+  } catch (err) {
+    throw graphError(err);
+  }
+}
+
 /**
  * Meta signs every webhook POST: X-Hub-Signature-256: sha256=<hex HMAC of the raw body>,
  * keyed with the Meta app secret.
@@ -213,6 +283,9 @@ module.exports = {
   subscribeApp,
   createTemplate,
   getTemplatesByName,
+  exchangeCode,
+  debugToken,
+  registerPhone,
   verifySignature,
   isStopReply,
   isStartReply,
