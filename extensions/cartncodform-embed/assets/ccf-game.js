@@ -37,7 +37,7 @@
   function loadPhoto() {
     if (!photoUrl || photo || typeof Image === 'undefined') return;
     var im = new Image();
-    im.onload = function () { photo = im; if (ui.canvas && !game.running) { if (isFly()) flyDraw(); else draw(); } };
+    im.onload = function () { photo = im; if (ui.canvas && !game.running) { if (isFly()) flyDraw(); else if (isTruck()) truckDraw(); else draw(); } };
     im.src = photoUrl;
   }
   /** Product photo (or the item emoji) for the strip and the rules. */
@@ -112,6 +112,7 @@
   function isLuck() { return isWheel() || isScratch() || isGift(); }
   function isCards() { return !!(cfg && cfg.game === 'cards'); } // phase 83d: Find the product
   function isTap() { return !!(cfg && cfg.game === 'tap'); } // phase 83f: Tap the product
+  function isTruck() { return !!(cfg && cfg.game === 'truck'); } // phase 113: Deliver the order
   function isFly() { return !!(cfg && cfg.game === 'fly'); } // phase 99: Fly the bag
   function noBoard() { return isLuck() || isCards() || isTap(); } // games without the catch board
   function itemIcon() { return ITEMS[cfg && cfg.item] || ITEMS.tee; }
@@ -175,6 +176,7 @@
       '.ccf-pw-gbox.is-pick{animation:ccfpwwig .45s ease-in-out infinite}.ccf-pw-gbox.is-open{font-size:17px;font-weight:900;text-align:center}' +
       '@keyframes ccfpwwig{0%,100%{transform:rotate(0)}25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}' +
       '@media (prefers-reduced-motion:reduce){.ccf-pw-gbox.is-pick{animation:none}}' +
+      '.ccf-pw-canvas.is-truck{cursor:pointer;height:min(400px,calc(100vh - 210px))}.ccf-pw-pad{display:flex;gap:10px;margin-top:10px}.ccf-pw-padbtn{flex:1;height:54px;border:2px solid #111;border-radius:12px;background:#fff;color:#111;font:inherit;font-size:24px;font-weight:900;box-shadow:3px 3px 0 #111;cursor:pointer;touch-action:manipulation}.ccf-pw-padbtn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #111}' +
       '.ccf-pw-canvas.is-fly{cursor:pointer}.ccf-pw-applied{font-size:13px;font-weight:700;color:#0C5132;margin:0 0 8px}' +
       '.ccf-pw-canvas{display:block;margin:0 auto;width:auto;max-width:100%;height:min(480px,calc(100vh - 136px));aspect-ratio:3/4;border-radius:12px;touch-action:none;cursor:none}' +
       '.ccf-pw-card{position:absolute;left:28px;right:28px;top:50%;transform:translateY(-50%);background:#FFFBEA;border:2px solid #111;border-radius:14px;padding:18px;box-shadow:5px 5px 0 #111;text-align:left}' +
@@ -221,7 +223,7 @@
     ico.setAttribute('aria-hidden', 'true');
     var txt = el('div', 'ccf-pw-txt');
     txt.appendChild(el('div', 'ccf-pw-t1', stripTitle(cfg.title, cfg.topPercent)));
-    txt.appendChild(el('div', 'ccf-pw-t2', isCards() ? 'Find the product · when you pay online' : isFly() ? 'Fly the bag · when you pay online' : isLuck() ? (isScratch() ? 'Scratch' : isGift() ? 'Pick a box' : 'Spin') + ' to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
+    txt.appendChild(el('div', 'ccf-pw-t2', isCards() ? 'Find the product · when you pay online' : isFly() ? 'Fly the bag · when you pay online' : isTruck() ? 'Deliver your order · when you pay online' : isLuck() ? (isScratch() ? 'Scratch' : isGift() ? 'Pick a box' : 'Spin') + ' to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
     var btn = el('button', 'ccf-pw-play', cfg.buttonText || 'Play');
     btn.type = 'button';
     btn.addEventListener('click', open);
@@ -248,11 +250,17 @@
     ui.hud = el('div', 'ccf-pw-hud');
     ui.score = el('b', '', '0');
     ui.time = el('b', '', String(cfg.duration));
-    if (isFly()) ui.time.textContent = '0%'; // phase 99: GAPS / DISCOUNT
-    var s1 = el('div'); s1.appendChild(el('small', '', isFly() ? 'GAPS' : 'SCORE')); s1.appendChild(ui.score);
-    var s2 = el('div'); s2.appendChild(el('small', '', isFly() ? 'DISCOUNT' : 'TIME')); s2.appendChild(ui.time);
+    if (isFly() || isTruck()) ui.time.textContent = '0%'; // phase 99: GAPS / DISCOUNT
+    if (isTruck()) ui.score.textContent = '0%'; // phase 113: DELIVERED / DISCOUNT / STARS
+    var s1 = el('div'); s1.appendChild(el('small', '', isFly() ? 'GAPS' : isTruck() ? 'DELIVERED' : 'SCORE')); s1.appendChild(ui.score);
+    var s2 = el('div'); s2.appendChild(el('small', '', isFly() || isTruck() ? 'DISCOUNT' : 'TIME')); s2.appendChild(ui.time);
     ui.hud.appendChild(s1);
     ui.hud.appendChild(s2);
+    if (isTruck()) {
+      ui.stars = el('b', '', '0');
+      var s3 = el('div'); s3.appendChild(el('small', '', 'STARS')); s3.appendChild(ui.stars);
+      ui.hud.appendChild(s3);
+    }
     ui.stage = el('div', 'ccf-pw-stage');
     if (noBoard()) {
       // Phase 83a/b/d/f: these games live in the card; an empty board of the same size keeps the popup the same.
@@ -264,8 +272,13 @@
       ui.canvas.height = H;
       ui.canvas.setAttribute('aria-label', isFly() ? 'Game area. Tap, click or press Space to fly the bag up.' : 'Game area. Move the basket with the mouse, your finger or the arrow keys.');
       if (isFly()) ui.canvas.className += ' is-fly';
+      if (isTruck()) {
+        ui.canvas.className += ' is-truck';
+        ui.canvas.setAttribute('aria-label', 'Game area. Move the mouse or your finger, or use the arrow keys or the buttons below, to steer the truck.');
+      }
       ui.canvas.tabIndex = 0;
       ui.stage.appendChild(ui.canvas);
+      if (isTruck()) truckPad();
     }
     ui.live = el('div', 'ccf-pw-sr');
     ui.live.setAttribute('aria-live', 'polite');
@@ -283,6 +296,10 @@
       flyBind();
       flyReset();
       flyDraw();
+    } else if (isTruck()) {
+      truckBind();
+      truckReset();
+      truckDraw();
     } else if (!noBoard()) {
       bindPointer();
       game.reset();
@@ -295,6 +312,7 @@
   function close() {
     stopLoop();
     flyStop();
+    truckStop();
     clearInterval(ui.countTimer);
     clearTimeout(ui.spinTimer);
     document.removeEventListener('keydown', onKey, true);
@@ -335,6 +353,11 @@
       c.appendChild(wrap);
       return;
     }
+    if (isTruck()) {
+      truckStops().forEach(function (st) { wrap.appendChild(el('span', '', st.name + ' → ' + st.p + '%')); });
+      c.appendChild(wrap);
+      return;
+    }
     (cfg.prizes || []).forEach(function (p) { wrap.appendChild(el('span', '', p.minScore + ' pts → ' + p.percent + '% off')); });
     c.appendChild(wrap);
   }
@@ -346,6 +369,7 @@
     if (isCards()) { showCards(errorText); return; }
     if (isTap()) { showTap(errorText); return; }
     if (isFly()) { showFly(errorText); return; }
+    if (isTruck()) { showTruck(errorText); return; }
     var c = card();
     heading(c, 'Catch the', itemName());
     var ul = el('ul', 'ccf-pw-rules');
@@ -1112,6 +1136,7 @@
     if (!ui.back) return;
     if (e.key === 'Escape') { e.preventDefault(); close(); return; }
     if ((fly.st === 'wait' || fly.st === 'play') && (e.key === ' ' || e.key === 'ArrowUp')) { e.preventDefault(); flyFlap(); return; }
+    if (truck.st === 'play' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); truckSteer(e.key === 'ArrowLeft' ? -1 : 1); return; }
     if (game.running && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
       game.x = Math.max(BASKET_W / 2, Math.min(W - BASKET_W / 2, game.x + (e.key === 'ArrowLeft' ? -28 : 28)));
@@ -1130,7 +1155,7 @@
   function end(score) {
     clearInterval(ui.countTimer);
     stopLoop();
-    if (isFly()) flyDraw(); else draw();
+    if (isFly()) flyDraw(); else if (isTruck()) truckDraw(); else draw();
     var c = card();
     c.appendChild(el('p', '', 'Checking your score…'));
     if (!round) { showIntro('Something went wrong. Please try again.'); return; }
@@ -1150,6 +1175,10 @@
       flyLevels().forEach(function (l) { if (l.percent > percent && (!next || l.gaps < next.gaps)) next = l; });
       return next;
     }
+    if (isTruck()) {
+      truckStops().forEach(function (st) { if (st.p > percent && !next) next = { percent: st.p }; });
+      return next;
+    }
     (cfg.prizes || []).forEach(function (p) { if (p.percent > percent && (!next || p.minScore < next.minScore)) next = p; });
     return next;
   }
@@ -1165,10 +1194,11 @@
       return;
     }
     var c = card();
-    c.appendChild(el('p', '', isFly() ? 'Gaps passed' : 'You scored'));
-    c.appendChild(el('div', 'ccf-pw-big', String(round.score)));
+    c.appendChild(el('p', '', isFly() ? 'Gaps passed' : isTruck() ? 'Crash! You delivered' : 'You scored'));
+    c.appendChild(el('div', 'ccf-pw-big', String(round.score) + (isTruck() ? '%' : '')));
     var first = isFly() ? flyLevels()[0] : (cfg.prizes || [])[0];
-    c.appendChild(el('p', '', !first ? 'Nice try!' : isFly() ? 'So close! Pass ' + first.gaps + ' gaps for ' + first.percent + '% off.' : 'So close! Score ' + first.minScore + ' for ' + first.percent + '% off.'));
+    if (isTruck()) first = null;
+    c.appendChild(el('p', '', isTruck() ? 'Reach the first stop for ' + truckStops()[0].p + '% off.' : !first ? 'Nice try!' : isFly() ? 'So close! Pass ' + first.gaps + ' gaps for ' + first.percent + '% off.' : 'So close! Score ' + first.minScore + ' for ' + first.percent + '% off.'));
     if (round.playsLeft > 0) button(c, 'Play again (' + round.playsLeft + ' left)', function () { showIntro(); });
     else c.appendChild(el('p', '', 'No plays left today. Come back tomorrow!'));
     button(c, 'Continue shopping', close, true);
@@ -1176,7 +1206,7 @@
 
   function showWin() {
     var c = card();
-    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : isScratch() ? 'You scratched ' + round.percent + '% off!' : isGift() ? 'Your box had ' + round.percent + '% off!' : isCards() ? (round.card === 'product' ? 'You found the product card!' : 'You found a small treat!') : isFly() ? 'You passed ' + round.score + ' gaps!' : 'You scored ' + round.score + '!'));
+    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : isScratch() ? 'You scratched ' + round.percent + '% off!' : isGift() ? 'Your box had ' + round.percent + '% off!' : isCards() ? (round.card === 'product' ? 'You found the product card!' : 'You found a small treat!') : isFly() ? 'You passed ' + round.score + ' gaps!' : isTruck() ? (round.score >= 100 ? 'Delivered to the warehouse!' : round.score >= 50 ? 'Crash, but you made it half way!' : 'Crash, but you reached the first stop!') : 'You scored ' + round.score + '!'));
     var win = el('div', 'ccf-pw-win');
     win.appendChild(el('small', '', 'You won'));
     win.appendChild(el('b', '', 'Extra ' + round.percent + '% off'));
@@ -1283,6 +1313,360 @@
     } catch (e) {
       return Promise.reject(e);
     }
+  }
+
+  // ── Deliver the order (phase 113) ── drive the truck up the road to the warehouse; dodge cars and bikes; grab stars
+  // (just for fun) and gift boxes (a shield that saves one crash). The seller's discounts sit at the first stop, half way
+  // and the warehouse; a crash keeps the last stop passed. Speeds match the server's time check (truckMaxProgress).
+  var truck = { st: 'off', raf: null };
+  var T_LANES = [100, 180, 260];
+  var T_ROAD_L = 60;
+  var T_ROAD_W = 240;
+  var T_TRIP = 5200;
+  var T_Y = 372;
+  var T_COLS = ['#E5484D', '#3E63DD', '#30A46C', '#8E4EC6', '#F76B15'];
+  function truckStops() {
+    var p = (cfg && cfg.truckPrizes) || { first: 5, half: 10, warehouse: 15 };
+    return [{ at: 0.25, name: 'First stop', p: Number(p.first) }, { at: 0.5, name: 'Half way', p: Number(p.half) }, { at: 1, name: 'Warehouse', p: Number(p.warehouse) }];
+  }
+  function truckEarned(fr) { var p = 0; truckStops().forEach(function (st) { if (fr >= st.at - 1e-9) p = st.p; }); return p; }
+  function showTruck(errorText) {
+    var c = card();
+    heading(c, 'Deliver the', 'order');
+    c.appendChild(el('p', '', 'Dodge cars and bikes. Grab ⭐ and 🎁. Reach the warehouse.'));
+    prizeChips(c);
+    var err = el('p', 'ccf-pw-err', errorText || '');
+    var b = button(c, 'Play', function () {
+      b.disabled = true;
+      err.textContent = '';
+      post('/start', { sessionId: sessionId() }).then(function (j) {
+        round = { id: j.roundId, playsLeft: j.playsLeft };
+        truckReset();
+        truckDraw();
+        countdown(truckGo);
+      }).catch(function (e) {
+        b.disabled = false;
+        err.textContent = e.message;
+      });
+    });
+    c.appendChild(err);
+    if (design) c.appendChild(el('p', '', 'Preview in the theme editor.'));
+  }
+  function truckReset() {
+    truckStop();
+    truck.st = 'ready';
+    truck.lane = 1;
+    truck.x = T_LANES[1];
+    truck.dist = 0;
+    truck.speed = 130;
+    truck.cars = [];
+    truck.items = [];
+    truck.pops = [];
+    truck.spawn = 1.2;
+    truck.itemIn = 0.8;
+    truck.scroll = 0;
+    truck.won = 0;
+    truck.flash = null;
+    truck.wh = null;
+    truck.lastLane = -1;
+    truck.stars = 0;
+    truck.shield = false;
+    truck.crash = false;
+    if (ui.score) ui.score.textContent = '0%';
+    if (ui.time) ui.time.textContent = '0%';
+    if (ui.stars) ui.stars.textContent = '0';
+  }
+  function truckSteer(d) { truck.lane = Math.max(0, Math.min(2, truck.lane + d)); }
+  function truckBind() {
+    function follow(e) {
+      if (truck.st !== 'play') return;
+      var r = ui.canvas.getBoundingClientRect();
+      if (!r.width) return;
+      var x = ((e.clientX - r.left) / r.width) * W;
+      var best = 0;
+      for (var i = 1; i < 3; i++) if (Math.abs(T_LANES[i] - x) < Math.abs(T_LANES[best] - x)) best = i;
+      truck.lane = best;
+    }
+    ui.canvas.addEventListener('pointermove', follow);
+    ui.canvas.addEventListener('pointerdown', function (e) { e.preventDefault(); follow(e); });
+  }
+  function truckPad() {
+    var pad = el('div', 'ccf-pw-pad');
+    [['◀', -1, 'Move left'], ['▶', 1, 'Move right']].forEach(function (p) {
+      var b = el('button', 'ccf-pw-padbtn', p[0]);
+      b.type = 'button';
+      b.setAttribute('aria-label', p[2]);
+      b.addEventListener('pointerdown', function (e) { e.preventDefault(); if (truck.st === 'play') truckSteer(p[1]); });
+      pad.appendChild(b);
+    });
+    ui.stage.appendChild(pad);
+  }
+  function truckGo() {
+    truck.st = 'play';
+    truck.last = 0;
+    if (ui.canvas && ui.canvas.focus) { try { ui.canvas.focus(); } catch (e) {} }
+    if (ui.live) ui.live.textContent = 'Go! Steer the truck to the warehouse.';
+    truck.raf = schedule(truckFrame);
+  }
+  function truckStop() {
+    if (truck.raf != null) {
+      if (window.cancelAnimationFrame) window.cancelAnimationFrame(truck.raf); else clearTimeout(truck.raf);
+    }
+    truck.raf = null;
+    if (truck.st === 'play') truck.st = 'off';
+  }
+  function truckFrame(now) {
+    if (!ui.back || truck.st !== 'play') return;
+    var dt = truck.last ? Math.min(0.05, (now - truck.last) / 1000) : 0.016;
+    truck.last = now;
+    var fr = truck.dist / T_TRIP;
+    truck.speed = Math.min(250, 130 + fr * 120);
+    if (!truck.wh) truck.dist = Math.min(T_TRIP, truck.dist + truck.speed * dt);
+    truck.scroll = (truck.scroll + truck.speed * dt) % 48;
+    truck.x += (T_LANES[truck.lane] - truck.x) * Math.min(1, dt * 18);
+    fr = truck.dist / T_TRIP;
+    if (fr < 0.94) {
+      truck.spawn -= dt;
+      if (truck.spawn <= 0) {
+        var lane;
+        do { lane = Math.floor(Math.random() * 3); } while (lane === truck.lastLane && Math.random() < 0.6);
+        truck.lastLane = lane;
+        var bike = Math.random() < 0.35;
+        truck.cars.push({ lane: lane, x: T_LANES[lane], y: -70, bike: bike, v: bike ? 70 : 110, col: T_COLS[Math.floor(Math.random() * T_COLS.length)] });
+        truck.spawn = Math.max(0.8, 1.5 - fr * 0.6) + Math.random() * 0.4;
+      }
+      truck.itemIn -= dt;
+      if (truck.itemIn <= 0) {
+        var free = [0, 1, 2].filter(function (l) { return !truck.cars.some(function (k) { return k.lane === l && k.y < 140; }); });
+        if (free.length) {
+          var ln = free[Math.floor(Math.random() * free.length)];
+          if (Math.random() < 0.18 && !truck.shield) truck.items.push({ kind: 'gift', lane: ln, y: -30 });
+          else for (var q = 0; q < 3; q++) truck.items.push({ kind: 'star', lane: ln, y: -30 - q * 42 });
+        }
+        truck.itemIn = 1.1 + Math.random() * 0.8;
+      }
+    }
+    truck.cars.forEach(function (k) { k.y += (truck.speed + k.v) * dt; });
+    truck.cars = truck.cars.filter(function (k) { return k.y < H + 90; });
+    truck.items.forEach(function (it) { it.y += truck.speed * dt; });
+    truck.items = truck.items.filter(function (it) {
+      if (Math.abs(T_LANES[it.lane] - truck.x) < 30 && Math.abs(it.y - (T_Y - 10)) < 46) {
+        if (it.kind === 'star') {
+          truck.stars += 1;
+          if (ui.stars) ui.stars.textContent = String(truck.stars);
+          truck.pops.push({ x: T_LANES[it.lane], y: it.y, t: '+1', until: now + 600 });
+        } else {
+          truck.shield = true;
+          truck.flash = { text: 'SHIELD ON!', until: now + 1100 };
+        }
+        return false;
+      }
+      return it.y < H + 40;
+    });
+    truck.pops = truck.pops.filter(function (p) { p.y -= 60 * dt; return now < p.until; });
+    for (var i = 0; i < truck.cars.length; i++) {
+      var k = truck.cars[i];
+      var kw = k.bike ? 14 : 34;
+      var kh = k.bike ? 40 : 62;
+      if (Math.abs(k.x - truck.x) < kw / 2 + 14 && Math.abs(k.y - T_Y) < kh / 2 + 30) {
+        if (truck.shield) { truck.shield = false; truck.cars.splice(i, 1); truck.flash = { text: 'SAVED!', until: now + 1000 }; break; }
+        return truckOver(false);
+      }
+    }
+    var w = truckEarned(fr);
+    if (w > truck.won) {
+      truck.won = w;
+      var st = truckStops().filter(function (x) { return x.p === w; })[0];
+      truck.flash = { text: st.name + '! ' + w + '% OFF', until: now + 1300 };
+      if (ui.live) ui.live.textContent = st.name + ': ' + w + '% off unlocked.';
+    }
+    if (ui.score) ui.score.textContent = Math.floor(fr * 100) + '%';
+    if (ui.time) ui.time.textContent = truck.won + '%';
+    if (fr >= 1) {
+      if (!truck.wh) truck.wh = { y: -150 };
+      truck.wh.y += truck.speed * dt;
+      if (truck.wh.y + 120 >= T_Y - 10) return truckOver(true);
+    }
+    truckDraw(now);
+    truck.raf = schedule(truckFrame);
+  }
+  function truckOver(arrived) {
+    truckStop();
+    truck.st = 'over';
+    if (!arrived) truck.crash = true;
+    var progress = arrived ? 100 : Math.min(99, Math.floor((truck.dist / T_TRIP) * 100));
+    truckDraw();
+    setTimeout(function () { if (ui.back) end(progress); }, arrived ? 250 : 650);
+  }
+  function truckVehicle(ctx, k) {
+    ctx.save();
+    ctx.translate(k.x, k.y);
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 3;
+    if (k.bike) {
+      ctx.fillStyle = '#111';
+      flyRound(ctx, -4, -20, 8, 40, 4);
+      ctx.fill();
+      ctx.fillStyle = k.col;
+      ctx.beginPath(); ctx.arc(0, 2, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(0, 2, 4, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = 'rgba(0,0,0,.25)';
+      flyRound(ctx, -14, -27, 34, 62, 8); ctx.fill();
+      ctx.fillStyle = k.col;
+      flyRound(ctx, -17, -31, 34, 62, 9); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#BFE6FF';
+      flyRound(ctx, -12, 8, 24, 12, 3); ctx.fill(); ctx.stroke();
+      flyRound(ctx, -12, -20, 24, 9, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFE58A';
+      ctx.fillRect(-14, 27, 8, 4); ctx.fillRect(6, 27, 8, 4);
+    }
+    ctx.restore();
+  }
+  function truckTruck(ctx, x, y, accent) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(0,0,0,.25)';
+    flyRound(ctx, -20, -38, 44, 86, 8); ctx.fill();
+    ctx.fillStyle = accent;
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 3;
+    flyRound(ctx, -22, -10, 44, 56, 6); ctx.fill(); ctx.stroke();
+    // the product rides in the cargo box
+    if (photo) {
+      ctx.restore();
+      drawPhoto(ctx, x, y + 16, 26);
+      ctx.save();
+      ctx.translate(x, y);
+    } else {
+      ctx.fillStyle = '#fff';
+      flyRound(ctx, -12, 2, 24, 24, 4); ctx.fill(); ctx.stroke();
+      ctx.font = '16px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#000';
+      ctx.fillText(itemIcon(), 0, 14);
+    }
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 3;
+    ctx.fillStyle = '#fff';
+    flyRound(ctx, -18, -42, 36, 30, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#8FD3FF';
+    flyRound(ctx, -13, -38, 26, 10, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFE58A';
+    ctx.fillRect(-15, -44, 8, 4); ctx.fillRect(7, -44, 8, 4);
+    ctx.restore();
+  }
+  function truckDraw(now) {
+    var ctx = ui.canvas && ui.canvas.getContext ? safeCtx(ui.canvas) : null;
+    if (!ctx || !truck.cars) return;
+    var accent = (cfg && cfg.accentColor) || '#F5C518';
+    var fr = truck.dist / T_TRIP;
+    var t = now || 0;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#7CC46B';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#4E9A41';
+    for (var i = -1; i < 11; i++) {
+      var yy = i * 48 + truck.scroll;
+      ctx.beginPath(); ctx.arc(24, (yy % (H + 48)) - 24, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(336, ((yy + 24) % (H + 48)) - 24, 13, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#4A4F57';
+    ctx.fillRect(T_ROAD_L, 0, T_ROAD_W, H);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(T_ROAD_L, 0, 4, H);
+    ctx.fillRect(T_ROAD_L + T_ROAD_W - 4, 0, 4, H);
+    ctx.fillStyle = 'rgba(255,255,255,.8)';
+    for (var y = -48; y < H; y += 48) { ctx.fillRect(138, y + truck.scroll, 4, 26); ctx.fillRect(218, y + truck.scroll, 4, 26); }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    truckStops().forEach(function (st) {
+      if (st.at >= 1) return;
+      var ly = T_Y - 40 + (fr - st.at) * T_TRIP;
+      if (ly < -30 || ly > H + 30) return;
+      for (var x = T_ROAD_L; x < T_ROAD_L + T_ROAD_W; x += 16) { ctx.fillStyle = ((x - T_ROAD_L) / 16) % 2 ? '#111' : '#fff'; ctx.fillRect(x, ly, 16, 8); }
+      ctx.fillStyle = accent;
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 2;
+      flyRound(ctx, W / 2 - 56, ly - 28, 112, 22, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = inkOn(accent);
+      ctx.font = '800 12px system-ui, sans-serif';
+      ctx.fillText(st.name + ' · ' + st.p + '%', W / 2, ly - 17);
+    });
+    if (truck.wh) {
+      var y0 = truck.wh.y;
+      ctx.fillStyle = '#C9CED6';
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 3;
+      ctx.fillRect(T_ROAD_L - 30, y0, T_ROAD_W + 60, 120);
+      ctx.strokeRect(T_ROAD_L - 30, y0, T_ROAD_W + 60, 120);
+      ctx.fillStyle = '#E5484D';
+      ctx.beginPath(); ctx.moveTo(T_ROAD_L - 40, y0); ctx.lineTo(W / 2, y0 - 36); ctx.lineTo(T_ROAD_L + T_ROAD_W + 40, y0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#6B7280';
+      ctx.fillRect(T_LANES[0] - 30, y0 + 50, T_LANES[2] - T_LANES[0] + 60, 70);
+      ctx.strokeRect(T_LANES[0] - 30, y0 + 50, T_LANES[2] - T_LANES[0] + 60, 70);
+      ctx.fillStyle = '#111';
+      ctx.font = '900 16px system-ui, sans-serif';
+      ctx.fillText('WAREHOUSE', W / 2, y0 + 25);
+    }
+    truck.items.forEach(function (it) {
+      var x = T_LANES[it.lane];
+      ctx.fillStyle = '#000';
+      if (it.kind === 'star') {
+        ctx.font = '26px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+        ctx.fillText('⭐', x, it.y + Math.sin(t / 150 + it.y) * 2);
+      } else {
+        ctx.fillStyle = accent;
+        ctx.strokeStyle = '#111';
+        ctx.lineWidth = 3;
+        flyRound(ctx, x - 18, it.y - 18, 36, 36, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#000';
+        ctx.font = '22px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+        ctx.fillText('🎁', x, it.y + 1);
+      }
+    });
+    truck.cars.forEach(function (k) { truckVehicle(ctx, k); });
+    if (truck.shield) {
+      ctx.strokeStyle = 'rgba(120,200,255,.95)';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(truck.x, T_Y + 2, 34, 56, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(120,200,255,.18)';
+      ctx.fill();
+    }
+    truckTruck(ctx, truck.x, T_Y, accent);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (truck.crash) {
+      ctx.fillStyle = '#000';
+      ctx.font = '40px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+      ctx.fillText('💥', truck.x, T_Y - 46);
+    }
+    truck.pops.forEach(function (p) {
+      ctx.font = '900 18px system-ui, sans-serif';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#111';
+      ctx.strokeText(p.t, p.x, p.y);
+      ctx.fillStyle = '#FFE58A';
+      ctx.fillText(p.t, p.x, p.y);
+    });
+    // progress line on the right with a dot per stop
+    var bx = W - 14;
+    var top = 18;
+    var bot = H - 18;
+    ctx.fillStyle = 'rgba(0,0,0,.35)';
+    flyRound(ctx, bx - 5, top, 10, bot - top, 5); ctx.fill();
+    if (fr > 0) { ctx.fillStyle = accent; flyRound(ctx, bx - 5, bot - (bot - top) * fr, 10, Math.max(10, (bot - top) * fr), 5); ctx.fill(); }
+    truckStops().forEach(function (st) {
+      var sy = bot - (bot - top) * st.at;
+      ctx.fillStyle = fr >= st.at ? accent : '#fff';
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(bx, sy, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    });
+    if (truck.st === 'play' && truck.flash && t < truck.flash.until) flyText(ctx, truck.flash.text, 120, 24, accent);
   }
 
   // ── Fly the bag (phase 99) ── tap to keep the bag flying through the gaps; each gap counts; more gaps, more off.
@@ -1530,6 +1914,10 @@
       demoStart = Date.now();
       return Promise.resolve({ ok: true, roundId: hex, game: cfg.game || 'catch', duration: cfg.duration, playsLeft: 9 });
     }
+    if (path === '/finish' && cfg.game === 'truck') {
+      var prog = Math.min(100, Math.max(0, Math.floor(Number(body && body.score) || 0)));
+      return Promise.resolve({ ok: true, score: prog, percent: truckEarned(prog / 100) });
+    }
     if (path === '/finish' && cfg.game === 'fly') {
       var gaps = Math.min(flyTop(), Math.max(0, Math.floor(Number(body && body.score) || 0)));
       return Promise.resolve({ ok: true, score: gaps, percent: flyWon(gaps) });
@@ -1564,6 +1952,11 @@
         cfg.topPercent = Math.max.apply(null, cfg.flyPrizes.map(function (p) { return p.percent; }));
         cfg.duration = 0;
       }
+      if (cfg.game === 'truck') {
+        cfg.truckPrizes = cfg.truckPrizes || { first: 5, half: 10, warehouse: 15 };
+        cfg.topPercent = Number(cfg.truckPrizes.warehouse);
+        cfg.duration = 0;
+      }
       cfg.codeDays = cfg.codeDays || 7;
       renderStrip();
       loadPhoto();
@@ -1593,6 +1986,7 @@
     game: game,
     state: function () { return { cfg: cfg, round: round, open: !!ui.back }; },
     fly: fly,
+    truck: truck,
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

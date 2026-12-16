@@ -443,6 +443,91 @@ describe('auto-apply (phase 99)', () => {
   });
 });
 
+describe('Deliver the order (phase 113)', () => {
+  const TRUCK = { ...CFG, game: 'truck', duration: 0, topPercent: 15, truckPrizes: { first: 5, half: 10, warehouse: 15 } };
+  const RID = 'b'.repeat(32);
+  async function startTruck(finish) {
+    await load({ config: TRUCK, reply: { '/start': { ok: true, roundId: RID, game: 'truck', duration: 0, playsLeft: 2 }, '/finish': finish } });
+    btn('Play').click();
+    jest.useFakeTimers();
+    btn('Play').click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    jest.advanceTimersByTime(2500); // 3-2-1
+    return window.__ccfGame.truck;
+  }
+
+  test('strip and intro: the 3 stops with the seller\'s discounts; HUD is DELIVERED / DISCOUNT / STARS; ◀ ▶ buttons', async () => {
+    await load({ config: TRUCK });
+    expect(strip().textContent).toContain('Play & win extra 15% off');
+    expect(strip().textContent).toContain('Deliver your order · when you pay online');
+    btn('Play').click();
+    expect(card().textContent).toContain('Deliver the');
+    expect(card().textContent).toContain('First stop → 5%');
+    expect(card().textContent).toContain('Half way → 10%');
+    expect(card().textContent).toContain('Warehouse → 15%');
+    expect(document.querySelector('.ccf-pw-hud').textContent).toMatch(/DELIVERED0%DISCOUNT0%STARS0/);
+    expect(document.querySelector('canvas.ccf-pw-canvas.is-truck')).not.toBeNull();
+    expect(document.querySelectorAll('.ccf-pw-padbtn')).toHaveLength(2);
+  });
+
+  test('steering: buttons, arrow keys and the pointer move the truck between the 3 lanes', async () => {
+    const truck = await startTruck({ ok: true, score: 0, percent: 0 });
+    expect(truck.st).toBe('play');
+    expect(truck.lane).toBe(1);
+    document.querySelector('[aria-label="Move left"]').dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
+    expect(truck.lane).toBe(0);
+    document.querySelector('[aria-label="Move left"]').dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
+    expect(truck.lane).toBe(0);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(truck.lane).toBe(1);
+    const cv = document.querySelector('canvas.ccf-pw-canvas');
+    cv.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 480 });
+    const mv = new Event('pointermove', { bubbles: true }); mv.clientX = 350;
+    cv.dispatchEvent(mv);
+    expect(truck.lane).toBe(2);
+  });
+
+  test('a star counts; a gift box gives a shield that saves one crash', async () => {
+    const truck = await startTruck({ ok: true, score: 0, percent: 0 });
+    truck.items.push({ kind: 'star', lane: truck.lane, y: 360 });
+    jest.advanceTimersByTime(16);
+    expect(truck.stars).toBe(1);
+    expect(document.querySelector('.ccf-pw-hud').textContent).toContain('STARS1');
+    truck.items.push({ kind: 'gift', lane: truck.lane, y: 360 });
+    jest.advanceTimersByTime(16);
+    expect(truck.shield).toBe(true);
+    truck.cars.push({ lane: truck.lane, x: truck.x, y: 372, bike: false, v: 0, col: '#000' });
+    jest.advanceTimersByTime(16);
+    expect(truck.shield).toBe(false);
+    expect(truck.st).toBe('play');
+  });
+
+  test('a crash after half way sends the progress; the server reply decides the win', async () => {
+    const truck = await startTruck({ ok: true, score: 60, percent: 10 });
+    truck.dist = 5200 * 0.6;
+    truck.cars = [];
+    truck.items = [];
+    truck.cars.push({ lane: truck.lane, x: truck.x, y: 372, bike: true, v: 0, col: '#000' });
+    jest.advanceTimersByTime(16);
+    expect(truck.st).toBe('over');
+    jest.advanceTimersByTime(700);
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(calls[1]).toMatchObject({ path: '/finish', body: { roundId: RID, score: 60 } });
+    expect(card().textContent).toContain('half way');
+    expect(card().textContent).toContain('Extra 10% off');
+  });
+
+  test('a crash before the first stop: no prize, try again', async () => {
+    const truck = await startTruck({ ok: true, score: 5, percent: 0 });
+    truck.cars.push({ lane: truck.lane, x: truck.x, y: 372, bike: false, v: 0, col: '#000' });
+    jest.advanceTimersByTime(16);
+    jest.advanceTimersByTime(700);
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(card().textContent).toContain('Crash! You delivered');
+    expect(card().textContent).toContain('Reach the first stop for 5% off.');
+  });
+});
+
 describe('Fly the bag (phase 99)', () => {
   const FLY = {
     ...CFG, game: 'fly', duration: 0, topPercent: 20,

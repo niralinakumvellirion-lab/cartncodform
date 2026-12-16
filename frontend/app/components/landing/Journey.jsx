@@ -165,10 +165,10 @@ export default function Journey() {
         kicker="First visits"
         title="Turn new visitors into email sign-ups"
         text="A short game greets new visitors and gives them a real discount code. They stay longer, and you get their email in return."
-        points={['Seven games: three of luck, four of skill', 'You choose the discount for each prize', 'Your product photo inside the game']}
+        points={['Eight games: three of luck, five of skill', 'You choose the discount for each prize', 'Your product photo inside the game']}
       >
-        {/* All seven games at once, moving like the hero's phones, so visitors see there are games to play. */}
-        <WaveStream steps={GAMES} label="The seven Play and win games" />
+        {/* All eight games at once, moving like the hero's phones, so visitors see there are games to play. */}
+        <WaveStream steps={GAMES} label="The eight Play and win games" />
       </Chapter>
     </div>
   );

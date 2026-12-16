@@ -47,6 +47,7 @@ const GAMES = Object.freeze({
   cards: Object.freeze({ kind: 'cards', durationS: 0, minMs: 2500 }), // phase 83d: "Find the product"
   tap: Object.freeze({ kind: 'skill', durationS: 20, minMs: 17 * 1000 }), // phase 83f: "Tap the product", 20 s
   fly: Object.freeze({ kind: 'fly', durationS: 0, minMs: 0 }), // phase 99: "Fly the bag", no time limit
+  truck: Object.freeze({ kind: 'truck', durationS: 0, minMs: 0 }), // phase 113: "Deliver the order"
 });
 const GAME_KEYS = Object.freeze(Object.keys(GAMES));
 
@@ -97,6 +98,31 @@ function flyMaxGaps(elapsedMs) {
   if (t < FLY_FIRST_MS) return 0;
   return Math.min(FLY_MAX_GAPS, 1 + Math.floor((t - FLY_FIRST_MS) / FLY_GAP_MS));
 }
+/**
+ * Phase 113 — "Deliver the order": a truck drives up a road, dodging cars and bikes, to the warehouse. The seller sets
+ * the discount at the first stop (25% of the road), half way (50%) and the warehouse (100%); a crash keeps the last
+ * stop passed. The browser reports how far it got (0–100); the server caps that by the trip time. The storefront speed
+ * is 130 → 250 px/s over a 5200 px road (t(f) = 5200/120 · ln((130 + 120 f) / 130)); here the countdown is taken off
+ * with some slack and the time is stretched by 15%, so an honest trip always passes.
+ */
+const TRUCK_STOPS = Object.freeze([Object.freeze({ key: 'first', at: 25 }), Object.freeze({ key: 'half', at: 50 }), Object.freeze({ key: 'warehouse', at: 100 })]);
+const TRUCK_TRIP = 5200;
+const TRUCK_V0 = 130;
+const TRUCK_DV = 120;
+const TRUCK_LEAD_MS = 1500;
+/** Furthest % of the road a round of this length can really reach. */
+function truckMaxProgress(elapsedMs) {
+  const t = Math.max(0, (Number(elapsedMs) || 0) - TRUCK_LEAD_MS) / 1000 * 1.15;
+  const f = (TRUCK_V0 * (Math.exp((TRUCK_DV * t) / TRUCK_TRIP) - 1)) / TRUCK_DV;
+  return Math.max(0, Math.min(100, Math.floor(f * 100)));
+}
+/** Discount for the last stop passed; 0 = none. */
+function truckPrizeFor(progress, prizes) {
+  let percent = 0;
+  for (const st of TRUCK_STOPS) if (progress >= st.at) percent = Number(prizes && prizes[st.key]) || 0;
+  return percent;
+}
+
 /** Highest fly level reached; 0 = no prize. */
 function flyPrizeFor(gaps, levels) {
   let percent = 0;
@@ -135,6 +161,7 @@ const DEFAULTS = Object.freeze({
   playsPerDay: 3,
   cardLevels: Object.freeze({ easy: 5, normal: 10, hard: 15 }),
   cardSmall: 3,
+  truckPrizes: Object.freeze({ first: 5, half: 10, warehouse: 15 }),
   flyPrizes: Object.freeze([
     Object.freeze({ gaps: 5, percent: 5 }),
     Object.freeze({ gaps: 10, percent: 10 }),
@@ -228,6 +255,15 @@ function sanitizeSettings(input) {
     if (fly[i].percent <= fly[i - 1].percent) return { ok: false, error: 'More gaps must give a bigger discount.' };
   }
   s.flyPrizes = fly;
+
+  // Phase 113: Deliver the order (first stop < half way < warehouse).
+  const tp = src.truckPrizes && typeof src.truckPrizes === 'object' ? src.truckPrizes : DEFAULTS.truckPrizes;
+  const first = intIn(tp.first, 1, PERCENT_MAX);
+  const half = intIn(tp.half, 1, PERCENT_MAX);
+  const warehouse = intIn(tp.warehouse, 1, PERCENT_MAX);
+  if (first == null || half == null || warehouse == null) return { ok: false, error: `Delivery discounts must be 1 to ${PERCENT_MAX}%.` };
+  if (!(first < half && half < warehouse)) return { ok: false, error: 'Further along must give more: First stop < Half way < Warehouse.' };
+  s.truckPrizes = { first, half, warehouse };
   return { ok: true, settings: s };
 }
 
@@ -237,8 +273,8 @@ function publicSettings(doc) {
   for (const k of Object.keys(DEFAULTS)) {
     const v = d[k];
     out[k] = v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)
-      ? (k === 'prizes' ? DEFAULTS.prizes.map((p) => ({ ...p })) : k === 'flyPrizes' ? DEFAULTS.flyPrizes.map((p) => ({ ...p })) : k === 'cardLevels' ? { ...DEFAULTS.cardLevels } : DEFAULTS[k])
-      : (k === 'prizes' ? v.map((p) => ({ minScore: p.minScore, percent: p.percent })) : k === 'flyPrizes' ? v.map((p) => ({ gaps: p.gaps, percent: p.percent })) : k === 'cardLevels' ? { easy: v.easy, normal: v.normal, hard: v.hard } : v);
+      ? (k === 'prizes' ? DEFAULTS.prizes.map((p) => ({ ...p })) : k === 'flyPrizes' ? DEFAULTS.flyPrizes.map((p) => ({ ...p })) : k === 'cardLevels' ? { ...DEFAULTS.cardLevels } : k === 'truckPrizes' ? { ...DEFAULTS.truckPrizes } : DEFAULTS[k])
+      : (k === 'prizes' ? v.map((p) => ({ minScore: p.minScore, percent: p.percent })) : k === 'flyPrizes' ? v.map((p) => ({ gaps: p.gaps, percent: p.percent })) : k === 'cardLevels' ? { easy: v.easy, normal: v.normal, hard: v.hard } : k === 'truckPrizes' ? { first: v.first, half: v.half, warehouse: v.warehouse } : v);
   }
   return out;
 }
@@ -303,11 +339,12 @@ async function storefrontConfig(shopDomain) {
     buttonText: s.buttonText,
     accentColor: s.accentColor,
     prizes: s.prizes,
-    topPercent: s.game === 'cards' ? s.cardLevels.hard : s.game === 'fly' ? Math.max(...s.flyPrizes.map((p) => p.percent)) : Math.max(...s.prizes.map((p) => p.percent)),
+    topPercent: s.game === 'cards' ? s.cardLevels.hard : s.game === 'fly' ? Math.max(...s.flyPrizes.map((p) => p.percent)) : s.game === 'truck' ? s.truckPrizes.warehouse : Math.max(...s.prizes.map((p) => p.percent)),
     // Phase 83d: each level's discount and number of swaps, and the small card.
     levels: Object.fromEntries(Object.keys(CARD_LEVELS).map((k) => [k, { percent: s.cardLevels[k], swaps: CARD_LEVELS[k].swaps }])),
     cardSmall: s.cardSmall,
     flyPrizes: s.flyPrizes, // phase 99
+    truckPrizes: s.truckPrizes, // phase 113
     duration: gameOf(s.game).durationS,
     codeDays: s.codeDays,
   };
@@ -360,6 +397,18 @@ async function finishRound({ shop, sessionId, roundId, score, pick, now = new Da
     const pct = !st.enabled ? 0 : card === 'product' ? st.cardLevels[lvl] : card === 'small' ? st.cardSmall : 0;
     await GameRound.updateOne({ _id: round._id, finishedAt: null }, { $set: { finishedAt: now, score: 0, percent: pct, pick: slot } });
     return { status: 200, body: { ok: true, score: 0, percent: pct, card, layout: round.cards } };
+  }
+  if (round.game === 'truck') {
+    // Phase 113: how far the truck got, capped by how long the trip really took.
+    const elapsedT = now.getTime() - round.startedAt.getTime();
+    if (elapsedT > MAX_ROUND_MS) return fail(400, 'This round has expired. Play again!');
+    const rawT = Number(score);
+    if (!Number.isFinite(rawT) || rawT < 0) return fail(400, 'Bad score');
+    const stT = await getSettings(shop);
+    const progress = Math.min(Math.floor(rawT), 100, truckMaxProgress(elapsedT));
+    const pctT = stT.enabled ? truckPrizeFor(progress, stT.truckPrizes) : 0;
+    await GameRound.updateOne({ _id: round._id, finishedAt: null }, { $set: { finishedAt: now, score: progress, percent: pctT } });
+    return { status: 200, body: { ok: true, score: progress, percent: pctT } };
   }
   if (round.game === 'fly') {
     // Phase 99: gaps passed, capped by how long the round really lasted and by the top level.
@@ -667,5 +716,6 @@ module.exports = {
   sanitizeSettings, publicSettings, getSettings, saveSettings, gameAllowed, prizeFor,
   storefrontConfig, startRound, finishRound, claimCode, GAMES, GAME_KEYS, pickLuckPrize, CARD_LEVELS, planShuffle, cardMinMs,
   flyMaxGaps, flyPrizeFor, FLY_MAX_GAPS, FLY_MAX_LEVELS,
+  truckMaxProgress, truckPrizeFor, TRUCK_STOPS,
   recordGameCodeUse, cleanupExpiredGameCodes, gameStats, _resetRateLimits,
 };
