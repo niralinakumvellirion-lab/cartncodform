@@ -1067,6 +1067,11 @@ router.post('/app-uninstalled', (req, res) => handleAppUninstalled(req, res));
  * compliance topics to a single endpoint; dispatch by X-Shopify-Topic.
  */
 router.post('/compliance', (req, res) => {
+  // HMAC first, whatever the topic: a bad signature is always 401 (Shopify's automated check).
+  if (!verifyWebhookHmac(req.rawBody || '', req.get('X-Shopify-Hmac-Sha256'), req.get('X-Shopify-Shop-Domain'))) {
+    console.warn('[gdpr] compliance webhook rejected - invalid HMAC');
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
   const topic = req.get('X-Shopify-Topic') || '';
   if (topic === 'customers/data_request') {
     return handleCustomersDataRequest(req, res);
