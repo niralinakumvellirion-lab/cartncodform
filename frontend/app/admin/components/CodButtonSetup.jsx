@@ -48,7 +48,10 @@ export default function CodButtonSetup({ shop, seenAt = null }) {
   const [tab, setTab] = useState('theme'); // theme · canvas
   const [copied, setCopied] = useState('');
   const boxRef = useRef(null);
-  const href = addProductBlockUrl(shop, 'cod-button');
+  const live = !!seenLabel(seenAt);
+  // Phase 112d: once live, open the editor without adding another block (each deep link adds one more).
+  const addHref = addProductBlockUrl(shop, 'cod-button');
+  const editorHref = live ? addHref.split('&addAppBlockId=')[0] : addHref;
 
   async function copy() {
     try {
@@ -80,23 +83,30 @@ export default function CodButtonSetup({ shop, seenAt = null }) {
 
       {tab === 'theme' ? (
         <div role="tabpanel" aria-label="Theme editor">
-          <ol style={ui.steps}>
-            <li>Click <strong>Add to product page</strong>. Your theme editor opens with the <strong>COD order button</strong> block added.</li>
-            <li>Drag it under the Add to cart button.</li>
-            <li>Click <strong>Save</strong> in the theme editor.</li>
-          </ol>
-          {href ? (
+          {live ? (
+            <p style={ui.liveText}>
+              Your COD button is on your store. To change its text or colour, open the theme editor, click the
+              <strong> COD order button</strong> block, then <strong>Save</strong> and close that tab.
+            </p>
+          ) : (
+            <ol style={ui.steps}>
+              <li>Click <strong>Add to product page</strong>. The theme editor opens in a new tab with the <strong>COD order button</strong> block added.</li>
+              <li>Drag it under the Add to cart button and click <strong>Save</strong>.</li>
+              <li><strong>Close that tab</strong>. You are back on this page and the status turns Live.</li>
+            </ol>
+          )}
+          {editorHref ? (
             <a
-              href={href}
+              href={editorHref}
               target="_blank"
               rel="noreferrer"
               style={ui.btn}
-              // Phase 112c: a new tab, so this COD page stays open and shows Live when the seller comes back
-              // (in the same tab, the editor's back arrow goes to the app's dashboard).
-              onClick={(e) => { if (typeof window !== 'undefined' && window.open(href, '_blank')) e.preventDefault(); }}
-            >Add to product page ↗</a>
+              // Phase 112c: a new tab, so this COD page stays open and shows Live when the seller comes back.
+              onClick={(e) => { if (typeof window !== 'undefined' && window.open(editorHref, '_blank')) e.preventDefault(); }}
+            >{live ? 'Open theme editor ↗' : 'Add to product page ↗'}</a>
           ) : null}
-          <p style={ui.note}>Saved it? Come back to this tab: the status above turns Live in a few seconds.</p>
+          {/* Phase 112d: Shopify's back arrow in the editor always goes to Online Store › Themes (no way to change it). */}
+          <p style={ui.note}>The back arrow in the theme editor goes to Online Store, not here: close the tab instead.</p>
         </div>
       ) : (
         <div role="tabpanel" aria-label="Canvas (Sidekick)">
@@ -112,7 +122,7 @@ export default function CodButtonSetup({ shop, seenAt = null }) {
           </div>
         </div>
       )}
-      <p style={ui.note}>The status turns Live the first time a shopper (or you) opens the COD form on your store.</p>
+      {live ? null : <p style={ui.note}>The status turns Live as soon as the COD button shows on your store.</p>}
     </section>
   );
 }
@@ -133,4 +143,5 @@ const ui = {
   copyRow: { display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' },
   copied: { fontSize: 13, color: '#0C5132', fontWeight: 600 },
   note: { fontSize: 12.5, color: '#6B7280', margin: '12px 0 0' },
+  liveText: { fontSize: 13.5, color: '#374151', lineHeight: 1.6, margin: '10px 0 12px' },
 };

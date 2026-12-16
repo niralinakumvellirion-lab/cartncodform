@@ -138,3 +138,19 @@ describe('Phase 112c', () => {
     await waitFor(() => expect(row).toHaveTextContent('Live · seen today'));
   });
 });
+
+describe('Phase 112d', () => {
+  it('not live: 3 steps end with "Close that tab"; link adds the block', () => {
+    render(<CodButtonSetup shop={SHOP} />);
+    expect(screen.getByText(/Close that tab/)).toBeInTheDocument();
+    expect(screen.getByText(/back arrow in the theme editor goes to Online Store/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Add to product page/ }).getAttribute('href')).toContain('template=product');
+  });
+
+  it('live: "Open theme editor" without adding another block', () => {
+    render(<CodButtonSetup shop={SHOP} seenAt={new Date().toISOString()} />);
+    const link = screen.getByRole('link', { name: /Open theme editor/ });
+    expect(link.getAttribute('href')).toBe(`https://${SHOP}/admin/themes/current/editor?template=product`);
+    expect(screen.queryByRole('link', { name: /Add to product page/ })).toBeNull();
+  });
+});
