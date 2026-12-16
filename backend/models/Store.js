@@ -19,6 +19,9 @@ const storeSchema = new mongoose.Schema({
   },
   // The store currency (ISO 4217, e.g. INR, USD) for money shown in the admin. Read from Shopify.
   currencyCode: { type: String, default: null },
+  // Phase 112 — last time a shopper opened the COD form on the store (signed App Proxy). Shows the seller
+  // "Live on your store" whether the button came from the theme block or a Canvas (Sidekick) link.
+  codFormSeenAt: { type: Date, default: null },
   timezone: {
     type: String,
     default: 'Asia/Kolkata',

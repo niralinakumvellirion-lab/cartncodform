@@ -3,8 +3,7 @@
 import InlineStyle from '../../components/InlineStyle';
 import React, { useEffect, useState } from 'react';
 import { apiGet } from '../../../lib/api';
-import { addProductBlockUrl } from '../../../lib/themeEditor';
-import ThemeBlockSetup from '../components/ThemeBlockSetup';
+import CodButtonSetup, { seenLabel } from '../components/CodButtonSetup';
 import CodOrders from './CodOrders';
 import PrepaidOffer from './PrepaidOffer';
 import PartialCod from './PartialCod';
@@ -45,7 +44,13 @@ export default function CodHome({ shop }) {
   useEffect(loadPartial, [shop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (view === 'partial') {
-    return <PartialCod shop={shop} onBack={() => { setView('home'); loadPartial(); }} />;
+    return (
+      <PartialCod
+        shop={shop}
+        onBack={() => { setView('home'); loadPartial(); }}
+        onSetupButton={() => { setView('home'); setOpen('button'); loadPartial(); }}
+      />
+    );
   }
 
   if (view === 'prepaid') {
@@ -66,7 +71,8 @@ export default function CodHome({ shop }) {
     : !s ? 'Loading…'
       : !s.enabled ? 'Off · give shoppers a discount for paying online'
         : `On · ${s.discountType === 'fixed' ? `${fmt(Number(s.value) || 0)} off` : `${s.value}% off`} when they pay online`;
-  const themeHref = addProductBlockUrl(shop, 'cod-button');
+  // Phase 112: the COD form was opened on the store (from /api/partial-cod, which every plan can read).
+  const liveSeen = (partial && partial.codFormSeenAt) || null;
   const ps = partial && partial.settings;
   const partialLocked = !!(partial && partial.allowed === false);
   const partialSummary = partialLocked
@@ -86,13 +92,13 @@ export default function CodHome({ shop }) {
       <section className="cod-card" aria-label="Setup checklist">
         <h2 className="cod-title">Set up in 3 steps</h2>
         <ol className="cod-checks">
-          <li>
-            <span className="cod-mark" aria-hidden="true">1</span>
+          <li className={liveSeen ? 'is-done' : ''}>
+            <span className="cod-mark" aria-hidden="true">{liveSeen ? '✓' : '1'}</span>
             <span className="cod-checklabel">
-              Add the COD button to your product page
-              <span className="cod-help">Do this once in your theme editor, then click Save there.</span>
+              Add the COD button to your product page{liveSeen ? <span className="cod-sr"> (done)</span> : null}
+              <span className="cod-help">{liveSeen ? `Live on your store · seen ${seenLabel(liveSeen)}.` : 'With your theme editor or Canvas (Sidekick).'}</span>
             </span>
-            {themeHref && <a href={themeHref} target="_blank" rel="noreferrer" className="cod-checkbtn">Add to product page ↗</a>}
+            {!liveSeen && <button type="button" className="cod-checkbtn" aria-label="Set up the COD button" onClick={() => setOpen('button')}>Set up</button>}
           </li>
           <li className={orderCount ? 'is-done' : ''}>
             <span className="cod-mark" aria-hidden="true">{orderCount ? '✓' : '2'}</span>
@@ -119,20 +125,17 @@ export default function CodHome({ shop }) {
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="8" width="18" height="8" rx="4" /><path d="M8 12h8" /></svg>
             </span>
             <span className="cod-rowcopy">
-              <span className="cod-rowtitle">COD button on your store</span>
-              <span className="cod-rowsummary">Under the Add to cart button · text and colour are set in your theme editor</span>
+              <span className="cod-rowtitle">
+                COD button on your store
+                {liveSeen ? <span className="cod-badge">Live</span> : null}
+              </span>
+              <span className="cod-rowsummary">{liveSeen ? `Live · seen ${seenLabel(liveSeen)} · theme editor or Canvas` : 'Not live yet · add it with your theme editor or Canvas (Sidekick)'}</span>
             </span>
             <span className="cod-rowaction">{open === 'button' ? 'Close' : 'Edit'}</span>
           </button>
           {open === 'button' && (
             <div className="cod-rowbody">
-              <ThemeBlockSetup
-                shop={shop}
-                handle="cod-button"
-                blockName="COD order button"
-                place="under the Add to cart button"
-                whenLive="It opens your COD form over the product page, with the option the shopper picked and the quantity filled in."
-              />
+              <CodButtonSetup shop={shop} seenAt={liveSeen} />
             </div>
           )}
         </div>

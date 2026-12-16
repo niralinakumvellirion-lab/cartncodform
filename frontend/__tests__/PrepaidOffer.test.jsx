@@ -417,9 +417,9 @@ describe('Cash on delivery page (phase 52)', () => {
     expect(screen.getByRole('region', { name: 'Setup checklist' })).toHaveTextContent('Add the COD button to your product page');
     expect(screen.getByText('ORDERS LIST')).toBeInTheDocument();
     expect(screen.queryByRole('tab')).toBeNull();
-    // the COD button row opens the theme steps
+    // the COD button row opens the setup (theme editor or Canvas, phase 112)
     fireEvent.click(screen.getByRole('button', { name: 'COD button on your store' }));
-    expect(screen.getByRole('heading', { name: 'Show it on your store' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Put the COD button on your store' })).toBeInTheDocument();
     // the offer opens as its own page
     fireEvent.click(screen.getByRole('button', { name: 'Prepaid offer' }));
     expect(await screen.findByText('Prepaid orders')).toBeInTheDocument();

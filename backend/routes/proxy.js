@@ -12,6 +12,7 @@ const { verifyProxySignature } = require('../utils/shopify');
 const { isAtLimit, newSubscriberBlocked, SUBSCRIBER_LIMIT_BODY } = require('../utils/planUsage');
 const { getSettings: getPrepaidSettings, offerAllowed: prepaidAllowed, createPrepaidCheckout } = require('../utils/prepaidOffer');
 const { codOrderMoney } = require('../services/codPricing');
+const { markCodFormSeen } = require('../utils/codFormSeen');
 const { formBoot: partialCodBoot, createAdvanceOrder, advanceForOrder } = require('../utils/partialCod');
 
 // Readable text on the prepaid button: dark text on a light colour, white otherwise.
@@ -535,6 +536,9 @@ router.get('/cod-form', async (req, res) => {
 
   const priceNum = Number(price);
   const priceLabel = price && !Number.isNaN(priceNum) ? priceNum.toFixed(2) : '—';
+
+  // Phase 112: the button is live on the store (theme block or a Canvas link). Not awaited.
+  markCodFormSeen(shop);
 
   // The store's plan allows a set number of COD orders a month (utils/plans.js).
   if (await isAtLimit(shop, 'codOrders')) {

@@ -1,0 +1,109 @@
+/**
+ * Phase 112 — put the COD button on the store: Theme editor / Canvas (Sidekick) tabs, the copy prompt and
+ * "Live on your store". Mocks: __mocks__/api.js (apiGet, apiSend).
+ */
+import React from 'react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { apiGet } from '../../../lib/api';
+import CodButtonSetup, { CANVAS_PROMPT, seenLabel } from '../app/admin/components/CodButtonSetup';
+import CodHome from '../app/admin/screens/CodHome';
+import PartialCod from '../app/admin/screens/PartialCod';
+
+jest.mock('../app/admin/screens/CodOrders', () => () => <div>ORDERS LIST</div>);
+
+const SHOP = 'cb.myshopify.com';
+const partialReply = (over = {}, s = {}) => ({
+  settings: { enabled: false, advanceType: 'fixed', value: 99, maxAdvance: 0, mustAbove: 0, keyId: '', hasSecret: false, mode: '', ...s },
+  allowed: true, inr: true, planName: 'Starter', upgradePlanName: 'Starter', upgradeUrl: 'x', codFormSeenAt: null, ...over,
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  window.history.pushState({}, '', `/admin/cod?shop=${SHOP}&host=h`);
+});
+
+describe('seenLabel', () => {
+  const now = new Date(2026, 11, 16, 12, 0);
+  it('today / yesterday / a date', () => {
+    expect(seenLabel(new Date(2026, 11, 16, 9, 0), now)).toBe('today');
+    expect(seenLabel(new Date(2026, 11, 15, 23, 0), now)).toBe('yesterday');
+    expect(seenLabel(new Date(2026, 11, 2), now)).toMatch(/2 Dec/);
+    expect(seenLabel(null, now)).toBe('');
+  });
+});
+
+describe('CodButtonSetup', () => {
+  it('Theme editor tab: steps and the deep link', () => {
+    render(<CodButtonSetup shop={SHOP} />);
+    expect(screen.getByRole('tab', { name: 'Theme editor' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('link', { name: /Add to product page/ })).toBeInTheDocument();
+    expect(screen.getByTestId('cod-live')).toHaveTextContent('Not live yet');
+  });
+
+  it('Canvas tab: the prompt links to the COD form, and Copy puts it on the clipboard', async () => {
+    const writeText = jest.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(<CodButtonSetup shop={SHOP} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Canvas (Sidekick)' }));
+    const box = screen.getByLabelText('Prompt for Sidekick');
+    expect(box.value).toContain('/apps/cartncodform/cod-form');
+    for (const k of ['productName', 'price', 'productId', 'variantId', 'quantity']) expect(box.value).toContain(`- ${k}:`);
+    expect(box.value).not.toMatch(/\{\{|\{%/); // no theme code (App Review 5.1.2)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(CANVAS_PROMPT));
+    expect(await screen.findByText('Copied. Paste it in Sidekick.')).toBeInTheDocument();
+  });
+
+  it('clipboard blocked: the prompt is selected for Ctrl+C', async () => {
+    Object.assign(navigator, { clipboard: { writeText: jest.fn(async () => { throw new Error('blocked'); }) } });
+    render(<CodButtonSetup shop={SHOP} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Canvas (Sidekick)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy prompt' }));
+    expect(await screen.findByText(/Press Ctrl\+C/)).toBeInTheDocument();
+  });
+
+  it('seen on the store -> Live', () => {
+    render(<CodButtonSetup shop={SHOP} seenAt={new Date().toISOString()} />);
+    expect(screen.getByTestId('cod-live')).toHaveTextContent('✓ Live on your store · seen today');
+  });
+});
+
+describe('COD page', () => {
+  function mockApi(partial) {
+    apiGet.mockImplementation(async (url) => (url.startsWith('/api/partial-cod/')
+      ? partial
+      : { settings: { enabled: false, discountType: 'percent', value: 5 }, allowed: true }));
+  }
+
+  it('not live: step 1 "Set up" opens the setup card with both tabs', async () => {
+    mockApi(partialReply());
+    render(<CodHome shop={SHOP} />);
+    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Set up the COD button' }));
+    expect(await screen.findByRole('tab', { name: 'Canvas (Sidekick)' })).toBeInTheDocument();
+  });
+
+  it('live: step 1 is done and the row says Live', async () => {
+    mockApi(partialReply({ codFormSeenAt: new Date().toISOString() }));
+    render(<CodHome shop={SHOP} />);
+    const row = screen.getByRole('button', { name: 'COD button on your store' });
+    await waitFor(() => expect(row).toHaveTextContent('Live · seen today'));
+    expect(screen.getByText(/Live on your store · seen today\./)).toBeInTheDocument();
+  });
+});
+
+describe('Partial COD page: "On your store" on the right', () => {
+  it('not live: says to add the button first, even with the switch off', async () => {
+    apiGet.mockResolvedValue(partialReply());
+    render(<PartialCod shop={SHOP} onBack={() => {}} />);
+    expect(await screen.findByText(/Add the COD button to your product page first/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set up the COD button →' })).toBeInTheDocument();
+  });
+
+  it('live and on: Completed', async () => {
+    apiGet.mockResolvedValue(partialReply({ codFormSeenAt: new Date().toISOString() }, { enabled: true }));
+    render(<PartialCod shop={SHOP} />);
+    expect(await screen.findByText(/Completed: shoppers see Partial COD/)).toBeInTheDocument();
+    expect(screen.getByTestId('cod-live')).toHaveTextContent('Live on your store');
+  });
+});

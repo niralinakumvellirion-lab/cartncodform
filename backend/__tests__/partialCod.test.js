@@ -385,3 +385,33 @@ describe('Phase 111b — store switched to rupees after install', () => {
     expect((await Store.findOne({ shopDomain: SHOP }).lean()).currencyCode).toBe('INR');
   });
 });
+
+describe('Phase 112 — "Live on your store"', () => {
+  const { markCodFormSeen, EVERY_MS } = require('../utils/codFormSeen');
+
+  it('opening the COD form on the store saves the time; the settings page returns it', async () => {
+    await starter();
+    expect((await req('GET', `/api/partial-cod/${SHOP}`)).body.codFormSeenAt).toBeNull();
+    const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Choli', price: '1000', productId: PID });
+    await realFetch(`${base}/apps/cartncodform/cod-form?${q}`).then((r) => r.text());
+    await new Promise((r) => setTimeout(r, 50)); // saved without waiting
+    const seen = (await req('GET', `/api/partial-cod/${SHOP}`)).body.codFormSeenAt;
+    expect(seen).toBeTruthy();
+  });
+
+  it('a bad signature does not count', async () => {
+    await starter();
+    const q = new URLSearchParams({ shop: SHOP, signature: 'bad', productName: 'Choli', price: '1000' });
+    await realFetch(`${base}/apps/cartncodform/cod-form?${q}`).then((r) => r.text());
+    expect((await Store.findOne({ shopDomain: SHOP }).lean()).codFormSeenAt).toBeNull();
+  });
+
+  it('saved at most once an hour', async () => {
+    await starter();
+    const t0 = new Date('2026-12-16T10:00:00Z');
+    expect(await markCodFormSeen(SHOP, t0)).toBe(true);
+    expect(await markCodFormSeen(SHOP, new Date(t0.getTime() + 10 * 60 * 1000))).toBe(false);
+    expect(await markCodFormSeen(SHOP, new Date(t0.getTime() + EVERY_MS + 1000))).toBe(true);
+    expect(await markCodFormSeen('not a shop')).toBe(false);
+  });
+});

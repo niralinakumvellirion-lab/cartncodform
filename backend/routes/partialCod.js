@@ -21,6 +21,8 @@ async function payload(store) {
     planName: PLANS[tierOf(store)].name,
     upgradePlanName: upgradePlanName(),
     upgradeUrl: managedPricingUrl(store.shopDomain),
+    // Phase 112: last time the COD form opened on the store (null = not live yet).
+    codFormSeenAt: store.codFormSeenAt || null,
   };
 }
 

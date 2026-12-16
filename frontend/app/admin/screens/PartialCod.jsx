@@ -2,8 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
+import { LiveStatus } from '../components/CodButtonSetup';
 
-const ACCENT = '#4F46E5';
+const ACCENT = '#303030'; // admin buttons are dark, no purple (adminLook test)
 const SAMPLE_TOTAL = 1000;
 
 /** Same rule as backend/utils/partialCod.computeAdvance (whole rupees; 0 = no part payment for this order). */
@@ -102,7 +103,7 @@ function Preview({ s, total }) {
 }
 
 /** Phase 111 — Partial COD settings: advance amount and the seller's Razorpay keys. */
-export default function PartialCod({ shop, onBack = null }) {
+export default function PartialCod({ shop, onBack = null, onSetupButton = null }) {
   const [data, setData] = useState(null);
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
@@ -317,9 +318,26 @@ export default function PartialCod({ shop, onBack = null }) {
           ) : null}
         </div>
 
-        {form.enabled ? (
-        <aside style={ui.side} aria-label="Preview">
+        <aside style={ui.side} aria-label="On your store and preview">
           <div style={ui.sticky}>
+            {/* Phase 112: is the COD form (with Partial COD inside) live on the store? */}
+            <div style={ui.liveCard} aria-label="On your store">
+              <div style={ui.sideRow}>
+                <span style={ui.sideHead}>On your store</span>
+                <LiveStatus seenAt={data.codFormSeenAt} />
+              </div>
+              <p style={ui.liveText}>
+                {!data.codFormSeenAt
+                  ? 'Add the COD button to your product page first (theme editor or Canvas). Partial COD shows inside that form.'
+                  : data.settings.enabled
+                    ? 'Completed: shoppers see Partial COD in your COD form.'
+                    : 'The COD button is live. Turn Partial COD on and save to show it in the form.'}
+              </p>
+              {!data.codFormSeenAt && (onSetupButton || onBack) ? (
+                <button type="button" onClick={onSetupButton || onBack} style={ui.liveLink}>Set up the COD button →</button>
+              ) : null}
+            </div>
+            {form.enabled ? (<>
             <div style={ui.sideRow}>
               <span style={ui.sideHead}>Preview</span>
               <label style={ui.sampleLabel}>
@@ -331,9 +349,9 @@ export default function PartialCod({ shop, onBack = null }) {
               </label>
             </div>
             <Preview s={form} total={total} />
+            </>) : null}
           </div>
         </aside>
-        ) : null}
       </div>
     </div>
   );
@@ -384,6 +402,9 @@ const ui = {
   tipTitle: { display: 'block', color: '#111827', fontSize: 13, marginBottom: 2 },
   side: { flex: '0 1 360px', minWidth: 280, alignSelf: 'stretch' },
   sticky: { position: 'sticky', top: 16 },
+  liveCard: { background: '#fff', border: '1px solid #E5E7EB', borderRadius: 12, padding: '12px 14px', marginBottom: 16 },
+  liveText: { fontSize: 13, color: '#4B5563', margin: '2px 0 0', lineHeight: 1.5 },
+  liveLink: { background: 'none', border: 0, padding: 0, marginTop: 8, color: '#005BD3', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' },
   sideHead: { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#6B7280' },
   sideRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
   sampleLabel: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#6B7280', fontWeight: 600 },
