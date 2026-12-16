@@ -183,7 +183,7 @@ export function ConnectWhatsAppButton({ shop, config, label = 'Connect WhatsApp'
     return () => window.removeEventListener('message', onMessage);
   }, []);
 
-  async function finish(code) {
+  async function finish(code, pageUrl) {
     // Meta's popup message names the account and number. It does not come when the seller continues with
     // earlier settings: then the server reads both from the sign-in.
     const info = await waitFor(() => (session.current && session.current.kind === 'finish' ? session.current : null), SESSION_INFO_WAIT_MS);
@@ -193,6 +193,7 @@ export function ConnectWhatsAppButton({ shop, config, label = 'Connect WhatsApp'
         wabaId: (info && info.wabaId) || '',
         phoneNumberId: (info && info.phoneNumberId) || '',
         flow: (info && info.flow) || 'cloud',
+        pageUrl,
       });
     } catch (e) {
       setErr(e.message || 'Could not connect. Try again.');
@@ -206,12 +207,14 @@ export function ConnectWhatsAppButton({ shop, config, label = 'Connect WhatsApp'
     setErr('');
     session.current = null;
     setBusy(true);
+    // Meta ties the sign-in code to this page's address (the SDK sends it along), so the server needs it.
+    const pageUrl = window.location.href;
     // FB.login must run straight from the click (popup blockers) and takes a plain callback, not an async one.
     window.FB.login(
       (response) => {
         const code = response && response.authResponse && response.authResponse.code;
         if (code) {
-          finish(code);
+          finish(code, pageUrl);
           return;
         }
         const s = session.current;

@@ -191,7 +191,7 @@ function isRedirectMismatch(err) {
   return Number(err.subcode) === 36008 || /redirect_uri/i.test(String(err.title || ''));
 }
 
-async function exchangeCode({ code, appId, appSecret }) {
+async function exchangeCode({ code, appId, appSecret, pageUrl = null }) {
   if (typeof code !== 'string' || code.length < 10 || code.length > 2048 || /\s/.test(code)) {
     throw new WhatsAppApiError(null, 'invalid code');
   }
@@ -207,15 +207,22 @@ async function exchangeCode({ code, appId, appSecret }) {
       throw graphError(err);
     }
   };
+  // Meta ties the code to a redirect_uri. First as Meta's Embedded Signup docs show (none); then the page
+  // the button was on (the JS SDK sends it as fallback_redirect_uri); then empty, as Facebook's server SDK
+  // swaps JS SDK codes. Move on only for Meta's "redirect_uri is not identical" (100 / 36008): a refused
+  // try does not use up the code.
+  const tries = [{ via: 'none', extra: {} }];
+  if (typeof pageUrl === 'string' && pageUrl) tries.push({ via: 'page', extra: { redirect_uri: pageUrl } });
+  tries.push({ via: 'empty', extra: { redirect_uri: '' } });
   let data;
-  try {
-    // As Meta's Embedded Signup docs show: no redirect_uri.
-    data = await swap({});
-  } catch (err) {
-    // The JS SDK's dialog used its own redirect_uri; Facebook's server SDK swaps such codes with an empty
-    // one. Only for Meta's "redirect_uri is not identical" refusal (100 / 36008), and only once.
-    if (!isRedirectMismatch(err)) throw err;
-    data = await swap({ redirect_uri: '' });
+  for (let i = 0; i < tries.length; i += 1) {
+    try {
+      data = await swap(tries[i].extra);
+      if (i > 0) console.log(`[whatsapp-cloud] code exchange worked with redirect_uri: ${tries[i].via}`);
+      break;
+    } catch (err) {
+      if (!isRedirectMismatch(err) || i === tries.length - 1) throw err;
+    }
   }
   const token = data && typeof data.access_token === 'string' ? data.access_token : '';
   if (!token) throw new WhatsAppApiError(null, 'no access token in the reply');
