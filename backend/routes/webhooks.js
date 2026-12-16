@@ -2,7 +2,6 @@ const express = require('express');
 const AbandonedCustomer = require('../models/AbandonedCustomer');
 const Store = require('../models/Store');
 const { verifyWebhookHmac } = require('../utils/shopify');
-const { sendAbandonedCartEmail } = require('../utils/email');
 const { sendPushToStore, sendPushToCustomers } = require('../utils/pushNotification');
 const PushClick = require('../models/PushClick');
 const StorefrontEvent = require('../models/StorefrontEvent');
@@ -215,11 +214,8 @@ async function handleWebhook(source, req, res) {
       await whatsappAuto.queueAbandonedCart(shopDomain, req.body);
     }
 
-    // Fire the abandoned-cart reminder email if we have an address to send to.
-    if (savedCustomer && savedCustomer.email) {
-      sendAbandonedCartEmail(savedCustomer);
-      console.log(`Abandoned cart email triggered for: ${savedCustomer.email}`);
-    }
+    // No email from here: the cart reminder email is scheduled by the brain and sent by the
+    // poller after the store's delay, once, with the cart link and an unsubscribe link.
 
     // Push-notify the store owner only on new carts (not updates).
     const isNewCart = !savedCustomer.createdAt ||
