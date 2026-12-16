@@ -45,6 +45,11 @@ export function orderTotal(o) {
   return Math.max(0, Math.round((sub - off) * 100) / 100);
 }
 
+/** Phase 111 — Partial COD: the advance the shopper paid online (0 = none). */
+export function orderAdvance(o) {
+  return Number(o && o.advance && o.advance.amount) || 0;
+}
+
 /**
  * Phase 52 — COD results and orders. Orders that need a call come first; filter chips keep the list short.
  * onOrders(list) tells the page how many orders there are (for its setup checklist).
@@ -169,6 +174,9 @@ export default function CodOrders({ shop, onOrders }) {
                   <div className="co-what">
                     <span className="co-prod">{o.productName} × {o.quantity}</span>
                     <span className="co-sub"><b>{fmt(orderTotal(o))}</b> · {formatOrderTime(o.createdAt)}</span>
+                    {orderAdvance(o) > 0 && (
+                      <span className="co-sub co-paid">{fmt(orderAdvance(o))} paid online · collect {fmt(Math.max(0, Math.round((orderTotal(o) - orderAdvance(o)) * 100) / 100))} in cash</span>
+                    )}
                   </div>
                   <span className={`co-status ${st.cls}`}>{st.label}</span>
                   <div className="co-actions">
@@ -218,6 +226,7 @@ const CSS = `
 .co-name{font-size:13.5px;font-weight:600;color:#303030;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .co-prod{font-size:13px;color:#303030;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .co-sub{font-size:12px;color:#616161}
+.co-paid{color:#0C5132;font-weight:550}
 .co-sub b{font-weight:600;color:#303030}
 .co-status{justify-self:start;font-size:12px;font-weight:550;border-radius:8px;padding:2px 8px;white-space:nowrap}
 .co-status.is-pending{background:#FFEF9D;color:#4F4700}

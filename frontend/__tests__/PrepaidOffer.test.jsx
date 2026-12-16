@@ -388,7 +388,8 @@ describe('Cash on delivery page (phase 52): Prepaid offer row', () => {
     expect(row).toHaveTextContent('Included in the Starter plan and above');
     fireEvent.click(row);
     expect(await screen.findByRole('dialog', { name: 'How the Prepaid offer works' })).toBeInTheDocument();
-    expect(apiGet).toHaveBeenCalledTimes(1);
+    // Once for the offer (the page also loads Partial COD for its own row, Phase 111).
+    expect(apiGet.mock.calls.filter(([url]) => url.startsWith('/api/prepaid-offer/'))).toHaveLength(1);
   });
 
   it('paid plan, offer off: the row says Off; the checklist offers Set up', async () => {

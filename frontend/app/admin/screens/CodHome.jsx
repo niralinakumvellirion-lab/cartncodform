@@ -7,6 +7,7 @@ import { addProductBlockUrl } from '../../../lib/themeEditor';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
 import CodOrders from './CodOrders';
 import PrepaidOffer from './PrepaidOffer';
+import PartialCod from './PartialCod';
 import { useMoney } from '../components/money';
 
 /**
@@ -15,7 +16,7 @@ import { useMoney } from '../components/money';
  */
 export default function CodHome({ shop }) {
   const fmt = useMoney(); // the store's currency
-  const [view, setView] = useState('home'); // home · prepaid
+  const [view, setView] = useState('home'); // home · prepaid · partial
   const [open, setOpen] = useState(''); // the settings row open ('' = none): button
   const [orderCount, setOrderCount] = useState(null);
   // Loaded once: tells the row whether the offer is locked (Free plan), and is handed to the offer page itself.
@@ -30,6 +31,22 @@ export default function CodHome({ shop }) {
     return () => { cancelled = true; };
   }
   useEffect(loadOffer, [shop]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Phase 111 — Partial COD: its row shows on/off and the advance.
+  const [partial, setPartial] = useState(null);
+  function loadPartial() {
+    if (!shop) return () => {};
+    let cancelled = false;
+    apiGet(`/api/partial-cod/${encodeURIComponent(shop)}`)
+      .then((d) => { if (!cancelled && d && d.settings) setPartial(d); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }
+  useEffect(loadPartial, [shop]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (view === 'partial') {
+    return <PartialCod shop={shop} onBack={() => { setView('home'); loadPartial(); }} />;
+  }
 
   if (view === 'prepaid') {
     return (
@@ -50,6 +67,13 @@ export default function CodHome({ shop }) {
       : !s.enabled ? 'Off · give shoppers a discount for paying online'
         : `On · ${s.discountType === 'fixed' ? `${fmt(Number(s.value) || 0)} off` : `${s.value}% off`} when they pay online`;
   const themeHref = addProductBlockUrl(shop, 'cod-button');
+  const ps = partial && partial.settings;
+  const partialLocked = !!(partial && partial.allowed === false);
+  const partialSummary = partialLocked
+    ? `Included in the ${partial.upgradePlanName || 'paid'} plan and above`
+    : !ps ? 'Loading…'
+      : !ps.enabled ? 'Off · shoppers pay a small advance online, the rest in cash'
+        : `On · ${ps.advanceType === 'percent' ? `${ps.value}% of the order` : fmt(Number(ps.value) || 0)} paid online with Razorpay${ps.mustAbove > 0 ? ` · a must above ${fmt(ps.mustAbove)}` : ''}`;
 
   return (
     <div className="cod-page">
@@ -126,6 +150,22 @@ export default function CodHome({ shop }) {
               <span className="cod-rowsummary">{offerSummary}</span>
             </span>
             <span className="cod-rowaction">{locked ? 'View' : 'Edit'}</span>
+          </button>
+        </div>
+        <div className="cod-row">
+          <button type="button" className="cod-rowhead" aria-label="Partial COD" onClick={() => setView('partial')}>
+            <span className="cod-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 3v9l6.4 6.4" /></svg>
+            </span>
+            <span className="cod-rowcopy">
+              <span className="cod-rowtitle">
+                Partial COD
+                {partialLocked ? <span className="cod-lock">{partial.upgradePlanName || 'Paid'} plan</span>
+                  : ps && ps.enabled ? <span className="cod-badge">On</span> : null}
+              </span>
+              <span className="cod-rowsummary">{partialSummary}</span>
+            </span>
+            <span className="cod-rowaction">{partialLocked ? 'View' : 'Edit'}</span>
           </button>
         </div>
       </section>

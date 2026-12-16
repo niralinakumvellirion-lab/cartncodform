@@ -21,6 +21,8 @@ const GameConfig = require('../models/GameConfig');
 const GameRound = require('../models/GameRound');
 const GameCode = require('../models/GameCode');
 const PrepaidOffer = require('../models/PrepaidOffer');
+const PartialCod = require('../models/PartialCod');
+const AdvancePayment = require('../models/AdvancePayment');
 const AttributedEvent = require('../models/AttributedEvent');
 const AutomationConfig = require('../models/AutomationConfig');
 const CodOrder = require('../models/CodOrder');
@@ -74,6 +76,8 @@ const SHOP_REDACT_MODELS = [
   PushSubscription,
   PrepaidCode,
   PrepaidOffer,
+  PartialCod,
+  AdvancePayment,
   PurchaseRecord,
   Review,
   ReviewSettings,
