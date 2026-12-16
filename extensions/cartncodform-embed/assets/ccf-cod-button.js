@@ -230,9 +230,27 @@
     });
   }
 
+  // Phase 112c: tell the app the button is on the store, so the admin shows "Live on your store" right after
+  // the seller adds it. Always in the theme editor; on the storefront at most once a day per browser.
+  var DAY_MS = 24 * 60 * 60 * 1000;
+  function pingSeen() {
+    var inEditor = !!(window.Shopify && window.Shopify.designMode);
+    try {
+      if (!inEditor) {
+        var last = Number(window.localStorage.getItem('ccf_cod_seen') || 0);
+        if (Date.now() - last < DAY_MS) return;
+        window.localStorage.setItem('ccf_cod_seen', String(Date.now()));
+      }
+    } catch (e) { /* storage blocked: still ping */ }
+    try {
+      fetch('/apps/cartncodform/cod-seen', { credentials: 'same-origin', keepalive: true }).catch(function () {});
+    } catch (e) { /* old browser */ }
+  }
+
   function initAll() {
     var roots = document.querySelectorAll('[data-ccf-cod]');
     for (var i = 0; i < roots.length; i++) init(roots[i]);
+    if (roots.length) pingSeen();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initAll);

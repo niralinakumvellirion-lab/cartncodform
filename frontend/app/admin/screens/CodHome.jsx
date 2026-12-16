@@ -42,6 +42,18 @@ export default function CodHome({ shop }) {
     return () => { cancelled = true; };
   }
   useEffect(loadPartial, [shop]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Phase 112c: back from the theme editor tab -> check "Live on your store" again (only while not live).
+  const notLive = !(partial && partial.codFormSeenAt);
+  useEffect(() => {
+    if (!shop || !notLive || typeof window === 'undefined') return undefined;
+    const again = () => { if (document.visibilityState !== 'hidden') loadPartial(); };
+    window.addEventListener('focus', again);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      window.removeEventListener('focus', again);
+      document.removeEventListener('visibilitychange', again);
+    };
+  }, [shop, notLive]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (view === 'partial') {
     return (

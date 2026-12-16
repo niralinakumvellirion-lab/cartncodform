@@ -115,3 +115,26 @@ describe('Phase 112b', () => {
     expect(screen.queryByText(/Canvas cannot add app blocks/)).toBeNull();
   });
 });
+
+describe('Phase 112c', () => {
+  it('Add to product page opens a new tab, so the COD page stays open', () => {
+    const open = jest.spyOn(window, 'open').mockReturnValue({});
+    render(<CodButtonSetup shop={SHOP} />);
+    fireEvent.click(screen.getByRole('link', { name: /Add to product page/ }));
+    expect(open).toHaveBeenCalledWith(expect.stringContaining(`https://${SHOP}/admin/themes/current/editor`), '_blank');
+    open.mockRestore();
+  });
+
+  it('coming back to the tab checks Live again, and shows it', async () => {
+    let seen = null;
+    apiGet.mockImplementation(async (url) => (url.startsWith('/api/partial-cod/')
+      ? partialReply({ codFormSeenAt: seen })
+      : { settings: { enabled: false, discountType: 'percent', value: 5 }, allowed: true }));
+    render(<CodHome shop={SHOP} />);
+    const row = screen.getByRole('button', { name: 'COD button on your store' });
+    await waitFor(() => expect(row).toHaveTextContent('Not live yet'));
+    seen = new Date().toISOString();
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(row).toHaveTextContent('Live · seen today'));
+  });
+});

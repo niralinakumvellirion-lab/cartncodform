@@ -89,6 +89,14 @@ router.get('/health', (req, res) => {
   res.json({ success: true, service: 'ShopiReachBoost AI Proxy' });
 });
 
+// Phase 112c: the COD button block is on a page (storefront or theme editor preview) -> "Live on your store".
+// Signed App Proxy only; saves a date, nothing else.
+router.get('/cod-seen', (req, res) => {
+  if (!verifyProxySignature(req.query)) return res.status(403).json({ error: 'Invalid signature' });
+  markCodFormSeen(req.query.shop);
+  res.status(204).end();
+});
+
 // ---------------------------------------------------------------------------
 // popup-customizer: the storefront push prompt fetches its appearance config
 // from here (same origin as the store, via the App Proxy).

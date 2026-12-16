@@ -100,3 +100,32 @@ describe('COD order button block', () => {
     expect(block).not.toMatch(/configure in/i);
   });
 });
+
+describe('Phase 112c: the button tells the app it is on the store', () => {
+  beforeEach(() => {
+    global.fetch = jest.fn(() => Promise.resolve({ ok: true }));
+    window.localStorage.clear();
+    delete window.Shopify;
+  });
+
+  it('storefront: pings /apps/cartncodform/cod-seen once a day per browser', () => {
+    mount();
+    expect(global.fetch).toHaveBeenCalledWith('/apps/cartncodform/cod-seen', expect.objectContaining({ credentials: 'same-origin' }));
+    global.fetch.mockClear();
+    mount();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('theme editor: pings every time (seller just added the block)', () => {
+    window.Shopify = { designMode: true };
+    mount();
+    mount();
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('no button on the page: no ping', () => {
+    document.body.innerHTML = '<p>no block</p>';
+    jest.isolateModules(() => { require(SCRIPT); });
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+});

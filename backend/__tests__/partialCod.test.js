@@ -415,3 +415,16 @@ describe('Phase 112 — "Live on your store"', () => {
     expect(await markCodFormSeen('not a shop')).toBe(false);
   });
 });
+
+describe('Phase 112c — /cod-seen ping from the COD button block', () => {
+  it('signed: saves the time; unsigned: 403 and nothing saved', async () => {
+    await starter();
+    const bad = await realFetch(`${base}/apps/cartncodform/cod-seen?${new URLSearchParams({ shop: SHOP, signature: 'bad' })}`);
+    expect(bad.status).toBe(403);
+    expect((await Store.findOne({ shopDomain: SHOP }).lean()).codFormSeenAt).toBeNull();
+    const ok = await realFetch(`${base}/apps/cartncodform/cod-seen?${new URLSearchParams({ shop: SHOP, signature: 'valid' })}`);
+    expect(ok.status).toBe(204);
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await Store.findOne({ shopDomain: SHOP }).lean()).codFormSeenAt).toBeTruthy();
+  });
+});

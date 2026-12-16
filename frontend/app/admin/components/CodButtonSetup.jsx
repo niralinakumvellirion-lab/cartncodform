@@ -85,7 +85,18 @@ export default function CodButtonSetup({ shop, seenAt = null }) {
             <li>Drag it under the Add to cart button.</li>
             <li>Click <strong>Save</strong> in the theme editor.</li>
           </ol>
-          {href ? <a href={href} target="_blank" rel="noreferrer" style={ui.btn}>Add to product page ↗</a> : null}
+          {href ? (
+            <a
+              href={href}
+              target="_blank"
+              rel="noreferrer"
+              style={ui.btn}
+              // Phase 112c: a new tab, so this COD page stays open and shows Live when the seller comes back
+              // (in the same tab, the editor's back arrow goes to the app's dashboard).
+              onClick={(e) => { if (typeof window !== 'undefined' && window.open(href, '_blank')) e.preventDefault(); }}
+            >Add to product page ↗</a>
+          ) : null}
+          <p style={ui.note}>Saved it? Come back to this tab: the status above turns Live in a few seconds.</p>
         </div>
       ) : (
         <div role="tabpanel" aria-label="Canvas (Sidekick)">
