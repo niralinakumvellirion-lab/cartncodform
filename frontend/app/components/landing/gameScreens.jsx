@@ -482,6 +482,46 @@ export function TruckGame() {
   );
 }
 
+// ── 9. Pop & pick (skill) ──
+// A bubble board; a shot flies up (gwShot) and a group with the product in it pops (gwPopOut), then the win.
+const POP_STEPS = [1400, 1800, 1800, 1800, 3000];
+const POP_ROWS = [
+  ['#E5484D', '#E5484D', '#3E63DD', '#30A46C', '#30A46C', '#F5A524', '#F5A524', '#3E63DD', '#E5484D', '#30A46C'],
+  ['#3E63DD', '#F5A524', '#F5A524', '#E5484D', '#3E63DD', '#3E63DD', '#30A46C', '#E5484D', '#E5484D'],
+  ['#30A46C', '#30A46C', '#E5484D', '#F5A524', '#F5A524', '#E5484D', '#3E63DD', '#F5A524', '#30A46C', '#3E63DD'],
+  ['#F5A524', '#3E63DD', '#30A46C', '#30A46C', '#E5484D', '#F5A524', '#3E63DD', '#3E63DD', '#F5A524'],
+];
+const POP_PRODUCT = { '1,3': 1, '2,6': 2, '3,1': 3, '3,7': 4 };
+export function PopGame() {
+  const step = useLoop(POP_STEPS, 0);
+  const done = step === 4;
+  const got = Math.min(step, 3) * 2;
+  return (
+    <Frame>
+      <Hud left={['Products', `${got}/6`]} right={['Discount', got >= 6 ? '15%' : got >= 4 ? '10%' : got >= 2 ? '5%' : '0%']} />
+      {done ? (
+        <WinCard pct="15%" line="You picked all 6 products." />
+      ) : (
+        <div className="relative mt-[10px] h-[440px] overflow-hidden rounded-[12px] border-[3px] border-[#111]" style={{ background: '#1B2A6B' }}>
+          {POP_ROWS.map((row, r) => row.map((c, i) => {
+            const k = POP_PRODUCT[`${r},${i}`];
+            const gone = k && k <= step;
+            return (
+              <span key={`${r}-${i}`} className="absolute flex h-[34px] w-[34px] items-center justify-center rounded-full border-[2px] border-[#111]" style={{ left: 8 + i * 36 + (r % 2 ? 18 : 0), top: 8 + r * 31, background: c, opacity: gone ? 0 : 1, transform: gone ? 'scale(1.5)' : 'none', transition: 'opacity .3s, transform .3s' }}>
+                {k ? <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-white"><Product size={16} /></span> : null}
+              </span>
+            );
+          }))}
+          <span className="absolute left-[166px] top-[150px] block h-[250px] w-[4px]" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,.75) 40%, transparent 40%)', backgroundSize: '4px 14px' }} />
+          <span key={step} className="absolute left-[150px] top-[368px] h-[34px] w-[34px] rounded-full border-[2px] border-[#111] bg-[#E5484D]" style={{ animation: step > 0 && step < 4 ? 'gwShot 1.8s ease-out both' : 'none' }} />
+          <span className="absolute bottom-[-30px] left-[127px] h-[80px] w-[80px] rounded-full bg-[#111]" />
+          {step === 0 && <p className="absolute inset-x-0 top-[230px] text-center text-[20px] font-extrabold text-white" style={{ textShadow: `2px 2px 0 ${INK}` }}>AIM AND SHOOT</p>}
+        </div>
+      )}
+    </Frame>
+  );
+}
+
 // Same order and wording as the real game list (GamesPlayground.jsx GAMES / public/landing/ccf-game.js).
 export const GAMES = [
   { key: 'wheel', label: 'Spin the wheel', kind: 'Luck', Screen: WheelGame },
@@ -492,4 +532,5 @@ export const GAMES = [
   { key: 'cards', label: 'Find the product', kind: 'Skill', Screen: CardsGame },
   { key: 'fly', label: 'Fly the bag', kind: 'Skill', Screen: FlyGame },
   { key: 'truck', label: 'Deliver the order', kind: 'Skill', Screen: TruckGame },
+  { key: 'pop', label: 'Pop & pick', kind: 'Skill', Screen: PopGame },
 ];

@@ -6,8 +6,8 @@ import fs from 'fs';
 import path from 'path';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
-import PlayWinScreen, { prizeProblem, prizeSummary, flyProblem, flySummary, truckProblem, truckSummary } from '../app/admin/screens/PlayWin';
-import PlayWinPreview, { stripTitle, topPercent, flyPrizesOf, truckPrizesOf, demoDoc } from '../app/admin/screens/PlayWinPreview';
+import PlayWinScreen, { prizeProblem, prizeSummary, flyProblem, flySummary, truckProblem, truckSummary, popProblem, popSummary } from '../app/admin/screens/PlayWin';
+import PlayWinPreview, { stripTitle, topPercent, flyPrizesOf, truckPrizesOf, popPrizesOf, demoDoc } from '../app/admin/screens/PlayWinPreview';
 
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
@@ -348,4 +348,41 @@ test('Deliver the order preview: strip text and the warehouse discount', () => {
   render(<PlayWinPreview settings={s} shopName="Demo" mode="prize" />);
   expect(screen.getByText(/Extra 18% off/)).toBeInTheDocument();
   expect(screen.getByText('DELIVERED')).toBeInTheDocument();
+});
+
+test('Pop & pick: popProblem / popSummary match the server', () => {
+  expect(popProblem({ two: 5, four: 10, six: 15 })).toBe('');
+  expect(popProblem({ two: 10, four: 10, six: 15 })).toMatch(/2 < 4 < 6/);
+  expect(popProblem({ two: 5, four: 10, six: 40 })).toMatch(/1 to 30%/);
+  expect(popSummary({ two: 5, four: 10, six: 15 })).toBe('2 products 5% · 4 products 10% · all 6 15%');
+  expect(popPrizesOf({})).toEqual({ two: 5, four: 10, six: 15 });
+  expect(demoDoc({ game: 'pop', prizes: [] })).toContain('&quot;popPrizes&quot;:{&quot;two&quot;:5,&quot;four&quot;:10,&quot;six&quot;:15}');
+});
+
+test('Pop & pick: in the picker; seller sets the 3 discounts; checks; Save sends them', async () => {
+  await renderScreen();
+  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-pop'));
+  expect(screen.getByText(/A bubble game on your product page/)).toBeInTheDocument();
+  expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;pop&quot;');
+  fireEvent.click(screen.getByRole('button', { name: 'Prizes' }));
+  expect(screen.getByLabelText('All 6 products discount')).toHaveValue(15);
+  fireEvent.change(screen.getByLabelText('4 products discount'), { target: { value: '3' } });
+  expect(screen.getByRole('alert')).toHaveTextContent('2 < 4 < 6');
+  fireEvent.change(screen.getByLabelText('4 products discount'), { target: { value: '12' } });
+  fireEvent.change(screen.getByLabelText('All 6 products discount'), { target: { value: '20' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(apiSend).toHaveBeenCalled());
+  expect(apiSend.mock.calls[0][2]).toMatchObject({ game: 'pop', popPrizes: { two: 5, four: 12, six: 20 } });
+});
+
+test('Pop & pick preview: strip text and the top discount', () => {
+  const s = { ...SETTINGS, game: 'pop', popPrizes: { two: 3, four: 8, six: 18 } };
+  const { unmount } = render(<PlayWinPreview settings={s} shopName="Demo" mode="strip" />);
+  expect(screen.getByText('Pop & pick · when you pay online')).toBeInTheDocument();
+  expect(screen.getByText(/extra 18% off/i)).toBeInTheDocument();
+  unmount();
+  render(<PlayWinPreview settings={s} shopName="Demo" mode="prize" />);
+  expect(screen.getByText(/Extra 18% off/)).toBeInTheDocument();
+  expect(screen.getByText('PRODUCTS')).toBeInTheDocument();
 });

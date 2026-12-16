@@ -48,6 +48,7 @@ const GAMES = Object.freeze({
   tap: Object.freeze({ kind: 'skill', durationS: 20, minMs: 17 * 1000 }), // phase 83f: "Tap the product", 20 s
   fly: Object.freeze({ kind: 'fly', durationS: 0, minMs: 0 }), // phase 99: "Fly the bag", no time limit
   truck: Object.freeze({ kind: 'truck', durationS: 0, minMs: 0 }), // phase 113: "Deliver the order"
+  pop: Object.freeze({ kind: 'pop', durationS: 0, minMs: 0 }), // phase 114: "Pop & pick"
 });
 const GAME_KEYS = Object.freeze(Object.keys(GAMES));
 
@@ -123,6 +124,24 @@ function truckPrizeFor(progress, prizes) {
   return percent;
 }
 
+/**
+ * Phase 114 — "Pop & pick": a bubble board with 6 product balls. Shoppers pop 3+ of a colour; a product ball that pops
+ * or drops is picked. The seller sets the discount for 2, 4 and all 6 products. The browser reports how many were
+ * picked (0–6); the server caps that by the round time (countdown, then at most one product every 0.7 s).
+ */
+const POP_PRODUCTS = 6;
+const POP_LEVELS = Object.freeze([Object.freeze({ key: 'two', n: 2 }), Object.freeze({ key: 'four', n: 4 }), Object.freeze({ key: 'six', n: 6 })]);
+function popMaxProducts(elapsedMs) {
+  const t = (Number(elapsedMs) || 0) - 2500;
+  return Math.max(0, Math.min(POP_PRODUCTS, Math.floor(t / 700)));
+}
+/** Discount for the products picked; 0 = none. */
+function popPrizeFor(picked, prizes) {
+  let percent = 0;
+  for (const l of POP_LEVELS) if (picked >= l.n) percent = Number(prizes && prizes[l.key]) || 0;
+  return percent;
+}
+
 /** Highest fly level reached; 0 = no prize. */
 function flyPrizeFor(gaps, levels) {
   let percent = 0;
@@ -162,6 +181,7 @@ const DEFAULTS = Object.freeze({
   cardLevels: Object.freeze({ easy: 5, normal: 10, hard: 15 }),
   cardSmall: 3,
   truckPrizes: Object.freeze({ first: 5, half: 10, warehouse: 15 }),
+  popPrizes: Object.freeze({ two: 5, four: 10, six: 15 }),
   flyPrizes: Object.freeze([
     Object.freeze({ gaps: 5, percent: 5 }),
     Object.freeze({ gaps: 10, percent: 10 }),
@@ -264,6 +284,15 @@ function sanitizeSettings(input) {
   if (first == null || half == null || warehouse == null) return { ok: false, error: `Delivery discounts must be 1 to ${PERCENT_MAX}%.` };
   if (!(first < half && half < warehouse)) return { ok: false, error: 'Further along must give more: First stop < Half way < Warehouse.' };
   s.truckPrizes = { first, half, warehouse };
+
+  // Phase 114: Pop & pick (2 < 4 < 6 products).
+  const pp = src.popPrizes && typeof src.popPrizes === 'object' ? src.popPrizes : DEFAULTS.popPrizes;
+  const two = intIn(pp.two, 1, PERCENT_MAX);
+  const four = intIn(pp.four, 1, PERCENT_MAX);
+  const six = intIn(pp.six, 1, PERCENT_MAX);
+  if (two == null || four == null || six == null) return { ok: false, error: `Pop & pick discounts must be 1 to ${PERCENT_MAX}%.` };
+  if (!(two < four && four < six)) return { ok: false, error: 'More products must give more: 2 < 4 < 6 products.' };
+  s.popPrizes = { two, four, six };
   return { ok: true, settings: s };
 }
 
@@ -273,8 +302,8 @@ function publicSettings(doc) {
   for (const k of Object.keys(DEFAULTS)) {
     const v = d[k];
     out[k] = v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)
-      ? (k === 'prizes' ? DEFAULTS.prizes.map((p) => ({ ...p })) : k === 'flyPrizes' ? DEFAULTS.flyPrizes.map((p) => ({ ...p })) : k === 'cardLevels' ? { ...DEFAULTS.cardLevels } : k === 'truckPrizes' ? { ...DEFAULTS.truckPrizes } : DEFAULTS[k])
-      : (k === 'prizes' ? v.map((p) => ({ minScore: p.minScore, percent: p.percent })) : k === 'flyPrizes' ? v.map((p) => ({ gaps: p.gaps, percent: p.percent })) : k === 'cardLevels' ? { easy: v.easy, normal: v.normal, hard: v.hard } : k === 'truckPrizes' ? { first: v.first, half: v.half, warehouse: v.warehouse } : v);
+      ? (k === 'prizes' ? DEFAULTS.prizes.map((p) => ({ ...p })) : k === 'flyPrizes' ? DEFAULTS.flyPrizes.map((p) => ({ ...p })) : k === 'cardLevels' ? { ...DEFAULTS.cardLevels } : k === 'truckPrizes' ? { ...DEFAULTS.truckPrizes } : k === 'popPrizes' ? { ...DEFAULTS.popPrizes } : DEFAULTS[k])
+      : (k === 'prizes' ? v.map((p) => ({ minScore: p.minScore, percent: p.percent })) : k === 'flyPrizes' ? v.map((p) => ({ gaps: p.gaps, percent: p.percent })) : k === 'cardLevels' ? { easy: v.easy, normal: v.normal, hard: v.hard } : k === 'truckPrizes' ? { first: v.first, half: v.half, warehouse: v.warehouse } : k === 'popPrizes' ? { two: v.two, four: v.four, six: v.six } : v);
   }
   return out;
 }
@@ -339,12 +368,13 @@ async function storefrontConfig(shopDomain) {
     buttonText: s.buttonText,
     accentColor: s.accentColor,
     prizes: s.prizes,
-    topPercent: s.game === 'cards' ? s.cardLevels.hard : s.game === 'fly' ? Math.max(...s.flyPrizes.map((p) => p.percent)) : s.game === 'truck' ? s.truckPrizes.warehouse : Math.max(...s.prizes.map((p) => p.percent)),
+    topPercent: s.game === 'cards' ? s.cardLevels.hard : s.game === 'fly' ? Math.max(...s.flyPrizes.map((p) => p.percent)) : s.game === 'truck' ? s.truckPrizes.warehouse : s.game === 'pop' ? s.popPrizes.six : Math.max(...s.prizes.map((p) => p.percent)),
     // Phase 83d: each level's discount and number of swaps, and the small card.
     levels: Object.fromEntries(Object.keys(CARD_LEVELS).map((k) => [k, { percent: s.cardLevels[k], swaps: CARD_LEVELS[k].swaps }])),
     cardSmall: s.cardSmall,
     flyPrizes: s.flyPrizes, // phase 99
     truckPrizes: s.truckPrizes, // phase 113
+    popPrizes: s.popPrizes, // phase 114
     duration: gameOf(s.game).durationS,
     codeDays: s.codeDays,
   };
@@ -397,6 +427,18 @@ async function finishRound({ shop, sessionId, roundId, score, pick, now = new Da
     const pct = !st.enabled ? 0 : card === 'product' ? st.cardLevels[lvl] : card === 'small' ? st.cardSmall : 0;
     await GameRound.updateOne({ _id: round._id, finishedAt: null }, { $set: { finishedAt: now, score: 0, percent: pct, pick: slot } });
     return { status: 200, body: { ok: true, score: 0, percent: pct, card, layout: round.cards } };
+  }
+  if (round.game === 'pop') {
+    // Phase 114: products picked, capped by how long the round really took.
+    const elapsedP = now.getTime() - round.startedAt.getTime();
+    if (elapsedP > MAX_ROUND_MS) return fail(400, 'This round has expired. Play again!');
+    const rawP = Number(score);
+    if (!Number.isFinite(rawP) || rawP < 0) return fail(400, 'Bad score');
+    const stP = await getSettings(shop);
+    const picked = Math.min(Math.floor(rawP), POP_PRODUCTS, popMaxProducts(elapsedP));
+    const pctP = stP.enabled ? popPrizeFor(picked, stP.popPrizes) : 0;
+    await GameRound.updateOne({ _id: round._id, finishedAt: null }, { $set: { finishedAt: now, score: picked, percent: pctP } });
+    return { status: 200, body: { ok: true, score: picked, percent: pctP } };
   }
   if (round.game === 'truck') {
     // Phase 113: how far the truck got, capped by how long the trip really took.
@@ -717,5 +759,6 @@ module.exports = {
   storefrontConfig, startRound, finishRound, claimCode, GAMES, GAME_KEYS, pickLuckPrize, CARD_LEVELS, planShuffle, cardMinMs,
   flyMaxGaps, flyPrizeFor, FLY_MAX_GAPS, FLY_MAX_LEVELS,
   truckMaxProgress, truckPrizeFor, TRUCK_STOPS,
+  popMaxProducts, popPrizeFor, POP_PRODUCTS,
   recordGameCodeUse, cleanupExpiredGameCodes, gameStats, _resetRateLimits,
 };

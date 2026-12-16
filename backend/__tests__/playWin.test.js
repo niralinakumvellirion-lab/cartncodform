@@ -372,6 +372,44 @@ describe('Fly the bag (phase 99)', () => {
   });
 });
 
+describe('Pop & pick (phase 114)', () => {
+  test('settings: default 5 / 10 / 15; more products must give more', () => {
+    expect(g.sanitizeSettings({ ...ON }).settings.popPrizes).toEqual({ two: 5, four: 10, six: 15 });
+    expect(g.sanitizeSettings({ ...ON, popPrizes: { two: 3, four: 9, six: 20 } }).settings.popPrizes).toEqual({ two: 3, four: 9, six: 20 });
+    expect(g.sanitizeSettings({ ...ON, popPrizes: { two: 9, four: 9, six: 15 } }).error).toMatch(/2 < 4 < 6/);
+    expect(g.sanitizeSettings({ ...ON, popPrizes: { two: 5, four: 10, six: 31 } }).ok).toBe(false);
+  });
+
+  test('popMaxProducts / popPrizeFor', () => {
+    expect(g.popMaxProducts(2000)).toBe(0);
+    expect(g.popMaxProducts(2500 + 700 * 3)).toBe(3);
+    expect(g.popMaxProducts(60000)).toBe(6);
+    const P = { two: 5, four: 10, six: 15 };
+    expect([0, 1, 2, 3, 4, 5, 6].map((n) => g.popPrizeFor(n, P))).toEqual([0, 0, 5, 5, 10, 10, 15]);
+  });
+
+  test('a round: the count is capped by round time; all 6 wins the most', async () => {
+    expect(g.GAMES.pop.kind).toBe('pop');
+    await store();
+    await config({ game: 'pop', popPrizes: { two: 4, four: 9, six: 18 } });
+    expect(await g.storefrontConfig(SHOP)).toMatchObject({ game: 'pop', topPercent: 18, duration: 0, popPrizes: { two: 4, four: 9, six: 18 } });
+    const s1 = await g.startRound({ shop: SHOP, sessionId: SESSION });
+    expect((await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: s1.body.roundId, score: 6, now: later(3000) })).body).toEqual({ ok: true, score: 0, percent: 0 });
+    const s2 = await g.startRound({ shop: SHOP, sessionId: SESSION });
+    expect((await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: s2.body.roundId, score: 4, now: later(20000) })).body).toEqual({ ok: true, score: 4, percent: 9 });
+    const s3 = await g.startRound({ shop: SHOP, sessionId: SESSION });
+    expect((await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: s3.body.roundId, score: 9, now: later(40000) })).body).toEqual({ ok: true, score: 6, percent: 18 });
+  });
+
+  test('bad counts and expired rounds are refused', async () => {
+    await store();
+    await config({ game: 'pop' });
+    const s = await g.startRound({ shop: SHOP, sessionId: SESSION });
+    expect((await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: s.body.roundId, score: -1, now: later(30000) })).status).toBe(400);
+    expect((await g.finishRound({ shop: SHOP, sessionId: SESSION, roundId: s.body.roundId, score: 3, now: later(11 * 60 * 1000) })).status).toBe(400);
+  });
+});
+
 describe('Deliver the order (phase 113)', () => {
   test('settings: default 5 / 10 / 15; further along must give more', () => {
     expect(g.sanitizeSettings({ ...ON }).settings.truckPrizes).toEqual({ first: 5, half: 10, warehouse: 15 });
