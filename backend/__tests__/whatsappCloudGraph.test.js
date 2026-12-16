@@ -140,53 +140,22 @@ describe('Embedded Signup helpers (phase W4)', () => {
     await expect(exchangeCode({ code: CODE, ...APP })).resolves.toBe('EAAB-business-token');
     const [url, opts] = axios.get.mock.calls[0];
     expect(url).toBe('https://graph.facebook.com/v25.0/oauth/access_token');
-    expect(opts.params).toEqual({ client_id: APP.appId, client_secret: 'shh', code: CODE });
+    expect(opts.params).toEqual({ client_id: APP.appId, client_secret: 'shh', code: CODE, locale: 'en_US' });
   });
 
-  test('exchangeCode retries once with an empty redirect_uri when Meta says it does not match', async () => {
-    const mismatch = { response: { status: 400, data: { error: {
-      code: 100, error_subcode: 36008, message: 'Error validating verification code. Please make sure your redirect_uri is identical to the one you used in the OAuth dialog request',
-    } } } };
-    axios.get.mockRejectedValueOnce(mismatch).mockResolvedValueOnce({ data: { access_token: 'EAAB-business-token' } });
-    await expect(exchangeCode({ code: CODE, ...APP })).resolves.toBe('EAAB-business-token');
-    expect(axios.get).toHaveBeenCalledTimes(2);
-    expect(axios.get.mock.calls[0][1].params).toEqual({ client_id: APP.appId, client_secret: 'shh', code: CODE });
-    expect(axios.get.mock.calls[1][1].params).toEqual({ client_id: APP.appId, client_secret: 'shh', code: CODE, redirect_uri: '' });
-
+  test("exchangeCode sends the sign-in window's redirect_uri exactly, once", async () => {
+    const REDIRECT = 'https://app.shopireachboost.com/whatsapp-connected';
+    axios.get.mockResolvedValue({ data: { access_token: 'EAAB-business-token' } });
+    await expect(exchangeCode({ code: CODE, ...APP, redirectUri: REDIRECT })).resolves.toBe('EAAB-business-token');
+    expect(axios.get).toHaveBeenCalledTimes(1);
+    expect(axios.get.mock.calls[0][1].params).toEqual({ client_id: APP.appId, client_secret: 'shh', code: CODE, locale: 'en_US', redirect_uri: REDIRECT });
     axios.get.mockReset();
-    axios.get.mockRejectedValueOnce(mismatch).mockRejectedValueOnce(mismatch);
-    await expect(exchangeCode({ code: CODE, ...APP })).rejects.toMatchObject({ code: 100, subcode: 36008 });
-    expect(axios.get).toHaveBeenCalledTimes(2);
+    axios.get.mockRejectedValueOnce({ response: { status: 400, data: { error: { code: 100, error_subcode: 36008, message: 'redirect_uri is not identical' } } } });
+    await expect(exchangeCode({ code: CODE, ...APP, redirectUri: REDIRECT })).rejects.toMatchObject({ code: 100, subcode: 36008 });
+    expect(axios.get).toHaveBeenCalledTimes(1);
   });
 
-  test('exchangeCode tries no redirect_uri, then the page address, then empty, only on 36008', async () => {
-    const PAGE = 'https://app.shopireachboost.com/admin/whatsapp?embedded=1&shop=beta.myshopify.com';
-    const mismatch = { response: { status: 400, data: { error: { code: 100, error_subcode: 36008, message: 'redirect_uri is not identical' } } } };
-    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
-    axios.get.mockRejectedValueOnce(mismatch).mockResolvedValueOnce({ data: { access_token: 'EAAB-business-token' } });
-    await expect(exchangeCode({ code: CODE, ...APP, pageUrl: PAGE })).resolves.toBe('EAAB-business-token');
-    expect(axios.get.mock.calls.map((c) => c[1].params.redirect_uri)).toEqual([undefined, PAGE]);
-    expect(log.mock.calls.map((c) => c.join(' ')).join('\n')).toContain('code exchange worked with redirect_uri: page');
-    expect(log.mock.calls.map((c) => c.join(' ')).join('\n')).not.toContain(PAGE);
-
-    axios.get.mockReset();
-    axios.get.mockRejectedValueOnce(mismatch).mockRejectedValueOnce(mismatch).mockResolvedValueOnce({ data: { access_token: 'EAAB-2' } });
-    await expect(exchangeCode({ code: CODE, ...APP, pageUrl: PAGE })).resolves.toBe('EAAB-2');
-    expect(axios.get.mock.calls.map((c) => c[1].params.redirect_uri)).toEqual([undefined, PAGE, '']);
-
-    axios.get.mockReset();
-    axios.get.mockRejectedValue(mismatch);
-    await expect(exchangeCode({ code: CODE, ...APP, pageUrl: PAGE })).rejects.toMatchObject({ subcode: 36008 });
-    expect(axios.get).toHaveBeenCalledTimes(3);
-
-    axios.get.mockReset();
-    axios.get.mockRejectedValueOnce(mismatch).mockRejectedValueOnce({ response: { status: 400, data: { error: { code: 100, error_subcode: 36009, message: 'This authorization code has been used.' } } } });
-    await expect(exchangeCode({ code: CODE, ...APP, pageUrl: PAGE })).rejects.toMatchObject({ subcode: 36009 });
-    expect(axios.get).toHaveBeenCalledTimes(2);
-    log.mockRestore();
-  });
-
-  test('exchangeCode does not retry other refusals and keeps the subcode', async () => {
+  test("exchangeCode keeps Meta's subcode and message", async () => {
     axios.get.mockRejectedValueOnce({ response: { status: 400, data: { error: { code: 100, error_subcode: 36007, message: 'This authorization code has expired.' } } } });
     await expect(exchangeCode({ code: CODE, ...APP })).rejects.toMatchObject({ code: 100, subcode: 36007, title: 'This authorization code has expired.' });
     expect(axios.get).toHaveBeenCalledTimes(1);

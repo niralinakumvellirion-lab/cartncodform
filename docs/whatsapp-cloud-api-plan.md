@@ -75,8 +75,13 @@ Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook
 - Meta: Facebook Login for Business configuration 29556832653958576, made from Meta's template "WhatsApp
   embedded sign-up configuration with 60-day expiry token" (system-user token, WhatsApp accounts,
   whatsapp_business_management + whatsapp_business_messaging).
-- Admin (`WhatsAppSettings.jsx`, `lib/whatsappEmbeddedSignup.js`): loads Facebook's JS SDK, `FB.login` with
-  `config_id`, `response_type: 'code'`, `override_default_response_type: true`. The popup's
+- Admin (`WhatsAppSettings.jsx`, `lib/whatsappEmbeddedSignup.js`): opens Meta's dialog itself from the
+  click (`https://www.facebook.com/<v>/dialog/oauth` with `config_id`, `response_type=code`,
+  `override_default_response_type=true`, `extras={"setup":{}}`, `display=popup`, a random 32-hex `state`)
+  and the fixed `redirect_uri` https://app.shopireachboost.com/whatsapp-connected (`app/whatsapp-connected`:
+  posts `{type:'SRB_WA_SIGNIN', state, code|error}` to `window.opener` for our own origin only, wipes the
+  query, closes). Not the JS SDK: its code is tied to the SDK's random xd_arbiter relay address, which the
+  backend cannot repeat (live 2026-12-16: 100/36008 without it, 191 with the page address). The popup's
   `WA_EMBEDDED_SIGNUP` window message (origin facebook.com or *.facebook.com only) gives `waba_id` and
   `phone_number_id`; the code and both IDs go to `POST /api/whatsapp-cloud/:shop/connect-embedded`.
   The message does not come when a returning seller clicks "Continue" on Meta's "You've previously linked"
@@ -85,7 +90,8 @@ Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook
   own WABA wins) and the number from `GET /{waba}/phone_numbers` (the only one, or the shop's own).
   None, or several numbers on a first connect: the seller is told to click again and choose "Edit settings".
   The access-token form stays behind "Connect with an access token instead".
-- Backend: swaps the code (`GET /oauth/access_token`, code lives 5 minutes), checks with `debug_token` that
+- Backend: swaps the code (`GET /oauth/access_token` with exactly that `redirect_uri` and `locale=en_US`;
+  the code lives 5 minutes), checks with `debug_token` that
   the token is ours and reads its end date (`tokenExpiresAt`), checks the number is in the WABA, refuses a
   number another store has, subscribes our app, registers the number (`POST /{phone_number_id}/register`
   with a 6-digit PIN kept encrypted as `registrationPinEnc`, reused on reconnect; skipped for the
@@ -96,6 +102,6 @@ Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook
 - Tech Provider: no credit line to share. The seller adds a payment method in WhatsApp Manager.
 - Owner steps in Meta before it works: Facebook Login for Business > Settings: Client OAuth login, Web
   OAuth login, Enforce HTTPS, Embedded Browser OAuth Login, Strict Mode, Login with the JavaScript SDK all
-  Yes; app.shopireachboost.com in Allowed Domains (JS SDK) and Valid OAuth Redirect URIs; the
+  Yes; https://app.shopireachboost.com/whatsapp-connected exactly in Valid OAuth Redirect URIs; the
   `account_update` webhook field subscribed. Then META_APP_ID and WHATSAPP_ES_CONFIG_ID on Render.
 - Until App Review (W5) only people with a role on the Meta app can finish the popup.

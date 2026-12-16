@@ -1,45 +1,68 @@
 // Phase W4: Meta's Embedded Signup in the admin (the "Connect WhatsApp" button).
-// Loads Facebook's JS SDK once, reads the popup's session info messages, and says when the seller's
-// connection ends. The backend does the code exchange and every check (routes/whatsappCloud.js).
+// Opens Meta's sign-in window ourselves with a fixed return page (app/whatsapp-connected), reads its reply
+// and the popup's session info messages, and says when the seller's connection ends. The backend does the
+// code exchange and every check (routes/whatsappCloud.js).
 
-const SDK_URL = 'https://connect.facebook.net/en_US/sdk.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const REMIND_DAYS = 14;
+/** The return page's message to the window that opened Meta's sign-in. */
+export const SIGNIN_REPLY = 'SRB_WA_SIGNIN';
 
-let sdkPromise = null;
-
-/** Load and init Facebook's JS SDK once per page. Resolves to window.FB. */
-export function loadFacebookSdk({ appId, graphVersion }) {
-  if (typeof window === 'undefined') return Promise.reject(new Error('no window'));
-  if (sdkPromise) return sdkPromise;
-  sdkPromise = new Promise((resolve, reject) => {
-    const init = () => {
-      window.FB.init({ appId, autoLogAppEvents: true, xfbml: false, version: graphVersion });
-      resolve(window.FB);
-    };
-    if (window.FB && typeof window.FB.init === 'function') {
-      init();
-      return;
-    }
-    window.fbAsyncInit = init;
-    const s = document.createElement('script');
-    s.src = SDK_URL;
-    s.async = true;
-    s.defer = true;
-    s.crossOrigin = 'anonymous';
-    s.onerror = () => {
-      sdkPromise = null;
-      s.remove();
-      reject(new Error('Could not load the Facebook SDK'));
-    };
-    document.body.appendChild(s);
-  });
-  return sdkPromise;
+/** A random, unguessable value tying Meta's reply to this click (OAuth `state`). */
+export function newState() {
+  const bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Tests only: forget the loaded SDK. */
-export function resetFacebookSdkForTests() {
-  sdkPromise = null;
+/**
+ * Meta's Embedded Signup dialog, as Facebook's SDK opens it, but returning to our own fixed page so the
+ * backend knows the exact redirect_uri the code is tied to.
+ */
+export function buildSignupUrl({ appId, configId, graphVersion, redirectUri, state }) {
+  const q = new URLSearchParams({
+    client_id: appId,
+    config_id: configId,
+    response_type: 'code',
+    override_default_response_type: 'true',
+    extras: JSON.stringify({ setup: {} }),
+    display: 'popup',
+    redirect_uri: redirectUri,
+    state,
+  });
+  return `https://www.facebook.com/${graphVersion}/dialog/oauth?${q.toString()}`;
+}
+
+/**
+ * The return page's query string -> the message it hands back:
+ *   { type, state, code } or { type, state, error, reason, description }, or null without a state.
+ */
+export function signinReplyFromQuery(search) {
+  const q = new URLSearchParams(search || '');
+  const state = q.get('state') || '';
+  if (!/^[0-9a-f]{32}$/.test(state)) return null;
+  const code = q.get('code') || '';
+  if (code) return { type: SIGNIN_REPLY, state, code };
+  return {
+    type: SIGNIN_REPLY,
+    state,
+    error: (q.get('error') || 'unknown').slice(0, 80),
+    reason: (q.get('error_reason') || '').slice(0, 80),
+    description: (q.get('error_description') || '').slice(0, 200),
+  };
+}
+
+/**
+ * A window "message" from our return page -> { kind: 'code', code } | { kind: 'cancel' } |
+ * { kind: 'error', message }, or null when it is not the reply to this click (other origin or state).
+ */
+export function parseSigninReply(origin, data, { expectedOrigin, state }) {
+  if (!state || origin !== expectedOrigin || !data || typeof data !== 'object') return null;
+  if (data.type !== SIGNIN_REPLY || data.state !== state) return null;
+  if (typeof data.code === 'string' && data.code) return { kind: 'code', code: data.code };
+  if (data.error === 'access_denied' || data.reason === 'user_denied') return { kind: 'cancel' };
+  const message = String(data.description || data.error || '').replace(/\+/g, ' ').slice(0, 200);
+  return { kind: 'error', message };
 }
 
 /** https://facebook.com or https://<anything>.facebook.com, nothing else ("evilfacebook.com" is not). */
