@@ -151,6 +151,18 @@ describe('Connect WhatsApp button', () => {
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${WA}/connect-embedded`, 'POST', expect.objectContaining({ code: 'AQBx-code' })));
   });
 
+  it('sends the code alone when Meta sends no session info, so the server reads the account', async () => {
+    window.FB.login.mockImplementation((cb) => cb({ authResponse: { code: 'AQBx-code' } }));
+    render(<WhatsAppSettingsCard shop={SHOP} data={NOT_CONNECTED} reload={jest.fn().mockResolvedValue()} setData={jest.fn()} />);
+    const btn = await screen.findByRole('button', { name: 'Connect WhatsApp' });
+    await waitFor(() => expect(btn).not.toBeDisabled());
+    fireEvent.click(btn);
+    await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${WA}/connect-embedded`, 'POST', {
+      code: 'AQBx-code', wabaId: '', phoneNumberId: '', flow: 'cloud',
+    }), { timeout: 4500 });
+    expect(screen.queryByText(/did not say/)).toBeNull();
+  }, 10000);
+
   it('ignores a look-alike message from another site', async () => {
     window.FB.login.mockImplementation((cb) => {
       window.dispatchEvent(finishMessage('https://evilfacebook.com'));

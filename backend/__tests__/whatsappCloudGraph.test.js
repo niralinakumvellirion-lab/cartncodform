@@ -3,7 +3,7 @@ jest.mock('axios');
 
 const axios = require('axios');
 const {
-  getWabaPhoneNumber, subscribeApp, exchangeCode, debugToken, registerPhone, WhatsAppApiError,
+  getWabaPhoneNumber, listPhoneNumbers, subscribeApp, exchangeCode, debugToken, registerPhone, WhatsAppApiError,
 } = require('../utils/whatsappCloud');
 
 const WABA = '1920206902685580';
@@ -12,6 +12,29 @@ const PNID = '1469284262945449';
 beforeEach(() => {
   jest.clearAllMocks();
   delete process.env.WHATSAPP_GRAPH_VERSION;
+});
+
+describe('listPhoneNumbers', () => {
+  test('lists the numbers in a WABA with the business token, skipping bad rows', async () => {
+    axios.get.mockResolvedValueOnce({ data: { data: [
+      { id: PNID, display_phone_number: '+1 555-645-8925', verified_name: 'Test Number' },
+      { id: 'nope' },
+      { id: 1469284262945450 },
+    ] } });
+    await expect(listPhoneNumbers({ wabaId: WABA, accessToken: 'tok' })).resolves.toEqual([
+      { id: PNID, displayPhoneNumber: '+1 555-645-8925', verifiedName: 'Test Number' },
+      { id: '1469284262945450', displayPhoneNumber: null, verifiedName: null },
+    ]);
+    const [url, opts] = axios.get.mock.calls[0];
+    expect(url).toBe(`https://graph.facebook.com/v25.0/${WABA}/phone_numbers`);
+    expect(opts.headers).toEqual({ Authorization: 'Bearer tok' });
+  });
+
+  test('refuses a bad id or a missing token without calling Meta', async () => {
+    await expect(listPhoneNumbers({ wabaId: '../me', accessToken: 'tok' })).rejects.toThrow(WhatsAppApiError);
+    await expect(listPhoneNumbers({ wabaId: WABA, accessToken: '' })).rejects.toThrow(WhatsAppApiError);
+    expect(axios.get).not.toHaveBeenCalled();
+  });
 });
 
 describe('getWabaPhoneNumber', () => {
@@ -131,10 +154,20 @@ describe('Embedded Signup helpers (phase W4)', () => {
     await expect(exchangeCode({ code: CODE, ...APP })).rejects.toThrow(/no access token/);
   });
 
+  test('debugToken lists the shared WhatsApp accounts, newest first, ids only', async () => {
+    axios.get.mockResolvedValueOnce({ data: { data: { app_id: '2205743563355364', is_valid: true, granular_scopes: [
+      { scope: 'business_management', target_ids: ['111111111'] },
+      { scope: 'whatsapp_business_management', target_ids: ['2020202020202020', 1920206902685580, '2020202020202020', '../x'] },
+      { scope: 'whatsapp_business_messaging', target_ids: ['333333333'] },
+    ] } } });
+    const out = await debugToken({ token: 'tok', ...APP });
+    expect(out.wabaIds).toEqual(['2020202020202020', '1920206902685580']);
+  });
+
   test('debugToken reads the app and end date with the app token; 0 means never', async () => {
     axios.get.mockResolvedValueOnce({ data: { data: { app_id: '2205743563355364', is_valid: true, expires_at: 1802520000 } } });
     await expect(debugToken({ token: 'tok', ...APP })).resolves.toEqual({
-      appId: '2205743563355364', isValid: true, expiresAt: new Date(1802520000 * 1000),
+      appId: '2205743563355364', isValid: true, expiresAt: new Date(1802520000 * 1000), wabaIds: [],
     });
     const [url, opts] = axios.get.mock.calls[0];
     expect(url).toBe('https://graph.facebook.com/v25.0/debug_token');

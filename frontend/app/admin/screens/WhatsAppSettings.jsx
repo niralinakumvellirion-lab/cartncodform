@@ -10,8 +10,9 @@ import { Banner, Button } from '@shopify/polaris';
 import { apiGet, apiSend } from '../../../lib/api';
 import { loadFacebookSdk, parseSignupMessage, tokenExpiryNote, waitFor } from '../lib/whatsappEmbeddedSignup';
 
-// How long to wait for the popup's session info after FB.login returns the code.
-const SESSION_INFO_WAIT_MS = 5000;
+// How long to wait for the popup's session info after FB.login returns the code. Without it the server
+// reads the account from the sign-in, so this only needs to cover a message that is a little late.
+const SESSION_INFO_WAIT_MS = 3000;
 
 export const WA_MESSAGE_TYPES = [
   {
@@ -183,15 +184,15 @@ export function ConnectWhatsAppButton({ shop, config, label = 'Connect WhatsApp'
   }, []);
 
   async function finish(code) {
+    // Meta's popup message names the account and number. It does not come when the seller continues with
+    // earlier settings: then the server reads both from the sign-in.
     const info = await waitFor(() => (session.current && session.current.kind === 'finish' ? session.current : null), SESSION_INFO_WAIT_MS);
-    if (!info || !info.wabaId || !info.phoneNumberId) {
-      setErr('Meta did not say which WhatsApp number you picked. Click the button again and choose a number.');
-      setBusy(false);
-      return;
-    }
     try {
       await apiSend(`${base(shop)}/connect-embedded`, 'POST', {
-        code, wabaId: info.wabaId, phoneNumberId: info.phoneNumberId, flow: info.flow,
+        code,
+        wabaId: (info && info.wabaId) || '',
+        phoneNumberId: (info && info.phoneNumberId) || '',
+        flow: (info && info.flow) || 'cloud',
       });
     } catch (e) {
       setErr(e.message || 'Could not connect. Try again.');

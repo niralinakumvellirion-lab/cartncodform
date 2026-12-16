@@ -79,6 +79,11 @@ Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook
   `config_id`, `response_type: 'code'`, `override_default_response_type: true`. The popup's
   `WA_EMBEDDED_SIGNUP` window message (origin facebook.com or *.facebook.com only) gives `waba_id` and
   `phone_number_id`; the code and both IDs go to `POST /api/whatsapp-cloud/:shop/connect-embedded`.
+  The message does not come when a returning seller clicks "Continue" on Meta's "You've previously linked"
+  screen (live test 2026-12-16): then the button sends the code alone and the backend reads the WABA from
+  `debug_token` `granular_scopes` (`whatsapp_business_management` target_ids, newest first; the shop's
+  own WABA wins) and the number from `GET /{waba}/phone_numbers` (the only one, or the shop's own).
+  None, or several numbers on a first connect: the seller is told to click again and choose "Edit settings".
   The access-token form stays behind "Connect with an access token instead".
 - Backend: swaps the code (`GET /oauth/access_token`, code lives 5 minutes), checks with `debug_token` that
   the token is ours and reads its end date (`tokenExpiresAt`), checks the number is in the WABA, refuses a

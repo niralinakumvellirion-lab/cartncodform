@@ -20,6 +20,7 @@ jest.mock('../utils/whatsappCloud', () => {
     ...actual,
     sendTemplate: jest.fn(),
     getWabaPhoneNumber: jest.fn(),
+    listPhoneNumbers: jest.fn(),
     subscribeApp: jest.fn(),
     createTemplate: jest.fn(),
     getTemplatesByName: jest.fn(),
@@ -39,7 +40,7 @@ const { encryptSecret, decryptSecret } = require('../utils/appCredentials');
 const WhatsAppTemplate = require('../models/WhatsAppTemplate');
 const {
   sendTemplate, getWabaPhoneNumber, subscribeApp, createTemplate, getTemplatesByName, WhatsAppApiError,
-  exchangeCode, debugToken, registerPhone,
+  exchangeCode, debugToken, registerPhone, listPhoneNumbers,
 } = require('../utils/whatsappCloud');
 const router = require('../routes/whatsappCloud');
 
@@ -103,7 +104,8 @@ beforeEach(async () => {
   createTemplate.mockResolvedValue({ id: '998877', status: 'PENDING', category: 'UTILITY' });
   getTemplatesByName.mockResolvedValue([]);
   exchangeCode.mockResolvedValue(TOKEN);
-  debugToken.mockResolvedValue({ appId: APP_ID, isValid: true, expiresAt: null });
+  debugToken.mockResolvedValue({ appId: APP_ID, isValid: true, expiresAt: null, wabaIds: [WABA] });
+  listPhoneNumbers.mockResolvedValue([{ id: PNID, displayPhoneNumber: '+1 555-645-8925', verifiedName: 'Test Number' }]);
   registerPhone.mockResolvedValue(true);
   delete process.env.META_APP_ID;
   delete process.env.WHATSAPP_ES_CONFIG_ID;
@@ -426,7 +428,7 @@ describe('POST connect-embedded (phase W4)', () => {
       { ...body, code: '' },
       { ...body, code: 'has spaces in the code here' },
       { ...body, code: { $ne: null } },
-      { ...body, wabaId: '' },
+      { ...body, wabaId: 'abc' },
       { ...body, phoneNumberId: '../me' },
     ]) {
       expect((await call('POST', `${SHOP}/connect-embedded`, bad)).status).toBe(400);
@@ -490,6 +492,89 @@ describe('POST connect-embedded (phase W4)', () => {
     const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
     expect(saved.tokenExpiresAt).toBeNull();
     expect(saved.connectedVia).toBe('token');
+  });
+});
+
+describe('connect-embedded without the popup message (W4 fix)', () => {
+  const codeOnly = { code: CODE, wabaId: '', phoneNumberId: '', flow: 'cloud' };
+  const PN2 = '1469284262945450';
+  const WABA2 = '2020202020202020';
+  const num = (id) => ({ id, displayPhoneNumber: '+91 98765 00000', verifiedName: 'Shop' });
+
+  beforeEach(() => {
+    process.env.META_APP_ID = APP_ID;
+    process.env.WHATSAPP_ES_CONFIG_ID = CONFIG_ID;
+    process.env.META_APP_SECRET = 'app-secret-for-tests';
+  });
+
+  test('reads the shared account and its only number from the sign-in, then connects', async () => {
+    const r = await call('POST', `${SHOP}/connect-embedded`, codeOnly);
+    expect(r.status).toBe(200);
+    expect(listPhoneNumbers).toHaveBeenCalledWith({ wabaId: WABA, accessToken: TOKEN });
+    expect(getWabaPhoneNumber).toHaveBeenCalledWith({ wabaId: WABA, phoneNumberId: PNID, accessToken: TOKEN });
+    expect(registerPhone.mock.calls[0][0]).toMatchObject({ phoneNumberId: PNID });
+    const row = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(row).toMatchObject({ status: 'connected', wabaId: WABA, phoneNumberId: PNID, connectedVia: 'embedded_signup' });
+  });
+
+  test('a sign-in that shared no WhatsApp account says to use Edit settings and saves nothing', async () => {
+    debugToken.mockResolvedValueOnce({ appId: APP_ID, isValid: true, expiresAt: null, wabaIds: [] });
+    const r = await call('POST', `${SHOP}/connect-embedded`, codeOnly);
+    expect(r.status).toBe(400);
+    expect(r.json.error).toBe('Meta did not share a WhatsApp Business account with us. Click Connect WhatsApp again, choose "Edit settings" in the Meta window and pick or create one.');
+    expect(listPhoneNumbers).not.toHaveBeenCalled();
+    expect(registerPhone).not.toHaveBeenCalled();
+    expect(await WhatsAppAccount.countDocuments()).toBe(0);
+  });
+
+  test('when the token check fails there is nothing to read the account from', async () => {
+    debugToken.mockRejectedValueOnce(new WhatsAppApiError(1, 'Temporary', 500));
+    const r = await call('POST', `${SHOP}/connect-embedded`, codeOnly);
+    expect(r.status).toBe(502);
+    expect(r.json.error).toMatch(/Could not read your WhatsApp account from Meta/);
+    expect(await WhatsAppAccount.countDocuments()).toBe(0);
+  });
+
+  test('an account without a number says to add one', async () => {
+    listPhoneNumbers.mockResolvedValueOnce([]);
+    const r = await call('POST', `${SHOP}/connect-embedded`, codeOnly);
+    expect(r.status).toBe(400);
+    expect(r.json.error).toMatch(/has no phone number yet\. Click Connect WhatsApp again, choose "Edit settings" .* add your number/);
+    expect(subscribeApp).not.toHaveBeenCalled();
+  });
+
+  test('several numbers: a reconnect keeps its own number, a first connect must pick one', async () => {
+    listPhoneNumbers.mockResolvedValue([num(PN2), num(PNID)]);
+    let r = await call('POST', `${SHOP}/connect-embedded`, codeOnly);
+    expect(r.status).toBe(400);
+    expect(r.json.error).toMatch(/more than one number\. .*pick the number to use/);
+    await connectedAccount({ status: 'disconnected', accessTokenEnc: null });
+    r = await call('POST', `${SHOP}/connect-embedded`, codeOnly);
+    expect(r.status).toBe(200);
+    expect((await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean()).phoneNumberId).toBe(PNID);
+  });
+
+  test("several shared accounts: the shop's own one first, else the newest", async () => {
+    debugToken.mockResolvedValue({ appId: APP_ID, isValid: true, expiresAt: null, wabaIds: [WABA2, WABA] });
+    await connectedAccount({ status: 'disconnected', accessTokenEnc: null });
+    expect((await call('POST', `${SHOP}/connect-embedded`, codeOnly)).status).toBe(200);
+    expect(listPhoneNumbers).toHaveBeenLastCalledWith({ wabaId: WABA, accessToken: TOKEN });
+    await WhatsAppAccount.deleteMany({});
+    expect((await call('POST', `${SHOP}/connect-embedded`, codeOnly)).status).toBe(200);
+    expect(listPhoneNumbers).toHaveBeenLastCalledWith({ wabaId: WABA2, accessToken: TOKEN });
+  });
+
+  test('a popup message with the account but no number uses that account', async () => {
+    debugToken.mockResolvedValueOnce({ appId: APP_ID, isValid: true, expiresAt: null, wabaIds: [WABA2] });
+    const r = await call('POST', `${SHOP}/connect-embedded`, { ...codeOnly, wabaId: WABA });
+    expect(r.status).toBe(200);
+    expect(listPhoneNumbers).toHaveBeenCalledWith({ wabaId: WABA, accessToken: TOKEN });
+  });
+
+  test('a popup message with both ids does not list numbers', async () => {
+    const r = await call('POST', `${SHOP}/connect-embedded`, { ...codeOnly, wabaId: WABA, phoneNumberId: PNID });
+    expect(r.status).toBe(200);
+    expect(listPhoneNumbers).not.toHaveBeenCalled();
   });
 });
 
