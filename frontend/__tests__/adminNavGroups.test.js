@@ -41,3 +41,12 @@ test('Settings points to Messages → WhatsApp instead of the full card', () => 
   expect(src).not.toContain('<WhatsAppSettingsCard');
   expect(src).toContain("adminHref('/admin/whatsapp')");
 });
+
+test('Phase 110b: Messages tabs in order of use, list has a header and cut-off long emails', () => {
+  expect(NAV_GROUPS.find((g) => g.id === 'messages').tabs.map((t) => t[1]))
+    .toEqual(['Sent messages', 'Automation', 'Queue', 'WhatsApp', 'Email templates', 'Activity']);
+  const src = fs.readFileSync(path.join(ADMIN, 'screens/Messages.jsx'), 'utf8');
+  expect(src).toContain('<span>When</span><span>Customer</span><span>Message</span>');
+  expect(src).toMatch(/title=\{identifier\}[\s\S]{0,300}textOverflow: 'ellipsis'/);
+  expect(src).not.toContain("italic: true");
+});
