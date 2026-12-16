@@ -235,6 +235,8 @@ export default function PartialCod({ shop, onBack = null }) {
               </label>
             </Section>
 
+            {/* Phase 111c: the details show only while the switch is on. */}
+            {form.enabled ? (<>
             <Section title="Advance" hint="Worked out on the order total after discounts. Rounded down to whole rupees.">
               <div role="radiogroup" aria-label="Advance type" style={ui.segment}>
                 {[['fixed', 'Fixed ₹'], ['percent', 'Percent %']].map(([v, l]) => (
@@ -284,6 +286,7 @@ export default function PartialCod({ shop, onBack = null }) {
                 <p role="status" style={ui.testNote}>Test keys: no real money moves. Switch to your live keys before you go live.</p>
               ) : null}
             </Section>
+            </>) : null}
 
             <div style={ui.footer}>
               <div style={{ minHeight: 20 }}>
@@ -297,6 +300,7 @@ export default function PartialCod({ shop, onBack = null }) {
             </div>
           </div>
 
+          {form.enabled ? (
           <div style={ui.tips} aria-label="How to get your Razorpay keys">
             <div style={ui.tip}>
               <strong style={ui.tipTitle}>Get your Razorpay keys</strong>
@@ -310,8 +314,10 @@ export default function PartialCod({ shop, onBack = null }) {
               Razorpay keeps its fee (about 2%) and pays the advance to your bank.
             </div>
           </div>
+          ) : null}
         </div>
 
+        {form.enabled ? (
         <aside style={ui.side} aria-label="Preview">
           <div style={ui.sticky}>
             <div style={ui.sideRow}>
@@ -327,6 +333,7 @@ export default function PartialCod({ shop, onBack = null }) {
             <Preview s={form} total={total} />
           </div>
         </aside>
+        ) : null}
       </div>
     </div>
   );
