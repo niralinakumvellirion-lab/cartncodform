@@ -36,10 +36,10 @@ test('pages no longer carry their own 18-link menu; the layout has the shared on
   expect(fs.existsSync(path.join(ADMIN, 'whatsapp/page.js'))).toBe(true);
 });
 
-test('Settings points to Messages → WhatsApp instead of the full card', () => {
+test('Settings has no WhatsApp row (Phase 110c)', () => {
   const src = fs.readFileSync(path.join(ADMIN, 'screens/Settings.jsx'), 'utf8');
-  expect(src).not.toContain('<WhatsAppSettingsCard');
-  expect(src).toContain("adminHref('/admin/whatsapp')");
+  expect(src).not.toContain("id: 'whatsapp'");
+  expect(src).not.toContain('useWhatsAppStatus');
 });
 
 test('Phase 110b: Messages tabs in order of use, list has a header and cut-off long emails', () => {
