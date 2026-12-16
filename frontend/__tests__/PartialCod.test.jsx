@@ -42,8 +42,19 @@ describe('advance maths (same as backend/utils/partialCod)', () => {
 });
 
 describe('Partial COD screen', () => {
-  it('shows the preview: pay ₹99 now and ₹901 on delivery', async () => {
+  it('switch off: only the switch; turning it on shows the details (phase 111c)', async () => {
     apiGet.mockResolvedValue(reply());
+    render(<PartialCod shop={SHOP} />);
+    const sw = await screen.findByRole('switch');
+    expect(screen.queryByLabelText('Razorpay Key ID')).not.toBeInTheDocument();
+    expect(screen.queryByText('Pay ₹99 now')).not.toBeInTheDocument();
+    fireEvent.click(sw);
+    expect(screen.getByLabelText('Razorpay Key ID')).toBeInTheDocument();
+    expect(screen.getByText('Pay ₹99 now')).toBeInTheDocument();
+  });
+
+  it('shows the preview: pay ₹99 now and ₹901 on delivery', async () => {
+    apiGet.mockResolvedValue(reply({}, { enabled: true }));
     render(<PartialCod shop={SHOP} />);
     expect(await screen.findByText('Pay ₹99 now')).toBeInTheDocument();
     expect(apiGet).toHaveBeenCalledWith(`/api/partial-cod/${SHOP}`);
@@ -69,7 +80,7 @@ describe('Partial COD screen', () => {
   });
 
   it('above the must amount there is no "all on delivery" choice', async () => {
-    apiGet.mockResolvedValue(reply({}, { mustAbove: 500 }));
+    apiGet.mockResolvedValue(reply({}, { enabled: true, mustAbove: 500 }));
     render(<PartialCod shop={SHOP} />);
     expect(await screen.findByText(/A small advance is needed/)).toBeInTheDocument();
     expect(screen.queryByText('Pay all on delivery')).not.toBeInTheDocument();
