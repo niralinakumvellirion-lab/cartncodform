@@ -179,6 +179,7 @@ function newPin() {
  */
 async function saveConnection(shop, { wabaId, phoneNumberId, info, accessToken, set }) {
   const now = new Date();
+  const prev = await WhatsAppAccount.findOne({ shopDomain: shop }).select('wabaId').lean();
   try {
     await WhatsAppAccount.updateOne(
       { shopDomain: shop },
@@ -203,7 +204,29 @@ async function saveConnection(shop, { wabaId, phoneNumberId, info, accessToken, 
     }
     throw err;
   }
+  await followTemplates(shop, prev && prev.wabaId, wabaId, set.status === 'connected');
   return { ok: true };
+}
+
+/**
+ * Templates live in one WhatsApp Business Account. A different account starts without them: forget
+ * the old ones, then add them to the new account for every message that is on (Meta reviews them
+ * again). The same account (a reconnect) keeps them. Never fails the connect.
+ */
+async function followTemplates(shop, prevWabaId, wabaId, connected) {
+  try {
+    if (prevWabaId !== wabaId) {
+      const n = await automation.resetTemplates(shop);
+      if (n) console.log(`[whatsapp-cloud] new WhatsApp account for ${shop}: ${n} template(s) to add again`);
+    }
+    if (!connected) return;
+    const account = await WhatsAppAccount.findOne({ shopDomain: shop }).select('messages').lean();
+    for (const [setting, key] of Object.entries(AUTO_KEYS)) {
+      if (account && account.messages && account.messages[setting]) await automation.ensureTemplate(shop, key);
+    }
+  } catch (err) {
+    console.error(`[whatsapp-cloud] template follow-up failed for ${shop}: ${err.message}`);
+  }
 }
 
 // Webhooks (delivery status, STOP replies) only arrive once our app is subscribed to the WABA.
