@@ -64,19 +64,18 @@ describe('Settings screen', () => {
   it('has no WhatsApp section when the backend says it is not available', async () => {
     settingsGets({ available: false });
     render(<Settings shop={SHOP} />);
-    await waitFor(() => expect(apiGet).toHaveBeenCalledWith(WA));
     await screen.findByRole('button', { name: 'Channels' });
+    // Phase 110c: Settings no longer asks for WhatsApp status at all.
+    expect(apiGet.mock.calls.map((c) => c[0])).not.toContain(WA);
     expect(screen.queryByRole('button', { name: 'WhatsApp' })).toBeNull();
   });
 
-  // Phase 110: WhatsApp moved to Messages → WhatsApp; Settings only links there.
-  it('tells a beta shop that WhatsApp moved to Messages', async () => {
+  // Phase 110c: no WhatsApp row in Settings at all (it lives in Messages → WhatsApp).
+  it('Settings has no WhatsApp row, even for a beta shop', async () => {
     settingsGets(CONNECTED);
     render(<Settings shop={SHOP} />);
-    const head = await screen.findByRole('button', { name: 'WhatsApp' });
-    expect(head).toHaveTextContent('Moved to Messages → WhatsApp');
-    fireEvent.click(head);
-    expect(await screen.findByRole('link', { name: 'Open WhatsApp' })).toHaveAttribute('href', expect.stringContaining('/admin/whatsapp'));
+    await screen.findByRole('button', { name: /Your voice/ });
+    expect(screen.queryByRole('button', { name: 'WhatsApp' })).toBeNull();
   });
 
   it('does not ask for WhatsApp status on the popup page', async () => {
