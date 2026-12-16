@@ -1,13 +1,15 @@
 /**
- * Phase W4: the Connect WhatsApp button (Meta Embedded Signup) in Settings > WhatsApp, the popup's
- * session info messages, and the warning before Meta ends a 60-day connection.
+ * Phase W4: the Connect WhatsApp button (Meta Embedded Signup) in Messages > WhatsApp: our own sign-in
+ * window with a fixed return page, the popup's session info messages, and the warning before Meta ends a
+ * 60-day connection.
  */
 import React from 'react';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { apiSend } from '../../../lib/api';
 import { WhatsAppSettingsCard, whatsappSummary } from '../app/admin/screens/WhatsAppSettings';
 import {
-  isFacebookOrigin, parseSignupMessage, tokenExpiryNote, resetFacebookSdkForTests,
+  isFacebookOrigin, parseSignupMessage, tokenExpiryNote, buildSignupUrl, newState, signinReplyFromQuery,
+  parseSigninReply, SIGNIN_REPLY,
 } from '../app/admin/lib/whatsappEmbeddedSignup';
 
 jest.mock('@shopify/polaris', () => ({
@@ -19,7 +21,9 @@ jest.mock('@shopify/polaris', () => ({
 
 const SHOP = 'test.myshopify.com';
 const WA = `/api/whatsapp-cloud/${SHOP}`;
-const ES = { appId: '2205743563355364', configId: '29556832653958576', graphVersion: 'v25.0' };
+const REDIRECT = 'https://app.shopireachboost.com/whatsapp-connected';
+const ES = { appId: '2205743563355364', configId: '29556832653958576', graphVersion: 'v25.0', redirectUri: REDIRECT };
+const STATE = 'a'.repeat(32);
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2027-01-01T09:00:00Z');
 
@@ -49,15 +53,18 @@ function finishMessage(origin = 'https://www.facebook.com') {
   });
 }
 
+let popup;
+const realOpen = window.open;
+
 beforeEach(() => {
   jest.clearAllMocks();
-  resetFacebookSdkForTests();
   apiSend.mockResolvedValue({ connected: true });
-  window.FB = { init: jest.fn(), login: jest.fn() };
+  popup = { closed: false };
+  window.open = jest.fn(() => popup);
 });
 
 afterEach(() => {
-  delete window.FB;
+  window.open = realOpen;
 });
 
 describe('isFacebookOrigin', () => {
@@ -111,95 +118,130 @@ describe('tokenExpiryNote', () => {
   });
 });
 
-describe('Connect WhatsApp button', () => {
-  it('initialises the SDK with our app and opens Embedded Signup with our configuration', async () => {
-    render(<WhatsAppSettingsCard shop={SHOP} data={NOT_CONNECTED} reload={jest.fn()} setData={jest.fn()} />);
-    const btn = await screen.findByRole('button', { name: 'Connect WhatsApp' });
-    await waitFor(() => expect(btn).not.toBeDisabled());
-    expect(window.FB.init).toHaveBeenCalledWith({ appId: ES.appId, autoLogAppEvents: true, xfbml: false, version: 'v25.0' });
-    fireEvent.click(btn);
-    expect(window.FB.login).toHaveBeenCalledWith(expect.any(Function), {
-      config_id: ES.configId, response_type: 'code', override_default_response_type: true, extras: { setup: {} },
+describe('sign-in window helpers', () => {
+  it("builds Meta's Embedded Signup dialog with our configuration, fixed return page and state", () => {
+    const u = new URL(buildSignupUrl({ ...ES, state: STATE }));
+    expect(`${u.origin}${u.pathname}`).toBe('https://www.facebook.com/v25.0/dialog/oauth');
+    expect(Object.fromEntries(u.searchParams)).toEqual({
+      client_id: ES.appId, config_id: ES.configId, response_type: 'code', override_default_response_type: 'true',
+      extras: '{"setup":{}}', display: 'popup', redirect_uri: REDIRECT, state: STATE,
     });
   });
 
-  it('sends the code with the WABA and number the popup reported, then reloads', async () => {
-    window.FB.login.mockImplementation((cb) => {
-      window.dispatchEvent(finishMessage());
-      cb({ authResponse: { code: 'AQBx-code' } });
-    });
-    const reload = jest.fn().mockResolvedValue();
+  it('makes a fresh 32-hex state each time', () => {
+    const a = newState();
+    expect(a).toMatch(/^[0-9a-f]{32}$/);
+    expect(newState()).not.toBe(a);
+  });
+
+  it("reads the return page's query: code, Meta's error, or nothing without a proper state", () => {
+    expect(signinReplyFromQuery(`?code=AQB-1&state=${STATE}`)).toEqual({ type: SIGNIN_REPLY, state: STATE, code: 'AQB-1' });
+    expect(signinReplyFromQuery(`?error=access_denied&error_reason=user_denied&error_description=Permissions+error&state=${STATE}`))
+      .toEqual({ type: SIGNIN_REPLY, state: STATE, error: 'access_denied', reason: 'user_denied', description: 'Permissions error' });
+    expect(signinReplyFromQuery('?code=AQB-1')).toBeNull();
+    expect(signinReplyFromQuery('?code=AQB-1&state=<script>')).toBeNull();
+    expect(signinReplyFromQuery(`?state=${STATE}&error_description=${'x'.repeat(500)}`).description).toHaveLength(200);
+  });
+
+  it('accepts a reply only from our own origin with the same state', () => {
+    const opts = { expectedOrigin: 'https://app.shopireachboost.com', state: STATE };
+    const msg = { type: SIGNIN_REPLY, state: STATE, code: 'AQB-1' };
+    expect(parseSigninReply('https://app.shopireachboost.com', msg, opts)).toEqual({ kind: 'code', code: 'AQB-1' });
+    expect(parseSigninReply('https://evil.example', msg, opts)).toBeNull();
+    expect(parseSigninReply('https://app.shopireachboost.com', { ...msg, state: 'b'.repeat(32) }, opts)).toBeNull();
+    expect(parseSigninReply('https://app.shopireachboost.com', JSON.stringify(msg), opts)).toBeNull();
+    expect(parseSigninReply('https://app.shopireachboost.com', msg, { ...opts, state: '' })).toBeNull();
+    expect(parseSigninReply('https://app.shopireachboost.com', { type: SIGNIN_REPLY, state: STATE, error: 'access_denied' }, opts)).toEqual({ kind: 'cancel' });
+    expect(parseSigninReply('https://app.shopireachboost.com', { type: SIGNIN_REPLY, state: STATE, error: 'server_error', description: 'Try later' }, opts))
+      .toEqual({ kind: 'error', message: 'Try later' });
+  });
+});
+
+describe('Connect WhatsApp button', () => {
+  const stateOf = (call = 0) => new URL(window.open.mock.calls[call][0]).searchParams.get('state');
+  const reply = (data, origin = window.location.origin) => act(async () => {
+    window.dispatchEvent(new MessageEvent('message', { origin, data }));
+  });
+  async function clickConnect(reload = jest.fn().mockResolvedValue()) {
     render(<WhatsAppSettingsCard shop={SHOP} data={NOT_CONNECTED} reload={reload} setData={jest.fn()} />);
     const btn = await screen.findByRole('button', { name: 'Connect WhatsApp' });
-    await waitFor(() => expect(btn).not.toBeDisabled());
     fireEvent.click(btn);
+    return { btn, reload };
+  }
+
+  it("opens Meta's sign-in window itself, straight from the click", async () => {
+    await clickConnect();
+    expect(window.open).toHaveBeenCalledWith(expect.any(String), 'srb_wa_signin', 'popup,width=640,height=780');
+    const u = new URL(window.open.mock.calls[0][0]);
+    expect(u.searchParams.get('redirect_uri')).toBe(REDIRECT);
+    expect(u.searchParams.get('config_id')).toBe(ES.configId);
+    expect(stateOf()).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('sends the code from the return page with the account and number Meta named, then reloads', async () => {
+    const { reload } = await clickConnect();
+    await act(async () => { window.dispatchEvent(finishMessage()); });
+    await reply({ type: SIGNIN_REPLY, state: stateOf(), code: 'AQBx-code' });
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${WA}/connect-embedded`, 'POST', {
       code: 'AQBx-code', wabaId: '1920206902685580', phoneNumberId: '1469284262945449', flow: 'cloud',
-      pageUrl: window.location.href,
     }));
     await waitFor(() => expect(reload).toHaveBeenCalled());
   });
 
-  it('waits for session info that arrives after the code', async () => {
-    window.FB.login.mockImplementation((cb) => {
-      cb({ authResponse: { code: 'AQBx-code' } });
-      setTimeout(() => window.dispatchEvent(finishMessage()), 150);
-    });
-    render(<WhatsAppSettingsCard shop={SHOP} data={NOT_CONNECTED} reload={jest.fn()} setData={jest.fn()} />);
-    const btn = await screen.findByRole('button', { name: 'Connect WhatsApp' });
-    await waitFor(() => expect(btn).not.toBeDisabled());
-    fireEvent.click(btn);
-    await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${WA}/connect-embedded`, 'POST', expect.objectContaining({ code: 'AQBx-code' })));
-  });
-
-  it('sends the code alone when Meta sends no session info, so the server reads the account', async () => {
-    window.FB.login.mockImplementation((cb) => cb({ authResponse: { code: 'AQBx-code' } }));
-    render(<WhatsAppSettingsCard shop={SHOP} data={NOT_CONNECTED} reload={jest.fn().mockResolvedValue()} setData={jest.fn()} />);
-    const btn = await screen.findByRole('button', { name: 'Connect WhatsApp' });
-    await waitFor(() => expect(btn).not.toBeDisabled());
-    fireEvent.click(btn);
+  it('sends the code alone when Meta names no account, so the server reads it', async () => {
+    await clickConnect();
+    await reply({ type: SIGNIN_REPLY, state: stateOf(), code: 'AQBx-code' });
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${WA}/connect-embedded`, 'POST', {
-      code: 'AQBx-code', wabaId: '', phoneNumberId: '', flow: 'cloud', pageUrl: window.location.href,
+      code: 'AQBx-code', wabaId: '', phoneNumberId: '', flow: 'cloud',
     }), { timeout: 4500 });
-    expect(screen.queryByText(/did not say/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   }, 10000);
 
-  it('ignores a look-alike message from another site', async () => {
-    window.FB.login.mockImplementation((cb) => {
-      window.dispatchEvent(finishMessage('https://evilfacebook.com'));
-      cb({ authResponse: null });
-    });
-    render(<WhatsAppSettingsCard shop={SHOP} data={NOT_CONNECTED} reload={jest.fn()} setData={jest.fn()} />);
-    const btn = await screen.findByRole('button', { name: 'Connect WhatsApp' });
-    await waitFor(() => expect(btn).not.toBeDisabled());
-    fireEvent.click(btn);
+  it('ignores replies with another state or from another site, and look-alike Meta messages', async () => {
+    await clickConnect();
+    await reply({ type: SIGNIN_REPLY, state: 'b'.repeat(32), code: 'AQB-other' });
+    await reply({ type: SIGNIN_REPLY, state: stateOf(), code: 'AQB-evil' }, 'https://evil.example');
+    await act(async () => { window.dispatchEvent(finishMessage('https://evilfacebook.com')); });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(apiSend).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it("says when the seller cancelled, shows Meta's reason, and the backend's when connecting fails", async () => {
+    const { btn, reload } = await clickConnect();
+    await reply({ type: SIGNIN_REPLY, state: stateOf(0), error: 'access_denied', reason: 'user_denied' });
     expect(await screen.findByRole('alert')).toHaveTextContent('The WhatsApp setup was closed before the end. Nothing changed.');
+
+    fireEvent.click(btn);
+    await reply({ type: SIGNIN_REPLY, state: stateOf(1), error: 'server_error', description: 'Number is already registered' });
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Meta stopped the setup: Number is already registered'));
+
+    fireEvent.click(btn);
+    await act(async () => { window.dispatchEvent(finishMessage()); });
+    apiSend.mockRejectedValueOnce(new Error('This WhatsApp number is already connected to another store.'));
+    await reply({ type: SIGNIN_REPLY, state: stateOf(2), code: 'AQBx-code' });
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('already connected to another store'));
+    expect(reload).toHaveBeenCalled();
+  });
+
+  it('says so when the browser blocks the window', async () => {
+    window.open = jest.fn(() => null);
+    await clickConnect();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your browser blocked the Meta window. Allow pop-ups for this page');
     expect(apiSend).not.toHaveBeenCalled();
   });
 
-  it("shows Meta's reason when the flow errors, and the backend's when connecting fails", async () => {
-    window.FB.login.mockImplementationOnce((cb) => {
-      window.dispatchEvent(new MessageEvent('message', {
-        origin: 'https://www.facebook.com',
-        data: JSON.stringify({ type: 'WA_EMBEDDED_SIGNUP', event: 'ERROR', data: { error_message: 'Number is already registered' } }),
-      }));
-      cb({});
-    });
-    const reload = jest.fn().mockResolvedValue();
-    render(<WhatsAppSettingsCard shop={SHOP} data={NOT_CONNECTED} reload={reload} setData={jest.fn()} />);
-    const btn = await screen.findByRole('button', { name: 'Connect WhatsApp' });
-    await waitFor(() => expect(btn).not.toBeDisabled());
-    fireEvent.click(btn);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Meta stopped the setup: Number is already registered');
+  it('notices a window closed without a reply, but still takes a reply that comes late', async () => {
+    await clickConnect();
+    popup.closed = true;
+    expect(await screen.findByRole('alert', {}, { timeout: 3500 })).toHaveTextContent('The WhatsApp setup was closed before the end.');
+    await reply({ type: SIGNIN_REPLY, state: stateOf(), code: 'AQBx-late' });
+    await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${WA}/connect-embedded`, 'POST', expect.objectContaining({ code: 'AQBx-late' })), { timeout: 4500 });
+  }, 12000);
 
-    window.FB.login.mockImplementationOnce((cb) => {
-      window.dispatchEvent(finishMessage());
-      cb({ authResponse: { code: 'AQBx-code' } });
-    });
-    apiSend.mockRejectedValueOnce(new Error('This WhatsApp number is already connected to another store.'));
-    await act(async () => { fireEvent.click(btn); });
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('already connected to another store'));
-    expect(reload).toHaveBeenCalled();
+  it('stays off until the server gives the return page', async () => {
+    render(<WhatsAppSettingsCard shop={SHOP} data={{ ...NOT_CONNECTED, embeddedSignup: { ...ES, redirectUri: undefined } }} reload={jest.fn()} setData={jest.fn()} />);
+    expect(await screen.findByRole('button', { name: 'Connect WhatsApp' })).toBeDisabled();
   });
 
   it('keeps the access-token form behind a link while the button is offered', () => {

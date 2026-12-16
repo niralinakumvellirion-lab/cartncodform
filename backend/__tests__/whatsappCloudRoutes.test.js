@@ -365,7 +365,9 @@ describe('POST connect-embedded (phase W4)', () => {
     expect((await call('GET', SHOP)).json.embeddedSignup).toBeNull();
     process.env.META_APP_SECRET = 'app-secret-for-tests';
     const { json, text } = await call('GET', SHOP);
-    expect(json.embeddedSignup).toEqual({ appId: APP_ID, configId: CONFIG_ID, graphVersion: 'v25.0' });
+    expect(json.embeddedSignup).toEqual({
+      appId: APP_ID, configId: CONFIG_ID, graphVersion: 'v25.0', redirectUri: 'https://app.shopireachboost.com/whatsapp-connected',
+    });
     expect(text).not.toContain('app-secret-for-tests');
     process.env.WHATSAPP_ES_CONFIG_ID = 'not-a-number';
     expect((await call('GET', SHOP)).json.embeddedSignup).toBeNull();
@@ -384,7 +386,9 @@ describe('POST connect-embedded (phase W4)', () => {
     expect(r.status).toBe(200);
     expect(r.json).toEqual({ connected: true, webhookSubscribed: true, tokenExpiresAt: ENDS.toISOString() });
     expect(r.text).not.toContain(TOKEN);
-    expect(exchangeCode).toHaveBeenCalledWith({ code: CODE, appId: APP_ID, appSecret: 'app-secret-for-tests', pageUrl: null });
+    expect(exchangeCode).toHaveBeenCalledWith({
+      code: CODE, appId: APP_ID, appSecret: 'app-secret-for-tests', redirectUri: 'https://app.shopireachboost.com/whatsapp-connected',
+    });
     expect(debugToken).toHaveBeenCalledWith({ token: TOKEN, appId: APP_ID, appSecret: 'app-secret-for-tests' });
     expect(getWabaPhoneNumber).toHaveBeenCalledWith({ wabaId: WABA, phoneNumberId: PNID, accessToken: TOKEN });
     expect(subscribeApp).toHaveBeenCalledWith({ wabaId: WABA, accessToken: TOKEN });
@@ -443,51 +447,6 @@ describe('POST connect-embedded (phase W4)', () => {
     expect(r.status).toBe(400);
     expect(r.json.error).toMatch(/expired before it reached us/);
     expect(await WhatsAppAccount.countDocuments()).toBe(0);
-  });
-
-  test('passes the page address on to the code swap only when it is our own admin page', async () => {
-    setUpMeta();
-    const PAGE = 'https://app.shopireachboost.com/admin/whatsapp?embedded=1&id_token=eyJ.test.sig&shop=beta.myshopify.com';
-    const log = jest.spyOn(console, 'log');
-    await call('POST', `${SHOP}/connect-embedded`, { ...body, pageUrl: `${PAGE}#frag` });
-    expect(exchangeCode.mock.calls[0][0].pageUrl).toBe(PAGE);
-    expect(log.mock.calls.map((c) => c.join(' ')).join('\n')).not.toContain('eyJ.test.sig');
-    log.mockRestore();
-    await WhatsAppAccount.deleteMany({});
-    await call('POST', `${SHOP}/connect-embedded`, { ...body, pageUrl: 'https://evil.example/admin/whatsapp' });
-    expect(exchangeCode.mock.calls[1][0].pageUrl).toBeNull();
-  });
-
-  test('pageRedirect keeps only https admin pages on our own address', () => {
-    const { pageRedirect } = router._helpers;
-    const ok = 'https://app.shopireachboost.com/admin/whatsapp?embedded=1&hmac=abc&shop=x.myshopify.com';
-    expect(pageRedirect(ok)).toBe(ok);
-    expect(pageRedirect(`${ok}#x`)).toBe(ok);
-    expect(pageRedirect('https://app.shopireachboost.com/admin')).toBe('https://app.shopireachboost.com/admin');
-    for (const bad of [
-      'http://app.shopireachboost.com/admin/whatsapp',
-      'https://app.shopireachboost.com/administrator',
-      'https://app.shopireachboost.com/',
-      'https://app.shopireachboost.com.evil.example/admin',
-      'https://user:pw@app.shopireachboost.com/admin',
-      'javascript:alert(1)',
-      'not a url',
-      `https://app.shopireachboost.com/admin?${'a'.repeat(5000)}`,
-      42,
-      null,
-    ]) {
-      expect(pageRedirect(bad)).toBeNull();
-    }
-    const saved = process.env.FRONTEND_URL;
-    try {
-      process.env.FRONTEND_URL = 'https://staging.shopireachboost.com';
-      expect(pageRedirect('https://staging.shopireachboost.com/admin/whatsapp')).toBe('https://staging.shopireachboost.com/admin/whatsapp');
-      process.env.FRONTEND_URL = 'http://localhost:3000';
-      expect(pageRedirect('http://localhost:3000/admin/whatsapp')).toBeNull();
-    } finally {
-      if (saved === undefined) delete process.env.FRONTEND_URL;
-      else process.env.FRONTEND_URL = saved;
-    }
   });
 
   test("a refused code swap logs and shows Meta's reason, never the code", async () => {

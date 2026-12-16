@@ -14,7 +14,7 @@
  *                                     WABA (phase W3). backInStock can only be off until it ships.
  *   POST /:shopDomain/test            { phone }  Meta's hello_world template, 5 per hour
  *   POST /:shopDomain/connect-token   { wabaId, phoneNumberId, accessToken }  beta connect
- *   POST /:shopDomain/connect-embedded { code, wabaId?, phoneNumberId?, flow, pageUrl? }  Connect WhatsApp button
+ *   POST /:shopDomain/connect-embedded { code, wabaId?, phoneNumberId?, flow }  Connect WhatsApp button
  *                                     (Meta Embedded Signup, phase W4)
  *   POST /:shopDomain/disconnect      deletes the access token
  *
@@ -83,12 +83,16 @@ function requireBeta(req, res, next) {
 }
 
 /** What the admin needs to open Meta's Embedded Signup, or null while it is not set up. */
+// Where Meta's sign-in window returns (frontend app/whatsapp-connected). Meta ties the code to it, so the
+// swap sends exactly this; it must be listed exactly in the Meta app's Valid OAuth Redirect URIs.
+const ES_REDIRECT_URI = 'https://app.shopireachboost.com/whatsapp-connected';
+
 function embeddedSignupConfig() {
   const appId = String(process.env.META_APP_ID || '').trim();
   const configId = String(process.env.WHATSAPP_ES_CONFIG_ID || '').trim();
   const secret = String(process.env.META_APP_SECRET || '').trim();
   if (!ID_RE.test(appId) || !ID_RE.test(configId) || !secret) return null;
-  return { appId, configId, graphVersion: graphVersion() };
+  return { appId, configId, graphVersion: graphVersion(), redirectUri: ES_REDIRECT_URI };
 }
 
 function messagesOf(account) {
@@ -406,35 +410,6 @@ router.post('/:shopDomain/connect-token', ...guard, requireBeta, async (req, res
 
 // Phase W4: the seller finished Meta's Embedded Signup popup. The admin sends the code from FB.login
 // and the WABA / number the popup reported; everything else is checked here with Meta.
-// The admin's own address, where the Connect WhatsApp button runs.
-const ADMIN_ORIGIN = 'https://app.shopireachboost.com';
-
-/**
- * The page the button was on, used as a redirect_uri candidate in the code swap (Meta ties the code to
- * it). Only our own https admin pages; the hash is dropped and the rest kept exactly, since Meta compares
- * it character for character. It holds Shopify's id_token, so it is never logged.
- */
-function pageRedirect(raw) {
-  if (typeof raw !== 'string' || !raw || raw.length > 4096) return null;
-  let u;
-  try {
-    u = new URL(raw);
-  } catch {
-    return null;
-  }
-  const origins = [ADMIN_ORIGIN];
-  try {
-    const f = new URL(String(process.env.FRONTEND_URL || ''));
-    if (f.protocol === 'https:') origins.push(f.origin);
-  } catch {
-    /* no FRONTEND_URL */
-  }
-  if (u.protocol !== 'https:' || !origins.includes(u.origin)) return null;
-  if (u.username || u.password || !/^\/admin(\/|$)/.test(u.pathname)) return null;
-  const hash = raw.indexOf('#');
-  return hash === -1 ? raw : raw.slice(0, hash);
-}
-
 const EDIT_SETTINGS = 'Click Connect WhatsApp again, choose "Edit settings" in the Meta window';
 
 /**
@@ -491,7 +466,7 @@ router.post('/:shopDomain/connect-embedded', ...guard, requireBeta, async (req, 
 
   let accessToken;
   try {
-    accessToken = await exchangeCode({ code, appId: config.appId, appSecret, pageUrl: pageRedirect(body.pageUrl) });
+    accessToken = await exchangeCode({ code, appId: config.appId, appSecret, redirectUri: config.redirectUri });
   } catch (err) {
     if (err instanceof WhatsAppApiError) {
       // Meta's reason only: never the code, the token or the app secret.
@@ -594,6 +569,6 @@ router.post('/:shopDomain/disconnect', ...guard, requireBeta, async (req, res) =
 
 router._helpers = {
   betaShops, testSendError, connectError, exchangeError, registerError, embeddedSignupConfig, newPin, findSharedNumber,
-  pageRedirect,
+  ES_REDIRECT_URI,
 };
 module.exports = router;
