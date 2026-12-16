@@ -14,6 +14,11 @@ const WhatsAppAccountSchema = new mongoose.Schema({
 
   accessTokenEnc: { type: String, default: null },
   tokenExpiresAt: { type: Date, default: null }, // null = does not expire (system-user token)
+  // How the seller connected: pasted token (beta bridge) or the Connect WhatsApp button (phase W4).
+  connectedVia: { type: String, enum: ['token', 'embedded_signup', null], default: null },
+  // The two-step verification PIN we set when registering the number (W4), encrypted like the
+  // token, so a reconnect can register again with the same PIN.
+  registrationPinEnc: { type: String, default: null },
 
   status: {
     type: String,
@@ -40,6 +45,7 @@ WhatsAppAccountSchema.index(
 
 function hideToken(_doc, ret) {
   delete ret.accessTokenEnc;
+  delete ret.registrationPinEnc;
   return ret;
 }
 WhatsAppAccountSchema.set('toJSON', { transform: hideToken });

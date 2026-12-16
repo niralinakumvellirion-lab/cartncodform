@@ -2,7 +2,9 @@
 jest.mock('axios');
 
 const axios = require('axios');
-const { getWabaPhoneNumber, subscribeApp, WhatsAppApiError } = require('../utils/whatsappCloud');
+const {
+  getWabaPhoneNumber, subscribeApp, exchangeCode, debugToken, registerPhone, WhatsAppApiError,
+} = require('../utils/whatsappCloud');
 
 const WABA = '1920206902685580';
 const PNID = '1469284262945449';
@@ -103,5 +105,57 @@ describe('getTemplatesByName (phase W3)', () => {
       { id: '3', name: 'srb_abandoned_cart_v1', language: 'hi', status: 'APPROVED', category: null, rejectedReason: null },
     ]);
     expect(axios.get.mock.calls[0][1].params).toMatchObject({ name: 'srb_abandoned_cart_v1' });
+  });
+});
+
+describe('Embedded Signup helpers (phase W4)', () => {
+  const CODE = 'AQBx-signup-code-from-fb-login-1234567890';
+  const APP = { appId: '2205743563355364', appSecret: 'shh' };
+
+  test('exchangeCode swaps the code server-side with our app id and secret', async () => {
+    axios.get.mockResolvedValue({ data: { access_token: 'EAAB-business-token', token_type: 'bearer' } });
+    await expect(exchangeCode({ code: CODE, ...APP })).resolves.toBe('EAAB-business-token');
+    const [url, opts] = axios.get.mock.calls[0];
+    expect(url).toBe('https://graph.facebook.com/v25.0/oauth/access_token');
+    expect(opts.params).toEqual({ client_id: APP.appId, client_secret: 'shh', code: CODE });
+  });
+
+  test('exchangeCode refuses a bad code or missing app config, and passes on Meta errors', async () => {
+    await expect(exchangeCode({ code: 'short', ...APP })).rejects.toThrow(WhatsAppApiError);
+    await expect(exchangeCode({ code: 'has a space in it 1234', ...APP })).rejects.toThrow(WhatsAppApiError);
+    await expect(exchangeCode({ code: CODE, appId: APP.appId, appSecret: '' })).rejects.toThrow(WhatsAppApiError);
+    expect(axios.get).not.toHaveBeenCalled();
+    axios.get.mockRejectedValue({ response: { status: 400, data: { error: { code: 100, message: 'This authorization code has been used.' } } } });
+    await expect(exchangeCode({ code: CODE, ...APP })).rejects.toMatchObject({ code: 100 });
+    axios.get.mockResolvedValue({ data: {} });
+    await expect(exchangeCode({ code: CODE, ...APP })).rejects.toThrow(/no access token/);
+  });
+
+  test('debugToken reads the app and end date with the app token; 0 means never', async () => {
+    axios.get.mockResolvedValueOnce({ data: { data: { app_id: '2205743563355364', is_valid: true, expires_at: 1802520000 } } });
+    await expect(debugToken({ token: 'tok', ...APP })).resolves.toEqual({
+      appId: '2205743563355364', isValid: true, expiresAt: new Date(1802520000 * 1000),
+    });
+    const [url, opts] = axios.get.mock.calls[0];
+    expect(url).toBe('https://graph.facebook.com/v25.0/debug_token');
+    expect(opts.params).toEqual({ input_token: 'tok', access_token: '2205743563355364|shh' });
+    axios.get.mockResolvedValueOnce({ data: { data: { app_id: 2205743563355364, is_valid: true, expires_at: 0 } } });
+    await expect(debugToken({ token: 'tok', ...APP })).resolves.toMatchObject({ appId: '2205743563355364', expiresAt: null });
+  });
+
+  test('registerPhone posts the 6-digit PIN for the number with the business token', async () => {
+    axios.post.mockResolvedValue({ data: { success: true } });
+    await expect(registerPhone({ phoneNumberId: PNID, accessToken: 'tok', pin: '048213' })).resolves.toBe(true);
+    const [url, body, opts] = axios.post.mock.calls[0];
+    expect(url).toBe(`https://graph.facebook.com/v25.0/${PNID}/register`);
+    expect(body).toEqual({ messaging_product: 'whatsapp', pin: '048213' });
+    expect(opts.headers.Authorization).toBe('Bearer tok');
+  });
+
+  test('registerPhone refuses a bad id or PIN before calling Meta', async () => {
+    await expect(registerPhone({ phoneNumberId: '1/2', accessToken: 'tok', pin: '123456' })).rejects.toThrow(WhatsAppApiError);
+    await expect(registerPhone({ phoneNumberId: PNID, accessToken: 'tok', pin: '12345' })).rejects.toThrow(WhatsAppApiError);
+    await expect(registerPhone({ phoneNumberId: PNID, accessToken: '', pin: '123456' })).rejects.toThrow(WhatsAppApiError);
+    expect(axios.post).not.toHaveBeenCalled();
   });
 });

@@ -23,6 +23,9 @@ jest.mock('../utils/whatsappCloud', () => {
     subscribeApp: jest.fn(),
     createTemplate: jest.fn(),
     getTemplatesByName: jest.fn(),
+    exchangeCode: jest.fn(),
+    debugToken: jest.fn(),
+    registerPhone: jest.fn(),
   };
 });
 
@@ -36,6 +39,7 @@ const { encryptSecret, decryptSecret } = require('../utils/appCredentials');
 const WhatsAppTemplate = require('../models/WhatsAppTemplate');
 const {
   sendTemplate, getWabaPhoneNumber, subscribeApp, createTemplate, getTemplatesByName, WhatsAppApiError,
+  exchangeCode, debugToken, registerPhone,
 } = require('../utils/whatsappCloud');
 const router = require('../routes/whatsappCloud');
 
@@ -45,6 +49,9 @@ const WABA = '1920206902685580';
 const PNID = '1469284262945449';
 const TOKEN = 'EAAG-test-token-that-is-long-enough-1234567890';
 const PHONE = '+919876543210';
+const APP_ID = '2205743563355364';
+const CONFIG_ID = '29556832653958576';
+const CODE = 'AQBx-signup-code-from-fb-login-1234567890';
 
 let mongod;
 let server;
@@ -95,6 +102,12 @@ beforeEach(async () => {
   subscribeApp.mockResolvedValue(true);
   createTemplate.mockResolvedValue({ id: '998877', status: 'PENDING', category: 'UTILITY' });
   getTemplatesByName.mockResolvedValue([]);
+  exchangeCode.mockResolvedValue(TOKEN);
+  debugToken.mockResolvedValue({ appId: APP_ID, isValid: true, expiresAt: null });
+  registerPhone.mockResolvedValue(true);
+  delete process.env.META_APP_ID;
+  delete process.env.WHATSAPP_ES_CONFIG_ID;
+  delete process.env.META_APP_SECRET;
 });
 
 describe('beta gate', () => {
@@ -105,7 +118,9 @@ describe('beta gate', () => {
     expect((await call('POST', `${SHOP}/test`, { phone: PHONE })).status).toBe(404);
     expect((await call('POST', `${SHOP}/connect-token`, { wabaId: WABA, phoneNumberId: PNID, accessToken: TOKEN })).status).toBe(404);
     expect((await call('POST', `${SHOP}/disconnect`, {})).status).toBe(404);
+    expect((await call('POST', `${SHOP}/connect-embedded`, { code: CODE, wabaId: WABA, phoneNumberId: PNID })).status).toBe(404);
     expect(getWabaPhoneNumber).not.toHaveBeenCalled();
+    expect(exchangeCode).not.toHaveBeenCalled();
   });
 
   test("another store's settings are refused (requireStoreOwner)", async () => {
@@ -121,6 +136,7 @@ describe('GET status', () => {
     expect(json).toEqual({
       available: true,
       connectWithToken: true,
+      embeddedSignup: null,
       account: { status: 'disconnected' },
       messages: { orderConfirmation: false, abandonedCart: false, backInStock: false },
       templates: {
@@ -331,6 +347,152 @@ describe('POST connect-token', () => {
   });
 });
 
+describe('POST connect-embedded (phase W4)', () => {
+  const body = { code: CODE, wabaId: WABA, phoneNumberId: PNID, flow: 'cloud' };
+  const ENDS = new Date('2027-02-13T10:00:00Z');
+
+  function setUpMeta() {
+    process.env.META_APP_ID = APP_ID;
+    process.env.WHATSAPP_ES_CONFIG_ID = CONFIG_ID;
+    process.env.META_APP_SECRET = 'app-secret-for-tests';
+  }
+
+  test('GET offers the button only when the app id, configuration and secret are all set', async () => {
+    process.env.META_APP_ID = APP_ID;
+    process.env.WHATSAPP_ES_CONFIG_ID = CONFIG_ID;
+    expect((await call('GET', SHOP)).json.embeddedSignup).toBeNull();
+    process.env.META_APP_SECRET = 'app-secret-for-tests';
+    const { json, text } = await call('GET', SHOP);
+    expect(json.embeddedSignup).toEqual({ appId: APP_ID, configId: CONFIG_ID, graphVersion: 'v25.0' });
+    expect(text).not.toContain('app-secret-for-tests');
+    process.env.WHATSAPP_ES_CONFIG_ID = 'not-a-number';
+    expect((await call('GET', SHOP)).json.embeddedSignup).toBeNull();
+  });
+
+  test('is refused while Embedded Signup is not set up', async () => {
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(503);
+    expect(exchangeCode).not.toHaveBeenCalled();
+  });
+
+  test('swaps the code, checks the token and number, subscribes, registers and saves it encrypted', async () => {
+    setUpMeta();
+    debugToken.mockResolvedValueOnce({ appId: APP_ID, isValid: true, expiresAt: ENDS });
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ connected: true, webhookSubscribed: true, tokenExpiresAt: ENDS.toISOString() });
+    expect(r.text).not.toContain(TOKEN);
+    expect(exchangeCode).toHaveBeenCalledWith({ code: CODE, appId: APP_ID, appSecret: 'app-secret-for-tests' });
+    expect(debugToken).toHaveBeenCalledWith({ token: TOKEN, appId: APP_ID, appSecret: 'app-secret-for-tests' });
+    expect(getWabaPhoneNumber).toHaveBeenCalledWith({ wabaId: WABA, phoneNumberId: PNID, accessToken: TOKEN });
+    expect(subscribeApp).toHaveBeenCalledWith({ wabaId: WABA, accessToken: TOKEN });
+    const pin = registerPhone.mock.calls[0][0].pin;
+    expect(registerPhone).toHaveBeenCalledWith({ phoneNumberId: PNID, accessToken: TOKEN, pin });
+    expect(pin).toMatch(/^\d{6}$/);
+
+    const raw = await mongoose.connection.collection('whatsappaccounts').findOne({ shopDomain: SHOP });
+    expect(raw).toMatchObject({ status: 'connected', connectedVia: 'embedded_signup', wabaId: WABA, phoneNumberId: PNID, lastError: null });
+    expect(raw.tokenExpiresAt.toISOString()).toBe(ENDS.toISOString());
+    expect(decryptSecret(raw.accessTokenEnc)).toBe(TOKEN);
+    expect(raw.registrationPinEnc).not.toContain(pin);
+    expect(decryptSecret(raw.registrationPinEnc)).toBe(pin);
+
+    const status = await call('GET', SHOP);
+    expect(status.json.account).toMatchObject({ status: 'connected', connectedVia: 'embedded_signup', tokenExpiresAt: ENDS.toISOString() });
+    expect(status.text).not.toContain('registrationPinEnc');
+    expect(status.text).not.toContain(pin);
+  });
+
+  test('a reconnect of the same number registers it again with the same PIN', async () => {
+    setUpMeta();
+    await connectedAccount({ connectedVia: 'embedded_signup', registrationPinEnc: encryptSecret('482913') });
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(200);
+    expect(registerPhone.mock.calls[0][0].pin).toBe('482913');
+  });
+
+  test('the WhatsApp Business app flow is not registered by us', async () => {
+    setUpMeta();
+    const r = await call('POST', `${SHOP}/connect-embedded`, { ...body, flow: 'business_app' });
+    expect(r.status).toBe(200);
+    expect(registerPhone).not.toHaveBeenCalled();
+    const raw = await mongoose.connection.collection('whatsappaccounts').findOne({ shopDomain: SHOP });
+    expect(raw.registrationPinEnc).toBeNull();
+  });
+
+  test('rejects bad input before calling Meta', async () => {
+    setUpMeta();
+    for (const bad of [
+      { ...body, code: '' },
+      { ...body, code: 'has spaces in the code here' },
+      { ...body, code: { $ne: null } },
+      { ...body, wabaId: '' },
+      { ...body, phoneNumberId: '../me' },
+    ]) {
+      expect((await call('POST', `${SHOP}/connect-embedded`, bad)).status).toBe(400);
+    }
+    expect(exchangeCode).not.toHaveBeenCalled();
+  });
+
+  test('an expired or used code says to click again and saves nothing', async () => {
+    setUpMeta();
+    exchangeCode.mockRejectedValueOnce(new WhatsAppApiError(100, 'This authorization code has expired.', 400));
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(400);
+    expect(r.json.error).toMatch(/expired before it reached us/);
+    expect(await WhatsAppAccount.countDocuments()).toBe(0);
+  });
+
+  test("a token issued to another app is refused", async () => {
+    setUpMeta();
+    debugToken.mockResolvedValueOnce({ appId: '999999999', isValid: true, expiresAt: null });
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(400);
+    expect(getWabaPhoneNumber).not.toHaveBeenCalled();
+    expect(await WhatsAppAccount.countDocuments()).toBe(0);
+  });
+
+  test('still connects when the token check fails (no end date known)', async () => {
+    setUpMeta();
+    debugToken.mockRejectedValueOnce(new WhatsAppApiError(190, 'Invalid app token', 400));
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(200);
+    expect((await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean()).tokenExpiresAt).toBeNull();
+  });
+
+  test('a number not in the WABA, or taken by another store, is refused before subscribing', async () => {
+    setUpMeta();
+    getWabaPhoneNumber.mockResolvedValueOnce(null);
+    expect((await call('POST', `${SHOP}/connect-embedded`, body)).status).toBe(400);
+    await WhatsAppAccount.create({ shopDomain: OTHER, phoneNumberId: PNID, status: 'connected' });
+    expect((await call('POST', `${SHOP}/connect-embedded`, body)).status).toBe(409);
+    expect(subscribeApp).not.toHaveBeenCalled();
+    expect(registerPhone).not.toHaveBeenCalled();
+    expect(await WhatsAppAccount.countDocuments({ shopDomain: SHOP })).toBe(0);
+  });
+
+  test('a failed registration is saved as needing attention, with a plain reason', async () => {
+    setUpMeta();
+    registerPhone.mockRejectedValueOnce(new WhatsAppApiError(133005, 'Two step verification PIN Mismatch', 400));
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(502);
+    expect(r.json.error).toMatch(/two-step verification PIN/);
+    const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(saved.status).toBe('error');
+    expect(saved.lastError).toMatch(/two-step verification PIN/);
+  });
+
+  test('a token connect afterwards clears the Embedded Signup end date', async () => {
+    setUpMeta();
+    await connectedAccount({ connectedVia: 'embedded_signup', tokenExpiresAt: ENDS });
+    const r = await call('POST', `${SHOP}/connect-token`, { wabaId: WABA, phoneNumberId: PNID, accessToken: TOKEN });
+    expect(r.status).toBe(200);
+    const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(saved.tokenExpiresAt).toBeNull();
+    expect(saved.connectedVia).toBe('token');
+  });
+});
+
 describe('POST disconnect', () => {
   test('deletes the token and keeps the row as disconnected', async () => {
     await connectedAccount();
@@ -347,5 +509,11 @@ describe('helpers', () => {
   test('beta list is trimmed and lower-cased', () => {
     process.env.WHATSAPP_BETA_SHOPS = ' A.myshopify.com,,b.myshopify.com ';
     expect([...router._helpers.betaShops()]).toEqual(['a.myshopify.com', 'b.myshopify.com']);
+  });
+
+  test('signup PINs are 6 digits and vary', () => {
+    const pins = new Set(Array.from({ length: 20 }, () => router._helpers.newPin()));
+    for (const p of pins) expect(p).toMatch(/^\d{6}$/);
+    expect(pins.size).toBeGreaterThan(1);
   });
 });
