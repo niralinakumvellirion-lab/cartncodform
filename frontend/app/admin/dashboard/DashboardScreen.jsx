@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { showError } from '../../../lib/notify';
 import { useRouter } from 'next/navigation';
 import { apiGet, apiSend } from '../../../lib/api';
 import QuietHoursWarning, { useQuietHoursSettings, formatLocalDateTimeInput } from '../components/QuietHoursWarning';
@@ -2113,7 +2114,7 @@ export default function DashboardScreen({ shop }) {
                         setTimeout(() => setSuccessMsg(''), 3000);
                       } catch(e) {
                         setSendingNow(false);
-                        alert('Failed to send notification');
+                        showError('Failed to send notification');
                       }
                     }}
                     disabled={sendingNow || multiDateMode}
@@ -2178,7 +2179,7 @@ export default function DashboardScreen({ shop }) {
                           navigate('/admin/queue');
                         }, 1200);
                       } catch(e) {
-                        alert('Failed to approve');
+                        showError('Failed to approve');
                       }
                     }}
                     disabled={multiDateEmpty}
@@ -2230,7 +2231,7 @@ export default function DashboardScreen({ shop }) {
                           navigate('/admin/queue');
                         }, 1200);
                       } catch(e) {
-                        alert('Failed to save');
+                        showError('Failed to save');
                       }
                     }}
                     disabled={multiDateEmpty}

@@ -10,14 +10,18 @@ export { checkSuspended };
 // message that actually says what to check.
 function describeNetworkError(err, method, url) {
   const raw = err && err.message ? err.message : String(err);
+  // Technical detail for the console only; merchants get plain words (phase AR7).
+  console.warn(`[api] ${method} ${url} network error: ${raw}`);
   if (err instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(raw)) {
-    return (
-      `Cannot reach the backend (${method} ${url}). ` +
-      `Is it running at ${BACKEND_URL} and is CORS allowing this origin? ` +
-      `[${raw}]`
-    );
+    return 'We could not reach ShopiReachBoost. Check your connection and try again.';
   }
   return raw;
+}
+
+// Text a merchant sees when a request fails without its own error message (phase AR7).
+function failText(method, path, status) {
+  console.warn(`[api] ${method} ${path} failed (${status})`);
+  return `Something went wrong (${status}). Please try again.`;
 }
 
 // Auth is a Shopify App Bridge session token. App Bridge is loaded
@@ -73,7 +77,7 @@ export async function apiGet(path) {
       const err = await retryRes.json().catch(() => ({}));
       checkSuspended(retryRes.status, err);
       checkPlanRequired(retryRes.status, err);
-      throw new Error(err.error || `${path} failed (${retryRes.status})`);
+      throw new Error(err.error || failText('GET', path, retryRes.status));
     }
     return retryRes.json();
   }
@@ -87,7 +91,7 @@ export async function apiGet(path) {
     } catch {}
     checkSuspended(res.status, bodyJson);
     checkPlanRequired(res.status, bodyJson);
-    throw new Error(`GET ${path} failed (${res.status}): ${bodyText}`);
+    throw new Error(bodyJson.error || failText('GET', path, res.status));
   }
   return res.json();
 }
@@ -150,7 +154,7 @@ export async function apiSend(path, method, body) {
       const err = await retryRes.json().catch(() => ({}));
       checkSuspended(retryRes.status, err);
       checkPlanRequired(retryRes.status, err);
-      throw new Error(err.error || `${method} ${path} failed (${retryRes.status})`);
+      throw new Error(err.error || failText(method, path, retryRes.status));
     }
     return retryRes.json().catch(() => ({}));
   }
@@ -159,7 +163,7 @@ export async function apiSend(path, method, body) {
   if (!res.ok) {
     checkSuspended(res.status, data);
     checkPlanRequired(res.status, data);
-    const err = new Error(data.error || `${method} ${path} failed (${res.status})`);
+    const err = new Error(data.error || failText(method, path, res.status));
     if (data.field) err.field = data.field;
     throw err;
   }
