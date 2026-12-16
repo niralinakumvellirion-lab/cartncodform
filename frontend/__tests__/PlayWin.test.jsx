@@ -170,18 +170,10 @@ test('preview modes and honest copy', () => {
   expect(src).toMatch(/Shopify also accepts it if a shopper picks Cash on Delivery/);
 });
 
-test('every admin page links Play & win in the nav', () => {
-  const root = path.join(__dirname, '../app/admin');
-  const pages = [];
-  (function walk(d) {
-    for (const f of fs.readdirSync(d, { withFileTypes: true })) {
-      const p = path.join(d, f.name);
-      if (f.isDirectory()) walk(p); else if (f.name === 'page.js') pages.push(p);
-    }
-  })(root);
-  const withNav = pages.filter((p) => fs.readFileSync(p, 'utf8').includes('rel="price-drop"'));
-  expect(withNav.length).toBeGreaterThan(10);
-  withNav.forEach((p) => expect(fs.readFileSync(p, 'utf8')).toContain('<a href="/admin/play-win" rel="play-win">Play &amp; win</a>'));
+// Phase 110: one shared menu; Play & win is a tab under Store widgets.
+test('Play & win is in the admin menu (Store widgets tab)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../app/admin/components/navGroups.js'), 'utf8');
+  expect(src).toContain("['/admin/play-win', 'Play & win']");
 });
 
 // Phase 83a — game picker; luck games hide the score.

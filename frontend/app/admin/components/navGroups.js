@@ -1,0 +1,39 @@
+// Phase 110: the admin menu is 6 groups; each group's screens are tabs.
+// Shopify's app menu is a flat list, so grouping happens with tabs.
+export const NAV_GROUPS = [
+  { id: 'home', label: 'Home', tabs: [['/admin/dashboard', 'Dashboard']] },
+  { id: 'customers', label: 'Customers', tabs: [['/admin/customers', 'Customers']] },
+  { id: 'messages', label: 'Messages', tabs: [
+    ['/admin/messages', 'Messages'], ['/admin/automation', 'Automation'], ['/admin/queue', 'Queue'],
+    ['/admin/activity', 'Activity'], ['/admin/email-templates', 'Email templates'], ['/admin/whatsapp', 'WhatsApp'],
+  ] },
+  { id: 'widgets', label: 'Store widgets', tabs: [
+    ['/admin/popup', 'Popup'], ['/admin/play-win', 'Play & win'], ['/admin/sticky-cart', 'Sticky add to cart'],
+    ['/admin/size-finder', 'Find my size'], ['/admin/back-in-stock', 'Back in stock'],
+    ['/admin/price-drop', 'Price drop'], ['/admin/reviews', 'Reviews'],
+  ] },
+  { id: 'orders', label: 'Orders & offers', tabs: [['/admin/cod', 'Cash on delivery'], ['/admin/discounts', 'Discounts']] },
+  { id: 'settings', label: 'Settings', tabs: [['/admin/settings-page', 'Settings'], ['/admin/plans', 'Plans']] },
+];
+
+const clean = (p) => String(p || '').replace(/\/+$/, '') || '/';
+
+// The tab a path belongs to (a detail page like /admin/queue/123 counts as Queue).
+export function tabFor(pathname) {
+  const p = clean(pathname);
+  for (const g of NAV_GROUPS) {
+    for (const t of g.tabs) {
+      if (p === t[0] || p.startsWith(`${t[0]}/`)) return { group: g, tab: t[0] };
+    }
+  }
+  return null;
+}
+
+// Keeps shop / host / embedded on in-app links.
+export function keepParams(path, search) {
+  const keep = new URLSearchParams(search || '');
+  const out = new URLSearchParams();
+  ['shop', 'host', 'embedded'].forEach((k) => { if (keep.get(k)) out.set(k, keep.get(k)); });
+  const s = out.toString();
+  return s ? `${path}?${s}` : path;
+}

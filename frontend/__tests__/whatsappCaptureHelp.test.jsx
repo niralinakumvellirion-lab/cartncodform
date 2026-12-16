@@ -31,7 +31,7 @@ describe('whatsappCaptureHelp', () => {
   it('WhatsApp available but not connected: says where to connect', () => {
     for (const status of [undefined, 'disconnected', 'error']) {
       const t = whatsappCaptureHelp({ available: true, account: status ? { status } : null });
-      expect(t).toBe(`${LEAD} Connect your WhatsApp number in Settings, WhatsApp, to send them order confirmations and cart reminders automatically. Until then, message them yourself from Customers.`);
+      expect(t).toBe(`${LEAD} Connect your WhatsApp number in Messages, WhatsApp, to send them order confirmations and cart reminders automatically. Until then, message them yourself from Customers.`);
     }
   });
 
@@ -54,7 +54,7 @@ describe('whatsappCaptureHelp', () => {
       connected({ orderConfirmation: false, abandonedCart: false }, { orderConfirmation: approved, abandonedCart: approved }),
       connected(undefined, undefined),
     ]) {
-      expect(whatsappCaptureHelp(d)).toBe(`${LEAD} No automatic WhatsApp message is sending yet: see Settings, WhatsApp. Until then, message them yourself from Customers.`);
+      expect(whatsappCaptureHelp(d)).toBe(`${LEAD} No automatic WhatsApp message is sending yet: see Messages, WhatsApp. Until then, message them yourself from Customers.`);
     }
   });
 

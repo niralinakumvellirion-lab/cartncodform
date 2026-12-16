@@ -1,0 +1,43 @@
+// Phase 110: 6-group admin menu, group tabs, WhatsApp under Messages.
+import fs from 'fs';
+import path from 'path';
+import { NAV_GROUPS, tabFor, keepParams } from '../app/admin/components/navGroups';
+
+const ADMIN = path.join(__dirname, '../app/admin');
+
+test('six groups in the agreed order', () => {
+  expect(NAV_GROUPS.map((g) => g.label)).toEqual(['Home', 'Customers', 'Messages', 'Store widgets', 'Orders & offers', 'Settings']);
+  expect(NAV_GROUPS.find((g) => g.id === 'messages').tabs.map((t) => t[1])).toContain('WhatsApp');
+});
+
+test('every screen that was in the old menu has a tab', () => {
+  ['dashboard', 'activity', 'queue', 'automation', 'customers', 'messages', 'cod', 'discounts', 'popup', 'size-finder',
+    'sticky-cart', 'back-in-stock', 'price-drop', 'play-win', 'reviews', 'settings-page', 'plans', 'email-templates']
+    .forEach((p) => expect(tabFor(`/admin/${p}`)).not.toBeNull());
+});
+
+test('detail pages stay in their tab; unknown pages have none', () => {
+  expect(tabFor('/admin/queue/abc').tab).toBe('/admin/queue');
+  expect(tabFor('/admin/customers/42/').group.id).toBe('customers');
+  expect(tabFor('/admin/insights')).toBeNull();
+});
+
+test('tab links keep shop, host and embedded only', () => {
+  expect(keepParams('/admin/plans', 'shop=a.myshopify.com&host=xyz&id_token=secret&embedded=1'))
+    .toBe('/admin/plans?shop=a.myshopify.com&host=xyz&embedded=1');
+  expect(keepParams('/admin/plans', '')).toBe('/admin/plans');
+});
+
+test('pages no longer carry their own 18-link menu; the layout has the shared one', () => {
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  const pages = walk(ADMIN).filter((f) => /page\.js$/.test(f));
+  pages.forEach((f) => expect(fs.readFileSync(f, 'utf8')).not.toContain('<NavMenu>'));
+  expect(fs.readFileSync(path.join(ADMIN, 'layout.js'), 'utf8')).toContain('<AdminNav />');
+  expect(fs.existsSync(path.join(ADMIN, 'whatsapp/page.js'))).toBe(true);
+});
+
+test('Settings points to Messages → WhatsApp instead of the full card', () => {
+  const src = fs.readFileSync(path.join(ADMIN, 'screens/Settings.jsx'), 'utf8');
+  expect(src).not.toContain('<WhatsAppSettingsCard');
+  expect(src).toContain("adminHref('/admin/whatsapp')");
+});

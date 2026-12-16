@@ -69,13 +69,14 @@ describe('Settings screen', () => {
     expect(screen.queryByRole('button', { name: 'WhatsApp' })).toBeNull();
   });
 
-  it('shows the WhatsApp section with its summary for a beta shop', async () => {
+  // Phase 110: WhatsApp moved to Messages → WhatsApp; Settings only links there.
+  it('tells a beta shop that WhatsApp moved to Messages', async () => {
     settingsGets(CONNECTED);
     render(<Settings shop={SHOP} />);
     const head = await screen.findByRole('button', { name: 'WhatsApp' });
-    expect(head).toHaveTextContent('Connected · +1 555-645-8925 · 1 of 2 messages on');
+    expect(head).toHaveTextContent('Moved to Messages → WhatsApp');
     fireEvent.click(head);
-    expect(await screen.findByText('Connected: +1 555-645-8925 (Test Number)')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Open WhatsApp' })).toHaveAttribute('href', expect.stringContaining('/admin/whatsapp'));
   });
 
   it('does not ask for WhatsApp status on the popup page', async () => {
