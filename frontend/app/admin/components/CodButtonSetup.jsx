@@ -99,10 +99,6 @@ export default function CodButtonSetup({ shop, seenAt = null }) {
             <button type="button" onClick={copy} style={ui.btn}>Copy prompt</button>
             {copied ? <span role="status" style={ui.copied}>{copied}</span> : null}
           </div>
-          <p style={ui.warn}>
-            Canvas cannot add app blocks yet, so this adds a simple button that opens the COD form. If you publish a
-            Canvas copy of a theme that had the COD block, the block can disappear: check that the status above stays Live.
-          </p>
         </div>
       )}
       <p style={ui.note}>The status turns Live the first time a shopper (or you) opens the COD form on your store.</p>
@@ -125,6 +121,5 @@ const ui = {
   prompt: { width: '100%', boxSizing: 'border-box', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 12, lineHeight: 1.5, border: '1px solid #D1D5DB', borderRadius: 8, padding: 10, background: '#F9FAFB', color: '#111827', resize: 'vertical' },
   copyRow: { display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, flexWrap: 'wrap' },
   copied: { fontSize: 13, color: '#0C5132', fontWeight: 600 },
-  warn: { fontSize: 12.5, color: '#5E4200', background: '#FFF8DB', border: '1px solid #F5E2A4', borderRadius: 8, padding: '8px 10px', margin: '12px 0 0', lineHeight: 1.5 },
   note: { fontSize: 12.5, color: '#6B7280', margin: '12px 0 0' },
 };

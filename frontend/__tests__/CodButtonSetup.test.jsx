@@ -107,3 +107,11 @@ describe('Partial COD page: "On your store" on the right', () => {
     expect(screen.getByTestId('cod-live')).toHaveTextContent('Live on your store');
   });
 });
+
+describe('Phase 112b', () => {
+  it('Canvas tab has no yellow warning note', () => {
+    render(<CodButtonSetup shop={SHOP} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Canvas (Sidekick)' }));
+    expect(screen.queryByText(/Canvas cannot add app blocks/)).toBeNull();
+  });
+});
