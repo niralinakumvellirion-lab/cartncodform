@@ -12,12 +12,13 @@ function graphVersion() {
 }
 
 class WhatsAppApiError extends Error {
-  constructor(code, title, httpStatus) {
-    super(`WhatsApp API error${code ? ` ${code}` : ''}: ${title || 'request failed'}`);
+  constructor(code, title, httpStatus, subcode) {
+    super(`WhatsApp API error${code ? ` ${code}` : ''}${subcode ? `/${subcode}` : ''}: ${title || 'request failed'}`);
     this.name = 'WhatsAppApiError';
     this.code = code || null;
     this.title = title || null;
     this.httpStatus = httpStatus || null;
+    this.subcode = subcode || null; // Meta's error_subcode, e.g. 36007 expired code
   }
 }
 
@@ -68,7 +69,7 @@ async function sendTemplate({ phoneNumberId, accessToken, to, name, language = '
 function graphError(err) {
   const e = err && err.response && err.response.data && err.response.data.error;
   const title = e && typeof e.message === 'string' ? e.message.slice(0, 200) : err && err.message;
-  return new WhatsAppApiError(e && e.code, title, err && err.response && err.response.status);
+  return new WhatsAppApiError(e && e.code, title, err && err.response && err.response.status, e && e.error_subcode);
 }
 
 const GRAPH_ID_RE = /^\d{5,30}$/;
@@ -185,19 +186,36 @@ async function subscribeApp({ wabaId, accessToken }) {
  * Swap the code from the seller's Embedded Signup popup for their business token (server-side only;
  * the code lives 5 minutes). Returns the token string. Never log the code or the token.
  */
+function isRedirectMismatch(err) {
+  if (!(err instanceof WhatsAppApiError) || Number(err.code) !== 100) return false;
+  return Number(err.subcode) === 36008 || /redirect_uri/i.test(String(err.title || ''));
+}
+
 async function exchangeCode({ code, appId, appSecret }) {
   if (typeof code !== 'string' || code.length < 10 || code.length > 2048 || /\s/.test(code)) {
     throw new WhatsAppApiError(null, 'invalid code');
   }
   if (!appId || !appSecret) throw new WhatsAppApiError(null, 'app not configured');
+  const swap = async (extra) => {
+    try {
+      const { data } = await axios.get(`${GRAPH_URL}/${graphVersion()}/oauth/access_token`, {
+        params: { client_id: appId, client_secret: appSecret, code, ...extra },
+        timeout: 15000,
+      });
+      return data;
+    } catch (err) {
+      throw graphError(err);
+    }
+  };
   let data;
   try {
-    ({ data } = await axios.get(`${GRAPH_URL}/${graphVersion()}/oauth/access_token`, {
-      params: { client_id: appId, client_secret: appSecret, code },
-      timeout: 15000,
-    }));
+    // As Meta's Embedded Signup docs show: no redirect_uri.
+    data = await swap({});
   } catch (err) {
-    throw graphError(err);
+    // The JS SDK's dialog used its own redirect_uri; Facebook's server SDK swaps such codes with an empty
+    // one. Only for Meta's "redirect_uri is not identical" refusal (100 / 36008), and only once.
+    if (!isRedirectMismatch(err)) throw err;
+    data = await swap({ redirect_uri: '' });
   }
   const token = data && typeof data.access_token === 'string' ? data.access_token : '';
   if (!token) throw new WhatsAppApiError(null, 'no access token in the reply');

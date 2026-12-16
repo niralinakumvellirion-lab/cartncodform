@@ -445,6 +445,29 @@ describe('POST connect-embedded (phase W4)', () => {
     expect(await WhatsAppAccount.countDocuments()).toBe(0);
   });
 
+  test("a refused code swap logs and shows Meta's reason, never the code", async () => {
+    setUpMeta();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    exchangeCode.mockRejectedValueOnce(new WhatsAppApiError(100, 'Error validating verification code. Please make sure your redirect_uri is identical to the one you used in the OAuth dialog request', 400, 36008));
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(400);
+    expect(r.json.error).toBe('Meta refused the sign-in: Error validating verification code. Please make sure your redirect_uri is identical to the one you used in the OAuth dialog request (error 100/36008). Click Connect WhatsApp again.');
+    const logged = warn.mock.calls.map((c) => c.join(' ')).join('\n');
+    expect(logged).toContain(`code exchange refused for ${SHOP}: 100/36008 Error validating verification code`);
+    expect(logged).not.toContain(CODE);
+    expect(logged).not.toContain('app-secret-for-tests');
+    warn.mockRestore();
+    expect(await WhatsAppAccount.countDocuments()).toBe(0);
+  });
+
+  test('exchange errors: expired, already used, or Meta\'s reason with its numbers', () => {
+    const { exchangeError } = router._helpers;
+    expect(exchangeError(new WhatsAppApiError(100, 'This authorization code has expired.', 400, 36007))).toMatch(/expired before it reached us/);
+    expect(exchangeError(new WhatsAppApiError(100, 'This authorization code has been used.', 400, 36009))).toBe('That Meta sign-in was already used. Click Connect WhatsApp again.');
+    expect(exchangeError(new WhatsAppApiError(1, 'An unknown error has occurred.', 500))).toBe('Meta refused the sign-in: An unknown error has occurred (error 1). Click Connect WhatsApp again.');
+    expect(exchangeError(new WhatsAppApiError(null, null))).toBe('Meta refused the sign-in. Click Connect WhatsApp again.');
+  });
+
   test("a token issued to another app is refused", async () => {
     setUpMeta();
     debugToken.mockResolvedValueOnce({ appId: '999999999', isValid: true, expiresAt: null });

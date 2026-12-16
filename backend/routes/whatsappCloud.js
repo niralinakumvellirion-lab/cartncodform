@@ -155,10 +155,17 @@ function connectError(err) {
 // The signup code could not be swapped for a token. Meta answers 100 for an expired or used code.
 function exchangeError(err) {
   const code = Number(err && err.code);
-  if (code === 100 || code === 190) {
+  const sub = Number(err && err.subcode);
+  const title = String((err && err.title) || '');
+  if (sub === 36007 || /expired/i.test(title)) {
     return 'The Meta sign-in expired before it reached us. Click Connect WhatsApp again.';
   }
-  return `Meta did not finish the sign-in${Number.isFinite(code) && code ? ` (error ${code})` : ''}. Click Connect WhatsApp again.`;
+  if (sub === 36009 || /has been used/i.test(title)) {
+    return 'That Meta sign-in was already used. Click Connect WhatsApp again.';
+  }
+  const nums = [code, sub].filter((n) => Number.isFinite(n) && n > 0).join('/');
+  const reason = title && !/^request failed$/.test(title) ? `: ${title.slice(0, 160).replace(/\.$/, '')}` : '';
+  return `Meta refused the sign-in${reason}${nums ? ` (error ${nums})` : ''}. Click Connect WhatsApp again.`;
 }
 
 // Registering the number failed: the number cannot send yet. 133005: a different two-step PIN is set.
@@ -457,7 +464,11 @@ router.post('/:shopDomain/connect-embedded', ...guard, requireBeta, async (req, 
   try {
     accessToken = await exchangeCode({ code, appId: config.appId, appSecret });
   } catch (err) {
-    if (err instanceof WhatsAppApiError) return res.status(400).json({ error: exchangeError(err) });
+    if (err instanceof WhatsAppApiError) {
+      // Meta's reason only: never the code, the token or the app secret.
+      console.warn(`[whatsapp-cloud] code exchange refused for ${shop}: ${err.code || '-'}/${err.subcode || '-'} ${String(err.title || '').slice(0, 200)}`);
+      return res.status(400).json({ error: exchangeError(err) });
+    }
     return serverError(res, 'code exchange', err);
   }
 
