@@ -143,6 +143,28 @@ describe('Embedded Signup helpers (phase W4)', () => {
     expect(opts.params).toEqual({ client_id: APP.appId, client_secret: 'shh', code: CODE });
   });
 
+  test('exchangeCode retries once with an empty redirect_uri when Meta says it does not match', async () => {
+    const mismatch = { response: { status: 400, data: { error: {
+      code: 100, error_subcode: 36008, message: 'Error validating verification code. Please make sure your redirect_uri is identical to the one you used in the OAuth dialog request',
+    } } } };
+    axios.get.mockRejectedValueOnce(mismatch).mockResolvedValueOnce({ data: { access_token: 'EAAB-business-token' } });
+    await expect(exchangeCode({ code: CODE, ...APP })).resolves.toBe('EAAB-business-token');
+    expect(axios.get).toHaveBeenCalledTimes(2);
+    expect(axios.get.mock.calls[0][1].params).toEqual({ client_id: APP.appId, client_secret: 'shh', code: CODE });
+    expect(axios.get.mock.calls[1][1].params).toEqual({ client_id: APP.appId, client_secret: 'shh', code: CODE, redirect_uri: '' });
+
+    axios.get.mockReset();
+    axios.get.mockRejectedValueOnce(mismatch).mockRejectedValueOnce(mismatch);
+    await expect(exchangeCode({ code: CODE, ...APP })).rejects.toMatchObject({ code: 100, subcode: 36008 });
+    expect(axios.get).toHaveBeenCalledTimes(2);
+  });
+
+  test('exchangeCode does not retry other refusals and keeps the subcode', async () => {
+    axios.get.mockRejectedValueOnce({ response: { status: 400, data: { error: { code: 100, error_subcode: 36007, message: 'This authorization code has expired.' } } } });
+    await expect(exchangeCode({ code: CODE, ...APP })).rejects.toMatchObject({ code: 100, subcode: 36007, title: 'This authorization code has expired.' });
+    expect(axios.get).toHaveBeenCalledTimes(1);
+  });
+
   test('exchangeCode refuses a bad code or missing app config, and passes on Meta errors', async () => {
     await expect(exchangeCode({ code: 'short', ...APP })).rejects.toThrow(WhatsAppApiError);
     await expect(exchangeCode({ code: 'has a space in it 1234', ...APP })).rejects.toThrow(WhatsAppApiError);
