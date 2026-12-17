@@ -2848,7 +2848,7 @@ export default function Settings({ shop, mode = 'settings' }) {
         setPopupBorderOffer(Array.isArray(pop.value?.borderOffer) ? pop.value.borderOffer.filter((x) => typeof x === 'string') : []);
       }
       if (ps.status === 'fulfilled') {
-        setPushCount(ps.value?.attemptedLast7d || 0);
+        setPushCount(ps.value?.subscribers || 0);
       }
       if (prof.status === 'fulfilled') {
         setEmailCount(prof.value?.total || 0);
@@ -3129,7 +3129,7 @@ export default function Settings({ shop, mode = 'settings' }) {
     {
       name: 'Push',
       status: 'working',
-      detail: `Working — ${pushCount || 0} reachable browsers`,
+      detail: `Working — ${pushCount || 0} subscribers`,
     },
     {
       name: 'Email',
@@ -4297,7 +4297,7 @@ export default function Settings({ shop, mode = 'settings' }) {
   ];
 
   return (
-    <div style={DS.page}>
+    <div style={popupMode ? { ...DS.page, maxWidth: 1280, padding: '16px 16px 24px' } : DS.page}>
       <InlineStyle css={
         '.ccf-style-card:focus-visible,.ccf-style-focus:focus-visible{' +
         'outline:2px solid #303030;outline-offset:2px;}' +
@@ -4350,14 +4350,13 @@ export default function Settings({ shop, mode = 'settings' }) {
         </div>
       )}
       {/* Phase 108n: the Popup page starts straight with its cards (sketch). */}
-      <header className="st-head" style={popupMode ? { marginBottom: 12 } : undefined}>
-        {!popupMode && <div className="st-titlerow">
+      {/* Phase 116: the Popup page has a visible title like the other widget pages. */}
+      <header className="st-head">
+        <div className="st-titlerow">
           <h1 className="st-h1">{popupMode ? 'Popup' : 'Settings'}</h1>
           {!dirty && success && <span className="st-ok" role="status">✓ Saved</span>}
-        </div>}
-        {popupMode && <h1 style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>Popup</h1>}
-        {popupMode && !dirty && success && <span className="st-ok" role="status">✓ Saved</span>}
-        {!popupMode && <p className="st-help">How messages sound and how often customers hear from you.</p>}
+        </div>
+        <p className="st-help">{popupMode ? 'A popup that gives shoppers a discount for their phone, email or push sign-up.' : 'How messages sound and how often customers hear from you.'}</p>
         {!dirty && error ? <p className="st-err" role="alert">{error}</p> : null}
       </header>
 
@@ -4462,7 +4461,7 @@ export function settingsSummaries({ voice = {}, caps = {}, quietHours = {}, time
     popup: `${styleName} · asks to allow notifications and offers your discount`,
     voice: `${tone} · ${lang} · emoji ${voice.emoji ? 'on' : 'off'}${voice.signOff ? ` · signs off as “${voice.signOff}”` : ''}`,
     often: `Up to ${caps.perDay || 1} a day and ${caps.perWeek || 3} a week · quiet ${hh(quietHours.start ?? 22)}–${hh(quietHours.end ?? 8)} · ${timezone || 'Asia/Kolkata'}`,
-    channels: `Push: ${pushCount || 0} reachable browsers · Email: ${emailCount || 0} addresses`,
+    channels: `Push: ${pushCount || 0} subscribers · Email: ${emailCount || 0} addresses`,
   };
 }
 

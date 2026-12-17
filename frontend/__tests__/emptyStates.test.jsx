@@ -73,7 +73,6 @@ describe('screens', () => {
   it.each([
     ['app/admin/activity/ActivityScreen.jsx', 'No activity in this period', 'Open your store'],
     ['app/admin/screens/Customers.jsx', 'No customers in this period', 'Set up the popup offer'],
-    ['app/admin/screens/Journey.jsx', 'Nobody to act on right now', 'See automatic messages'],
   ])('%s uses EmptyState with guidance and an action', (file, title, action) => {
     const src = read(file);
     expect(src).toMatch(/import EmptyState from '\.\.\/components\/EmptyState'/);

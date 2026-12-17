@@ -160,7 +160,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
   if (loadError) return <p style={ui.error} role="alert">{loadError}</p>;
   // Loading skeleton instead of plain "Loading…" text (phase 76)
   if (!settings) return (
-    <div aria-busy="true" aria-label="Loading" style={{ maxWidth: 760, margin: '0 auto', padding: '20px 16px' }}>
+    <div aria-busy="true" aria-label="Loading" style={{ maxWidth: 1280, margin: '0 auto', padding: '16px 16px 0' }}>
       <ShimmerCard rows={2} /><ShimmerCard rows={4} /><ShimmerCard rows={3} />
     </div>
   );
@@ -721,7 +721,7 @@ const ICONS = {
 
 const LAYOUT_CSS = `
 .bis-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:20px;align-items:start;min-height:100vh}
-.bis-layout.is-off{grid-template-columns:minmax(0,760px);justify-content:center;min-height:0}
+.bis-layout.is-off{grid-template-columns:minmax(0,1fr);min-height:0}
 .bis-main{display:flex;flex-direction:column;gap:16px;min-width:0;padding-bottom:40px}
 .bis-side{position:sticky;top:16px;min-width:0;overflow:visible}
 .bis-fit{transform-origin:top left}

@@ -28,7 +28,7 @@ beforeEach(() => {
   apiGet.mockImplementation((url) => {
     if (url.endsWith('/settings')) return Promise.resolve(JSON.parse(JSON.stringify(SETTINGS)));
     if (url.endsWith('/popup')) return Promise.resolve({ popup: { styleId: 'classic', layout: 'split' }, mobilePopup: {} });
-    if (url.endsWith('/push-stats')) return Promise.resolve({ attemptedLast7d: 42 });
+    if (url.endsWith('/push-stats')) return Promise.resolve({ subscribers: 42 });
     if (url.includes('/profiles?limit=1')) return Promise.resolve({ total: 17 });
     if (url.includes('/discounts/')) return Promise.resolve({ config: {} });
     return Promise.resolve({});
@@ -46,7 +46,7 @@ describe('summaries', () => {
     const s = settingsSummaries({ ...SETTINGS, popup: { styleId: 'classic', layout: 'card' }, pushCount: 1, emailCount: 2 });
     expect(s.popup).toBe('Classic — Card · asks to allow notifications and offers your discount');
     expect(s.often).toBe('Up to 1 a day and 3 a week · quiet 22:00–08:00 · Asia/Kolkata');
-    expect(s.channels).toBe('Push: 1 reachable browsers · Email: 2 addresses');
+    expect(s.channels).toBe('Push: 1 subscribers · Email: 2 addresses');
     expect(settingsSummaries({}).voice).toBe('Warm · English · emoji off');
   });
 });
@@ -59,7 +59,7 @@ describe('Settings page', () => {
       expect(within(card).getByRole('button', { name: t })).toBeInTheDocument();
     }
     expect(within(card).queryByRole('button', { name: 'Sign-up popup' })).toBeNull();
-    expect(within(card).getByText('Push: 42 reachable browsers · Email: 17 addresses')).toBeInTheDocument();
+    expect(within(card).getByText('Push: 42 subscribers · Email: 17 addresses')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
     expect(screen.queryByText('Save settings')).toBeNull();
   });
@@ -67,10 +67,10 @@ describe('Settings page', () => {
   it('one section open at a time; Channels lists only what works today', async () => {
     await renderScreen();
     fireEvent.click(screen.getByRole('button', { name: 'Channels' }));
-    expect(screen.getByText('Working — 42 reachable browsers')).toBeInTheDocument();
+    expect(screen.getByText('Working — 42 subscribers')).toBeInTheDocument();
     expect(screen.queryByText(/WhatsApp|SMS/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Your voice' }));
-    expect(screen.queryByText('Working — 42 reachable browsers')).toBeNull();
+    expect(screen.queryByText('Working — 42 subscribers')).toBeNull();
     expect(screen.getByRole('button', { name: 'Playful' })).toBeInTheDocument();
   });
 
