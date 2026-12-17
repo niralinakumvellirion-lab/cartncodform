@@ -4256,35 +4256,22 @@ export default function Settings({ shop, mode = 'settings' }) {
     }
   }
 
-  const popupSwitchCard = (
-    <section className="st-card" aria-label="Popup on or off" style={{ padding: '12px 16px', marginBottom: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 15, fontWeight: 650, color: '#303030' }}>
-            Popup is {popupOn ? 'on' : 'off'}
-          </div>
-          {!popupOn && <div style={{ fontSize: 13, color: '#616161', marginTop: 2 }}>Turn it on to choose a style.</div>}
-          {switchError ? <div role="alert" style={{ fontSize: 12, color: '#DC2626', marginTop: 4 }}>{switchError}</div> : null}
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={popupOn}
-          aria-label="Show the popup on my store"
-          disabled={switchSaving || baseline === null}
-          onClick={togglePopup}
-          style={{ width: 44, height: 24, borderRadius: 12, border: 'none', padding: 0, cursor: switchSaving ? 'wait' : 'pointer', background: popupOn ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0, opacity: baseline === null ? 0.6 : 1 }}
-        >
-          <span style={{ position: 'absolute', top: 2, left: popupOn ? 22 : 2, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
-        </button>
-      </div>
-      {/* Phase 109b: always on, no switch — just say how it works. */}
-      {popupOn && (
-        <div style={{ fontSize: 12, color: '#616161', marginTop: 10, paddingTop: 10, borderTop: '1px solid #f1f1f1' }}>
-          Tier prices unlock after shoppers fill the popup.
-        </div>
-      )}
-    </section>
+  // Phase 116c: the on/off switch sits on the right of the "Popup" title, like the other widget pages.
+  const popupSwitch = (
+    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#303030', fontWeight: 550, flexShrink: 0 }}>
+      <span>Show on store</span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={popupOn}
+        aria-label="Show the popup on my store"
+        disabled={switchSaving || baseline === null}
+        onClick={togglePopup}
+        style={{ width: 44, height: 24, borderRadius: 12, border: 'none', padding: 0, cursor: switchSaving ? 'wait' : 'pointer', background: popupOn ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0, opacity: baseline === null ? 0.6 : 1 }}
+      >
+        <span style={{ position: 'absolute', top: 2, left: popupOn ? 22 : 2, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
+      </button>
+    </label>
   );
 
   const sum = settingsSummaries({ voice, caps, quietHours, timezone, popup, pushCount, emailCount });
@@ -4352,11 +4339,24 @@ export default function Settings({ shop, mode = 'settings' }) {
       {/* Phase 108n: the Popup page starts straight with its cards (sketch). */}
       {/* Phase 116: the Popup page has a visible title like the other widget pages. */}
       <header className="st-head">
-        <div className="st-titlerow">
-          <h1 className="st-h1">{popupMode ? 'Popup' : 'Settings'}</h1>
-          {!dirty && success && <span className="st-ok" role="status">✓ Saved</span>}
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+          <div style={{ minWidth: 0 }}>
+            <div className="st-titlerow">
+              <h1 className="st-h1">{popupMode ? 'Popup' : 'Settings'}</h1>
+              {popupMode && (
+                <span style={{ fontSize: 12, fontWeight: 550, borderRadius: 8, padding: '2px 8px', background: popupOn ? '#CDFEE1' : '#E3E3E3', color: popupOn ? '#0C5132' : '#4A4A4A' }}>{popupOn ? 'On' : 'Off'}</span>
+              )}
+              {!dirty && success && <span className="st-ok" role="status">✓ Saved</span>}
+            </div>
+            <p className="st-help">{popupMode
+              ? (popupOn
+                ? 'A popup that gives shoppers a discount for their phone, email or push sign-up. Tier prices unlock after shoppers fill it.'
+                : 'Popup is off. Turn it on to choose a style.')
+              : 'How messages sound and how often customers hear from you.'}</p>
+          </div>
+          {popupMode ? popupSwitch : null}
         </div>
-        <p className="st-help">{popupMode ? 'A popup that gives shoppers a discount for their phone, email or push sign-up.' : 'How messages sound and how often customers hear from you.'}</p>
+        {popupMode && switchError ? <p className="st-err" role="alert">{switchError}</p> : null}
         {!dirty && error ? <p className="st-err" role="alert">{error}</p> : null}
       </header>
 
@@ -4393,7 +4393,6 @@ export default function Settings({ shop, mode = 'settings' }) {
         // sits unused.
         // Phase 116b: on the Popup page the cards use the full page width, under the title.
         <div style={popupMode ? undefined : { maxWidth: '960px', margin: '0 auto' }}>
-          {popupMode ? popupSwitchCard : null}
           {/* Phase 109c: when the popup shows — saved on its own. */}
           {popupMode && popupOn ? (
             <PopupBehaviourCard shop={shop} initial={popup.behaviour} onSaved={(bh) => {
