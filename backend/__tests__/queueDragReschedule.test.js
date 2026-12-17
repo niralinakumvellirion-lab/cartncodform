@@ -44,6 +44,16 @@ beforeAll((done) => {
 });
 afterAll((done) => { server.close(done); });
 
+// The dates below are fixed (December 2026). Freeze only the clock at 1 Nov 2026 so they stay in the
+// future and the "no past dates" rule doesn't refuse them as the calendar moves on.
+beforeAll(() => {
+  jest.useFakeTimers({
+    now: new Date('2026-11-01T00:00:00Z'),
+    doNotFake: ['nextTick', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'queueMicrotask', 'hrtime', 'performance'],
+  });
+});
+afterAll(() => jest.useRealTimers());
+
 beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(console, 'error').mockImplementation(() => {});

@@ -24,7 +24,12 @@
 // The factory runs when 'react' is first required; state control variables
 // are declared as plain properties on a shared object to avoid TDZ issues
 // with jest.mock hoisting.
-const _ctrl = { states: null, idx: 0 };
+const _ctrl = { states: null, idx: 0, tab: 'popup' };
+// The screen's WhatsApp status hook has its own state; a fixed value keeps the call order the screen's own.
+jest.mock('../../frontend/app/admin/screens/WhatsAppSettings', () => ({
+  ...jest.requireActual('../../frontend/app/admin/screens/WhatsAppSettings'),
+  useWhatsAppStatus: () => ({ loading: false, connected: false }),
+}));
 
 jest.mock('react', () => {
   const actual = jest.requireActual('react');
@@ -32,7 +37,8 @@ jest.mock('react', () => {
     ...actual,
     useState: function (init) {
       if (_ctrl.states !== null && _ctrl.idx < _ctrl.states.length) {
-        return [_ctrl.states[_ctrl.idx++], function () {}];
+        const v = _ctrl.states[_ctrl.idx++];
+        return [v === undefined ? init : v, function () {}]; // undefined = the screen's own start value
       }
       _ctrl.idx++;
       return [init, function () {}];
@@ -49,6 +55,7 @@ const fs                  = require('fs');
 const path                = require('path');
 
 const Discounts = require('../../frontend/app/admin/screens/Discounts').default;
+const { discountsStates } = require('./discountsStates.helper');
 const DISCOUNTS_SRC = fs.readFileSync(
   path.resolve(__dirname, '../../frontend/app/admin/screens/Discounts.jsx'),
   'utf8',
@@ -67,7 +74,13 @@ function makeStates({ config = {}, loading = false, previewColors = DEFAULT_COLO
   config = { ...config, birthdayDiscount: { enabled: true, ...(config.birthdayDiscount || {}) } };
   // Phase 82: the Popup offer settings show when a popup discount is on — push on unless a test sets it.
   if (config.pushDiscount === undefined && config.emailDiscount === undefined) config = { ...config, pushDiscount: { enabled: true } };
-  return [config, loading, false, false, '', previewColors, wordingTab, popupPanelView, poView, poPreviewState, {}, ppView, ppPreviewState, {}];
+  // By name (discountsStates.helper.js), so a new state in the screen doesn't shift these.
+  // tab: the popup wording tests open "Popup offer", the birthday ones "Birthday gift" (_ctrl.tab).
+  return discountsStates({
+    config, loading, offerOpen: false, saving: false, success: false, error: '',
+    previewColors, wordingTab, popupPanelView, poView, poPreviewState, coloursPatch: {}, ppView, ppPreviewState, ppColoursPatch: {},
+    tab: _ctrl.tab || 'popup',
+  });
 }
 
 // Renders the Discounts component with controlled initial state.
@@ -308,6 +321,8 @@ describe('Discounts wording panel — birthday step off (Phase 33: real look, sm
 // ── Method 3 (post-order birthday ask) tests ──────────────────────────────────
 
 describe('Discounts — Method 3 (post-order birthday ask)', () => {
+  beforeAll(() => { _ctrl.tab = 'birthday'; });
+  afterAll(() => { _ctrl.tab = 'popup'; });
 
   // ── Row always present ───────────────────────────────────────────────────────
 
@@ -649,6 +664,8 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
 // State slots 11-13 added for this panel (see makeStates update above).
 
 describe('Discounts — Method 4 (product-page birthday box)', () => {
+  beforeAll(() => { _ctrl.tab = 'birthday'; });
+  afterAll(() => { _ctrl.tab = 'popup'; });
   // Helper: slice of html from "Product page box" row onwards
   function ppSlice(html, limit = 12000) {
     const idx = html.indexOf('Product page box');
