@@ -322,9 +322,14 @@ router.get('/:shopDomain/optin-stats', requireAuth, requireStoreOwner, async (re
 router.get('/:shopDomain/push-stats', requireAuth, requireStoreOwner, async (req, res) => {
   try {
     const shop = req.params.shopDomain.trim().toLowerCase();
-    const store = await Store.findOne({ shopDomain: shop }, 'pushStats');
+    const [store, subscribers] = await Promise.all([
+      Store.findOne({ shopDomain: shop }, 'pushStats'),
+      // Phase 116: the same count Plans shows (utils/planUsage.js), so both pages agree.
+      require('../models/CustomerPushSubscription').countDocuments({ shopDomain: shop }),
+    ]);
     const ps = (store && store.pushStats) || {};
     return res.json({
+      subscribers,
       deliveredLast7d: ps.deliveredLast7d || 0,
       attemptedLast7d: ps.attemptedLast7d || 0,
       rateLast7d: ps.rateLast7d || 0,

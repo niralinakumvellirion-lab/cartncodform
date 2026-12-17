@@ -29,11 +29,6 @@ describe('email preview on short screens', () => {
 });
 
 describe('labels and look', () => {
-  it('Insights never shows a raw product id', () => {
-    const src = read('app/admin/screens/Insights.jsx');
-    expect(src).toContain("p.productTitle || 'Unnamed product'");
-    expect(src).not.toContain('p.productTitle || p.productId');
-  });
   it('Reviews says "No reviews yet" instead of "All checked" when there are none', () => {
     expect(read('app/admin/screens/Reviews.jsx')).toContain("any ? 'All checked' : 'No reviews yet'");
   });

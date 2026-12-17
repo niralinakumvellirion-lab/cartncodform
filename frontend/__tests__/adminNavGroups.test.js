@@ -50,3 +50,17 @@ test('Phase 110b: Messages tabs in order of use, list has a header and cut-off l
   expect(src).toMatch(/title=\{identifier\}[\s\S]{0,300}textOverflow: 'ellipsis'/);
   expect(src).not.toContain("italic: true");
 });
+
+test('Phase 116: no unreachable pages; widget pages keep full width when off; Popup has a title; one push count', () => {
+  const ex = (p) => fs.existsSync(path.join(ADMIN, p));
+  expect(['signals', 'insights', 'journey', 'screens/Insights.jsx', 'screens/Journey.jsx', 'screens/WhatToActOn.jsx'].some(ex)).toBe(false);
+  expect(fs.readFileSync(path.join(ADMIN, 'screens/Onboarding.jsx'), 'utf8')).toContain("actionTarget: 'automation'");
+  for (const f of ['PlayWin', 'BackInStock', 'SizeFinder']) {
+    expect(fs.readFileSync(path.join(ADMIN, `screens/${f}.jsx`), 'utf8')).not.toMatch(/is-off\{grid-template-columns:minmax\(0,\d+px\)/);
+  }
+  const st = fs.readFileSync(path.join(ADMIN, 'screens/Settings.jsx'), 'utf8');
+  expect(st).not.toContain("clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>Popup</h1>");
+  expect(st).toContain('ps.value?.subscribers');
+  expect(st).not.toContain('reachable browsers');
+  expect(fs.readFileSync(path.join(ADMIN, 'activity/ActivityScreen.jsx'), 'utf8')).toContain('comes back after one of your messages');
+});

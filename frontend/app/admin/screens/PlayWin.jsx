@@ -561,7 +561,7 @@ const ICONS = {
 
 const CSS = `
 .pw-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.85fr);gap:20px;align-items:start}
-.pw-layout.is-off{grid-template-columns:minmax(0,760px);justify-content:center}
+.pw-layout.is-off{grid-template-columns:minmax(0,1fr)}
 .pw-main{display:flex;flex-direction:column;gap:16px;min-width:0;padding-bottom:40px}
 .pw-side{position:sticky;top:16px;min-width:0}
 .pw-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:4px 2px 0}

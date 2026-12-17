@@ -5,7 +5,6 @@ import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
 import AutomationScreen, { splitMinutes, whenText, rowSummary } from '../app/admin/automation/AutomationScreen';
-import WhatToActOn, { rateFor, sortByWaiting } from '../app/admin/screens/WhatToActOn';
 
 const SHOP = 'test.myshopify.com';
 const row = (key, label, extra = {}) => ({
@@ -38,11 +37,6 @@ describe('helpers', () => {
     expect(splitMinutes(120)).toEqual({ amount: 2, unit: 'hrs' });
     expect(whenText({ canSendSoon: true, when: 'after', minutes: 60 })).toBe('1 hr after it happens');
     expect(whenText({ canSendSoon: false, when: 'best' })).toBe('At the best time for each customer');
-  });
-  it('rate only after 10 sends; most waiting first', () => {
-    expect(rateFor({ signalRates: { a: { sends: 9, rate: 0.5 } } }, 'a')).toBeNull();
-    expect(rateFor({ signalRates: { a: { sends: 10, rate: 0.125 } } }, 'a')).toBe('12.5%');
-    expect(sortByWaiting(ROWS).map((r) => r.key)).toEqual(['lapsing', 'cart_abandon', 'browse_abandon', 'post_purchase_d3']);
   });
 });
 
@@ -119,26 +113,5 @@ describe('Automation screen (phase 58 simple design)', () => {
 
   it('summary helper', () => {
     expect(rowSummary(ROWS[1])).toBe("Push first, email if not subscribed · 30 min after it happens");
-  });
-});
-
-describe('What to Act On', () => {
-  it('is read-only: no switches, links to Automation and Customers', async () => {
-    render(<WhatToActOn shop={SHOP} />);
-    await waitFor(() => expect(screen.getAllByTestId('act-row')).toHaveLength(ROWS.length));
-    expect(screen.queryAllByRole('switch')).toHaveLength(0);
-    expect(screen.getByTestId('waiting-total')).toHaveTextContent('7 people are waiting right now.');
-    const change = screen.getAllByText('Change in Automation')[0];
-    expect(change.getAttribute('href')).toMatch(/^\/admin\/automation\?.*event=lapsing/);
-    expect(screen.getAllByText('See customers')).toHaveLength(2); // only rows with people waiting
-    expect(screen.getByText('12.5% bought after')).toBeInTheDocument();
-    expect(screen.getByText('Not a selling message')).toBeInTheDocument();
-    expect(apiSend).not.toHaveBeenCalled();
-  });
-
-  it('says so when automatic messages are paused', async () => {
-    apiGet.mockImplementation((url) => Promise.resolve(url.includes('/weights') ? { weights: null } : { enabled: false, rows: ROWS }));
-    render(<WhatToActOn shop={SHOP} />);
-    expect(await screen.findByText(/Automatic messages are paused/)).toBeInTheDocument();
   });
 });
