@@ -68,3 +68,10 @@ test('Phase 116: no unreachable pages; widget pages keep full width when off; Po
   expect(st).not.toContain('reachable browsers');
   expect(fs.readFileSync(path.join(ADMIN, 'activity/ActivityScreen.jsx'), 'utf8')).toContain('comes back after one of your messages');
 });
+
+test('Phase 116d: gallery thumbs centre the button words and each border frame has its own path id', () => {
+  const st = fs.readFileSync(path.join(ADMIN, 'screens/Settings.jsx'), 'utf8');
+  expect(st).not.toContain('id="ccfp-border-path"');
+  expect(st).toContain("href={'#' + pathId}");
+  expect(st).toMatch(/const look = \{ textAlign: 'center'/);
+});
