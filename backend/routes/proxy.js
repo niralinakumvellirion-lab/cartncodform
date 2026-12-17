@@ -37,6 +37,7 @@ const { loadOffers } = require('../services/offers');
 const { borderOfferWords, pickBorderOffer } = require('../utils/borderOffer');
 const { resolveProductBoxColors } = require('../utils/productBoxColors');
 const { checkCodContact, checkPincode } = require('../utils/codChecks');
+const fakeOrderCheck = require('../utils/fakeOrderCheck');
 
 /**
  * Escape a string for safe interpolation into HTML text / attribute context.
@@ -1570,6 +1571,22 @@ ${poColors ? `  /* post-order colour overrides */
       .then(function (result) {
         if (!result.ok || !result.body.success) {
           if (result.body && (result.body.field === 'phone' || result.body.field === 'pincode')) markField('ccf-' + result.body.field);
+          // Phase 117: no cash on delivery for this phone / address -> a Pay online button (Shopify checkout).
+          if (result.body && (result.body.code === 'PAY_ONLINE' || result.body.code === 'COD_BLOCKED')) {
+            btn.disabled = false;
+            pcButtonText();
+            showError(result.body.error);
+            if (BOOT.variantId) {
+              var payLink = document.createElement('a');
+              payLink.className = 'ccf-payonline';
+              payLink.textContent = 'Pay online';
+              payLink.href = '/cart/' + encodeURIComponent(BOOT.variantId) + ':' + orderBody.quantity;
+              payLink.target = '_top';
+              payLink.style.cssText = 'display:block;margin-top:10px;padding:12px;border-radius:10px;background:#111;color:#fff;text-align:center;font-weight:600;text-decoration:none;';
+              errBox.appendChild(payLink);
+            }
+            return;
+          }
           throw new Error((result.body && result.body.error) || 'Order failed. Please try again.');
         }
         card.innerHTML = '';
@@ -1850,6 +1867,13 @@ router.post('/cod-order', async (req, res) => {
     // An order that must pay the advance is refused without it.
     const adv = await advanceForOrder({ shop, total: best.total, body: req.body });
     if (!adv.ok) return res.status(adv.status).json({ success: false, code: adv.code, error: adv.error });
+
+    // Phase 117 — Fake order check: this phone / address refused a parcel or faked an order before.
+    // 'online' / 'block' stop the cash order (an advance already paid online always goes through).
+    const risk = await fakeOrderCheck.riskForNewOrder(shop, { phone, address, pincode });
+    if ((risk.action === 'online' || risk.action === 'block') && !(adv.advance.amount > 0)) {
+      return res.status(403).json({ success: false, code: risk.action === 'online' ? 'PAY_ONLINE' : 'COD_BLOCKED', error: fakeOrderCheck.BLOCK_TEXT });
+    }
 
     // Phase 113 — phone OTP: true = verified, false = OTP was due but skipped / not sent, null = not asked.
     const verified = await codOtp.phoneVerifiedFor({ shopDomain: shop, phone, token: req.body.otpToken });
