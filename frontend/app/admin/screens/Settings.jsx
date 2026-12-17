@@ -4391,7 +4391,8 @@ export default function Settings({ shop, mode = 'settings' }) {
         // preview split, so it gets the full page width instead of being
         // squeezed into the narrow left column while the right column
         // sits unused.
-        <div style={{ maxWidth: '960px', margin: '0 auto' }}>
+        // Phase 116b: on the Popup page the cards use the full page width, under the title.
+        <div style={popupMode ? undefined : { maxWidth: '960px', margin: '0 auto' }}>
           {popupMode ? popupSwitchCard : null}
           {/* Phase 109c: when the popup shows — saved on its own. */}
           {popupMode && popupOn ? (

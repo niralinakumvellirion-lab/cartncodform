@@ -61,6 +61,7 @@ test('Phase 116: no unreachable pages; widget pages keep full width when off; Po
   const st = fs.readFileSync(path.join(ADMIN, 'screens/Settings.jsx'), 'utf8');
   expect(st).not.toContain("clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>Popup</h1>");
   expect(st).toContain('ps.value?.subscribers');
+  expect(st).toContain("<div style={popupMode ? undefined : { maxWidth: '960px', margin: '0 auto' }}>");
   expect(st).not.toContain('reachable browsers');
   expect(fs.readFileSync(path.join(ADMIN, 'activity/ActivityScreen.jsx'), 'utf8')).toContain('comes back after one of your messages');
 });
