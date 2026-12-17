@@ -1189,7 +1189,10 @@ function ClosePreviewButton({ dark, onClick, size = 26, top = 12, right = 12, fo
 function PreviewButton({ interactive = true, style, children, className, ...rest }) {
   if (!interactive) {
     // Phase 108j: keep className so button effects (shine, bounce...) play.
-    return <div aria-hidden="true" className={className} style={{ ...style, cursor: 'default' }}>{children}</div>;
+    // Phase 116d: a <div> does not centre its words like a <button> does, so centre them here.
+    const look = { textAlign: 'center', boxSizing: 'border-box', ...style, cursor: 'default' };
+    if (!look.display || look.display === 'block') Object.assign(look, { display: 'flex', alignItems: 'center', justifyContent: 'center' });
+    return <div aria-hidden="true" className={className} style={look}>{children}</div>;
   }
   rest.className = className;
   return <button {...rest} style={style}>{children}</button>;
@@ -1458,6 +1461,8 @@ function OfferBorder({ mode, words, color, textColor, radius, sheet, compact, ch
   const frameRef = useRef(null);
   const tpRef = useRef(null);
   const lenRef = useRef(0);
+  // Phase 116d: each frame its own path id — with one shared id every gallery thumb drew its words on the first thumb's path.
+  const pathId = 'ccfp-border-path-' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [idx, setIdx] = useState(0);
   const list = (words || []).filter(Boolean);
@@ -1509,10 +1514,10 @@ function OfferBorder({ mode, words, color, textColor, radius, sheet, compact, ch
       svg = (
         <svg aria-hidden="true" width={w} height={h} viewBox={`0 0 ${w} ${h}`}
           style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none', overflow: 'visible' }}>
-          <defs><path id="ccfp-border-path" d={`M${x0 + rx},${y0} ${seg} ${seg}`} /></defs>
+          <defs><path id={pathId} d={`M${x0 + rx},${y0} ${seg} ${seg}`} /></defs>
           <text fill={ink} dominantBaseline="central"
             style={{ font: '700 9.5px system-ui,-apple-system,Segoe UI,sans-serif', letterSpacing: '0.16em', whiteSpace: 'pre' }}>
-            <textPath ref={tpRef} href="#ccfp-border-path" startOffset="0" textLength={P.toFixed(1)} lengthAdjust="spacing">
+            <textPath ref={tpRef} href={'#' + pathId} startOffset="0" textLength={P.toFixed(1)} lengthAdjust="spacing">
               {unit.repeat(n)}
             </textPath>
           </text>
