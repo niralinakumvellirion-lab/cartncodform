@@ -13,6 +13,7 @@ const { isAtLimit, newSubscriberBlocked, SUBSCRIBER_LIMIT_BODY } = require('../u
 const { getSettings: getPrepaidSettings, offerAllowed: prepaidAllowed, createPrepaidCheckout } = require('../utils/prepaidOffer');
 const { codOrderMoney } = require('../services/codPricing');
 const { markCodFormSeen } = require('../utils/codFormSeen');
+const codOtp = require('../utils/codOtp');
 const { formBoot: partialCodBoot, createAdvanceOrder, advanceForOrder } = require('../utils/partialCod');
 
 // Readable text on the prepaid button: dark text on a light colour, white otherwise.
@@ -624,6 +625,8 @@ router.get('/cod-form', async (req, res) => {
 
   // Phase 111 — Partial COD (advance online with the seller's Razorpay); null when off. No keys in here.
   const partialBoot = await partialCodBoot(shop);
+  // Phase 113 — phone OTP ({ mode, above } or null when off / no SMS left).
+  const otpBoot = await codOtp.formBoot(shop);
 
   // Resolve post-order colours (null = use existing CSS unchanged).
   const poColors = resolvePostOrderColors({
@@ -641,6 +644,7 @@ router.get('/cod-form', async (req, res) => {
     quantity: quantityParam,
     prepaid: prepaidBoot,
     partial: partialBoot,
+    otp: otpBoot,
     postOrderEnabled, birthdayPct, consentText,
     postOrderCopy,
     quantityTiers: qtBoot,
@@ -790,6 +794,22 @@ ${poColors ? `  /* post-order colour overrides */
   .ccf-pp-or { display: flex; align-items: center; gap: 10px; color: #71717a; font-size: 12px; margin: 16px 0 0; }
   .ccf-pp-or::before, .ccf-pp-or::after { content: ""; flex: 1; height: 1px; background: #e4e4e7; }
   .ccf-pp-or + form label:first-child { margin-top: 10px; }
+  /* Phase 113 — phone OTP; a correct code fills the saved address. */
+  .ccf-otp[hidden], .ccf-otp [hidden] { display: none; }
+  .ccf-otp { margin-top: 8px; padding: 10px 12px; border: 1px solid #e4e4e7; border-radius: 10px; background: #fafafa; }
+  .ccf-otp-row { display: flex; align-items: center; gap: 8px; }
+  .ccf-otp-txt { flex: 1; font-size: 13px; color: #52525b; line-height: 1.4; }
+  .ccf-otp-row input { flex: 1; min-width: 0; margin: 0; letter-spacing: 3px; font-size: 16px; }
+  .ccf-otp-row input::placeholder { letter-spacing: 0; }
+  .ccf-otp-links:empty, .ccf-otp-msg:empty { display: none; }
+  .ccf-otp-btn { flex: none; width: auto; margin: 0; padding: 9px 14px; font-size: 13.5px; font-weight: 600; border-radius: 8px;
+    border: 0; background: #111827; color: #fff; cursor: pointer; }
+  .ccf-otp-btn:disabled { opacity: .6; cursor: default; }
+  .ccf-otp-msg { margin: 6px 0 0; font-size: 12.5px; color: #52525b; }
+  .ccf-otp-msg.bad { color: #b91c1c; }
+  .ccf-otp-links { margin: 4px 0 0; display: flex; gap: 14px; flex-wrap: wrap; }
+  .ccf-otp-link { background: none; border: 0; padding: 0; width: auto; margin: 0; font-size: 12.5px; color: #2563eb; text-decoration: underline; cursor: pointer; }
+  .ccf-otp-done { margin: 0; font-size: 13.5px; font-weight: 600; color: #15803d; }
   /* Phase 111 — Partial COD: pay a small advance now, the rest on delivery. */
   .ccf-pc[hidden], .ccf-pc .ccf-pc-opt[hidden], .ccf-pc .ccf-pc-sub[hidden], .trust li[hidden] { display: none; }
   .ccf-pc { margin-top: 18px; }
@@ -856,6 +876,22 @@ ${poColors ? `  /* post-order colour overrides */
 
       <label for="ccf-phone">Phone number <span class="req">*</span></label>
       <input type="tel" id="ccf-phone" name="phone" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="We call to confirm your order" />
+      <div class="ccf-otp" id="ccf-otp" hidden>
+        <div class="ccf-otp-row" id="ccf-otp-ask">
+          <span class="ccf-otp-txt">Verify your number by SMS. Ordered before? Your address fills in.</span>
+          <button type="button" class="ccf-otp-btn" id="ccf-otp-send">Send OTP</button>
+        </div>
+        <div class="ccf-otp-row" id="ccf-otp-enter" hidden>
+          <input type="text" id="ccf-otp-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-label="Code from the SMS" />
+          <button type="button" class="ccf-otp-btn" id="ccf-otp-check">Verify</button>
+        </div>
+        <p class="ccf-otp-done" id="ccf-otp-done" hidden>&#10003; Number verified</p>
+        <p class="ccf-otp-msg" id="ccf-otp-msg" aria-live="polite"></p>
+        <p class="ccf-otp-links">
+          <button type="button" class="ccf-otp-link" id="ccf-otp-resend" hidden>Resend code</button>
+          <button type="button" class="ccf-otp-link" id="ccf-otp-skip" hidden>Order without OTP</button>
+        </p>
+      </div>
 
       <label for="ccf-email">Email <span class="opt">(optional, for order updates)</span></label>
       <input type="email" id="ccf-email" name="email" placeholder="you@example.com" autocomplete="email" />
@@ -1349,6 +1385,123 @@ ${poColors ? `  /* post-order colour overrides */
   updatePrepaid();
   updatePartial();
 
+  // ── Phase 113: phone OTP. A correct code marks the order "phone verified" and fills the details saved
+  // on this store's last order with this number. Never blocks the order: Skip shows after 30 s or when the
+  // SMS can't be sent. Written without backslashes (server template string).
+  var OTP = BOOT.otp || null;
+  var otpBox = document.getElementById('ccf-otp');
+  var otpEls = {
+    ask: document.getElementById('ccf-otp-ask'), enter: document.getElementById('ccf-otp-enter'),
+    send: document.getElementById('ccf-otp-send'), check: document.getElementById('ccf-otp-check'),
+    code: document.getElementById('ccf-otp-code'), done: document.getElementById('ccf-otp-done'),
+    msg: document.getElementById('ccf-otp-msg'), resend: document.getElementById('ccf-otp-resend'),
+    skip: document.getElementById('ccf-otp-skip'), phone: document.getElementById('ccf-phone')
+  };
+  var otpToken = '';
+  var otpPhoneDone = '';
+  var otpSkipped = false;
+  var otpSkipTimer = null;
+  function otpNeeded() {
+    if (!OTP || !otpBox) return false;
+    if (OTP.mode === 'all') return true;
+    return pcTotal() >= (Number(OTP.above) || 0);
+  }
+  function otpMsg(text, bad) {
+    otpEls.msg.textContent = text || '';
+    otpEls.msg.className = bad ? 'ccf-otp-msg bad' : 'ccf-otp-msg';
+  }
+  function otpShowSkip() { otpEls.skip.hidden = false; }
+  function updateOtp() {
+    if (!otpBox) return;
+    otpBox.hidden = !otpNeeded();
+  }
+  function otpReset() { // the number changed: verify again
+    otpToken = ''; otpPhoneDone = ''; otpSkipped = false;
+    otpEls.ask.hidden = false; otpEls.enter.hidden = true; otpEls.done.hidden = true;
+    otpEls.resend.hidden = true; otpEls.skip.hidden = true; otpMsg('');
+    if (otpSkipTimer) { clearTimeout(otpSkipTimer); otpSkipTimer = null; }
+  }
+  function otpPost(path, body) {
+    return fetch('/apps/cartncodform/otp/' + path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    }).then(function (r) { return r.json().catch(function () { return {}; }); });
+  }
+  function otpSend() {
+    var phone = (otpEls.phone.value || '').trim();
+    var bad = phoneProblem(phone);
+    if (bad) { markField('ccf-phone', ''); otpMsg(bad, true); return; }
+    otpEls.send.disabled = true; otpEls.resend.hidden = true;
+    otpMsg('Sending the code…');
+    otpPost('send', { phone: phone }).then(function (r) {
+      otpEls.send.disabled = false;
+      if (r && r.ok) {
+        otpEls.ask.hidden = true; otpEls.enter.hidden = false;
+        otpMsg('We sent a 6-digit code by SMS.');
+        try { otpEls.code.focus(); } catch (e) {}
+        if (otpSkipTimer) clearTimeout(otpSkipTimer);
+        otpSkipTimer = setTimeout(function () { otpEls.resend.hidden = false; otpShowSkip(); }, (Number(r.resendIn) || 30) * 1000);
+        return;
+      }
+      otpMsg((r && r.error) || 'We could not send the code. You can order without it.', true);
+      if (!r || r.code !== 'PHONE') otpShowSkip();
+      if (r && r.code === 'TOO_SOON') otpEls.resend.hidden = false;
+    }).catch(function () {
+      otpEls.send.disabled = false;
+      otpMsg('We could not send the code. You can order without it.', true);
+      otpShowSkip();
+    });
+  }
+  function otpFill(saved) {
+    if (!saved) return false;
+    var filled = false;
+    [['ccf-name', 'name'], ['ccf-email', 'email'], ['ccf-address', 'address'], ['ccf-city', 'city'], ['ccf-pincode', 'pincode']].forEach(function (p) {
+      var el = document.getElementById(p[0]);
+      if (el && !String(el.value || '').trim() && saved[p[1]]) { el.value = saved[p[1]]; filled = true; }
+    });
+    if (filled && typeof lookupPin === 'function') lookupPin();
+    return filled;
+  }
+  function otpCheck() {
+    var code = String(otpEls.code.value || '').split(' ').join('');
+    if (!/^[0-9]{6}$/.test(code)) { otpMsg('Enter the 6-digit code from the SMS.', true); return; }
+    otpEls.check.disabled = true;
+    var phone = (otpEls.phone.value || '').trim();
+    otpPost('verify', { phone: phone, code: code }).then(function (r) {
+      otpEls.check.disabled = false;
+      if (r && r.ok) {
+        otpToken = r.token; otpPhoneDone = phone;
+        if (otpSkipTimer) { clearTimeout(otpSkipTimer); otpSkipTimer = null; }
+        otpEls.enter.hidden = true; otpEls.resend.hidden = true; otpEls.skip.hidden = true; otpEls.done.hidden = false;
+        otpMsg(otpFill(r.saved) ? 'We filled in your saved address. Please check it.' : '');
+        return;
+      }
+      otpMsg((r && r.error) || 'Could not check the code.', true);
+      if (r && (r.code === 'EXPIRED' || r.code === 'TOO_MANY')) { otpEls.resend.hidden = false; otpShowSkip(); }
+    }).catch(function () {
+      otpEls.check.disabled = false;
+      otpMsg('Could not check the code. You can order without it.', true);
+      otpShowSkip();
+    });
+  }
+  if (otpBox && OTP) {
+    otpEls.send.addEventListener('click', otpSend);
+    otpEls.resend.addEventListener('click', function () { otpEls.ask.hidden = true; otpSend(); });
+    otpEls.check.addEventListener('click', otpCheck);
+    otpEls.code.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); otpCheck(); } });
+    otpEls.skip.addEventListener('click', function () {
+      otpSkipped = true; otpEls.ask.hidden = true; otpEls.enter.hidden = true;
+      otpEls.resend.hidden = true; otpEls.skip.hidden = true;
+      otpMsg('OK, you can place your order without the OTP.');
+    });
+    otpEls.phone.addEventListener('input', function () {
+      if (otpToken || otpSkipped || !otpEls.enter.hidden) {
+        if ((otpEls.phone.value || '').trim() !== otpPhoneDone) otpReset();
+      }
+    });
+    if (qtyInputEl) { qtyInputEl.addEventListener('input', updateOtp); qtyInputEl.addEventListener('change', updateOtp); }
+  }
+  updateOtp();
+
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     errBox.style.display = 'none';
@@ -1366,6 +1519,12 @@ ${poColors ? `  /* post-order colour overrides */
     if (phoneErr) { markField('ccf-phone', phoneErr); return; }
     var pinErr = pincodeProblem(data.get('pincode'));
     if (pinErr) { markField('ccf-pincode', pinErr); return; }
+    // Phase 113: OTP due -> verify first, unless the shopper chose to skip (Skip shows when it can't be done).
+    if (otpNeeded() && !otpToken && !otpSkipped) {
+      showError('Please verify your phone number: tap Send OTP and enter the code.');
+      try { (otpEls.enter.hidden ? otpEls.send : otpEls.code).focus(); } catch (err2) {}
+      return;
+    }
 
     var orderBody = {
       shopDomain: BOOT.shop,
@@ -1379,7 +1538,8 @@ ${poColors ? `  /* post-order colour overrides */
       productName: BOOT.productName,
       productPrice: Number(BOOT.price) || 0,
       productId: BOOT.productId,
-      discountCode: chosenCode || null
+      discountCode: chosenCode || null,
+      otpToken: otpToken || null
     };
     // Phase 111 — Partial COD: pay the advance in the Razorpay popup first (once; a retry reuses the payment).
     if (pcPaid) {
@@ -1598,6 +1758,34 @@ router.post('/partial-cod/start', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Phase 113 — phone OTP on the COD form (utils/codOtp.js). Signed App Proxy; never logs the phone or code.
+// A failure never stops the order: the form lets the shopper continue without the OTP.
+// ---------------------------------------------------------------------------
+router.post('/otp/send', async (req, res) => {
+  if (!verifyProxySignature(req.query)) return res.status(403).json({ ok: false, error: 'Invalid signature' });
+  try {
+    const visitor = String(req.get('x-forwarded-for') || req.ip || '').split(',')[0].trim();
+    const r = await codOtp.sendCode({ shopDomain: String(req.query.shop || '').toLowerCase(), phone: (req.body || {}).phone, ip: visitor });
+    return res.status(r.ok ? 200 : (r.code === 'PHONE' ? 400 : 429)).json(r);
+  } catch (err) {
+    console.error('[otp] send error:', err.message);
+    return res.status(500).json({ ok: false, code: 'SMS_FAILED', error: 'We could not send the code. You can place your order without it.' });
+  }
+});
+
+router.post('/otp/verify', async (req, res) => {
+  if (!verifyProxySignature(req.query)) return res.status(403).json({ ok: false, error: 'Invalid signature' });
+  try {
+    const body = req.body || {};
+    const r = await codOtp.verifyCode({ shopDomain: String(req.query.shop || '').toLowerCase(), phone: body.phone, code: body.code });
+    return res.status(r.ok ? 200 : 400).json(r);
+  } catch (err) {
+    console.error('[otp] verify error:', err.message);
+    return res.status(500).json({ ok: false, code: 'ERROR', error: 'Could not check the code. You can place your order without it.' });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // COD form: the shopper typed a 6-digit pincode -> is it on India Post's list, and which
 // city / state (utils/pincodes.js). The form fills City with it. POST so the pincode stays
 // out of URLs and access logs; nothing is logged or saved. The order route checks it again.
@@ -1663,6 +1851,10 @@ router.post('/cod-order', async (req, res) => {
     const adv = await advanceForOrder({ shop, total: best.total, body: req.body });
     if (!adv.ok) return res.status(adv.status).json({ success: false, code: adv.code, error: adv.error });
 
+    // Phase 113 — phone OTP: true = verified, false = OTP was due but skipped / not sent, null = not asked.
+    const verified = await codOtp.phoneVerifiedFor({ shopDomain: shop, phone, token: req.body.otpToken });
+    const phoneVerified = verified ? true : ((await codOtp.otpDue(shop, best.total)) ? false : null);
+
     const order = await CodOrder.create({
       shopDomain: shop,
       name: String(name).trim(),
@@ -1678,8 +1870,13 @@ router.post('/cod-order', async (req, res) => {
       discount: { source: best.source, code: best.code, percent: best.percent, amount: best.amount },
       total: best.total,
       advance: adv.advance,
+      phoneVerified,
       status: 'pending',
     });
+    // Phase 113: a verified phone keeps its delivery details for next time on this store.
+    if (verified) {
+      codOtp.saveAddress({ shopDomain: shop, phone, name, email: cleanEmail, address, city: order.city, pincode: contact.pincode });
+    }
 
     console.log(`[proxy] New COD order for ${order.shopDomain} — orderId: ${order._id}`);
 

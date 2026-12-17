@@ -169,6 +169,7 @@ app.use('/api/offers', require('./routes/offers'));
 app.use('/api/price-editor', require('./routes/priceEditor'));
 app.use('/api/prepaid-offer', require('./routes/prepaidOffer'));
 app.use('/api/partial-cod', require('./routes/partialCod'));
+app.use('/api/cod-otp', require('./routes/codOtp')); // Phase 113: phone OTP + saved address
 app.use('/api/play-win', require('./routes/playWin'));
 // requireAuth-protected admin endpoint (Phase 2 attribution activity) — no
 // rate limiter, matching /api/profiles and /api/discounts above: those

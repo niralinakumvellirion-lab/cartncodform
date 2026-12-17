@@ -3,7 +3,7 @@
 Claude Code reads this automatically. Keep it short and current.
 
 ## What this is
-Embedded Shopify app. Retention engine for small Indian D2C stores: web push + email, per-visitor decision engine, AI-written copy, COD order form. Single store per install. WhatsApp Cloud API sending (from the seller's own number, we are a Meta Tech Provider) is being built in phases: `docs/whatsapp-cloud-api-plan.md`. Order confirmation and abandoned cart send automatically since W3 (beta shops); Back in stock WhatsApp alerts are still sent by the seller by hand (wa.me link) until W3b. No SMS.
+Embedded Shopify app. Retention engine for small Indian D2C stores: web push + email, per-visitor decision engine, AI-written copy, COD order form. Single store per install. WhatsApp Cloud API sending (from the seller's own number, we are a Meta Tech Provider) is being built in phases: `docs/whatsapp-cloud-api-plan.md`. Order confirmation and abandoned cart send automatically since W3 (beta shops); Back in stock WhatsApp alerts are still sent by the seller by hand (wa.me link) until W3b. SMS only for the phone OTP on the COD form (MSG91, phase 113): no other SMS.
 
 Product plan: `docs/cartncodform-v2-product-plan.md`. Target UI: `docs/cartncodform-v2-prototype.jsx`. Handover for chat: `CHAT_HANDOVER_V2.md`.
 
@@ -34,7 +34,7 @@ Product plan: `docs/cartncodform-v2-product-plan.md`. Target UI: `docs/cartncodf
 - Audit files: match length to the change. A one-line fix gets a five-line audit.
 
 ## Out of scope — do not add
-Flow builder · campaigns · email editor · segments UI · multi-store · SMS · ScriptTags · NextAuth
+Flow builder · campaigns · email editor · segments UI · multi-store · SMS (beyond the COD form phone OTP) · ScriptTags · NextAuth
 
 ## Key files
 - `backend/routes/webhooks.js` — all Shopify webhooks, HMAC verified

@@ -10,21 +10,25 @@ const PLANS = Object.freeze({
     id: 'free', name: 'Free', price: 0,
     limits: Object.freeze({ codOrders: 50, subscribers: 500, messages: 500 }),
     aiCopy: false, prepaidOffer: false, prioritySupport: false,
+    otpPerMonth: 0, // Phase 113: phone OTP SMS on the COD form, paid by the app
   }),
   starter: Object.freeze({
     id: 'starter', name: 'Starter', price: 9.99,
     limits: Object.freeze({ codOrders: 500, subscribers: 5000, messages: 5000 }),
     aiCopy: false, prepaidOffer: true, prioritySupport: false,
+    otpPerMonth: 300,
   }),
   growth: Object.freeze({
     id: 'growth', name: 'Growth', price: 24.99,
     limits: Object.freeze({ codOrders: null, subscribers: 25000, messages: 25000 }),
     aiCopy: true, prepaidOffer: true, prioritySupport: false,
+    otpPerMonth: 1000,
   }),
   pro: Object.freeze({
     id: 'pro', name: 'Pro', price: 49,
     limits: Object.freeze({ codOrders: null, subscribers: null, messages: null }),
     aiCopy: true, prepaidOffer: true, prioritySupport: true,
+    otpPerMonth: 3000,
   }),
 });
 

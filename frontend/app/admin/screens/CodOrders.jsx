@@ -170,6 +170,9 @@ export default function CodOrders({ shop, onOrders }) {
                   <div className="co-who">
                     <span className="co-name">{o.name}</span>
                     <span className="co-sub">{maskPhone(o.phone)}{o.city ? ` · ${o.city}` : ''}</span>
+                    {/* Phase 113: phone OTP result (null = not asked). */}
+                    {o.phoneVerified === true ? <span className="co-sub co-paid">✓ Phone verified</span> : null}
+                    {o.phoneVerified === false ? <span className="co-sub co-unver">Phone not verified · call first</span> : null}
                   </div>
                   <div className="co-what">
                     <span className="co-prod">{o.productName} × {o.quantity}</span>
@@ -227,6 +230,7 @@ const CSS = `
 .co-prod{font-size:13px;color:#303030;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .co-sub{font-size:12px;color:#616161}
 .co-paid{color:#0C5132;font-weight:550}
+.co-unver{color:#8A6116;font-weight:550}
 .co-sub b{font-weight:600;color:#303030}
 .co-status{justify-self:start;font-size:12px;font-weight:550;border-radius:8px;padding:2px 8px;white-space:nowrap}
 .co-status.is-pending{background:#FFEF9D;color:#4F4700}

@@ -78,7 +78,7 @@ describe('COD page', () => {
   it('not live: step 1 "Set up" opens the setup card with both tabs', async () => {
     mockApi(partialReply());
     render(<CodHome shop={SHOP} />);
-    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(3)); // offer, partial COD, phone OTP (phase 113)
     fireEvent.click(screen.getByRole('button', { name: 'Set up the COD button' }));
     expect(await screen.findByRole('tab', { name: 'Canvas (Sidekick)' })).toBeInTheDocument();
   });
