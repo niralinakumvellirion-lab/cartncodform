@@ -369,6 +369,11 @@ describe('E: colours save payload', () => {
 // ── Suite F: colours view renderToStaticMarkup ────────────────────────────────
 
 const _ctrl2 = { states: null, idx: 0 };
+// The screen's WhatsApp status hook has its own state; a fixed value keeps the call order the screen's own.
+jest.mock('../../frontend/app/admin/screens/WhatsAppSettings', () => ({
+  ...jest.requireActual('../../frontend/app/admin/screens/WhatsAppSettings'),
+  useWhatsAppStatus: () => ({ loading: false, connected: false }),
+}));
 
 jest.mock('react', () => {
   const actual = jest.requireActual('react');
@@ -376,7 +381,8 @@ jest.mock('react', () => {
     ...actual,
     useState: function (init) {
       if (_ctrl2.states !== null && _ctrl2.idx < _ctrl2.states.length) {
-        return [_ctrl2.states[_ctrl2.idx++], function () {}];
+        const v = _ctrl2.states[_ctrl2.idx++];
+        return [v === undefined ? init : v, function () {}]; // undefined = the screen's own start value
       }
       _ctrl2.idx++;
       return [init, function () {}];
@@ -388,6 +394,12 @@ jest.mock('react', () => {
 const React               = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const Discounts           = require('../../frontend/app/admin/screens/Discounts').default;
+const { discountsStates } = require('./discountsStates.helper');
+// Colours view of the Popup offer, by state name (a new state in the screen doesn't shift these).
+const coloursStates = (config, colors) => discountsStates({
+  config, loading: false, offerOpen: false, saving: false, success: false, error: '',
+  previewColors: colors, wordingTab: 0, popupPanelView: 1, coloursPatch: {}, tab: 'popup',
+});
 
 const BASE_COLORS = {
   accentColor: '#4F46E5', bgColor: '#ffffff', textColor: '', buttonTextColor: 'auto',
@@ -397,7 +409,7 @@ const BASE_COLORS = {
 function renderColours(overrides = {}) {
   // State order: config, loading, saving, success, error, previewColors, wordingTab, popupPanelView, coloursPatch
   // Phase 82: the popup wording/colours card shows when the Popup offer is on (a popup discount on).
-  const states = [{ pushDiscount: { enabled: true } }, false, false, false, '', { ...BASE_COLORS, ...overrides }, 0, 1, {}];
+  const states = coloursStates({ pushDiscount: { enabled: true } }, { ...BASE_COLORS, ...overrides });
   _ctrl2.states = states;
   _ctrl2.idx    = 0;
   try {
@@ -420,12 +432,10 @@ describe('F: Colours view renderToStaticMarkup', () => {
   });
 
   function renderColoursOn(overrides = {}) {
-    const states = [
+    const states = coloursStates(
       { pushDiscount: { enabled: true }, birthdayCapture: { popup: { enabled: true } } },
-      false, false, false, '',
       { ...BASE_COLORS, ...overrides },
-      0, 1, {},
-    ];
+    );
     _ctrl2.states = states;
     _ctrl2.idx    = 0;
     try {
@@ -504,7 +514,7 @@ describe('F: Colours view renderToStaticMarkup', () => {
     test('hint present when _mobileDiverges is true', () => {
       const html = renderColoursOn({ _mobileDiverges: true, styleId: 'classic' });
       expect(html).toContain('Phone uses different colours');
-      expect(html).toContain('Settings');
+      expect(html).toContain('Popup page');
       expect(html).toContain('Mobile');
     });
 
