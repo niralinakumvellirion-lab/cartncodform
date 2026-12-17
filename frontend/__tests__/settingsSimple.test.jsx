@@ -126,7 +126,7 @@ describe('Settings page', () => {
     const call = apiSend.mock.calls.find(([u]) => u.endsWith('/popup'));
     expect(call[1]).toBe('PATCH');
     expect(call[2]).toEqual({ enabled: false });
-    expect(screen.getByText('Popup is off')).toBeInTheDocument();
+    expect(screen.getByText('Popup is off. Turn it on to choose a style.')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
     // Phase 101c: styles hide while off, come back when on.
     expect(screen.queryByText('Popup customization')).toBeNull();
@@ -142,7 +142,7 @@ describe('Settings page', () => {
       return Promise.resolve({});
     });
     render(<Settings shop={SHOP} mode="popup" />);
-    expect(await screen.findByText('Popup is off')).toBeInTheDocument();
+    expect(await screen.findByText('Popup is off. Turn it on to choose a style.')).toBeInTheDocument();
     expect(screen.queryByText('Popup customization')).toBeNull();
     expect(screen.queryByText('Choose a popup style')).toBeNull();
   });
