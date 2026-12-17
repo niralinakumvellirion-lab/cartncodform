@@ -17,6 +17,11 @@ jest.mock('../models/Profile', () => ({
   findOne: jest.fn(),
   deleteMany: jest.fn(),
 }));
+// Phase 117: the fake order check reads no settings and finds no flagged orders here.
+jest.mock('../utils/fakeOrderCheck', () => ({
+  riskForNewOrder: jest.fn(async () => ({ count: 0, by: '', action: '' })),
+  BLOCK_TEXT: 'x',
+}));
 jest.mock('../models/CodOrder', () => ({
   findOne: jest.fn(),
   create: jest.fn(),

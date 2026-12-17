@@ -25,6 +25,7 @@ const PartialCod = require('../models/PartialCod');
 const AdvancePayment = require('../models/AdvancePayment');
 const CodOtp = require('../models/CodOtp');
 const CodOtpSettings = require('../models/CodOtpSettings');
+const FakeOrderSettings = require('../models/FakeOrderSettings');
 const SavedAddress = require('../models/SavedAddress');
 const AttributedEvent = require('../models/AttributedEvent');
 const AutomationConfig = require('../models/AutomationConfig');
@@ -83,6 +84,7 @@ const SHOP_REDACT_MODELS = [
   AdvancePayment,
   CodOtp,
   CodOtpSettings,
+  FakeOrderSettings,
   SavedAddress,
   PurchaseRecord,
   Review,
@@ -857,7 +859,7 @@ async function runCustomersRedact(cr) {
     const codResult = codOrClauses.length
       ? await CodOrder.updateMany(
           { shopDomain, $or: codOrClauses },
-          { $set: { name: '[redacted]', phone: '[redacted]', email: '', address: '[redacted]' } }
+          { $set: { name: '[redacted]', phone: '[redacted]', email: '', address: '[redacted]', riskPhone: '', riskAddress: '' } }
         )
       : { modifiedCount: 0 };
 
