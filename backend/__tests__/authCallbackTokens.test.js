@@ -84,23 +84,12 @@ describe('GET /api/auth/callback — expiring tokens + billing redirect', () => 
     expect(update.accessTokenExpiresAt).toBeNull();
   });
 
-  test('no active subscription → redirected to the Shopify approval page', async () => {
-    const r = await callback();
-    expect(r.status).toBe(302);
-    expect(r.headers.get('location')).toBe('https://shopify.test/approve/1');
-    const [shop, token, returnUrl, isTest] = createSubscription.mock.calls[0];
-    expect(shop).toBe(SHOP);
-    expect(token).toBe('acc');
-    expect(isTest).toBe(true);
-    expect(shouldUseTestCharge).toHaveBeenCalledWith(SHOP, 'acc');
-    expect(returnUrl).toBe(`https://api.example.test/api/auth/billing/callback?shop=${SHOP}`);
-  });
-
-  test('subscription cannot be created → falls back to the app, using the real app handle', async () => {
-    createSubscription.mockRejectedValue(new Error('403'));
+  test('no active subscription → opens the app (managed pricing: no Billing API charge)', async () => {
     const r = await callback();
     expect(r.status).toBe(302);
     expect(r.headers.get('location')).toBe('https://admin.shopify.com/store/cb-shop/apps/cartncod-form');
+    expect(createSubscription).not.toHaveBeenCalled();
+    expect(shouldUseTestCharge).not.toHaveBeenCalled();
   });
 
   test('already subscribed → plan set to pro, redirected to the app, no new subscription', async () => {

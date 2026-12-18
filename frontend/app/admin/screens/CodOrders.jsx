@@ -51,6 +51,29 @@ export function orderAdvance(o) {
 }
 
 /**
+ * Phase AR8 — the order in Shopify: "#1023" and its admin link, or null while it is not there.
+ * App Bridge opens shopify://admin links inside the Shopify admin.
+ */
+export function shopifyOrder(o) {
+  const s = o && o.shopify;
+  // Phase AR9: a Partial COD order is in Shopify from checkout on, before the product is added (mode 'edit').
+  const inShopify = s && (s.status === 'created' || s.mode === 'edit' || s.mode === 'deposit');
+  if (!inShopify || !/^\d+$/.test(String(s.orderNumber || ''))) return null;
+  return { name: s.orderName || `#${s.orderNumber}`, href: `shopify://admin/orders/${s.orderNumber}` };
+}
+
+/** Phase AR8 — orders that did not reach Shopify, and whether the app's permission is the reason. */
+export function notInShopify(orders) {
+  const failed = (orders || []).filter((o) => o && o.shopify && o.shopify.status === 'failed');
+  return {
+    count: failed.length,
+    permission: failed.some((o) => o.shopify.error === 'permission'),
+    // Phase AR9: Partial COD orders whose product is not added yet (they are in Shopify already).
+    edits: failed.filter((o) => o.shopify.mode === 'edit').length,
+  };
+}
+
+/**
  * Phase 52 — COD results and orders. Orders that need a call come first; filter chips keep the list short.
  * onOrders(list) tells the page how many orders there are (for its setup checklist).
  */
@@ -68,6 +91,7 @@ export default function CodOrders({ shop, onOrders }) {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState(null); // null = picked after loading: "pending" when any need a call
   const [busy, setBusy] = useState('');
+  const [retrying, setRetrying] = useState(false);
 
   const loadOrders = useCallback(async () => {
     if (!shop) return;
@@ -115,6 +139,25 @@ export default function CodOrders({ shop, onOrders }) {
     }
   }
 
+  // Phase AR8: approve the new permission when that is the reason (fresh token), then send them again.
+  async function retryShopify(permission) {
+    setRetrying(true);
+    setError('');
+    try {
+      if (permission) await apiSend(`/api/auth/${encodeURIComponent(shop)}/reconnect`, 'POST', {});
+      await apiSend(`/api/stores/${encodeURIComponent(shop)}/orders/shopify-retry`, 'POST', {});
+      await loadOrders();
+    } catch (err) {
+      setError(permission
+        ? 'Could not refresh the permission. Close the app, open it again from Apps, and try once more.'
+        : (err.message || 'Could not try again'));
+    } finally {
+      setRetrying(false);
+    }
+  }
+
+  const missing = useMemo(() => notInShopify(orders), [orders]);
+
   const stats = useMemo(() => {
     const total = orders.length;
     const pending = orders.filter((o) => o.status === 'pending').length;
@@ -143,6 +186,17 @@ export default function CodOrders({ shop, onOrders }) {
     <>
       <InlineStyle css={CSS} />
       {error && <div className="co-error" role="alert">{error}</div>}
+      {missing.count > 0 && (
+        <div className="co-warn" role="status">
+          <span>
+            {missing.count === 1 ? '1 order is' : `${missing.count} orders are`} {missing.edits ? 'not finished in Shopify yet.' : 'not in your Shopify orders yet.'}
+            {missing.permission ? ' The app needs your permission to add them.' : ''}
+          </span>
+          <button type="button" className="co-btn is-primary" disabled={retrying} onClick={() => retryShopify(missing.permission)}>
+            {missing.permission ? 'Approve permission' : 'Try again'}
+          </button>
+        </div>
+      )}
 
       <section className="co-card" aria-label="Results">
         <h2 className="co-title">Results <span className="co-opt">all orders</span></h2>
@@ -168,7 +222,11 @@ export default function CodOrders({ shop, onOrders }) {
           )}
         </div>
         {shown === 'pending' && stats.pending > 0 && (
-          <p className="co-help">Call each shopper to check the order, then tap Confirm or Cancel.</p>
+          <p className="co-help">
+            {visible.some((o) => shopifyOrder(o))
+              ? 'Call each shopper to check the order, then tap Confirm. To cancel, open its order number in Shopify.'
+              : 'Call each shopper to check the order, then tap Confirm or Cancel.'}
+          </p>
         )}
 
         {loading ? (
@@ -185,6 +243,7 @@ export default function CodOrders({ shop, onOrders }) {
           <ul className="co-list" aria-label="COD orders">
             {visible.map((o) => {
               const st = STATUS[o.status] || STATUS.pending;
+              const so = shopifyOrder(o);
               return (
                 <li key={o._id} className="co-row">
                   <div className="co-who">
@@ -201,7 +260,11 @@ export default function CodOrders({ shop, onOrders }) {
                   </div>
                   <div className="co-what">
                     <span className="co-prod">{o.productName} × {o.quantity}</span>
-                    <span className="co-sub"><b>{fmt(orderTotal(o))}</b> · {formatOrderTime(o.createdAt)}</span>
+                    <span className="co-sub">
+                      <b>{fmt(orderTotal(o))}</b> · {formatOrderTime(o.createdAt)}
+                      {so ? <> · <a className="co-shop" href={so.href} target="_top">{so.name}</a></> : null}
+                    </span>
+                    {o.shopify && o.shopify.status === 'failed' ? <span className="co-sub co-unver">{o.shopify.mode === 'edit' ? 'Product not added in Shopify yet' : 'Not in Shopify orders'}</span> : null}
                     {orderAdvance(o) > 0 && (
                       <span className="co-sub co-paid">{fmt(orderAdvance(o))} paid online · collect {fmt(Math.max(0, Math.round((orderTotal(o) - orderAdvance(o)) * 100) / 100))} in cash</span>
                     )}
@@ -217,7 +280,11 @@ export default function CodOrders({ shop, onOrders }) {
                     )}
                     {o.status === 'pending' && (
                       <>
-                        <button type="button" className="co-btn" disabled={busy === o._id} onClick={() => updateStatus(o._id, 'cancelled')} aria-label={`Cancel the order from ${o.name}`}>Cancel</button>
+                        {/* Phase AR8: an order in Shopify is cancelled there, from its number (stock goes back);
+                            orders/cancelled then marks it cancelled here. */}
+                        {so ? null : (
+                          <button type="button" className="co-btn" disabled={busy === o._id} onClick={() => updateStatus(o._id, 'cancelled')} aria-label={`Cancel the order from ${o.name}`}>Cancel</button>
+                        )}
                         <button type="button" className="co-btn is-primary" disabled={busy === o._id} onClick={() => updateStatus(o._id, 'confirmed')} aria-label={`Confirm the order from ${o.name}`}>Confirm</button>
                       </>
                     )}
@@ -238,6 +305,9 @@ const CSS = `
 .co-opt{font-weight:400;color:#8A8A8A;margin-left:4px;font-size:12px}
 .co-help{font-size:13px;color:#616161;margin:8px 0 0}
 .co-error{background:#FEE9E7;color:#8E1F0B;border-radius:10px;padding:10px 14px;font-size:13px}
+.co-warn{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#FFF1E3;color:#5E4200;border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:12px}
+.co-shop{color:#005BD3;text-decoration:none}
+.co-shop:hover{text-decoration:underline}
 .co-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
 .co-stat{display:flex;flex-direction:column;gap:2px;background:#F7F7F7;border-radius:10px;padding:10px 12px;min-width:0}
 .co-statlabel{font-size:12px;color:#616161}

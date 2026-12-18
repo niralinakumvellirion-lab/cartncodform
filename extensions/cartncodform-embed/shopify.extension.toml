@@ -2,7 +2,7 @@ api_version = "2026-10"
 
 [[extensions]]
 type = "theme"
-name = "CartnCodForm Push Notifications"
+name = "ShopiReachBoost AI Storefront"
 handle = "cartncodform-push"
 uid = "e2630ac7-9265-b3d5-71ef-d64f962abc628015aec1"
 

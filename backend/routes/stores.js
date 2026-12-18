@@ -79,6 +79,22 @@ router.get('/:shopDomain/orders', requireAuth, requireStoreOwner, async (req, re
 });
 
 /**
+ * POST /api/stores/:shopDomain/orders/shopify-retry
+ * Phase AR8: the seller's "Try again" — COD orders that did not reach Shopify Orders go back in line
+ * for the poller (services/codShopifyOrder.js). -> { retried }
+ */
+router.post('/:shopDomain/orders/shopify-retry', requireAuth, requireStoreOwner, async (req, res) => {
+  try {
+    const shopDomain = req.params.shopDomain.trim().toLowerCase();
+    const retried = await require('../services/codShopifyOrder').retryFailed(shopDomain);
+    return res.json({ retried });
+  } catch (err) {
+    console.error('[stores] POST /:shopDomain/orders/shopify-retry error:', err.message);
+    return res.status(500).json({ error: 'Could not try again. Please try once more.' });
+  }
+});
+
+/**
  * GET /api/stores/:shopDomain/products
  * Query: ?q=<search term> (optional), ?limit=<n> (default 50, max 250,
  * applied AFTER any search filtering). Returns a trimmed, active-only

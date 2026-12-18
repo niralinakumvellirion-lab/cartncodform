@@ -69,3 +69,16 @@ test('a missing permission shows one Approve permission button, not one line per
   expect(await screen.findByRole('button', { name: 'Approve permission' })).toBeInTheDocument();
   expect(screen.queryByText(/No prices were changed/)).not.toBeInTheDocument();
 });
+
+test('Approve permission refreshes the token inside the app, without leaving it', async () => {
+  apiSend.mockResolvedValueOnce({ needsPermission: true, updatedProducts: 0, updatedVariants: 0, results: [] });
+  show();
+  fireEvent.click(screen.getByLabelText('All products'));
+  fireEvent.change(screen.getByLabelText('Price'), { target: { value: '299' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply price' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, change prices' }));
+  apiSend.mockResolvedValueOnce({ success: true });
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve permission' }));
+  await waitFor(() => expect(apiSend).toHaveBeenCalledWith('/api/auth/s.myshopify.com/reconnect', 'POST', {}));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve permission' })).not.toBeInTheDocument());
+});

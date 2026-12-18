@@ -23,6 +23,7 @@ jest.mock('../models/CustomerPushSubscription');
 jest.mock('../models/Profile');
 jest.mock('../models/ScheduledJob');
 jest.mock('../models/CodOrder');
+jest.mock('../models/AdvanceCheckout');
 jest.mock('../models/PushClick');
 jest.mock('../models/AttributedEvent');
 jest.mock('../models/ComplianceRequest');
@@ -38,6 +39,7 @@ const CustomerPushSubscription = require('../models/CustomerPushSubscription');
 const Profile = require('../models/Profile');
 const ScheduledJob = require('../models/ScheduledJob');
 const CodOrder = require('../models/CodOrder');
+const AdvanceCheckout = require('../models/AdvanceCheckout');
 const PushClick = require('../models/PushClick');
 const AttributedEvent = require('../models/AttributedEvent');
 const ComplianceRequest = require('../models/ComplianceRequest');
@@ -92,6 +94,7 @@ beforeEach(() => {
   ScheduledJob.countDocuments.mockResolvedValue(0);
   CodOrder.updateMany.mockResolvedValue({ modifiedCount: 0 });
   CodOrder.countDocuments.mockResolvedValue(0);
+  AdvanceCheckout.deleteMany.mockResolvedValue({ deletedCount: 0 });
   PushClick.deleteMany.mockResolvedValue({ deletedCount: 0 });
   AttributedEvent.deleteMany.mockResolvedValue({ deletedCount: 0 });
   Signal.deleteMany.mockResolvedValue({ deletedCount: 0 });
@@ -189,6 +192,12 @@ describe('customers/redact', () => {
       }
     );
     expect(ScheduledJob.deleteMany).not.toHaveBeenCalled();
+
+    // Phase AR9: unpaid Partial COD checkouts of this shopper.
+    expect(AdvanceCheckout.deleteMany).toHaveBeenCalledWith({
+      shopDomain: SHOP,
+      $or: expect.arrayContaining([{ email: 'shopper@example.com' }]),
+    });
 
     expect(Profile.deleteMany).toHaveBeenCalledWith({
       shopDomain: SHOP,

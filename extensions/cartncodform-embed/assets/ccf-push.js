@@ -6555,8 +6555,19 @@
     }
   }
 
+  // Phase AR6: visit tracking follows the shopper's answer on the store's privacy banner (Shopify Customer
+  // Privacy API). No API on the page = no banner for this store or region, so tracking is allowed.
+  function ccfTrackingAllowed() {
+    try {
+      var cp = window.Shopify && window.Shopify.customerPrivacy;
+      if (cp && typeof cp.analyticsProcessingAllowed === 'function') return !!cp.analyticsProcessingAllowed();
+    } catch (e) {}
+    return true;
+  }
+
   function flushEvents(token, customerId, sessionId) {
     if (eventQueue.length === 0) return;
+    if (!ccfTrackingAllowed()) { eventQueue.splice(0); return; }
     var batch = eventQueue.splice(0);
     var payload = JSON.stringify({
       shopDomain: SHOP_DOMAIN,
@@ -6588,6 +6599,13 @@
 
   function initTracking() {
     var pageType = getPageType();
+
+    // Phase AR6: ask Shopify for the Customer Privacy API so ccfTrackingAllowed() can read the shopper's choice.
+    try {
+      if (window.Shopify && typeof window.Shopify.loadFeatures === 'function') {
+        window.Shopify.loadFeatures([{ name: 'consent-tracking-api', version: '0.1' }], function() {});
+      }
+    } catch (e) {}
 
     // PUSH CLICK ATTRIBUTION
     // If this page load came from a CartnCodForm automated push, the URL
@@ -6883,6 +6901,8 @@
   // test-only hook: exposed when window.__ccf_test is set BEFORE script load
   if (typeof window !== 'undefined' && window.__ccf_test) {
     window.__ccf_test.showBirthdayStep = ccfShowBirthdayStep;
+    window.__ccf_test.trackEvent = trackEvent; // Phase AR6
+    window.__ccf_test.trackingAllowed = ccfTrackingAllowed; // Phase AR6
     window.__ccf_test.productPopupLoop = ccfProductPopupLoop; // Phase 108w
     window.__ccf_test.startMoments = ccfStartMoments; // Phase 109c
     window.__ccf_test.moment = ccfMoment; // Phase 109c

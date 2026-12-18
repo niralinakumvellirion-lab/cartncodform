@@ -2,7 +2,6 @@ const express = require('express');
 const AbandonedCustomer = require('../models/AbandonedCustomer');
 const Store = require('../models/Store');
 const { verifyWebhookHmac } = require('../utils/shopify');
-const { sendAbandonedCartEmail } = require('../utils/email');
 const { sendPushToStore, sendPushToCustomers } = require('../utils/pushNotification');
 const PushClick = require('../models/PushClick');
 const StorefrontEvent = require('../models/StorefrontEvent');
@@ -22,7 +21,7 @@ const GameRound = require('../models/GameRound');
 const GameCode = require('../models/GameCode');
 const PrepaidOffer = require('../models/PrepaidOffer');
 const PartialCod = require('../models/PartialCod');
-const AdvancePayment = require('../models/AdvancePayment');
+const AdvanceCheckout = require('../models/AdvanceCheckout');
 const CodOtp = require('../models/CodOtp');
 const CodOtpSettings = require('../models/CodOtpSettings');
 const FakeOrderSettings = require('../models/FakeOrderSettings');
@@ -81,7 +80,7 @@ const SHOP_REDACT_MODELS = [
   PrepaidCode,
   PrepaidOffer,
   PartialCod,
-  AdvancePayment,
+  AdvanceCheckout,
   CodOtp,
   CodOtpSettings,
   FakeOrderSettings,
@@ -223,11 +222,8 @@ async function handleWebhook(source, req, res) {
       await whatsappAuto.queueAbandonedCart(shopDomain, req.body);
     }
 
-    // Fire the abandoned-cart reminder email if we have an address to send to.
-    if (savedCustomer && savedCustomer.email) {
-      sendAbandonedCartEmail(savedCustomer);
-      console.log(`Abandoned cart email triggered for: ${savedCustomer.email}`);
-    }
+    // No email from here: the cart reminder email is scheduled by the brain and sent by the
+    // poller after the store's delay, once, with the cart link and an unsubscribe link.
 
     // Push-notify the store owner only on new carts (not updates).
     const isNewCart = !savedCustomer.createdAt ||
@@ -350,7 +346,10 @@ async function handleOrderWebhook(req, res) {
     // WhatsApp (phase W3): the shopper bought, so drop the cart reminder; queue the order
     // confirmation (consented numbers only; Shopify retries never send twice). Never throws.
     await whatsappAuto.cancelCartReminders(shopDomain, [order.checkout_token, order.cart_token]);
-    await whatsappAuto.queueOrderConfirmation(shopDomain, order);
+    // Phase AR9: a Partial COD advance paid at Shopify checkout becomes its COD order here. While the advance
+    // line still has to be swapped for the product, the confirmation waits for that edit. Never throws.
+    const advance = await require('../services/advanceCheckout').handleAdvanceOrder(shopDomain, order);
+    if (!advance.held) await whatsappAuto.queueOrderConfirmation(shopDomain, order);
 
     const isTestOrder = order.test === true;
 
@@ -462,7 +461,10 @@ async function handleOrderWebhook(req, res) {
       .concat(order.gateway ? [order.gateway] : [])
       .join(' ')
       .toLowerCase();
-    const isCod = gatewayText.includes('cash on delivery') || gatewayText.includes('cod');
+    // Phase AR8: orders this app made from the COD form are completed as payment pending (gateway
+    // "manual"), so their CartnCodForm tag marks them as COD.
+    const isCod = gatewayText.includes('cash on delivery') || gatewayText.includes('cod')
+      || require('../services/codShopifyOrder').isCodFormOrder(order);
     const orderInc = { 'orders.count': 1, 'orders.ltv': orderRevenue };
     if (isCod) orderInc['orders.codCount'] = 1;
     else orderInc['orders.prepaidCount'] = 1;
@@ -510,11 +512,28 @@ async function handleAppSubscriptionUpdate(req, res) {
     // Read current plan before update so we can record fromPlan accurately.
     let fromPlan = null;
     let currentSubId = null;
+    let uninstalled = false;
     try {
-      const current = await Store.findOne({ shopDomain }, { plan: 1, subscriptionId: 1 }).lean();
+      const current = await Store.findOne({ shopDomain }, { plan: 1, subscriptionId: 1, subscriptionStatus: 1, uninstalledAt: 1 }).lean();
       fromPlan = current?.plan ?? null;
       currentSubId = current?.subscriptionId || null;
+      uninstalled = !!current && (current.subscriptionStatus === 'uninstalled' || !!current.uninstalledAt);
     } catch { /* non-fatal */ }
+
+    // Shopify ends the subscription after an uninstall. Record that, but keep the store marked
+    // uninstalled so a reinstall sets it up again (fresh token, plan chosen again).
+    if (!isActive && uninstalled) {
+      await recordSubscriptionEvent({
+        shopDomain,
+        eventType:     'ended',
+        fromPlan,
+        toPlan:        'free',
+        shopifyStatus: status || null,
+        planTier:      null,
+        source:        'webhook',
+      });
+      return res.status(200).json({ received: true });
+    }
 
     // Changing plan (e.g. Starter -> Growth) activates the new subscription and cancels the old one, and
     // the two webhooks can arrive in either order. The old one ending must not undo the new one.
@@ -584,6 +603,7 @@ async function handleAppUninstalled(req, res) {
       {
         plan: 'free',
         subscriptionStatus: 'uninstalled',
+        uninstalledAt: new Date(),
         planUpdatedAt: new Date(),
       }
     );
@@ -862,6 +882,9 @@ async function runCustomersRedact(cr) {
           { $set: { name: '[redacted]', phone: '[redacted]', email: '', address: '[redacted]', riskPhone: '', riskAddress: '' } }
         )
       : { modifiedCount: 0 };
+    // Phase AR9: Partial COD checkouts not paid yet hold the shopper's details too.
+    await require('../services/advanceCheckout').redactCustomer(shopDomain, { phone: customerPhone, email: customerEmail })
+      .catch((err) => console.error('[gdpr] customers/redact advance checkouts error:', err.message));
 
     const profileResult = profileOr.length
       ? await Profile.deleteMany({ shopDomain, $or: profileOr })
@@ -1057,6 +1080,29 @@ router.post('/checkout', (req, res) => handleWebhook('checkout', req, res));
 router.post('/order', (req, res) => handleOrderWebhook(req, res));
 
 /**
+ * Phase AR8 — orders/cancelled. The seller cancels a COD form order in Shopify; its CodOrder is
+ * marked cancelled too. Only the order's id is read. HMAC verified.
+ */
+async function handleOrderCancelledWebhook(req, res) {
+  if (!verifyWebhookHmac(req.rawBody || '', req.get('X-Shopify-Hmac-Sha256'), req.get('X-Shopify-Shop-Domain'))) {
+    console.warn('[webhook:order-cancelled] Rejected — invalid or missing HMAC header');
+    return res.status(401).json({ error: 'Unauthorized: webhook HMAC verification failed' });
+  }
+  try {
+    const shopDomain = String(req.get('X-Shopify-Shop-Domain') || '').trim().toLowerCase();
+    const body = req.body || {};
+    const gid = body.admin_graphql_api_id || (body.id != null ? `gid://shopify/Order/${body.id}` : '');
+    const n = await require('../services/codShopifyOrder').markCancelledFromShopify(shopDomain, gid);
+    if (n) console.log(`[webhook:order-cancelled] ${shopDomain}: COD form order cancelled from Shopify`);
+    return res.status(200).json({ received: true });
+  } catch (err) {
+    console.error('[webhook:order-cancelled] error:', err.message);
+    return res.status(200).json({ received: true });
+  }
+}
+router.post('/order-cancelled', (req, res) => handleOrderCancelledWebhook(req, res));
+
+/**
  * Billing state webhooks.
  */
 router.post('/app-subscription', (req, res) => handleAppSubscriptionUpdate(req, res));
@@ -1067,6 +1113,11 @@ router.post('/app-uninstalled', (req, res) => handleAppUninstalled(req, res));
  * compliance topics to a single endpoint; dispatch by X-Shopify-Topic.
  */
 router.post('/compliance', (req, res) => {
+  // HMAC first, whatever the topic: a bad signature is always 401 (Shopify's automated check).
+  if (!verifyWebhookHmac(req.rawBody || '', req.get('X-Shopify-Hmac-Sha256'), req.get('X-Shopify-Shop-Domain'))) {
+    console.warn('[gdpr] compliance webhook rejected - invalid HMAC');
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
   const topic = req.get('X-Shopify-Topic') || '';
   if (topic === 'customers/data_request') {
     return handleCustomersDataRequest(req, res);

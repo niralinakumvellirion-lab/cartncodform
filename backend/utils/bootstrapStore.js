@@ -34,7 +34,7 @@ function validTimezone(tz) {
 async function doBootstrap(shop, sessionToken) {
   const existing = await Store.findOne({ shopDomain: shop });
   // Another request already finished the setup while this one waited.
-  if (existing && existing.subscriptionStatus !== 'uninstalled') return existing;
+  if (existing && existing.subscriptionStatus !== 'uninstalled' && !existing.uninstalledAt) return existing;
 
   let pair;
   try {
@@ -60,6 +60,7 @@ async function doBootstrap(shop, sessionToken) {
     // Re-install: new tokens. Shopify ends the subscription on uninstall, so the plan is confirmed again
     // with Shopify, and the merchant is asked to choose a plan (installedAt is newer than planChosenAt).
     set.subscriptionStatus = null;
+    set.uninstalledAt = null;
     set.plan = 'free';
     set.planTier = null;
     set.planCheckedAt = null;

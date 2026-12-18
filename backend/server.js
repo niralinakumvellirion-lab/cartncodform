@@ -1267,6 +1267,7 @@ async function retryPendingCompliance() {
 }
 
 let lastBetaSyncAt = 0;
+let razorpayKeysCleared = false;
 async function runPollerTick() {
   try {
     await processScheduledJobs();
@@ -1314,6 +1315,24 @@ async function runPollerTick() {
     await require('./services/whatsappAutomation').processWhatsAppOutbox();
   } catch (err) {
     console.error('[whatsapp-auto] outbox error (poller tick):', err.message);
+  }
+  try {
+    // Phase AR8: COD form orders become real Shopify orders (draft order completed as payment pending).
+    await require('./services/codShopifyOrder').processCodShopifyOrders();
+  } catch (err) {
+    console.error('[cod-shopify] poller tick error:', err.message);
+  }
+  try {
+    // Phase AR9: Partial COD checkouts left unpaid for a day lose their draft order; the Razorpay keys
+    // saved before AR9 are deleted once per server start.
+    await require('./services/advanceCheckout').cleanupAbandoned();
+    if (!razorpayKeysCleared) {
+      const n = await require('./utils/partialCod').clearRazorpayKeys();
+      razorpayKeysCleared = true;
+      if (n) console.log(`[partial-cod] removed old Razorpay keys from ${n} store(s)`);
+    }
+  } catch (err) {
+    console.error('[advance] poller tick error:', err.message);
   }
   try {
     await cleanupExpiredPrepaidCodes();

@@ -1,6 +1,7 @@
 const { shopifyGraphQL } = require('./shopifyGraphQL');
 
-const PLAN_NAME = 'ShopiReachBoost AI Pro';
+// Price of the original single plan. Used only to price old subscription events that have no tier
+// (finance stats). Plans and prices now come from Shopify managed pricing (utils/plans.js).
 const PLAN_PRICE = 10;
 const PLAN_CURRENCY = 'USD';
 const TRIAL_DAYS = 30;
@@ -55,67 +56,6 @@ async function shouldUseTestCharge(shop, accessToken) {
   return isDevelopmentShop(shop, accessToken);
 }
 
-/**
- * Create a new app subscription. Returns the Shopify-hosted
- * confirmationUrl the merchant must visit to approve the charge.
- */
-async function createSubscription(shop, accessToken, returnUrl, isTest) {
-  const mutation = `
-    mutation AppSubscriptionCreate(
-      $name: String!
-      $lineItems: [AppSubscriptionLineItemInput!]!
-      $returnUrl: URL!
-      $trialDays: Int
-      $test: Boolean
-    ) {
-      appSubscriptionCreate(
-        name: $name
-        lineItems: $lineItems
-        returnUrl: $returnUrl
-        trialDays: $trialDays
-        test: $test
-      ) {
-        confirmationUrl
-        appSubscription {
-          id
-        }
-        userErrors {
-          field
-          message
-        }
-      }
-    }
-  `;
-
-  const variables = {
-    name: PLAN_NAME,
-    returnUrl,
-    trialDays: TRIAL_DAYS,
-    test: !!isTest,
-    lineItems: [
-      {
-        plan: {
-          appRecurringPricingDetails: {
-            price: { amount: PLAN_PRICE, currencyCode: PLAN_CURRENCY },
-            interval: 'EVERY_30_DAYS',
-          },
-        },
-      },
-    ],
-  };
-
-  const data = await shopifyGraphQL(shop, accessToken, mutation, variables);
-  const result = data?.appSubscriptionCreate;
-
-  if (result?.userErrors?.length > 0) {
-    throw new Error(`Billing error: ${JSON.stringify(result.userErrors)}`);
-  }
-
-  return {
-    confirmationUrl: result?.confirmationUrl || null,
-    subscriptionId: result?.appSubscription?.id || null,
-  };
-}
 
 // The app's handle in Shopify admin URLs ('cartncod-form' live; dev app overrides via env).
 const { APP_HANDLE } = require('./appHandle');
@@ -136,7 +76,7 @@ function managedPricingUrl(shop) {
 }
 
 module.exports = {
-  getActiveSubscription, createSubscription, isDevelopmentShop, shouldUseTestCharge,
+  getActiveSubscription, isDevelopmentShop, shouldUseTestCharge,
   isManagedPricingError, managedPricingUrl,
-  PLAN_NAME, PLAN_PRICE, PLAN_CURRENCY, TRIAL_DAYS, APP_HANDLE,
+  PLAN_PRICE, PLAN_CURRENCY, TRIAL_DAYS, APP_HANDLE,
 };

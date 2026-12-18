@@ -67,7 +67,8 @@ const codOrderSchema = new mongoose.Schema({
   },
   // Amount to collect (price × quantity − discount). null on orders saved before Phase 36.
   total: { type: Number, default: null },
-  // Phase 111 — Partial COD: the part paid online (Razorpay) before delivery. Cash to collect = total − amount.
+  // Partial COD: the part paid online before delivery. Cash to collect = total − amount. Phase AR9: paid at
+  // Shopify checkout (rzpOrderId / paymentId are only on orders paid with Razorpay before AR9).
   advance: {
     amount:     { type: Number, default: 0 },
     rzpOrderId: { type: String, default: '' },
@@ -81,10 +82,34 @@ const codOrderSchema = new mongoose.Schema({
   flaggedAt: { type: Date, default: null },
   riskPhone: { type: String, default: '' },
   riskAddress: { type: String, default: '' },
+  // Phase AR8 — the product the form was opened on, so the Shopify order can use the real variant.
+  productId: { type: String, default: '' },
+  variantId: { type: String, default: '' },
+  // Phase AR8 — the same order as a real Shopify order (services/codShopifyOrder.js, run by the poller).
+  // status: '' = never sent (orders before AR8), pending -> working -> created | failed (retried with
+  // back-off) | skipped (store uninstalled). error is a short code only, never Shopify's text.
+  shopify: {
+    status:       { type: String, enum: ['', 'pending', 'working', 'created', 'failed', 'skipped'], default: '' },
+    draftOrderId: { type: String, default: '' },
+    // Phase AR9 — '' = the poller makes the order from a draft (AR8); 'edit' = the shopper paid the advance at
+    // Shopify checkout and the poller swaps the advance line for the product; 'deposit' = Plus deposit order.
+    mode:         { type: String, enum: ['', 'edit', 'deposit'], default: '' },
+    orderId:      { type: String, default: '' },   // gid://shopify/Order/<n>
+    orderNumber:  { type: String, default: '' },   // <n>, for the admin link
+    orderName:    { type: String, default: '' },   // "#1023"
+    total:        { type: Number, default: null }, // Shopify's order total (tax included)
+    error:        { type: String, default: '' },   // permission | invalid | network | shopify | uninstalled | cancelled
+    attempts:     { type: Number, default: 0 },
+    nextTryAt:    { type: Date, default: null },
+    updatedAt:    { type: Date, default: null },
+  },
   createdAt: {
     type: Date,
     default: Date.now,
   },
 });
+
+codOrderSchema.index({ 'shopify.status': 1, 'shopify.nextTryAt': 1 });
+codOrderSchema.index({ shopDomain: 1, 'shopify.orderId': 1 });
 
 module.exports = mongoose.model('CodOrder', codOrderSchema);

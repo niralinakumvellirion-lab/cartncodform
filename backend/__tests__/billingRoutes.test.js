@@ -79,8 +79,6 @@ describe('GET /api/billing/:shop/status', () => {
       hasAccess: true,
       plan: 'free',
       tier: 'free',
-      priceUsd: 10,
-      currency: 'USD',
       trialDays: 30,
     });
   });
@@ -186,68 +184,10 @@ describe('GET /api/billing/:shop/status', () => {
   });
 });
 
-describe('POST /api/billing/:shop/start', () => {
-  const START = () => ({ method: 'POST', headers: AUTH });
-
-  test('returns the Shopify approval URL using the resolved expiring token', async () => {
-    createSubscription.mockResolvedValue({ confirmationUrl: 'https://shopify.test/confirm/1' });
-    const r = await fetch(`${base}/api/billing/bill-shop.myshopify.com/start`, START());
-    expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ confirmationUrl: 'https://shopify.test/confirm/1' });
-    expect(refreshAccessTokenIfNeeded).toHaveBeenCalledWith(
-      global.__billingTestStore,
-      { sessionToken: 'session-jwt' }
-    );
-    const [shop, token, returnUrl, isTest] = createSubscription.mock.calls[0];
-    expect(shop).toBe('bill-shop.myshopify.com');
-    expect(token).toBe('fresh-tok');
-    expect(isTest).toBe(false);
-    expect(returnUrl).toBe(
-      'https://api.example.test/api/auth/billing/callback?shop=bill-shop.myshopify.com'
-    );
-  });
-
-  test('development store → subscription created as a TEST charge', async () => {
-    shouldUseTestCharge.mockResolvedValue(true);
-    createSubscription.mockResolvedValue({ confirmationUrl: 'https://shopify.test/confirm/3' });
-    await fetch(`${base}/api/billing/bill-shop.myshopify.com/start`, START());
-    expect(shouldUseTestCharge).toHaveBeenCalledWith('bill-shop.myshopify.com', 'fresh-tok');
-    expect(createSubscription.mock.calls[0][3]).toBe(true);
-  });
-
-  test('no confirmationUrl → 500', async () => {
-    createSubscription.mockResolvedValue({ confirmationUrl: null });
-    const r = await fetch(`${base}/api/billing/bill-shop.myshopify.com/start`, START());
-    expect(r.status).toBe(500);
-  });
-
-  test('app on Shopify managed pricing → returns the Shopify plan page instead of an error', async () => {
-    createSubscription.mockRejectedValue(new Error('Billing error: [{"field":null,"message":"Cannot use the Billing API (to create charges) when on Shopify App Pricing."}]'));
-    const r = await fetch(`${base}/api/billing/bill-shop.myshopify.com/start`, START());
-    expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({
-      confirmationUrl: 'https://admin.shopify.com/store/bill-shop/charges/cartncod-form/pricing_plans',
-      managedPricing: true,
-    });
-  });
-
-  test('another billing refusal is still an error', async () => {
-    createSubscription.mockRejectedValue(new Error('Billing error: [{"field":null,"message":"Something else"}]'));
-    const r = await fetch(`${base}/api/billing/bill-shop.myshopify.com/start`, START());
-    expect(r.status).toBe(500);
-  });
-
-  test('Shopify error → 500 with a safe message, full Shopify body only in the log', async () => {
-    const err = new Error('Request failed with status code 403');
-    err.response = { status: 403, data: { errors: 'secret detail' } };
-    createSubscription.mockRejectedValue(err);
-    const r = await fetch(`${base}/api/billing/bill-shop.myshopify.com/start`, START());
-    expect(r.status).toBe(500);
-    const body = await r.json();
-    expect(body.error).toMatch(/free trial/i);
-    expect(JSON.stringify(body)).not.toMatch(/secret detail/);
-    expect(console.error.mock.calls[0].join(' ')).toMatch(/403/);
-  });
+test('POST /api/billing/:shop/start is gone (plans are Shopify managed pricing)', async () => {
+  const r = await fetch(`${base}/api/billing/bill-shop.myshopify.com/start`, { method: 'POST', headers: AUTH });
+  expect(r.status).toBe(404);
+  expect(createSubscription).not.toHaveBeenCalled();
 });
 
 describe('managed pricing helpers', () => {

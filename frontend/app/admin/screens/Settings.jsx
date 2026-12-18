@@ -3,7 +3,7 @@
 import InlineStyle from '../../components/InlineStyle';
 import { useState, useEffect, useRef, useMemo, useId } from 'react';
 import { Banner, Button } from '@shopify/polaris';
-import { apiGet, apiSend, BACKEND_URL } from '../../../lib/api';
+import { apiGet, apiSend } from '../../../lib/api';
 import PopupBehaviourCard from './PopupBehaviourCard';
 import { POPUP_STYLES, STYLE_ORDER, getStyle, getStyleFieldValue, resolveStyleId, MOBILE_ONLY_STYLE_IDS, resolveColorSource, raysLook, RAYS_KEYS, withDesktopRays, offerFieldGroup } from '../lib/popupStyles';
 
@@ -2768,6 +2768,8 @@ export default function Settings({ shop, mode = 'settings' }) {
   // discount-feature: true when a Shopify Admin API call was rejected with
   // ACCESS_DENIED (installed token predates write_discounts). Prompt reconnect.
   const [needsReauth, setNeedsReauth] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
+  const [reconnectError, setReconnectError] = useState('');
   // popup-style: the push/email discount rules from the Discounts screen's
   // own config, kept here so the interactive preview can compute the same
   // things ccf-push.js does — ccfShowEmailField() (email rule enabled),
@@ -4372,14 +4374,22 @@ export default function Settings({ shop, mode = 'settings' }) {
               Automatic discount codes need an updated permission. Reconnect the
               app to grant it.
             </p>
+            {reconnectError ? <p style={{ marginTop: '8px' }}>{reconnectError}</p> : null}
             <div style={{ marginTop: '10px' }}>
               <Button
-                onClick={() => {
-                  const url = `${BACKEND_URL}/api/auth/install?shop=${encodeURIComponent(
-                    shop
-                  )}`;
-                  if (window.top) window.top.location.href = url;
-                  else window.location.href = url;
+                loading={reconnecting}
+                onClick={async () => {
+                  // Inside the app: a fresh token from this session (no jump out to an OAuth page).
+                  setReconnecting(true);
+                  setReconnectError('');
+                  try {
+                    await apiSend(`/api/auth/${shop}/reconnect`, 'POST', {});
+                    setNeedsReauth(false);
+                  } catch {
+                    setReconnectError('Could not reconnect. Close the app, open it again from Apps, and try once more.');
+                  } finally {
+                    setReconnecting(false);
+                  }
                 }}
               >
                 Reconnect

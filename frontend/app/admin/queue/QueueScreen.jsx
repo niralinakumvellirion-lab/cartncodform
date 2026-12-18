@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { showError } from '../../../lib/notify';
 import { useRouter } from 'next/navigation';
 import { apiGet, apiSend } from '../../../lib/api';
 import QuietHoursWarning, { useQuietHoursSettings, formatLocalDateTimeInput } from '../components/QuietHoursWarning';
@@ -1910,6 +1911,7 @@ export default function QueueScreen({ shop }) {
   // into it) on save — see saveEdit below.
   const [editMultiDates, setEditMultiDates] = useState(null);
   const [editRemovingSibling, setEditRemovingSibling] = useState(null);
+  const [confirmRemoveSibling, setConfirmRemoveSibling] = useState(null);
 
   function openEditModal(item) {
     setEditingItem(item);
@@ -2236,13 +2238,15 @@ export default function QueueScreen({ shop }) {
 
   async function removeGroupSibling(siblingId) {
     if (!editingItem) return;
-    if (!window.confirm('Remove this date from the campaign?')) return;
+    // Two taps instead of window.confirm (phase AR7): the first tap asks, the second removes.
+    if (confirmRemoveSibling !== siblingId) { setConfirmRemoveSibling(siblingId); return; }
+    setConfirmRemoveSibling(null);
     setEditRemovingSibling(siblingId);
     try {
       await apiSend(`/api/queue/${encodeURIComponent(shop)}/festival/${siblingId}`, 'DELETE', {});
       setFestivalItems((prev) => prev.filter((i) => i._id !== siblingId));
     } catch (e) {
-      alert('Failed to remove date');
+      showError('Failed to remove date');
     } finally {
       setEditRemovingSibling(null);
     }
@@ -2308,7 +2312,7 @@ export default function QueueScreen({ shop }) {
         .then((data) => setFestivalItems(data.items || []))
         .catch(() => {});
     } catch (e) {
-      alert('Failed to save changes');
+      showError('Failed to save changes');
     } finally {
       setEditSaving(false);
     }
@@ -3290,7 +3294,7 @@ export default function QueueScreen({ shop }) {
                                 padding: '3px 9px', borderRadius: 6, border: '1px solid #e5e7eb',
                                 background: '#fff', color: '#dc2626', fontSize: 11, cursor: 'pointer',
                               }}
-                            >{editRemovingSibling === sibling._id ? 'Removing…' : 'Remove'}</button>
+                            >{editRemovingSibling === sibling._id ? 'Removing…' : confirmRemoveSibling === sibling._id ? 'Tap again to remove' : 'Remove'}</button>
                           )}
                         </div>
                       );
