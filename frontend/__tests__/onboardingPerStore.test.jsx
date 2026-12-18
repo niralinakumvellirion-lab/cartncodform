@@ -61,7 +61,7 @@ describe('/admin gate', () => {
     render(<AdminHome />);
     await screen.findByText('Set your voice');
     fireEvent.click(screen.getAllByRole('button', { name: 'Set up' })[1]);
-    expect(replace).toHaveBeenCalledWith(`/admin/signals?shop=${SHOP}&host=abc`);
+    expect(replace).toHaveBeenCalledWith(`/admin/automation?shop=${SHOP}&host=abc`);
     expect(apiSend).toHaveBeenCalledWith(`/api/onboarding/${SHOP}/steps/signals`, 'PUT', { done: true });
   });
 

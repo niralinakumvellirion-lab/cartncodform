@@ -73,6 +73,14 @@ const codOrderSchema = new mongoose.Schema({
     rzpOrderId: { type: String, default: '' },
     paymentId:  { type: String, default: '' },
   },
+  // Phase 113 — phone OTP: true = verified, false = OTP was due but not done (call first), null = not asked.
+  phoneVerified: { type: Boolean, default: null },
+  // Phase 117 — Fake order check: the seller marks a refused parcel or a fake order. The keys (last 10
+  // phone digits, cleaned address + pincode) are kept so later orders from the same phone or address match.
+  flag: { type: String, enum: ['', 'refused', 'fake'], default: '' },
+  flaggedAt: { type: Date, default: null },
+  riskPhone: { type: String, default: '' },
+  riskAddress: { type: String, default: '' },
   createdAt: {
     type: Date,
     default: Date.now,

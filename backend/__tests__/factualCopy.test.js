@@ -98,7 +98,8 @@ describe('admin preview and auto-filled suggestions are factual', () => {
     expect(src).toContain("const PRODUCT = '[product name]';");
   });
 
-  it.each(['CustomerDetail.jsx', 'Journey.jsx'])('%s signal suggestions and cart/re-engagement templates', (f) => {
+  it.each(['CustomerDetail.jsx']) // Journey.jsx was removed in phase 116
+  ('%s signal suggestions and cart/re-engagement templates', (f) => {
     const src = read(f);
     expect(findUnbackedClaim(between(src, 'const SUGGESTIONS = {', '\n};'))).toBeNull();
     expect(src).not.toMatch(/sells? out|selling fast|stock runs out|before it's gone|saved it for you|above ₹999|exciting new products|Urgency nudge/i);

@@ -70,7 +70,8 @@ router.get('/:shopDomain/orders', requireAuth, requireStoreOwner, async (req, re
     if (status) filter.status = status;
 
     const orders = await CodOrder.find(filter).sort({ createdAt: -1 }).lean();
-    return res.json(orders);
+    // Phase 117: risk = refused / fake orders before from the same phone or address.
+    return res.json(await require('../utils/fakeOrderCheck').withRisk(shopDomain, orders));
   } catch (err) {
     console.error('[stores] GET /:shopDomain/orders error:', err.message);
     return res.status(500).json({ error: 'Failed to fetch COD orders' });

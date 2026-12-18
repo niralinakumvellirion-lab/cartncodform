@@ -129,10 +129,10 @@ export default function Onboarding({ shop, onNavigate, onDone, initialSteps = {}
     {
       id: 'signals',
       title: 'Choose what to act on',
-      description: "Ten signals are on by default. Turn off any you don't want.",
+      description: "Automatic messages are on by default. Turn off any you don't want in Automation.",
       actionLabel: 'Set up',
       actionType: 'nav',
-      actionTarget: 'signals',
+      actionTarget: 'automation',
     },
     {
       id: 'storefront',

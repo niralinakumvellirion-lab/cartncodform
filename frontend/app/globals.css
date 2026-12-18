@@ -72,6 +72,14 @@ body {
 @keyframes gwFall { from { transform: translateY(-80px); } to { transform: translateY(560px); } }
 @keyframes gwBasket { 0%, 100% { transform: translateX(-110px); } 25% { transform: translateX(40px); } 50% { transform: translateX(110px); } 75% { transform: translateX(-30px); } }
 @keyframes gwCloud { from { transform: translateX(420px); } to { transform: translateX(-160px); } }
+/* Deliver the order (landing/gameScreens.jsx TruckGame): road dashes, oncoming cars and the truck changing lanes. */
+/* Pop & pick (landing/gameScreens.jsx PopGame): the shot flies up and fades as it pops a group. */
+/* Lantern pop (landing/gameScreens.jsx LanternGame): the lanterns float and sway. */
+@keyframes gwLantern { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-10px) rotate(3deg); } }
+@keyframes gwShot { 0% { transform: translateY(0); opacity: 1; } 35% { transform: translateY(-260px); opacity: 1; } 45%, 100% { transform: translateY(-260px) scale(1.4); opacity: 0; } }
+@keyframes gwRoad { from { transform: translateY(0); } to { transform: translateY(48px); } }
+@keyframes gwCar { from { transform: translateY(-80px); } to { transform: translateY(460px); } }
+@keyframes gwSwerve { 0%, 100% { transform: translateX(0); } 20%, 45% { transform: translateX(84px); } 60%, 85% { transform: translateX(-84px); } }
 @keyframes gwPipes { from { transform: translateX(0); } to { transform: translateX(-480px); } }
 /* Fly the bag: the posts move 480px in 4s. The bag is between the posts of gap A (high) from 32% to 51%
    and of gap B (low) from 82% to 101%; see FlyGame in landing/gameScreens.jsx. */

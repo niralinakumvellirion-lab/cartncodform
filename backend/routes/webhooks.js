@@ -22,6 +22,10 @@ const GameCode = require('../models/GameCode');
 const PrepaidOffer = require('../models/PrepaidOffer');
 const PartialCod = require('../models/PartialCod');
 const AdvancePayment = require('../models/AdvancePayment');
+const CodOtp = require('../models/CodOtp');
+const CodOtpSettings = require('../models/CodOtpSettings');
+const FakeOrderSettings = require('../models/FakeOrderSettings');
+const SavedAddress = require('../models/SavedAddress');
 const AttributedEvent = require('../models/AttributedEvent');
 const AutomationConfig = require('../models/AutomationConfig');
 const CodOrder = require('../models/CodOrder');
@@ -77,6 +81,10 @@ const SHOP_REDACT_MODELS = [
   PrepaidOffer,
   PartialCod,
   AdvancePayment,
+  CodOtp,
+  CodOtpSettings,
+  FakeOrderSettings,
+  SavedAddress,
   PurchaseRecord,
   Review,
   ReviewSettings,
@@ -865,7 +873,7 @@ async function runCustomersRedact(cr) {
     const codResult = codOrClauses.length
       ? await CodOrder.updateMany(
           { shopDomain, $or: codOrClauses },
-          { $set: { name: '[redacted]', phone: '[redacted]', email: '', address: '[redacted]' } }
+          { $set: { name: '[redacted]', phone: '[redacted]', email: '', address: '[redacted]', riskPhone: '', riskAddress: '' } }
         )
       : { modifiedCount: 0 };
 
@@ -899,6 +907,12 @@ async function runCustomersRedact(cr) {
     }
     if (restockOr.length) {
       await RestockRequest.deleteMany({ shopDomain, $or: restockOr });
+      // Phase 113: saved COD address and OTP rows for this shopper's phone.
+      const phoneRule = restockOr.find((o) => o.phone);
+      if (phoneRule) {
+        await SavedAddress.deleteMany({ shopDomain, phone: phoneRule.phone });
+        await CodOtp.deleteMany({ shopDomain, phone: phoneRule.phone });
+      }
       await PriceDropRequest.deleteMany({ shopDomain, $or: restockOr });
     }
 

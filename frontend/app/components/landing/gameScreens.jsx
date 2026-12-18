@@ -279,6 +279,42 @@ export function GiftGame() {
   );
 }
 
+// ── Lantern pop (luck) ── five lanterns rise and sway (gwLantern), one is tapped and bursts into its prize.
+const LANTERN_STEPS = [2200, 1400, 1800, 3000];
+const LANTERNS = [[22, 150, '#F76B15', 0], [92, 220, '#E5484D', 0.6], [160, 120, '#F5A524', 1.1], [228, 220, '#D6409F', 0.3], [298, 150, '#F76B15', 0.9]];
+export function LanternGame() {
+  const step = useLoop(LANTERN_STEPS, 0);
+  if (step === 3) return <Frame><WinCard pct="10%" line="Your lantern had 10% off." /></Frame>;
+  return (
+    <Frame>
+      <div className="relative mt-[46px] h-[440px] overflow-hidden rounded-[12px] border-[3px] border-[#111]" style={{ background: 'linear-gradient(#0B1240, #3A1D5C)' }}>
+        {[[30, 40], [120, 70], [210, 30], [330, 90], [60, 300], [250, 260], [180, 200]].map(([x, y]) => (
+          <span key={`${x}-${y}`} className="absolute h-[3px] w-[3px] rounded-full bg-white/80" style={{ left: x, top: y }} />
+        ))}
+        <span className="absolute right-[34px] top-[30px] h-[40px] w-[40px] rounded-full" style={{ boxShadow: '-10px -6px 0 0 #FFF6D5' }} />
+        {LANTERNS.map(([x, y, c, d], i) => {
+          const open = step === 2 && i === 2;
+          return (
+            <div key={i} className="absolute" style={{ left: x, top: y, animation: `gwLantern 3s ease-in-out ${-d}s infinite` }}>
+              {open ? (
+                <span className="flex h-[58px] w-[86px] flex-col items-center justify-center rounded-[12px] border-[3px] border-[#111]" style={{ background: YELLOW, animation: 'popIn .35s ease-out both' }}>
+                  <b className="text-[24px] font-extrabold leading-none text-[#111]">10%</b>
+                  <small className="text-[10px] font-extrabold text-[#111]">EXTRA OFF</small>
+                </span>
+              ) : (
+                <span className="block h-[70px] w-[46px] rounded-[40%] border-[3px] border-[#111]" style={{ background: `radial-gradient(ellipse at center, #FFE6A0 0 30%, ${c} 60%)`, boxShadow: '0 0 30px rgba(255,190,80,.55)' }} />
+              )}
+              {!open && <Tap on={step === 1 && i === 2} delay={200} />}
+            </div>
+          );
+        })}
+        <span className="absolute inset-x-0 bottom-0 h-[50px] bg-[#120A2A]" />
+        {step === 0 && <p className="absolute inset-x-0 top-[340px] text-center text-[20px] font-extrabold text-white" style={{ textShadow: `2px 2px 0 ${INK}` }}>TAP A LANTERN</p>}
+      </div>
+    </Frame>
+  );
+}
+
 // ── 4. Catch the product (skill) ──
 // +10 a product, +30 a star (as in the real game); 250 points is the 10% level in the demo prizes.
 const CATCH_SCORES = [0, 10, 40, 50, 60, 90, 100, 130, 140, 170, 180, 210, 240, 250];
@@ -444,13 +480,94 @@ export function FlyGame() {
   );
 }
 
+// ── 8. Deliver the order (skill) ──
+// The road and the oncoming cars scroll (gwRoad / gwCar in globals.css); the truck slips into a free lane
+// before each car reaches it (gwSwerve), and the % delivered climbs to the warehouse.
+const TRUCK_STEPS = [1400, 2000, 2000, 2000, 2000, 3000];
+export function TruckGame() {
+  const step = useLoop(TRUCK_STEPS, 0);
+  const done = step === 5;
+  const pct = [0, 20, 40, 60, 85, 100][step];
+  const off = pct >= 100 ? '15%' : pct >= 50 ? '10%' : pct >= 25 ? '5%' : '0%';
+  return (
+    <Frame>
+      <Hud left={['Delivered', `${pct}%`]} right={['Discount', off]} />
+      {done ? (
+        <WinCard pct="15%" line="Delivered to the warehouse." />
+      ) : (
+        <div className="relative mt-[10px] h-[440px] overflow-hidden rounded-[12px] border-[3px] border-[#111]" style={{ background: '#7CC46B' }}>
+          <div className="absolute inset-y-0 left-[60px] w-[250px] bg-[#4A4F57]">
+            <span className="absolute inset-y-0 left-0 w-[4px] bg-white" />
+            <span className="absolute inset-y-0 right-0 w-[4px] bg-white" />
+            {[81, 165].map((x) => (
+              <span key={x} className="absolute inset-y-[-48px]" style={{ left: x, width: 4, backgroundImage: 'linear-gradient(rgba(255,255,255,.8) 55%, transparent 55%)', backgroundSize: '4px 48px', animation: 'gwRoad .6s linear infinite' }} />
+            ))}
+          </div>
+          {[[103, 0, '#E5484D'], [270, 1.5, '#3E63DD']].map(([x, d, c]) => (
+            <span key={x} className="absolute top-0 h-[62px] w-[34px] rounded-[9px] border-[3px] border-[#111]" style={{ left: x, background: c, animation: `gwCar 3s linear ${-d}s infinite` }} />
+          ))}
+          <span className="absolute top-[110px] text-[24px]" style={{ left: 172, animation: 'gwCar 3s linear -.8s infinite' }}>⭐</span>
+          <div className="absolute top-[310px] h-[86px] w-[44px]" style={{ left: 164, animation: 'gwSwerve 3s ease-in-out infinite' }}>
+            <span className="absolute left-[4px] top-0 h-[30px] w-[36px] rounded-[8px] border-[3px] border-[#111] bg-white" />
+            <span className="absolute left-0 top-[30px] flex h-[56px] w-[44px] items-center justify-center rounded-[6px] border-[3px] border-[#111]" style={{ background: YELLOW }}><Product size={24} /></span>
+          </div>
+          {step === 0 && <p className="absolute inset-x-0 top-[250px] text-center text-[20px] font-extrabold text-white" style={{ textShadow: `2px 2px 0 ${INK}` }}>DODGE THE CARS</p>}
+        </div>
+      )}
+    </Frame>
+  );
+}
+
+// ── 9. Pop & pick (skill) ──
+// A bubble board; a shot flies up (gwShot) and a group with the product in it pops (gwPopOut), then the win.
+const POP_STEPS = [1400, 1800, 1800, 1800, 3000];
+const POP_ROWS = [
+  ['#E5484D', '#E5484D', '#3E63DD', '#30A46C', '#30A46C', '#F5A524', '#F5A524', '#3E63DD', '#E5484D', '#30A46C'],
+  ['#3E63DD', '#F5A524', '#F5A524', '#E5484D', '#3E63DD', '#3E63DD', '#30A46C', '#E5484D', '#E5484D'],
+  ['#30A46C', '#30A46C', '#E5484D', '#F5A524', '#F5A524', '#E5484D', '#3E63DD', '#F5A524', '#30A46C', '#3E63DD'],
+  ['#F5A524', '#3E63DD', '#30A46C', '#30A46C', '#E5484D', '#F5A524', '#3E63DD', '#3E63DD', '#F5A524'],
+];
+const POP_PRODUCT = { '1,3': 1, '2,6': 2, '3,1': 3, '3,7': 4 };
+export function PopGame() {
+  const step = useLoop(POP_STEPS, 0);
+  const done = step === 4;
+  const got = Math.min(step, 3) * 2;
+  return (
+    <Frame>
+      <Hud left={['Products', `${got}/6`]} right={['Discount', got >= 6 ? '15%' : got >= 4 ? '10%' : got >= 2 ? '5%' : '0%']} />
+      {done ? (
+        <WinCard pct="15%" line="You picked all 6 products." />
+      ) : (
+        <div className="relative mt-[10px] h-[440px] overflow-hidden rounded-[12px] border-[3px] border-[#111]" style={{ background: '#1B2A6B' }}>
+          {POP_ROWS.map((row, r) => row.map((c, i) => {
+            const k = POP_PRODUCT[`${r},${i}`];
+            const gone = k && k <= step;
+            return (
+              <span key={`${r}-${i}`} className="absolute flex h-[34px] w-[34px] items-center justify-center rounded-full border-[2px] border-[#111]" style={{ left: 8 + i * 36 + (r % 2 ? 18 : 0), top: 8 + r * 31, background: c, opacity: gone ? 0 : 1, transform: gone ? 'scale(1.5)' : 'none', transition: 'opacity .3s, transform .3s' }}>
+                {k ? <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-white"><Product size={16} /></span> : null}
+              </span>
+            );
+          }))}
+          <span className="absolute left-[166px] top-[150px] block h-[250px] w-[4px]" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,.75) 40%, transparent 40%)', backgroundSize: '4px 14px' }} />
+          <span key={step} className="absolute left-[150px] top-[368px] h-[34px] w-[34px] rounded-full border-[2px] border-[#111] bg-[#E5484D]" style={{ animation: step > 0 && step < 4 ? 'gwShot 1.8s ease-out both' : 'none' }} />
+          <span className="absolute bottom-[-30px] left-[127px] h-[80px] w-[80px] rounded-full bg-[#111]" />
+          {step === 0 && <p className="absolute inset-x-0 top-[230px] text-center text-[20px] font-extrabold text-white" style={{ textShadow: `2px 2px 0 ${INK}` }}>AIM AND SHOOT</p>}
+        </div>
+      )}
+    </Frame>
+  );
+}
+
 // Same order and wording as the real game list (GamesPlayground.jsx GAMES / public/landing/ccf-game.js).
 export const GAMES = [
   { key: 'wheel', label: 'Spin the wheel', kind: 'Luck', Screen: WheelGame },
   { key: 'scratch', label: 'Scratch card', kind: 'Luck', Screen: ScratchGame },
   { key: 'gift', label: 'Pick a gift box', kind: 'Luck', Screen: GiftGame },
+  { key: 'lantern', label: 'Lantern pop', kind: 'Luck', Screen: LanternGame },
   { key: 'catch', label: 'Catch the product', kind: 'Skill', Screen: CatchGame },
   { key: 'tap', label: 'Tap the product', kind: 'Skill', Screen: TapGame },
   { key: 'cards', label: 'Find the product', kind: 'Skill', Screen: CardsGame },
   { key: 'fly', label: 'Fly the bag', kind: 'Skill', Screen: FlyGame },
+  { key: 'truck', label: 'Deliver the order', kind: 'Skill', Screen: TruckGame },
+  { key: 'pop', label: 'Pop & pick', kind: 'Skill', Screen: PopGame },
 ];

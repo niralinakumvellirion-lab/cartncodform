@@ -37,7 +37,7 @@
   function loadPhoto() {
     if (!photoUrl || photo || typeof Image === 'undefined') return;
     var im = new Image();
-    im.onload = function () { photo = im; if (ui.canvas && !game.running) { if (isFly()) flyDraw(); else draw(); } };
+    im.onload = function () { photo = im; if (ui.canvas && !game.running) { if (isFly()) flyDraw(); else if (isTruck()) truckDraw(); else if (isPop()) popDraw(); else draw(); } };
     im.src = photoUrl;
   }
   /** Product photo (or the item emoji) for the strip and the rules. */
@@ -109,11 +109,14 @@
   function isWheel() { return !!(cfg && cfg.game === 'wheel'); } // phase 83a
   function isScratch() { return !!(cfg && cfg.game === 'scratch'); } // phase 83b
   function isGift() { return !!(cfg && cfg.game === 'gift'); } // phase 83c
-  function isLuck() { return isWheel() || isScratch() || isGift(); }
+  function isLantern() { return !!(cfg && cfg.game === 'lantern'); } // phase 115: Lantern pop
+  function isLuck() { return isWheel() || isScratch() || isGift() || isLantern(); }
   function isCards() { return !!(cfg && cfg.game === 'cards'); } // phase 83d: Find the product
   function isTap() { return !!(cfg && cfg.game === 'tap'); } // phase 83f: Tap the product
+  function isPop() { return !!(cfg && cfg.game === 'pop'); } // phase 114: Pop & pick
+  function isTruck() { return !!(cfg && cfg.game === 'truck'); } // phase 113: Deliver the order
   function isFly() { return !!(cfg && cfg.game === 'fly'); } // phase 99: Fly the bag
-  function noBoard() { return isLuck() || isCards() || isTap(); } // games without the catch board
+  function noBoard() { return (isLuck() && !isLantern()) || isCards() || isTap(); } // games without the catch board
   function itemIcon() { return ITEMS[cfg && cfg.item] || ITEMS.tee; }
   function itemName() { return NAMES[cfg && cfg.item] || 'tee'; }
 
@@ -175,6 +178,8 @@
       '.ccf-pw-gbox.is-pick{animation:ccfpwwig .45s ease-in-out infinite}.ccf-pw-gbox.is-open{font-size:17px;font-weight:900;text-align:center}' +
       '@keyframes ccfpwwig{0%,100%{transform:rotate(0)}25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}' +
       '@media (prefers-reduced-motion:reduce){.ccf-pw-gbox.is-pick{animation:none}}' +
+      '.ccf-pw-canvas.is-pop{cursor:crosshair}.ccf-pw-canvas.is-lantern{cursor:pointer}' +
+      '.ccf-pw-canvas.is-truck{cursor:pointer;height:min(400px,calc(100vh - 210px))}.ccf-pw-pad{display:flex;gap:10px;margin-top:10px}.ccf-pw-padbtn{flex:1;height:54px;border:2px solid #111;border-radius:12px;background:#fff;color:#111;font:inherit;font-size:24px;font-weight:900;box-shadow:3px 3px 0 #111;cursor:pointer;touch-action:manipulation}.ccf-pw-padbtn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #111}' +
       '.ccf-pw-canvas.is-fly{cursor:pointer}.ccf-pw-applied{font-size:13px;font-weight:700;color:#0C5132;margin:0 0 8px}' +
       '.ccf-pw-canvas{display:block;margin:0 auto;width:auto;max-width:100%;height:min(480px,calc(100vh - 136px));aspect-ratio:3/4;border-radius:12px;touch-action:none;cursor:none}' +
       '.ccf-pw-card{position:absolute;left:28px;right:28px;top:50%;transform:translateY(-50%);background:#FFFBEA;border:2px solid #111;border-radius:14px;padding:18px;box-shadow:5px 5px 0 #111;text-align:left}' +
@@ -221,7 +226,7 @@
     ico.setAttribute('aria-hidden', 'true');
     var txt = el('div', 'ccf-pw-txt');
     txt.appendChild(el('div', 'ccf-pw-t1', stripTitle(cfg.title, cfg.topPercent)));
-    txt.appendChild(el('div', 'ccf-pw-t2', isCards() ? 'Find the product · when you pay online' : isFly() ? 'Fly the bag · when you pay online' : isLuck() ? (isScratch() ? 'Scratch' : isGift() ? 'Pick a box' : 'Spin') + ' to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
+    txt.appendChild(el('div', 'ccf-pw-t2', isCards() ? 'Find the product · when you pay online' : isFly() ? 'Fly the bag · when you pay online' : isTruck() ? 'Deliver your order · when you pay online' : isPop() ? 'Pop & pick · when you pay online' : isLuck() ? (isScratch() ? 'Scratch' : isGift() ? 'Pick a box' : isLantern() ? 'Pop a lantern' : 'Spin') + ' to win · when you pay online' : cfg.duration + '-second game · when you pay online'));
     var btn = el('button', 'ccf-pw-play', cfg.buttonText || 'Play');
     btn.type = 'button';
     btn.addEventListener('click', open);
@@ -248,11 +253,23 @@
     ui.hud = el('div', 'ccf-pw-hud');
     ui.score = el('b', '', '0');
     ui.time = el('b', '', String(cfg.duration));
-    if (isFly()) ui.time.textContent = '0%'; // phase 99: GAPS / DISCOUNT
-    var s1 = el('div'); s1.appendChild(el('small', '', isFly() ? 'GAPS' : 'SCORE')); s1.appendChild(ui.score);
-    var s2 = el('div'); s2.appendChild(el('small', '', isFly() ? 'DISCOUNT' : 'TIME')); s2.appendChild(ui.time);
+    if (isFly() || isTruck()) ui.time.textContent = '0%'; // phase 99: GAPS / DISCOUNT
+    if (isTruck()) ui.score.textContent = '0%'; // phase 113: DELIVERED / DISCOUNT / STARS
+    if (isPop()) { ui.score.textContent = '0/' + POP_N; ui.time.textContent = '0%'; } // phase 114: PRODUCTS / DISCOUNT / SHOTS
+    var s1 = el('div'); s1.appendChild(el('small', '', isFly() ? 'GAPS' : isTruck() ? 'DELIVERED' : isPop() ? 'PRODUCTS' : 'SCORE')); s1.appendChild(ui.score);
+    var s2 = el('div'); s2.appendChild(el('small', '', isFly() || isTruck() || isPop() ? 'DISCOUNT' : 'TIME')); s2.appendChild(ui.time);
     ui.hud.appendChild(s1);
     ui.hud.appendChild(s2);
+    if (isPop()) {
+      ui.shots = el('b', '', String(POP_SHOTS));
+      var s4 = el('div'); s4.appendChild(el('small', '', 'SHOTS')); s4.appendChild(ui.shots);
+      ui.hud.appendChild(s4);
+    }
+    if (isTruck()) {
+      ui.stars = el('b', '', '0');
+      var s3 = el('div'); s3.appendChild(el('small', '', 'STARS')); s3.appendChild(ui.stars);
+      ui.hud.appendChild(s3);
+    }
     ui.stage = el('div', 'ccf-pw-stage');
     if (noBoard()) {
       // Phase 83a/b/d/f: these games live in the card; an empty board of the same size keeps the popup the same.
@@ -264,8 +281,22 @@
       ui.canvas.height = H;
       ui.canvas.setAttribute('aria-label', isFly() ? 'Game area. Tap, click or press Space to fly the bag up.' : 'Game area. Move the basket with the mouse, your finger or the arrow keys.');
       if (isFly()) ui.canvas.className += ' is-fly';
+      if (isLantern()) {
+        ui.hud.style.display = 'none';
+        ui.canvas.className += ' is-lantern';
+        ui.canvas.setAttribute('aria-label', 'Night sky with five lanterns. Tap a lantern, or press 1 to 5, to pop it and see your prize.');
+      }
+      if (isPop()) {
+        ui.canvas.className += ' is-pop';
+        ui.canvas.setAttribute('aria-label', 'Game area. Aim with the mouse, your finger or the arrow keys; let go or press Space to shoot; press S to swap.');
+      }
+      if (isTruck()) {
+        ui.canvas.className += ' is-truck';
+        ui.canvas.setAttribute('aria-label', 'Game area. Move the mouse or your finger, or use the arrow keys or the buttons below, to steer the truck.');
+      }
       ui.canvas.tabIndex = 0;
       ui.stage.appendChild(ui.canvas);
+      if (isTruck()) truckPad();
     }
     ui.live = el('div', 'ccf-pw-sr');
     ui.live.setAttribute('aria-live', 'polite');
@@ -283,6 +314,18 @@
       flyBind();
       flyReset();
       flyDraw();
+    } else if (isLantern()) {
+      lanBind();
+      lanReset();
+      lanDraw();
+    } else if (isPop()) {
+      popBind();
+      popReset();
+      popDraw();
+    } else if (isTruck()) {
+      truckBind();
+      truckReset();
+      truckDraw();
     } else if (!noBoard()) {
       bindPointer();
       game.reset();
@@ -295,6 +338,9 @@
   function close() {
     stopLoop();
     flyStop();
+    truckStop();
+    popStop();
+    lanStop();
     clearInterval(ui.countTimer);
     clearTimeout(ui.spinTimer);
     document.removeEventListener('keydown', onKey, true);
@@ -335,6 +381,21 @@
       c.appendChild(wrap);
       return;
     }
+    if (isLantern()) {
+      (cfg.prizes || []).forEach(function (p) { wrap.appendChild(el('span', '', p.percent + '% off')); });
+      c.appendChild(wrap);
+      return;
+    }
+    if (isPop()) {
+      popLevels().forEach(function (l) { wrap.appendChild(el('span', '', l.n + ' products → ' + l.p + '%')); });
+      c.appendChild(wrap);
+      return;
+    }
+    if (isTruck()) {
+      truckStops().forEach(function (st) { wrap.appendChild(el('span', '', st.name + ' → ' + st.p + '%')); });
+      c.appendChild(wrap);
+      return;
+    }
     (cfg.prizes || []).forEach(function (p) { wrap.appendChild(el('span', '', p.minScore + ' pts → ' + p.percent + '% off')); });
     c.appendChild(wrap);
   }
@@ -343,9 +404,12 @@
     if (isWheel()) { showWheel(errorText); return; }
     if (isScratch()) { showScratch(errorText); return; }
     if (isGift()) { showGift(errorText); return; }
+    if (isLantern()) { showLantern(errorText); return; }
     if (isCards()) { showCards(errorText); return; }
     if (isTap()) { showTap(errorText); return; }
     if (isFly()) { showFly(errorText); return; }
+    if (isTruck()) { showTruck(errorText); return; }
+    if (isPop()) { showPop(errorText); return; }
     var c = card();
     heading(c, 'Catch the', itemName());
     var ul = el('ul', 'ccf-pw-rules');
@@ -1112,6 +1176,14 @@
     if (!ui.back) return;
     if (e.key === 'Escape') { e.preventDefault(); close(); return; }
     if ((fly.st === 'wait' || fly.st === 'play') && (e.key === ' ' || e.key === 'ArrowUp')) { e.preventDefault(); flyFlap(); return; }
+    if ((lan.st === 'rise' || lan.st === 'pick') && /^[1-5]$/.test(e.key)) { e.preventDefault(); lanChoose(Number(e.key) - 1); return; }
+    if (pop.st === 'play') {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); pop.aim = Math.max(0.17, pop.aim - 0.08); return; }
+      if (e.key === 'ArrowRight') { e.preventDefault(); pop.aim = Math.min(Math.PI - 0.17, pop.aim + 0.08); return; }
+      if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'Enter') { e.preventDefault(); pop.ang = pop.aim; popShoot(); return; }
+      if (e.key === 's' || e.key === 'S') { e.preventDefault(); popSwap(); return; }
+    }
+    if (truck.st === 'play' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); truckSteer(e.key === 'ArrowLeft' ? -1 : 1); return; }
     if (game.running && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
       game.x = Math.max(BASKET_W / 2, Math.min(W - BASKET_W / 2, game.x + (e.key === 'ArrowLeft' ? -28 : 28)));
@@ -1130,7 +1202,7 @@
   function end(score) {
     clearInterval(ui.countTimer);
     stopLoop();
-    if (isFly()) flyDraw(); else draw();
+    if (isFly()) flyDraw(); else if (isTruck()) truckDraw(); else if (isPop()) popDraw(); else draw();
     var c = card();
     c.appendChild(el('p', '', 'Checking your score…'));
     if (!round) { showIntro('Something went wrong. Please try again.'); return; }
@@ -1150,6 +1222,14 @@
       flyLevels().forEach(function (l) { if (l.percent > percent && (!next || l.gaps < next.gaps)) next = l; });
       return next;
     }
+    if (isPop()) {
+      popLevels().forEach(function (l) { if (l.p > percent && !next) next = { percent: l.p }; });
+      return next;
+    }
+    if (isTruck()) {
+      truckStops().forEach(function (st) { if (st.p > percent && !next) next = { percent: st.p }; });
+      return next;
+    }
     (cfg.prizes || []).forEach(function (p) { if (p.percent > percent && (!next || p.minScore < next.minScore)) next = p; });
     return next;
   }
@@ -1165,10 +1245,11 @@
       return;
     }
     var c = card();
-    c.appendChild(el('p', '', isFly() ? 'Gaps passed' : 'You scored'));
-    c.appendChild(el('div', 'ccf-pw-big', String(round.score)));
+    c.appendChild(el('p', '', isFly() ? 'Gaps passed' : isTruck() ? 'Crash! You delivered' : isPop() ? 'Products picked' : 'You scored'));
+    c.appendChild(el('div', 'ccf-pw-big', String(round.score) + (isTruck() ? '%' : '')));
     var first = isFly() ? flyLevels()[0] : (cfg.prizes || [])[0];
-    c.appendChild(el('p', '', !first ? 'Nice try!' : isFly() ? 'So close! Pass ' + first.gaps + ' gaps for ' + first.percent + '% off.' : 'So close! Score ' + first.minScore + ' for ' + first.percent + '% off.'));
+    if (isTruck() || isPop()) first = null;
+    c.appendChild(el('p', '', isPop() ? 'Pick ' + popLevels()[0].n + ' products for ' + popLevels()[0].p + '% off.' : isTruck() ? 'Reach the first stop for ' + truckStops()[0].p + '% off.' : !first ? 'Nice try!' : isFly() ? 'So close! Pass ' + first.gaps + ' gaps for ' + first.percent + '% off.' : 'So close! Score ' + first.minScore + ' for ' + first.percent + '% off.'));
     if (round.playsLeft > 0) button(c, 'Play again (' + round.playsLeft + ' left)', function () { showIntro(); });
     else c.appendChild(el('p', '', 'No plays left today. Come back tomorrow!'));
     button(c, 'Continue shopping', close, true);
@@ -1176,7 +1257,7 @@
 
   function showWin() {
     var c = card();
-    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : isScratch() ? 'You scratched ' + round.percent + '% off!' : isGift() ? 'Your box had ' + round.percent + '% off!' : isCards() ? (round.card === 'product' ? 'You found the product card!' : 'You found a small treat!') : isFly() ? 'You passed ' + round.score + ' gaps!' : 'You scored ' + round.score + '!'));
+    c.appendChild(el('p', '', isWheel() ? 'The wheel stopped on ' + round.percent + '% off!' : isScratch() ? 'You scratched ' + round.percent + '% off!' : isGift() ? 'Your box had ' + round.percent + '% off!' : isLantern() ? 'Your lantern had ' + round.percent + '% off!' : isCards() ? (round.card === 'product' ? 'You found the product card!' : 'You found a small treat!') : isFly() ? 'You passed ' + round.score + ' gaps!' : isPop() ? (round.score >= POP_N ? 'You picked all ' + POP_N + ' products!' : 'You picked ' + round.score + ' products!') : isTruck() ? (round.score >= 100 ? 'Delivered to the warehouse!' : round.score >= 50 ? 'Crash, but you made it half way!' : 'Crash, but you reached the first stop!') : 'You scored ' + round.score + '!'));
     var win = el('div', 'ccf-pw-win');
     win.appendChild(el('small', '', 'You won'));
     win.appendChild(el('b', '', 'Extra ' + round.percent + '% off'));
@@ -1282,6 +1363,1009 @@
     } catch (e) {
       return Promise.reject(e);
     }
+  }
+
+  // ── Lantern pop (phase 115) ── a luck game: five lanterns rise into a night sky; the shopper taps one and the
+  // server picks the prize (from the seller's prizes) when the round finishes. The other lanterns then show other
+  // prize amounts, just for the look.
+  var lan = { st: 'off', raf: null };
+  var LAN_X = [50, 118, 180, 242, 310];
+  var LAN_COLS = ['#F76B15', '#E5484D', '#F5A524', '#D6409F', '#F76B15'];
+  var lanDpr = 1;
+  function showLantern(errorText) {
+    lanReset();
+    lanDraw();
+    var c = card();
+    heading(c, 'Lantern', 'pop');
+    c.appendChild(el('p', '', 'Five lanterns float up. Tap one to see your prize. Every lantern wins!'));
+    prizeChips(c);
+    var err = el('p', 'ccf-pw-err', errorText || '');
+    var b = button(c, 'Play', function () {
+      b.disabled = true;
+      err.textContent = '';
+      post('/start', { sessionId: sessionId() }).then(function (j) {
+        round = { id: j.roundId, playsLeft: j.playsLeft };
+        if (ui.card) { ui.card.remove(); ui.card = null; }
+        lanGo();
+      }).catch(function (e) {
+        b.disabled = false;
+        err.textContent = e.message;
+      });
+    });
+    c.appendChild(err);
+    if (design) c.appendChild(el('p', '', 'Preview in the theme editor.'));
+  }
+  function lanReset() {
+    lanStop();
+    lan.st = 'ready';
+    lan.t = 0;
+    lan.last = 0;
+    lan.pick = -1;
+    lan.openAt = 0;
+    lan.sparks = [];
+    lan.hint = null;
+    lan.stars = [];
+    for (var i = 0; i < 50; i++) lan.stars.push({ x: Math.random() * W, y: Math.random() * H * 0.8, r: Math.random() * 1.4 + 0.4, ph: Math.random() * 6 });
+    lan.items = LAN_X.map(function (x, k) {
+      return { x: x, bx: x, y: H + 60 + k * 35 + (k % 2) * 40, ph: Math.random() * 6, col: LAN_COLS[k], prize: 0, open: 0, peek: 0, wait: 0 };
+    });
+    lanDpr = Math.min(2, window.devicePixelRatio || 1);
+    if (ui.canvas && ui.canvas.width !== W * lanDpr) { ui.canvas.width = W * lanDpr; ui.canvas.height = H * lanDpr; }
+  }
+  function lanGo() {
+    lan.st = 'rise';
+    lan.startAt = Date.now();
+    lan.hint = { text: 'Tap a lantern!', until: 0 };
+    if (ui.live) ui.live.textContent = 'Tap a lantern, or press 1 to 5.';
+    if (ui.canvas && ui.canvas.focus) { try { ui.canvas.focus(); } catch (e) {} }
+    lan.raf = schedule(lanFrame);
+  }
+  function lanStop() {
+    if (lan.raf != null) {
+      if (window.cancelAnimationFrame) window.cancelAnimationFrame(lan.raf); else clearTimeout(lan.raf);
+    }
+    lan.raf = null;
+    clearTimeout(lan.timer);
+    if (lan.st !== 'ready') lan.st = 'off';
+  }
+  function lanBind() {
+    ui.canvas.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      if (lan.st !== 'rise' && lan.st !== 'pick') return;
+      var r = ui.canvas.getBoundingClientRect();
+      if (!r.width) return;
+      var px = ((e.clientX - r.left) / r.width) * W;
+      var py = ((e.clientY - r.top) / r.height) * H;
+      var best = -1;
+      var bd = 1e9;
+      lan.items.forEach(function (l, i) {
+        var d = Math.hypot(px - l.x, (py - l.y) * 0.8);
+        if (d < 52 && d < bd) { bd = d; best = i; }
+      });
+      if (best >= 0) lanChoose(best);
+    });
+  }
+  function lanChoose(i) {
+    var l = lan.items[i];
+    if (!l || l.y > H - 20 || !round || (lan.st !== 'rise' && lan.st !== 'pick')) return;
+    lan.st = 'wait';
+    lan.pick = i;
+    l.wait = 1;
+    if (ui.live) ui.live.textContent = 'Opening your lantern…';
+    // the server needs a moment since the round started; the lantern shakes until then
+    var delay = Math.max(0, 2700 - (Date.now() - lan.startAt));
+    lan.timer = setTimeout(function () {
+      if (!round || !ui.back) return;
+      post('/finish', { sessionId: sessionId(), roundId: round.id, score: 0 }).then(function (r) {
+        if (!ui.back) return;
+        round.score = 0;
+        round.percent = r.percent;
+        lanOpen(i, r.percent);
+      }).catch(function (e) { lanStop(); showLantern(e.message); });
+    }, delay);
+  }
+  function lanOpen(i, percent) {
+    var l = lan.items[i];
+    var others = (cfg.prizes || []).map(function (p) { return p.percent; });
+    if (!others.length) others = [percent];
+    lan.items.forEach(function (o) { o.prize = others[Math.floor(Math.random() * others.length)]; });
+    l.prize = percent;
+    l.wait = 0;
+    l.open = 0.001;
+    lan.st = 'open';
+    lan.openAt = lan.now || 0;
+    lan.openReal = Date.now();
+    for (var k = 0; k < 40; k++) {
+      var a = Math.random() * 6.28;
+      var v = 60 + Math.random() * 180;
+      lan.sparks.push({ x: l.x, y: l.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.9 + Math.random() * 0.5, c: ['#F5C518', '#FFE58A', '#FF9F43', '#fff'][k % 4] });
+    }
+    if (ui.live) ui.live.textContent = 'Your lantern had ' + percent + '% off.';
+    lan.timer = setTimeout(function () {
+      lan.items.forEach(function (o, j) { if (j !== i) o.peek = 1; });
+      lan.timer = setTimeout(function () {
+        if (!ui.back) return;
+        lanStop();
+        lan.st = 'done';
+        lanDraw();
+        if (percent > 0) showWin(); else showLose();
+      }, 1000);
+    }, 900);
+  }
+  function lanFrame(now) {
+    if (!ui.back || lan.st === 'off' || lan.st === 'done' || lan.st === 'ready') return;
+    var dt = lan.last ? Math.min(0.04, Math.max(0, (now - lan.last) / 1000)) : 0.016;
+    lan.last = now;
+    lan.now = now;
+    lan.t += dt;
+    if (lan.st === 'open' && !lan.openAt) lan.openAt = now;
+    lan.items.forEach(function (l, i) {
+      var target = 150 + (i % 2) * 70 + (i === 2 ? -30 : 0);
+      if (l.y > target + 1) l.y -= Math.max(14, (l.y - target) * 1.1) * dt;
+      else l.y = target + Math.sin(lan.t * 1.3 + l.ph) * 6;
+      l.x = l.bx + Math.sin(lan.t * 0.9 + l.ph) * 7 + (l.wait ? Math.sin(lan.t * 40) * 3 : 0);
+      if (l.open) l.open = Math.min(1, (now - lan.openAt) / 700 + 0.001);
+      if (l.peek && l.peek < 1.001) l.peek = Math.min(2, l.peek + dt * 2.5);
+    });
+    if (lan.st === 'rise' && lan.items.every(function (l) { return l.y < H - 30; })) lan.st = 'pick';
+    lan.sparks.forEach(function (p) { p.vy += 120 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; });
+    lan.sparks = lan.sparks.filter(function (p) { return p.life > 0; });
+    lanDraw(now);
+    lan.raf = schedule(lanFrame);
+  }
+  function lanOne(ctx, l, accent) {
+    var glow = 0.55 + 0.25 * Math.sin(lan.t * 3 + l.ph);
+    ctx.save();
+    ctx.translate(l.x, l.y);
+    ctx.rotate(Math.sin(lan.t * 0.9 + l.ph) * 0.05);
+    if (ctx.createRadialGradient) {
+      var gr = ctx.createRadialGradient(0, 0, 4, 0, 0, 70);
+      gr.addColorStop(0, 'rgba(255,190,80,' + (0.45 * glow + (l.wait ? 0.3 : 0)) + ')');
+      gr.addColorStop(1, 'rgba(255,190,80,0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.arc(0, 0, 70, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (!l.open) {
+      ctx.fillStyle = l.col; ctx.strokeStyle = '#111'; ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-20, -34); ctx.quadraticCurveTo(-34, 0, -22, 34); ctx.lineTo(22, 34); ctx.quadraticCurveTo(34, 0, 20, -34);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,230,150,' + (0.35 + 0.25 * glow) + ')';
+      ctx.beginPath(); if (ctx.ellipse) ctx.ellipse(0, 4, 13, 24, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1.5;
+      [-9, 0, 9].forEach(function (x) { ctx.beginPath(); ctx.moveTo(x * 0.9, -32); ctx.quadraticCurveTo(x * 1.5, 0, x * 0.9, 33); ctx.stroke(); });
+      ctx.fillStyle = '#111'; ctx.fillRect(-14, -40, 28, 7); ctx.fillRect(-12, 33, 24, 6);
+      ctx.fillStyle = accent;
+      ctx.beginPath(); ctx.moveTo(0, 39); ctx.lineTo(-4, 50); ctx.lineTo(4, 50); ctx.closePath(); ctx.fill();
+      if (l.peek) {
+        ctx.globalAlpha = Math.min(1, l.peek - 1 > 0 ? l.peek - 1 : l.peek);
+        ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
+        flyRound(ctx, -24, -12, 48, 24, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#111'; ctx.font = '800 13px system-ui, sans-serif';
+        ctx.fillText(l.prize + '%', 0, 1);
+        ctx.globalAlpha = 1;
+      }
+    } else {
+      var e = 1 - Math.pow(1 - l.open, 3);
+      ctx.scale(0.6 + 0.6 * e, 0.6 + 0.6 * e);
+      ctx.fillStyle = accent; ctx.strokeStyle = '#111'; ctx.lineWidth = 3;
+      flyRound(ctx, -46, -30, 92, 60, 12); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = inkOn(accent);
+      ctx.font = '900 26px system-ui, sans-serif'; ctx.fillText(l.prize + '%', 0, -5);
+      ctx.font = '800 11px system-ui, sans-serif'; ctx.fillText('EXTRA OFF', 0, 16);
+    }
+    ctx.restore();
+  }
+  function lanDraw(now) {
+    var ctx = ui.canvas && ui.canvas.getContext ? safeCtx(ui.canvas) : null;
+    if (!ctx || !lan.items) return;
+    var accent = (cfg && cfg.accentColor) || '#F5C518';
+    if (ctx.setTransform) ctx.setTransform(lanDpr, 0, 0, lanDpr, 0, 0);
+    if (ctx.createLinearGradient) {
+      var sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#0B1240'); sky.addColorStop(1, '#3A1D5C');
+      ctx.fillStyle = sky;
+    } else ctx.fillStyle = '#0B1240';
+    ctx.fillRect(0, 0, W, H);
+    lan.stars.forEach(function (st) {
+      ctx.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(lan.t * 1.5 + st.ph));
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#FFF6D5'; ctx.beginPath(); ctx.arc(300, 60, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0B1240'; ctx.beginPath(); ctx.arc(290, 54, 20, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#120A2A';
+    ctx.beginPath(); ctx.moveTo(0, H);
+    [[0, 420], [40, 420], [40, 400], [90, 400], [90, 430], [140, 430], [140, 395], [170, 380], [200, 395], [200, 425], [260, 425], [260, 405], [310, 405], [310, 435], [360, 435], [360, H]].forEach(function (p) { ctx.lineTo(p[0], p[1]); });
+    ctx.fill();
+    ctx.fillStyle = '#FFD27A';
+    [[58, 410], [110, 440], [220, 440], [280, 418], [180, 405]].forEach(function (p) { ctx.fillRect(p[0], p[1], 7, 9); });
+    lan.items.forEach(function (l) { if (!l.open) lanOne(ctx, l, accent); });
+    lan.items.forEach(function (l) { if (l.open) lanOne(ctx, l, accent); });
+    lan.sparks.forEach(function (p) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
+      ctx.fillStyle = p.c;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 2.6, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    if (lan.hint && (lan.st === 'rise' || lan.st === 'pick') && lan.t < 2.6) flyText(ctx, lan.hint.text, 64, 22, accent);
+  }
+
+  // ── Pop & pick (phase 114) ── a bubble board with 6 product balls. Aim and shoot a ball; 3+ of a colour pop, and
+  // anything left hanging drops. A product ball that pops or drops is picked. The seller's discounts are for 2, 4 and
+  // all 6 products. The game ends when all are picked, the shots run out or the balls reach the line. Balls are drawn
+  // once into small canvases (sprites) so every frame stays quick.
+  var pop = { st: 'off', raf: null };
+  var POP_N = 6;
+  var POP_SHOTS = 30;
+  var POP_R = 16;
+  var POP_ROW = POP_R * Math.sqrt(3);
+  var POP_TOP = 8;
+  var POP_COLS = 11;
+  var POP_MAXROW = 12;
+  var POP_GUN = { x: 180, y: 446 };
+  var POP_COLORS = ['#E5484D', '#3E63DD', '#30A46C', '#F5A524'];
+  var popSprites = {};
+  var popDpr = 1;
+  function popLevels() {
+    var p = (cfg && cfg.popPrizes) || { two: 5, four: 10, six: 15 };
+    return [{ n: 2, p: Number(p.two) }, { n: 4, p: Number(p.four) }, { n: 6, p: Number(p.six) }];
+  }
+  function popEarned(n) { var p = 0; popLevels().forEach(function (l) { if (n >= l.n) p = l.p; }); return p; }
+  function popCell(r, c) { return { x: POP_R + 4 + c * 2 * POP_R + (r % 2 ? POP_R : 0), y: POP_TOP + POP_R + r * POP_ROW }; }
+  function popColsIn(r) { return r % 2 ? POP_COLS - 1 : POP_COLS; }
+  function popNear(r, c) {
+    var o = r % 2 ? [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, 0], [1, 1]] : [[-1, -1], [-1, 0], [0, -1], [0, 1], [1, -1], [1, 0]];
+    return o.map(function (d) { return [r + d[0], c + d[1]]; }).filter(function (p) { return p[0] >= 0 && p[0] <= POP_MAXROW && p[1] >= 0 && p[1] < popColsIn(p[0]); });
+  }
+  function showPop(errorText) {
+    var c = card();
+    heading(c, 'Pop &', 'pick');
+    c.appendChild(el('p', '', 'Pop 3 or more of a colour. Pop the balls with the product to pick it.'));
+    prizeChips(c);
+    var err = el('p', 'ccf-pw-err', errorText || '');
+    var b = button(c, 'Play', function () {
+      b.disabled = true;
+      err.textContent = '';
+      post('/start', { sessionId: sessionId() }).then(function (j) {
+        round = { id: j.roundId, playsLeft: j.playsLeft };
+        popReset();
+        popDraw();
+        countdown(popGo);
+      }).catch(function (e) {
+        b.disabled = false;
+        err.textContent = e.message;
+      });
+    });
+    c.appendChild(err);
+    if (design) c.appendChild(el('p', '', 'Preview in the theme editor.'));
+  }
+  function popColorsLeft() {
+    var seen = {};
+    pop.grid.forEach(function (row) { row.forEach(function (b) { if (b) seen[b.c] = 1; }); });
+    var k = Object.keys(seen).map(Number);
+    return k.length ? k : [0];
+  }
+  function popPick() { var k = popColorsLeft(); return k[Math.floor(Math.random() * k.length)]; }
+  function popReset() {
+    popStop();
+    var r;
+    var c;
+    pop.st = 'ready';
+    pop.grid = [];
+    for (r = 0; r <= POP_MAXROW; r++) {
+      pop.grid[r] = [];
+      for (c = 0; c < popColsIn(r); c++) pop.grid[r][c] = r < 7 ? { c: Math.floor(Math.random() * POP_COLORS.length) } : null;
+    }
+    // small same-colour clumps so pops come easily
+    for (r = 0; r < 7; r++) for (c = 1; c < popColsIn(r); c++) if (Math.random() < 0.45) pop.grid[r][c].c = pop.grid[r][c - 1].c;
+    var spots = [];
+    for (r = 2; r < 7; r++) for (c = 1; c < popColsIn(r) - 1; c++) spots.push([r, c]);
+    for (var i = 0; i < POP_N && spots.length; i++) {
+      var sp = spots.splice(Math.floor(Math.random() * spots.length), 1)[0];
+      pop.grid[sp[0]][sp[1]].p = true;
+      spots = spots.filter(function (t) { return Math.abs(t[0] - sp[0]) + Math.abs(t[1] - sp[1]) > 2; });
+    }
+    pop.ang = Math.PI / 2;
+    pop.aim = Math.PI / 2;
+    pop.fly = null;
+    pop.got = 0;
+    pop.won = 0;
+    pop.shots = POP_SHOTS;
+    pop.pops = [];
+    pop.bits = [];
+    pop.falls = [];
+    pop.lands = [];
+    pop.flash = null;
+    pop.down = false;
+    pop.reload = 1;
+    pop.why = '';
+    pop.endAt = 0;
+    pop.ball = popPick();
+    pop.next = popPick();
+    // sharp on phones: a bigger canvas, drawn at 360×480
+    popDpr = Math.min(2, window.devicePixelRatio || 1);
+    if (ui.canvas && ui.canvas.width !== W * popDpr) { ui.canvas.width = W * popDpr; ui.canvas.height = H * popDpr; popSprites = {}; }
+    if (ui.score) ui.score.textContent = '0/' + POP_N;
+    if (ui.time) ui.time.textContent = '0%';
+    if (ui.shots) ui.shots.textContent = String(POP_SHOTS);
+  }
+  function popPoint(e) {
+    var r = ui.canvas.getBoundingClientRect();
+    if (!r.width) return null;
+    return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+  }
+  function popAimAt(p, now) {
+    if (!p) return;
+    var dy = POP_GUN.y - p.y;
+    if (dy < 8) dy = 8;
+    pop.aim = Math.max(0.17, Math.min(Math.PI - 0.17, Math.atan2(dy, p.x - POP_GUN.x)));
+    if (now) pop.ang = pop.aim;
+  }
+  function popBind() {
+    ui.canvas.addEventListener('pointermove', function (e) { if (pop.st === 'play') popAimAt(popPoint(e)); });
+    ui.canvas.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      if (pop.st !== 'play') return;
+      var p = popPoint(e);
+      if (p && Math.hypot(p.x - (POP_GUN.x + 58), p.y - POP_GUN.y) < 24) { popSwap(); return; }
+      popAimAt(p);
+      pop.down = true;
+    });
+    ui.canvas.addEventListener('pointerup', function (e) {
+      if (pop.st !== 'play' || !pop.down) return;
+      pop.down = false;
+      popAimAt(popPoint(e), true);
+      popShoot();
+    });
+  }
+  function popSwap() {
+    if (pop.fly || pop.st !== 'play') return;
+    var t = pop.ball;
+    pop.ball = pop.next;
+    pop.next = t;
+    pop.reload = 0.4;
+  }
+  function popShoot() {
+    if (pop.st !== 'play' || pop.fly || pop.shots <= 0) return;
+    pop.fly = { x: POP_GUN.x, y: POP_GUN.y, vx: Math.cos(pop.ang) * 560, vy: -Math.sin(pop.ang) * 560, c: pop.ball };
+    pop.shots -= 1;
+    if (ui.shots) ui.shots.textContent = String(pop.shots);
+    pop.ball = pop.next;
+    pop.next = popPick();
+    pop.reload = 0;
+  }
+  function popGo() {
+    pop.st = 'play';
+    pop.last = 0;
+    if (ui.canvas && ui.canvas.focus) { try { ui.canvas.focus(); } catch (e) {} }
+    if (ui.live) ui.live.textContent = 'Go! Aim and shoot.';
+    pop.raf = schedule(popFrame);
+  }
+  function popStop() {
+    if (pop.raf != null) {
+      if (window.cancelAnimationFrame) window.cancelAnimationFrame(pop.raf); else clearTimeout(pop.raf);
+    }
+    pop.raf = null;
+    if (pop.st === 'play') pop.st = 'off';
+  }
+  function popSnap(f) {
+    var best = null;
+    var bd = 1e9;
+    for (var r = 0; r <= POP_MAXROW; r++) {
+      for (var c = 0; c < popColsIn(r); c++) {
+        if (pop.grid[r][c]) continue;
+        if (r > 0 && !popNear(r, c).some(function (p) { return pop.grid[p[0]][p[1]]; })) continue;
+        var q = popCell(r, c);
+        var d = Math.hypot(q.x - f.x, q.y - f.y);
+        if (d < bd) { bd = d; best = [r, c]; }
+      }
+    }
+    return best;
+  }
+  function popLand(now) {
+    var f = pop.fly;
+    pop.fly = null;
+    var s = popSnap(f);
+    if (!s) return;
+    var r = s[0];
+    var c = s[1];
+    pop.grid[r][c] = { c: f.c };
+    var tq = popCell(r, c);
+    pop.lands.push({ r: r, c: c, fx: f.x - tq.x, fy: f.y - tq.y, t: now });
+    var same = [[r, c]];
+    var seen = {};
+    var stack = [[r, c]];
+    seen[r + ',' + c] = 1;
+    while (stack.length) {
+      var p = stack.pop();
+      popNear(p[0], p[1]).forEach(function (n) {
+        var k = n[0] + ',' + n[1];
+        var b = pop.grid[n[0]][n[1]];
+        if (!seen[k] && b && b.c === f.c) { seen[k] = 1; same.push(n); stack.push(n); }
+      });
+    }
+    var gotNow = 0;
+    if (same.length >= 3) {
+      same.forEach(function (p, i) {
+        var b = pop.grid[p[0]][p[1]];
+        var q = popCell(p[0], p[1]);
+        if (b.p) gotNow += 1;
+        pop.pops.push({ x: q.x, y: q.y, c: POP_COLORS[b.c], p: b.p, t: now + i * 35 });
+        for (var z = 0; z < 5; z++) {
+          var a = Math.random() * 6.28;
+          var v = 80 + Math.random() * 120;
+          pop.bits.push({ x: q.x, y: q.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, c: POP_COLORS[b.c], life: 0.55 });
+        }
+        pop.grid[p[0]][p[1]] = null;
+      });
+      // anything no longer hanging from the top drops
+      var hold = {};
+      var st = [];
+      for (var j = 0; j < popColsIn(0); j++) if (pop.grid[0][j]) { hold['0,' + j] = 1; st.push([0, j]); }
+      while (st.length) {
+        var p2 = st.pop();
+        popNear(p2[0], p2[1]).forEach(function (n) {
+          var k = n[0] + ',' + n[1];
+          if (!hold[k] && pop.grid[n[0]][n[1]]) { hold[k] = 1; st.push(n); }
+        });
+      }
+      for (var rr = 0; rr <= POP_MAXROW; rr++) {
+        for (var cc = 0; cc < popColsIn(rr); cc++) {
+          var b2 = pop.grid[rr][cc];
+          if (b2 && !hold[rr + ',' + cc]) {
+            var q2 = popCell(rr, cc);
+            if (b2.p) gotNow += 1;
+            pop.falls.push({ x: q2.x, y: q2.y, vy: -40 - Math.random() * 80, vx: (Math.random() - 0.5) * 90, c: POP_COLORS[b2.c], p: b2.p });
+            pop.grid[rr][cc] = null;
+          }
+        }
+      }
+    }
+    if (gotNow) {
+      pop.got += gotNow;
+      if (ui.score) ui.score.textContent = pop.got + '/' + POP_N;
+      var w = popEarned(pop.got);
+      if (w > pop.won) {
+        pop.won = w;
+        pop.flash = { text: w + '% OFF!', until: now + 1300 };
+        if (ui.live) ui.live.textContent = pop.got + ' products picked: ' + w + '% off unlocked.';
+      } else {
+        pop.flash = { text: '+' + gotNow + ' product' + (gotNow > 1 ? 's' : ''), until: now + 900 };
+      }
+      if (ui.time) ui.time.textContent = pop.won + '%';
+    }
+    if (pop.got >= POP_N) return popOver('all', now);
+    if (pop.grid[POP_MAXROW].some(Boolean) || pop.grid[POP_MAXROW - 1].some(Boolean)) return popOver('low', now);
+    if (pop.shots <= 0) return popOver('shots', now);
+  }
+  function popOver(why, now) {
+    pop.st = 'over';
+    pop.why = why;
+    pop.fly = null;
+    pop.down = false;
+    // all picked: the balls left drop away, so the board is clearly finished
+    if (why === 'all') {
+      for (var r = 0; r <= POP_MAXROW; r++) {
+        for (var c = 0; c < popColsIn(r); c++) {
+          var b = pop.grid[r][c];
+          if (!b) continue;
+          var q = popCell(r, c);
+          pop.falls.push({ x: q.x, y: q.y, vy: -60 - Math.random() * 160, vx: (Math.random() - 0.5) * 140, c: POP_COLORS[b.c], p: b.p });
+          pop.grid[r][c] = null;
+        }
+      }
+    }
+    pop.flash = { text: why === 'all' ? 'ALL PICKED!' : why === 'low' ? 'GAME OVER' : 'OUT OF SHOTS', until: now + 1500 };
+    pop.endAt = now + (why === 'all' ? 1500 : 1100);
+  }
+  function popFrame(now) {
+    if (!ui.back || (pop.st !== 'play' && pop.st !== 'over')) return;
+    var dt = pop.last ? Math.min(0.04, Math.max(0, (now - pop.last) / 1000)) : 0.016;
+    pop.last = now;
+    if (pop.st === 'play' && pop.fly) {
+      var f = pop.fly;
+      for (var i = 0; i < 4 && pop.fly; i++) {
+        f.x += (f.vx * dt) / 4;
+        f.y += (f.vy * dt) / 4;
+        if (f.x < POP_R + 4) { f.x = POP_R + 4; f.vx = -f.vx; }
+        if (f.x > W - POP_R - 4) { f.x = W - POP_R - 4; f.vx = -f.vx; }
+        var hit = f.y <= POP_TOP + POP_R;
+        for (var r = 0; r <= POP_MAXROW && !hit; r++) {
+          for (var c = 0; c < popColsIn(r); c++) {
+            if (!pop.grid[r][c]) continue;
+            var q = popCell(r, c);
+            if (Math.hypot(q.x - f.x, q.y - f.y) < POP_R * 1.75) { hit = true; break; }
+          }
+        }
+        if (hit) { popLand(now); break; }
+      }
+    }
+    pop.falls.forEach(function (b) { b.vy += 900 * dt; b.y += b.vy * dt; b.x += (b.vx || 0) * dt; });
+    pop.falls = pop.falls.filter(function (b) { return b.y < H + 30; });
+    pop.bits.forEach(function (b) { b.vy += 500 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt; });
+    pop.bits = pop.bits.filter(function (b) { return b.life > 0; });
+    pop.pops = pop.pops.filter(function (p) { return now - p.t < 260; });
+    pop.lands = pop.lands.filter(function (l) { return now - l.t < 120; });
+    pop.ang += (pop.aim - pop.ang) * Math.min(1, dt * 22);
+    pop.reload = Math.min(1, pop.reload + dt * 5);
+    popDraw(now);
+    if (pop.st === 'over' && now >= pop.endAt) {
+      pop.raf = null;
+      end(pop.got);
+      return;
+    }
+    pop.raf = schedule(popFrame);
+  }
+  function popRawBall(ctx, x, y, col, prod, rad) {
+    ctx.beginPath(); ctx.arc(x, y, rad - 1, 0, Math.PI * 2);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#111'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x - rad * 0.35, y - rad * 0.35, rad * 0.28, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fill();
+    if (prod) {
+      ctx.beginPath(); ctx.arc(x, y, rad * 0.66, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.font = Math.round(rad * 0.95) + 'px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
+      ctx.fillText(itemIcon(), x, y + 1);
+    }
+  }
+  function popSprite(col, prod, rad) {
+    var k = col + (prod ? 'p' : '') + rad;
+    if (popSprites[k]) return popSprites[k];
+    var sz = Math.ceil(rad * 2 + 4);
+    var cv = document.createElement('canvas');
+    cv.width = sz * popDpr;
+    cv.height = sz * popDpr;
+    var c = safeCtx(cv);
+    if (!c) return null;
+    c.setTransform(popDpr, 0, 0, popDpr, 0, 0);
+    popRawBall(c, sz / 2, sz / 2, col, prod, rad);
+    popSprites[k] = { cv: cv, sz: sz };
+    return popSprites[k];
+  }
+  function popBall(ctx, x, y, col, prod, rad, scale) {
+    rad = rad || POP_R;
+    var sp = popSprite(col, !!prod, rad);
+    if (!sp) return;
+    var d = sp.sz * (scale || 1);
+    try { ctx.drawImage(sp.cv, x - d / 2, y - d / 2, d, d); } catch (e) { /* no canvas support */ }
+  }
+  function popDraw(now) {
+    var ctx = ui.canvas && ui.canvas.getContext ? safeCtx(ui.canvas) : null;
+    if (!ctx || !pop.grid) return;
+    var t = now || 0;
+    var accent = (cfg && cfg.accentColor) || '#F5C518';
+    if (ctx.setTransform) ctx.setTransform(popDpr, 0, 0, popDpr, 0, 0);
+    ctx.fillStyle = '#1B2A6B';
+    ctx.fillRect(0, 0, W, H);
+    var ly = popCell(POP_MAXROW - 1, 0).y - POP_R;
+    ctx.strokeStyle = 'rgba(255,255,255,.35)';
+    if (ctx.setLineDash) ctx.setLineDash([6, 6]);
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, ly); ctx.lineTo(W, ly); ctx.stroke();
+    if (ctx.setLineDash) ctx.setLineDash([]);
+    var lk = {};
+    pop.lands.forEach(function (l) { lk[l.r + ',' + l.c] = l; });
+    for (var r = 0; r <= POP_MAXROW; r++) {
+      for (var k = 0; k < popColsIn(r); k++) {
+        var b = pop.grid[r][k];
+        if (!b) continue;
+        var q = popCell(r, k);
+        var l = lk[r + ',' + k];
+        var ox = 0;
+        var oy = 0;
+        var sc = 1;
+        if (l) {
+          var u = Math.min(1, (t - l.t) / 120);
+          var e = 1 - Math.pow(1 - u, 3);
+          ox = l.fx * (1 - e); oy = l.fy * (1 - e); sc = 1 + 0.12 * Math.sin(u * Math.PI);
+        }
+        popBall(ctx, q.x + ox, q.y + oy, POP_COLORS[b.c], b.p, POP_R, sc);
+      }
+    }
+    pop.pops.forEach(function (p) {
+      var u = (t - p.t) / 260;
+      if (u < 0) { popBall(ctx, p.x, p.y, p.c, p.p); return; }
+      ctx.globalAlpha = Math.max(0, 1 - u);
+      popBall(ctx, p.x, p.y, p.c, p.p, POP_R, 1 + u * 0.5);
+      ctx.globalAlpha = 1;
+    });
+    pop.bits.forEach(function (b) {
+      ctx.globalAlpha = Math.max(0, b.life / 0.55);
+      ctx.fillStyle = b.c;
+      ctx.beginPath(); ctx.arc(b.x, b.y, 3.2, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    pop.falls.forEach(function (b) { popBall(ctx, b.x, b.y, b.c, b.p); });
+    if (pop.st === 'play' && !pop.fly) {
+      var x = POP_GUN.x;
+      var y = POP_GUN.y;
+      var vx = Math.cos(pop.ang);
+      var vy = -Math.sin(pop.ang);
+      var off = (t / 40) % 14;
+      x += vx * off; y += vy * off;
+      ctx.fillStyle = 'rgba(255,255,255,.75)';
+      for (var i = 0; i < 26; i++) {
+        x += vx * 14; y += vy * 14;
+        if (x < POP_R + 4 || x > W - POP_R - 4) vx = -vx;
+        if (y < POP_TOP) break;
+        ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    if (pop.fly) popBall(ctx, pop.fly.x, pop.fly.y, POP_COLORS[pop.fly.c], false);
+    ctx.fillStyle = '#111';
+    ctx.beginPath(); ctx.arc(POP_GUN.x, POP_GUN.y + 30, 40, Math.PI, 0); ctx.fill();
+    if (pop.st !== 'over') {
+      var e2 = 1 - Math.pow(1 - pop.reload, 3);
+      popBall(ctx, POP_GUN.x + 58 * (1 - e2), POP_GUN.y + 6 * (1 - e2), POP_COLORS[pop.ball], false, POP_R, 0.7 + 0.3 * e2);
+      popBall(ctx, POP_GUN.x + 58, POP_GUN.y + 6, POP_COLORS[pop.next], false, 11);
+      ctx.fillStyle = '#fff';
+      ctx.font = '700 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('SWAP', POP_GUN.x + 58, POP_GUN.y + 26);
+    }
+    if (pop.flash && t < pop.flash.until) flyText(ctx, pop.flash.text, 330, 26, accent);
+  }
+
+  // ── Deliver the order (phase 113) ── drive the truck up the road to the warehouse; dodge cars and bikes; grab stars
+  // (just for fun) and gift boxes (a shield that saves one crash). The seller's discounts sit at the first stop, half way
+  // and the warehouse; a crash keeps the last stop passed. Speeds match the server's time check (truckMaxProgress).
+  var truck = { st: 'off', raf: null };
+  var T_LANES = [100, 180, 260];
+  var T_ROAD_L = 60;
+  var T_ROAD_W = 240;
+  var T_TRIP = 5200;
+  var T_Y = 372;
+  var T_COLS = ['#E5484D', '#3E63DD', '#30A46C', '#8E4EC6', '#F76B15'];
+  function truckStops() {
+    var p = (cfg && cfg.truckPrizes) || { first: 5, half: 10, warehouse: 15 };
+    return [{ at: 0.25, name: 'First stop', p: Number(p.first) }, { at: 0.5, name: 'Half way', p: Number(p.half) }, { at: 1, name: 'Warehouse', p: Number(p.warehouse) }];
+  }
+  function truckEarned(fr) { var p = 0; truckStops().forEach(function (st) { if (fr >= st.at - 1e-9) p = st.p; }); return p; }
+  function showTruck(errorText) {
+    var c = card();
+    heading(c, 'Deliver the', 'order');
+    c.appendChild(el('p', '', 'Dodge cars and bikes. Grab ⭐ and 🎁. Reach the warehouse.'));
+    prizeChips(c);
+    var err = el('p', 'ccf-pw-err', errorText || '');
+    var b = button(c, 'Play', function () {
+      b.disabled = true;
+      err.textContent = '';
+      post('/start', { sessionId: sessionId() }).then(function (j) {
+        round = { id: j.roundId, playsLeft: j.playsLeft };
+        truckReset();
+        truckDraw();
+        countdown(truckGo);
+      }).catch(function (e) {
+        b.disabled = false;
+        err.textContent = e.message;
+      });
+    });
+    c.appendChild(err);
+    if (design) c.appendChild(el('p', '', 'Preview in the theme editor.'));
+  }
+  function truckReset() {
+    truckStop();
+    truck.st = 'ready';
+    truck.lane = 1;
+    truck.x = T_LANES[1];
+    truck.dist = 0;
+    truck.speed = 130;
+    truck.cars = [];
+    truck.items = [];
+    truck.pops = [];
+    truck.spawn = 1.2;
+    truck.itemIn = 0.8;
+    truck.scroll = 0;
+    truck.won = 0;
+    truck.flash = null;
+    truck.wh = null;
+    truck.lastLane = -1;
+    truck.stars = 0;
+    truck.shield = false;
+    truck.crash = false;
+    if (ui.score) ui.score.textContent = '0%';
+    if (ui.time) ui.time.textContent = '0%';
+    if (ui.stars) ui.stars.textContent = '0';
+  }
+  function truckSteer(d) { truck.lane = Math.max(0, Math.min(2, truck.lane + d)); }
+  function truckBind() {
+    function follow(e) {
+      if (truck.st !== 'play') return;
+      var r = ui.canvas.getBoundingClientRect();
+      if (!r.width) return;
+      var x = ((e.clientX - r.left) / r.width) * W;
+      var best = 0;
+      for (var i = 1; i < 3; i++) if (Math.abs(T_LANES[i] - x) < Math.abs(T_LANES[best] - x)) best = i;
+      truck.lane = best;
+    }
+    ui.canvas.addEventListener('pointermove', follow);
+    ui.canvas.addEventListener('pointerdown', function (e) { e.preventDefault(); follow(e); });
+  }
+  function truckPad() {
+    var pad = el('div', 'ccf-pw-pad');
+    [['◀', -1, 'Move left'], ['▶', 1, 'Move right']].forEach(function (p) {
+      var b = el('button', 'ccf-pw-padbtn', p[0]);
+      b.type = 'button';
+      b.setAttribute('aria-label', p[2]);
+      b.addEventListener('pointerdown', function (e) { e.preventDefault(); if (truck.st === 'play') truckSteer(p[1]); });
+      pad.appendChild(b);
+    });
+    ui.stage.appendChild(pad);
+  }
+  function truckGo() {
+    truck.st = 'play';
+    truck.last = 0;
+    if (ui.canvas && ui.canvas.focus) { try { ui.canvas.focus(); } catch (e) {} }
+    if (ui.live) ui.live.textContent = 'Go! Steer the truck to the warehouse.';
+    truck.raf = schedule(truckFrame);
+  }
+  function truckStop() {
+    if (truck.raf != null) {
+      if (window.cancelAnimationFrame) window.cancelAnimationFrame(truck.raf); else clearTimeout(truck.raf);
+    }
+    truck.raf = null;
+    if (truck.st === 'play') truck.st = 'off';
+  }
+  function truckFrame(now) {
+    if (!ui.back || truck.st !== 'play') return;
+    var dt = truck.last ? Math.min(0.05, (now - truck.last) / 1000) : 0.016;
+    truck.last = now;
+    var fr = truck.dist / T_TRIP;
+    truck.speed = Math.min(250, 130 + fr * 120);
+    if (!truck.wh) truck.dist = Math.min(T_TRIP, truck.dist + truck.speed * dt);
+    truck.scroll = (truck.scroll + truck.speed * dt) % 48;
+    truck.x += (T_LANES[truck.lane] - truck.x) * Math.min(1, dt * 18);
+    fr = truck.dist / T_TRIP;
+    if (fr < 0.94) {
+      truck.spawn -= dt;
+      if (truck.spawn <= 0) {
+        var lane;
+        do { lane = Math.floor(Math.random() * 3); } while (lane === truck.lastLane && Math.random() < 0.6);
+        truck.lastLane = lane;
+        var bike = Math.random() < 0.35;
+        truck.cars.push({ lane: lane, x: T_LANES[lane], y: -70, bike: bike, v: bike ? 70 : 110, col: T_COLS[Math.floor(Math.random() * T_COLS.length)] });
+        truck.spawn = Math.max(0.8, 1.5 - fr * 0.6) + Math.random() * 0.4;
+      }
+      truck.itemIn -= dt;
+      if (truck.itemIn <= 0) {
+        var free = [0, 1, 2].filter(function (l) { return !truck.cars.some(function (k) { return k.lane === l && k.y < 140; }); });
+        if (free.length) {
+          var ln = free[Math.floor(Math.random() * free.length)];
+          if (Math.random() < 0.18 && !truck.shield) truck.items.push({ kind: 'gift', lane: ln, y: -30 });
+          else for (var q = 0; q < 3; q++) truck.items.push({ kind: 'star', lane: ln, y: -30 - q * 42 });
+        }
+        truck.itemIn = 1.1 + Math.random() * 0.8;
+      }
+    }
+    truck.cars.forEach(function (k) { k.y += (truck.speed + k.v) * dt; });
+    truck.cars = truck.cars.filter(function (k) { return k.y < H + 90; });
+    truck.items.forEach(function (it) { it.y += truck.speed * dt; });
+    truck.items = truck.items.filter(function (it) {
+      if (Math.abs(T_LANES[it.lane] - truck.x) < 30 && Math.abs(it.y - (T_Y - 10)) < 46) {
+        if (it.kind === 'star') {
+          truck.stars += 1;
+          if (ui.stars) ui.stars.textContent = String(truck.stars);
+          truck.pops.push({ x: T_LANES[it.lane], y: it.y, t: '+1', until: now + 600 });
+        } else {
+          truck.shield = true;
+          truck.flash = { text: 'SHIELD ON!', until: now + 1100 };
+        }
+        return false;
+      }
+      return it.y < H + 40;
+    });
+    truck.pops = truck.pops.filter(function (p) { p.y -= 60 * dt; return now < p.until; });
+    for (var i = 0; i < truck.cars.length; i++) {
+      var k = truck.cars[i];
+      var kw = k.bike ? 14 : 34;
+      var kh = k.bike ? 40 : 62;
+      if (Math.abs(k.x - truck.x) < kw / 2 + 14 && Math.abs(k.y - T_Y) < kh / 2 + 30) {
+        if (truck.shield) { truck.shield = false; truck.cars.splice(i, 1); truck.flash = { text: 'SAVED!', until: now + 1000 }; break; }
+        return truckOver(false);
+      }
+    }
+    var w = truckEarned(fr);
+    if (w > truck.won) {
+      truck.won = w;
+      var st = truckStops().filter(function (x) { return x.p === w; })[0];
+      truck.flash = { text: st.name + '! ' + w + '% OFF', until: now + 1300 };
+      if (ui.live) ui.live.textContent = st.name + ': ' + w + '% off unlocked.';
+    }
+    if (ui.score) ui.score.textContent = Math.floor(fr * 100) + '%';
+    if (ui.time) ui.time.textContent = truck.won + '%';
+    if (fr >= 1) {
+      if (!truck.wh) truck.wh = { y: -150 };
+      truck.wh.y += truck.speed * dt;
+      if (truck.wh.y + 120 >= T_Y - 10) return truckOver(true);
+    }
+    truckDraw(now);
+    truck.raf = schedule(truckFrame);
+  }
+  function truckOver(arrived) {
+    truckStop();
+    truck.st = 'over';
+    if (!arrived) truck.crash = true;
+    var progress = arrived ? 100 : Math.min(99, Math.floor((truck.dist / T_TRIP) * 100));
+    truckDraw();
+    setTimeout(function () { if (ui.back) end(progress); }, arrived ? 250 : 650);
+  }
+  function truckVehicle(ctx, k) {
+    ctx.save();
+    ctx.translate(k.x, k.y);
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 3;
+    if (k.bike) {
+      ctx.fillStyle = '#111';
+      flyRound(ctx, -4, -20, 8, 40, 4);
+      ctx.fill();
+      ctx.fillStyle = k.col;
+      ctx.beginPath(); ctx.arc(0, 2, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(0, 2, 4, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = 'rgba(0,0,0,.25)';
+      flyRound(ctx, -14, -27, 34, 62, 8); ctx.fill();
+      ctx.fillStyle = k.col;
+      flyRound(ctx, -17, -31, 34, 62, 9); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#BFE6FF';
+      flyRound(ctx, -12, 8, 24, 12, 3); ctx.fill(); ctx.stroke();
+      flyRound(ctx, -12, -20, 24, 9, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFE58A';
+      ctx.fillRect(-14, 27, 8, 4); ctx.fillRect(6, 27, 8, 4);
+    }
+    ctx.restore();
+  }
+  function truckTruck(ctx, x, y, accent) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(0,0,0,.25)';
+    flyRound(ctx, -20, -38, 44, 86, 8); ctx.fill();
+    ctx.fillStyle = accent;
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 3;
+    flyRound(ctx, -22, -10, 44, 56, 6); ctx.fill(); ctx.stroke();
+    // the product rides in the cargo box
+    if (photo) {
+      ctx.restore();
+      drawPhoto(ctx, x, y + 16, 26);
+      ctx.save();
+      ctx.translate(x, y);
+    } else {
+      ctx.fillStyle = '#fff';
+      flyRound(ctx, -12, 2, 24, 24, 4); ctx.fill(); ctx.stroke();
+      ctx.font = '16px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#000';
+      ctx.fillText(itemIcon(), 0, 14);
+    }
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 3;
+    ctx.fillStyle = '#fff';
+    flyRound(ctx, -18, -42, 36, 30, 8); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#8FD3FF';
+    flyRound(ctx, -13, -38, 26, 10, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFE58A';
+    ctx.fillRect(-15, -44, 8, 4); ctx.fillRect(7, -44, 8, 4);
+    ctx.restore();
+  }
+  function truckDraw(now) {
+    var ctx = ui.canvas && ui.canvas.getContext ? safeCtx(ui.canvas) : null;
+    if (!ctx || !truck.cars) return;
+    var accent = (cfg && cfg.accentColor) || '#F5C518';
+    var fr = truck.dist / T_TRIP;
+    var t = now || 0;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#7CC46B';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#4E9A41';
+    for (var i = -1; i < 11; i++) {
+      var yy = i * 48 + truck.scroll;
+      ctx.beginPath(); ctx.arc(24, (yy % (H + 48)) - 24, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(336, ((yy + 24) % (H + 48)) - 24, 13, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#4A4F57';
+    ctx.fillRect(T_ROAD_L, 0, T_ROAD_W, H);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(T_ROAD_L, 0, 4, H);
+    ctx.fillRect(T_ROAD_L + T_ROAD_W - 4, 0, 4, H);
+    ctx.fillStyle = 'rgba(255,255,255,.8)';
+    for (var y = -48; y < H; y += 48) { ctx.fillRect(138, y + truck.scroll, 4, 26); ctx.fillRect(218, y + truck.scroll, 4, 26); }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    truckStops().forEach(function (st) {
+      if (st.at >= 1) return;
+      var ly = T_Y - 40 + (fr - st.at) * T_TRIP;
+      if (ly < -30 || ly > H + 30) return;
+      for (var x = T_ROAD_L; x < T_ROAD_L + T_ROAD_W; x += 16) { ctx.fillStyle = ((x - T_ROAD_L) / 16) % 2 ? '#111' : '#fff'; ctx.fillRect(x, ly, 16, 8); }
+      ctx.fillStyle = accent;
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 2;
+      flyRound(ctx, W / 2 - 56, ly - 28, 112, 22, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = inkOn(accent);
+      ctx.font = '800 12px system-ui, sans-serif';
+      ctx.fillText(st.name + ' · ' + st.p + '%', W / 2, ly - 17);
+    });
+    if (truck.wh) {
+      var y0 = truck.wh.y;
+      ctx.fillStyle = '#C9CED6';
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 3;
+      ctx.fillRect(T_ROAD_L - 30, y0, T_ROAD_W + 60, 120);
+      ctx.strokeRect(T_ROAD_L - 30, y0, T_ROAD_W + 60, 120);
+      ctx.fillStyle = '#E5484D';
+      ctx.beginPath(); ctx.moveTo(T_ROAD_L - 40, y0); ctx.lineTo(W / 2, y0 - 36); ctx.lineTo(T_ROAD_L + T_ROAD_W + 40, y0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#6B7280';
+      ctx.fillRect(T_LANES[0] - 30, y0 + 50, T_LANES[2] - T_LANES[0] + 60, 70);
+      ctx.strokeRect(T_LANES[0] - 30, y0 + 50, T_LANES[2] - T_LANES[0] + 60, 70);
+      ctx.fillStyle = '#111';
+      ctx.font = '900 16px system-ui, sans-serif';
+      ctx.fillText('WAREHOUSE', W / 2, y0 + 25);
+    }
+    truck.items.forEach(function (it) {
+      var x = T_LANES[it.lane];
+      ctx.fillStyle = '#000';
+      if (it.kind === 'star') {
+        ctx.font = '26px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+        ctx.fillText('⭐', x, it.y + Math.sin(t / 150 + it.y) * 2);
+      } else {
+        ctx.fillStyle = accent;
+        ctx.strokeStyle = '#111';
+        ctx.lineWidth = 3;
+        flyRound(ctx, x - 18, it.y - 18, 36, 36, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#000';
+        ctx.font = '22px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+        ctx.fillText('🎁', x, it.y + 1);
+      }
+    });
+    truck.cars.forEach(function (k) { truckVehicle(ctx, k); });
+    if (truck.shield) {
+      ctx.strokeStyle = 'rgba(120,200,255,.95)';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(truck.x, T_Y + 2, 34, 56, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(120,200,255,.18)';
+      ctx.fill();
+    }
+    truckTruck(ctx, truck.x, T_Y, accent);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (truck.crash) {
+      ctx.fillStyle = '#000';
+      ctx.font = '40px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+      ctx.fillText('💥', truck.x, T_Y - 46);
+    }
+    truck.pops.forEach(function (p) {
+      ctx.font = '900 18px system-ui, sans-serif';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#111';
+      ctx.strokeText(p.t, p.x, p.y);
+      ctx.fillStyle = '#FFE58A';
+      ctx.fillText(p.t, p.x, p.y);
+    });
+    // progress line on the right with a dot per stop
+    var bx = W - 14;
+    var top = 18;
+    var bot = H - 18;
+    ctx.fillStyle = 'rgba(0,0,0,.35)';
+    flyRound(ctx, bx - 5, top, 10, bot - top, 5); ctx.fill();
+    if (fr > 0) { ctx.fillStyle = accent; flyRound(ctx, bx - 5, bot - (bot - top) * fr, 10, Math.max(10, (bot - top) * fr), 5); ctx.fill(); }
+    truckStops().forEach(function (st) {
+      var sy = bot - (bot - top) * st.at;
+      ctx.fillStyle = fr >= st.at ? accent : '#fff';
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(bx, sy, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    });
+    if (truck.st === 'play' && truck.flash && t < truck.flash.until) flyText(ctx, truck.flash.text, 120, 24, accent);
   }
 
   // ── Fly the bag (phase 99) ── tap to keep the bag flying through the gaps; each gap counts; more gaps, more off.
@@ -1529,12 +2613,20 @@
       demoStart = Date.now();
       return Promise.resolve({ ok: true, roundId: hex, game: cfg.game || 'catch', duration: cfg.duration, playsLeft: 9 });
     }
+    if (path === '/finish' && cfg.game === 'pop') {
+      var picked = Math.min(POP_N, Math.max(0, Math.floor(Number(body && body.score) || 0)));
+      return Promise.resolve({ ok: true, score: picked, percent: popEarned(picked) });
+    }
+    if (path === '/finish' && cfg.game === 'truck') {
+      var prog = Math.min(100, Math.max(0, Math.floor(Number(body && body.score) || 0)));
+      return Promise.resolve({ ok: true, score: prog, percent: truckEarned(prog / 100) });
+    }
     if (path === '/finish' && cfg.game === 'fly') {
       var gaps = Math.min(flyTop(), Math.max(0, Math.floor(Number(body && body.score) || 0)));
       return Promise.resolve({ ok: true, score: gaps, percent: flyWon(gaps) });
     }
     if (path === '/finish') {
-      var luck = cfg.game === 'wheel' || cfg.game === 'scratch' || cfg.game === 'gift';
+      var luck = cfg.game === 'wheel' || cfg.game === 'scratch' || cfg.game === 'gift' || cfg.game === 'lantern';
       var score = luck ? 0 : Math.min(600, Math.max(0, Math.floor(Number(body && body.score) || 0)));
       return Promise.resolve({ ok: true, score: score, percent: luck ? demoLuck() : demoLevel(score) });
     }
@@ -1561,6 +2653,16 @@
       if (cfg.game === 'fly') {
         cfg.flyPrizes = cfg.flyPrizes && cfg.flyPrizes.length ? cfg.flyPrizes : [{ gaps: 5, percent: 5 }, { gaps: 10, percent: 10 }, { gaps: 15, percent: 15 }, { gaps: 20, percent: 20 }];
         cfg.topPercent = Math.max.apply(null, cfg.flyPrizes.map(function (p) { return p.percent; }));
+        cfg.duration = 0;
+      }
+      if (cfg.game === 'pop') {
+        cfg.popPrizes = cfg.popPrizes || { two: 5, four: 10, six: 15 };
+        cfg.topPercent = Number(cfg.popPrizes.six);
+        cfg.duration = 0;
+      }
+      if (cfg.game === 'truck') {
+        cfg.truckPrizes = cfg.truckPrizes || { first: 5, half: 10, warehouse: 15 };
+        cfg.topPercent = Number(cfg.truckPrizes.warehouse);
         cfg.duration = 0;
       }
       cfg.codeDays = cfg.codeDays || 7;
@@ -1592,6 +2694,9 @@
     game: game,
     state: function () { return { cfg: cfg, round: round, open: !!ui.back }; },
     fly: fly,
+    truck: truck,
+    pop: pop,
+    lantern: lan,
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

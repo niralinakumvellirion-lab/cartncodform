@@ -1189,7 +1189,10 @@ function ClosePreviewButton({ dark, onClick, size = 26, top = 12, right = 12, fo
 function PreviewButton({ interactive = true, style, children, className, ...rest }) {
   if (!interactive) {
     // Phase 108j: keep className so button effects (shine, bounce...) play.
-    return <div aria-hidden="true" className={className} style={{ ...style, cursor: 'default' }}>{children}</div>;
+    // Phase 116d: a <div> does not centre its words like a <button> does, so centre them here.
+    const look = { textAlign: 'center', boxSizing: 'border-box', ...style, cursor: 'default' };
+    if (!look.display || look.display === 'block') Object.assign(look, { display: 'flex', alignItems: 'center', justifyContent: 'center' });
+    return <div aria-hidden="true" className={className} style={look}>{children}</div>;
   }
   rest.className = className;
   return <button {...rest} style={style}>{children}</button>;
@@ -1458,6 +1461,8 @@ function OfferBorder({ mode, words, color, textColor, radius, sheet, compact, ch
   const frameRef = useRef(null);
   const tpRef = useRef(null);
   const lenRef = useRef(0);
+  // Phase 116d: each frame its own path id — with one shared id every gallery thumb drew its words on the first thumb's path.
+  const pathId = 'ccfp-border-path-' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [idx, setIdx] = useState(0);
   const list = (words || []).filter(Boolean);
@@ -1509,10 +1514,10 @@ function OfferBorder({ mode, words, color, textColor, radius, sheet, compact, ch
       svg = (
         <svg aria-hidden="true" width={w} height={h} viewBox={`0 0 ${w} ${h}`}
           style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none', overflow: 'visible' }}>
-          <defs><path id="ccfp-border-path" d={`M${x0 + rx},${y0} ${seg} ${seg}`} /></defs>
+          <defs><path id={pathId} d={`M${x0 + rx},${y0} ${seg} ${seg}`} /></defs>
           <text fill={ink} dominantBaseline="central"
             style={{ font: '700 9.5px system-ui,-apple-system,Segoe UI,sans-serif', letterSpacing: '0.16em', whiteSpace: 'pre' }}>
-            <textPath ref={tpRef} href="#ccfp-border-path" startOffset="0" textLength={P.toFixed(1)} lengthAdjust="spacing">
+            <textPath ref={tpRef} href={'#' + pathId} startOffset="0" textLength={P.toFixed(1)} lengthAdjust="spacing">
               {unit.repeat(n)}
             </textPath>
           </text>
@@ -2850,7 +2855,7 @@ export default function Settings({ shop, mode = 'settings' }) {
         setPopupBorderOffer(Array.isArray(pop.value?.borderOffer) ? pop.value.borderOffer.filter((x) => typeof x === 'string') : []);
       }
       if (ps.status === 'fulfilled') {
-        setPushCount(ps.value?.attemptedLast7d || 0);
+        setPushCount(ps.value?.subscribers || 0);
       }
       if (prof.status === 'fulfilled') {
         setEmailCount(prof.value?.total || 0);
@@ -3131,7 +3136,7 @@ export default function Settings({ shop, mode = 'settings' }) {
     {
       name: 'Push',
       status: 'working',
-      detail: `Working — ${pushCount || 0} reachable browsers`,
+      detail: `Working — ${pushCount || 0} subscribers`,
     },
     {
       name: 'Email',
@@ -4258,35 +4263,22 @@ export default function Settings({ shop, mode = 'settings' }) {
     }
   }
 
-  const popupSwitchCard = (
-    <section className="st-card" aria-label="Popup on or off" style={{ padding: '12px 16px', marginBottom: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 15, fontWeight: 650, color: '#303030' }}>
-            Popup is {popupOn ? 'on' : 'off'}
-          </div>
-          {!popupOn && <div style={{ fontSize: 13, color: '#616161', marginTop: 2 }}>Turn it on to choose a style.</div>}
-          {switchError ? <div role="alert" style={{ fontSize: 12, color: '#DC2626', marginTop: 4 }}>{switchError}</div> : null}
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={popupOn}
-          aria-label="Show the popup on my store"
-          disabled={switchSaving || baseline === null}
-          onClick={togglePopup}
-          style={{ width: 44, height: 24, borderRadius: 12, border: 'none', padding: 0, cursor: switchSaving ? 'wait' : 'pointer', background: popupOn ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0, opacity: baseline === null ? 0.6 : 1 }}
-        >
-          <span style={{ position: 'absolute', top: 2, left: popupOn ? 22 : 2, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
-        </button>
-      </div>
-      {/* Phase 109b: always on, no switch — just say how it works. */}
-      {popupOn && (
-        <div style={{ fontSize: 12, color: '#616161', marginTop: 10, paddingTop: 10, borderTop: '1px solid #f1f1f1' }}>
-          Tier prices unlock after shoppers fill the popup.
-        </div>
-      )}
-    </section>
+  // Phase 116c: the on/off switch sits on the right of the "Popup" title, like the other widget pages.
+  const popupSwitch = (
+    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#303030', fontWeight: 550, flexShrink: 0 }}>
+      <span>Show on store</span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={popupOn}
+        aria-label="Show the popup on my store"
+        disabled={switchSaving || baseline === null}
+        onClick={togglePopup}
+        style={{ width: 44, height: 24, borderRadius: 12, border: 'none', padding: 0, cursor: switchSaving ? 'wait' : 'pointer', background: popupOn ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0, opacity: baseline === null ? 0.6 : 1 }}
+      >
+        <span style={{ position: 'absolute', top: 2, left: popupOn ? 22 : 2, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
+      </button>
+    </label>
   );
 
   const sum = settingsSummaries({ voice, caps, quietHours, timezone, popup, pushCount, emailCount });
@@ -4299,7 +4291,7 @@ export default function Settings({ shop, mode = 'settings' }) {
   ];
 
   return (
-    <div style={DS.page}>
+    <div style={popupMode ? { ...DS.page, maxWidth: 1280, padding: '16px 16px 24px' } : DS.page}>
       <InlineStyle css={
         '.ccf-style-card:focus-visible,.ccf-style-focus:focus-visible{' +
         'outline:2px solid #303030;outline-offset:2px;}' +
@@ -4352,14 +4344,26 @@ export default function Settings({ shop, mode = 'settings' }) {
         </div>
       )}
       {/* Phase 108n: the Popup page starts straight with its cards (sketch). */}
-      <header className="st-head" style={popupMode ? { marginBottom: 12 } : undefined}>
-        {!popupMode && <div className="st-titlerow">
-          <h1 className="st-h1">{popupMode ? 'Popup' : 'Settings'}</h1>
-          {!dirty && success && <span className="st-ok" role="status">✓ Saved</span>}
-        </div>}
-        {popupMode && <h1 style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>Popup</h1>}
-        {popupMode && !dirty && success && <span className="st-ok" role="status">✓ Saved</span>}
-        {!popupMode && <p className="st-help">How messages sound and how often customers hear from you.</p>}
+      {/* Phase 116: the Popup page has a visible title like the other widget pages. */}
+      <header className="st-head">
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+          <div style={{ minWidth: 0 }}>
+            <div className="st-titlerow">
+              <h1 className="st-h1">{popupMode ? 'Popup' : 'Settings'}</h1>
+              {popupMode && (
+                <span style={{ fontSize: 12, fontWeight: 550, borderRadius: 8, padding: '2px 8px', background: popupOn ? '#CDFEE1' : '#E3E3E3', color: popupOn ? '#0C5132' : '#4A4A4A' }}>{popupOn ? 'On' : 'Off'}</span>
+              )}
+              {!dirty && success && <span className="st-ok" role="status">✓ Saved</span>}
+            </div>
+            <p className="st-help">{popupMode
+              ? (popupOn
+                ? 'A popup that gives shoppers a discount for their phone, email or push sign-up. Tier prices unlock after shoppers fill it.'
+                : 'Popup is off. Turn it on to choose a style.')
+              : 'How messages sound and how often customers hear from you.'}</p>
+          </div>
+          {popupMode ? popupSwitch : null}
+        </div>
+        {popupMode && switchError ? <p className="st-err" role="alert">{switchError}</p> : null}
         {!dirty && error ? <p className="st-err" role="alert">{error}</p> : null}
       </header>
 
@@ -4402,8 +4406,8 @@ export default function Settings({ shop, mode = 'settings' }) {
         // preview split, so it gets the full page width instead of being
         // squeezed into the narrow left column while the right column
         // sits unused.
-        <div style={{ maxWidth: '960px', margin: '0 auto' }}>
-          {popupMode ? popupSwitchCard : null}
+        // Phase 116b: on the Popup page the cards use the full page width, under the title.
+        <div style={popupMode ? undefined : { maxWidth: '960px', margin: '0 auto' }}>
           {/* Phase 109c: when the popup shows — saved on its own. */}
           {popupMode && popupOn ? (
             <PopupBehaviourCard shop={shop} initial={popup.behaviour} onSaved={(bh) => {
@@ -4472,7 +4476,7 @@ export function settingsSummaries({ voice = {}, caps = {}, quietHours = {}, time
     popup: `${styleName} · asks to allow notifications and offers your discount`,
     voice: `${tone} · ${lang} · emoji ${voice.emoji ? 'on' : 'off'}${voice.signOff ? ` · signs off as “${voice.signOff}”` : ''}`,
     often: `Up to ${caps.perDay || 1} a day and ${caps.perWeek || 3} a week · quiet ${hh(quietHours.start ?? 22)}–${hh(quietHours.end ?? 8)} · ${timezone || 'Asia/Kolkata'}`,
-    channels: `Push: ${pushCount || 0} reachable browsers · Email: ${emailCount || 0} addresses`,
+    channels: `Push: ${pushCount || 0} subscribers · Email: ${emailCount || 0} addresses`,
   };
 }
 

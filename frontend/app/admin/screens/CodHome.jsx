@@ -7,6 +7,8 @@ import CodButtonSetup, { seenLabel } from '../components/CodButtonSetup';
 import CodOrders from './CodOrders';
 import PrepaidOffer from './PrepaidOffer';
 import PartialCod from './PartialCod';
+import FakeOrderCheck, { actionLabel } from './FakeOrderCheck';
+import CodOtp from './CodOtp';
 import { useMoney } from '../components/money';
 
 /**
@@ -15,7 +17,7 @@ import { useMoney } from '../components/money';
  */
 export default function CodHome({ shop }) {
   const fmt = useMoney(); // the store's currency
-  const [view, setView] = useState('home'); // home · prepaid · partial
+  const [view, setView] = useState('home'); // home · prepaid · partial · otp · fake
   const [open, setOpen] = useState(''); // the settings row open ('' = none): button
   const [orderCount, setOrderCount] = useState(null);
   // Loaded once: tells the row whether the offer is locked (Free plan), and is handed to the offer page itself.
@@ -42,6 +44,28 @@ export default function CodHome({ shop }) {
     return () => { cancelled = true; };
   }
   useEffect(loadPartial, [shop]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Phase 113 — phone OTP: its row shows on/off and when it asks.
+  const [otpInfo, setOtpInfo] = useState(null);
+  function loadOtp() {
+    if (!shop) return () => {};
+    let cancelled = false;
+    apiGet(`/api/cod-otp/${encodeURIComponent(shop)}`)
+      .then((d) => { if (!cancelled && d && d.settings) setOtpInfo(d); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }
+  useEffect(loadOtp, [shop]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Phase 117 — Fake order check: its row shows on/off, the action and how many phones are flagged.
+  const [fakeInfo, setFakeInfo] = useState(null);
+  function loadFake() {
+    if (!shop) return () => {};
+    let cancelled = false;
+    apiGet(`/api/fake-order-check/${encodeURIComponent(shop)}`)
+      .then((d) => { if (!cancelled && d && d.settings) setFakeInfo(d); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }
+  useEffect(loadFake, [shop]); // eslint-disable-line react-hooks/exhaustive-deps
   // Phase 112c: back from the theme editor tab -> check "Live on your store" again (only while not live).
   const notLive = !(partial && partial.codFormSeenAt);
   useEffect(() => {
@@ -65,6 +89,14 @@ export default function CodHome({ shop }) {
     );
   }
 
+  if (view === 'otp') {
+    return <CodOtp shop={shop} onBack={() => { setView('home'); loadOtp(); }} />;
+  }
+
+  if (view === 'fake') {
+    return <FakeOrderCheck shop={shop} onBack={() => { setView('home'); loadFake(); }} />;
+  }
+
   if (view === 'prepaid') {
     return (
       <PrepaidOffer
@@ -86,12 +118,24 @@ export default function CodHome({ shop }) {
   // Phase 112: the COD form was opened on the store (from /api/partial-cod, which every plan can read).
   const liveSeen = (partial && partial.codFormSeenAt) || null;
   const ps = partial && partial.settings;
+  const fs = fakeInfo && fakeInfo.settings;
+  const flaggedCount = (fakeInfo && Array.isArray(fakeInfo.flagged)) ? fakeInfo.flagged.length : 0;
+  const fakeSummary = !fs ? 'Loading…'
+    : !fs.enabled ? 'Off · warns you about phones that refused a parcel before'
+      : `On · ${actionLabel(fs.action)} · ${flaggedCount} flagged ${flaggedCount === 1 ? 'phone' : 'phones'}`;
   const partialLocked = !!(partial && partial.allowed === false);
   const partialSummary = partialLocked
     ? `Included in the ${partial.upgradePlanName || 'paid'} plan and above`
     : !ps ? 'Loading…'
       : !ps.enabled ? 'Off · shoppers pay a small advance online, the rest in cash'
         : `On · ${ps.advanceType === 'percent' ? `${ps.value}% of the order` : fmt(Number(ps.value) || 0)} paid online with Razorpay${ps.mustAbove > 0 ? ` · a must above ${fmt(ps.mustAbove)}` : ''}`;
+  const os = otpInfo && otpInfo.settings;
+  const otpLocked = !!(otpInfo && otpInfo.allowed === false);
+  const otpSummary = otpLocked
+    ? `Included in the ${otpInfo.upgradePlanName || 'paid'} plan and above`
+    : !os ? 'Loading…'
+      : !os.enabled ? 'Off · shoppers verify their phone by SMS, and their address fills in next time'
+        : `On · ${os.mode === 'all' ? 'all COD orders' : `orders of ${fmt(Number(os.above) || 0)} and above`} · ${otpInfo.used} of ${otpInfo.quota} SMS used this month`;
 
   return (
     <div className="cod-page">
@@ -181,6 +225,37 @@ export default function CodHome({ shop }) {
               <span className="cod-rowsummary">{partialSummary}</span>
             </span>
             <span className="cod-rowaction">{partialLocked ? 'View' : 'Edit'}</span>
+          </button>
+        </div>
+        <div className="cod-row">
+          <button type="button" className="cod-rowhead" aria-label="Phone OTP and saved address" onClick={() => setView('otp')}>
+            <span className="cod-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M10.5 18h3" /><path d="M9.5 10.5l1.8 1.8 3.4-3.6" /></svg>
+            </span>
+            <span className="cod-rowcopy">
+              <span className="cod-rowtitle">
+                Phone OTP &amp; saved address
+                {otpLocked ? <span className="cod-lock">{otpInfo.upgradePlanName || 'Paid'} plan</span>
+                  : os && os.enabled ? <span className="cod-badge">On</span> : null}
+              </span>
+              <span className="cod-rowsummary">{otpSummary}</span>
+            </span>
+            <span className="cod-rowaction">{otpLocked ? 'View' : 'Edit'}</span>
+          </button>
+        </div>
+        <div className="cod-row">
+          <button type="button" className="cod-rowhead" aria-label="Fake order check" onClick={() => setView('fake')}>
+            <span className="cod-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z" /><path d="M12 8v5" /><path d="M12 16.5v.01" /></svg>
+            </span>
+            <span className="cod-rowcopy">
+              <span className="cod-rowtitle">
+                Fake order check
+                {fs && fs.enabled ? <span className="cod-badge">On</span> : null}
+              </span>
+              <span className="cod-rowsummary">{fakeSummary}</span>
+            </span>
+            <span className="cod-rowaction">Edit</span>
           </button>
         </div>
       </section>

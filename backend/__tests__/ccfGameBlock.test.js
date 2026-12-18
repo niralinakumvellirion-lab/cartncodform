@@ -317,6 +317,62 @@ describe('Pick a gift box (phase 83c)', () => {
   });
 });
 
+// ── Phase 115: Lantern pop ──
+describe('Lantern pop (phase 115)', () => {
+  const LANTERN = { ...CFG, game: 'lantern', duration: 0 };
+  const RID = 'd'.repeat(32);
+  async function startLantern(finish) {
+    await load({ config: LANTERN, reply: { '/start': { ok: true, roundId: RID, game: 'lantern', duration: 0, playsLeft: 2 }, '/finish': finish } });
+    btn('Play').click();
+    jest.useFakeTimers();
+    btn('Play').click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    return window.__ccfGame.lantern;
+  }
+
+  test('strip and intro: "Pop a lantern to win", the seller\'s prizes, a night-sky board with no HUD', async () => {
+    await load({ config: LANTERN });
+    expect(strip().textContent).toContain('Pop a lantern to win · when you pay online');
+    btn('Play').click();
+    expect(card().textContent).toContain('Lantern');
+    expect(card().textContent).toContain('Every lantern wins!');
+    expect(card().textContent).toContain('5% off');
+    expect(document.querySelector('canvas.ccf-pw-canvas.is-lantern')).not.toBeNull();
+    expect(document.querySelector('.ccf-pw-hud').style.display).toBe('none');
+    expect(window.__ccfGame.lantern.items).toHaveLength(5);
+  });
+
+  test('tapping a lantern (key 3) finishes the round; it opens with the server\'s prize and the win card shows', async () => {
+    const lan = await startLantern({ ok: true, score: 0, percent: 10 });
+    expect(calls[0].path).toBe('/start');
+    expect(lan.st).toBe('rise');
+    jest.advanceTimersByTime(1500);
+    lan.items.forEach((l) => { l.y = 200; });
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
+    expect(lan.st).toBe('wait');
+    expect(lan.pick).toBe(2);
+    jest.advanceTimersByTime(2800);
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(calls[1]).toMatchObject({ path: '/finish', body: { roundId: RID, score: 0 } });
+    expect(lan.items[2].prize).toBe(10);
+    expect(lan.items[2].open).toBeGreaterThan(0);
+    jest.advanceTimersByTime(2000);
+    expect(card().textContent).toContain('Your lantern had 10% off!');
+    expect(card().textContent).toContain('Extra 10% off');
+  });
+
+  test('a lantern still below the sky cannot be picked; a second tap is ignored', async () => {
+    const lan = await startLantern({ ok: true, score: 0, percent: 5 });
+    lan.items[0].y = 600;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+    expect(lan.st).toBe('rise');
+    lan.items[1].y = 200;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }));
+    expect(lan.pick).toBe(1);
+  });
+});
+
 // ── Phase 83d: Find the product (cards) ────────────────────────────────────────────────────────────────────────
 describe('Find the product (phase 83d)', () => {
   const CARDS = { ...CFG, game: 'cards', duration: 0, topPercent: 15, cardSmall: 3,
@@ -440,6 +496,176 @@ describe('auto-apply (phase 99)', () => {
     expect(card().querySelector('code').textContent).toBe('PLAY-ABCD2345');
     expect(btn('Apply to my cart')).toBeTruthy();
     expect(btn('Go to cart')).toBeUndefined();
+  });
+});
+
+describe('Pop & pick (phase 114)', () => {
+  const POP = { ...CFG, game: 'pop', duration: 0, topPercent: 15, popPrizes: { two: 5, four: 10, six: 15 } };
+  const RID = 'c'.repeat(32);
+  async function startPop(finish) {
+    await load({ config: POP, reply: { '/start': { ok: true, roundId: RID, game: 'pop', duration: 0, playsLeft: 2 }, '/finish': finish } });
+    btn('Play').click();
+    jest.useFakeTimers();
+    btn('Play').click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    jest.advanceTimersByTime(2500); // 3-2-1
+    return window.__ccfGame.pop;
+  }
+  // Aim at a product ball with a clear path, turn its left neighbour the same colour, and shoot that colour.
+  function setUpShotAtProduct(pop) {
+    let tgt = null;
+    for (let r = 6; r >= 2 && !tgt; r--) pop.grid[r].forEach((b, c) => { if (!tgt && b && b.p) tgt = [r, c]; });
+    const col = pop.grid[tgt[0]][tgt[1]].c;
+    for (let r = tgt[0] + 1; r <= 12; r++) pop.grid[r] = pop.grid[r].map(() => null);
+    pop.grid[tgt[0]][tgt[1] - 1].c = col;
+    pop.ball = col;
+    const x = 20 + tgt[1] * 32 + (tgt[0] % 2 ? 16 : 0);
+    const y = 24 + tgt[0] * 16 * Math.sqrt(3);
+    pop.aim = pop.ang = Math.atan2(446 - y, x - 180);
+  }
+
+  test('strip and intro: products → discount; HUD is PRODUCTS / DISCOUNT / SHOTS; a board with 6 product balls', async () => {
+    await load({ config: POP });
+    expect(strip().textContent).toContain('Play & win extra 15% off');
+    expect(strip().textContent).toContain('Pop & pick · when you pay online');
+    btn('Play').click();
+    expect(card().textContent).toContain('2 products → 5%');
+    expect(card().textContent).toContain('6 products → 15%');
+    expect(document.querySelector('.ccf-pw-hud').textContent).toMatch(/PRODUCTS0\/6DISCOUNT0%SHOTS30/);
+    expect(document.querySelector('canvas.ccf-pw-canvas.is-pop')).not.toBeNull();
+    const pop = window.__ccfGame.pop;
+    expect(pop.grid.flat().filter((b) => b && b.p)).toHaveLength(6);
+  });
+
+  test('a shot pops a group of 3+ with a product in it: the product is picked and a shot is used', async () => {
+    const pop = await startPop({ ok: true, score: 0, percent: 0 });
+    expect(pop.st).toBe('play');
+    setUpShotAtProduct(pop);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(pop.shots).toBe(29);
+    for (let i = 0; i < 80 && pop.fly; i++) jest.advanceTimersByTime(16);
+    expect(pop.got).toBeGreaterThanOrEqual(1);
+    expect(document.querySelector('.ccf-pw-hud').textContent).toContain('SHOTS29');
+  });
+
+  test('swap trades the ball in the shooter with the next one', async () => {
+    const pop = await startPop({ ok: true, score: 0, percent: 0 });
+    pop.ball = 0; pop.next = 2;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }));
+    expect([pop.ball, pop.next]).toEqual([2, 0]);
+  });
+
+  test('picking the last product ends the game: the board clears and the count goes to the server', async () => {
+    const pop = await startPop({ ok: true, score: 6, percent: 15 });
+    pop.got = 5;
+    setUpShotAtProduct(pop);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    for (let i = 0; i < 80 && pop.st === 'play'; i++) jest.advanceTimersByTime(16);
+    expect(pop.st).toBe('over');
+    expect(pop.grid.flat().filter(Boolean)).toHaveLength(0);
+    for (let i = 0; i < 120 && calls.length < 2; i++) { jest.advanceTimersByTime(16); await Promise.resolve(); }
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(calls[1].path).toBe('/finish');
+    expect(calls[1].body.score).toBeGreaterThanOrEqual(6);
+    expect(card().textContent).toContain('You picked all 6 products!');
+    expect(card().textContent).toContain('Extra 15% off');
+  });
+
+  test('out of shots with no product: no prize, try again', async () => {
+    const pop = await startPop({ ok: true, score: 0, percent: 0 });
+    pop.shots = 1;
+    pop.aim = pop.ang = 0.5;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    for (let i = 0; i < 200 && calls.length < 2; i++) { jest.advanceTimersByTime(16); await Promise.resolve(); }
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(calls[1]).toMatchObject({ path: '/finish', body: { roundId: RID } });
+    expect(card().textContent).toContain('Products picked');
+    expect(card().textContent).toContain('Pick 2 products for 5% off.');
+  });
+});
+
+describe('Deliver the order (phase 113)', () => {
+  const TRUCK = { ...CFG, game: 'truck', duration: 0, topPercent: 15, truckPrizes: { first: 5, half: 10, warehouse: 15 } };
+  const RID = 'b'.repeat(32);
+  async function startTruck(finish) {
+    await load({ config: TRUCK, reply: { '/start': { ok: true, roundId: RID, game: 'truck', duration: 0, playsLeft: 2 }, '/finish': finish } });
+    btn('Play').click();
+    jest.useFakeTimers();
+    btn('Play').click();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    jest.advanceTimersByTime(2500); // 3-2-1
+    return window.__ccfGame.truck;
+  }
+
+  test('strip and intro: the 3 stops with the seller\'s discounts; HUD is DELIVERED / DISCOUNT / STARS; ◀ ▶ buttons', async () => {
+    await load({ config: TRUCK });
+    expect(strip().textContent).toContain('Play & win extra 15% off');
+    expect(strip().textContent).toContain('Deliver your order · when you pay online');
+    btn('Play').click();
+    expect(card().textContent).toContain('Deliver the');
+    expect(card().textContent).toContain('First stop → 5%');
+    expect(card().textContent).toContain('Half way → 10%');
+    expect(card().textContent).toContain('Warehouse → 15%');
+    expect(document.querySelector('.ccf-pw-hud').textContent).toMatch(/DELIVERED0%DISCOUNT0%STARS0/);
+    expect(document.querySelector('canvas.ccf-pw-canvas.is-truck')).not.toBeNull();
+    expect(document.querySelectorAll('.ccf-pw-padbtn')).toHaveLength(2);
+  });
+
+  test('steering: buttons, arrow keys and the pointer move the truck between the 3 lanes', async () => {
+    const truck = await startTruck({ ok: true, score: 0, percent: 0 });
+    expect(truck.st).toBe('play');
+    expect(truck.lane).toBe(1);
+    document.querySelector('[aria-label="Move left"]').dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
+    expect(truck.lane).toBe(0);
+    document.querySelector('[aria-label="Move left"]').dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
+    expect(truck.lane).toBe(0);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(truck.lane).toBe(1);
+    const cv = document.querySelector('canvas.ccf-pw-canvas');
+    cv.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 480 });
+    const mv = new Event('pointermove', { bubbles: true }); mv.clientX = 350;
+    cv.dispatchEvent(mv);
+    expect(truck.lane).toBe(2);
+  });
+
+  test('a star counts; a gift box gives a shield that saves one crash', async () => {
+    const truck = await startTruck({ ok: true, score: 0, percent: 0 });
+    truck.items.push({ kind: 'star', lane: truck.lane, y: 360 });
+    jest.advanceTimersByTime(16);
+    expect(truck.stars).toBe(1);
+    expect(document.querySelector('.ccf-pw-hud').textContent).toContain('STARS1');
+    truck.items.push({ kind: 'gift', lane: truck.lane, y: 360 });
+    jest.advanceTimersByTime(16);
+    expect(truck.shield).toBe(true);
+    truck.cars.push({ lane: truck.lane, x: truck.x, y: 372, bike: false, v: 0, col: '#000' });
+    jest.advanceTimersByTime(16);
+    expect(truck.shield).toBe(false);
+    expect(truck.st).toBe('play');
+  });
+
+  test('a crash after half way sends the progress; the server reply decides the win', async () => {
+    const truck = await startTruck({ ok: true, score: 60, percent: 10 });
+    truck.dist = 5200 * 0.6;
+    truck.cars = [];
+    truck.items = [];
+    truck.cars.push({ lane: truck.lane, x: truck.x, y: 372, bike: true, v: 0, col: '#000' });
+    jest.advanceTimersByTime(16);
+    expect(truck.st).toBe('over');
+    jest.advanceTimersByTime(700);
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(calls[1]).toMatchObject({ path: '/finish', body: { roundId: RID, score: 60 } });
+    expect(card().textContent).toContain('half way');
+    expect(card().textContent).toContain('Extra 10% off');
+  });
+
+  test('a crash before the first stop: no prize, try again', async () => {
+    const truck = await startTruck({ ok: true, score: 5, percent: 0 });
+    truck.cars.push({ lane: truck.lane, x: truck.x, y: 372, bike: false, v: 0, col: '#000' });
+    jest.advanceTimersByTime(16);
+    jest.advanceTimersByTime(700);
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(card().textContent).toContain('Crash! You delivered');
+    expect(card().textContent).toContain('Reach the first stop for 5% off.');
   });
 });
 

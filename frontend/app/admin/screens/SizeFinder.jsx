@@ -983,7 +983,7 @@ const LAYOUT_CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap');
 .sf-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:20px;align-items:start}
 .sf-layout{min-height:100vh}
-.sf-layout.is-off{grid-template-columns:minmax(0,860px);justify-content:center;min-height:0}
+.sf-layout.is-off{grid-template-columns:minmax(0,1fr);min-height:0}
 .sf-main{display:flex;flex-direction:column;gap:16px;min-width:0;padding-bottom:40px}
 .sf-side{position:sticky;top:16px;min-width:0;overflow:visible}
 .sf-fit{transform-origin:top left}

@@ -1,0 +1,221 @@
+'use strict';
+
+/**
+ * Phase 113 — phone OTP on the COD form + the shopper's saved address on the same store.
+ * - The seller turns it on (all COD orders, or orders of ₹X and above). SMS are paid by the app: each paid
+ *   plan includes `otpPerMonth` codes (utils/plans.js).
+ * - A correct code gives a token; the order sends it back so the order is marked "phone verified".
+ * - The OTP never blocks an order: no SMS, no code or Skip -> the order goes through as "phone not verified".
+ * - The saved address comes back only after a correct code for that phone on that store.
+ * Never logs phones, codes or addresses.
+ */
+const crypto = require('crypto');
+const Store = require('../models/Store');
+const CodOtp = require('../models/CodOtp');
+const CodOtpSettings = require('../models/CodOtpSettings');
+const SavedAddress = require('../models/SavedAddress');
+const { PLANS, tierOf } = require('./plans');
+const { checkCodPhone } = require('./codChecks');
+const { smsReady, sendOtpSms } = require('./sms');
+
+const CODE_MINUTES = 10;
+const RESEND_SECONDS = 30;
+const MAX_PER_PHONE_HOUR = 5;
+const MAX_TRIES = 5;
+const TOKEN_MINUTES = 60;
+const IP_LIMIT = 10; // sends per shop + browser IP per hour (stops one visitor using up the plan's SMS)
+
+const DEFAULTS = Object.freeze({ enabled: false, mode: 'above', above: 500 });
+
+function monthKey(now = new Date()) {
+  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function quotaOf(store) {
+  return (store && PLANS[tierOf(store)].otpPerMonth) || 0;
+}
+
+/** Form body -> { ok, settings } | { ok: false, error }. */
+function sanitizeSettings(input = {}) {
+  const enabled = input.enabled === true;
+  const mode = input.mode === 'all' ? 'all' : 'above';
+  const above = Number(input.above);
+  if (mode === 'above' && (!Number.isInteger(above) || above < 1 || above > 1000000)) {
+    return { ok: false, error: 'Enter an order amount from ₹1 to ₹10,00,000, in whole rupees.' };
+  }
+  return { ok: true, settings: { enabled, mode, above: mode === 'above' ? above : (Number.isInteger(above) && above > 0 ? above : 500) } };
+}
+
+async function getSettings(shopDomain) {
+  const s = await CodOtpSettings.findOne({ shopDomain }).lean();
+  return {
+    enabled: !!(s && s.enabled),
+    mode: (s && s.mode) || DEFAULTS.mode,
+    above: (s && s.above) || DEFAULTS.above,
+    used: s && s.usageMonth === monthKey() ? s.usageSent || 0 : 0,
+  };
+}
+
+async function saveSettings(shopDomain, settings) {
+  await CodOtpSettings.updateOne(
+    { shopDomain },
+    { $set: { ...settings, updatedAt: new Date() }, $setOnInsert: { shopDomain } },
+    { upsert: true },
+  );
+  return getSettings(shopDomain);
+}
+
+/** For the COD form: { mode, above } when OTP is on and can be sent, else null. */
+async function formBoot(shopDomain) {
+  try {
+    if (!smsReady()) return null;
+    const store = await Store.findOne({ shopDomain }).lean();
+    const quota = quotaOf(store);
+    if (!quota) return null;
+    const s = await getSettings(shopDomain);
+    if (!s.enabled || s.used >= quota) return null;
+    return { mode: s.mode, above: s.mode === 'above' ? s.above : 0 };
+  } catch (err) {
+    console.warn('[otp] form settings skipped:', err.message);
+    return null;
+  }
+}
+
+/** Takes one OTP from this month's plan quota. -> true when there was one left. */
+async function reserveOne(shopDomain, quota, now = new Date()) {
+  const month = monthKey(now);
+  const inMonth = await CodOtpSettings.findOneAndUpdate(
+    { shopDomain, enabled: true, usageMonth: month, usageSent: { $lt: quota } },
+    { $inc: { usageSent: 1 } },
+  );
+  if (inMonth) return true;
+  const fresh = await CodOtpSettings.updateOne(
+    { shopDomain, enabled: true, usageMonth: { $ne: month } },
+    { $set: { usageMonth: month, usageSent: 1 } },
+  );
+  return fresh.modifiedCount === 1;
+}
+
+async function giveBack(shopDomain) {
+  await CodOtpSettings.updateOne({ shopDomain, usageSent: { $gt: 0 } }, { $inc: { usageSent: -1 } }).catch(() => {});
+}
+
+function hashCode(shopDomain, phone, code) {
+  const secret = process.env.SHOPIFY_API_SECRET || process.env.APP_CREDENTIALS_KEY || 'ccf-otp';
+  return crypto.createHmac('sha256', secret).update(`${shopDomain}|${phone}|${code}`).digest('hex');
+}
+
+// In-memory per (shop, IP) limit. Good enough for one backend instance; the plan quota is the hard cap.
+const ipHits = new Map();
+function ipAllowed(shopDomain, ip, now = Date.now()) {
+  const key = `${shopDomain}|${ip || '-'}`;
+  const list = (ipHits.get(key) || []).filter((t) => now - t < 60 * 60 * 1000);
+  if (list.length >= IP_LIMIT) { ipHits.set(key, list); return false; }
+  list.push(now);
+  ipHits.set(key, list);
+  if (ipHits.size > 5000) ipHits.clear();
+  return true;
+}
+
+/** Indian mobile only (the SMS route). -> '+91XXXXXXXXXX' or ''. */
+function otpPhone(raw) {
+  const p = checkCodPhone(raw);
+  return p.ok && /^\+91[6-9]\d{9}$/.test(p.phone) ? p.phone : '';
+}
+
+/**
+ * Sends a code. -> { ok: true, resendIn } | { ok: false, code, error, wait? }
+ * codes: OFF, PHONE, TOO_SOON, TOO_MANY, SMS_FAILED
+ */
+async function sendCode({ shopDomain, phone: rawPhone, ip, now = new Date() }) {
+  const phone = otpPhone(rawPhone);
+  if (!phone) return { ok: false, code: 'PHONE', error: 'Enter a valid 10-digit Indian mobile number.' };
+  if (!(await formBoot(shopDomain))) return { ok: false, code: 'OFF', error: 'OTP is not available right now. You can place your order without it.' };
+
+  const last = await CodOtp.findOne({ shopDomain, phone }).sort({ createdAt: -1 }).lean();
+  if (last) {
+    const wait = Math.ceil((last.createdAt.getTime() + RESEND_SECONDS * 1000 - now.getTime()) / 1000);
+    if (wait > 0) return { ok: false, code: 'TOO_SOON', wait, error: `Please wait ${wait} seconds to get a new code.` };
+  }
+  const lastHour = await CodOtp.countDocuments({ shopDomain, phone, createdAt: { $gt: new Date(now.getTime() - 60 * 60 * 1000) } });
+  if (lastHour >= MAX_PER_PHONE_HOUR || !ipAllowed(shopDomain, ip, now.getTime())) {
+    return { ok: false, code: 'TOO_MANY', error: 'Too many codes asked. You can place your order without the OTP.' };
+  }
+
+  const store = await Store.findOne({ shopDomain }).lean();
+  if (!(await reserveOne(shopDomain, quotaOf(store), now))) {
+    return { ok: false, code: 'OFF', error: 'OTP is not available right now. You can place your order without it.' };
+  }
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  await CodOtp.create({
+    shopDomain, phone, codeHash: hashCode(shopDomain, phone, code),
+    expiresAt: new Date(now.getTime() + CODE_MINUTES * 60 * 1000), createdAt: now,
+  });
+  const sent = await sendOtpSms(phone, code);
+  if (!sent) {
+    await giveBack(shopDomain);
+    await CodOtp.deleteMany({ shopDomain, phone, createdAt: now }).catch(() => {});
+    return { ok: false, code: 'SMS_FAILED', error: 'We could not send the code. You can place your order without it.' };
+  }
+  return { ok: true, resendIn: RESEND_SECONDS };
+}
+
+/**
+ * Checks a code. -> { ok: true, token, saved: {name,email,address,city,pincode}|null } | { ok: false, code, error }
+ * codes: PHONE, EXPIRED, WRONG, TOO_MANY
+ */
+async function verifyCode({ shopDomain, phone: rawPhone, code, now = new Date() }) {
+  const phone = otpPhone(rawPhone);
+  if (!phone) return { ok: false, code: 'PHONE', error: 'Enter a valid 10-digit Indian mobile number.' };
+  const row = await CodOtp.findOne({ shopDomain, phone, verifiedAt: null }).sort({ createdAt: -1 });
+  if (!row || row.expiresAt < now) return { ok: false, code: 'EXPIRED', error: 'This code has expired. Tap Resend code.' };
+  if (row.attempts >= MAX_TRIES) return { ok: false, code: 'TOO_MANY', error: 'Too many wrong codes. Tap Resend code, or place your order without it.' };
+
+  const given = hashCode(shopDomain, phone, String(code || '').replace(/\D/g, ''));
+  const same = given.length === row.codeHash.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(row.codeHash));
+  if (!same) {
+    row.attempts += 1;
+    await row.save();
+    const left = MAX_TRIES - row.attempts;
+    return { ok: false, code: left > 0 ? 'WRONG' : 'TOO_MANY', error: left > 0 ? 'Wrong code. Please check the SMS and try again.' : 'Too many wrong codes. Tap Resend code, or place your order without it.' };
+  }
+
+  row.verifiedAt = now;
+  row.token = crypto.randomBytes(24).toString('hex');
+  await row.save();
+  const s = await SavedAddress.findOne({ shopDomain, phone }).lean();
+  const saved = s ? { name: s.name, email: s.email, address: s.address, city: s.city, pincode: s.pincode } : null;
+  return { ok: true, token: row.token, saved };
+}
+
+/** Order time: was this phone verified on this store in the last hour? */
+async function phoneVerifiedFor({ shopDomain, phone: rawPhone, token, now = new Date() }) {
+  const phone = otpPhone(rawPhone);
+  if (!phone || !token || typeof token !== 'string' || token.length !== 48) return false;
+  const row = await CodOtp.findOne({ shopDomain, phone, token, verifiedAt: { $gt: new Date(now.getTime() - TOKEN_MINUTES * 60 * 1000) } }).lean();
+  return !!row;
+}
+
+/** Was the OTP due for this order (so a missing check is shown to the seller)? */
+async function otpDue(shopDomain, total) {
+  const boot = await formBoot(shopDomain);
+  if (!boot) return false;
+  return boot.mode === 'all' || Number(total) >= boot.above;
+}
+
+/** After an order with a verified phone: keep the details for next time (same store only). */
+async function saveAddress({ shopDomain, phone: rawPhone, name, email, address, city, pincode }) {
+  const phone = otpPhone(rawPhone);
+  if (!phone) return;
+  const clip = (v, n) => String(v || '').trim().slice(0, n);
+  await SavedAddress.updateOne(
+    { shopDomain, phone },
+    { $set: { name: clip(name, 120), email: clip(email, 200), address: clip(address, 600), city: clip(city, 80), pincode: clip(pincode, 10), updatedAt: new Date() } },
+    { upsert: true },
+  ).catch((err) => console.warn('[otp] address not saved:', err.message));
+}
+
+module.exports = {
+  sanitizeSettings, getSettings, saveSettings, formBoot, sendCode, verifyCode, phoneVerifiedFor, otpDue, saveAddress,
+  quotaOf, monthKey, otpPhone, DEFAULTS, _ipHits: ipHits,
+};

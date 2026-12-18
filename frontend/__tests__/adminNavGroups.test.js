@@ -62,3 +62,28 @@ test('WhatsApp tab shows only when sending is on for the store, or when you are 
   expect(labels({})).toEqual(['Sent messages', 'Automation', 'Queue', 'Email templates', 'Activity']);
   expect(visibleTabs(null)).toEqual([]);
 });
+
+test('Phase 116: no unreachable pages; widget pages keep full width when off; Popup has a title; one push count', () => {
+  const ex = (p) => fs.existsSync(path.join(ADMIN, p));
+  expect(['signals', 'insights', 'journey', 'screens/Insights.jsx', 'screens/Journey.jsx', 'screens/WhatToActOn.jsx'].some(ex)).toBe(false);
+  expect(fs.readFileSync(path.join(ADMIN, 'screens/Onboarding.jsx'), 'utf8')).toContain("actionTarget: 'automation'");
+  for (const f of ['PlayWin', 'BackInStock', 'SizeFinder']) {
+    expect(fs.readFileSync(path.join(ADMIN, `screens/${f}.jsx`), 'utf8')).not.toMatch(/is-off\{grid-template-columns:minmax\(0,\d+px\)/);
+  }
+  const st = fs.readFileSync(path.join(ADMIN, 'screens/Settings.jsx'), 'utf8');
+  expect(st).not.toContain("clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>Popup</h1>");
+  expect(st).toContain('ps.value?.subscribers');
+  // Phase 116c: popup switch is in the title row, no separate "Popup is on" card.
+  expect(st).toContain('{popupMode ? popupSwitch : null}');
+  expect(st).not.toContain('popupSwitchCard');
+  expect(st).toContain("<div style={popupMode ? undefined : { maxWidth: '960px', margin: '0 auto' }}>");
+  expect(st).not.toContain('reachable browsers');
+  expect(fs.readFileSync(path.join(ADMIN, 'activity/ActivityScreen.jsx'), 'utf8')).toContain('comes back after one of your messages');
+});
+
+test('Phase 116d: gallery thumbs centre the button words and each border frame has its own path id', () => {
+  const st = fs.readFileSync(path.join(ADMIN, 'screens/Settings.jsx'), 'utf8');
+  expect(st).not.toContain('id="ccfp-border-path"');
+  expect(st).toContain("href={'#' + pathId}");
+  expect(st).toMatch(/const look = \{ textAlign: 'center'/);
+});

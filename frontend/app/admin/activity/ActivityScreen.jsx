@@ -272,7 +272,7 @@ export default function ActivityScreen({ shop, initialType, initialFrom, initial
           ) : (
             <EmptyState
               title="No activity in this period"
-              text="Visits, carts, checkouts and sign-ups from your store show up here as they happen."
+              text="When a shopper comes back after one of your messages and adds to cart, checks out or buys, it shows up here."
               action={shop ? { label: 'Open your store', href: `https://${shop}`, external: true } : undefined}
             />
           )
