@@ -19,6 +19,7 @@ const CodOrder = require('../models/CodOrder');
 const Store = require('../models/Store');
 const { shopifyGraphQL } = require('../utils/shopifyGraphQL');
 const { refreshAccessTokenIfNeeded } = require('../utils/shopify');
+const { refreshStoreCurrency } = require('../utils/storeCurrency');
 const cso = require('./codShopifyOrder');
 
 const ATTR = '_ccf_advance';
@@ -27,6 +28,9 @@ const ABANDON_MS = 24 * 3600e3;
 const CLEANUP_PER_TICK = 5;
 const CLEANUP_TRIES = 3;
 const SHOPPER_TIMEOUT_MS = 8000;
+// Phase AR9b: the store currency check before the checkout waits at most this long (usually skipped: the form
+// asked Shopify a moment ago).
+const CURRENCY_TIMEOUT_MS = 2500;
 const UNAVAILABLE = 'Part payment is not available right now. Please choose Pay all on delivery.';
 // The CodOrder fields kept on the row until the order arrives.
 const ORDER_KEYS = ['name', 'phone', 'email', 'address', 'city', 'pincode', 'productName', 'productPrice', 'quantity',
@@ -110,10 +114,11 @@ async function createDraft(gql, input, data, currency) {
  */
 async function start({ store, data, advance, now = new Date() }) {
   const shop = store.shopDomain;
-  const currency = currencyOf(store.currencyCode);
   let token = null;
   try { token = await refreshAccessTokenIfNeeded(store); } catch (_) { token = null; }
   if (!token) return { ok: false, status: 503, error: UNAVAILABLE };
+  // Phase AR9b: the checkout must be in the store's current currency, even if it changed after install.
+  const currency = currencyOf(await refreshStoreCurrency(store, async () => token, { timeout: CURRENCY_TIMEOUT_MS }));
   const gql = (q, v) => shopifyGraphQL(shop, token, q, v, { timeout: SHOPPER_TIMEOUT_MS });
 
   const order = {};

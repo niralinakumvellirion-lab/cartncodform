@@ -9,6 +9,7 @@ const DiscountConfig = require('../models/DiscountConfig');
 const { sendNewCodOrderEmail } = require('../utils/email');
 const { sendPushToStore } = require('../utils/pushNotification');
 const { verifyProxySignature, refreshAccessTokenIfNeeded } = require('../utils/shopify');
+const { refreshStoreCurrency } = require('../utils/storeCurrency');
 const { isAtLimit, newSubscriberBlocked, SUBSCRIBER_LIMIT_BODY } = require('../utils/planUsage');
 const { getSettings: getPrepaidSettings, offerAllowed: prepaidAllowed, createPrepaidCheckout, resolveProduct } = require('../utils/prepaidOffer');
 const { codOrderMoney } = require('../services/codPricing');
@@ -39,6 +40,9 @@ const { borderOfferWords, pickBorderOffer } = require('../utils/borderOffer');
 const { resolveProductBoxColors } = require('../utils/productBoxColors');
 const { checkCodContact, checkPincode } = require('../utils/codChecks');
 const fakeOrderCheck = require('../utils/fakeOrderCheck');
+
+// Phase AR9b: the COD form waits at most this long for Shopify's answer about the store currency.
+const FORM_CURRENCY_TIMEOUT_MS = 2500;
 
 /**
  * Escape a string for safe interpolation into HTML text / attribute context.
@@ -604,10 +608,18 @@ router.get('/cod-form', async (req, res) => {
   } catch (_) { /* keep defaults */ }
 
   // The store's currency (ISO code) for every amount on the form; INR when not known yet.
+  // Phase AR9b: asked from Shopify again at most every 5 minutes per shop, so a store that changed its currency
+  // after install shows the right one (the token fields are only read to make that call).
   let currency = 'INR';
   try {
-    const cs = await Store.findOne({ shopDomain: shop }).select('currencyCode').lean();
-    if (cs && /^[A-Z]{3}$/.test(cs.currencyCode || '')) currency = cs.currencyCode;
+    const cs = await Store.findOne({ shopDomain: shop })
+      .select('shopDomain currencyCode subscriptionStatus accessToken accessTokenExpiresAt refreshToken refreshTokenExpiresAt onlineAccessToken onlineTokenExpiresAt')
+      .lean();
+    let code = cs && cs.currencyCode;
+    if (cs && cs.accessToken && cs.subscriptionStatus !== 'uninstalled') {
+      code = await refreshStoreCurrency(cs, () => refreshAccessTokenIfNeeded(cs), { timeout: FORM_CURRENCY_TIMEOUT_MS });
+    }
+    if (/^[A-Z]{3}$/.test(code || '')) currency = code;
   } catch (_) { /* INR */ }
 
   // "Pay online and save" offer (Starter plan and above, when the merchant turned it on).

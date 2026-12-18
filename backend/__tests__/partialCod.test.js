@@ -47,6 +47,8 @@ const CodOrder = require('../models/CodOrder');
 const PartialCod = require('../models/PartialCod');
 const AdvanceCheckout = require('../models/AdvanceCheckout');
 const { shopifyGraphQL } = require('../utils/shopifyGraphQL');
+const { fetchShopInfo } = require('../utils/shopify');
+const { _lastRecheck } = require('../utils/storeCurrency');
 const { sendNewCodOrderEmail } = require('../utils/email');
 const { queueOrderConfirmation } = require('../services/whatsappAutomation');
 const pc = require('../utils/partialCod');
@@ -122,6 +124,8 @@ beforeEach(async () => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
   pc._resetRateLimits();
+  _lastRecheck.clear();
+  fetchShopInfo.mockImplementation(async () => ({ currencyCode: null })); // Shopify gives no currency: the saved one
   calls = [];
   plus = false;
   draftReply = () => ({ draftOrder: { id: 'gid://shopify/DraftOrder/77', invoiceUrl: INVOICE }, userErrors: [] });
@@ -577,6 +581,84 @@ describe('COD form page', () => {
     const h = await html();
     const m = /<script>([\s\S]*?)<\/script>/.exec(h);
     expect(() => new Function(m[1])).not.toThrow(); // eslint-disable-line no-new-func
+  });
+});
+
+describe('Phase AR9b — a store currency changed after install is asked from Shopify again', () => {
+  const usdAgain = () => fetchShopInfo.mockImplementation(async () => ({ currencyCode: 'USD' }));
+  const saved = async () => (await Store.findOne({ shopDomain: SHOP }).lean()).currencyCode;
+
+  it('the COD form shows the store\'s current currency and saves it', async () => {
+    await starter({ currencyCode: 'INR' });
+    await settings();
+    usdAgain();
+    const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Choli', price: '20', productId: PID });
+    const h = await (await fetch(`${base}/apps/cartncodform/cod-form?${q}`)).text();
+    expect(h).toContain('"currency":"USD"');
+    expect(fetchShopInfo).toHaveBeenCalledWith(SHOP, 'offline-tok', { timeout: 2500 });
+    expect(await saved()).toBe('USD');
+  });
+
+  it('the advance checkout is made in the current currency', async () => {
+    await starter({ currencyCode: 'INR' });
+    await settings();
+    usdAgain();
+    const r = await order({ payAdvance: true });
+    expect(r.status).toBe(200);
+    const input = call('CcfAdvanceDraft').vars.input;
+    expect(input.lineItems[0].originalUnitPriceWithCurrency).toEqual({ amount: '99.00', currencyCode: 'USD' });
+    expect(input.shippingLine.priceWithCurrency.currencyCode).toBe('USD');
+    expect(await saved()).toBe('USD');
+  });
+
+  it('the advance order edit uses the current currency', async () => {
+    await starter({ currencyCode: 'INR' });
+    await CodOrder.create({
+      shopDomain: SHOP, name: 'Asha Patel', phone: '9825031847', address: 'Street 1', pincode: '380015',
+      productName: 'Choli', productPrice: 1000, quantity: 1, productId: PID, variantId: VID, total: 900,
+      discount: { source: 'code', code: 'SAVE10', percent: 10, amount: 100 }, advance: { amount: 99 }, status: 'pending',
+      shopify: { status: 'pending', mode: 'edit', orderId: ORDER_GID, orderNumber: '9001', orderName: '#1005', nextTryAt: new Date(0) },
+    });
+    usdAgain();
+    expect((await cso.processCodShopifyOrders()).created).toBe(1);
+    expect(call('CcfEditDiscount').vars.discount.fixedValue.currencyCode).toBe('USD');
+    expect(call('CcfEditCommit').vars.staffNote).toContain('$801.00');
+  });
+
+  it('the Partial COD settings page returns the current currency', async () => {
+    await starter({ currencyCode: 'INR' });
+    usdAgain();
+    const r = await req('GET', `/api/partial-cod/${SHOP}`);
+    expect(r.body.currency).toBe('USD');
+  });
+
+  it('asked at most once every 5 minutes per store', async () => {
+    await starter({ currencyCode: 'INR' });
+    await settings();
+    usdAgain();
+    const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Choli', price: '20', productId: PID });
+    await fetch(`${base}/apps/cartncodform/cod-form?${q}`);
+    await order({ payAdvance: true });
+    await req('GET', `/api/partial-cod/${SHOP}`);
+    expect(fetchShopInfo).toHaveBeenCalledTimes(1);
+  });
+
+  it('an uninstalled store\'s form asks nothing and keeps the saved currency', async () => {
+    await starter({ currencyCode: 'INR', subscriptionStatus: 'uninstalled' });
+    usdAgain();
+    const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Choli', price: '20', productId: PID });
+    const h = await (await fetch(`${base}/apps/cartncodform/cod-form?${q}`)).text();
+    expect(h).toContain('"currency":"INR"');
+    expect(fetchShopInfo).not.toHaveBeenCalled();
+  });
+
+  it('Shopify not answering keeps the saved currency', async () => {
+    await starter({ currencyCode: 'INR' });
+    await settings();
+    fetchShopInfo.mockImplementation(async () => ({ currencyCode: null }));
+    const r = await order({ payAdvance: true });
+    expect(r.status).toBe(200);
+    expect(call('CcfAdvanceDraft').vars.input.lineItems[0].originalUnitPriceWithCurrency.currencyCode).toBe('INR');
   });
 });
 

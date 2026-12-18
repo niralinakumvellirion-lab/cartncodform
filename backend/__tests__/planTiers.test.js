@@ -11,6 +11,7 @@ jest.mock('../utils/shopify', () => ({
   verifyProxySignature: (q) => q && q.signature === 'valid',
   verifyWebhookHmac: jest.fn(() => true),
   refreshAccessTokenIfNeeded: jest.fn(async () => 'fresh-tok'),
+  fetchShopInfo: jest.fn(async () => ({ currencyCode: null })), // no real Shopify call (phase AR9b)
 }));
 jest.mock('../middleware/requireOwner', () => {
   const Store = require('../models/Store');
@@ -340,6 +341,20 @@ describe('GET /api/billing/:shop/usage', () => {
     expect(refreshPlan).toHaveBeenCalledTimes(1);
     expect(body.tier).toBe('growth');
     expect(body.usage.codOrders.limit).toBeNull();
+  });
+
+  it('phase AR9b: a store saved as INR that sells in USD again gets USD (asked at most every 5 minutes)', async () => {
+    const { fetchShopInfo } = require('../utils/shopify');
+    require('../utils/storeCurrency')._lastRecheck.clear();
+    fetchShopInfo.mockClear();
+    fetchShopInfo.mockResolvedValueOnce({ currencyCode: 'USD' });
+    await makeStore(SHOP, { plan: 'pro', planTier: 'starter', planCheckedAt: new Date(), currencyCode: 'INR' });
+    let body = await (await fetch(`${base}/api/billing/${SHOP}/usage`)).json();
+    expect(body.currency).toBe('USD');
+    expect(fetchShopInfo).toHaveBeenCalledWith(SHOP, 'fresh-tok', { timeout: 5000 });
+    body = await (await fetch(`${base}/api/billing/${SHOP}/usage`)).json();
+    expect(body.currency).toBe('USD');
+    expect(fetchShopInfo).toHaveBeenCalledTimes(1);
   });
 });
 

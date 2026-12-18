@@ -111,4 +111,24 @@ describe('Phase 111b — refreshStoreCurrency (the seller changed the store curr
     shopify.fetchShopInfo.mockRejectedValue(new Error('down'));
     expect(await refreshStoreCurrency(store, async () => 'tok')).toBe('USD');
   });
+
+  it('Phase AR9b: a store saved as INR that sells in USD again is updated; the timeout reaches Shopify', async () => {
+    const store = await Store.create({ shopDomain: SHOP, accessToken: 't', currencyCode: 'INR' });
+    shopify.fetchShopInfo.mockResolvedValue({ currencyCode: 'USD' });
+    expect(await refreshStoreCurrency(store, async () => 'tok', { timeout: 2500 })).toBe('USD');
+    expect(shopify.fetchShopInfo).toHaveBeenCalledWith(SHOP, 'tok', { timeout: 2500 });
+    expect((await Store.findOne({ shopDomain: SHOP }).lean()).currencyCode).toBe('USD');
+  });
+
+  it('Phase AR9b: no token -> no Shopify call, the saved currency', async () => {
+    const store = await Store.create({ shopDomain: SHOP, accessToken: 't', currencyCode: 'INR' });
+    expect(await refreshStoreCurrency(store, async () => null)).toBe('INR');
+    expect(shopify.fetchShopInfo).not.toHaveBeenCalled();
+  });
+
+  it('Phase AR9b: nothing saved and Shopify answers -> saved', async () => {
+    const store = await Store.create({ shopDomain: SHOP, accessToken: 't' });
+    shopify.fetchShopInfo.mockResolvedValue({ currencyCode: 'EUR' });
+    expect(await refreshStoreCurrency(store, async () => 'tok')).toBe('EUR');
+  });
 });
