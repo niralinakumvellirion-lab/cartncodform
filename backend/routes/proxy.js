@@ -8,13 +8,14 @@ const Store = require('../models/Store');
 const DiscountConfig = require('../models/DiscountConfig');
 const { sendNewCodOrderEmail } = require('../utils/email');
 const { sendPushToStore } = require('../utils/pushNotification');
-const { verifyProxySignature } = require('../utils/shopify');
+const { verifyProxySignature, refreshAccessTokenIfNeeded } = require('../utils/shopify');
 const { isAtLimit, newSubscriberBlocked, SUBSCRIBER_LIMIT_BODY } = require('../utils/planUsage');
-const { getSettings: getPrepaidSettings, offerAllowed: prepaidAllowed, createPrepaidCheckout } = require('../utils/prepaidOffer');
+const { getSettings: getPrepaidSettings, offerAllowed: prepaidAllowed, createPrepaidCheckout, resolveProduct } = require('../utils/prepaidOffer');
 const { codOrderMoney } = require('../services/codPricing');
 const { markCodFormSeen } = require('../utils/codFormSeen');
 const codOtp = require('../utils/codOtp');
-const { formBoot: partialCodBoot, createAdvanceOrder, advanceForOrder } = require('../utils/partialCod');
+const { formBoot: partialCodBoot, liveConfig: partialLiveConfig, computeAdvance, advanceRequired, rateCheck: advanceRateCheck } = require('../utils/partialCod');
+const advanceCheckout = require('../services/advanceCheckout');
 
 // Readable text on the prepaid button: dark text on a light colour, white otherwise.
 function textOn(hex) {
@@ -624,7 +625,7 @@ router.get('/cod-form', async (req, res) => {
     }
   } catch (_) { /* no offer */ }
 
-  // Phase 111 — Partial COD (advance online with the seller's Razorpay); null when off. No keys in here.
+  // Partial COD: the advance rules, or null when off. Phase AR9: the advance is paid at Shopify checkout.
   const partialBoot = await partialCodBoot(shop);
   // Phase 113 — phone OTP ({ mode, above } or null when off / no SMS left).
   const otpBoot = await codOtp.formBoot(shop);
@@ -1243,11 +1244,9 @@ ${poColors ? `  /* post-order colour overrides */
   }
 
   // ── Partial COD (must match backend/utils/partialCod.computeAdvance / advanceRequired) ──────
-  // The server works the amount out again from the Shopify price; the Razorpay popup shows its number.
+  // The server works the amount out again from the Shopify price; Shopify checkout takes the advance.
   var PC = BOOT.partial;
   var pcBox = document.getElementById('ccf-pc');
-  var pcPaid = null; // the Razorpay ids once the advance is paid (a retry of the order reuses them)
-  var PC_UNAVAILABLE = 'Part payment is not available right now. Please choose Pay all on delivery.';
   function pcTotal() {
     var qty = ppQty();
     var price = Number(BOOT.price) || 0;
@@ -1271,90 +1270,26 @@ ${poColors ? `  /* post-order colour overrides */
     return !!r && r.value === 'partial';
   }
   function pcButtonText() {
-    if (pcPaid) btn.textContent = 'Place order';
-    else if (pcChosen()) btn.textContent = 'Pay ' + ccfMoney(pcAdvance(pcTotal()), true) + ' & place order';
+    if (pcChosen()) btn.textContent = 'Pay ' + ccfMoney(pcAdvance(pcTotal()), true) + ' & place order';
     else btn.textContent = 'Place order \\u00b7 Pay on delivery';
     var noAdv = document.getElementById('ccf-trust-noadv');
-    if (noAdv) noAdv.hidden = pcChosen() || !!pcPaid;
+    if (noAdv) noAdv.hidden = pcChosen();
   }
   function updatePartial() {
-    if (!PC || !pcBox || pcPaid) return; // once paid, the amount stays
+    if (!PC || !pcBox) return;
     var total = pcTotal();
     var adv = BOOT.productId ? pcAdvance(total) : 0;
     pcBox.hidden = !adv;
     if (adv) {
       var must = pcMust(total);
       document.getElementById('ccf-pc-now').textContent = 'Pay ' + ccfMoney(adv, true) + ' now';
-      document.getElementById('ccf-pc-rest').textContent = 'and ' + ccfMoney(Math.round((total - adv) * 100) / 100, true) + ' in cash on delivery. UPI, card or netbanking.';
+      document.getElementById('ccf-pc-rest').textContent = 'and ' + ccfMoney(Math.round((total - adv) * 100) / 100, true) + ' in cash on delivery.';
       document.getElementById('ccf-pc-full').textContent = ccfMoney(total, true) + ' in cash when it arrives.';
       document.getElementById('ccf-pc-full-opt').hidden = must;
       document.getElementById('ccf-pc-must').hidden = !must;
       if (must) form.querySelector('input[name="ccf-pay"][value="partial"]').checked = true;
     }
     if (!btn.disabled) pcButtonText();
-  }
-  var pcScript = null;
-  function pcLoadScript() {
-    if (window.Razorpay) return Promise.resolve();
-    if (pcScript) return pcScript;
-    pcScript = new Promise(function (resolve, reject) {
-      var s = document.createElement('script');
-      s.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      s.async = true;
-      s.onload = function () { if (window.Razorpay) resolve(); else { pcScript = null; reject(new Error(PC_UNAVAILABLE)); } };
-      s.onerror = function () { pcScript = null; reject(new Error(PC_UNAVAILABLE)); };
-      document.head.appendChild(s);
-    });
-    return pcScript;
-  }
-  function pcFail(msg) {
-    btn.disabled = false;
-    pcButtonText();
-    showError(msg || PC_UNAVAILABLE);
-  }
-  function pcPay(orderBody) {
-    btn.disabled = true;
-    btn.textContent = 'Opening payment\\u2026';
-    var start = fetch('/apps/cartncodform/partial-cod/start', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ productId: BOOT.productId, variantId: BOOT.variantId || null, quantity: orderBody.quantity, discountCode: orderBody.discountCode })
-    }).then(function (r) { return r.json().catch(function () { return {}; }); });
-    Promise.all([start, pcLoadScript()])
-      .then(function (res) {
-        var body = res[0];
-        if (!body || !body.ok || !body.rzpOrderId || !body.keyId) throw new Error((body && body.error) || PC_UNAVAILABLE);
-        var rz = new window.Razorpay({
-          key: body.keyId,
-          order_id: body.rzpOrderId,
-          amount: Math.round(Number(body.amount) * 100),
-          currency: 'INR',
-          name: 'Advance for your order',
-          description: String(BOOT.productName || 'Cash on Delivery order').slice(0, 200),
-          prefill: { name: orderBody.name, contact: orderBody.phone, email: orderBody.email || '' },
-          theme: { color: '#18181b' },
-          handler: function (resp) {
-            pcPaid = {
-              razorpayOrderId: resp.razorpay_order_id,
-              razorpayPaymentId: resp.razorpay_payment_id,
-              razorpaySignature: resp.razorpay_signature
-            };
-            // Paid: the order can no longer change.
-            if (qtyInputEl) qtyInputEl.readOnly = true;
-            if (qtyMinus) qtyMinus.disabled = true;
-            if (qtyPlus) qtyPlus.disabled = true;
-            var radios = form.querySelectorAll('input[name="ccf-pay"]');
-            for (var ri = 0; ri < radios.length; ri++) radios[ri].disabled = true;
-            orderBody.razorpayOrderId = pcPaid.razorpayOrderId;
-            orderBody.razorpayPaymentId = pcPaid.razorpayPaymentId;
-            orderBody.razorpaySignature = pcPaid.razorpaySignature;
-            sendOrder(orderBody);
-          },
-          modal: { ondismiss: function () { if (!pcPaid) pcFail('Payment not finished. Try again, or choose Pay all on delivery.'); } }
-        });
-        rz.open();
-      })
-      .catch(function (err) { pcFail(err && err.message); });
   }
   var pcRadios = form.querySelectorAll('input[name="ccf-pay"]');
   for (var pri = 0; pri < pcRadios.length; pri++) pcRadios[pri].addEventListener('change', function () { if (!btn.disabled) pcButtonText(); });
@@ -1543,15 +1478,8 @@ ${poColors ? `  /* post-order colour overrides */
       discountCode: chosenCode || null,
       otpToken: otpToken || null
     };
-    // Phase 111 — Partial COD: pay the advance in the Razorpay popup first (once; a retry reuses the payment).
-    if (pcPaid) {
-      orderBody.razorpayOrderId = pcPaid.razorpayOrderId;
-      orderBody.razorpayPaymentId = pcPaid.razorpayPaymentId;
-      orderBody.razorpaySignature = pcPaid.razorpaySignature;
-    } else if (pcChosen()) {
-      pcPay(orderBody);
-      return;
-    }
+    // Partial COD (phase AR9): the server makes a Shopify checkout for the advance and the shopper pays there.
+    if (pcChosen()) orderBody.payAdvance = true;
     sendOrder(orderBody);
   });
 
@@ -1590,6 +1518,11 @@ ${poColors ? `  /* post-order colour overrides */
           }
           throw new Error((result.body && result.body.error) || 'Order failed. Please try again.');
         }
+        if (result.body.checkoutUrl) {
+          btn.textContent = 'Opening secure checkout\u2026';
+          try { window.top.location.href = result.body.checkoutUrl; } catch (navErr) { window.location.href = result.body.checkoutUrl; }
+          return;
+        }
         card.innerHTML = '';
         var ok = document.createElement('div');
         ok.className = 'ok';
@@ -1599,10 +1532,7 @@ ${poColors ? `  /* post-order colour overrides */
         var h2 = document.createElement('h2');
         h2.textContent = 'Order placed!';
         var p = document.createElement('p');
-        var paidNow = Number(result.body.advance) || 0;
-        p.textContent = paidNow > 0
-          ? 'Thank you! ' + ccfMoney(paidNow, true) + ' paid online. Pay ' + ccfMoney(Number(result.body.due) || 0, true) + ' in cash when it arrives. We will call or WhatsApp you soon to confirm.'
-          : 'Thank you! We will call or WhatsApp you soon to confirm. Pay in cash when it arrives.';
+        p.textContent = 'Thank you! We will call or WhatsApp you soon to confirm. Pay in cash when it arrives.';
         ok.appendChild(tick);
         ok.appendChild(h2);
         ok.appendChild(p);
@@ -1749,32 +1679,6 @@ router.post('/prepaid-checkout', async (req, res) => {
   }
 });
 
-/**
- * Phase 111 — Partial COD: make the Razorpay order for the advance (utils/partialCod.createAdvanceOrder).
- * POST /apps/cartncodform/partial-cod/start  body: { productId, variantId?, quantity, discountCode? }
- */
-router.post('/partial-cod/start', async (req, res) => {
-  if (!verifyProxySignature(req.query)) {
-    return res.status(403).json({ ok: false, error: 'Invalid signature' });
-  }
-  try {
-    const body = req.body || {};
-    const visitor = String(req.get('x-forwarded-for') || req.ip || '').split(',')[0].trim();
-    const r = await createAdvanceOrder({
-      shop: req.query.shop,
-      productId: body.productId,
-      variantId: body.variantId,
-      quantity: body.quantity,
-      discountCode: body.discountCode,
-      visitor,
-    });
-    return res.status(r.status).json(r.body);
-  } catch (err) {
-    console.error('[partial-cod] start error:', err.message);
-    return res.status(500).json({ ok: false, error: 'Part payment is not available right now. Please choose to pay all on delivery.' });
-  }
-});
-
 // ---------------------------------------------------------------------------
 // Phase 113 — phone OTP on the COD form (utils/codOtp.js). Signed App Proxy; never logs the phone or code.
 // A failure never stops the order: the form lets the shopper continue without the OTP.
@@ -1864,21 +1768,101 @@ router.post('/cod-order', async (req, res) => {
       shop, price: cleanPrice, quantity: cleanQty, productId: req.body.productId, discountCode: req.body.discountCode,
     });
 
-    // Phase 111 — Partial COD: the advance paid online is checked with its Razorpay signature and taken once.
-    // An order that must pay the advance is refused without it.
-    const adv = await advanceForOrder({ shop, total: best.total, body: req.body });
-    if (!adv.ok) return res.status(adv.status).json({ success: false, code: adv.code, error: adv.error });
+    // Partial COD (phase AR9): "Pay advance" goes to Shopify checkout (services/advanceCheckout.js) and the
+    // order is saved when Shopify sends it. An order that must pay the advance cannot skip it.
+    const payAdvance = req.body.payAdvance === true;
+    const partial = await partialLiveConfig(shop).catch(() => null);
+    if (!payAdvance && partial && advanceRequired(partial.settings, best.total)) {
+      return res.status(400).json({ success: false, code: 'ADVANCE_REQUIRED', error: 'Please pay the small advance online to place this order.' });
+    }
+    if (payAdvance && !partial) {
+      return res.status(400).json({ success: false, code: 'ADVANCE_UNAVAILABLE', error: advanceCheckout.UNAVAILABLE });
+    }
 
     // Phase 117 — Fake order check: this phone / address refused a parcel or faked an order before.
-    // 'online' / 'block' stop the cash order (an advance already paid online always goes through).
+    // 'online' / 'block' stop the cash order (a shopper paying the advance online goes on to checkout).
     const risk = await fakeOrderCheck.riskForNewOrder(shop, { phone, address, pincode });
-    if ((risk.action === 'online' || risk.action === 'block') && !(adv.advance.amount > 0)) {
+    if ((risk.action === 'online' || risk.action === 'block') && !payAdvance) {
       return res.status(403).json({ success: false, code: risk.action === 'online' ? 'PAY_ONLINE' : 'COD_BLOCKED', error: fakeOrderCheck.BLOCK_TEXT });
     }
 
     // Phase 113 — phone OTP: true = verified, false = OTP was due but skipped / not sent, null = not asked.
     const verified = await codOtp.phoneVerifiedFor({ shopDomain: shop, phone, token: req.body.otpToken });
     const phoneVerified = verified ? true : ((await codOtp.otpDue(shop, best.total)) ? false : null);
+
+    // Phase D: link the captured email to the phone-anchored profile.
+    const linkProfile = () => {
+      const { upsertProfile } = require('../services/profileService');
+      upsertProfile(shop, { phone: String(phone).trim(), email: cleanEmail || null }, {
+        ...(cleanEmail
+          ? {
+              'channels.email.address': cleanEmail.toLowerCase(),
+              'channels.email.source': 'cod',
+              'channels.email.capturedAt': new Date(),
+            }
+          : {}),
+        lastSeenAt: new Date(),
+      }).catch((err) => console.error('[profile] cod-proxy upsert error:', err.message));
+    };
+
+    if (payAdvance) {
+      const visitor = String(req.get('x-forwarded-for') || req.ip || '').split(',')[0].trim();
+      if (!advanceRateCheck(shop, visitor)) {
+        return res.status(429).json({ success: false, error: 'Too many tries. Please wait a few minutes.' });
+      }
+      const pid = /^\d{1,20}$/.test(String(req.body.productId || '')) ? String(req.body.productId) : '';
+      const vid = /^\d{1,20}$/.test(String(req.body.variantId || '')) ? String(req.body.variantId) : '';
+      const store = await Store.findOne({ shopDomain: shop });
+      // The price comes from Shopify here, never from the browser.
+      let product = null;
+      try {
+        const token = store && pid ? await refreshAccessTokenIfNeeded(store) : null;
+        if (token) product = await resolveProduct(shop, token, pid, vid);
+      } catch (err) {
+        console.error('[advance] product lookup failed:', err.message);
+      }
+      if (!product || !(product.price > 0)) {
+        return res.status(502).json({ success: false, code: 'ADVANCE_UNAVAILABLE', error: advanceCheckout.UNAVAILABLE });
+      }
+      const money = await codOrderMoney({
+        shop, price: product.price, quantity: cleanQty, productId: pid, discountCode: req.body.discountCode,
+      });
+      const advance = computeAdvance(partial.settings, money.best.total);
+      if (!advance) {
+        return res.status(400).json({ success: false, code: 'ADVANCE_UNAVAILABLE', error: 'Part payment is not needed for this order. Please choose Pay all on delivery.' });
+      }
+      const city0 = String(city || '').trim() || contact.city || '';
+      const r = await advanceCheckout.start({
+        store,
+        advance,
+        data: {
+          name: String(name).trim(),
+          phone: String(phone).trim(),
+          email: cleanEmail,
+          address: String(address).trim(),
+          city: city0,
+          pincode: contact.pincode,
+          productName: String(productName || '').trim(),
+          productPrice: product.price,
+          quantity: cleanQty,
+          tierDiscount: money.tierDiscount,
+          discount: { source: money.best.source, code: money.best.code, percent: money.best.percent, amount: money.best.amount },
+          total: money.best.total,
+          phoneVerified,
+          productId: pid,
+          variantId: product.variantId ? String(product.variantId) : vid,
+        },
+      });
+      if (!r.ok) return res.status(r.status).json({ success: false, code: 'ADVANCE_UNAVAILABLE', error: r.error });
+      if (verified) {
+        codOtp.saveAddress({ shopDomain: shop, phone, name, email: cleanEmail, address, city: city0, pincode: contact.pincode });
+      }
+      linkProfile();
+      return res.json({
+        success: true, checkoutUrl: r.url, advance, total: money.best.total,
+        due: Math.max(0, Math.round((money.best.total - advance) * 100) / 100),
+      });
+    }
 
     const order = await CodOrder.create({
       shopDomain: shop,
@@ -1894,7 +1878,6 @@ router.post('/cod-order', async (req, res) => {
       tierDiscount,
       discount: { source: best.source, code: best.code, percent: best.percent, amount: best.amount },
       total: best.total,
-      advance: adv.advance,
       phoneVerified,
       status: 'pending',
       // Phase AR8: the poller makes it a real Shopify order (services/codShopifyOrder.js).
@@ -1908,19 +1891,7 @@ router.post('/cod-order', async (req, res) => {
     }
 
     console.log(`[proxy] New COD order for ${order.shopDomain} — orderId: ${order._id}`);
-
-    // Phase D: link the captured email to the phone-anchored profile.
-    const { upsertProfile } = require('../services/profileService');
-    upsertProfile(shop, { phone: String(phone).trim(), email: cleanEmail || null }, {
-      ...(cleanEmail
-        ? {
-            'channels.email.address': cleanEmail.toLowerCase(),
-            'channels.email.source': 'cod',
-            'channels.email.capturedAt': new Date(),
-          }
-        : {}),
-      lastSeenAt: new Date(),
-    }).catch((err) => console.error('[profile] cod-proxy upsert error:', err.message));
+    linkProfile();
 
     // Notify the store owner — same fire-and-forget notifications as
     // routes/cod.js POST /order.
@@ -1969,7 +1940,6 @@ router.post('/cod-order', async (req, res) => {
     return res.status(201).json({
       success: true, orderId: order._id, isFirstOrder, hasBirthday,
       total: best.total, discount: { source: best.source, code: best.code, amount: best.amount },
-      advance: adv.advance.amount, due: Math.max(0, Math.round((best.total - adv.advance.amount) * 100) / 100),
     });
   } catch (err) {
     console.error('[proxy] POST /cod-order error:', err.message);

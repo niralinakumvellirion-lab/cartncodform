@@ -128,7 +128,7 @@ export default function CodHome({ shop }) {
     ? `Included in the ${partial.upgradePlanName || 'paid'} plan and above`
     : !ps ? 'Loading…'
       : !ps.enabled ? 'Off · shoppers pay a small advance online, the rest in cash'
-        : `On · ${ps.advanceType === 'percent' ? `${ps.value}% of the order` : fmt(Number(ps.value) || 0)} paid online with Razorpay${ps.mustAbove > 0 ? ` · a must above ${fmt(ps.mustAbove)}` : ''}`;
+        : `On · ${ps.advanceType === 'percent' ? `${ps.value}% of the order` : fmt(Number(ps.value) || 0)} paid at checkout${ps.mustAbove > 0 ? ` · a must above ${fmt(ps.mustAbove)}` : ''}`;
   const os = otpInfo && otpInfo.settings;
   const otpLocked = !!(otpInfo && otpInfo.allowed === false);
   const otpSummary = otpLocked

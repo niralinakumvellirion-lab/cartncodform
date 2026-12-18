@@ -8,8 +8,13 @@
  * shows in the store's Shopify Orders, stock is committed, and Shopify sends orders/create (which queues
  * the WhatsApp order confirmation for shoppers who agreed to WhatsApp).
  *
- * Needs the write_draft_orders scope. Never logs the shopper's name, phone or address; only a short error
- * code is kept on the CodOrder, never Shopify's message text.
+ * Phase AR9 — Partial COD: the shopper paid an "Advance" line at Shopify checkout (services/advanceCheckout.js).
+ * Those CodOrders have shopify.mode 'edit': the poller edits the paid order instead (runAdvanceEdit) — adds
+ * the product with the shopper's discount and removes the advance line — so the order shows Partially paid
+ * and its balance is the cash to collect. Then it queues the WhatsApp order confirmation.
+ *
+ * Needs write_draft_orders and write_order_edits. Never logs the shopper's name, phone or address; only a
+ * short error code is kept on the CodOrder, never Shopify's message text.
  */
 const CodOrder = require('../models/CodOrder');
 const Store = require('../models/Store');
@@ -50,10 +55,36 @@ const DRAFT_COMPLETE = `mutation CcfCodDraftComplete($id: ID!) {
     userErrors { field message }
   }
 }`;
+// Phase AR9: the order edit that swaps the paid advance line for the product.
+const ADVANCE_TITLE = 'Advance payment for your cash on delivery order';
+const USER_ERRORS = 'userErrors { field message }';
+const EDIT_ORDER = `query CcfAdvanceOrder($id: ID!) {
+  order(id: $id) { ${ORDER_FIELDS} cancelledAt lineItems(first: 20) { nodes { title currentQuantity variant { id } } } }
+}`;
+const EDIT_BEGIN = `mutation CcfEditBegin($id: ID!) {
+  orderEditBegin(id: $id) { calculatedOrder { id lineItems(first: 20) { nodes { id title quantity variant { id } } } } ${USER_ERRORS} }
+}`;
+const EDIT_ADD_VARIANT = `mutation CcfEditAddVariant($id: ID!, $variantId: ID!, $quantity: Int!) {
+  orderEditAddVariant(id: $id, variantId: $variantId, quantity: $quantity, allowDuplicates: true) { calculatedLineItem { id } ${USER_ERRORS} }
+}`;
+const EDIT_ADD_CUSTOM = `mutation CcfEditAddCustom($id: ID!, $title: String!, $quantity: Int!, $price: MoneyInput!) {
+  orderEditAddCustomItem(id: $id, title: $title, quantity: $quantity, price: $price, requiresShipping: true, taxable: true) { calculatedLineItem { id } ${USER_ERRORS} }
+}`;
+const EDIT_DISCOUNT = `mutation CcfEditDiscount($id: ID!, $lineItemId: ID!, $discount: OrderEditAppliedDiscountInput!) {
+  orderEditAddLineItemDiscount(id: $id, lineItemId: $lineItemId, discount: $discount) { ${USER_ERRORS} }
+}`;
+const EDIT_REMOVE = `mutation CcfEditRemove($id: ID!, $lineItemId: ID!) {
+  orderEditSetQuantity(id: $id, lineItemId: $lineItemId, quantity: 0, restock: false) { ${USER_ERRORS} }
+}`;
+const EDIT_COMMIT = `mutation CcfEditCommit($id: ID!, $staffNote: String) {
+  orderEditCommit(id: $id, notifyCustomer: false, staffNote: $staffNote) { order { ${ORDER_FIELDS} } ${USER_ERRORS} }
+}`;
 const DRAFT_QUERY = `query CcfCodDraft($id: ID!) { draftOrder(id: $id) { id order { ${ORDER_FIELDS} } } }`;
 const FIRST_VARIANT = `query CcfCodFirstVariant($id: ID!) { product(id: $id) { variants(first: 1) { nodes { id } } } }`;
 
 const digits = (v) => (/^\d{1,20}$/.test(String(v || '')) ? String(v) : '');
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const currencyOf = (c) => (/^[A-Z]{3}$/.test(String(c || '')) ? c : 'INR');
 
 function splitName(full) {
   const parts = String(full || '').trim().split(/\s+/).filter(Boolean);
@@ -72,13 +103,18 @@ function customLine(order, currency) {
   };
 }
 
-/** The seller's note on the Shopify order: what to collect and what to check. No shopper details. */
-function sellerNote(order, currency) {
+/**
+ * The seller's note on the Shopify order: what to collect and what to check. No shopper details.
+ * checkout: the advance is still to be paid at Shopify checkout (phase AR9 drafts).
+ */
+function sellerNote(order, currency, { checkout = false } = {}) {
   const advance = Number(order.advance && order.advance.amount) || 0;
   const due = Math.max(0, Math.round((codTotal(order) - advance) * 100) / 100);
   const lines = ['Cash on delivery order from the ShopiReachBoost COD form.'];
   lines.push(`Collect ${formatMoney(due, currency)} in cash on delivery.`);
-  if (advance > 0) {
+  if (advance > 0 && checkout) {
+    lines.push(`Part payment: ${formatMoney(advance, currency)} paid online at checkout.`);
+  } else if (advance > 0) {
     const pay = order.advance.paymentId ? ` (Razorpay payment ${order.advance.paymentId})` : '';
     lines.push(`Advance paid online: ${formatMoney(advance, currency)}${pay}.`);
   }
@@ -174,7 +210,7 @@ function classify(err) {
   if (status === 429 || (status >= 500 && status < 600)) return 'network';
   if (status) return 'shopify';
   const msg = String((err && err.message) || '');
-  if (/access.?denied|required access|write_draft_orders|not approved to access/i.test(msg)) return 'permission';
+  if (/access.?denied|required access|write_draft_orders|write_order_edits|not approved to access/i.test(msg)) return 'permission';
   if (/GraphQL error/.test(msg)) return 'shopify';
   if (err && (err.code || /timeout|socket|network/i.test(msg))) return 'network';
   return 'shopify';
@@ -214,7 +250,7 @@ async function markCreated(order, o, now) {
 
 async function markFailed(order, code, now) {
   const attempts = Number(order.shopify && order.shopify.attempts) || 1;
-  const skipped = code === 'uninstalled';
+  const skipped = code === 'uninstalled' || code === 'cancelled';
   const last = skipped || attempts >= MAX_ATTEMPTS;
   await CodOrder.updateOne({ _id: order._id }, {
     $set: {
@@ -228,6 +264,111 @@ async function markFailed(order, code, now) {
   return skipped ? 'skipped' : 'failed';
 }
 
+// ---------------------------------------------------------------------------------------------------------
+// Phase AR9 — Partial COD: edit the paid advance order
+// ---------------------------------------------------------------------------------------------------------
+
+const isAdvanceLine = (l) => !!l && !l.variant && l.title === ADVANCE_TITLE;
+const hasErrors = (r) => !r || (Array.isArray(r.userErrors) && r.userErrors.length > 0);
+
+/**
+ * The shopper's one discount as a line discount on the added product. Quantity 1: the exact amount.
+ * More: a percent of the line (Shopify's docs do not say whether a fixed line discount counts per unit).
+ */
+function editDiscount(order, currency) {
+  const d = order.discount || {};
+  const off = round2(d.amount);
+  if (!(off > 0)) return null;
+  const qty = Math.max(1, Number(order.quantity) || 1);
+  const description = (d.source === 'code' && d.code ? String(d.code) : 'Quantity discount').slice(0, 255);
+  if (qty === 1) return { fixedValue: { amount: off.toFixed(2), currencyCode: currencyOf(currency) }, description };
+  const sub = round2((Number(order.productPrice) || 0) * qty);
+  if (!(sub > 0)) return null;
+  return { percentValue: Math.min(100, Math.round((off / sub) * 1e6) / 1e4), description };
+}
+
+/** The staff note on the edit (order timeline): whether the advance was paid and what to collect. */
+function editStaffNote(order, currency) {
+  const paid = Number(order.advance && order.advance.amount) || 0;
+  const total = codTotal(order);
+  if (paid > 0) {
+    const due = Math.max(0, round2(total - paid));
+    return `ShopiReachBoost COD form: product added after the ${formatMoney(paid, currency)} advance was paid. Collect ${formatMoney(due, currency)} in cash on delivery.`;
+  }
+  return `ShopiReachBoost COD form: the advance was not paid online (cash on delivery was chosen at checkout). Product added. Collect ${formatMoney(total, currency)} in cash on delivery.`;
+}
+
+/** The edit is in: mark created and send the WhatsApp order confirmation held back at orders/create. */
+async function finishEdit(order, o, now, currency) {
+  const result = await markCreated(order, o, now);
+  try {
+    const total = o.totalPriceSet && o.totalPriceSet.shopMoney ? o.totalPriceSet.shopMoney.amount : null;
+    await require('./whatsappAutomation').queueOrderConfirmation(order.shopDomain, {
+      id: String(o.legacyResourceId || (order.shopify && order.shopify.orderNumber) || ''),
+      name: String(o.name || ''),
+      phone: order.phone,
+      shipping_address: { country_code: 'IN', first_name: splitName(order.name).firstName },
+      total_price: total,
+      currency: currencyOf(currency),
+    });
+  } catch (_) { /* never stops the order */ }
+  return result;
+}
+
+/**
+ * The shopper paid the advance line: add the product (variant, or a custom item when the variant is gone)
+ * with the discount, remove the advance line, commit without emailing the shopper. Nothing changes on the
+ * order until the commit, so a failed step is simply tried again. A commit whose reply was lost is seen
+ * as done on the next try. -> 'created' | 'failed' | 'skipped'
+ */
+async function runAdvanceEdit(order, gql, currency, now) {
+  const orderId = order.shopify && order.shopify.orderId;
+  const current = orderId ? (await gql(EDIT_ORDER, { id: orderId })).order : null;
+  if (!current) return markFailed(order, 'invalid', now);
+  if (current.cancelledAt) return markFailed(order, 'cancelled', now);
+  const lines = (current.lineItems && current.lineItems.nodes) || [];
+  const advanceOpen = lines.some((l) => isAdvanceLine(l) && l.currentQuantity > 0);
+  const productIn = lines.some((l) => !isAdvanceLine(l) && l.currentQuantity > 0);
+  if (!advanceOpen && productIn) return finishEdit(order, current, now, currency);
+
+  const begin = (await gql(EDIT_BEGIN, { id: orderId })).orderEditBegin;
+  const calc = begin && begin.calculatedOrder;
+  if (hasErrors(begin) || !calc) return markFailed(order, 'invalid', now);
+  const advanceLine = ((calc.lineItems && calc.lineItems.nodes) || []).find((l) => isAdvanceLine(l) && l.quantity > 0);
+
+  const qty = Math.max(1, Number(order.quantity) || 1);
+  let lineItemId = null;
+  if (!productIn) {
+    const variantGid = await pickVariant(gql, order);
+    if (variantGid) {
+      const r = (await gql(EDIT_ADD_VARIANT, { id: calc.id, variantId: variantGid, quantity: qty })).orderEditAddVariant;
+      if (!hasErrors(r) && r.calculatedLineItem) lineItemId = r.calculatedLineItem.id;
+    }
+    if (!lineItemId) {
+      const r = (await gql(EDIT_ADD_CUSTOM, {
+        id: calc.id,
+        title: String(order.productName || 'Cash on delivery order').slice(0, 255),
+        quantity: qty,
+        price: { amount: round2(order.productPrice).toFixed(2), currencyCode: currencyOf(currency) },
+      })).orderEditAddCustomItem;
+      if (hasErrors(r) || !r.calculatedLineItem) return markFailed(order, 'invalid', now);
+      lineItemId = r.calculatedLineItem.id;
+    }
+    const discount = editDiscount(order, currency);
+    if (discount) {
+      const r = (await gql(EDIT_DISCOUNT, { id: calc.id, lineItemId, discount })).orderEditAddLineItemDiscount;
+      if (hasErrors(r)) return markFailed(order, 'invalid', now);
+    }
+  }
+  if (advanceLine) {
+    const r = (await gql(EDIT_REMOVE, { id: calc.id, lineItemId: advanceLine.id })).orderEditSetQuantity;
+    if (hasErrors(r)) return markFailed(order, 'invalid', now);
+  }
+  const c = (await gql(EDIT_COMMIT, { id: calc.id, staffNote: editStaffNote(order, currency) })).orderEditCommit;
+  if (hasErrors(c) || !c.order) return markFailed(order, 'invalid', now);
+  return finishEdit(order, c.order, now, currency);
+}
+
 /** One claimed CodOrder -> 'created' | 'failed' | 'skipped'. Never throws. */
 async function pushOne(order, now = new Date()) {
   try {
@@ -238,6 +379,7 @@ async function pushOne(order, now = new Date()) {
     const token = await refreshAccessTokenIfNeeded(store);
     if (!token) return markFailed(order, 'permission', now);
     const gql = (q, v) => shopifyGraphQL(shop, token, q, v);
+    if (order.shopify && order.shopify.mode === 'edit') return runAdvanceEdit(order, gql, currency, now);
 
     // A retry after the draft was made: never make a second one.
     let draftId = (order.shopify && order.shopify.draftOrderId) || '';
@@ -331,6 +473,10 @@ module.exports = {
   isCodFormOrder,
   buildDraftInput,
   fixForRetry,
+  runAdvanceEdit,
+  editDiscount,
+  editStaffNote,
+  ADVANCE_TITLE,
   classify,
   splitName,
   sellerNote,

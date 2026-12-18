@@ -1,11 +1,11 @@
 'use strict';
 
 /**
- * Phase 111 — Partial COD: utils/partialCod.js, the admin routes, POST /partial-cod/start, the advance on
- * POST /cod-order and the COD form. Real in-memory MongoDB; Shopify, auth and Razorpay's API are replaced.
+ * Partial COD (phase 111; phase AR9: the advance is paid at Shopify checkout).
+ * utils/partialCod.js, the admin routes, POST /cod-order with "Pay advance" (services/advanceCheckout.js),
+ * orders/create for the advance order, the poller's order edit (codShopifyOrder.runAdvanceEdit), the
+ * clean-up of unpaid checkouts and the COD form. Real in-memory MongoDB; Shopify and auth are replaced.
  */
-
-process.env.APP_CREDENTIALS_KEY = 'a'.repeat(64);
 
 jest.mock('../utils/shopifyGraphQL', () => ({ shopifyGraphQL: jest.fn() }));
 jest.mock('../utils/shopify', () => ({
@@ -34,40 +34,51 @@ jest.mock('../utils/email', () => ({
   sendNewCodOrderEmail: jest.fn(),
 }));
 jest.mock('../utils/pushNotification', () => ({ sendPushToStore: jest.fn() }));
+jest.mock('../services/whatsappAutomation', () => ({
+  ...jest.requireActual('../services/whatsappAutomation'),
+  queueOrderConfirmation: jest.fn(async () => ({ queued: true })),
+}));
 
-const crypto = require('crypto');
 const express = require('express');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const Store = require('../models/Store');
 const CodOrder = require('../models/CodOrder');
 const PartialCod = require('../models/PartialCod');
-const AdvancePayment = require('../models/AdvancePayment');
+const AdvanceCheckout = require('../models/AdvanceCheckout');
 const { shopifyGraphQL } = require('../utils/shopifyGraphQL');
-const { encryptSecret, decryptSecret } = require('../utils/appCredentials');
+const { sendNewCodOrderEmail } = require('../utils/email');
+const { queueOrderConfirmation } = require('../services/whatsappAutomation');
 const pc = require('../utils/partialCod');
+const adv = require('../services/advanceCheckout');
+const cso = require('../services/codShopifyOrder');
 
 const SHOP = 'pc-shop.myshopify.com';
 const PID = '111';
 const VID = '222';
-const KEY_ID = 'rzp_test_AbCdEf123456';
-const SECRET = ['fake', 'razorpay', 'secret'].join(''); // made up for the tests
+const INVOICE = `https://${SHOP}/12345/invoices/abc`;
+const ORDER_GID = 'gid://shopify/Order/9001';
 
 let mongod;
 let server;
 let base;
-const realFetch = global.fetch;
-let razorpayCalls = [];
-let razorpayReply = null;
+let calls;
+let plus;
+let draftReply;
+let orderState;
+let addVariantReply;
+let commitReply;
+let deleteReply;
 
-const ON = { enabled: true, advanceType: 'fixed', value: 99, maxAdvance: 0, mustAbove: 0, keyId: KEY_ID };
+const ON = { enabled: true, advanceType: 'fixed', value: 99, maxAdvance: 0, mustAbove: 0 };
 const starter = (over = {}) => Store.create({ shopDomain: SHOP, accessToken: 't', plan: 'pro', planTier: 'starter', currencyCode: 'INR', ...over });
-const settings = (over = {}) => PartialCod.create({ shopDomain: SHOP, ...ON, keySecretEnc: encryptSecret(SECRET), ...over });
-const sign = (orderId, payId, secret = SECRET) => crypto.createHmac('sha256', secret).update(`${orderId}|${payId}`).digest('hex');
+const settings = (over = {}) => PartialCod.create({ shopDomain: SHOP, ...ON, ...over });
+const opsCalled = () => calls.map((c) => c.op);
+const call = (op) => calls.find((c) => c.op === op);
 
 async function req(method, path, body, { signature = 'valid' } = {}) {
   const q = path.startsWith('/apps/') ? `?${new URLSearchParams({ shop: SHOP, signature })}` : '';
-  const r = await realFetch(`${base}${path}${q}`, {
+  const r = await fetch(`${base}${path}${q}`, {
     method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
   });
   const text = await r.text();
@@ -76,15 +87,21 @@ async function req(method, path, body, { signature = 'valid' } = {}) {
   return { status: r.status, body: json };
 }
 const order = (over = {}) => req('POST', '/apps/cartncodform/cod-order', {
-  shopDomain: SHOP, name: 'Asha', phone: '9825031847', pincode: '380015', address: 'Street 1',
-  productName: 'Choli', productPrice: 1000, quantity: 1, productId: PID, ...over,
+  shopDomain: SHOP, name: 'Asha Patel', phone: '9825031847', pincode: '380015', address: 'Street 1',
+  productName: 'Choli', productPrice: 1000, quantity: 1, productId: PID, variantId: VID, ...over,
 });
-const start = (over = {}) => req('POST', '/apps/cartncodform/partial-cod/start', { productId: PID, variantId: VID, quantity: 1, ...over });
+
+const ADVANCE_LINE = { id: 'gid://shopify/CalculatedLineItem/1', title: cso.ADVANCE_TITLE, quantity: 1, variant: null };
+const paidOrderState = () => ({
+  id: ORDER_GID, name: '#1005', legacyResourceId: '9001', cancelledAt: null,
+  totalPriceSet: { shopMoney: { amount: '99.00' } },
+  lineItems: { nodes: [{ title: cso.ADVANCE_TITLE, currentQuantity: 1, variant: null }] },
+});
 
 beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
   await mongoose.connect(mongod.getUri());
-  await Promise.all([Store.init(), CodOrder.init(), PartialCod.init(), AdvancePayment.init()]);
+  await Promise.all([Store.init(), CodOrder.init(), PartialCod.init(), AdvanceCheckout.init()]);
   const app = express();
   app.use(express.json());
   app.use('/apps/cartncodform', require('../routes/proxy'));
@@ -94,7 +111,6 @@ beforeAll(async () => {
 }, 60000);
 
 afterAll(async () => {
-  global.fetch = realFetch;
   await new Promise((resolve) => server.close(resolve));
   await mongoose.disconnect();
   await mongod.stop();
@@ -106,35 +122,49 @@ beforeEach(async () => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
   pc._resetRateLimits();
-  razorpayCalls = [];
-  razorpayReply = null;
-  // Only Razorpay is faked; the test's own requests go through.
-  global.fetch = jest.fn(async (url, opts) => {
-    if (String(url).startsWith('https://api.razorpay.com/')) {
-      razorpayCalls.push({ url: String(url), opts });
-      const r = razorpayReply ? razorpayReply(String(url), opts) : { status: 200, json: { id: 'order_Test123456' } };
-      return { status: r.status, json: async () => r.json };
-    }
-    return realFetch(url, opts);
+  calls = [];
+  plus = false;
+  draftReply = () => ({ draftOrder: { id: 'gid://shopify/DraftOrder/77', invoiceUrl: INVOICE }, userErrors: [] });
+  orderState = paidOrderState();
+  addVariantReply = () => ({ calculatedLineItem: { id: 'gid://shopify/CalculatedLineItem/2' }, userErrors: [] });
+  commitReply = () => ({
+    order: { id: ORDER_GID, name: '#1005', legacyResourceId: '9001', totalPriceSet: { shopMoney: { amount: '1000.00' } } },
+    userErrors: [],
   });
+  deleteReply = () => ({ deletedId: 'gid://shopify/DraftOrder/77', userErrors: [] });
   shopifyGraphQL.mockImplementation(async (_s, _t, query, vars) => {
+    const op = (/(?:query|mutation)\s+(\w+)/.exec(query) || [])[1] || '';
+    calls.push({ op, vars });
     if (query.includes('productVariant(')) {
       return { productVariant: { id: vars.id, price: '1000.00', availableForSale: true, product: { id: `gid://shopify/Product/${PID}`, handle: 'choli' } } };
     }
-    throw new Error('unexpected query');
+    switch (op) {
+      case 'CcfShopPlan': return { shop: { plan: { shopifyPlus: plus } } };
+      case 'CcfAdvanceDraft': return { draftOrderCreate: draftReply(vars.input) };
+      case 'CcfAdvanceDraftDelete': return { draftOrderDelete: deleteReply() };
+      case 'CcfAdvanceOrder': return { order: orderState };
+      case 'CcfEditBegin':
+        return { orderEditBegin: { calculatedOrder: { id: 'gid://shopify/CalculatedOrder/5', lineItems: { nodes: [ADVANCE_LINE] } }, userErrors: [] } };
+      case 'CcfEditAddVariant': return { orderEditAddVariant: addVariantReply() };
+      case 'CcfEditAddCustom': return { orderEditAddCustomItem: { calculatedLineItem: { id: 'gid://shopify/CalculatedLineItem/3' }, userErrors: [] } };
+      case 'CcfEditDiscount': return { orderEditAddLineItemDiscount: { userErrors: [] } };
+      case 'CcfEditRemove': return { orderEditSetQuantity: { userErrors: [] } };
+      case 'CcfEditCommit': return { orderEditCommit: commitReply() };
+      default: throw new Error(`unexpected query ${op}`);
+    }
   });
-  await Promise.all([Store, CodOrder, PartialCod, AdvancePayment].map((m) => m.deleteMany({})));
+  await Promise.all([Store, CodOrder, PartialCod, AdvanceCheckout].map((m) => m.deleteMany({})));
 });
 afterEach(() => jest.restoreAllMocks());
 
 describe('settings checks', () => {
-  it('a full valid form is accepted; a new secret is handed back separately', () => {
-    const r = pc.sanitizeSettings({ ...ON, keySecret: SECRET });
-    expect(r).toEqual({ ok: true, settings: ON, keySecret: SECRET });
+  it('a full valid form is accepted', () => {
+    expect(pc.sanitizeSettings(ON)).toEqual({ ok: true, settings: ON });
   });
 
-  it('blank secret keeps the saved one', () => {
-    expect(pc.sanitizeSettings({ ...ON, keySecret: '' }, { hasSavedSecret: true })).toMatchObject({ ok: true, keySecret: null });
+  it('old Razorpay fields in the form are ignored', () => {
+    const r = pc.sanitizeSettings({ ...ON, keyId: 'rzp_test_AbCdEf123456', keySecret: 'whatever' });
+    expect(r.settings).toEqual(ON);
   });
 
   it.each([
@@ -145,18 +175,12 @@ describe('settings checks', () => {
     ['fixed below 1', { value: 0 }],
     ['negative top limit', { maxAdvance: -1 }],
     ['must-above not a number', { mustAbove: 'abc' }],
-    ['bad key id', { keyId: 'key_123' }],
-    ['on without key id', { keyId: '' }],
-    ['on without any secret', {}],
-    ['bad secret', { keySecret: 'short' }],
   ])('refused: %s', (_n, over) => {
     expect(pc.sanitizeSettings({ ...ON, ...over }).ok).toBe(false);
   });
 
-  it('public settings never carry the secret', () => {
-    const p = pc.publicSettings({ ...ON, keySecretEnc: 'x.y.z' });
-    expect(p).toMatchObject({ hasSecret: true, mode: 'test', keyId: KEY_ID });
-    expect(JSON.stringify(p)).not.toContain('x.y.z');
+  it('public settings carry only the advance rules', () => {
+    expect(pc.publicSettings({ ...ON, keyId: 'rzp_test_x', keySecretEnc: 'x.y.z' })).toEqual(ON);
   });
 });
 
@@ -165,9 +189,9 @@ describe('advance maths', () => {
     [{ advanceType: 'fixed', value: 99 }, 1000, 99],
     [{ advanceType: 'fixed', value: 99 }, 80, 0], // would cover the whole order
     [{ advanceType: 'fixed', value: 99 }, 99, 0],
-    [{ advanceType: 'percent', value: 10 }, 1555, 155], // rounded down to whole rupees
+    [{ advanceType: 'percent', value: 10 }, 1555, 155], // rounded down to whole units
     [{ advanceType: 'percent', value: 10, maxAdvance: 500 }, 10000, 500],
-    [{ advanceType: 'percent', value: 10 }, 5, 0], // under ₹1
+    [{ advanceType: 'percent', value: 10 }, 5, 0], // under 1
   ])('%j on %d -> %d', (s, total, want) => {
     expect(pc.computeAdvance(s, total)).toBe(want);
   });
@@ -179,184 +203,366 @@ describe('advance maths', () => {
     expect(pc.advanceRequired({ ...s, mustAbove: 0 }, 5000)).toBe(false);
   });
 
-  it('signature check', () => {
-    expect(pc.verifySignature('order_A', 'pay_B', sign('order_A', 'pay_B'), SECRET)).toBe(true);
-    expect(pc.verifySignature('order_A', 'pay_C', sign('order_A', 'pay_B'), SECRET)).toBe(false);
-    expect(pc.verifySignature('order_A', 'pay_B', 'short', SECRET)).toBe(false);
+  it('a Shopify deposit is 1-99 % of the order', () => {
+    expect(adv.depositPercent(99, 1000)).toBe(9.9);
+    expect(adv.depositPercent(1, 1000)).toBeNull(); // 0.1 %
+    expect(adv.depositPercent(0, 1000)).toBeNull();
   });
 });
 
 describe('admin routes', () => {
-  it('GET never sends the secret', async () => {
-    await starter();
+  it('GET returns the rules and the store currency, no keys', async () => {
+    await starter({ currencyCode: 'USD' });
     await settings();
+    await PartialCod.collection.updateOne({ shopDomain: SHOP }, { $set: { keyId: 'rzp_test_AbCdEf123456', keySecretEnc: 'a.b.c' } });
     const r = await req('GET', `/api/partial-cod/${SHOP}`);
     expect(r.status).toBe(200);
-    expect(r.body.settings).toMatchObject({ enabled: true, hasSecret: true, keyId: KEY_ID });
-    expect(JSON.stringify(r.body)).not.toContain(SECRET);
-    expect(r.body.settings.keySecretEnc).toBeUndefined();
+    expect(r.body.settings).toEqual(ON);
+    expect(r.body.currency).toBe('USD');
+    expect(JSON.stringify(r.body)).not.toMatch(/rzp_|a\.b\.c|keySecret/);
   });
 
-  it('PUT checks new keys with Razorpay and stores the secret encrypted', async () => {
+  it('PUT saves the rules and deletes old Razorpay keys', async () => {
     await starter();
-    const r = await req('PUT', `/api/partial-cod/${SHOP}`, { ...ON, keySecret: SECRET });
+    await settings({ enabled: false });
+    await PartialCod.collection.updateOne({ shopDomain: SHOP }, { $set: { keyId: 'rzp_test_AbCdEf123456', keySecretEnc: 'a.b.c' } });
+    const r = await req('PUT', `/api/partial-cod/${SHOP}`, { ...ON, value: 149 });
     expect(r.status).toBe(200);
-    expect(razorpayCalls[0].url).toBe('https://api.razorpay.com/v1/orders?count=1');
-    const doc = await PartialCod.findOne({ shopDomain: SHOP }).lean();
-    expect(doc.keySecretEnc).not.toContain(SECRET);
-    expect(decryptSecret(doc.keySecretEnc)).toBe(SECRET);
-  });
-
-  it('keys Razorpay refuses are not saved', async () => {
-    await starter();
-    razorpayReply = () => ({ status: 401, json: {} });
-    const r = await req('PUT', `/api/partial-cod/${SHOP}`, { ...ON, keySecret: SECRET });
-    expect(r.status).toBe(400);
-    expect(await PartialCod.countDocuments()).toBe(0);
-  });
-
-  it('blank secret keeps the saved one and does not ask Razorpay again', async () => {
-    await starter();
-    await settings({ value: 49 });
-    const r = await req('PUT', `/api/partial-cod/${SHOP}`, { ...ON, value: 149, keySecret: '' });
-    expect(r.status).toBe(200);
-    expect(razorpayCalls).toHaveLength(0);
-    const doc = await PartialCod.findOne({ shopDomain: SHOP }).lean();
-    expect(doc.value).toBe(149);
-    expect(decryptSecret(doc.keySecretEnc)).toBe(SECRET);
+    expect(r.body.settings.value).toBe(149);
+    const raw = await PartialCod.collection.findOne({ shopDomain: SHOP });
+    expect(raw.keyId).toBeUndefined();
+    expect(raw.keySecretEnc).toBeUndefined();
   });
 
   it('Free plan cannot turn it on', async () => {
-    await starter({ planTier: 'free', plan: 'free' });
-    const r = await req('PUT', `/api/partial-cod/${SHOP}`, { ...ON, keySecret: SECRET });
+    await starter({ plan: 'free', planTier: null });
+    const r = await req('PUT', `/api/partial-cod/${SHOP}`, ON);
     expect(r.status).toBe(402);
   });
 
-  it('non-rupee stores cannot turn it on', async () => {
+  it('a store selling in another currency can turn it on (Shopify checkout takes any currency)', async () => {
     await starter({ currencyCode: 'USD' });
-    const r = await req('PUT', `/api/partial-cod/${SHOP}`, { ...ON, keySecret: SECRET });
-    expect(r.status).toBe(400);
-  });
-});
-
-describe('POST /partial-cod/start', () => {
-  it('makes the Razorpay order from the Shopify price, not the browser', async () => {
-    await starter();
-    await settings();
-    const r = await start({ productPrice: 1 }); // ignored
+    const r = await req('PUT', `/api/partial-cod/${SHOP}`, ON);
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ ok: true, keyId: KEY_ID, rzpOrderId: 'order_Test123456', amount: 99, total: 1000, due: 901 });
-    const sent = JSON.parse(razorpayCalls[0].opts.body);
-    expect(sent).toMatchObject({ amount: 9900, currency: 'INR' });
-    expect(razorpayCalls[0].opts.headers.Authorization).toBe(`Basic ${Buffer.from(`${KEY_ID}:${SECRET}`).toString('base64')}`);
-    const row = await AdvancePayment.findOne({ rzpOrderId: 'order_Test123456' }).lean();
-    expect(row).toMatchObject({ shopDomain: SHOP, amount: 99, orderTotal: 1000, usedAt: null });
+    expect(r.body.settings.enabled).toBe(true);
   });
 
-  it('percent of a bigger order', async () => {
-    await starter();
-    await settings({ advanceType: 'percent', value: 10 });
-    const r = await start({ quantity: 3 });
-    expect(r.body).toMatchObject({ amount: 300, total: 3000, due: 2700 });
-  });
-
-  it('off, Free plan or a bad signature -> no Razorpay order', async () => {
-    await starter();
-    await settings({ enabled: false });
-    expect((await start()).status).toBe(403);
-    await PartialCod.updateOne({ shopDomain: SHOP }, { enabled: true });
-    await Store.updateOne({ shopDomain: SHOP }, { planTier: 'free', plan: 'free' });
-    expect((await start()).status).toBe(403);
-    await Store.updateOne({ shopDomain: SHOP }, { planTier: 'starter', plan: 'pro' });
-    expect((await start()).status).toBe(200);
-    expect((await req('POST', '/apps/cartncodform/partial-cod/start', { productId: PID, quantity: 1 }, { signature: 'bad' })).status).toBe(403);
-  });
-
-  it('Razorpay refusing the order -> a plain error', async () => {
-    await starter();
-    await settings();
-    razorpayReply = () => ({ status: 400, json: { error: { description: 'x' } } });
-    const r = await start();
-    expect(r.status).toBe(502);
-    expect(await AdvancePayment.countDocuments()).toBe(0);
+  it('clearRazorpayKeys removes the old keys from every store', async () => {
+    await PartialCod.collection.insertMany([
+      { shopDomain: 'a.myshopify.com', enabled: true, keyId: 'rzp_live_x', keySecretEnc: 'e1' },
+      { shopDomain: 'b.myshopify.com', enabled: false, keySecretEnc: 'e2' },
+      { shopDomain: 'c.myshopify.com', enabled: false },
+    ]);
+    expect(await pc.clearRazorpayKeys()).toBe(2);
+    const left = await PartialCod.collection.find({ $or: [{ keyId: { $exists: true } }, { keySecretEnc: { $exists: true } }] }).toArray();
+    expect(left).toHaveLength(0);
   });
 });
 
-describe('POST /cod-order with an advance', () => {
-  async function paid() {
+describe('POST /cod-order with "Pay advance"', () => {
+  it('makes a Shopify checkout for the advance from the Shopify price; no COD order yet', async () => {
     await starter();
     await settings();
-    const s = await start();
-    return { razorpayOrderId: s.body.rzpOrderId, razorpayPaymentId: 'pay_Paid123456', razorpaySignature: sign(s.body.rzpOrderId, 'pay_Paid123456') };
-  }
+    const r = await order({ payAdvance: true, productPrice: 1 }); // the browser's price is ignored
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ success: true, checkoutUrl: INVOICE, advance: 99, total: 1000, due: 901 });
 
-  it('a signed payment is saved on the order; cash to collect = total − advance', async () => {
-    const ids = await paid();
-    const r = await order(ids);
-    expect(r.status).toBe(201);
-    expect(r.body).toMatchObject({ total: 1000, advance: 99, due: 901 });
-    const o = await CodOrder.findOne({ shopDomain: SHOP }).lean();
-    expect(o.advance).toEqual({ amount: 99, rzpOrderId: ids.razorpayOrderId, paymentId: 'pay_Paid123456' });
-    const row = await AdvancePayment.findOne({ rzpOrderId: ids.razorpayOrderId }).lean();
-    expect(row.usedAt).not.toBeNull();
+    const input = call('CcfAdvanceDraft').vars.input;
+    expect(input.lineItems).toEqual([{
+      title: cso.ADVANCE_TITLE,
+      originalUnitPriceWithCurrency: { amount: '99.00', currencyCode: 'INR' },
+      quantity: 1, requiresShipping: true, taxable: false,
+    }]);
+    expect(input.shippingLine).toEqual({ title: 'Free shipping', priceWithCurrency: { amount: '0.00', currencyCode: 'INR' } });
+    expect(input.tags).toEqual(['COD', 'CartnCodForm', 'Partial COD']);
+    expect(input.appliedDiscount).toBeUndefined();
+    expect(input.deposit).toBeUndefined();
+    expect(input.shippingAddress).toMatchObject({ zip: '380015', provinceCode: 'GJ', countryCode: 'IN', phone: '+919825031847' });
+    expect(input.note).toContain('Part payment');
+
+    const row = await AdvanceCheckout.findOne({}).lean();
+    expect(input.customAttributes).toEqual([{ key: '_ccf_advance', value: String(row._id) }]);
+    expect(row).toMatchObject({ mode: 'edit', advance: 99, total: 1000, draftOrderId: 'gid://shopify/DraftOrder/77', usedAt: null });
+    expect(row.order).toMatchObject({ productPrice: 1000, quantity: 1, variantId: VID, productId: PID, total: 1000 });
+    expect(await CodOrder.countDocuments()).toBe(0);
+    expect(sendNewCodOrderEmail).not.toHaveBeenCalled();
   });
 
-  it('one payment backs one order only', async () => {
-    const ids = await paid();
-    expect((await order(ids)).status).toBe(201);
-    const again = await order(ids);
-    expect(again.status).toBe(400);
-    expect(again.body.code).toBe('ADVANCE_INVALID');
+  it('a Shopify Plus store gets the product with a Shopify deposit', async () => {
+    plus = true;
+    await starter();
+    await settings();
+    const r = await order({ payAdvance: true });
+    expect(r.status).toBe(200);
+    const input = call('CcfAdvanceDraft').vars.input;
+    expect(input.lineItems).toEqual([{ variantId: `gid://shopify/ProductVariant/${VID}`, quantity: 1 }]);
+    expect(input.deposit).toEqual({ percentage: 9.9 });
+    expect((await AdvanceCheckout.findOne({}).lean()).mode).toBe('deposit');
+    const store = await Store.findOne({ shopDomain: SHOP }).lean();
+    expect(store.shopifyPlus).toBe(true);
+    expect(store.shopifyPlusCheckedAt).toBeTruthy();
+  });
+
+  it('Plus but Shopify refuses the deposit -> the advance line', async () => {
+    plus = true;
+    draftReply = (input) => (input.deposit
+      ? { draftOrder: null, userErrors: [{ field: ['deposit'], message: 'Deposits are not available' }] }
+      : { draftOrder: { id: 'gid://shopify/DraftOrder/78', invoiceUrl: INVOICE }, userErrors: [] });
+    await starter();
+    await settings();
+    const r = await order({ payAdvance: true });
+    expect(r.status).toBe(200);
+    expect(opsCalled().filter((o) => o === 'CcfAdvanceDraft')).toHaveLength(2);
+    expect((await AdvanceCheckout.findOne({}).lean()).mode).toBe('edit');
+  });
+
+  it('the plan answer is kept for a day', async () => {
+    await starter({ shopifyPlus: false, shopifyPlusCheckedAt: new Date() });
+    await settings();
+    await order({ payAdvance: true });
+    expect(opsCalled()).not.toContain('CcfShopPlan');
+  });
+
+  it('Shopify refuses the draft -> a plain error, nothing kept', async () => {
+    draftReply = () => ({ draftOrder: null, userErrors: [{ field: ['shippingLine'], message: 'is invalid' }] });
+    await starter();
+    await settings();
+    const r = await order({ payAdvance: true });
+    expect(r.status).toBe(502);
+    expect(r.body).toMatchObject({ success: false, code: 'ADVANCE_UNAVAILABLE' });
+    expect(await AdvanceCheckout.countDocuments()).toBe(0);
+    expect(await CodOrder.countDocuments()).toBe(0);
+  });
+
+  it('Partial COD off -> "Pay advance" is refused', async () => {
+    await starter();
+    const r = await order({ payAdvance: true });
+    expect(r.status).toBe(400);
+    expect(r.body.code).toBe('ADVANCE_UNAVAILABLE');
+    expect(opsCalled()).not.toContain('CcfAdvanceDraft');
+  });
+
+  it('an order that must pay the advance cannot skip it', async () => {
+    await starter();
+    await settings({ mustAbove: 500 });
+    const r = await order();
+    expect(r.status).toBe(400);
+    expect(r.body.code).toBe('ADVANCE_REQUIRED');
+    expect(await CodOrder.countDocuments()).toBe(0);
+  });
+
+  it('Pay all on delivery: the order is saved as before, no advance', async () => {
+    await starter();
+    await settings();
+    const r = await order();
+    expect(r.status).toBe(201);
+    const saved = await CodOrder.findOne({}).lean();
+    expect(saved.advance.amount).toBe(0);
+    expect(saved.shopify).toMatchObject({ status: 'pending', mode: '' });
+  });
+});
+
+describe('orders/create for an advance checkout', () => {
+  async function checkout(mode = 'edit') {
+    await starter();
+    await settings();
+    await order({ payAdvance: true });
+    if (mode !== 'edit') await AdvanceCheckout.updateOne({}, { $set: { mode } });
+    return AdvanceCheckout.findOne({}).lean();
+  }
+  const shopifyOrder = (row, over = {}) => ({
+    id: 9001, admin_graphql_api_id: ORDER_GID, name: '#1005', total_price: '99.00', total_outstanding: '0.00',
+    financial_status: 'paid', note_attributes: [{ name: '_ccf_advance', value: String(row._id) }], ...over,
+  });
+
+  it('a paid advance becomes the COD order; the WhatsApp confirmation waits for the edit', async () => {
+    const row = await checkout();
+    await Store.updateOne({ shopDomain: SHOP }, { $set: { ownerEmail: 'owner@example.com' } });
+    const r = await adv.handleAdvanceOrder(SHOP, shopifyOrder(row));
+    expect(r).toEqual({ held: true });
+    const saved = await CodOrder.findOne({}).lean();
+    expect(saved).toMatchObject({
+      name: 'Asha Patel', total: 1000, quantity: 1, productPrice: 1000, status: 'pending',
+      advance: { amount: 99 },
+      shopify: { status: 'pending', mode: 'edit', orderId: ORDER_GID, orderNumber: '9001', orderName: '#1005' },
+    });
+    const used = await AdvanceCheckout.findById(row._id).lean();
+    expect(used).toMatchObject({ order: null, phone: '', email: '', codOrderId: saved._id });
+    await new Promise((res) => setTimeout(res, 50));
+    expect(sendNewCodOrderEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ advance: expect.objectContaining({ amount: 99 }) }), 'owner@example.com', { currency: 'INR' }
+    );
+  });
+
+  it('Shopify sending the webhook again makes no second order', async () => {
+    const row = await checkout();
+    await adv.handleAdvanceOrder(SHOP, shopifyOrder(row));
+    expect(await adv.handleAdvanceOrder(SHOP, shopifyOrder(row))).toEqual({ held: true });
     expect(await CodOrder.countDocuments()).toBe(1);
   });
 
-  it('a wrong signature is refused and the payment stays unused', async () => {
-    const ids = await paid();
-    const r = await order({ ...ids, razorpaySignature: sign(ids.razorpayOrderId, 'pay_Other12345') });
-    expect(r.status).toBe(400);
-    expect(await CodOrder.countDocuments()).toBe(0);
-    expect((await AdvancePayment.findOne({}).lean()).usedAt).toBeNull();
+  it('Cash on Delivery chosen at checkout -> no advance paid', async () => {
+    const row = await checkout();
+    await adv.handleAdvanceOrder(SHOP, shopifyOrder(row, { financial_status: 'pending', total_outstanding: '99.00' }));
+    expect((await CodOrder.findOne({}).lean()).advance.amount).toBe(0);
   });
 
-  it('a Razorpay order this app never made is refused', async () => {
+  it('a Plus deposit order is done at once and confirmed as usual', async () => {
+    const row = await checkout('deposit');
+    const r = await adv.handleAdvanceOrder(SHOP, shopifyOrder(row, { total_price: '1000.00', total_outstanding: '901.00', financial_status: 'partially_paid' }));
+    expect(r).toEqual({ held: false });
+    expect((await CodOrder.findOne({}).lean())).toMatchObject({ advance: { amount: 99 }, shopify: { status: 'created', mode: 'deposit', total: 1000 } });
+  });
+
+  it('another shop or no attribute -> nothing', async () => {
+    const row = await checkout();
+    expect(await adv.handleAdvanceOrder('other.myshopify.com', shopifyOrder(row))).toEqual({ held: false });
+    expect(await adv.handleAdvanceOrder(SHOP, shopifyOrder(row, { note_attributes: [] }))).toEqual({ held: false });
+    expect(await CodOrder.countDocuments()).toBe(0);
+  });
+});
+
+describe('poller: the advance order edit', () => {
+  async function editOrder(over = {}) {
+    await starter();
+    return CodOrder.create({
+      shopDomain: SHOP, name: 'Asha Patel', phone: '9825031847', address: 'Street 1', pincode: '380015',
+      productName: 'Choli', productPrice: 1000, quantity: 1, productId: PID, variantId: VID, total: 1000,
+      advance: { amount: 99 }, status: 'pending',
+      shopify: { status: 'pending', mode: 'edit', orderId: ORDER_GID, orderNumber: '9001', orderName: '#1005', nextTryAt: new Date(0) },
+      ...over,
+    });
+  }
+
+  it('swaps the advance line for the product, quietly, then sends the confirmation', async () => {
+    await editOrder({ discount: { source: 'code', code: 'SAVE10', percent: 10, amount: 100 }, total: 900 });
+    const out = await cso.processCodShopifyOrders();
+    expect(out.created).toBe(1);
+    expect(opsCalled()).toEqual(['CcfAdvanceOrder', 'CcfEditBegin', 'CcfEditAddVariant', 'CcfEditDiscount', 'CcfEditRemove', 'CcfEditCommit']);
+    expect(call('CcfEditAddVariant').vars).toEqual({ id: 'gid://shopify/CalculatedOrder/5', variantId: `gid://shopify/ProductVariant/${VID}`, quantity: 1 });
+    expect(call('CcfEditDiscount').vars.discount).toEqual({ fixedValue: { amount: '100.00', currencyCode: 'INR' }, description: 'SAVE10' });
+    expect(call('CcfEditRemove').vars.lineItemId).toBe(ADVANCE_LINE.id);
+    expect(call('CcfEditCommit').vars.staffNote).toMatch(/advance was paid\. Collect ₹801\.00/);
+    const saved = await CodOrder.findOne({}).lean();
+    expect(saved.shopify).toMatchObject({ status: 'created', total: 1000, error: '' });
+    expect(queueOrderConfirmation).toHaveBeenCalledWith(SHOP, expect.objectContaining({ id: '9001', name: '#1005', total_price: '1000.00', phone: '9825031847' }));
+  });
+
+  it('more than one item: the discount is a percent of the line', async () => {
+    const o = await editOrder({ quantity: 3, total: 2700, discount: { source: 'tier', percent: 10, amount: 300 } });
+    expect(cso.editDiscount(o.toObject(), 'INR')).toEqual({ percentValue: 10, description: 'Quantity discount' });
+  });
+
+  it('advance not paid: the note says to collect it all', () => {
+    expect(cso.editStaffNote({ total: 1000, advance: { amount: 0 } }, 'INR')).toMatch(/not paid online.*Collect ₹1,000\.00/);
+  });
+
+  it('already edited (a lost reply) -> no second edit', async () => {
+    orderState = { ...paidOrderState(), lineItems: { nodes: [
+      { title: cso.ADVANCE_TITLE, currentQuantity: 0, variant: null },
+      { title: 'Choli', currentQuantity: 1, variant: { id: `gid://shopify/ProductVariant/${VID}` } },
+    ] } };
+    await editOrder();
+    await cso.processCodShopifyOrders();
+    expect(opsCalled()).toEqual(['CcfAdvanceOrder']);
+    expect((await CodOrder.findOne({}).lean()).shopify.status).toBe('created');
+  });
+
+  it('the variant is gone -> a custom item at the form price', async () => {
+    addVariantReply = () => ({ calculatedLineItem: null, userErrors: [{ field: ['variantId'], message: 'not found' }] });
+    await editOrder();
+    await cso.processCodShopifyOrders();
+    expect(call('CcfEditAddCustom').vars).toMatchObject({ title: 'Choli', quantity: 1, price: { amount: '1000.00', currencyCode: 'INR' } });
+    expect((await CodOrder.findOne({}).lean()).shopify.status).toBe('created');
+  });
+
+  it('a cancelled order is left alone', async () => {
+    orderState = { ...paidOrderState(), cancelledAt: '2026-12-18T10:00:00Z' };
+    await editOrder();
+    await cso.processCodShopifyOrders();
+    expect(opsCalled()).toEqual(['CcfAdvanceOrder']);
+    expect((await CodOrder.findOne({}).lean()).shopify).toMatchObject({ status: 'skipped', error: 'cancelled' });
+  });
+
+  it('Shopify refusing the commit -> failed, tried again later', async () => {
+    commitReply = () => ({ order: null, userErrors: [{ field: ['id'], message: 'nope' }] });
+    await editOrder();
+    await cso.processCodShopifyOrders();
+    const s = (await CodOrder.findOne({}).lean()).shopify;
+    expect(s).toMatchObject({ status: 'failed', error: 'invalid', attempts: 1 });
+    expect(s.nextTryAt).toBeTruthy();
+    expect(queueOrderConfirmation).not.toHaveBeenCalled();
+  });
+
+  it('no write_order_edits permission -> permission', () => {
+    expect(cso.classify(new Error('GraphQL error: [{"message":"Access denied for orderEditBegin field. Required access: `write_order_edits`"}]'))).toBe('permission');
+  });
+});
+
+describe('unpaid advance checkouts', () => {
+  it('after a day the draft order is deleted and the row removed; newer and used rows stay', async () => {
+    await starter();
+    const now = new Date('2026-12-20T10:00:00Z');
+    const old = new Date(now.getTime() - 25 * 3600e3);
+    await AdvanceCheckout.create([
+      { shopDomain: SHOP, advance: 99, total: 1000, draftOrderId: 'gid://shopify/DraftOrder/1', createdAt: old },
+      { shopDomain: SHOP, advance: 99, total: 1000, draftOrderId: 'gid://shopify/DraftOrder/2', createdAt: new Date(now.getTime() - 3600e3) },
+      { shopDomain: SHOP, advance: 99, total: 1000, draftOrderId: 'gid://shopify/DraftOrder/3', createdAt: old, usedAt: old },
+    ]);
+    expect(await adv.cleanupAbandoned(now)).toEqual({ deleted: 1, failed: 0 });
+    expect(call('CcfAdvanceDraftDelete').vars).toEqual({ input: { id: 'gid://shopify/DraftOrder/1' } });
+    expect((await AdvanceCheckout.find({}).lean()).map((r) => r.draftOrderId).sort()).toEqual(['gid://shopify/DraftOrder/2', 'gid://shopify/DraftOrder/3']);
+  });
+
+  it('Shopify refuses the delete -> kept and counted', async () => {
+    deleteReply = () => ({ deletedId: null, userErrors: [{ field: ['id'], message: 'cannot delete' }] });
+    await starter();
+    const now = new Date();
+    await AdvanceCheckout.create({ shopDomain: SHOP, advance: 99, total: 1000, draftOrderId: 'gid://shopify/DraftOrder/1', createdAt: new Date(now.getTime() - 25 * 3600e3) });
+    expect(await adv.cleanupAbandoned(now)).toEqual({ deleted: 0, failed: 1 });
+    expect((await AdvanceCheckout.findOne({}).lean()).cleanupTries).toBe(1);
+  });
+
+  it('customers/redact removes the shopper\'s unpaid checkouts', async () => {
+    await AdvanceCheckout.create([
+      { shopDomain: SHOP, advance: 99, total: 1000, phone: '9825031847' },
+      { shopDomain: SHOP, advance: 99, total: 1000, email: 'a@example.com' },
+      { shopDomain: SHOP, advance: 99, total: 1000, phone: '9000000000' },
+    ]);
+    expect(await adv.redactCustomer(SHOP, { phone: '9825031847', email: 'a@example.com' })).toBe(2);
+  });
+});
+
+describe('logs carry no shopper details', () => {
+  it('a full advance order, webhook and edit log nothing personal', async () => {
     await starter();
     await settings();
-    const r = await order({ razorpayOrderId: 'order_Unknown12345', razorpayPaymentId: 'pay_X12345678', razorpaySignature: sign('order_Unknown12345', 'pay_X12345678') });
-    expect(r.status).toBe(400);
-  });
-
-  it('no advance: fine when optional, refused when a must', async () => {
-    await starter();
-    await settings({ mustAbove: 2000 });
-    expect((await order({})).status).toBe(201); // ₹1,000 < ₹2,000
-    const big = await order({ quantity: 2 });
-    expect(big.status).toBe(400);
-    expect(big.body.code).toBe('ADVANCE_REQUIRED');
-  });
-
-  it('Partial COD off: orders work as before', async () => {
-    await starter();
-    const r = await order({});
-    expect(r.status).toBe(201);
-    expect(r.body).toMatchObject({ advance: 0, due: 1000 });
+    await order({ payAdvance: true });
+    const row = await AdvanceCheckout.findOne({}).lean();
+    await adv.handleAdvanceOrder(SHOP, { id: 9001, admin_graphql_api_id: ORDER_GID, name: '#1005', total_price: '99.00', total_outstanding: '0.00', note_attributes: [{ name: '_ccf_advance', value: String(row._id) }] });
+    await CodOrder.updateOne({}, { $set: { 'shopify.nextTryAt': new Date(0) } });
+    await cso.processCodShopifyOrders();
+    const logged = [console.log, console.warn, console.error].flatMap((f) => f.mock.calls.flat()).join('\n');
+    expect(logged).not.toMatch(/Asha|9825031847|Street 1/);
   });
 });
 
 describe('COD form page', () => {
   async function html() {
     const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Choli', price: '1000', productId: PID });
-    const r = await realFetch(`${base}/apps/cartncodform/cod-form?${q}`);
+    const r = await fetch(`${base}/apps/cartncodform/cod-form?${q}`);
     return r.text();
   }
 
-  it('carries the advance rules, never the keys', async () => {
+  it('carries the advance rules; no Razorpay', async () => {
     await starter();
     await settings({ mustAbove: 2000 });
     const h = await html();
     expect(h).toContain('"partial":{"advanceType":"fixed","value":99,"maxAdvance":0,"mustAbove":2000}');
     expect(h).toContain('id="ccf-pc"');
-    expect(h).not.toContain(KEY_ID);
-    expect(h).not.toContain(SECRET);
+    expect(h).toContain('orderBody.payAdvance = true');
+    expect(h).toContain('result.body.checkoutUrl');
+    expect(h).not.toMatch(/razorpay/i);
   });
 
   it('off -> partial is null', async () => {
@@ -374,18 +580,6 @@ describe('COD form page', () => {
   });
 });
 
-describe('Phase 111b — store switched to rupees after install', () => {
-  it('the settings page asks Shopify again and unlocks', async () => {
-    const { fetchShopInfo } = require('../utils/shopify');
-    await starter({ currencyCode: 'USD' });
-    require('../utils/storeCurrency')._lastRecheck.clear();
-    fetchShopInfo.mockResolvedValue({ currencyCode: 'INR' });
-    const r = await req('GET', `/api/partial-cod/${SHOP}`);
-    expect(r.body.inr).toBe(true);
-    expect((await Store.findOne({ shopDomain: SHOP }).lean()).currencyCode).toBe('INR');
-  });
-});
-
 describe('Phase 112 — "Live on your store"', () => {
   const { markCodFormSeen, EVERY_MS } = require('../utils/codFormSeen');
 
@@ -393,7 +587,7 @@ describe('Phase 112 — "Live on your store"', () => {
     await starter();
     expect((await req('GET', `/api/partial-cod/${SHOP}`)).body.codFormSeenAt).toBeNull();
     const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Choli', price: '1000', productId: PID });
-    await realFetch(`${base}/apps/cartncodform/cod-form?${q}`).then((r) => r.text());
+    await fetch(`${base}/apps/cartncodform/cod-form?${q}`).then((r) => r.text());
     await new Promise((r) => setTimeout(r, 50)); // saved without waiting
     const seen = (await req('GET', `/api/partial-cod/${SHOP}`)).body.codFormSeenAt;
     expect(seen).toBeTruthy();
@@ -402,7 +596,7 @@ describe('Phase 112 — "Live on your store"', () => {
   it('a bad signature does not count', async () => {
     await starter();
     const q = new URLSearchParams({ shop: SHOP, signature: 'bad', productName: 'Choli', price: '1000' });
-    await realFetch(`${base}/apps/cartncodform/cod-form?${q}`).then((r) => r.text());
+    await fetch(`${base}/apps/cartncodform/cod-form?${q}`).then((r) => r.text());
     expect((await Store.findOne({ shopDomain: SHOP }).lean()).codFormSeenAt).toBeNull();
   });
 
@@ -419,10 +613,10 @@ describe('Phase 112 — "Live on your store"', () => {
 describe('Phase 112c — /cod-seen ping from the COD button block', () => {
   it('signed: saves the time; unsigned: 403 and nothing saved', async () => {
     await starter();
-    const bad = await realFetch(`${base}/apps/cartncodform/cod-seen?${new URLSearchParams({ shop: SHOP, signature: 'bad' })}`);
+    const bad = await fetch(`${base}/apps/cartncodform/cod-seen?${new URLSearchParams({ shop: SHOP, signature: 'bad' })}`);
     expect(bad.status).toBe(403);
     expect((await Store.findOne({ shopDomain: SHOP }).lean()).codFormSeenAt).toBeNull();
-    const ok = await realFetch(`${base}/apps/cartncodform/cod-seen?${new URLSearchParams({ shop: SHOP, signature: 'valid' })}`);
+    const ok = await fetch(`${base}/apps/cartncodform/cod-seen?${new URLSearchParams({ shop: SHOP, signature: 'valid' })}`);
     expect(ok.status).toBe(204);
     await new Promise((r) => setTimeout(r, 50));
     expect((await Store.findOne({ shopDomain: SHOP }).lean()).codFormSeenAt).toBeTruthy();

@@ -56,14 +56,21 @@ export function orderAdvance(o) {
  */
 export function shopifyOrder(o) {
   const s = o && o.shopify;
-  if (!s || s.status !== 'created' || !/^\d+$/.test(String(s.orderNumber || ''))) return null;
+  // Phase AR9: a Partial COD order is in Shopify from checkout on, before the product is added (mode 'edit').
+  const inShopify = s && (s.status === 'created' || s.mode === 'edit' || s.mode === 'deposit');
+  if (!inShopify || !/^\d+$/.test(String(s.orderNumber || ''))) return null;
   return { name: s.orderName || `#${s.orderNumber}`, href: `shopify://admin/orders/${s.orderNumber}` };
 }
 
 /** Phase AR8 — orders that did not reach Shopify, and whether the app's permission is the reason. */
 export function notInShopify(orders) {
   const failed = (orders || []).filter((o) => o && o.shopify && o.shopify.status === 'failed');
-  return { count: failed.length, permission: failed.some((o) => o.shopify.error === 'permission') };
+  return {
+    count: failed.length,
+    permission: failed.some((o) => o.shopify.error === 'permission'),
+    // Phase AR9: Partial COD orders whose product is not added yet (they are in Shopify already).
+    edits: failed.filter((o) => o.shopify.mode === 'edit').length,
+  };
 }
 
 /**
@@ -182,7 +189,7 @@ export default function CodOrders({ shop, onOrders }) {
       {missing.count > 0 && (
         <div className="co-warn" role="status">
           <span>
-            {missing.count === 1 ? '1 order is' : `${missing.count} orders are`} not in your Shopify orders yet.
+            {missing.count === 1 ? '1 order is' : `${missing.count} orders are`} {missing.edits ? 'not finished in Shopify yet.' : 'not in your Shopify orders yet.'}
             {missing.permission ? ' The app needs your permission to add them.' : ''}
           </span>
           <button type="button" className="co-btn is-primary" disabled={retrying} onClick={() => retryShopify(missing.permission)}>
@@ -257,7 +264,7 @@ export default function CodOrders({ shop, onOrders }) {
                       <b>{fmt(orderTotal(o))}</b> · {formatOrderTime(o.createdAt)}
                       {so ? <> · <a className="co-shop" href={so.href} target="_top">{so.name}</a></> : null}
                     </span>
-                    {o.shopify && o.shopify.status === 'failed' ? <span className="co-sub co-unver">Not in Shopify orders</span> : null}
+                    {o.shopify && o.shopify.status === 'failed' ? <span className="co-sub co-unver">{o.shopify.mode === 'edit' ? 'Product not added in Shopify yet' : 'Not in Shopify orders'}</span> : null}
                     {orderAdvance(o) > 0 && (
                       <span className="co-sub co-paid">{fmt(orderAdvance(o))} paid online · collect {fmt(Math.max(0, Math.round((orderTotal(o) - orderAdvance(o)) * 100) / 100))} in cash</span>
                     )}

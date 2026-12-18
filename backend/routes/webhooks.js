@@ -21,7 +21,7 @@ const GameRound = require('../models/GameRound');
 const GameCode = require('../models/GameCode');
 const PrepaidOffer = require('../models/PrepaidOffer');
 const PartialCod = require('../models/PartialCod');
-const AdvancePayment = require('../models/AdvancePayment');
+const AdvanceCheckout = require('../models/AdvanceCheckout');
 const CodOtp = require('../models/CodOtp');
 const CodOtpSettings = require('../models/CodOtpSettings');
 const FakeOrderSettings = require('../models/FakeOrderSettings');
@@ -80,7 +80,7 @@ const SHOP_REDACT_MODELS = [
   PrepaidCode,
   PrepaidOffer,
   PartialCod,
-  AdvancePayment,
+  AdvanceCheckout,
   CodOtp,
   CodOtpSettings,
   FakeOrderSettings,
@@ -346,7 +346,10 @@ async function handleOrderWebhook(req, res) {
     // WhatsApp (phase W3): the shopper bought, so drop the cart reminder; queue the order
     // confirmation (consented numbers only; Shopify retries never send twice). Never throws.
     await whatsappAuto.cancelCartReminders(shopDomain, [order.checkout_token, order.cart_token]);
-    await whatsappAuto.queueOrderConfirmation(shopDomain, order);
+    // Phase AR9: a Partial COD advance paid at Shopify checkout becomes its COD order here. While the advance
+    // line still has to be swapped for the product, the confirmation waits for that edit. Never throws.
+    const advance = await require('../services/advanceCheckout').handleAdvanceOrder(shopDomain, order);
+    if (!advance.held) await whatsappAuto.queueOrderConfirmation(shopDomain, order);
 
     const isTestOrder = order.test === true;
 
@@ -879,6 +882,9 @@ async function runCustomersRedact(cr) {
           { $set: { name: '[redacted]', phone: '[redacted]', email: '', address: '[redacted]', riskPhone: '', riskAddress: '' } }
         )
       : { modifiedCount: 0 };
+    // Phase AR9: Partial COD checkouts not paid yet hold the shopper's details too.
+    await require('../services/advanceCheckout').redactCustomer(shopDomain, { phone: customerPhone, email: customerEmail })
+      .catch((err) => console.error('[gdpr] customers/redact advance checkouts error:', err.message));
 
     const profileResult = profileOr.length
       ? await Profile.deleteMany({ shopDomain, $or: profileOr })

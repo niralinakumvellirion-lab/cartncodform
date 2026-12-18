@@ -1,5 +1,6 @@
 /**
- * Phase 111 — Partial COD settings (COD page → Partial COD): load, preview, save, keys never shown, plan lock.
+ * Phase 111 — Partial COD settings (COD page → Partial COD): load, preview, save, plan lock.
+ * Phase AR9: paid at Shopify checkout — no Razorpay keys, any store currency.
  * Mocks: __mocks__/api.js (apiGet, apiSend).
  */
 import React from 'react';
@@ -11,9 +12,9 @@ import CodHome from '../app/admin/screens/CodHome';
 jest.mock('../app/admin/screens/CodOrders', () => () => <div>ORDERS LIST</div>);
 
 const SHOP = 'pc.myshopify.com';
-const SETTINGS = { enabled: false, advanceType: 'fixed', value: 99, maxAdvance: 0, mustAbove: 0, keyId: '', hasSecret: false, mode: '' };
+const SETTINGS = { enabled: false, advanceType: 'fixed', value: 99, maxAdvance: 0, mustAbove: 0 };
 const reply = (over = {}, s = {}) => ({
-  settings: { ...SETTINGS, ...s }, allowed: true, inr: true, planName: 'Starter', upgradePlanName: 'Starter', upgradeUrl: 'x', ...over,
+  settings: { ...SETTINGS, ...s }, allowed: true, currency: 'INR', planName: 'Starter', upgradePlanName: 'Starter', upgradeUrl: 'x', ...over,
 });
 
 beforeEach(() => {
@@ -34,10 +35,9 @@ describe('advance maths (same as backend/utils/partialCod)', () => {
     expect(previewMust({ advanceType: 'fixed', value: 99, mustAbove: 2000 }, 1999)).toBe(false);
   });
 
-  it('a typed secret counts as a change', () => {
-    expect(hasChanges({ ...SETTINGS, keySecret: '' }, SETTINGS)).toBe(false);
-    expect(hasChanges({ ...SETTINGS, keySecret: 'abc' }, SETTINGS)).toBe(true);
+  it('a typed number that equals the saved one is no change', () => {
     expect(hasChanges({ ...SETTINGS, value: '99' }, SETTINGS)).toBe(false);
+    expect(hasChanges({ ...SETTINGS, value: '149' }, SETTINGS)).toBe(true);
   });
 });
 
@@ -46,11 +46,12 @@ describe('Partial COD screen', () => {
     apiGet.mockResolvedValue(reply());
     render(<PartialCod shop={SHOP} />);
     const sw = await screen.findByRole('switch');
-    expect(screen.queryByLabelText('Razorpay Key ID')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Advance (₹)')).not.toBeInTheDocument();
     expect(screen.queryByText('Pay ₹99 now')).not.toBeInTheDocument();
     fireEvent.click(sw);
-    expect(screen.getByLabelText('Razorpay Key ID')).toBeInTheDocument();
+    expect(screen.getByLabelText('Advance (₹)')).toBeInTheDocument();
     expect(screen.getByText('Pay ₹99 now')).toBeInTheDocument();
+    expect(screen.queryByText(/Razorpay/)).not.toBeInTheDocument();
   });
 
   it('shows the preview: pay ₹99 now and ₹901 on delivery', async () => {
@@ -62,21 +63,25 @@ describe('Partial COD screen', () => {
     expect(screen.getByText('Pay all on delivery')).toBeInTheDocument();
   });
 
-  it('a saved secret is never shown; blank secret is sent to keep it', async () => {
-    apiGet.mockResolvedValue(reply({}, { enabled: true, keyId: 'rzp_test_AbCdEf123456', hasSecret: true, mode: 'test' }));
-    apiSend.mockResolvedValue(reply({}, { enabled: true, keyId: 'rzp_test_AbCdEf123456', hasSecret: true, mode: 'test', value: 149 }));
+  it('saves the advance rules only', async () => {
+    apiGet.mockResolvedValue(reply({}, { enabled: true }));
+    apiSend.mockResolvedValue(reply({}, { enabled: true, value: 149 }));
     render(<PartialCod shop={SHOP} />);
-    const secret = await screen.findByLabelText('Razorpay Key Secret');
-    expect(secret).toHaveValue('');
-    expect(secret).toHaveAttribute('placeholder', 'Saved · leave blank to keep');
-    expect(screen.getByText(/Test keys: no real money moves/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Advance (₹)'), { target: { value: '149' } });
+    fireEvent.change(await screen.findByLabelText('Advance (₹)'), { target: { value: '149' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalled());
     expect(apiSend.mock.calls[0]).toEqual([`/api/partial-cod/${SHOP}`, 'PUT', {
-      enabled: true, advanceType: 'fixed', value: 149, maxAdvance: 0, mustAbove: 0, keyId: 'rzp_test_AbCdEf123456', keySecret: '',
+      enabled: true, advanceType: 'fixed', value: 149, maxAdvance: 0, mustAbove: 0,
     }]);
     expect(await screen.findByText('Saved.')).toBeInTheDocument();
+  });
+
+  it('a store selling in dollars: dollar labels and preview, no rupee lock', async () => {
+    apiGet.mockResolvedValue(reply({ currency: 'USD' }, { enabled: true, value: 10 }));
+    render(<PartialCod shop={SHOP} />);
+    expect(await screen.findByLabelText('Advance ($)')).toBeInTheDocument();
+    expect(screen.getByText('Pay $10 now')).toBeInTheDocument();
+    expect(screen.queryByText(/Indian rupees/)).not.toBeInTheDocument();
   });
 
   it('above the must amount there is no "all on delivery" choice', async () => {
@@ -90,15 +95,15 @@ describe('Partial COD screen', () => {
     apiGet.mockResolvedValue(reply({ allowed: false, planName: 'Free' }));
     render(<PartialCod shop={SHOP} />);
     expect(await screen.findByText(/included in the Starter plan and above/)).toBeInTheDocument();
-    expect(screen.queryByLabelText('Razorpay Key ID')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 
   it('save errors are shown', async () => {
     apiGet.mockResolvedValue(reply());
-    apiSend.mockRejectedValue(new Error('Razorpay did not accept these keys.'));
+    apiSend.mockRejectedValue(new Error('Could not save Partial COD'));
     render(<PartialCod shop={SHOP} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Razorpay did not accept these keys.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save Partial COD');
   });
 });
 
@@ -109,9 +114,9 @@ describe('COD page row', () => {
       : { settings: { enabled: false, discountType: 'percent', value: 5 }, allowed: true }));
     render(<CodHome shop={SHOP} />);
     const row = screen.getByRole('button', { name: 'Partial COD' });
-    await waitFor(() => expect(row).toHaveTextContent(/On · .*99.* paid online with Razorpay · a must above .*2,000/));
+    await waitFor(() => expect(row).toHaveTextContent(/On · .*99.* paid at checkout · a must above .*2,000/));
     fireEvent.click(row);
-    expect(await screen.findByLabelText('Razorpay Key ID')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Advance (₹)')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Partial COD' })).toBeInTheDocument();
   });
 });

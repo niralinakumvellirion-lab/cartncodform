@@ -13,8 +13,8 @@ jest.mock('../app/admin/screens/CodOrders', () => () => <div>ORDERS LIST</div>);
 
 const SHOP = 'cb.myshopify.com';
 const partialReply = (over = {}, s = {}) => ({
-  settings: { enabled: false, advanceType: 'fixed', value: 99, maxAdvance: 0, mustAbove: 0, keyId: '', hasSecret: false, mode: '', ...s },
-  allowed: true, inr: true, planName: 'Starter', upgradePlanName: 'Starter', upgradeUrl: 'x', codFormSeenAt: null, ...over,
+  settings: { enabled: false, advanceType: 'fixed', value: 99, maxAdvance: 0, mustAbove: 0, ...s },
+  allowed: true, currency: 'INR', planName: 'Starter', upgradePlanName: 'Starter', upgradeUrl: 'x', codFormSeenAt: null, ...over,
 });
 
 beforeEach(() => {

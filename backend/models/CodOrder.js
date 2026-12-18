@@ -67,7 +67,8 @@ const codOrderSchema = new mongoose.Schema({
   },
   // Amount to collect (price × quantity − discount). null on orders saved before Phase 36.
   total: { type: Number, default: null },
-  // Phase 111 — Partial COD: the part paid online (Razorpay) before delivery. Cash to collect = total − amount.
+  // Partial COD: the part paid online before delivery. Cash to collect = total − amount. Phase AR9: paid at
+  // Shopify checkout (rzpOrderId / paymentId are only on orders paid with Razorpay before AR9).
   advance: {
     amount:     { type: Number, default: 0 },
     rzpOrderId: { type: String, default: '' },
@@ -90,11 +91,14 @@ const codOrderSchema = new mongoose.Schema({
   shopify: {
     status:       { type: String, enum: ['', 'pending', 'working', 'created', 'failed', 'skipped'], default: '' },
     draftOrderId: { type: String, default: '' },
+    // Phase AR9 — '' = the poller makes the order from a draft (AR8); 'edit' = the shopper paid the advance at
+    // Shopify checkout and the poller swaps the advance line for the product; 'deposit' = Plus deposit order.
+    mode:         { type: String, enum: ['', 'edit', 'deposit'], default: '' },
     orderId:      { type: String, default: '' },   // gid://shopify/Order/<n>
     orderNumber:  { type: String, default: '' },   // <n>, for the admin link
     orderName:    { type: String, default: '' },   // "#1023"
     total:        { type: Number, default: null }, // Shopify's order total (tax included)
-    error:        { type: String, default: '' },   // permission | invalid | network | shopify | uninstalled
+    error:        { type: String, default: '' },   // permission | invalid | network | shopify | uninstalled | cancelled
     attempts:     { type: Number, default: 0 },
     nextTryAt:    { type: Date, default: null },
     updatedAt:    { type: Date, default: null },

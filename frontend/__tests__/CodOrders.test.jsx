@@ -4,7 +4,7 @@
 import React from 'react';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
-import CodOrders from '../app/admin/screens/CodOrders';
+import CodOrders, { shopifyOrder, notInShopify } from '../app/admin/screens/CodOrders';
 
 const SHOP = 'cod.myshopify.com';
 const now = Date.now();
@@ -107,5 +107,12 @@ describe('Shopify orders (phase AR8)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalledTimes(1));
     expect(apiSend).toHaveBeenCalledWith(`/api/stores/${SHOP}/orders/shopify-retry`, 'POST', {});
+  });
+
+  it('Partial COD (phase AR9): linked from checkout on; a failed edit says the product is not added', () => {
+    const edit = { shopify: { status: 'failed', mode: 'edit', error: 'permission', orderNumber: '9001', orderName: '#1005' } };
+    expect(shopifyOrder(edit)).toEqual({ name: '#1005', href: 'shopify://admin/orders/9001' });
+    expect(shopifyOrder({ shopify: { status: 'pending', mode: 'edit', orderNumber: '9001', orderName: '#1005' } })).not.toBeNull();
+    expect(notInShopify([edit])).toEqual({ count: 1, permission: true, edits: 1 });
   });
 });
