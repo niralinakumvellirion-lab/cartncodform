@@ -1316,6 +1316,12 @@ async function runPollerTick() {
     console.error('[whatsapp-auto] outbox error (poller tick):', err.message);
   }
   try {
+    // Phase AR8: COD form orders become real Shopify orders (draft order completed as payment pending).
+    await require('./services/codShopifyOrder').processCodShopifyOrders();
+  } catch (err) {
+    console.error('[cod-shopify] poller tick error:', err.message);
+  }
+  try {
     await cleanupExpiredPrepaidCodes();
   } catch (err) {
     console.error('[prepaid] code clean-up error (poller tick):', err.message);

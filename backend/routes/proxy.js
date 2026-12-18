@@ -1539,6 +1539,7 @@ ${poColors ? `  /* post-order colour overrides */
       productName: BOOT.productName,
       productPrice: Number(BOOT.price) || 0,
       productId: BOOT.productId,
+      variantId: BOOT.variantId || null,
       discountCode: chosenCode || null,
       otpToken: otpToken || null
     };
@@ -1896,6 +1897,10 @@ router.post('/cod-order', async (req, res) => {
       advance: adv.advance,
       phoneVerified,
       status: 'pending',
+      // Phase AR8: the poller makes it a real Shopify order (services/codShopifyOrder.js).
+      productId: /^\d{1,20}$/.test(String(req.body.productId || '')) ? String(req.body.productId) : '',
+      variantId: /^\d{1,20}$/.test(String(req.body.variantId || '')) ? String(req.body.variantId) : '',
+      shopify: { status: 'pending', nextTryAt: new Date() },
     });
     // Phase 113: a verified phone keeps its delivery details for next time on this store.
     if (verified) {
