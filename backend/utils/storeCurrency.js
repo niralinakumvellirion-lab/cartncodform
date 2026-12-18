@@ -42,12 +42,16 @@ async function ensureStoreCurrency(store, getToken) {
 
 /**
  * Phase 111b — ask Shopify again even when a currency is saved: the seller may have changed the store currency
- * (e.g. to INR for Partial COD) after installing. At most once every 5 minutes per shop.
+ * after installing. At most once every 5 minutes per shop. Phase AR9b: used by the admin, the COD form and the
+ * Shopify order paths, so a changed currency is picked up wherever money is shown or charged.
+ * @param {object} store  a Store document or lean object with shopDomain and currencyCode
+ * @param {() => Promise<string|null>} getToken  returns a usable Admin API token (only called when it is time)
+ * @param {{ timeout?: number }} [opts]  timeout in ms for the Shopify call
  * @returns {Promise<string|null>} the currency now saved
  */
 const RECHECK_MS = 5 * 60 * 1000;
 const lastRecheck = new Map(); // shop → time of the last re-check
-async function refreshStoreCurrency(store, getToken) {
+async function refreshStoreCurrency(store, getToken, opts = {}) {
   if (!store) return null;
   const shop = store.shopDomain;
   const saved = CODE.test(store.currencyCode || '') ? store.currencyCode : null;
@@ -55,7 +59,9 @@ async function refreshStoreCurrency(store, getToken) {
   if (last && Date.now() - last < RECHECK_MS) return saved;
   lastRecheck.set(shop, Date.now());
   try {
-    const info = await fetchShopInfo(shop, await getToken());
+    const token = await getToken();
+    if (!token) return saved;
+    const info = await fetchShopInfo(shop, token, opts);
     if (CODE.test(info.currencyCode || '') && info.currencyCode !== saved) {
       await Store.updateOne({ shopDomain: shop }, { $set: { currencyCode: info.currencyCode } });
       store.currencyCode = info.currencyCode;

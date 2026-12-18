@@ -9,7 +9,9 @@ const { refreshPlan, planCheckIsStale } = require('../utils/subscriptionSync');
 const { PLANS, TIER_ORDER, tierOf, needsPlanChoice } = require('../utils/plans');
 const { usageReport } = require('../utils/planUsage');
 const { refreshAccessTokenIfNeeded } = require('../utils/shopify');
-const { ensureStoreCurrency } = require('../utils/storeCurrency');
+const { refreshStoreCurrency } = require('../utils/storeCurrency');
+
+const ADMIN_CURRENCY_TIMEOUT_MS = 5000;
 
 const router = express.Router();
 
@@ -77,9 +79,10 @@ router.get('/:shopDomain/usage', requireAuth, requireStoreOwnerAnyPlan, async (r
   try {
     await syncPlan(req, req.query.refresh === '1');
     const report = await usageReport(req.store);
-    // The store currency for money in the admin (filled in once for stores installed before it was saved).
-    const currency = await ensureStoreCurrency(req.store,
-      () => refreshAccessTokenIfNeeded(req.store, { sessionToken: sessionTokenOf(req) })).catch(() => null);
+    // The store currency for money in the admin. Phase AR9b: asked again every 5 minutes, so a store that changed
+    // its currency after install (or was installed before it was saved) shows the right one.
+    const currency = await refreshStoreCurrency(req.store,
+      () => refreshAccessTokenIfNeeded(req.store, { sessionToken: sessionTokenOf(req) }), { timeout: ADMIN_CURRENCY_TIMEOUT_MS }).catch(() => null);
     return res.json({
       ...report,
       currency,

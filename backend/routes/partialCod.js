@@ -3,6 +3,8 @@ const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner')
 const { PLANS, TIER_ORDER, tierOf } = require('../utils/plans');
 const { managedPricingUrl } = require('../utils/billing');
 const pc = require('../utils/partialCod');
+const { refreshAccessTokenIfNeeded } = require('../utils/shopify');
+const { refreshStoreCurrency } = require('../utils/storeCurrency');
 
 // Partial COD settings (phase 111). Starter plan and above. Phase AR9: the advance is paid at Shopify
 // checkout, so there are no payment keys and any store currency works.
@@ -29,6 +31,8 @@ async function payload(store) {
 /** GET /api/partial-cod/:shopDomain -> { settings, allowed, currency, planName, upgradePlanName, upgradeUrl, codFormSeenAt } */
 router.get('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
   try {
+    // Phase AR9b: the store may have changed its currency since install (at most one Shopify call per 5 minutes).
+    await refreshStoreCurrency(req.store, () => refreshAccessTokenIfNeeded(req.store), { timeout: 5000 });
     return res.json(await payload(req.store));
   } catch (err) {
     console.error('[partial-cod] settings load error:', err.message);

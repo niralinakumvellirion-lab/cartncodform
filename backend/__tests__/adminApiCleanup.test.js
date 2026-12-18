@@ -101,6 +101,15 @@ describe('fetchShopInfo — GraphQL', () => {
     expect(result).toEqual({ email: null, ianaTimezone: null, shopName: null, currencyCode: null });
   });
 
+  test('A1b: phase AR9b — a timeout is passed to the request only when given', async () => {
+    const reply = { data: { data: { shop: { currencyCode: 'USD' } } } };
+    axios.post.mockResolvedValueOnce(reply).mockResolvedValueOnce(reply);
+    await fetchShopInfo(SHOP, TOKEN, { timeout: 2500 });
+    await fetchShopInfo(SHOP, TOKEN);
+    expect(axios.post.mock.calls[0][2].timeout).toBe(2500);
+    expect(axios.post.mock.calls[1][2]).not.toHaveProperty('timeout');
+  });
+
   test('A5: empty shop object — returns null fields', async () => {
     axios.post.mockResolvedValueOnce({ data: { data: { shop: null } } });
     const result = await fetchShopInfo(SHOP, TOKEN);

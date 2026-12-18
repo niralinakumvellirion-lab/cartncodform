@@ -12,6 +12,7 @@ jest.mock('../utils/shopify', () => ({
   verifyProxySignature: (q) => q && q.signature === 'valid',
   verifyWebhookHmac: jest.fn(() => true),
   refreshAccessTokenIfNeeded: jest.fn(async () => 'offline-tok'),
+  fetchShopInfo: jest.fn(async () => ({ currencyCode: null })), // no real Shopify call (phase AR9b)
 }));
 jest.mock('../middleware/requireOwner', () => {
   const Store = require('../models/Store');

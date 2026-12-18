@@ -20,6 +20,7 @@ const CodOrder = require('../models/CodOrder');
 const Store = require('../models/Store');
 const { shopifyGraphQL } = require('../utils/shopifyGraphQL');
 const { refreshAccessTokenIfNeeded } = require('../utils/shopify');
+const { refreshStoreCurrency } = require('../utils/storeCurrency');
 const { normalizePhone } = require('../utils/phone');
 const { lookupPincode } = require('../utils/pincodes');
 const { formatMoney, codTotal } = require('../utils/codMoney');
@@ -375,9 +376,10 @@ async function pushOne(order, now = new Date()) {
     const shop = order.shopDomain;
     const store = await Store.findOne({ shopDomain: shop });
     if (!store || store.subscriptionStatus === 'uninstalled' || !store.accessToken) return markFailed(order, 'uninstalled', now);
-    const currency = store.currencyCode || 'INR';
     const token = await refreshAccessTokenIfNeeded(store);
     if (!token) return markFailed(order, 'permission', now);
+    // Phase AR9b: the order is made in the store's current currency, even if it changed after install.
+    const currency = currencyOf(await refreshStoreCurrency(store, async () => token, { timeout: 10000 }));
     const gql = (q, v) => shopifyGraphQL(shop, token, q, v);
     if (order.shopify && order.shopify.mode === 'edit') return runAdvanceEdit(order, gql, currency, now);
 

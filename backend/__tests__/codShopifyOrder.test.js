@@ -11,6 +11,7 @@ jest.mock('../utils/shopify', () => ({
   verifyProxySignature: (q) => q && q.signature === 'valid',
   verifyWebhookHmac: jest.fn(() => true),
   refreshAccessTokenIfNeeded: jest.fn(async () => 'offline-tok'),
+  fetchShopInfo: jest.fn(async () => ({ currencyCode: null })), // no real Shopify call (phase AR9b)
 }));
 jest.mock('../middleware/requireOwner', () => {
   const actual = jest.requireActual('../middleware/requireOwner');
@@ -217,6 +218,18 @@ describe('processCodShopifyOrders (poller)', () => {
     });
     // Nothing left to do.
     expect(await C.processCodShopifyOrders(later(2000))).toEqual({ created: 0, failed: 0, skipped: 0 });
+  });
+
+  test('phase AR9b: a store that changed its currency after install gets the order in the current one', async () => {
+    const { fetchShopInfo } = require('../utils/shopify');
+    require('../utils/storeCurrency')._lastRecheck.clear();
+    fetchShopInfo.mockResolvedValueOnce({ currencyCode: 'USD' });
+    const calls = fakeShopify();
+    await codOrder();
+    expect(await C.processCodShopifyOrders(later(1000))).toMatchObject({ created: 1 });
+    expect(fetchShopInfo).toHaveBeenCalledWith(SHOP, 'offline-tok', { timeout: 10000 });
+    expect(calls[0].vars.input.note).toContain('$41.58');
+    expect((await Store.findOne({ shopDomain: SHOP }).lean()).currencyCode).toBe('USD');
   });
 
   test('no variant on the order -> the product\'s first variant', async () => {

@@ -252,15 +252,14 @@ async function getOnlineToken(shop, sessionToken) {
  * install time: contact email, IANA timezone, and shop name.
  * No scope beyond what an installed app already has (Shop is always readable).
  */
-async function fetchShopInfo(shop, accessToken) {
+async function fetchShopInfo(shop, accessToken, opts = {}) {
   try {
     const url = `https://${shop}/admin/api/${API_VERSION}/graphql.json`;
     const query = `{ shop { email ianaTimezone name currencyCode } }`;
-    const { data } = await axios.post(
-      url,
-      { query },
-      { headers: { 'X-Shopify-Access-Token': accessToken, 'Content-Type': 'application/json' } }
-    );
+    const config = { headers: { 'X-Shopify-Access-Token': accessToken, 'Content-Type': 'application/json' } };
+    // Phase AR9b: callers on a shopper's path pass a short timeout.
+    if (opts.timeout > 0) config.timeout = opts.timeout;
+    const { data } = await axios.post(url, { query }, config);
     const s = data && data.data && data.data.shop;
     return {
       email: (s && s.email) || null,
