@@ -70,8 +70,9 @@ function depositPercent(advance, total) {
 }
 
 /**
- * DraftOrderInput for an advance checkout: the AR8 draft (addresses, phone, email, tags, note) with a free
- * shipping line (the COD form charges no shipping) and the row id as an attribute for orders/create.
+ * DraftOrderInput for an advance checkout: the AR8 draft (addresses, tags, note; no customer phone or email,
+ * phase AR9c) with a free shipping line (the COD form charges no shipping) and the row id as an attribute for
+ * orders/create.
  * deposit: the product with Shopify's deposit; otherwise one untaxed "Advance payment" line.
  */
 function buildAdvanceInput(data, rowId, { advance, currency, variantGid = null, depositPct = null }) {
@@ -81,6 +82,11 @@ function buildAdvanceInput(data, rowId, { advance, currency, variantGid = null, 
   input.note = cso.sellerNote(order, cur, { checkout: true });
   input.customAttributes = [{ key: ATTR, value: String(rowId) }];
   input.shippingLine = { title: 'Free shipping', priceWithCurrency: { amount: '0.00', currencyCode: cur } };
+  // Phase AR9c: no customer on the draft. A phone or email here links a Shopify customer, and the checkout then
+  // accepts only that customer's contact ("Contact info must match..."), so a shopper who left the email blank
+  // could not pay. The phone stays on the shipping address; the shopper types their contact at checkout.
+  delete input.phone;
+  delete input.email;
   if (depositPct) {
     input.deposit = { percentage: depositPct };
   } else {
