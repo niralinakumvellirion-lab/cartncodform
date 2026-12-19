@@ -25,6 +25,5 @@ npm run dev                   # http://localhost:3000
 | `/dashboard` | Owner dashboard — all connected stores overview |
 | `/dashboard/[shop]` | Single store view — Abandoned Carts + COD Orders tabs |
 | `/install` | Shopify app install page |
-| `/cod-form/[shop]` | Public COD order form (`?productName=...&price=...`) |
 
 Dashboard routes share a dark-sidebar / white-content layout (`app/dashboard/layout.js`).

@@ -146,18 +146,30 @@ describe('POST /apps/cartncodform/cod-order (storefront popup)', () => {
   });
 });
 
-describe('POST /api/cod/order (standalone page)', () => {
-  it('refuses a landline and a bad pincode, takes a real order', async () => {
-    let r = await postApi(order({ phone: '2226543210' }));
-    expect(r.status).toBe(400);
-    expect((await r.json()).field).toBe('phone');
-    r = await postApi(order({ pincode: '080015' }));
-    expect(r.status).toBe(400);
-    expect((await r.json()).field).toBe('pincode');
+describe('Phase AR10 — the old open POST /api/cod/order is gone', () => {
+  it('a valid-looking order saves nothing and tells the seller nothing', async () => {
+    const { sendNewCodOrderEmail } = require('../utils/email');
+    const { sendPushToStore } = require('../utils/pushNotification');
+    sendNewCodOrderEmail.mockClear(); // earlier storefront orders in this file called them
+    sendPushToStore.mockClear();
+    await Store.updateOne({ shopDomain: SHOP }, { $set: { ownerEmail: 'owner@example.com' } }, { upsert: true });
+    const r = await postApi(order());
+    expect(r.status).toBe(404);
     expect(await CodOrder.countDocuments()).toBe(0);
-    r = await postApi(order());
-    expect(r.status).toBe(201);
-    expect(await CodOrder.countDocuments()).toBe(1);
+    expect(sendNewCodOrderEmail).not.toHaveBeenCalled();
+    expect(sendPushToStore).not.toHaveBeenCalled();
+  });
+
+  it('the route file has no POST handler; the seller\'s PATCH stays', () => {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '../routes/cod.js'), 'utf8');
+    expect(src).not.toMatch(/router\.post\(/);
+    expect(src).toMatch(/router\.patch\('\/order\/:id', requireAuth,/);
+  });
+
+  it('the hosted /cod-form/[shop] page is gone from the admin app', () => {
+    const fs = require('fs');
+    const path = require('path');
+    expect(fs.existsSync(path.join(__dirname, '../../frontend/app/cod-form'))).toBe(false);
   });
 });
 
@@ -281,15 +293,6 @@ describe('pincode on India Post\u2019s list (utils/pincodes.js)', () => {
     expect(r.status).toBe(201);
     const cities = (await CodOrder.find({ shopDomain: SHOP }).sort({ createdAt: 1 }).lean()).map((o) => o.city);
     expect(cities).toEqual(['Ahmedabad', 'Navrangpura']);
-  });
-
-  it('standalone page order: unknown pincode refused, blank city filled', async () => {
-    let r = await postApi(order({ pincode: '100000' }));
-    expect(r.status).toBe(400);
-    expect((await r.json()).error).toBe(PINCODE_UNKNOWN_ERROR);
-    r = await postApi(order({ pincode: '110001' }));
-    expect(r.status).toBe(201);
-    expect((await CodOrder.findOne({ shopDomain: SHOP }).lean()).city).toBe('New Delhi');
   });
 
   it('POST /pincode: signed only; found -> city and state; not found -> message', async () => {
