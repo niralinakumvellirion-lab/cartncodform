@@ -1,0 +1,25 @@
+api_version = "2026-10"
+
+# Phase AR9d: hides Cash on Delivery on the Partial COD advance checkout, so the shopper pays the advance online.
+# The app turns it on for each store (backend/services/hideCodCustomization.js, paymentCustomizationCreate).
+[[extensions]]
+type = "function"
+name = "Hide COD for part payments"
+handle = "hide-cod-advance"
+uid = "c074f289-f2c8-60ca-7a68-6cccd81c9078ee247f47"
+api_version = "2026-10"
+
+# Where Shopify sends the merchant from Settings > Payments > Payment customizations: the app's
+# Cash on delivery screen, which has the Partial COD settings.
+[extensions.ui.paths]
+create = "/admin/cod"
+details = "/admin/cod"
+
+[extensions.build]
+command = ""
+path = "dist/function.wasm"
+
+[[extensions.targeting]]
+target = "cart.payment-methods.transform.run"
+input_query = "src/cart_payment_methods_transform_run.graphql"
+export = "cart-payment-methods-transform-run"

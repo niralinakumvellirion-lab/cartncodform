@@ -5,6 +5,7 @@ const { managedPricingUrl } = require('../utils/billing');
 const pc = require('../utils/partialCod');
 const { refreshAccessTokenIfNeeded } = require('../utils/shopify');
 const { refreshStoreCurrency } = require('../utils/storeCurrency');
+const { ensureHideCod } = require('../services/hideCodCustomization');
 
 // Partial COD settings (phase 111). Starter plan and above. Phase AR9: the advance is paid at Shopify
 // checkout, so there are no payment keys and any store currency works.
@@ -33,7 +34,10 @@ router.get('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
   try {
     // Phase AR9b: the store may have changed its currency since install (at most one Shopify call per 5 minutes).
     await refreshStoreCurrency(req.store, () => refreshAccessTokenIfNeeded(req.store), { timeout: 5000 });
-    return res.json(await payload(req.store));
+    const body = await payload(req.store);
+    // Phase AR9d: Partial COD on -> Cash on Delivery hidden on the advance checkout (not waited for).
+    if (body.settings && body.settings.enabled) ensureHideCod(req.store).catch(() => {});
+    return res.json(body);
   } catch (err) {
     console.error('[partial-cod] settings load error:', err.message);
     return res.status(500).json({ error: 'Could not load Partial COD' });
@@ -49,6 +53,7 @@ router.put('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
       return res.status(402).json({ error: `Partial COD is included in the ${upgradePlanName()} plan and above.`, code: 'PLAN_FEATURE' });
     }
     await pc.saveSettings(req.store.shopDomain, checked.settings);
+    if (checked.settings.enabled) ensureHideCod(req.store).catch(() => {}); // Phase AR9d, not waited for
     return res.json(await payload(req.store));
   } catch (err) {
     console.error('[partial-cod] settings save error:', err.message);

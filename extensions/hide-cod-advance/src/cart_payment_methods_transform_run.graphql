@@ -1,0 +1,19 @@
+query CartPaymentMethodsTransformRunInput {
+  cart {
+    advanceAttr: attribute(key: "_ccf_advance") {
+      value
+    }
+    lines {
+      merchandise {
+        __typename
+        ... on CustomProduct {
+          title
+        }
+      }
+    }
+  }
+  paymentMethods {
+    id
+    name
+  }
+}

@@ -12,7 +12,10 @@
  * handleAdvanceOrder(): orders/create for that checkout -> the CodOrder, once; seller email and push.
  * cleanupAbandoned(): poller; a checkout left unpaid for a day has its draft order deleted.
  *
- * Needs write_draft_orders and write_order_edits. Never logs the shopper's details.
+ * Phase AR9d: start() also makes sure the store hides Cash on Delivery on these checkouts
+ * (services/hideCodCustomization.js, extensions/hide-cod-advance), without waiting for it.
+ *
+ * Needs write_draft_orders, write_order_edits and write_payment_customizations. Never logs the shopper's details.
  */
 const AdvanceCheckout = require('../models/AdvanceCheckout');
 const CodOrder = require('../models/CodOrder');
@@ -21,6 +24,7 @@ const { shopifyGraphQL } = require('../utils/shopifyGraphQL');
 const { refreshAccessTokenIfNeeded } = require('../utils/shopify');
 const { refreshStoreCurrency } = require('../utils/storeCurrency');
 const cso = require('./codShopifyOrder');
+const hideCod = require('./hideCodCustomization');
 
 const ATTR = '_ccf_advance';
 const PLAN_TTL_MS = 24 * 3600e3;
@@ -123,6 +127,8 @@ async function start({ store, data, advance, now = new Date() }) {
   let token = null;
   try { token = await refreshAccessTokenIfNeeded(store); } catch (_) { token = null; }
   if (!token) return { ok: false, status: 503, error: UNAVAILABLE };
+  // Phase AR9d: Cash on Delivery hidden on this checkout (at most one Shopify check a day; not waited for).
+  hideCod.ensureHideCod(store, { now, getToken: async () => token }).catch(() => {});
   // Phase AR9b: the checkout must be in the store's current currency, even if it changed after install.
   const currency = currencyOf(await refreshStoreCurrency(store, async () => token, { timeout: CURRENCY_TIMEOUT_MS }));
   const gql = (q, v) => shopifyGraphQL(shop, token, q, v, { timeout: SHOPPER_TIMEOUT_MS });
