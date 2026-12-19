@@ -5423,12 +5423,21 @@
   var CCF_MOMENT_LANDED_KEY = 'ccf_moment_landed';
   function ccfSessNum(k) { try { return Number(sessionStorage.getItem(k)) || 0; } catch (e) { return 0; } }
   function ccfSessSet(k, v) { try { sessionStorage.setItem(k, String(v)); } catch (e) {} }
+  // Phase 109h: the COD order form (ccf-cod-button.js) is open, or was opened on this page: the shopper is
+  // ordering, so no automatic popup (it sits above the form and hid it). Taps on the price line or a tier box
+  // still open it.
+  var ccfCodFormOpened = false;
+  document.addEventListener('ccf:cod-open', function () { ccfCodFormOpened = true; });
+  function ccfCodFormActive() {
+    return ccfCodFormOpened || !!document.querySelector('[data-ccf-cod-popup]');
+  }
   // May an automatic moment open the popup right now? (per visit = per tab session)
   function ccfMomentAllowed(s) {
     if (!ccfPopupOn() || ccfProductDone()) return false;
     if (document.getElementById('ccf-push-prompt')) return false;
     if (document.querySelector('#ccf-unlock-sheet, #ccf-bday-overlay')) return false;
     if (ccfCartDrawerOpen()) return false; // never over a cart drawer: its Checkout button would be hidden
+    if (ccfCodFormActive()) return false; // Phase 109h: never over the COD order form
     var shows = ccfSessNum(CCF_MOMENT_SHOWS_KEY);
     if (shows >= s.maxPerVisit) return false;
     if (shows > 0 && s.repeat === 'never') return false;

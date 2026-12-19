@@ -186,6 +186,8 @@
     });
 
     requestAnimationFrame(function () { el.classList.add('is-open'); });
+    // Phase 109h: the store popup (ccf-push.js) does not open on its own over the form, or later on this page.
+    try { document.dispatchEvent(new CustomEvent('ccf:cod-open')); } catch (e) {}
     close.focus();
     return true;
   }
