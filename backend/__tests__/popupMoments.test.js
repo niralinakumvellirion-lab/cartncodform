@@ -145,6 +145,41 @@ describe('storefront moments', () => {
     expect(open()).toBe(false);
   });
 
+  test('Phase 109h: no automatic popup over the COD order form, nor later on that page', () => {
+    const t = boot({ productDelay: 3 }, 'product');
+    t.startMoments();
+    jest.advanceTimersByTime(1000);
+    // The shopper taps "Order with Cash on Delivery" (ccf-cod-button.js).
+    const form = document.createElement('div');
+    form.setAttribute('data-ccf-cod-popup', '');
+    document.body.appendChild(form);
+    document.dispatchEvent(new CustomEvent('ccf:cod-open'));
+    jest.advanceTimersByTime(3000);
+    expect(open()).toBe(false); // the 3 s product moment came due while the form was open
+    form.remove();
+    jest.advanceTimersByTime(30000);
+    expect(open()).toBe(false);
+    expect(t.moment('cart')).toBe(false);
+    expect(t.moment('again')).toBe(false);
+  });
+
+  test('Phase 109h: an open COD form alone (no event) also holds it back', () => {
+    const t = boot({ land: false });
+    const form = document.createElement('div');
+    form.setAttribute('data-ccf-cod-popup', '');
+    document.body.appendChild(form);
+    expect(t.moment('cart')).toBe(false);
+    form.remove();
+    expect(t.moment('cart')).toBe(true);
+  });
+
+  test('Phase 109h: the shopper\'s own tap (tier box) still opens it after the COD form', () => {
+    boot({ land: false });
+    document.dispatchEvent(new CustomEvent('ccf:cod-open'));
+    document.dispatchEvent(new CustomEvent('ccf:open-offer'));
+    expect(open()).toBe(true);
+  });
+
   test('exit on a computer: mouse leaves through the top', () => {
     const t = boot({ land: false, exit: true });
     t.startMoments();

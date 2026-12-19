@@ -53,6 +53,16 @@ describe('COD form popup', () => {
     expect(document.activeElement).toBe(popup().querySelector('button[aria-label="Close"]'));
   });
 
+  test('Phase 109h: opening the form tells the store popup (ccf:cod-open)', () => {
+    load();
+    const heard = jest.fn();
+    document.addEventListener('ccf:cod-open', heard);
+    click(link());
+    document.removeEventListener('ccf:cod-open', heard);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(popup()).not.toBeNull();
+  });
+
   test('closes with ✕, with Esc and by tapping outside; focus goes back to the button', () => {
     jest.useFakeTimers();
     load();
