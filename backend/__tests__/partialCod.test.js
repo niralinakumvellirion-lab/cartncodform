@@ -283,6 +283,11 @@ describe('POST /cod-order with "Pay advance"', () => {
     expect(input.deposit).toBeUndefined();
     expect(input.shippingAddress).toMatchObject({ zip: '380015', provinceCode: 'GJ', countryCode: 'IN', phone: '+919825031847' });
     expect(input.note).toContain('Part payment');
+    // Phase AR9c: no customer linked, or the checkout refuses any contact but that customer's.
+    expect(input).not.toHaveProperty('phone');
+    expect(input).not.toHaveProperty('email');
+    expect(input).not.toHaveProperty('customerId');
+    expect(input).not.toHaveProperty('purchasingEntity');
 
     const row = await AdvanceCheckout.findOne({}).lean();
     expect(input.customAttributes).toEqual([{ key: '_ccf_advance', value: String(row._id) }]);
@@ -290,6 +295,19 @@ describe('POST /cod-order with "Pay advance"', () => {
     expect(row.order).toMatchObject({ productPrice: 1000, quantity: 1, variantId: VID, productId: PID, total: 1000 });
     expect(await CodOrder.countDocuments()).toBe(0);
     expect(sendNewCodOrderEmail).not.toHaveBeenCalled();
+  });
+
+  it('phase AR9c: an email on the form links no customer either; the COD order still gets it', async () => {
+    await starter();
+    await settings();
+    const r = await order({ payAdvance: true, email: 'asha@example.com' });
+    expect(r.status).toBe(200);
+    const input = call('CcfAdvanceDraft').vars.input;
+    expect(input).not.toHaveProperty('email');
+    expect(input).not.toHaveProperty('phone');
+    const row = await AdvanceCheckout.findOne({}).lean();
+    expect(row).toMatchObject({ phone: '9825031847', email: 'asha@example.com' });
+    expect(row.order).toMatchObject({ phone: '9825031847', email: 'asha@example.com' });
   });
 
   it('a Shopify Plus store gets the product with a Shopify deposit', async () => {
@@ -301,6 +319,7 @@ describe('POST /cod-order with "Pay advance"', () => {
     const input = call('CcfAdvanceDraft').vars.input;
     expect(input.lineItems).toEqual([{ variantId: `gid://shopify/ProductVariant/${VID}`, quantity: 1 }]);
     expect(input.deposit).toEqual({ percentage: 9.9 });
+    expect(input).not.toHaveProperty('phone'); // phase AR9c: no customer on the deposit checkout either
     expect((await AdvanceCheckout.findOne({}).lean()).mode).toBe('deposit');
     const store = await Store.findOne({ shopDomain: SHOP }).lean();
     expect(store.shopifyPlus).toBe(true);
