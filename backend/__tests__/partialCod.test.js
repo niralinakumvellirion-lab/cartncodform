@@ -313,6 +313,28 @@ describe('POST /cod-order with "Pay advance"', () => {
     expect(row.order).toMatchObject({ phone: '9825031847', email: 'asha@example.com' });
   });
 
+  it('phase W3c: the WhatsApp tick on an advance order records consent before the checkout link is sent', async () => {
+    const WhatsAppAccount = require('../models/WhatsAppAccount');
+    const { upsertProfile } = require('../services/profileService');
+    await starter();
+    await settings();
+    await WhatsAppAccount.create({ shopDomain: SHOP, status: 'connected' });
+    try {
+      upsertProfile.mockClear();
+      const r = await order({ payAdvance: true, whatsappConsent: true });
+      expect(r.status).toBe(200);
+      expect(r.body.checkoutUrl).toBe(INVOICE);
+      expect(upsertProfile).toHaveBeenCalledTimes(1);
+      expect(upsertProfile.mock.calls[0][2]).toMatchObject({
+        'channels.whatsapp.phone': '+919825031847',
+        'channels.whatsapp.source': 'cod',
+      });
+      expect(upsertProfile.mock.calls[0][2]['channels.whatsapp.consentedAt']).toBeInstanceOf(Date);
+    } finally {
+      await WhatsAppAccount.deleteMany({});
+    }
+  });
+
   it('a Shopify Plus store gets the product with a Shopify deposit', async () => {
     plus = true;
     await starter();

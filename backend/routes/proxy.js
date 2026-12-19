@@ -6,6 +6,7 @@ const fs = require('fs');
 const CodOrder = require('../models/CodOrder');
 const Store = require('../models/Store');
 const DiscountConfig = require('../models/DiscountConfig');
+const WhatsAppAccount = require('../models/WhatsAppAccount');
 const { sendNewCodOrderEmail } = require('../utils/email');
 const { sendPushToStore } = require('../utils/pushNotification');
 const { verifyProxySignature, refreshAccessTokenIfNeeded } = require('../utils/shopify');
@@ -531,6 +532,15 @@ function codUnavailablePage() {
 </html>`;
 }
 
+/** Phase W3c: the store has a connected WhatsApp account (so the COD form may ask to message the shopper). */
+async function whatsappConnected(shop) {
+  try {
+    return !!(shop && (await WhatsAppAccount.exists({ shopDomain: shop, status: 'connected' })));
+  } catch (_) {
+    return false;
+  }
+}
+
 router.get('/cod-form', async (req, res) => {
   if (!verifyProxySignature(req.query)) {
     console.warn('[proxy] Invalid or missing App Proxy signature on /cod-form — rejecting');
@@ -641,6 +651,8 @@ router.get('/cod-form', async (req, res) => {
   const partialBoot = await partialCodBoot(shop);
   // Phase 113 — phone OTP ({ mode, above } or null when off / no SMS left).
   const otpBoot = await codOtp.formBoot(shop);
+  // Phase W3c: the WhatsApp tick shows only when the store sends WhatsApp messages.
+  const waAsk = await whatsappConnected(shop);
 
   // Resolve post-order colours (null = use existing CSS unchanged).
   const poColors = resolvePostOrderColors({
@@ -659,6 +671,7 @@ router.get('/cod-form', async (req, res) => {
     prepaid: prepaidBoot,
     partial: partialBoot,
     otp: otpBoot,
+    whatsappAsk: waAsk,
     postOrderEnabled, birthdayPct, consentText,
     postOrderCopy,
     quantityTiers: qtBoot,
@@ -737,6 +750,9 @@ router.get('/cod-form', async (req, res) => {
   .row { display: flex; gap: 12px; }
   .row > div { flex: 1; min-width: 0; }
   .pin-hint { display: none; margin: 6px 0 0; font-size: 12px; color: #52525b; }
+  .ccf-wa[hidden] { display: none; }
+  .ccf-wa { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; font-size: 12.5px; font-weight: 400; color: #52525b; line-height: 1.4; cursor: pointer; }
+  .ccf-wa input { width: 16px; height: 16px; min-height: 0; margin: 1px 0 0; padding: 0; flex: 0 0 auto; accent-color: #18181b; box-shadow: none; }
   .pin-hint.bad { color: #b91c1c; }
   button {
     width: 100%;
@@ -906,6 +922,7 @@ ${poColors ? `  /* post-order colour overrides */
           <button type="button" class="ccf-otp-link" id="ccf-otp-skip" hidden>Order without OTP</button>
         </p>
       </div>
+      <label class="ccf-wa" id="ccf-wa" hidden><input type="checkbox" id="ccf-wa-ok" name="whatsappConsent" value="1" /><span>Message me on WhatsApp about offers and order updates. Reply STOP anytime.</span></label>
 
       <label for="ccf-email">Email <span class="opt">(optional, for order updates)</span></label>
       <input type="email" id="ccf-email" name="email" placeholder="you@example.com" autocomplete="email" />
@@ -1337,6 +1354,7 @@ ${poColors ? `  /* post-order colour overrides */
   // on this store's last order with this number. Never blocks the order: Skip shows after 30 s or when the
   // SMS can't be sent. Written without backslashes (server template string).
   var OTP = BOOT.otp || null;
+  if (BOOT.whatsappAsk) document.getElementById('ccf-wa').hidden = false; // Phase W3c
   var otpBox = document.getElementById('ccf-otp');
   var otpEls = {
     ask: document.getElementById('ccf-otp-ask'), enter: document.getElementById('ccf-otp-enter'),
@@ -1490,6 +1508,9 @@ ${poColors ? `  /* post-order colour overrides */
       discountCode: chosenCode || null,
       otpToken: otpToken || null
     };
+    // Phase W3c: only a box the shopper ticked counts.
+    var waOk = document.getElementById('ccf-wa-ok');
+    if (BOOT.whatsappAsk && waOk && waOk.checked) orderBody.whatsappConsent = true;
     // Partial COD (phase AR9): the server makes a Shopify checkout for the advance and the shopper pays there.
     if (pcChosen()) orderBody.payAdvance = true;
     sendOrder(orderBody);
@@ -1802,19 +1823,33 @@ router.post('/cod-order', async (req, res) => {
     const verified = await codOtp.phoneVerifiedFor({ shopDomain: shop, phone, token: req.body.otpToken });
     const phoneVerified = verified ? true : ((await codOtp.otpDue(shop, best.total)) ? false : null);
 
-    // Phase D: link the captured email to the phone-anchored profile.
-    const linkProfile = () => {
+    // Phase W3c: the shopper ticked "Message me on WhatsApp" (shown only when the store has WhatsApp connected).
+    const waConsent = req.body.whatsappConsent === true && (await whatsappConnected(shop));
+
+    // Phase D: link the captured email to the phone-anchored profile. Phase W3c: with the WhatsApp tick it also
+    // records consent for this number (+91 form, as the order confirmation looks it up); STOP still wins
+    // (optedOutAt is not touched). Awaited then, so it is saved before the order reaches orders/create.
+    const linkProfile = async () => {
       const { upsertProfile } = require('../services/profileService');
-      upsertProfile(shop, { phone: String(phone).trim(), email: cleanEmail || null }, {
+      const now = new Date();
+      const p = upsertProfile(shop, { phone: String(phone).trim(), email: cleanEmail || null }, {
         ...(cleanEmail
           ? {
               'channels.email.address': cleanEmail.toLowerCase(),
               'channels.email.source': 'cod',
-              'channels.email.capturedAt': new Date(),
+              'channels.email.capturedAt': now,
             }
           : {}),
-        lastSeenAt: new Date(),
+        ...(waConsent
+          ? {
+              'channels.whatsapp.phone': contact.phone,
+              'channels.whatsapp.consentedAt': now,
+              'channels.whatsapp.source': 'cod',
+            }
+          : {}),
+        lastSeenAt: now,
       }).catch((err) => console.error('[profile] cod-proxy upsert error:', err.message));
+      if (waConsent) await p;
     };
 
     if (payAdvance) {
@@ -1869,7 +1904,7 @@ router.post('/cod-order', async (req, res) => {
       if (verified) {
         codOtp.saveAddress({ shopDomain: shop, phone, name, email: cleanEmail, address, city: city0, pincode: contact.pincode });
       }
-      linkProfile();
+      await linkProfile();
       return res.json({
         success: true, checkoutUrl: r.url, advance, total: money.best.total,
         due: Math.max(0, Math.round((money.best.total - advance) * 100) / 100),
@@ -1903,7 +1938,7 @@ router.post('/cod-order', async (req, res) => {
     }
 
     console.log(`[proxy] New COD order for ${order.shopDomain} — orderId: ${order._id}`);
-    linkProfile();
+    await linkProfile();
 
     // Notify the store owner — same fire-and-forget notifications as
     // routes/cod.js POST /order.
