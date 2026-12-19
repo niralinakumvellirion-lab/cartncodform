@@ -26,6 +26,10 @@ const storeSchema = new mongoose.Schema({
   // deposit. Asked again when older than a day (services/advanceCheckout.isPlus).
   shopifyPlus: { type: Boolean, default: null },
   shopifyPlusCheckedAt: { type: Date, default: null },
+  // Phase AR9d — the app's "Hide COD for part payments" payment customization (services/hideCodCustomization.js),
+  // and when Shopify was last asked about it (again after a day).
+  hideCodCustomizationId: { type: String, default: null },
+  hideCodCheckedAt: { type: Date, default: null },
   timezone: {
     type: String,
     default: 'Asia/Kolkata',

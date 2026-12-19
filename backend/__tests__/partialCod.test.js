@@ -29,6 +29,8 @@ jest.mock('../middleware/requireOwner', () => {
   };
 });
 jest.mock('../services/profileService', () => ({ upsertProfile: jest.fn(async () => null) }));
+// Phase AR9d: the payment customization is checked in its own suite (hideCodCustomization.test.js).
+jest.mock('../services/hideCodCustomization', () => ({ ensureHideCod: jest.fn(async () => null) }));
 jest.mock('../utils/email', () => ({
   ...jest.requireActual('../utils/email'),
   sendNewCodOrderEmail: jest.fn(),
@@ -51,6 +53,7 @@ const { fetchShopInfo } = require('../utils/shopify');
 const { _lastRecheck } = require('../utils/storeCurrency');
 const { sendNewCodOrderEmail } = require('../utils/email');
 const { queueOrderConfirmation } = require('../services/whatsappAutomation');
+const { ensureHideCod } = require('../services/hideCodCustomization');
 const pc = require('../utils/partialCod');
 const adv = require('../services/advanceCheckout');
 const cso = require('../services/codShopifyOrder');
@@ -678,6 +681,52 @@ describe('Phase AR9b — a store currency changed after install is asked from Sh
     const r = await order({ payAdvance: true });
     expect(r.status).toBe(200);
     expect(call('CcfAdvanceDraft').vars.input.lineItems[0].originalUnitPriceWithCurrency.currencyCode).toBe('INR');
+  });
+});
+
+describe('Phase AR9d — Cash on Delivery hidden on the advance checkout', () => {
+  it('"Pay advance" turns the payment customization on with the checkout token, without waiting for it', async () => {
+    await starter();
+    await settings();
+    let release;
+    ensureHideCod.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; })); // never answers in time
+    const r = await order({ payAdvance: true });
+    expect(r.status).toBe(200);
+    expect(r.body.checkoutUrl).toBe(INVOICE);
+    expect(ensureHideCod).toHaveBeenCalledTimes(1);
+    const [store, opts] = ensureHideCod.mock.calls[0];
+    expect(store.shopDomain).toBe(SHOP);
+    await expect(opts.getToken()).resolves.toBe('offline-tok'); // the token start() already has
+    release(null);
+  });
+
+  it('a failing check does not stop the checkout', async () => {
+    await starter();
+    await settings();
+    ensureHideCod.mockImplementationOnce(async () => { throw new Error('boom'); });
+    const r = await order({ payAdvance: true });
+    expect(r.status).toBe(200);
+    expect(r.body.checkoutUrl).toBe(INVOICE);
+  });
+
+  it('settings: turning Partial COD on (or opening it while on) checks it; off does not', async () => {
+    await starter();
+    await settings({ enabled: false });
+    await req('GET', `/api/partial-cod/${SHOP}`);
+    await req('PUT', `/api/partial-cod/${SHOP}`, { ...ON, enabled: false });
+    expect(ensureHideCod).not.toHaveBeenCalled();
+    await req('PUT', `/api/partial-cod/${SHOP}`, ON);
+    expect(ensureHideCod).toHaveBeenCalledTimes(1);
+    await req('GET', `/api/partial-cod/${SHOP}`);
+    expect(ensureHideCod).toHaveBeenCalledTimes(2);
+    expect(ensureHideCod.mock.calls[1][0].shopDomain).toBe(SHOP);
+  });
+
+  it('a failing check does not fail the settings save', async () => {
+    await starter();
+    ensureHideCod.mockImplementationOnce(async () => { throw new Error('boom'); });
+    const r = await req('PUT', `/api/partial-cod/${SHOP}`, ON);
+    expect(r.status).toBe(200);
   });
 });
 

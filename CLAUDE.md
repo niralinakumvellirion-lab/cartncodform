@@ -46,6 +46,7 @@ Flow builder · campaigns · email editor · segments UI · multi-store · SMS (
 - `backend/services/whatsappAutomation.js` — automatic WhatsApp messages: templates in the seller's WABA, `WhatsAppOutbox` queue, poller sender
 - `backend/services/codShopifyOrder.js` — COD form orders become real Shopify orders (draft order completed as payment pending, poller; phase AR8); Partial COD advance orders are edited there (phase AR9)
 - `backend/services/advanceCheckout.js` — Partial COD advance paid at Shopify checkout: draft order (Plus: deposit), orders/create link, unpaid clean-up (phase AR9)
+- `extensions/hide-cod-advance/` + `backend/services/hideCodCustomization.js` — payment customization function that hides Cash on Delivery on the advance checkout; the app turns it on per store (phase AR9d)
 - `backend/models/` — one file per model
 - `frontend/app/admin/page.js` — current admin (being split per screen in Phase G)
 - `frontend/lib/api.js` — session-token fetch helper; use it for every admin call
