@@ -77,7 +77,6 @@ customers (email / phone-only / anonymous) and 3 COD orders
 | GET | `/api/stores` | List connected stores (with counts) |
 | GET | `/api/stores/:shopDomain/customers` | Abandoned customers for a store |
 | GET | `/api/stores/:shopDomain/orders` | COD orders for a store |
-| POST | `/api/cod/order` | Save a new COD order (public) |
 | PATCH | `/api/cod/order/:id` | Update a COD order's status |
 
 ## Webhooks registered on install
