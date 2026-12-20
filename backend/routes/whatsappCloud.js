@@ -31,7 +31,7 @@ const WhatsAppOptOut = require('../models/WhatsAppOptOut');
 const { encryptSecret, decryptSecret } = require('../utils/appCredentials');
 const {
   getWabaPhoneNumber, listPhoneNumbers, subscribeApp, exchangeCode, debugToken, registerPhone, graphVersion,
-  WhatsAppApiError,
+  getPhoneNumberPlatform, WhatsAppApiError,
 } = require('../utils/whatsappCloud');
 const { sendWhatsAppTemplate, disconnectAccount } = require('../services/whatsappSender');
 const automation = require('../services/whatsappAutomation');
@@ -443,6 +443,19 @@ async function findSharedNumber({ accessToken, sharedWabaIds, wabaId, phoneNumbe
   return { wabaId: waba, phoneNumberId: number };
 }
 
+/**
+ * Phase W4b: is this number also on the seller's WhatsApp Business app? Then Meta registered it and we
+ * must not. Meta not answering keeps the popup's word (false here).
+ */
+async function isOnBusinessApp(shop, phoneNumberId, accessToken) {
+  try {
+    return (await getPhoneNumberPlatform({ phoneNumberId, accessToken })).onBizApp;
+  } catch (err) {
+    console.warn(`[whatsapp-cloud] number platform check failed for ${shop}: ${String(err && err.message).slice(0, 200)}`);
+    return false;
+  }
+}
+
 router.post('/:shopDomain/connect-embedded', ...guard, requireBeta, async (req, res) => {
   const shop = shopOf(req);
   const config = embeddedSignupConfig();
@@ -456,7 +469,7 @@ router.post('/:shopDomain/connect-embedded', ...guard, requireBeta, async (req, 
   let wabaId = typeof body.wabaId === 'string' ? body.wabaId.trim() : '';
   let phoneNumberId = typeof body.phoneNumberId === 'string' ? body.phoneNumberId.trim() : '';
   // WhatsApp Business app onboarding (the number stays on the seller's app): Meta registers it, we must not.
-  const businessApp = body.flow === 'business_app';
+  let businessApp = body.flow === 'business_app';
   if (code.length < 10 || code.length > 2048 || /\s/.test(code)) {
     return res.status(400).json({ error: 'The Meta sign-in did not finish. Click Connect WhatsApp again.' });
   }
@@ -518,6 +531,8 @@ router.post('/:shopDomain/connect-embedded', ...guard, requireBeta, async (req, 
       return res.status(409).json({ error: 'This WhatsApp number is already connected to another store.' });
     }
     const subscribed = await trySubscribe(shop, wabaId, accessToken);
+    // The popup's message does not always come (W4 notes): Meta's own answer about the number decides too.
+    if (!businessApp) businessApp = await isOnBusinessApp(shop, phoneNumberId, accessToken);
 
     // Register the number for the Cloud API. A reconnect reuses the PIN we set the first time.
     const samePin = prev && prev.phoneNumberId === phoneNumberId && prev.registrationPinEnc

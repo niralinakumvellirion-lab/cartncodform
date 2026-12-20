@@ -103,6 +103,28 @@ async function listPhoneNumbers({ wabaId, accessToken }) {
     }));
 }
 
+/**
+ * Phase W4b: whether a number is also on the WhatsApp Business app (Meta's Business app onboarding).
+ * Such a number is already registered: we must not register it. Returns { onBizApp, platformType }.
+ */
+async function getPhoneNumberPlatform({ phoneNumberId, accessToken }) {
+  if (!GRAPH_ID_RE.test(String(phoneNumberId || ''))) throw new WhatsAppApiError(null, 'invalid id');
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  try {
+    const { data } = await axios.get(`${GRAPH_URL}/${graphVersion()}/${phoneNumberId}`, {
+      params: { fields: 'is_on_biz_app,platform_type' },
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 15000,
+    });
+    return {
+      onBizApp: Boolean(data && data.is_on_biz_app === true),
+      platformType: data && typeof data.platform_type === 'string' ? data.platform_type.slice(0, 40) : null,
+    };
+  } catch (err) {
+    throw graphError(err);
+  }
+}
+
 async function getWabaPhoneNumber({ wabaId, phoneNumberId, accessToken }) {
   if (!GRAPH_ID_RE.test(String(wabaId || '')) || !GRAPH_ID_RE.test(String(phoneNumberId || ''))) {
     throw new WhatsAppApiError(null, 'invalid id');
@@ -298,6 +320,7 @@ module.exports = {
   waIdToE164,
   sendTemplate,
   getWabaPhoneNumber,
+  getPhoneNumberPlatform,
   listPhoneNumbers,
   subscribeApp,
   createTemplate,

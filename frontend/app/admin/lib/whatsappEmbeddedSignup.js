@@ -16,6 +16,13 @@ export function newState() {
 }
 
 /**
+ * Phase W4b: Meta's WhatsApp Business app onboarding (opt-in on Embedded Signup v4). A number already on
+ * the seller's WhatsApp Business app stays there and is shared with us too; a new number works as before.
+ * The flow needs session logging, version 3.
+ */
+export const SIGNUP_EXTRAS = { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' };
+
+/**
  * Meta's Embedded Signup dialog, as Facebook's SDK opens it, but returning to our own fixed page so the
  * backend knows the exact redirect_uri the code is tied to.
  */
@@ -25,7 +32,7 @@ export function buildSignupUrl({ appId, configId, graphVersion, redirectUri, sta
     config_id: configId,
     response_type: 'code',
     override_default_response_type: 'true',
-    extras: JSON.stringify({ setup: {} }),
+    extras: JSON.stringify(SIGNUP_EXTRAS),
     display: 'popup',
     redirect_uri: redirectUri,
     state,
@@ -95,11 +102,15 @@ export function parseSignupMessage(origin, raw) {
   const data = d.data && typeof d.data === 'object' ? d.data : {};
   const event = typeof d.event === 'string' ? d.event : '';
   if (event.startsWith('FINISH')) {
+    // Embedded Signup v5 names the account in messaging_account_ids instead of waba_id, and says
+    // is_on_biz_app for a number that stays on the WhatsApp Business app.
+    const accounts = Array.isArray(data.messaging_account_ids) ? data.messaging_account_ids : [];
+    const waba = data.waba_id != null ? data.waba_id : accounts[0];
     return {
       kind: 'finish',
-      wabaId: data.waba_id != null ? String(data.waba_id) : '',
+      wabaId: waba != null ? String(waba) : '',
       phoneNumberId: data.phone_number_id != null ? String(data.phone_number_id) : '',
-      flow: event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING' ? 'business_app' : 'cloud',
+      flow: event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING' || data.is_on_biz_app === true ? 'business_app' : 'cloud',
     };
   }
   if (event === 'CANCEL') return { kind: 'cancel', step: typeof data.current_step === 'string' ? data.current_step : null };

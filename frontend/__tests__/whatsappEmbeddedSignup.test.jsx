@@ -93,6 +93,15 @@ describe('parseSignupMessage', () => {
       .toEqual({ kind: 'error', message: 'Number already in use' });
   });
 
+  it("W4b: reads Meta's v5 finish message (messaging_account_ids, is_on_biz_app) and a Business app finish without a number", () => {
+    expect(parseSignupMessage(fb, { type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH', data: { messaging_account_ids: ['777777'], phone_number_id: '888888', is_on_biz_app: true } }))
+      .toEqual({ kind: 'finish', wabaId: '777777', phoneNumberId: '888888', flow: 'business_app' });
+    expect(parseSignupMessage(fb, { type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH', data: { messaging_account_ids: [], phone_number_id: '888888', is_on_biz_app: false } }))
+      .toEqual({ kind: 'finish', wabaId: '', phoneNumberId: '888888', flow: 'cloud' });
+    expect(parseSignupMessage(fb, { type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', data: { waba_id: '777777' } }))
+      .toEqual({ kind: 'finish', wabaId: '777777', phoneNumberId: '', flow: 'business_app' });
+  });
+
   it('ignores other origins, other message types and junk', () => {
     expect(parseSignupMessage('https://evil.example', finishMessage().data)).toBeNull();
     expect(parseSignupMessage(fb, '{"type":"OTHER"}')).toBeNull();
@@ -124,8 +133,14 @@ describe('sign-in window helpers', () => {
     expect(`${u.origin}${u.pathname}`).toBe('https://www.facebook.com/v25.0/dialog/oauth');
     expect(Object.fromEntries(u.searchParams)).toEqual({
       client_id: ES.appId, config_id: ES.configId, response_type: 'code', override_default_response_type: 'true',
-      extras: '{"setup":{}}', display: 'popup', redirect_uri: REDIRECT, state: STATE,
+      extras: '{"setup":{},"featureType":"whatsapp_business_app_onboarding","sessionInfoVersion":"3"}',
+      display: 'popup', redirect_uri: REDIRECT, state: STATE,
     });
+  });
+
+  it('W4b: asks Meta for WhatsApp Business app onboarding with session logging', () => {
+    const extras = JSON.parse(new URL(buildSignupUrl({ ...ES, state: STATE })).searchParams.get('extras'));
+    expect(extras).toEqual({ setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' });
   });
 
   it('makes a fresh 32-hex state each time', () => {
