@@ -27,6 +27,7 @@ jest.mock('../utils/whatsappCloud', () => {
     exchangeCode: jest.fn(),
     debugToken: jest.fn(),
     registerPhone: jest.fn(),
+    getPhoneNumberPlatform: jest.fn(),
   };
 });
 
@@ -40,7 +41,7 @@ const { encryptSecret, decryptSecret } = require('../utils/appCredentials');
 const WhatsAppTemplate = require('../models/WhatsAppTemplate');
 const {
   sendTemplate, getWabaPhoneNumber, subscribeApp, createTemplate, getTemplatesByName, WhatsAppApiError,
-  exchangeCode, debugToken, registerPhone, listPhoneNumbers,
+  exchangeCode, debugToken, registerPhone, listPhoneNumbers, getPhoneNumberPlatform,
 } = require('../utils/whatsappCloud');
 const router = require('../routes/whatsappCloud');
 
@@ -107,6 +108,7 @@ beforeEach(async () => {
   debugToken.mockResolvedValue({ appId: APP_ID, isValid: true, expiresAt: null, wabaIds: [WABA] });
   listPhoneNumbers.mockResolvedValue([{ id: PNID, displayPhoneNumber: '+1 555-645-8925', verifiedName: 'Test Number' }]);
   registerPhone.mockResolvedValue(true);
+  getPhoneNumberPlatform.mockResolvedValue({ onBizApp: false, platformType: 'CLOUD_API' });
   delete process.env.META_APP_ID;
   delete process.env.WHATSAPP_ES_CONFIG_ID;
   delete process.env.META_APP_SECRET;
@@ -424,6 +426,36 @@ describe('POST connect-embedded (phase W4)', () => {
     expect(registerPhone).not.toHaveBeenCalled();
     const raw = await mongoose.connection.collection('whatsappaccounts').findOne({ shopDomain: SHOP });
     expect(raw.registrationPinEnc).toBeNull();
+  });
+
+  test("W4b: Meta saying the number is on the Business app stops registration, even without the popup's word", async () => {
+    setUpMeta();
+    getPhoneNumberPlatform.mockResolvedValueOnce({ onBizApp: true, platformType: 'CLOUD_API' });
+    const r = await call('POST', `${SHOP}/connect-embedded`, { code: CODE });
+    expect(r.status).toBe(200);
+    expect(r.json.connected).toBe(true);
+    expect(getPhoneNumberPlatform).toHaveBeenCalledWith({ phoneNumberId: PNID, accessToken: TOKEN });
+    expect(registerPhone).not.toHaveBeenCalled();
+    const raw = await mongoose.connection.collection('whatsappaccounts').findOne({ shopDomain: SHOP });
+    expect(raw.status).toBe('connected');
+    expect(raw.registrationPinEnc).toBeNull();
+  });
+
+  test('W4b: the popup already said Business app, so Meta is not asked again', async () => {
+    setUpMeta();
+    await call('POST', `${SHOP}/connect-embedded`, { ...body, flow: 'business_app' });
+    expect(getPhoneNumberPlatform).not.toHaveBeenCalled();
+  });
+
+  test('W4b: Meta not answering the check keeps the popup flow and registers a new number', async () => {
+    setUpMeta();
+    getPhoneNumberPlatform.mockRejectedValueOnce(new WhatsAppApiError(100, 'Tried accessing nonexisting field', 400));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(200);
+    expect(registerPhone).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.map((c) => c.join(' ')).join('\n')).not.toContain(TOKEN);
+    warn.mockRestore();
   });
 
   test('rejects bad input before calling Meta', async () => {

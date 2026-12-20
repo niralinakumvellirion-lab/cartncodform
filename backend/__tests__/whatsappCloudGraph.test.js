@@ -4,6 +4,7 @@ jest.mock('axios');
 const axios = require('axios');
 const {
   getWabaPhoneNumber, listPhoneNumbers, subscribeApp, exchangeCode, debugToken, registerPhone, WhatsAppApiError,
+  getPhoneNumberPlatform,
 } = require('../utils/whatsappCloud');
 
 const WABA = '1920206902685580';
@@ -208,5 +209,33 @@ describe('Embedded Signup helpers (phase W4)', () => {
     await expect(registerPhone({ phoneNumberId: PNID, accessToken: 'tok', pin: '12345' })).rejects.toThrow(WhatsAppApiError);
     await expect(registerPhone({ phoneNumberId: PNID, accessToken: '', pin: '123456' })).rejects.toThrow(WhatsAppApiError);
     expect(axios.post).not.toHaveBeenCalled();
+  });
+});
+
+describe('getPhoneNumberPlatform (phase W4b)', () => {
+  test("asks Meta whether the number is also on the WhatsApp Business app", async () => {
+    axios.get.mockResolvedValue({ data: { id: PNID, is_on_biz_app: true, platform_type: 'CLOUD_API' } });
+    await expect(getPhoneNumberPlatform({ phoneNumberId: PNID, accessToken: 'tok' }))
+      .resolves.toEqual({ onBizApp: true, platformType: 'CLOUD_API' });
+    const [url, opts] = axios.get.mock.calls[0];
+    expect(url).toBe(`https://graph.facebook.com/v25.0/${PNID}`);
+    expect(opts.headers.Authorization).toBe('Bearer tok');
+    expect(opts.params.fields).toBe('is_on_biz_app,platform_type');
+  });
+
+  test('a number only on the Cloud API, or no answer, is not on the Business app', async () => {
+    axios.get.mockResolvedValueOnce({ data: { id: PNID, is_on_biz_app: false, platform_type: 'CLOUD_API' } });
+    await expect(getPhoneNumberPlatform({ phoneNumberId: PNID, accessToken: 'tok' })).resolves.toEqual({ onBizApp: false, platformType: 'CLOUD_API' });
+    axios.get.mockResolvedValueOnce({ data: { id: PNID, is_on_biz_app: 'true' } });
+    await expect(getPhoneNumberPlatform({ phoneNumberId: PNID, accessToken: 'tok' })).resolves.toEqual({ onBizApp: false, platformType: null });
+  });
+
+  test('refuses bad input before calling Meta, and passes on Meta errors', async () => {
+    await expect(getPhoneNumberPlatform({ phoneNumberId: '12/34', accessToken: 'tok' })).rejects.toThrow(WhatsAppApiError);
+    await expect(getPhoneNumberPlatform({ phoneNumberId: PNID, accessToken: '' })).rejects.toThrow(WhatsAppApiError);
+    expect(axios.get).not.toHaveBeenCalled();
+    axios.get.mockRejectedValue({ response: { status: 400, data: { error: { code: 100, message: 'Tried accessing nonexisting field' } } } });
+    await expect(getPhoneNumberPlatform({ phoneNumberId: PNID, accessToken: 'tok' }))
+      .rejects.toMatchObject({ name: 'WhatsAppApiError', code: 100, httpStatus: 400 });
   });
 });

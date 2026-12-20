@@ -105,3 +105,17 @@ Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook
   Yes; https://app.shopireachboost.com/whatsapp-connected exactly in Valid OAuth Redirect URIs; the
   `account_update` webhook field subscribed. Then META_APP_ID and WHATSAPP_ES_CONFIG_ID on Render.
 - Until App Review (W5) only people with a role on the Meta app can finish the popup.
+
+## W4b: number stays on the WhatsApp Business app (coexistence)
+- The dialog's `extras` is `{"setup":{},"featureType":"whatsapp_business_app_onboarding","sessionInfoVersion":"3"}`
+  (opt-in on Embedded Signup v4). Meta's number step still takes a new number; a number already on the
+  seller's Business app (version 2.24.17+) goes through Meta's QR scan and stays on the phone with its chats.
+- The popup ends with `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING` (`waba_id`, maybe no `phone_number_id`: the
+  backend then reads the number from the WABA). v5's `messaging_account_ids` / `is_on_biz_app` are read too.
+- Such a number must not be registered. Besides the popup's flow, `connect-embedded` asks Meta
+  (`GET /{phone_number_id}?fields=is_on_biz_app,platform_type`); `is_on_biz_app: true` skips registration.
+- Not done on purpose: contacts/history sync (`POST /{id}/smb_app_data`, once, within 24 h) and the
+  `history`, `smb_app_state_sync`, `smb_message_echoes` webhook fields. They copy the seller's chats and
+  contacts to us; we only send order and cart messages.
+- On these numbers: 20 messages a second; broadcast lists read-only; disappearing messages, view-once and
+  live location off; group chats not shared. Messages the seller sends from the phone app stay free.
