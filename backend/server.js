@@ -1359,6 +1359,13 @@ console.log('[automation] Scheduled job poller started (30s interval; nightly si
 async function start() {
   await connectDB();
   require('./utils/appCredentials').startBetaAppRefresh();
+  // Phase 125: seal Shopify store tokens still saved in plain text (later starts find none). Waits 5 min so the
+  // previous deploy's server, which can't read sealed tokens, has stopped before any token changes.
+  setTimeout(() => {
+    require('./utils/tokenCrypto').encryptStoredTokens(require('./models/Store'))
+      .then((n) => { if (n) console.log(`[tokens] encrypted the saved tokens of ${n} store(s)`); })
+      .catch((e) => console.error('[tokens] encrypting saved tokens failed:', e.message));
+  }, 5 * 60 * 1000);
   // Phase 109b: tier discount after popup details is always on — update older stores once.
   setTimeout(() => {
     require('./services/offerSync').resyncTiersNeedDetailsOnce()
