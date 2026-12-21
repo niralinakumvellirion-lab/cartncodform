@@ -1,0 +1,160 @@
+/**
+ * Phase F1 — Features page: every feature with a picture, How it works and an Open link. Most popular first
+ * (approved order), then the menu groups; a feature shows once; WhatsApp only when sending is on for the store.
+ */
+import React from 'react';
+import fs from 'fs';
+import path from 'path';
+import { render, screen, waitFor, fireEvent, within, act } from '@testing-library/react';
+import { apiGet } from '../../../lib/api';
+import Features from '../app/admin/screens/Features';
+import { FEATURES, POPULAR, featureSections, matchesQuery, FEATURE_GROUPS } from '../app/admin/components/featureCatalog';
+import { V, S, VISUAL_CSS } from '../app/admin/components/featureVisuals';
+import { initialView } from '../app/admin/screens/CodHome';
+import { NAV_GROUPS } from '../app/admin/components/navGroups';
+
+jest.mock('@shopify/app-bridge-react', () => ({ NavMenu: () => null }));
+
+const SHOP = 'test.myshopify.com';
+const ADMIN = path.join(__dirname, '../app/admin');
+const ids = (sec) => sec.items.map((f) => f.id);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  window.history.replaceState(null, '', `/admin/features?shop=${SHOP}`);
+  apiGet.mockResolvedValue({ available: true });
+});
+
+describe('catalog', () => {
+  test('30 features, unique ids, each in a menu group with 2–4 steps', () => {
+    expect(FEATURES).toHaveLength(30);
+    expect(new Set(FEATURES.map((f) => f.id)).size).toBe(30);
+    const groups = FEATURE_GROUPS.map((g) => g[0]);
+    FEATURES.forEach((f) => {
+      expect(groups).toContain(f.g);
+      expect(f.steps.length).toBeGreaterThanOrEqual(2);
+      expect(f.steps.length).toBeLessThanOrEqual(4);
+    });
+  });
+
+  test('every Open link goes to a screen that exists, and COD / Discounts parts open directly', () => {
+    FEATURES.forEach((f) => {
+      const p = f.to.split('?')[0].replace(/^\/admin\//, '');
+      expect(fs.existsSync(path.join(ADMIN, p, 'page.js'))).toBe(true);
+    });
+    const to = Object.fromEntries(FEATURES.map((f) => [f.id, f.to]));
+    expect(to.prepaid).toBe('/admin/cod?view=prepaid');
+    expect(to.fake).toBe('/admin/cod?view=fake');
+    expect(to.upsell).toBe('/admin/discounts?tab=tiers');
+    expect(to.priceeditor).toBe('/admin/discounts?tab=prices');
+  });
+
+  test('every feature has a picture; step pictures match the step count', () => {
+    FEATURES.forEach((f) => expect(typeof V[f.id]).toBe('function'));
+    Object.keys(S).forEach((id) => expect(S[id]).toHaveLength(FEATURES.find((f) => f.id === id).steps.length));
+  });
+
+  test('Most popular: the approved six, in order, then the groups; nothing twice', () => {
+    expect(POPULAR).toEqual(['cod', 'whatsapp', 'automation', 'prepaid', 'fake', 'upsell']);
+    const secs = featureSections({ whatsappAvailable: true });
+    expect(secs[0]).toMatchObject({ key: 'popular', label: 'Most popular' });
+    expect(ids(secs[0])).toEqual(POPULAR);
+    expect(secs.slice(1).map((s) => s.label)).toEqual(FEATURE_GROUPS.map((g) => g[1]));
+    const all = secs.flatMap(ids);
+    expect(all).toHaveLength(30);
+    expect(new Set(all).size).toBe(30);
+    // New first inside a group.
+    expect(ids(secs.find((s) => s.key === 'orders'))[0]).toBe('otp');
+  });
+
+  test('WhatsApp only when sending is on for the store', () => {
+    const off = featureSections({ whatsappAvailable: false });
+    expect(off.flatMap(ids)).not.toContain('whatsapp');
+    expect(ids(off[0])).toEqual(['cod', 'automation', 'prepaid', 'fake', 'upsell']);
+  });
+
+  test('search matches name, steps or group; no Most popular while searching', () => {
+    expect(matchesQuery(FEATURES.find((f) => f.id === 'otp'), 'whatsapp code')).toBe(true);
+    const secs = featureSections({ q: 'whatsapp', whatsappAvailable: true });
+    expect(secs.map((s) => s.key)).not.toContain('popular');
+    expect(secs.flatMap(ids)).toContain('whatsapp');
+    expect(featureSections({ q: 'invoice' })).toEqual([]);
+  });
+});
+
+describe('page', () => {
+  test('Most popular on top, cards with Open links that keep shop', async () => {
+    render(<Features shop={SHOP} search={`shop=${SHOP}&host=abc&id_token=x`} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Features' })).toBeInTheDocument();
+    const popular = screen.getByRole('region', { name: 'Most popular' });
+    await waitFor(() => expect(within(popular).getByRole('button', { name: 'How WhatsApp works' })).toBeInTheDocument());
+    expect(apiGet).toHaveBeenCalledWith(`/api/whatsapp-cloud/${SHOP}`);
+    const card = popular.querySelector('[data-id="prepaid"]');
+    expect(within(card).getByRole('link', { name: 'Open' })).toHaveAttribute('href', `/admin/cod?shop=${SHOP}&host=abc&view=prepaid`);
+    expect(screen.queryByText('On')).toBeNull();
+  });
+
+  test('How it works opens inline: Next moves the step, the last step says Done, Skip closes', async () => {
+    render(<Features shop={SHOP} search={`shop=${SHOP}`} />);
+    fireEvent.click(screen.getByRole('button', { name: 'How Cash on delivery works' }));
+    const box = document.querySelector('[data-xp="cod"]');
+    expect(box).not.toBeNull();
+    const current = () => box.querySelector('[aria-current="step"]').textContent;
+    expect(current()).toContain('Add the COD button');
+    fireEvent.click(within(box).getByRole('button', { name: 'Next' }));
+    expect(current()).toContain('Shoppers fill a short form');
+    fireEvent.click(within(box).getByRole('button', { name: /See every COD order/ }));
+    expect(within(box).getByRole('button', { name: 'Done' })).toBeInTheDocument();
+    expect(within(box).queryByRole('button', { name: 'Next' })).toBeNull();
+    fireEvent.click(within(box).getByRole('button', { name: 'Done' }));
+    expect(document.querySelector('[data-xp]')).toBeNull();
+  });
+
+  test('no match: empty state, Clear search brings everything back', async () => {
+    render(<Features shop={SHOP} search="" />);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search features' }), { target: { value: 'invoice' } });
+    expect(screen.getByText('No features match “invoice”')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByRole('region', { name: 'Most popular' })).toBeInTheDocument();
+  });
+
+  test('phone width: one line per feature; a tap opens the steps', async () => {
+    const mm = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} });
+    try {
+      render(<Features shop={SHOP} search="" />);
+      await waitFor(() => expect(document.querySelector('.ft-list')).not.toBeNull());
+      expect(document.querySelector('.ft-grid')).toBeNull();
+      const row = screen.getByRole('button', { name: /Fake order check/ });
+      expect(row).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(row);
+      expect(row).toHaveAttribute('aria-expanded', 'true');
+      expect(document.querySelector('[data-xp="fake"] .ft-slides')).not.toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+      expect(document.querySelector('[data-xp]')).toBeNull();
+    } finally {
+      window.matchMedia = mm;
+    }
+  });
+});
+
+describe('around the page', () => {
+  test('Features is first in the menu after Home, with no tab bar', () => {
+    expect(NAV_GROUPS.map((g) => g.id).slice(0, 2)).toEqual(['home', 'features']);
+    expect(NAV_GROUPS.find((g) => g.id === 'features').tabs).toEqual([['/admin/features', 'Features']]);
+  });
+
+  test('COD opens a part from the link (?view=), anything else opens the COD home', () => {
+    window.history.replaceState(null, '', `/admin/cod?shop=${SHOP}&view=otp`);
+    expect(initialView()).toBe('otp');
+    window.history.replaceState(null, '', `/admin/cod?shop=${SHOP}&view=orders`);
+    expect(initialView()).toBe('home');
+  });
+
+  test('picture CSS is scoped to the page and its keyframes are prefixed', () => {
+    const rules = VISUAL_CSS.replace(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '')
+      .replace(/@media[^{]+\{/g, '').split('}').map((r) => r.split('{')[0].trim()).filter(Boolean);
+    rules.forEach((sel) => sel.split(',').forEach((s) => expect(s.trim()).toMatch(/^\.ccf-ft /)));
+    expect((VISUAL_CSS.match(/@keyframes (?!ccfft-)/g) || [])).toEqual([]);
+  });
+});

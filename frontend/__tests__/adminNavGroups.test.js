@@ -5,14 +5,14 @@ import { NAV_GROUPS, tabFor, keepParams, visibleTabs } from '../app/admin/compon
 
 const ADMIN = path.join(__dirname, '../app/admin');
 
-test('six groups in the agreed order', () => {
-  expect(NAV_GROUPS.map((g) => g.label)).toEqual(['Home', 'Customers', 'Messages', 'Store widgets', 'Orders & offers', 'Settings']);
+test('groups in the agreed order (Features added first in phase F1)', () => {
+  expect(NAV_GROUPS.map((g) => g.label)).toEqual(['Home', 'Features', 'Customers', 'Messages', 'Store widgets', 'Orders & offers', 'Settings']);
   expect(NAV_GROUPS.find((g) => g.id === 'messages').tabs.map((t) => t[1])).toContain('WhatsApp');
 });
 
 test('every screen that was in the old menu has a tab', () => {
   ['dashboard', 'activity', 'queue', 'automation', 'customers', 'messages', 'cod', 'discounts', 'popup', 'size-finder',
-    'sticky-cart', 'back-in-stock', 'price-drop', 'play-win', 'reviews', 'settings-page', 'plans', 'email-templates']
+    'sticky-cart', 'back-in-stock', 'price-drop', 'play-win', 'reviews', 'settings-page', 'plans', 'email-templates', 'features']
     .forEach((p) => expect(tabFor(`/admin/${p}`)).not.toBeNull());
 });
 
