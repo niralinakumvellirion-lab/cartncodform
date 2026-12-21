@@ -28,6 +28,7 @@ jest.mock('../models/CodOrder', () => ({
 }));
 jest.mock('../models/Store', () => ({ findOne: jest.fn(), updateOne: jest.fn() }));
 jest.mock('../models/WhatsAppAccount', () => ({ exists: jest.fn(async () => null) })); // phase W3c: no WhatsApp tick
+jest.mock('../models/CodOtpSettings', () => ({ findOne: jest.fn(() => ({ lean: async () => null })) })); // phase W6a: OTP off
 jest.mock('../utils/email', () => ({ sendNewCodOrderEmail: jest.fn() }));
 jest.mock('../utils/pushNotification', () => ({ sendPushToStore: jest.fn() }));
 jest.mock('../middleware/requireOwner', () => ({

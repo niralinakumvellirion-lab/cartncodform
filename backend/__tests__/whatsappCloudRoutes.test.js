@@ -722,3 +722,22 @@ describe('helpers', () => {
     expect(pins.size).toBeGreaterThan(1);
   });
 });
+
+describe('COD form OTP template on connect (W6a)', () => {
+  const CodOtpSettings = require('../models/CodOtpSettings');
+
+  test('connecting WhatsApp with COD OTP on adds the OTP template', async () => {
+    await CodOtpSettings.create({ shopDomain: SHOP, enabled: true, mode: 'all' });
+    const r = await call('POST', `${SHOP}/connect-token`, { wabaId: WABA, phoneNumberId: PNID, accessToken: TOKEN });
+    expect(r.status).toBe(200);
+    const names = createTemplate.mock.calls.map((c) => c[0].body.name);
+    expect(names).toContain('srb_cod_otp_v1');
+    expect((await WhatsAppTemplate.findOne({ shopDomain: SHOP, key: 'cod_otp' }).lean()).language).toBe('en_US');
+  });
+
+  test('with COD OTP off it is not added', async () => {
+    const r = await call('POST', `${SHOP}/connect-token`, { wabaId: WABA, phoneNumberId: PNID, accessToken: TOKEN });
+    expect(r.status).toBe(200);
+    expect(createTemplate.mock.calls.map((c) => c[0].body.name)).not.toContain('srb_cod_otp_v1');
+  });
+});

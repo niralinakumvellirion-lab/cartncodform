@@ -6,6 +6,8 @@
  * Templates: the app creates its templates (utils/whatsappTemplates) in the seller's WhatsApp
  * Business Account when the seller switches a message on, then follows Meta's approval
  * (settings-screen sync + message_template_status_update webhook). Only APPROVED templates send.
+ * The COD form OTP template (phase W6a) goes through the same create / sync / webhook code; it is
+ * created by utils/codOtp.ensureOtpTemplate and sent by utils/codOtp.sendCode, not by this queue.
  *
  * Queue: orders/create and checkouts/* webhooks queue one WhatsAppOutbox row per order / checkout,
  * only when the switch is on, the template is approved and the shopper agreed to WhatsApp messages
@@ -124,7 +126,7 @@ async function saveCreateFailure(shopDomain, def, reason, now = new Date()) {
  */
 async function ensureTemplate(shopDomain, key) {
   const shop = lower(shopDomain);
-  const def = T.TEMPLATES[key];
+  const def = T.ALL_TEMPLATES[key];
   if (!def) throw new Error(`unknown template key ${key}`);
   const existing = await WhatsAppTemplate.findOne({ shopDomain: shop, key }).lean();
   if (existing && !['NOT_CREATED', 'CREATE_FAILED'].includes(existing.status)) return existing;
@@ -179,7 +181,7 @@ async function syncTemplates(shopDomain, { force = false, now = new Date() } = {
   if (!account || !account.wabaId || !token) return 0;
   let updated = 0;
   for (const row of due) {
-    const def = T.TEMPLATES[row.key];
+    const def = T.ALL_TEMPLATES[row.key];
     if (!def) continue;
     try {
       const metaRows = await cloud.getTemplatesByName({ wabaId: account.wabaId, accessToken: token, name: def.name });
@@ -211,7 +213,7 @@ async function applyTemplateStatusEvent(wabaId, value) {
   const name = value.message_template_name;
   const status = typeof value.event === 'string' ? value.event.toUpperCase() : null;
   if (typeof name !== 'string' || !status || !/^[A-Z_]{3,40}$/.test(status)) return 0;
-  const def = Object.values(T.TEMPLATES).find((d) => d.name === name);
+  const def = Object.values(T.ALL_TEMPLATES).find((d) => d.name === name);
   if (!def) return 0; // not one of ours
   if (value.message_template_language && value.message_template_language !== def.language) return 0;
   const shops = await WhatsAppAccount.distinct('shopDomain', { wabaId });

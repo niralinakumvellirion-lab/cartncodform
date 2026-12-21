@@ -29,6 +29,7 @@ jest.mock('../models/CodOrder', () => ({
   deleteMany: jest.fn(),
 }));
 jest.mock('../models/Store', () => ({ findOne: jest.fn(), updateOne: jest.fn() }));
+jest.mock('../models/CodOtpSettings', () => ({ findOne: jest.fn(() => ({ lean: async () => null })) })); // phase W6a: OTP off
 jest.mock('../utils/email', () => ({ sendNewCodOrderEmail: jest.fn() }));
 jest.mock('../utils/pushNotification', () => ({ sendPushToStore: jest.fn() }));
 jest.mock('../utils/phone', () => ({

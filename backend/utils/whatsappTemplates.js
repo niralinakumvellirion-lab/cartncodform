@@ -35,8 +35,35 @@ const TEMPLATES = {
 
 const KEYS = Object.keys(TEMPLATES);
 
+// Phase W6a: the COD form OTP, sent from the seller's number. A Meta AUTHENTICATION template: WhatsApp sets
+// the text ("<code> is your verification code." + security line + expiry line); we add a copy-code button.
+// Not in TEMPLATES, which lists the messages behind the WhatsApp settings switches.
+const OTP_MINUTES = 10;
+const COD_OTP = {
+  key: 'cod_otp',
+  name: 'srb_cod_otp_v1',
+  language: 'en_US',
+  category: 'AUTHENTICATION',
+};
+
+// Every template the app creates in a seller's WABA, by key.
+const ALL_TEMPLATES = { ...TEMPLATES, [COD_OTP.key]: COD_OTP };
+
 /** Graph API body for POST /{waba}/message_templates. */
 function createBody(def) {
+  if (def.category === 'AUTHENTICATION') {
+    return {
+      name: def.name,
+      language: def.language,
+      category: 'authentication',
+      message_send_ttl_seconds: OTP_MINUTES * 60, // never delivered after the code has expired
+      components: [
+        { type: 'body', add_security_recommendation: true },
+        { type: 'footer', code_expiration_minutes: OTP_MINUTES },
+        { type: 'buttons', buttons: [{ type: 'otp', otp_type: 'copy_code', text: 'Copy code' }] },
+      ],
+    };
+  }
   return {
     name: def.name,
     language: def.language,
@@ -134,10 +161,23 @@ function sendComponents(vars) {
   return [{ type: 'body', parameters: (vars || []).map((text) => ({ type: 'text', text: String(text) })) }];
 }
 
+/** Cloud API `components` for the OTP: the code goes in the body and in the copy-code button. */
+function otpComponents(code) {
+  const text = String(code);
+  return [
+    { type: 'body', parameters: [{ type: 'text', text }] },
+    { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text }] },
+  ];
+}
+
 module.exports = {
   FOOTER,
   TEMPLATES,
   KEYS,
+  COD_OTP,
+  ALL_TEMPLATES,
+  OTP_MINUTES,
+  otpComponents,
   createBody,
   cleanVar,
   firstName,

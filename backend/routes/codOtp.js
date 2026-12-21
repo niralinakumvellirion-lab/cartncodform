@@ -30,6 +30,8 @@ async function payload(store) {
 /** GET /api/cod-otp/:shopDomain -> { settings, used, quota, allowed, smsReady, planName, upgradePlanName, upgradeUrl } */
 router.get('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
   try {
+    // W6a: a store that turned OTP on earlier gets its WhatsApp OTP template now (in the background).
+    otp.ensureOtpTemplate(req.store.shopDomain, { sync: true });
     return res.json(await payload(req.store));
   } catch (err) {
     console.error('[cod-otp] settings load error:', err.message);
@@ -46,6 +48,8 @@ router.put('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
       return res.status(402).json({ error: `Phone OTP is included in the ${upgradePlanName()} plan and above.`, code: 'PLAN_FEATURE' });
     }
     await otp.saveSettings(req.store.shopDomain, checked.settings);
+    // W6a: OTP on + WhatsApp connected -> the OTP template goes to Meta for review now.
+    if (checked.settings.enabled) await otp.ensureOtpTemplate(req.store.shopDomain);
     return res.json(await payload(req.store));
   } catch (err) {
     console.error('[cod-otp] settings save error:', err.message);

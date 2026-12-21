@@ -148,7 +148,7 @@ describe('send and verify', () => {
     await turnOn();
     const s = await send();
     expect(s.status).toBe(200);
-    expect(s.body).toEqual({ ok: true, resendIn: 30 });
+    expect(s.body).toEqual({ ok: true, resendIn: 30, channel: 'sms' });
     expect(sms).toHaveLength(1);
     expect(sms[0].mobiles).toBe('919825031847');
     expect(sms[0].otp).toMatch(/^\d{6}$/);
@@ -307,7 +307,7 @@ describe('COD form page', () => {
     await store();
     await turnOn({ mode: 'above', above: 700 });
     const h = await html();
-    expect(h).toContain('"otp":{"mode":"above","above":700}');
+    expect(h).toContain('"otp":{"mode":"above","above":700,"channel":"sms"}');
     expect(h).toContain('id="ccf-otp"');
     const m = /<script>([\s\S]*?)<\/script>/.exec(h);
     expect(() => new Function(m[1])).not.toThrow(); // eslint-disable-line no-new-func

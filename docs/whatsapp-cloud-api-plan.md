@@ -16,6 +16,9 @@ Meta app: ShopiReachBoost (app ID 2205743563355364), business portfolio "Shopi R
 | W3b | Back in stock alerts sent automatically (today the seller sends them by hand from Back in stock) | W3 |
 | W4 | "Connect WhatsApp" button: Embedded Signup (`config_id`), code exchange, webhook subscription, number registration, disconnect | Meta business verification, Embedded Signup configuration |
 | W5 | Meta App Review screencasts for `whatsapp_business_messaging` and `whatsapp_business_management` | W1–W4 live |
+| W6a | COD form OTP on WhatsApp (backend): AUTHENTICATION template `srb_cod_otp_v1` (copy-code button) in the seller's WABA, sent from the seller's number, Meta bills the seller; SMS limits kept + 500 a store a day | W4, COD OTP switch on |
+| W6b | COD form: phone step first, the rest opens after the code; "Continue without code" after 30 s (order shows "Phone not verified") | W6a |
+| W6c | Admin COD OTP screen: works with WhatsApp (no SMS), shows the OTP template status and that Meta bills per OTP | W6a |
 
 ## Rules
 - Every send goes through `services/whatsappSender.js`. It refuses opted-out numbers (STOP reply,
