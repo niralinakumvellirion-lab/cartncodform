@@ -185,22 +185,6 @@ V.festival = () => `
   <div class="mbtn" style="background:#B91C1C">Shop the sale</div>
 </div>`;
 
-V.email = () => `
-<div class="w" style="left:40px;top:14px;width:200px;padding:10px">
-  <div class="t9 b" style="letter-spacing:.08em;text-align:center">AARNA</div>
-  <div class="hero" style="margin-top:6px"></div>
-  <div class="t11 b" style="margin-top:8px">Still thinking about it?</div>
-  <div class="sk" style="width:94%"></div><div class="sk" style="width:76%"></div>
-  <div class="row g8" style="margin-top:7px">${KURTA(34, 34, 5)}<div style="flex:1"><div class="t10 b">Linen kurta</div><div class="m t10">₹1,299</div></div></div>
-  <div class="mbtn">Complete your order</div>
-</div>
-<div class="w" style="left:254px;top:40px;width:72px;padding:10px;display:flex;flex-direction:column;gap:9px;align-items:center">
-  <span class="t9 b m">Colours</span>
-  <span class="sw" style="background:#C9B79C;box-shadow:0 0 0 1px #fff,0 0 0 2px #303030"></span>
-  <span class="sw" style="background:#8FB3D9"></span>
-  <span class="sw" style="background:#D98FA3"></span>
-</div>`;
-
 V.activity = () => `
 <div class="w" style="left:24px;top:22px;width:312px;padding:12px 14px">
   <div class="row sb"><b class="t12">Activity</b><span class="m t10">Today</span></div>
@@ -211,15 +195,6 @@ V.activity = () => `
     <div class="tile qs d3"><div class="m t10">Revisited</div><div class="num">210</div></div>
   </div>
 </div>`;
-
-V.popup = () => `
-${PH(STORE(`${KURTA(130, 120)}<div class="t10 b" style="margin-top:7px">Linen kurta</div><div class="m t10">₹1,299</div><div class="sk"></div><div class="sk" style="width:70%"></div>`) + `
-<div class="ov qf d0"></div>
-<div class="sheet qu d0" style="padding:14px 12px 16px;text-align:center">
-  <div class="t12 b">Get 10% off your first order</div>
-  <div class="fld ph2" style="margin-top:9px">Email or WhatsApp number</div>
-  <div class="mbtn">Allow</div><div class="t9 m" style="margin-top:6px">Not now</div>
-</div>`, 'left:105px;top:12px')}`;
 
 V.playwin = () => `
 <div class="w" style="left:22px;top:20px;width:150px;padding:10px">
@@ -234,18 +209,6 @@ V.playwin = () => `
 <div class="w qs d6" style="left:192px;top:150px;width:156px;padding:8px 10px;text-align:center">
   <div class="t10 b">You won 10% off</div><div class="code" style="margin-top:2px">PLAY-8K2D</div>
 </div>`;
-
-V.sticky = () => `
-${PH(`<div style="position:absolute;inset:0;padding:22px 10px 0;animation:ccfft-scrollpg 10s cubic-bezier(.4,0,.2,1) infinite">
-  ${KURTA(130, 120)}
-  <div class="t10 b" style="margin-top:7px">Linen kurta</div><div class="m t10">₹1,299</div>
-  <div class="szc"><span>S</span><span class="sel">M</span><span>L</span><span>XL</span></div>
-  <div class="sk" style="margin-top:9px"></div><div class="sk"></div><div class="sk" style="width:80%"></div><div class="sk"></div><div class="sk" style="width:60%"></div>
-  <div class="sk" style="margin-top:9px"></div><div class="sk"></div><div class="sk" style="width:80%"></div>
-</div>
-<div style="position:absolute;left:0;right:0;bottom:0;background:#fff;box-shadow:0 -6px 16px rgba(0,0,0,.12);padding:7px 8px 9px;display:flex;align-items:center;gap:6px">
-  ${KURTA(24, 24, 4)}<div style="flex:1;font-size:8.5px"><b>Linen kurta</b><div class="m">₹1,299</div></div><span class="mbtn" style="margin:0;padding:0 8px;height:22px">Add to cart</span>
-</div>`, 'left:105px;top:12px')}`;
 
 V.size = () => `
 <div class="w" style="left:22px;top:22px;width:146px;padding:10px">
@@ -508,6 +471,410 @@ S.upsell = [
   </div>`
 ];
 
+// Phase 122: every other feature gets its own picture for each tour step, and the cut-off phones become cards.
+const NOTE = (style, cls, ic, title, sub, bg) => `<div class="toastv ${cls}" style="${style}"><span class="ai2"${bg ? ` style="background:${bg}"` : ''}>${ic}</span><div><b>${title}</b><div class="m">${sub}</div></div></div>`;
+const PCARD = (style, extra) => `<div class="w" style="${style};padding:10px">${KURTA('100%', 70, 6)}<div class="t10 b" style="margin-top:6px">Linen kurta</div>${extra}</div>`;
+const AV = (l, bg, fg) => `<span class="av" style="background:${bg};color:${fg}">${l}</span>`;
+const PEOPLE = [['P', 'Priya Sharma', '#F1E8FF', '#5E2DB3'], ['R', 'Rahul Verma', '#EAF4FF', '#00527C'], ['S', 'Sneha Patel', '#CDFEE1', '#0C5132'], ['A', 'Anil Mehta', '#FFF1E3', '#5E4200']];
+const CHIPS = (p, e, w) => `<i class="ch${p ? ' on' : ''}">Push</i><i class="ch${e ? ' on' : ''}">Email</i><i class="ch${w ? ' on' : ''}">WhatsApp</i>`;
+const SW = (c, on) => `<span class="sw" style="background:${c}${on ? ';box-shadow:0 0 0 1px #fff,0 0 0 2px #303030' : ''}"></span>`;
+// The cart email, sized to fit the canvas.
+const EMAILCARD = (style) => `<div class="w" style="${style};padding:10px">
+  <div class="t9 b" style="letter-spacing:.08em;text-align:center">AARNA</div>
+  <div class="hero" style="margin-top:6px;height:42px"></div>
+  <div class="t11 b" style="margin-top:7px">Still thinking about it?</div>
+  <div class="sk" style="width:94%"></div><div class="sk" style="width:76%"></div>
+  <div class="row g8" style="margin-top:7px">${KURTA(30, 30, 5)}<div style="flex:1"><div class="t10 b">Linen kurta</div><div class="m t10">₹1,299</div></div></div>
+  <div class="mbtn">Complete your order</div>
+</div>`;
+// A store page as a card (no phone frame), with an optional popup on top.
+const PAGE = (style, modal) => `<div class="w" style="${style};overflow:hidden;padding:10px">
+  <div class="row g8" style="align-items:flex-start">
+    <div style="width:46%;flex-shrink:0">${KURTA('100%', 110, 6)}</div>
+    <div style="flex:1"><div class="t10 b">Linen kurta</div><div class="m t10">₹1,299</div><div class="szc"><span>S</span><span class="sel">M</span><span>L</span></div><div class="mbtn">Add to cart</div><div class="sk" style="margin-top:8px"></div><div class="sk" style="width:70%"></div></div>
+  </div>
+  <div class="sk" style="margin-top:12px"></div><div class="sk" style="width:85%"></div><div class="sk" style="width:60%"></div>
+  ${modal ? `<div class="ov qf d0" style="border-radius:10px"></div>${modal}` : ''}
+</div>`;
+const POPBOX = (inner, w) => `<div class="popw"><div class="pop qs d2" style="width:${w || 150}px">${inner}</div></div>`;
+const OFFERPOP = POPBOX(`<div class="t12 b">Get 10% off your first order</div>
+  <div class="fld ph2" style="margin-top:8px">Email or WhatsApp number</div>
+  <div class="mbtn">Get my code</div><div class="t9 m" style="margin-top:5px">Not now</div>`, 172);
+// Sticky add to cart on a page that scrolls.
+const STICKYBAR = `<div class="stk"><span style="width:22px;flex-shrink:0">${KURTA(22, 22, 4)}</span><div style="flex:1;font-size:8.5px"><b>Linen kurta</b><div class="m">₹1,299</div></div><span class="mbtn" style="margin:0;padding:0 9px;height:22px">Add to cart</span></div>`;
+const STICKYPAGE = (style) => `<div class="w" style="${style};overflow:hidden;padding:0">
+  <div style="padding:10px;animation:ccfft-scrollpg 10s cubic-bezier(.4,0,.2,1) infinite">
+    ${KURTA('100%', 110, 6)}
+    <div class="t10 b" style="margin-top:7px">Linen kurta</div><div class="m t10">₹1,299</div>
+    <div class="szc"><span>S</span><span class="sel">M</span><span>L</span><span>XL</span></div>
+    <div class="sk" style="margin-top:9px"></div><div class="sk"></div><div class="sk" style="width:80%"></div><div class="sk"></div><div class="sk" style="width:60%"></div>
+    <div class="sk" style="margin-top:9px"></div><div class="sk"></div><div class="sk" style="width:80%"></div><div class="sk"></div>
+  </div>${STICKYBAR}</div>`;
+
+V.email = () => `${EMAILCARD('left:40px;top:10px;width:200px')}
+<div class="w" style="left:254px;top:40px;width:72px;padding:10px;display:flex;flex-direction:column;gap:9px;align-items:center">
+  <span class="t9 b m">Colours</span>${SW('#C9B79C', 1)}${SW('#8FB3D9')}${SW('#D98FA3')}
+</div>`;
+V.popup = () => PAGE('left:60px;top:8px;width:240px;height:204px', OFFERPOP);
+V.sticky = () => STICKYPAGE('left:95px;top:8px;width:170px;height:204px');
+
+S.money = [
+  () => `${NOTE('left:36px;top:44px;width:200px', 'q d0', 'A', 'Your cart is waiting', 'Linen kurta · tap to finish')}
+    ${NOTE('left:124px;top:112px;width:208px', 'qs d3', '✓', 'Order #1042 · ₹1,299', 'Came from Cart left behind', '#29845A')}`,
+  () => V.money(),
+  () => `<div class="w" style="left:50px;top:34px;width:260px;padding:14px 16px">
+    <div class="row sb"><b class="t11">This month</b><span class="m t9">December</span></div>
+    <div class="stg"><div class="st q d0"><div class="m t9">Money earned</div><b>₹48,250</b></div><div class="st q d1"><div class="m t9">Your plan</div><b>$24.99</b></div></div>
+    <div class="pill p-green qs d3" style="margin-top:12px;font-size:10px;padding:3px 8px">About 23 times what the app costs</div>
+  </div>`
+];
+
+S.ads = [
+  () => `<div class="w" style="left:40px;top:24px;width:280px;padding:8px 0 4px">
+    <div class="row sb px" style="padding-bottom:6px"><b class="t11">Visitors</b><span class="m t9">Today</span></div>
+    ${PEOPLE.map(([l, n, bg, fg], i) => `<div class="cr q d${i}">${AV(l, bg, fg)}<span class="nm2">${n}</span>${i === 2 ? '<span class="pill p-grey">Direct</span>' : `<span class="pill p-blue">${['Instagram ad', 'Google ad', '', 'Facebook ad'][i]}</span>`}</div>`).join('')}
+  </div>`,
+  () => `<div class="w" style="left:50px;top:24px;width:260px;padding:14px 16px">
+    <div class="m t10">Came from an ad: 1,284</div><div class="big">412</div><div class="m t10">you can reach again</div>
+    <div class="br d1"><span>Push</span><i style="--w:63%"></i><b>260</b></div>
+    <div class="br d2"><span>Email</span><i style="--w:29%"></i><b>118</b></div>
+    <div class="br d3"><span>WhatsApp</span><i style="--w:8%"></i><b>34</b></div>
+  </div>`,
+  () => `${PCARD('left:34px;top:24px;width:150px', `<div class="m t10" style="text-decoration:line-through">₹1,299</div><div class="mbtn g qs d1">Unlock ₹1,099</div>`)}
+    <div class="w q d3" style="left:198px;top:62px;width:132px;padding:12px 14px"><div class="m t9">Unlocked a price</div><div class="num" style="margin-top:4px">96</div><div class="m t9">ad visitors</div></div>`
+];
+
+S.customers = [
+  () => V.customers(),
+  () => `<div class="w" style="left:30px;top:34px;width:300px;padding:6px 0">
+    <div class="cr" style="border-top:0">${AV('P', '#F1E8FF', '#5E2DB3')}<span class="nm2">Priya Sharma</span>${CHIPS(1, 1, 1)}</div>
+    <div class="cr">${AV('R', '#EAF4FF', '#00527C')}<span class="nm2">Rahul Verma</span>${CHIPS(1, 0, 1)}</div>
+    <div class="cr">${AV('?', '#F1F1F1', '#616161')}<span class="nm2">Anonymous visitor</span>${CHIPS(1, 0, 0)}</div>
+    <div class="row g8 px qs d2" style="margin-top:8px;font-size:9px"><i class="ch on">Blue</i><span class="m">you can reach them this way</span><i class="ch">Grey</i><span class="m">not yet</span></div>
+  </div>`,
+  () => `<div class="w" style="left:30px;top:20px;width:300px;padding:10px 0 6px">
+    <div class="row g6 px" style="padding-bottom:8px"><span class="pill p-grey" style="padding:3px 8px">Last 30 days ▾</span><span class="pill p-grey" style="padding:3px 8px">Bought</span><span class="mbtn l hlb" style="margin:0 0 0 auto;padding:0 12px;height:22px">Export</span></div>
+    ${PEOPLE.slice(0, 3).map(([l, n, bg, fg]) => `<div class="cr">${AV(l, bg, fg)}<span class="nm2">${n}</span><span class="m t9">3 orders</span></div>`).join('')}
+    <div class="m t9 px" style="padding-top:6px">412 customers</div>
+  </div>${NOTE('left:190px;top:168px;width:150px', 'qs d4', '↓', 'customers.csv', 'Downloaded')}`
+];
+
+S.profile = [
+  () => `<div class="w" style="left:40px;top:28px;width:280px;padding:8px 0 4px">
+    <div class="row sb px" style="padding-bottom:6px"><b class="t11">Customers</b><span class="m t9">2,318</span></div>
+    ${PEOPLE.slice(0, 3).map(([l, n, bg, fg], i) => `<div class="cr"${i === 0 ? ' style="background:#F4F9FF"' : ''}>${AV(l, bg, fg)}<span class="nm2">${n}</span><span class="m t9">›</span></div>`).join('')}
+  </div>${CUR(150, 66, 60, 70, 0.3)}`,
+  () => `<div class="w" style="left:40px;top:24px;width:280px;padding:12px 14px">
+    <div class="row g8"><span class="av lg">PS</span><div><b class="t11">Priya Sharma</b><div class="m t9">3 orders · Push, Email, WhatsApp</div></div></div>
+    <div class="cap">What they want</div>
+    <div class="row g8 q d1">${KURTA(30, 30, 5)}<div style="flex:1"><b class="t10">Linen kurta</b><div class="m t9">Viewed 4 times this week</div></div></div>
+    <div class="row g8 q d2" style="margin-top:7px">${KURTA(30, 30, 5)}<div style="flex:1"><b class="t10">Cotton dupatta</b><div class="m t9">Viewed 2 times</div></div></div>
+  </div>`,
+  () => `<div class="w" style="left:40px;top:20px;width:280px;padding:12px 14px">
+    <b class="t11">What’s happened</b>
+    <div class="ti q d0" style="margin-top:6px"><i></i>Came from Instagram<span class="m">2 Dec</span></div>
+    <div class="ti q d1"><i></i>Viewed Linen kurta<span class="m">2 Dec</span></div>
+    <div class="ti q d2"><i></i>Added to cart<span class="m">3 Dec</span></div>
+    <div class="ti q d3"><i></i>Got a push: Cart left behind<span class="m">3 Dec</span></div>
+    <div class="ti q d4"><i class="ok"></i>Ordered #1042 · ₹1,299<span class="m">5 Dec</span></div>
+    <div class="ti q d5"><i></i>Visited again<span class="m">9 Dec</span></div>
+  </div>`
+];
+
+S.automation = [
+  () => V.automation(),
+  () => `<div class="w" style="left:50px;top:30px;width:260px">
+    <div class="wr"><span>Cart left behind</span><i class="tg on"></i></div>
+    <div class="wr"><span>Checkout left behind</span><i class="tg on"></i></div>
+    <div class="wr"><span>Price dropped</span><i class="tg anim"></i></div>
+    <div class="wr"><span>Going quiet</span><i class="tg"></i></div>
+  </div>${CUR(276, 138, 40, 50, 0.4)}`,
+  () => `<div class="w" style="left:50px;top:28px;width:260px;padding:12px 14px">
+    <b class="t11">Cart left behind · when to send</b>
+    <div class="opt"><span class="rd"></span><div><b>Soon after</b><div class="m t9">30 minutes after they leave</div></div></div>
+    <div class="opt sel qs d1"><span class="rd"></span><div><b>Best time for each customer</b><div class="m t9">When they usually shop</div></div></div>
+  </div>`,
+  () => V.sent()
+];
+
+S.sent = [
+  () => V.sent(),
+  () => `<div class="w" style="left:50px;top:26px;width:260px;padding:12px 14px">
+    <div class="row g8"><b class="t11">Cart left behind</b><span class="m t10">· Priya · Push</span></div>
+    <div class="ti q d0" style="margin-top:8px"><i class="ok"></i>Sent<span class="m">7:07 pm</span></div>
+    <div class="ti q d1"><i class="ok"></i>Opened<span class="m">7:12 pm</span></div>
+    <div class="ti q d2"><i class="ok"></i>Clicked<span class="m">7:13 pm</span></div>
+    <div class="ti q d3"><i class="ok"></i>Converted<span class="pill p-green">₹1,299</span></div>
+  </div>`
+];
+
+S.queue = [
+  () => V.queue(),
+  () => `<div class="w" style="left:60px;top:34px;width:240px;padding:12px 14px">
+    <div class="row sb"><b class="t11">Cart left behind</b><span class="pill p-amber">in 12 min</span></div>
+    <div class="sumr q d1"><span class="m">Due</span><span>Today, 7:40 pm</span></div>
+    <div class="sumr q d2"><span class="m">To</span><span>Priya Sharma</span></div>
+    <div class="sumr q d3"><span class="m">Sent by</span><span>Push</span></div>
+  </div>`,
+  () => `<div class="w" style="left:14px;top:56px;width:158px;padding:9px 11px"><b class="t10">Queue</b>
+      <div class="ti qx d1" style="margin-top:6px"><i></i>Cart left behind<span class="m">7:40</span></div>
+      <div class="ti"><i></i>Christmas email<span class="m">24 Dec</span></div></div>
+    <div class="w" style="left:188px;top:56px;width:158px;padding:9px 11px"><b class="t10">Sent messages</b>
+      <div class="ti qs d3" style="margin-top:6px"><i class="ok"></i>Cart left behind<span class="m">7:40</span></div>
+      <div class="ti"><i class="ok"></i>Price dropped<span class="m">6:02</span></div></div>`
+];
+
+S.festival = [
+  () => `<div class="w" style="left:60px;top:22px;width:240px;padding:12px 14px">
+    <div class="row sb"><b class="t11">Coming up</b><span class="m t9">Next 60 days</span></div>
+    ${[['Christmas', '25 Dec · in 4 days'], ['New Year', '1 Jan · in 11 days'], ['Lohri', '13 Jan · in 23 days'], ['Makar Sankranti', '14 Jan · in 24 days']].map(([n, d], i) => `<div class="sumr q d${i}"><b>${n}</b><span class="m">${d}</span></div>`).join('')}
+  </div>`,
+  () => `<div class="w" style="left:16px;top:34px;width:152px;padding:10px 12px"><b class="t10">Christmas email</b>
+      <div class="lbl">Offer photo</div><div class="upl hlb">+ Add photo</div>
+      <div class="lbl">Subject</div><div class="fld">Christmas sale: 20% off</div></div>
+    <div class="w qs d3" style="left:182px;top:14px;width:164px;padding:10px"><div class="t9 b" style="letter-spacing:.08em;text-align:center">AARNA</div>
+      <div class="xm">Christmas sale<span>20% off</span></div>
+      <div class="t10 b" style="margin-top:7px">Merry Christmas, Priya</div><div class="sk"></div><div class="sk" style="width:70%"></div>
+      <div class="mbtn" style="background:#B3261E">Shop the sale</div></div>`,
+  () => `<div class="w" style="left:40px;top:44px;width:280px;padding:6px 0 4px">
+    <div class="row sb px" style="padding-bottom:4px"><b class="t11">Queue</b><span class="m t9">2 waiting</span></div>
+    <div class="fo qs d1" style="background:#F4F9FF"><div><b>Christmas email</b><div class="m t9">Email · 1,940 people</div></div><span class="pill p-blue">24 Dec, 10:00</span></div>
+    <div class="fo"><div><b>Cart left behind</b><div class="m t9">Push · Priya</div></div><span class="pill p-amber">in 12 min</span></div>
+  </div>`
+];
+
+S.email = [
+  () => `<div class="w" style="left:40px;top:22px;width:280px;padding:6px 0 4px">
+    <div class="row sb px" style="padding-bottom:4px"><b class="t11">Email templates</b></div>
+    ${[['Cart left behind', 'Automatic'], ['Thank you for your order', 'Automatic'], ['Back in stock', 'Automatic'], ['Festival offer', 'You send']].map(([n, t], i) => `<div class="fo q d${i}"><b>${n}</b><span class="pill ${i === 3 ? 'p-blue' : 'p-grey'}">${t}</span></div>`).join('')}
+  </div>`,
+  () => `<div class="w" style="left:30px;top:18px;width:300px;padding:12px 14px">
+    <b class="t11">Cart left behind</b>
+    <div class="lbl">Subject</div><div class="fld">Still thinking about it?</div>
+    <div class="lbl">Photo</div><div class="row g6" style="margin-top:5px">${KURTA(30, 30, 5)}<span class="mbtn l" style="margin:0;padding:0 10px;height:22px">Change</span></div>
+    <div class="lbl">Colours</div><div class="row g8" style="margin-top:5px">${SW('#C9B79C', 1)}${SW('#8FB3D9')}${SW('#D98FA3')}</div>
+  </div>`,
+  () => `${EMAILCARD('left:80px;top:10px;width:200px')}<span class="pill p-blue qs d2" style="position:absolute;left:290px;top:20px">Preview</span>`
+];
+
+S.activity = [
+  () => V.activity(),
+  () => `<div class="w" style="left:30px;top:20px;width:300px;padding:12px 14px">
+    <div class="row g6"><span class="pill p-grey">Today</span><span class="pill" style="background:#303030;color:#fff">Yesterday</span><span class="pill p-grey">Last 7 days</span><span class="pill p-grey">Custom</span></div>
+    <div class="bars">${[30, 46, 38, 62, 80, 55, 92, 70].map((h, i) => `<i class="q d${i % 8}" style="height:${h}%"></i>`).join('')}</div>
+    <div class="row sb m t9" style="margin-top:4px"><span>6 am</span><span>12 pm</span><span>6 pm</span><span>11 pm</span></div>
+    <div class="row sb t10" style="margin-top:8px"><span>Added to cart <b>142</b></span><span>Purchased <b>36</b></span></div>
+  </div>`
+];
+
+S.popup = [
+  () => `<div class="w" style="left:20px;top:26px;width:320px;padding:12px 14px"><b class="t11">Pick a style</b>
+    <div class="row g8" style="margin-top:10px">
+      ${[['Classic', '#fff', '#303030', '#303030', '#fff'], ['Bold', '#1F1F1F', '#fff', '#FFB224', '#1F1F1F'], ['Match my store', '#F7F2EA', '#5B4630', '#8A6A45', '#fff']].map(([n, bg, fg, bt, btf], i) => `<div style="flex:1;text-align:center"><div class="mini${i === 2 ? ' hlb' : ''}" style="background:${bg};color:${fg}"><b>10% off</b><div style="font-size:7px;opacity:.8">your first order</div><span style="background:${bt};color:${btf}">Allow</span></div><div class="t9" style="margin-top:6px;${i === 2 ? 'font-weight:650' : 'color:#616161'}">${n}</div></div>`).join('')}
+    </div></div>`,
+  () => PAGE('left:60px;top:8px;width:240px;height:204px', POPBOX(`<div class="t11 b">Get 10% off your first order</div>
+    <div class="mbtn">Allow notifications</div>
+    <div class="t9 m" style="margin:5px 0 1px">or</div>
+    <div class="fld ph2" style="margin-top:0">Email or WhatsApp number</div>
+    <div class="mbtn l" style="margin-top:5px">Get my code</div>`, 160)),
+  () => `<div class="w" style="left:50px;top:24px;width:260px;padding:12px 14px">
+    <b class="t11">When it shows</b>
+    <div class="opt sel qs d1"><span class="rd"></span>After 5 seconds</div>
+    <div class="opt"><span class="rd"></span>When they try to leave</div>
+    <div class="opt"><span class="rd"></span>After scrolling half the page</div>
+  </div>`,
+  () => `<div class="w" style="left:12px;top:34px;width:216px;height:150px;overflow:hidden;padding:0">
+      <div class="bbar"><i></i><i></i><i></i></div>
+      <div style="padding:8px;display:flex;gap:8px"><div style="width:40%">${KURTA('100%', 80, 5)}</div><div style="flex:1"><div class="sk"></div><div class="sk" style="width:60%"></div><div class="sk"></div></div></div>
+      <div class="ov"></div><div class="popw" style="top:20px"><div class="pop" style="width:120px"><div class="t10 b">10% off your first order</div><div class="mbtn">Allow</div></div></div>
+    </div>
+    <div class="w" style="left:240px;top:10px;width:106px;height:200px;overflow:hidden;padding:8px;border-radius:16px">
+      ${KURTA('100%', 80, 5)}<div class="sk"></div><div class="sk" style="width:60%"></div>
+      <div class="ov" style="border-radius:16px"></div>
+      <div class="sheet qu d0" style="padding:9px 8px 10px;text-align:center"><div class="t9 b">10% off your first order</div><div class="mbtn" style="height:20px">Allow</div></div>
+    </div>`
+];
+
+S.playwin = [
+  () => `<div class="w" style="left:20px;top:16px;width:320px;padding:12px 14px">
+    <div class="row sb"><b class="t11">Choose a game</b><span class="m t9">10 games</span></div>
+    <div class="gm">
+      ${['Spin the wheel', 'Scratch card', 'Tap the product', 'Pick a box', 'Catch the product', 'Pop a lantern'].map((n, i) => `<div class="${i === 0 ? 'hlb ' : ''}q d${i}"><span class="gi gi${i}"></span>${n}</div>`).join('')}
+    </div></div>`,
+  () => `<div class="w" style="left:50px;top:22px;width:260px;padding:12px 14px">
+    <b class="t11">Prizes</b>
+    ${[['10% off', '50%', '#7B61FF'], ['15% off', '30%', '#FFB224'], ['Free shipping', '20%', '#29845A']].map(([p, c, col], i) => `<div class="opt q d${i}">${SW(col)}<b>${p}</b><span class="r m" style="font-weight:500">Chance ${c}</span></div>`).join('')}
+  </div>`,
+  () => `${PCARD('left:90px;top:12px;width:180px', `<div class="m t10">₹1,299</div><div class="mbtn hlb" style="margin-top:7px">Spin to win a discount</div><div class="sk" style="margin-top:8px"></div>`)}`,
+  () => `<div class="w" style="left:80px;top:28px;width:200px;padding:16px;text-align:center">
+    <div class="t9 m">You won</div><div class="b" style="font-size:18px;margin-top:2px">10% off</div>
+    <div class="cdbox qs d1"><span class="code">PLAY-8K2D</span></div>
+    <div class="m t9" style="margin-top:8px">Works for 3 days</div>
+    <div class="mbtn">Copy code</div>
+  </div>`
+];
+
+S.sticky = [
+  () => `<div class="w" style="left:30px;top:22px;width:300px;padding:12px 14px"><b class="t11">Pick a look</b>
+    ${['Classic', 'Dark', 'Rounded'].map((n, i) => `<div class="lk${i === 1 ? ' hlb' : ''} lk${i} q d${i}"><span style="width:20px;flex-shrink:0">${KURTA(20, 20, 4)}</span><div style="flex:1"><b>Linen kurta</b> <span style="opacity:.7">₹1,299</span></div><span class="lb">Add to cart</span></div>`).join('')}
+  </div>`,
+  () => STICKYPAGE('left:95px;top:8px;width:170px;height:204px'),
+  () => `<div class="w" style="left:50px;top:26px;width:260px;padding:12px 14px">
+    <b class="t11">Show it on</b>
+    <div class="opt"><span class="rd"></span>Phones</div>
+    <div class="opt"><span class="rd"></span>Computers</div>
+    <div class="opt sel qs d1"><span class="rd"></span>Both</div>
+  </div>`
+];
+
+S.size = [
+  () => `<div class="w" style="left:50px;top:22px;width:260px;padding:12px 14px"><b class="t11">Size chart · inches</b>
+    <table class="tbl"><tr><th>Size</th><th>Chest</th><th>Waist</th><th>Length</th></tr>
+    ${[['S', 36, 30, 40], ['M', 38, 32, 41], ['L', 40, 34, 42], ['XL', 42, 36, 43]].map((r, i) => `<tr class="q d${i}">${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>
+  </div>`,
+  () => `<div class="w" style="left:90px;top:20px;width:180px;padding:12px">
+    <b class="t11">Find my size</b>
+    <div class="lbl">Chest</div><div class="fld"><span class="typing" style="display:inline-block;animation:ccfft-typein 10s steps(6) infinite both">38 in</span></div>
+    <div class="lbl">Waist</div><div class="fld"><span style="display:inline-block;animation:ccfft-typein 10s steps(6) infinite both;animation-delay:.6s">32 in</span></div>
+    <div class="row sb qs d4" style="margin-top:10px"><span class="t10">Your size</span><span class="pill p-green" style="font-size:12px;padding:2px 8px">M</span></div>
+  </div>`,
+  () => `<div class="w" style="left:40px;top:30px;width:280px;padding:12px 14px"><b class="t11">Try-on pictures</b>
+    <div class="row g8" style="margin-top:10px">${[['Slim', 34], ['Average', 44], ['Curvy', 54]].map(([n, w], i) => `<div style="flex:1;text-align:center" class="q d${i}"><div class="ton${i === 1 ? ' hlb' : ''}">${KURTA(w, 74, 0)}</div><div class="t9" style="margin-top:5px;${i === 1 ? 'font-weight:650' : 'color:#616161'}">${n}</div></div>`).join('')}</div>
+  </div>`
+];
+
+S.bis = [
+  () => `${PCARD('left:30px;top:22px;width:160px', `<div class="szc"><span>S</span><span>M</span><span class="out">L</span><span>XL</span></div><div class="mbtn l hlb">Notify me when L is back</div>`)}
+    <div class="w qs d3" style="left:204px;top:54px;width:136px;padding:10px"><b class="t10">Notify me</b><div class="fld ph2">WhatsApp number</div><div class="mbtn">Notify me</div></div>`,
+  () => `<div class="w" style="left:50px;top:28px;width:260px;padding:12px 14px">
+    <div class="row sb"><b class="t11">Waiting</b><span class="m t9">Linen kurta · L</span></div>
+    ${[['Priya Sharma', 'WhatsApp', '#1F7A4D'], ['Rahul Verma', 'Push', '#303030'], ['Sneha Patel', 'Email', '#2C6ECB']].map(([n, c, col], i) => `<div class="sumr q d${i}"><span class="row g6"><i style="width:8px;height:8px;border-radius:50%;background:${col}"></i>${n}</span><span class="m">${c}</span></div>`).join('')}
+  </div>`,
+  () => `<div class="w" style="left:50px;top:24px;width:260px;padding:12px 14px">
+    <b class="t11">Size L is back · who hears first</b>
+    ${[['1', 'WhatsApp', 'Right away'], ['2', 'Push', '10 minutes later'], ['3', 'Email', '30 minutes later']].map(([n, c, t], i) => `<div class="opt q d${i}"><span class="nb">${n}</span><b>${c}</b><span class="r m" style="font-weight:500">${t}</span></div>`).join('')}
+  </div>`
+];
+
+S.pricedrop = [
+  () => `${PCARD('left:100px;top:14px;width:160px', `<div class="m t10">₹1,499</div><div class="mbtn l hlb">Notify me if the price drops</div>`)}${CUR(180, 180, 50, 30, 0.3)}`,
+  () => V.pricedrop()
+];
+
+S.reviews = [
+  () => `<div class="w" style="left:50px;top:26px;width:260px;padding:12px 14px"><b class="t11">Who can review</b>
+    <div class="opt sel qs d1"><span class="rd"></span>Verified buyers</div>
+    <div class="opt"><span class="rd"></span>Signed-in shoppers</div>
+    <div class="opt"><span class="rd"></span>Anyone</div>
+  </div>`,
+  () => `<div class="w" style="left:14px;top:40px;width:150px">
+      <div class="wr"><span>Allow photos</span><i class="tg on"></i></div>
+      <div class="wr"><span>Verified owner badge</span><i class="tg on"></i></div></div>
+    <div class="w qs d2" style="left:176px;top:26px;width:170px;padding:10px 12px">
+      <div class="row sb"><b class="t10">Priya S.</b><span class="stars">★★★★★</span></div>
+      <span class="pill p-green" style="margin-top:3px">Verified owner</span>
+      <div class="t9" style="margin-top:5px">Lovely fabric and true to size.</div>
+      <div class="row g6" style="margin-top:6px"><span class="thumb">${KURTA(30, 30, 0)}</span><span class="thumb" style="background:linear-gradient(135deg,#D6E6F5,#8FB3D9)"></span></div>
+    </div>`,
+  () => `<div class="w" style="left:40px;top:20px;width:280px;padding:12px 14px">
+    <div class="row sb"><b class="t11">Waiting for approval</b><span class="pill p-amber">1</span></div>
+    <div class="row sb" style="margin-top:8px"><b class="t10">Rahul V.</b><span class="stars">★★★★☆</span></div>
+    <div class="t9">Good quality. Delivery was quick.</div>
+    <div class="row g6" style="margin-top:8px"><div class="mbtn hlb" style="margin:0;flex:1">Approve</div><div class="mbtn l" style="margin:0;flex:1">Hide</div></div>
+    <div class="opt" style="margin-top:10px"><span class="rd"></span>Or show reviews right away</div>
+  </div>`
+];
+
+S.partial = [
+  () => `<div class="w" style="left:50px;top:24px;width:260px;padding:12px 14px"><b class="t11">Partial COD</b>
+    <div class="lbl">Advance</div><div class="seg" style="margin-top:5px"><span class="on">Fixed amount (₹)</span><span>Percentage</span></div>
+    <div class="fld hlb qs d1" style="margin-top:8px"><span class="m" style="margin-right:6px">₹</span>199</div>
+    <div class="t9 m qs d3" style="margin-top:8px">A ₹1,299 order: ₹199 now, ₹1,100 on delivery.</div>
+  </div>`,
+  () => `<div class="w" style="left:60px;top:14px;width:240px;padding:12px 14px"><b class="t11">Checkout</b>
+    <div class="row g8" style="margin-top:8px">${KURTA(30, 30, 5)}<div style="flex:1"><b class="t10">Linen kurta</b><div class="m t9">Qty 1</div></div><span class="t10">₹1,299</span></div>
+    <div class="sumr"><span>Advance, due now</span><b>₹199</b></div>
+    <div class="sumr"><span class="m">Pay on delivery</span><span class="m">₹1,100</span></div>
+    <div class="mbtn qs d2" style="margin-top:9px">Pay now · ₹199</div>
+  </div>`,
+  () => `<div class="w" style="left:50px;top:36px;width:260px;padding:12px 14px">
+    <div class="row g8">${TRUCK.replace('<svg', '<svg style="width:16px;height:16px"')}<b class="t11">Order #1042 · Out for delivery</b></div>
+    <div class="split"><i style="flex:0 0 22%;background:#29845A;color:#fff">₹199 paid</i><i style="flex:1;background:#F1F1F1;color:#303030">₹1,100 cash on delivery</i></div>
+    <div class="t10 qs d2" style="margin-top:9px">Collect <b>₹1,100</b> in cash</div>
+  </div>`
+];
+
+S.popupoffer = [
+  () => `<div class="w" style="left:50px;top:30px;width:260px;padding:12px 14px">
+    <div class="row sb"><b class="t11">Popup offer</b><i class="tg on"></i></div>
+    <div class="lbl">Discount for subscribing</div><div class="fld hlb qs d1" style="justify-content:space-between"><span>10</span><span class="m">%</span></div>
+    <div class="lbl">Code works for</div><div class="fld">7 days</div>
+  </div>`,
+  () => V.popupoffer()
+];
+
+S.birthday = [
+  () => `<div class="w" style="left:80px;top:40px;width:200px;padding:14px">
+    <b class="t11">Your birthday</b><div class="m t9">Get a gift on your day</div>
+    <div class="row g6" style="margin-top:4px"><div class="fld" style="width:50px">14</div><div class="fld" style="flex:1">March</div></div>
+    <div class="mbtn qs d2">Save</div>
+  </div>`,
+  () => `<div class="w" style="left:70px;top:30px;width:220px;padding:12px 14px">
+    <div class="m t9">12 Mar · Email</div><div class="t12 b" style="margin-top:2px">Happy birthday, Priya</div>
+    <div class="t10" style="margin-top:4px">A gift from Aarna Studio: 15% off.</div>
+    <div class="cdbox qs d2"><span class="code">BDAY-7K2M</span></div>
+    <div class="mbtn">Shop now</div>
+  </div>`
+];
+
+S.priceeditor = [
+  () => `<div class="w" style="left:50px;top:28px;width:260px;padding:12px 14px"><b class="t11">Pick products</b>
+    ${['Linen kurta', 'Cotton kurta', 'Silk dupatta', 'Cotton saree'].map((n, i) => `<div class="row g8" style="margin-top:8px;font-size:10px">${i < 3 ? `<span class="ck qs d${i + 1}">✓</span>` : '<span class="ck" style="background:#fff;box-shadow:inset 0 0 0 1px #8A8A8A"></span>'}${KURTA(20, 20, 4)}<span style="flex:1">${n}</span></div>`).join('')}
+  </div>`,
+  () => `<div class="w" style="left:60px;top:50px;width:240px;padding:12px 14px"><b class="t11">New price</b><span class="m t9"> · 3 products</span>
+    <div class="fld hlb" style="margin-top:8px"><span class="m" style="margin-right:6px">₹</span><span style="display:inline-block;white-space:nowrap;animation:ccfft-typein 10s steps(3) infinite both">999</span></div>
+  </div>`,
+  () => `<div class="w" style="left:50px;top:16px;width:260px;padding:12px 14px"><b class="t11">Price editor</b>
+    ${['Linen kurta', 'Cotton kurta', 'Silk dupatta'].map((n, i) => `<div class="row g8" style="margin-top:7px;font-size:10px">${KURTA(20, 20, 4)}<span style="flex:1">${n}</span><span class="m" style="text-decoration:line-through">₹${[1299, 1199, 899][i]}</span><b>₹999</b></div>`).join('')}
+    <div class="mbtn" style="margin-top:10px">Apply to 3 products</div>
+  </div>${NOTE('left:170px;top:178px;width:160px', 'qs d3', '✓', 'Updated 3 products', 'New price ₹999', '#29845A')}`
+];
+
+S.voice = [
+  () => `<div class="w" style="left:40px;top:22px;width:280px;padding:12px 14px"><b class="t11">Tone</b>
+    ${[['Friendly', 'Hi Priya! Your kurta is still waiting for you.'], ['Direct', 'Linen kurta is in your cart. Finish your order.'], ['Playful', 'Psst… that kurta misses you!']].map(([n, t], i) => `<div class="opt${i === 0 ? ' sel' : ''}"><span class="rd"></span><div><b>${n}</b><div class="m t9">${t}</div></div></div>`).join('')}
+  </div>`,
+  () => `<div class="w" style="left:40px;top:40px;width:280px;padding:12px 14px"><b class="t11">Language</b>
+    <div class="seg" style="margin-top:8px"><span>English</span><span class="on">Hinglish</span><span>Hindi</span><span>Gujarati</span></div>
+    <div class="bub qs d2" style="margin-top:12px;max-width:100%;box-shadow:inset 0 0 0 1px #E3E3E3;border-radius:8px">Priya, aapka Linen kurta abhi bhi cart mein hai.</div>
+  </div>`,
+  () => `${NOTE('left:20px;top:22px;width:210px', 'q d0', 'A', 'Hi Priya! Your kurta is waiting', 'Push')}
+    <div class="w q d1" style="left:70px;top:82px;width:220px;padding:8px 10px;font-size:9.5px"><div class="m t9">Email subject</div><b>Hi Priya, your Linen kurta is still here</b></div>
+    <div class="bub q d2" style="position:absolute;left:150px;top:146px;width:190px;box-shadow:0 6px 18px -6px rgba(0,0,0,.25)">Hi Priya! Your Linen kurta is still in your cart.<span class="tm">WhatsApp · 7:07 pm</span></div>`
+];
+
+S.often = [
+  () => `<div class="w" style="left:40px;top:44px;width:280px;padding:12px 14px">
+    <b class="t11">Most messages per customer</b>
+    <div class="row sb" style="margin-top:10px"><span class="t10">In a day</span><span class="seg" style="width:120px"><span>0</span><span class="on">1</span><span>2</span><span>3</span></span></div>
+    <div class="row sb" style="margin-top:8px"><span class="t10">In a week</span><span class="seg" style="width:120px"><span>1</span><span>2</span><span class="on">3</span><span>5</span></span></div>
+  </div>`,
+  () => `<div class="w" style="left:40px;top:34px;width:280px;padding:12px 14px">
+    <div class="row sb"><b class="t11">Quiet hours</b><span class="t10 b">10 pm – 8 am</span></div>
+    <div style="position:relative;height:10px;margin-top:12px;background:#F1F1F1;border-radius:4px"><div class="night" style="left:0;width:33%"></div><div class="night" style="left:92%;width:8%"></div></div>
+    <div class="row sb m t9" style="margin-top:4px"><span>12 am</span><span>8 am</span><span>4 pm</span><span>10 pm</span></div>
+  </div>${NOTE('left:150px;top:150px;width:190px', 'qs d3', '☾', 'Cart left behind', 'Held until 8 am')}`
+];
+
+S.plans = [
+  () => V.plans(),
+  () => `<div class="w" style="left:14px;top:40px;width:332px;padding:12px">
+    <div class="pl">
+      ${[['Free', '$0'], ['Starter', '$9.99'], ['Growth', '$24.99'], ['Pro', '$49']].map(([n, p], i) => `<div class="${i === 2 ? 'cur2' : ''}${i === 3 ? ' hlb' : ''}"><div class="t9 m">${n}</div><b>${p}</b><div class="t9 m">a month</div>${i === 2 ? '<span class="pill p-green" style="margin-top:4px">Current</span>' : ''}</div>`).join('')}
+    </div>
+  </div>`
+];
+
 S.whatsapp = [
   () => `<div class="w" style="left:40px;top:40px;width:280px;padding:14px 16px">
     <b class="t12">WhatsApp</b>
@@ -580,6 +947,6 @@ S.cod = [
 ];
 
 
-export const VISUAL_CSS = ".ccf-ft .cv{position:absolute;left:50%;top:50%;width:360px;height:220px;margin:-110px 0 0 -180px;transform:scale(var(--k,1));font-size:11px;line-height:1.35;color:#303030;pointer-events:none}\n.ccf-ft .cv *{box-sizing:border-box}\n.ccf-ft .w{position:absolute;background:#fff;border-radius:10px;box-shadow:0 0 0 1px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.06),0 10px 28px -10px rgba(0,0,0,.22)}\n.ccf-ft .ph{position:absolute;width:150px;height:300px;border-radius:26px;background:#141414;padding:5px;box-shadow:0 20px 40px -14px rgba(0,0,0,.4)}\n.ccf-ft .scr{border-radius:21px;background:#fff;height:100%;overflow:hidden;position:relative}\n.ccf-ft .row{display:flex;align-items:center}\n.ccf-ft .sb{justify-content:space-between}\n.ccf-ft .g4{gap:4px}.ccf-ft .g6{gap:6px}.ccf-ft .g8{gap:8px}\n.ccf-ft .m{color:#616161}.ccf-ft .t9{font-size:9px}.ccf-ft .t10{font-size:10px}.ccf-ft .t11{font-size:11px}.ccf-ft .t12{font-size:12px}.ccf-ft .b{font-weight:650}\n.ccf-ft .big{font-size:26px;font-weight:700;letter-spacing:-.02em;margin-top:6px;line-height:1.1}\n.ccf-ft .num{font-size:20px;font-weight:700;letter-spacing:-.02em}\n.ccf-ft .br{display:grid;grid-template-columns:62px 1fr 50px;align-items:center;gap:8px;margin-top:9px;font-size:10px}\n.ccf-ft .br i{display:block;height:6px;border-radius:3px;background:#F1F1F1;overflow:hidden}\n.ccf-ft .br i::after{content:\"\";display:block;height:100%;width:var(--w);background:#303030;border-radius:3px;transform-origin:left;animation:ccfft-grow 10s cubic-bezier(.2,.7,.2,1) infinite both;animation-delay:inherit}\n.ccf-ft .br b{text-align:right;font-weight:600}\n.ccf-ft .tiles3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}\n.ccf-ft .tile{border-radius:8px;background:#F7F7F7;padding:10px}\n.ccf-ft .cr{display:flex;align-items:center;gap:8px;padding:6px 12px;border-top:1px solid #F1F1F1;font-size:10.5px}\n.ccf-ft .av{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;flex-shrink:0}\n.ccf-ft .av.lg{width:32px;height:32px;font-size:12px;background:#F1E8FF;color:#5E2DB3}\n.ccf-ft .nm2{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.ccf-ft .ch{font-style:normal;font-size:8.5px;font-weight:600;padding:1px 5px;border-radius:5px;background:#F7F7F7;color:#B5B5B5}\n.ccf-ft .ch.on{background:#EAF4FF;color:#00527C}\n.ccf-ft .px{padding-left:12px;padding-right:12px}\n.ccf-ft .cap{font-size:10px;font-weight:650;margin:10px 0 6px}\n.ccf-ft .ti{display:flex;align-items:center;gap:8px;font-size:10.5px;height:18px;position:relative}\n.ccf-ft .ti i{width:8px;height:8px;border-radius:50%;background:#B5B5B5;flex-shrink:0}\n.ccf-ft .ti i.ok{background:#29845A}\n.ccf-ft .ti span{margin-left:auto}\n.ccf-ft .ar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid #F1F1F1;font-size:10.5px}\n.ccf-ft .ar:first-child{border-top:0}\n.ccf-ft .ar>div{flex:1;min-width:0}\n.ccf-ft .tg{display:inline-block;width:24px;height:14px;border-radius:7px;background:#CCCCCC;position:relative;flex-shrink:0}\n.ccf-ft .tg::after{content:\"\";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}\n.ccf-ft .tg.on{background:#29845A}\n.ccf-ft .tg.on::after{left:12px}\n.ccf-ft .tg.anim{animation:ccfft-tgbg 10s infinite}\n.ccf-ft .tg.anim::after{animation:ccfft-tgk 10s infinite}\n.ccf-ft .wah{height:34px;background:#008069;color:#fff;display:flex;align-items:center;gap:6px;padding:0 8px;font-size:10px;font-weight:600;margin-top:14px}\n.ccf-ft .wav{width:20px;height:20px;border-radius:50%;background:#fff;color:#008069;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800}\n.ccf-ft .wab{background:#EFEAE2;position:absolute;top:48px;left:0;right:0;bottom:0;overflow:hidden;padding:8px 7px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}\n.ccf-ft .bub{background:#fff;border-radius:2px 9px 9px 9px;padding:6px 7px;font-size:9px;line-height:1.35;box-shadow:0 1px 0 rgba(0,0,0,.08);max-width:92%}\n.ccf-ft .bub .bt{display:block;text-align:center;border-top:1px solid #EEE;margin:5px -7px -6px;padding:5px 0;color:#027EB5;font-weight:600}\n.ccf-ft .bub .tm{display:block;text-align:right;color:#8A8A8A;font-size:7.5px;margin-top:2px}\n.ccf-ft .day{align-self:center;background:#fff;border-radius:6px;padding:1px 7px;font-size:8px;color:#616161;box-shadow:0 1px 0 rgba(0,0,0,.06)}\n.ccf-ft .wr{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 10px;border-top:1px solid #F1F1F1;font-size:10px;font-weight:600}\n.ccf-ft .wr:first-child{border-top:0}\n.ccf-ft .wr.dim{color:#8A8A8A}\n.ccf-ft .soon{font-size:8.5px;font-weight:600;background:#EBEBEB;color:#4A4A4A;border-radius:5px;padding:1px 6px}\n.ccf-ft .pill{display:inline-flex;align-items:center;font-size:9px;font-weight:600;border-radius:6px;padding:1px 6px;white-space:nowrap}\n.ccf-ft .p-blue{background:#EAF4FF;color:#00527C}.ccf-ft .p-green{background:#CDFEE1;color:#0C5132}.ccf-ft .p-grey{background:#F1F1F1;color:#616161}.ccf-ft .p-red{background:#FEE9E8;color:#8E1F0B}.ccf-ft .p-amber{background:#FFF1E3;color:#5E4200}\n.ccf-ft .sr{display:flex;align-items:center;gap:8px;padding:7px 12px;border-top:1px solid #F1F1F1;font-size:10.5px}\n.ccf-ft .sr .ci{width:20px;height:20px;border-radius:6px;background:#F1F1F1;display:flex;align-items:center;justify-content:center;flex-shrink:0}\n.ccf-ft .sr .ci svg{width:12px;height:12px}\n.ccf-ft .sr>div{flex:1;min-width:0}\n.ccf-ft .pp{position:absolute;inset:0;padding:22px 10px 10px}\n.ccf-ft .pp .img{display:block;border-radius:8px;width:100%}\n.ccf-ft .sk{height:6px;border-radius:3px;background:#EBEBEB;margin-top:5px}\n.ccf-ft .mbtn{display:flex;align-items:center;justify-content:center;height:24px;border-radius:6px;background:#303030;color:#fff;font-size:9.5px;font-weight:600;margin-top:7px}\n.ccf-ft .mbtn.l{background:#fff;color:#303030;box-shadow:inset 0 0 0 1px #CCCCCC}\n.ccf-ft .mbtn.g{background:#1F7A4D}\n.ccf-ft .fld{height:22px;border-radius:5px;box-shadow:inset 0 0 0 1px #CCCCCC;display:flex;align-items:center;padding:0 7px;font-size:9.5px;color:#303030;margin-top:5px;background:#fff;position:relative;overflow:hidden}\n.ccf-ft .fld.ph2{color:#8A8A8A}\n.ccf-ft .lbl{font-size:8.5px;font-weight:600;color:#616161;margin-top:7px}\n.ccf-ft .opt{display:flex;align-items:center;gap:7px;padding:7px 8px;border-radius:7px;box-shadow:inset 0 0 0 1px #E3E3E3;font-size:10px;margin-top:6px;background:#fff}\n.ccf-ft .opt.sel{box-shadow:inset 0 0 0 1px #303030}\n.ccf-ft .rd{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 1px #8A8A8A;flex-shrink:0;position:relative;background:#fff}\n.ccf-ft .opt.sel .rd,.ccf-ft .rd.sel{box-shadow:inset 0 0 0 1px #303030}\n.ccf-ft .opt.sel .rd::after,.ccf-ft .rd.sel::after{content:\"\";position:absolute;inset:3px;border-radius:50%;background:#303030}\n.ccf-ft .opt b{font-weight:650}\n.ccf-ft .opt .r{margin-left:auto;font-weight:650}\n.ccf-ft .cur{position:absolute;width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 0 0 2px #303030,0 4px 10px rgba(0,0,0,.3);animation:ccfft-cur 10s cubic-bezier(.4,0,.2,1) infinite both;z-index:5}\n.ccf-ft .cur::after{content:\"\";position:absolute;inset:-8px;border-radius:50%;border:2px solid #303030;opacity:0;animation:ccfft-ripple 10s infinite both;animation-delay:inherit}\n.ccf-ft .sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:14px 14px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.18);padding:10px 10px 12px}\n.ccf-ft .ov{position:absolute;inset:0;background:rgba(0,0,0,.42)}\n.ccf-ft .toastv{position:absolute;background:#fff;border-radius:10px;box-shadow:0 10px 28px -8px rgba(0,0,0,.3),0 0 0 1px rgba(0,0,0,.05);padding:7px 9px;display:flex;gap:8px;align-items:center;font-size:9.5px}\n.ccf-ft .toastv .ai2{width:22px;height:22px;border-radius:6px;background:#303030;color:#fff;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;flex-shrink:0}\n.ccf-ft .szc{display:flex;gap:5px;margin-top:6px}\n.ccf-ft .szc span{flex:1;height:20px;border-radius:5px;box-shadow:inset 0 0 0 1px #CCCCCC;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;background:#fff}\n.ccf-ft .szc span.out{color:#B5B5B5;background:linear-gradient(to top right,transparent 47%,#CCCCCC 48%,#CCCCCC 52%,transparent 53%)}\n.ccf-ft .szc span.sel{box-shadow:inset 0 0 0 1px #303030}\n.ccf-ft .stars{color:#E8A400;letter-spacing:1px;font-size:10px}\n.ccf-ft .thumb{width:30px;height:30px;border-radius:5px;flex-shrink:0;overflow:hidden}\n.ccf-ft .otpb{display:flex;gap:4px;margin-top:6px}\n.ccf-ft .otpb span{flex:1;height:22px;border-radius:5px;box-shadow:inset 0 0 0 1px #CCCCCC;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;background:#fff}\n.ccf-ft .ok{color:#0C5132;font-weight:650}\n.ccf-ft .wheel{width:96px;height:96px;border-radius:50%;background:conic-gradient(#303030 0 45deg,#F1E8FF 45deg 90deg,#FFB224 90deg 135deg,#EAF4FF 135deg 180deg,#29845A 180deg 225deg,#FEE9E8 225deg 270deg,#7B61FF 270deg 315deg,#FFF1E3 315deg 360deg);box-shadow:0 0 0 4px #fff,0 0 0 5px #E3E3E3,0 8px 20px -6px rgba(0,0,0,.3);animation:ccfft-spin 10s cubic-bezier(.15,.75,.2,1) infinite}\n.ccf-ft .wpin{position:absolute;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:12px solid #303030}\n.ccf-ft .tix{position:absolute;width:150px;height:62px;border-radius:9px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.05),0 10px 24px -10px rgba(0,0,0,.3);padding:9px 12px;display:flex;flex-direction:column;justify-content:space-between}\n.ccf-ft .tix::before,.ccf-ft .tix::after{content:\"\";position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:var(--hole,#F7F2EA);margin-top:-6px}\n.ccf-ft .tix::before{left:-6px}.ccf-ft .tix::after{right:-6px}\n.ccf-ft .code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;font-size:11px;letter-spacing:.04em}\n.ccf-ft .sw{width:16px;height:16px;border-radius:50%;flex-shrink:0}\n.ccf-ft .hero{height:56px;border-radius:6px;animation:ccfft-hue 10s infinite}\n.ccf-ft .night{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,#E3E3E3 0 3px,#F1F1F1 3px 6px);border-radius:4px}\n.ccf-ft .dial{position:absolute;width:10px;height:10px;border-radius:50%;background:#303030;top:50%;margin-top:-5px;box-shadow:0 0 0 3px #fff}\n.ccf-ft .usage{margin-top:9px;font-size:10px}\n.ccf-ft .usage .tr{height:6px;border-radius:3px;background:#F1F1F1;margin-top:4px;overflow:hidden}\n.ccf-ft .usage .tr i{display:block;height:100%;width:var(--w);background:#303030;border-radius:3px;transform-origin:left;animation:ccfft-grow 10s cubic-bezier(.2,.7,.2,1) infinite both}\n.ccf-ft .split{display:flex;height:22px;border-radius:6px;overflow:hidden;margin-top:8px;font-size:9px;font-weight:650}\n.ccf-ft .split i{font-style:normal;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}\n.ccf-ft .ck{width:11px;height:11px;border-radius:3px;background:#303030;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:8px;font-weight:800}\n.ccf-ft .lang{position:relative;height:40px}\n.ccf-ft .lang>div{position:absolute;inset:0;animation:ccfft-cyc4 10s infinite both}\n.ccf-ft .lsel{animation:ccfft-cyc4 10s infinite both}\n.ccf-ft .lang>.l1{animation-delay:-6s}.ccf-ft .lang>.l2{animation-delay:-4s}.ccf-ft .lang>.l3{animation-delay:-2s}\n.ccf-ft .typing::after{content:\"|\";animation:ccfft-blink 1s steps(1) infinite;margin-left:1px;color:#303030}\n.ccf-ft .hl{position:absolute;border-radius:9px;box-shadow:0 0 0 2px #2C6ECB;animation:ccfft-hlp 2.4s ease-in-out infinite}\n.ccf-ft .q{animation:ccfft-seq 10s cubic-bezier(.2,.7,.2,1) infinite both}\n.ccf-ft .qs{animation:ccfft-seqs 10s cubic-bezier(.2,.7,.2,1) infinite both}\n.ccf-ft .qu{animation:ccfft-sheet 10s cubic-bezier(.2,.8,.2,1) infinite both}\n.ccf-ft .qf{animation:ccfft-fade 10s ease infinite both}\n.ccf-ft .qx{animation:ccfft-fadeout 10s ease infinite both}\n.ccf-ft .d0{animation-delay:.1s}.ccf-ft .d1{animation-delay:.5s}.ccf-ft .d2{animation-delay:1.1s}.ccf-ft .d3{animation-delay:1.7s}.ccf-ft .d4{animation-delay:2.3s}.ccf-ft .d5{animation-delay:2.9s}.ccf-ft .d6{animation-delay:3.5s}.ccf-ft .d7{animation-delay:4.1s}\n.ccf-ft .l0{animation-delay:0s}.ccf-ft .l1{animation-delay:-6s}.ccf-ft .l2{animation-delay:-4s}.ccf-ft .l3{animation-delay:-2s}\n@keyframes ccfft-seq0{0%,1%{opacity:0;transform:translateY(8px)}6%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq0{0%,1%{opacity:0;transform:scale(.92)}6%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d0{animation-name:ccfft-seq0;animation-delay:0s}.ccf-ft .qs.d0{animation-name:ccfft-sq0;animation-delay:0s}\n@keyframes ccfft-seq1{0%,6%{opacity:0;transform:translateY(8px)}11%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq1{0%,6%{opacity:0;transform:scale(.92)}11%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d1{animation-name:ccfft-seq1;animation-delay:0s}.ccf-ft .qs.d1{animation-name:ccfft-sq1;animation-delay:0s}\n@keyframes ccfft-seq2{0%,11%{opacity:0;transform:translateY(8px)}16%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq2{0%,11%{opacity:0;transform:scale(.92)}16%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d2{animation-name:ccfft-seq2;animation-delay:0s}.ccf-ft .qs.d2{animation-name:ccfft-sq2;animation-delay:0s}\n@keyframes ccfft-seq3{0%,16%{opacity:0;transform:translateY(8px)}21%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq3{0%,16%{opacity:0;transform:scale(.92)}21%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d3{animation-name:ccfft-seq3;animation-delay:0s}.ccf-ft .qs.d3{animation-name:ccfft-sq3;animation-delay:0s}\n@keyframes ccfft-seq4{0%,21%{opacity:0;transform:translateY(8px)}26%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq4{0%,21%{opacity:0;transform:scale(.92)}26%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d4{animation-name:ccfft-seq4;animation-delay:0s}.ccf-ft .qs.d4{animation-name:ccfft-sq4;animation-delay:0s}\n@keyframes ccfft-seq5{0%,26%{opacity:0;transform:translateY(8px)}31%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq5{0%,26%{opacity:0;transform:scale(.92)}31%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d5{animation-name:ccfft-seq5;animation-delay:0s}.ccf-ft .qs.d5{animation-name:ccfft-sq5;animation-delay:0s}\n@keyframes ccfft-seq6{0%,31%{opacity:0;transform:translateY(8px)}36%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq6{0%,31%{opacity:0;transform:scale(.92)}36%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d6{animation-name:ccfft-seq6;animation-delay:0s}.ccf-ft .qs.d6{animation-name:ccfft-sq6;animation-delay:0s}\n@keyframes ccfft-seq7{0%,36%{opacity:0;transform:translateY(8px)}41%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq7{0%,36%{opacity:0;transform:scale(.92)}41%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d7{animation-name:ccfft-seq7;animation-delay:0s}.ccf-ft .qs.d7{animation-name:ccfft-sq7;animation-delay:0s}\n@keyframes ccfft-seq{0%{opacity:0;transform:translateY(8px)}7%,84%{opacity:1;transform:none}92%,100%{opacity:0;transform:none}}\n@keyframes ccfft-seqs{0%{opacity:0;transform:scale(.92)}8%,84%{opacity:1;transform:none}92%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sheet{0%,18%{transform:translateY(105%)}30%,84%{transform:none}94%,100%{transform:translateY(105%)}}\n@keyframes ccfft-fade{0%,20%{opacity:0}28%,84%{opacity:1}92%,100%{opacity:0}}\n@keyframes ccfft-fadeout{0%,20%{opacity:1}28%,92%{opacity:0}100%{opacity:1}}\n@keyframes ccfft-grow{0%{transform:scaleX(0)}14%,86%{transform:scaleX(1)}96%,100%{transform:scaleX(0)}}\n@keyframes ccfft-cur{0%{opacity:0;transform:translate(var(--fx,40px),var(--fy,40px))}8%{opacity:1;transform:translate(var(--fx,40px),var(--fy,40px))}22%,30%{opacity:1;transform:translate(0,0)}25%{transform:translate(0,0) scale(.8)}40%,100%{opacity:0;transform:translate(0,0)}}\n@keyframes ccfft-ripple{0%,22%{opacity:0;transform:scale(.4)}25%{opacity:.6;transform:scale(.6)}36%,100%{opacity:0;transform:scale(1.6)}}\n@keyframes ccfft-tgbg{0%,26%{background:#CCCCCC}30%,90%{background:#29845A}96%,100%{background:#CCCCCC}}\n@keyframes ccfft-tgk{0%,26%{left:2px}30%,90%{left:12px}96%,100%{left:2px}}\n@keyframes ccfft-spin{0%,8%{transform:rotate(0)}40%,100%{transform:rotate(1462deg)}}\n@keyframes ccfft-hue{0%,30%{background:linear-gradient(135deg,#E9DCC7,#C9B79C)}36%,63%{background:linear-gradient(135deg,#D6E6F5,#8FB3D9)}70%,96%{background:linear-gradient(135deg,#F3D9DF,#D98FA3)}100%{background:linear-gradient(135deg,#E9DCC7,#C9B79C)}}\n@keyframes ccfft-cyc4{0%{opacity:0}2%,23%{opacity:1}26%,100%{opacity:0}}\n@keyframes ccfft-blink{50%{opacity:0}}\n@keyframes ccfft-scrollpg{0%,12%{transform:translateY(0)}45%,80%{transform:translateY(-120px)}95%,100%{transform:translateY(0)}}\n@keyframes ccfft-hlp{0%,100%{box-shadow:0 0 0 2px #2C6ECB}50%{box-shadow:0 0 0 2px #2C6ECB,0 0 0 6px rgba(44,110,203,.18)}}\n@keyframes ccfft-chatup{0%,38%{transform:translateY(0)}46%,84%{transform:translateY(-96px)}92%,100%{transform:translateY(0)}}\n.ccf-ft .chatup{animation:ccfft-chatup 10s cubic-bezier(.4,0,.2,1) infinite both;align-self:stretch}\n@keyframes ccfft-clock{to{transform:rotate(360deg)}}\n@keyframes ccfft-strike{0%,22%{width:0}30%,84%{width:100%}92%,100%{width:0}}\n@keyframes ccfft-typein{0%,6%{clip-path:inset(0 100% 0 0)}26%,84%{clip-path:inset(0 0 0 0)}92%,100%{clip-path:inset(0 100% 0 0)}}\n@keyframes ccfft-cdl{0%,14%{transform:translateX(-50%)}26%,84%{transform:translateX(0)}92%,100%{transform:translateX(-50%)}}\n.ccf-ft .cf{font-size:9px;color:#18181b}\n.ccf-ft .cf-h{display:flex;align-items:center;gap:7px}\n.ccf-ft .cf-ic{width:20px;height:20px;border-radius:6px;background:#F4F4F5;color:#18181b;display:flex;align-items:center;justify-content:center;flex-shrink:0}\n.ccf-ft .cf-ic svg{width:12px;height:12px}\n.ccf-ft .cf-t{font-size:10.5px;font-weight:700;line-height:1.2;letter-spacing:-.01em}\n.ccf-ft .cf-s{font-size:7.5px;color:#71717A;line-height:1.3}\n.ccf-ft .cf-sum{border:1px solid #E4E4E7;border-radius:7px;padding:5px 7px;margin-top:6px}\n.ccf-ft .cf-sum .r{display:flex;align-items:center;justify-content:space-between;gap:6px}\n.ccf-ft .cf-q{display:inline-flex;align-items:center;border:1px solid #D4D4D8;border-radius:5px;height:15px;font-size:8px;font-weight:600;flex-shrink:0}\n.ccf-ft .cf-q span{width:12px;text-align:center}\n.ccf-ft .cf-sec{font-size:8.5px;font-weight:700;margin-top:6px}\n.ccf-ft .cf-l{font-size:7.5px;font-weight:600;color:#27272A;margin-top:4px}\n.ccf-ft .cf-l i{color:#DC2626;font-style:normal}\n.ccf-ft .cf-f{height:17px;border:1px solid #D4D4D8;border-radius:5px;display:flex;align-items:center;padding:0 6px;font-size:8.5px;margin-top:2px;background:#fff;white-space:nowrap;overflow:hidden}\n.ccf-ft .cf-row{display:flex;gap:6px}.ccf-ft .cf-row>div{flex:1;min-width:0}\n.ccf-ft .cf-b{height:22px;border-radius:6px;background:#18181B;color:#fff;font-size:8.5px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:7px;white-space:nowrap}\n.ccf-ft .cf-tr{display:flex;justify-content:center;gap:8px;margin-top:5px;font-size:7px;color:#52525B;white-space:nowrap}\n.ccf-ft .cf-tr b{color:#16A34A;font-weight:800;margin-right:2px}\n.ccf-ft .cbtn{display:flex;align-items:center;justify-content:center;height:22px;border-radius:6px;background:#111827;color:#fff;font-size:8.5px;font-weight:600;margin-top:5px;white-space:nowrap;overflow:hidden;padding:0 4px}\n.ccf-ft .hlb{box-shadow:0 0 0 2px #fff,0 0 0 4px #2C6ECB}\n.ccf-ft .cf-scroll{animation:ccfft-codscroll 10s cubic-bezier(.4,0,.2,1) infinite both}\n@keyframes ccfft-codscroll{0%,18%{transform:translateY(0)}40%,84%{transform:translateY(-81px)}94%,100%{transform:translateY(0)}}\n.ccf-ft .wa{padding:0;overflow:hidden;display:flex;flex-direction:column}\n.ccf-ft .wa-h{height:36px;background:#008069;color:#fff;display:flex;align-items:center;gap:7px;padding:0 10px;font-size:9.5px;flex-shrink:0}\n.ccf-ft .wa-h b{font-weight:650}\n.ccf-ft .wa-v{display:inline-flex;width:9px;height:9px;border-radius:50%;background:#25D366;color:#fff;font-size:6px;font-weight:800;align-items:center;justify-content:center;margin-left:4px;vertical-align:1px}\n.ccf-ft .wa-s{font-size:7px;opacity:.85;margin-top:1px}\n.ccf-ft .wa-b{flex:1;background:#EFEAE2;padding:8px 8px;display:flex;flex-direction:column;gap:6px;align-items:flex-start;overflow:hidden}\n.ccf-ft .wa-b .bub{max-width:96%}\n.ccf-ft .wa-tick{width:22px;height:22px;border-radius:50%;background:#29845A;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;flex-shrink:0}\n.ccf-ft .wa-set .wr{white-space:nowrap}\n.ccf-ft .wa-f{height:30px;background:#EFEAE2;display:flex;align-items:center;gap:5px;padding:0 6px 4px;flex-shrink:0}\n.ccf-ft .wa-in{flex:1;height:22px;border-radius:11px;background:#fff;display:flex;align-items:center;padding:0 9px;font-size:8.5px;color:#8A8A8A}\n.ccf-ft .wa-mic{width:22px;height:22px;border-radius:50%;background:#00A884;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}\n.ccf-ft .wa-mic svg{width:11px;height:11px}\n.ccf-ft .seg{display:flex;background:#F1F1F1;border-radius:7px;padding:2px;gap:2px;font-size:9px}\n.ccf-ft .seg span{flex:1;text-align:center;padding:4px 0;border-radius:5px;color:#616161;white-space:nowrap}\n.ccf-ft .seg .on{background:#fff;color:#303030;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}\n.ccf-ft .stg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}\n.ccf-ft .st{border:1px solid #E3E3E3;border-radius:8px;padding:8px 9px}\n.ccf-ft .st b{display:block;font-size:14px;margin-top:3px}\n.ccf-ft .fo{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-top:1px solid #EBEBEB;font-size:10px}\n.ccf-ft .fo.flg{background:#FFF4F4;box-shadow:inset 3px 0 0 #E51C00}\n.ccf-ft .sumr{display:flex;justify-content:space-between;font-size:10px;margin-top:7px}\n.ccf-ft .sumr.tot{border-top:1px solid #E3E3E3;padding-top:7px;font-size:11px}\n@media (prefers-reduced-motion:reduce){\n  .ccf-ft .cv *,.ccf-ft .cv *::after{animation:none!important}\n  .ccf-ft .q,.ccf-ft .qs,.ccf-ft .qf,.ccf-ft .lang>div:first-child,.ccf-ft .lsel.l0{opacity:1}\n  .ccf-ft .qu{transform:none}.ccf-ft .cur,.ccf-ft .qx{display:none}\n}";
+export const VISUAL_CSS = ".ccf-ft .cv{position:absolute;left:50%;top:50%;width:360px;height:220px;margin:-110px 0 0 -180px;transform:scale(var(--k,1));font-size:11px;line-height:1.35;color:#303030;pointer-events:none}\n.ccf-ft .cv *{box-sizing:border-box}\n.ccf-ft .w{position:absolute;background:#fff;border-radius:10px;box-shadow:0 0 0 1px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.06),0 10px 28px -10px rgba(0,0,0,.22)}\n.ccf-ft .ph{position:absolute;width:150px;height:300px;border-radius:26px;background:#141414;padding:5px;box-shadow:0 20px 40px -14px rgba(0,0,0,.4)}\n.ccf-ft .scr{border-radius:21px;background:#fff;height:100%;overflow:hidden;position:relative}\n.ccf-ft .row{display:flex;align-items:center}\n.ccf-ft .sb{justify-content:space-between}\n.ccf-ft .g4{gap:4px}.ccf-ft .g6{gap:6px}.ccf-ft .g8{gap:8px}\n.ccf-ft .m{color:#616161}.ccf-ft .t9{font-size:9px}.ccf-ft .t10{font-size:10px}.ccf-ft .t11{font-size:11px}.ccf-ft .t12{font-size:12px}.ccf-ft .b{font-weight:650}\n.ccf-ft .big{font-size:26px;font-weight:700;letter-spacing:-.02em;margin-top:6px;line-height:1.1}\n.ccf-ft .num{font-size:20px;font-weight:700;letter-spacing:-.02em}\n.ccf-ft .br{display:grid;grid-template-columns:62px 1fr 50px;align-items:center;gap:8px;margin-top:9px;font-size:10px}\n.ccf-ft .br i{display:block;height:6px;border-radius:3px;background:#F1F1F1;overflow:hidden}\n.ccf-ft .br i::after{content:\"\";display:block;height:100%;width:var(--w);background:#303030;border-radius:3px;transform-origin:left;animation:ccfft-grow 10s cubic-bezier(.2,.7,.2,1) infinite both;animation-delay:inherit}\n.ccf-ft .br b{text-align:right;font-weight:600}\n.ccf-ft .tiles3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}\n.ccf-ft .tile{border-radius:8px;background:#F7F7F7;padding:10px}\n.ccf-ft .cr{display:flex;align-items:center;gap:8px;padding:6px 12px;border-top:1px solid #F1F1F1;font-size:10.5px}\n.ccf-ft .av{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;flex-shrink:0}\n.ccf-ft .av.lg{width:32px;height:32px;font-size:12px;background:#F1E8FF;color:#5E2DB3}\n.ccf-ft .nm2{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.ccf-ft .ch{font-style:normal;font-size:8.5px;font-weight:600;padding:1px 5px;border-radius:5px;background:#F7F7F7;color:#B5B5B5}\n.ccf-ft .ch.on{background:#EAF4FF;color:#00527C}\n.ccf-ft .px{padding-left:12px;padding-right:12px}\n.ccf-ft .cap{font-size:10px;font-weight:650;margin:10px 0 6px}\n.ccf-ft .ti{display:flex;align-items:center;gap:8px;font-size:10.5px;height:18px;position:relative}\n.ccf-ft .ti i{width:8px;height:8px;border-radius:50%;background:#B5B5B5;flex-shrink:0}\n.ccf-ft .ti i.ok{background:#29845A}\n.ccf-ft .ti span{margin-left:auto}\n.ccf-ft .ar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid #F1F1F1;font-size:10.5px}\n.ccf-ft .ar:first-child{border-top:0}\n.ccf-ft .ar>div{flex:1;min-width:0}\n.ccf-ft .tg{display:inline-block;width:24px;height:14px;border-radius:7px;background:#CCCCCC;position:relative;flex-shrink:0}\n.ccf-ft .tg::after{content:\"\";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}\n.ccf-ft .tg.on{background:#29845A}\n.ccf-ft .tg.on::after{left:12px}\n.ccf-ft .tg.anim{animation:ccfft-tgbg 10s infinite}\n.ccf-ft .tg.anim::after{animation:ccfft-tgk 10s infinite}\n.ccf-ft .wah{height:34px;background:#008069;color:#fff;display:flex;align-items:center;gap:6px;padding:0 8px;font-size:10px;font-weight:600;margin-top:14px}\n.ccf-ft .wav{width:20px;height:20px;border-radius:50%;background:#fff;color:#008069;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800}\n.ccf-ft .wab{background:#EFEAE2;position:absolute;top:48px;left:0;right:0;bottom:0;overflow:hidden;padding:8px 7px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}\n.ccf-ft .bub{background:#fff;border-radius:2px 9px 9px 9px;padding:6px 7px;font-size:9px;line-height:1.35;box-shadow:0 1px 0 rgba(0,0,0,.08);max-width:92%}\n.ccf-ft .bub .bt{display:block;text-align:center;border-top:1px solid #EEE;margin:5px -7px -6px;padding:5px 0;color:#027EB5;font-weight:600}\n.ccf-ft .bub .tm{display:block;text-align:right;color:#8A8A8A;font-size:7.5px;margin-top:2px}\n.ccf-ft .day{align-self:center;background:#fff;border-radius:6px;padding:1px 7px;font-size:8px;color:#616161;box-shadow:0 1px 0 rgba(0,0,0,.06)}\n.ccf-ft .wr{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 10px;border-top:1px solid #F1F1F1;font-size:10px;font-weight:600}\n.ccf-ft .wr:first-child{border-top:0}\n.ccf-ft .wr.dim{color:#8A8A8A}\n.ccf-ft .soon{font-size:8.5px;font-weight:600;background:#EBEBEB;color:#4A4A4A;border-radius:5px;padding:1px 6px}\n.ccf-ft .pill{display:inline-flex;align-items:center;font-size:9px;font-weight:600;border-radius:6px;padding:1px 6px;white-space:nowrap}\n.ccf-ft .p-blue{background:#EAF4FF;color:#00527C}.ccf-ft .p-green{background:#CDFEE1;color:#0C5132}.ccf-ft .p-grey{background:#F1F1F1;color:#616161}.ccf-ft .p-red{background:#FEE9E8;color:#8E1F0B}.ccf-ft .p-amber{background:#FFF1E3;color:#5E4200}\n.ccf-ft .sr{display:flex;align-items:center;gap:8px;padding:7px 12px;border-top:1px solid #F1F1F1;font-size:10.5px}\n.ccf-ft .sr .ci{width:20px;height:20px;border-radius:6px;background:#F1F1F1;display:flex;align-items:center;justify-content:center;flex-shrink:0}\n.ccf-ft .sr .ci svg{width:12px;height:12px}\n.ccf-ft .sr>div{flex:1;min-width:0}\n.ccf-ft .pp{position:absolute;inset:0;padding:22px 10px 10px}\n.ccf-ft .pp .img{display:block;border-radius:8px;width:100%}\n.ccf-ft .sk{height:6px;border-radius:3px;background:#EBEBEB;margin-top:5px}\n.ccf-ft .mbtn{display:flex;align-items:center;justify-content:center;height:24px;border-radius:6px;background:#303030;color:#fff;font-size:9.5px;font-weight:600;margin-top:7px}\n.ccf-ft .mbtn.l{background:#fff;color:#303030;box-shadow:inset 0 0 0 1px #CCCCCC}\n.ccf-ft .mbtn.g{background:#1F7A4D}\n.ccf-ft .fld{height:22px;border-radius:5px;box-shadow:inset 0 0 0 1px #CCCCCC;display:flex;align-items:center;padding:0 7px;font-size:9.5px;color:#303030;margin-top:5px;background:#fff;position:relative;overflow:hidden}\n.ccf-ft .fld.ph2{color:#8A8A8A}\n.ccf-ft .lbl{font-size:8.5px;font-weight:600;color:#616161;margin-top:7px}\n.ccf-ft .opt{display:flex;align-items:center;gap:7px;padding:7px 8px;border-radius:7px;box-shadow:inset 0 0 0 1px #E3E3E3;font-size:10px;margin-top:6px;background:#fff}\n.ccf-ft .opt.sel{box-shadow:inset 0 0 0 1px #303030}\n.ccf-ft .rd{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 1px #8A8A8A;flex-shrink:0;position:relative;background:#fff}\n.ccf-ft .opt.sel .rd,.ccf-ft .rd.sel{box-shadow:inset 0 0 0 1px #303030}\n.ccf-ft .opt.sel .rd::after,.ccf-ft .rd.sel::after{content:\"\";position:absolute;inset:3px;border-radius:50%;background:#303030}\n.ccf-ft .opt b{font-weight:650}\n.ccf-ft .opt .r{margin-left:auto;font-weight:650}\n.ccf-ft .cur{position:absolute;width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 0 0 2px #303030,0 4px 10px rgba(0,0,0,.3);animation:ccfft-cur 10s cubic-bezier(.4,0,.2,1) infinite both;z-index:5}\n.ccf-ft .cur::after{content:\"\";position:absolute;inset:-8px;border-radius:50%;border:2px solid #303030;opacity:0;animation:ccfft-ripple 10s infinite both;animation-delay:inherit}\n.ccf-ft .sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:14px 14px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.18);padding:10px 10px 12px}\n.ccf-ft .ov{position:absolute;inset:0;background:rgba(0,0,0,.42)}\n.ccf-ft .toastv{position:absolute;background:#fff;border-radius:10px;box-shadow:0 10px 28px -8px rgba(0,0,0,.3),0 0 0 1px rgba(0,0,0,.05);padding:7px 9px;display:flex;gap:8px;align-items:center;font-size:9.5px}\n.ccf-ft .toastv .ai2{width:22px;height:22px;border-radius:6px;background:#303030;color:#fff;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;flex-shrink:0}\n.ccf-ft .szc{display:flex;gap:5px;margin-top:6px}\n.ccf-ft .szc span{flex:1;height:20px;border-radius:5px;box-shadow:inset 0 0 0 1px #CCCCCC;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;background:#fff}\n.ccf-ft .szc span.out{color:#B5B5B5;background:linear-gradient(to top right,transparent 47%,#CCCCCC 48%,#CCCCCC 52%,transparent 53%)}\n.ccf-ft .szc span.sel{box-shadow:inset 0 0 0 1px #303030}\n.ccf-ft .stars{color:#E8A400;letter-spacing:1px;font-size:10px}\n.ccf-ft .thumb{width:30px;height:30px;border-radius:5px;flex-shrink:0;overflow:hidden}\n.ccf-ft .otpb{display:flex;gap:4px;margin-top:6px}\n.ccf-ft .otpb span{flex:1;height:22px;border-radius:5px;box-shadow:inset 0 0 0 1px #CCCCCC;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;background:#fff}\n.ccf-ft .ok{color:#0C5132;font-weight:650}\n.ccf-ft .wheel{width:96px;height:96px;border-radius:50%;background:conic-gradient(#303030 0 45deg,#F1E8FF 45deg 90deg,#FFB224 90deg 135deg,#EAF4FF 135deg 180deg,#29845A 180deg 225deg,#FEE9E8 225deg 270deg,#7B61FF 270deg 315deg,#FFF1E3 315deg 360deg);box-shadow:0 0 0 4px #fff,0 0 0 5px #E3E3E3,0 8px 20px -6px rgba(0,0,0,.3);animation:ccfft-spin 10s cubic-bezier(.15,.75,.2,1) infinite}\n.ccf-ft .wpin{position:absolute;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:12px solid #303030}\n.ccf-ft .tix{position:absolute;width:150px;height:62px;border-radius:9px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.05),0 10px 24px -10px rgba(0,0,0,.3);padding:9px 12px;display:flex;flex-direction:column;justify-content:space-between}\n.ccf-ft .tix::before,.ccf-ft .tix::after{content:\"\";position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:var(--hole,#F7F2EA);margin-top:-6px}\n.ccf-ft .tix::before{left:-6px}.ccf-ft .tix::after{right:-6px}\n.ccf-ft .code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;font-size:11px;letter-spacing:.04em}\n.ccf-ft .sw{width:16px;height:16px;border-radius:50%;flex-shrink:0}\n.ccf-ft .hero{height:56px;border-radius:6px;animation:ccfft-hue 10s infinite}\n.ccf-ft .night{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,#E3E3E3 0 3px,#F1F1F1 3px 6px);border-radius:4px}\n.ccf-ft .dial{position:absolute;width:10px;height:10px;border-radius:50%;background:#303030;top:50%;margin-top:-5px;box-shadow:0 0 0 3px #fff}\n.ccf-ft .usage{margin-top:9px;font-size:10px}\n.ccf-ft .usage .tr{height:6px;border-radius:3px;background:#F1F1F1;margin-top:4px;overflow:hidden}\n.ccf-ft .usage .tr i{display:block;height:100%;width:var(--w);background:#303030;border-radius:3px;transform-origin:left;animation:ccfft-grow 10s cubic-bezier(.2,.7,.2,1) infinite both}\n.ccf-ft .split{display:flex;height:22px;border-radius:6px;overflow:hidden;margin-top:8px;font-size:9px;font-weight:650}\n.ccf-ft .split i{font-style:normal;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}\n.ccf-ft .ck{width:11px;height:11px;border-radius:3px;background:#303030;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:8px;font-weight:800}\n.ccf-ft .lang{position:relative;height:40px}\n.ccf-ft .lang>div{position:absolute;inset:0;animation:ccfft-cyc4 10s infinite both}\n.ccf-ft .lsel{animation:ccfft-cyc4 10s infinite both}\n.ccf-ft .lang>.l1{animation-delay:-6s}.ccf-ft .lang>.l2{animation-delay:-4s}.ccf-ft .lang>.l3{animation-delay:-2s}\n.ccf-ft .typing::after{content:\"|\";animation:ccfft-blink 1s steps(1) infinite;margin-left:1px;color:#303030}\n.ccf-ft .hl{position:absolute;border-radius:9px;box-shadow:0 0 0 2px #2C6ECB;animation:ccfft-hlp 2.4s ease-in-out infinite}\n.ccf-ft .q{animation:ccfft-seq 10s cubic-bezier(.2,.7,.2,1) infinite both}\n.ccf-ft .qs{animation:ccfft-seqs 10s cubic-bezier(.2,.7,.2,1) infinite both}\n.ccf-ft .qu{animation:ccfft-sheet 10s cubic-bezier(.2,.8,.2,1) infinite both}\n.ccf-ft .qf{animation:ccfft-fade 10s ease infinite both}\n.ccf-ft .qx{animation:ccfft-fadeout 10s ease infinite both}\n.ccf-ft .d0{animation-delay:.1s}.ccf-ft .d1{animation-delay:.5s}.ccf-ft .d2{animation-delay:1.1s}.ccf-ft .d3{animation-delay:1.7s}.ccf-ft .d4{animation-delay:2.3s}.ccf-ft .d5{animation-delay:2.9s}.ccf-ft .d6{animation-delay:3.5s}.ccf-ft .d7{animation-delay:4.1s}\n.ccf-ft .l0{animation-delay:0s}.ccf-ft .l1{animation-delay:-6s}.ccf-ft .l2{animation-delay:-4s}.ccf-ft .l3{animation-delay:-2s}\n@keyframes ccfft-seq0{0%,1%{opacity:0;transform:translateY(8px)}6%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq0{0%,1%{opacity:0;transform:scale(.92)}6%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d0{animation-name:ccfft-seq0;animation-delay:0s}.ccf-ft .qs.d0{animation-name:ccfft-sq0;animation-delay:0s}\n@keyframes ccfft-seq1{0%,6%{opacity:0;transform:translateY(8px)}11%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq1{0%,6%{opacity:0;transform:scale(.92)}11%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d1{animation-name:ccfft-seq1;animation-delay:0s}.ccf-ft .qs.d1{animation-name:ccfft-sq1;animation-delay:0s}\n@keyframes ccfft-seq2{0%,11%{opacity:0;transform:translateY(8px)}16%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq2{0%,11%{opacity:0;transform:scale(.92)}16%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d2{animation-name:ccfft-seq2;animation-delay:0s}.ccf-ft .qs.d2{animation-name:ccfft-sq2;animation-delay:0s}\n@keyframes ccfft-seq3{0%,16%{opacity:0;transform:translateY(8px)}21%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq3{0%,16%{opacity:0;transform:scale(.92)}21%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d3{animation-name:ccfft-seq3;animation-delay:0s}.ccf-ft .qs.d3{animation-name:ccfft-sq3;animation-delay:0s}\n@keyframes ccfft-seq4{0%,21%{opacity:0;transform:translateY(8px)}26%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq4{0%,21%{opacity:0;transform:scale(.92)}26%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d4{animation-name:ccfft-seq4;animation-delay:0s}.ccf-ft .qs.d4{animation-name:ccfft-sq4;animation-delay:0s}\n@keyframes ccfft-seq5{0%,26%{opacity:0;transform:translateY(8px)}31%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq5{0%,26%{opacity:0;transform:scale(.92)}31%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d5{animation-name:ccfft-seq5;animation-delay:0s}.ccf-ft .qs.d5{animation-name:ccfft-sq5;animation-delay:0s}\n@keyframes ccfft-seq6{0%,31%{opacity:0;transform:translateY(8px)}36%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq6{0%,31%{opacity:0;transform:scale(.92)}36%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d6{animation-name:ccfft-seq6;animation-delay:0s}.ccf-ft .qs.d6{animation-name:ccfft-sq6;animation-delay:0s}\n@keyframes ccfft-seq7{0%,36%{opacity:0;transform:translateY(8px)}41%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq7{0%,36%{opacity:0;transform:scale(.92)}41%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d7{animation-name:ccfft-seq7;animation-delay:0s}.ccf-ft .qs.d7{animation-name:ccfft-sq7;animation-delay:0s}\n@keyframes ccfft-seq{0%{opacity:0;transform:translateY(8px)}7%,84%{opacity:1;transform:none}92%,100%{opacity:0;transform:none}}\n@keyframes ccfft-seqs{0%{opacity:0;transform:scale(.92)}8%,84%{opacity:1;transform:none}92%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sheet{0%,18%{transform:translateY(105%)}30%,84%{transform:none}94%,100%{transform:translateY(105%)}}\n@keyframes ccfft-fade{0%,20%{opacity:0}28%,84%{opacity:1}92%,100%{opacity:0}}\n@keyframes ccfft-fadeout{0%,20%{opacity:1}28%,92%{opacity:0}100%{opacity:1}}\n@keyframes ccfft-grow{0%{transform:scaleX(0)}14%,86%{transform:scaleX(1)}96%,100%{transform:scaleX(0)}}\n@keyframes ccfft-cur{0%{opacity:0;transform:translate(var(--fx,40px),var(--fy,40px))}8%{opacity:1;transform:translate(var(--fx,40px),var(--fy,40px))}22%,30%{opacity:1;transform:translate(0,0)}25%{transform:translate(0,0) scale(.8)}40%,100%{opacity:0;transform:translate(0,0)}}\n@keyframes ccfft-ripple{0%,22%{opacity:0;transform:scale(.4)}25%{opacity:.6;transform:scale(.6)}36%,100%{opacity:0;transform:scale(1.6)}}\n@keyframes ccfft-tgbg{0%,26%{background:#CCCCCC}30%,90%{background:#29845A}96%,100%{background:#CCCCCC}}\n@keyframes ccfft-tgk{0%,26%{left:2px}30%,90%{left:12px}96%,100%{left:2px}}\n@keyframes ccfft-spin{0%,8%{transform:rotate(0)}40%,100%{transform:rotate(1462deg)}}\n@keyframes ccfft-hue{0%,30%{background:linear-gradient(135deg,#E9DCC7,#C9B79C)}36%,63%{background:linear-gradient(135deg,#D6E6F5,#8FB3D9)}70%,96%{background:linear-gradient(135deg,#F3D9DF,#D98FA3)}100%{background:linear-gradient(135deg,#E9DCC7,#C9B79C)}}\n@keyframes ccfft-cyc4{0%{opacity:0}2%,23%{opacity:1}26%,100%{opacity:0}}\n@keyframes ccfft-blink{50%{opacity:0}}\n@keyframes ccfft-scrollpg{0%,12%{transform:translateY(0)}45%,80%{transform:translateY(-120px)}95%,100%{transform:translateY(0)}}\n@keyframes ccfft-hlp{0%,100%{box-shadow:0 0 0 2px #2C6ECB}50%{box-shadow:0 0 0 2px #2C6ECB,0 0 0 6px rgba(44,110,203,.18)}}\n@keyframes ccfft-chatup{0%,38%{transform:translateY(0)}46%,84%{transform:translateY(-96px)}92%,100%{transform:translateY(0)}}\n.ccf-ft .chatup{animation:ccfft-chatup 10s cubic-bezier(.4,0,.2,1) infinite both;align-self:stretch}\n@keyframes ccfft-clock{to{transform:rotate(360deg)}}\n@keyframes ccfft-strike{0%,22%{width:0}30%,84%{width:100%}92%,100%{width:0}}\n@keyframes ccfft-typein{0%,6%{clip-path:inset(0 100% 0 0)}26%,84%{clip-path:inset(0 0 0 0)}92%,100%{clip-path:inset(0 100% 0 0)}}\n@keyframes ccfft-cdl{0%,14%{transform:translateX(-50%)}26%,84%{transform:translateX(0)}92%,100%{transform:translateX(-50%)}}\n.ccf-ft .cf{font-size:9px;color:#18181b}\n.ccf-ft .cf-h{display:flex;align-items:center;gap:7px}\n.ccf-ft .cf-ic{width:20px;height:20px;border-radius:6px;background:#F4F4F5;color:#18181b;display:flex;align-items:center;justify-content:center;flex-shrink:0}\n.ccf-ft .cf-ic svg{width:12px;height:12px}\n.ccf-ft .cf-t{font-size:10.5px;font-weight:700;line-height:1.2;letter-spacing:-.01em}\n.ccf-ft .cf-s{font-size:7.5px;color:#71717A;line-height:1.3}\n.ccf-ft .cf-sum{border:1px solid #E4E4E7;border-radius:7px;padding:5px 7px;margin-top:6px}\n.ccf-ft .cf-sum .r{display:flex;align-items:center;justify-content:space-between;gap:6px}\n.ccf-ft .cf-q{display:inline-flex;align-items:center;border:1px solid #D4D4D8;border-radius:5px;height:15px;font-size:8px;font-weight:600;flex-shrink:0}\n.ccf-ft .cf-q span{width:12px;text-align:center}\n.ccf-ft .cf-sec{font-size:8.5px;font-weight:700;margin-top:6px}\n.ccf-ft .cf-l{font-size:7.5px;font-weight:600;color:#27272A;margin-top:4px}\n.ccf-ft .cf-l i{color:#DC2626;font-style:normal}\n.ccf-ft .cf-f{height:17px;border:1px solid #D4D4D8;border-radius:5px;display:flex;align-items:center;padding:0 6px;font-size:8.5px;margin-top:2px;background:#fff;white-space:nowrap;overflow:hidden}\n.ccf-ft .cf-row{display:flex;gap:6px}.ccf-ft .cf-row>div{flex:1;min-width:0}\n.ccf-ft .cf-b{height:22px;border-radius:6px;background:#18181B;color:#fff;font-size:8.5px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:7px;white-space:nowrap}\n.ccf-ft .cf-tr{display:flex;justify-content:center;gap:8px;margin-top:5px;font-size:7px;color:#52525B;white-space:nowrap}\n.ccf-ft .cf-tr b{color:#16A34A;font-weight:800;margin-right:2px}\n.ccf-ft .cbtn{display:flex;align-items:center;justify-content:center;height:22px;border-radius:6px;background:#111827;color:#fff;font-size:8.5px;font-weight:600;margin-top:5px;white-space:nowrap;overflow:hidden;padding:0 4px}\n.ccf-ft .hlb{box-shadow:0 0 0 2px #fff,0 0 0 4px #2C6ECB}\n.ccf-ft .cf-scroll{animation:ccfft-codscroll 10s cubic-bezier(.4,0,.2,1) infinite both}\n@keyframes ccfft-codscroll{0%,18%{transform:translateY(0)}40%,84%{transform:translateY(-81px)}94%,100%{transform:translateY(0)}}\n.ccf-ft .wa{padding:0;overflow:hidden;display:flex;flex-direction:column}\n.ccf-ft .wa-h{height:36px;background:#008069;color:#fff;display:flex;align-items:center;gap:7px;padding:0 10px;font-size:9.5px;flex-shrink:0}\n.ccf-ft .wa-h b{font-weight:650}\n.ccf-ft .wa-v{display:inline-flex;width:9px;height:9px;border-radius:50%;background:#25D366;color:#fff;font-size:6px;font-weight:800;align-items:center;justify-content:center;margin-left:4px;vertical-align:1px}\n.ccf-ft .wa-s{font-size:7px;opacity:.85;margin-top:1px}\n.ccf-ft .wa-b{flex:1;background:#EFEAE2;padding:8px 8px;display:flex;flex-direction:column;gap:6px;align-items:flex-start;overflow:hidden}\n.ccf-ft .wa-b .bub{max-width:96%}\n.ccf-ft .wa-tick{width:22px;height:22px;border-radius:50%;background:#29845A;color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;flex-shrink:0}\n.ccf-ft .wa-set .wr{white-space:nowrap}\n.ccf-ft .wa-f{height:30px;background:#EFEAE2;display:flex;align-items:center;gap:5px;padding:0 6px 4px;flex-shrink:0}\n.ccf-ft .wa-in{flex:1;height:22px;border-radius:11px;background:#fff;display:flex;align-items:center;padding:0 9px;font-size:8.5px;color:#8A8A8A}\n.ccf-ft .wa-mic{width:22px;height:22px;border-radius:50%;background:#00A884;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}\n.ccf-ft .wa-mic svg{width:11px;height:11px}\n.ccf-ft .seg{display:flex;background:#F1F1F1;border-radius:7px;padding:2px;gap:2px;font-size:9px}\n.ccf-ft .seg span{flex:1;text-align:center;padding:4px 0;border-radius:5px;color:#616161;white-space:nowrap}\n.ccf-ft .seg .on{background:#fff;color:#303030;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}\n.ccf-ft .stg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}\n.ccf-ft .st{border:1px solid #E3E3E3;border-radius:8px;padding:8px 9px}\n.ccf-ft .st b{display:block;font-size:14px;margin-top:3px}\n.ccf-ft .fo{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-top:1px solid #EBEBEB;font-size:10px}\n.ccf-ft .fo.flg{background:#FFF4F4;box-shadow:inset 3px 0 0 #E51C00}\n.ccf-ft .sumr{display:flex;justify-content:space-between;font-size:10px;margin-top:7px}\n.ccf-ft .sumr.tot{border-top:1px solid #E3E3E3;padding-top:7px;font-size:11px}\n.ccf-ft .popw{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center}\n.ccf-ft .pop .fld{white-space:nowrap;font-size:9px}\n.ccf-ft .pop{background:#fff;border-radius:10px;padding:12px;text-align:center;box-shadow:0 14px 34px -10px rgba(0,0,0,.45)}\n.ccf-ft .stk{position:absolute;left:0;right:0;bottom:0;background:#fff;box-shadow:0 -6px 16px rgba(0,0,0,.12);padding:7px 8px 8px;display:flex;align-items:center;gap:6px}\n.ccf-ft .upl{height:44px;border:1.5px dashed #CCCCCC;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:9.5px;color:#616161;margin-top:5px}\n.ccf-ft .xm{height:58px;border-radius:6px;margin-top:6px;background:linear-gradient(135deg,#C62828,#8E1B1B);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;font-size:11px}\n.ccf-ft .xm span{font-size:8px;font-weight:600;opacity:.9}\n.ccf-ft .bars{display:flex;align-items:flex-end;gap:7px;height:84px;margin-top:14px;border-bottom:1px solid #E3E3E3}\n.ccf-ft .bars i{flex:1;background:#303030;border-radius:3px 3px 0 0}\n.ccf-ft .mini{height:86px;border-radius:8px;box-shadow:inset 0 0 0 1px #E3E3E3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px}\n.ccf-ft .mini span{margin-top:6px;font-size:8px;font-weight:600;padding:3px 10px;border-radius:5px}\n.ccf-ft .bbar{height:14px;background:#F1F1F1;display:flex;gap:3px;align-items:center;padding:0 6px}\n.ccf-ft .bbar i{width:5px;height:5px;border-radius:50%;background:#CCCCCC}\n.ccf-ft .gm{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}\n.ccf-ft .gm>div{border-radius:8px;box-shadow:inset 0 0 0 1px #E3E3E3;padding:9px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:8.5px;font-weight:600;text-align:center;white-space:nowrap}\n.ccf-ft .gi{width:30px;height:30px;border-radius:50%;display:block}\n.ccf-ft .gi0{background:conic-gradient(#303030 0 60deg,#FFB224 60deg 120deg,#7B61FF 120deg 180deg,#29845A 180deg 240deg,#F1E8FF 240deg 300deg,#FEE9E8 300deg)}\n.ccf-ft .gi1{border-radius:6px;background:repeating-linear-gradient(45deg,#B5B5B5 0 4px,#D4D4D4 4px 8px)}\n.ccf-ft .gi2{background:#EFE6DA;box-shadow:inset 0 0 0 7px #F7F2EA}\n.ccf-ft .gi3{border-radius:6px;background:#FFB224;box-shadow:inset 0 -10px 0 #E08A00}\n.ccf-ft .gi4{background:#EAF4FF;box-shadow:inset 0 0 0 9px #fff,0 0 0 1px #8FB3D9}\n.ccf-ft .gi5{border-radius:50% 50% 45% 45%;background:linear-gradient(#FF8A3D,#E5480B)}\n.ccf-ft .cdbox{margin-top:10px;border:1.5px dashed #B5B5B5;border-radius:7px;padding:7px;background:#FAFAFA;text-align:center}\n.ccf-ft .lk{display:flex;align-items:center;gap:7px;margin-top:8px;border-radius:8px;padding:6px 8px;font-size:9px}\n.ccf-ft .lk .lb{padding:4px 9px;border-radius:5px;font-weight:600;font-size:8.5px}\n.ccf-ft .lk0{background:#fff;box-shadow:inset 0 0 0 1px #E3E3E3}.ccf-ft .lk0 .lb{background:#303030;color:#fff}\n.ccf-ft .lk1{background:#1F1F1F;color:#fff}.ccf-ft .lk1 .lb{background:#fff;color:#1F1F1F}\n.ccf-ft .lk2{background:#F7F2EA;border-radius:20px;color:#5B4630}.ccf-ft .lk2 .lb{background:#8A6A45;color:#fff;border-radius:12px}\n.ccf-ft .tbl{width:100%;border-collapse:collapse;margin-top:8px;font-size:10px}\n.ccf-ft .tbl th{text-align:left;color:#616161;font-weight:600;font-size:9px;padding:4px 6px;border-bottom:1px solid #E3E3E3}\n.ccf-ft .tbl td{padding:5px 6px;border-bottom:1px solid #F1F1F1}\n.ccf-ft .ton{height:84px;border-radius:7px;background:#F7F2EA;box-shadow:inset 0 0 0 1px #E3E3E3;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}\n.ccf-ft .nb{width:16px;height:16px;border-radius:50%;background:#303030;color:#fff;font-size:8.5px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}\n.ccf-ft .pl{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}\n.ccf-ft .pl>div{border-radius:8px;box-shadow:inset 0 0 0 1px #E3E3E3;padding:10px 6px;text-align:center;display:flex;flex-direction:column;align-items:center}\n.ccf-ft .pl b{font-size:14px;margin-top:3px}\n.ccf-ft .pl .cur2{box-shadow:inset 0 0 0 1.5px #303030}\n@media (prefers-reduced-motion:reduce){\n  .ccf-ft .cv *,.ccf-ft .cv *::after{animation:none!important}\n  .ccf-ft .q,.ccf-ft .qs,.ccf-ft .qf,.ccf-ft .lang>div:first-child,.ccf-ft .lsel.l0{opacity:1}\n  .ccf-ft .qu{transform:none}.ccf-ft .cur,.ccf-ft .qx{display:none}\n}";
 
 export { IC, svg, V, S };
