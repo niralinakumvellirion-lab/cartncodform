@@ -11,6 +11,10 @@
  * account_review_update webhook says APPROVED, otherwise at most every 8 hours and 6 times in 72 hours (Meta
  * allows 10 registrations per number in 72 hours; 4 stay for the seller's own reconnects).
  *
+ * A /register call can take Meta a while (60 s timeout). While it runs the account is 'in_review' with
+ * settingUpSince set ("Meta is still setting up your number"). Meta not answering in time is not a failure: the
+ * number's own status is read, CONNECTED saves it as connected, anything else is retried by the poller shortly.
+ *
  * Never logs tokens, PINs or phone numbers.
  */
 
@@ -18,7 +22,7 @@ const crypto = require('crypto');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
 const { encryptSecret, decryptSecret } = require('../utils/appCredentials');
 const {
-  registerPhone, subscribeApp, getWabaReviewStatus, getCodeVerificationStatus, WhatsAppApiError,
+  registerPhone, subscribeApp, getWabaReviewStatus, getCodeVerificationStatus, getPhoneNumberStatus, WhatsAppApiError,
 } = require('../utils/whatsappCloud');
 const automation = require('./whatsappAutomation');
 const { TEMPLATES } = require('../utils/whatsappTemplates');
@@ -29,6 +33,10 @@ const REGISTER_GAP_MS = 8 * HOUR_MS;
 const REGISTER_WINDOW_MS = 72 * HOUR_MS;
 const AUTO_REGISTER_TRIES = 6;
 const LIMIT_WAIT_MS = 24 * HOUR_MS;
+// A register call Meta did not answer in time: the poller looks again after this.
+const SLOW_RETRY_MS = 2 * 60 * 1000;
+// Keeps the poller off an account while a register call runs (it ends within 60 s).
+const SETUP_GUARD_MS = 10 * 60 * 1000;
 const BATCH = 20;
 // account_review_status values under which Meta refuses the account's numbers.
 const HELD = ['PENDING', 'DEFERRED'];
@@ -45,7 +53,7 @@ const REGISTER_FAILED_RE = /^Meta did not finish setting up this number/;
 const HOLD_TEXT_RE = /\bWABA\b|unverified|not verified|under review|in review|business verification/i;
 
 const HELD_FIELDS =
-  'shopDomain status connectedVia wabaId phoneNumberId accessTokenEnc registrationPinEnc reviewStatus registerTries registerAsap';
+  'shopDomain status connectedVia wabaId phoneNumberId accessTokenEnc registrationPinEnc reviewStatus registerTries registerAsap settingUpSince';
 
 function newPin() {
   return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
@@ -125,12 +133,37 @@ function recentTries(tries, now) {
   return (Array.isArray(tries) ? tries : []).filter((d) => new Date(d).getTime() > since);
 }
 
-async function noteRegisterTry(shop, now) {
+/** Counts the /register call and marks the number as being set up while it runs. */
+async function noteRegisterTry(shop, now, pin) {
   await WhatsAppAccount.updateOne(
     { shopDomain: shop },
     { $pull: { registerTries: { $lte: new Date(now.getTime() - REGISTER_WINDOW_MS) } } }
   );
-  await WhatsAppAccount.updateOne({ shopDomain: shop }, { $push: { registerTries: now } });
+  await WhatsAppAccount.updateOne(
+    { shopDomain: shop },
+    {
+      $push: { registerTries: now },
+      $set: {
+        status: 'in_review',
+        lastError: null,
+        settingUpSince: now,
+        registrationPinEnc: encryptSecret(pin),
+        reviewCheckAt: new Date(now.getTime() + SETUP_GUARD_MS),
+        registerAsap: true, // the server stopping mid-call: the poller tries again without the 8-hour gap
+        updatedAt: now,
+      },
+    }
+  );
+}
+
+/** Whether Meta reports the number as registered and able to send. Meta not answering: false. */
+async function numberIsConnected(shop, phoneNumberId, accessToken) {
+  try {
+    return (await getPhoneNumberStatus({ phoneNumberId, accessToken })) === 'CONNECTED';
+  } catch (err) {
+    console.warn(`[whatsapp-cloud] number status check failed for ${shop}: ${String(err && err.message).slice(0, 300)}`);
+    return false;
+  }
 }
 
 async function holdForReview(shop, { pin, reviewStatus, now, waitMs = REVIEW_CHECK_MS }) {
@@ -144,6 +177,7 @@ async function holdForReview(shop, { pin, reviewStatus, now, waitMs = REVIEW_CHE
         reviewStatus,
         reviewCheckAt: new Date(now.getTime() + waitMs),
         registerAsap: false,
+        settingUpSince: null,
         codeSentAt: null,
         updatedAt: now,
       },
@@ -152,8 +186,17 @@ async function holdForReview(shop, { pin, reviewStatus, now, waitMs = REVIEW_CHE
   console.log(`[whatsapp-cloud] Meta is reviewing the WhatsApp account of ${shop}; the number registers once Meta clears it`);
 }
 
+// Meta did not answer the register call in time and the number is not connected yet: look again shortly.
+async function retrySoon(shop, { reviewStatus, now }) {
+  await WhatsAppAccount.updateOne(
+    { shopDomain: shop },
+    { $set: { status: 'in_review', lastError: null, reviewStatus, reviewCheckAt: new Date(now.getTime() + SLOW_RETRY_MS), registerAsap: true, settingUpSince: now, updatedAt: now } }
+  );
+  console.log(`[whatsapp-cloud] Meta is still setting up the number of ${shop}; looking again shortly`);
+}
+
 async function saveFailure(shop, { error, pin, reviewStatus, now }) {
-  const set = { status: 'error', lastError: error, reviewStatus, reviewCheckAt: null, registerAsap: false, codeSentAt: null, updatedAt: now };
+  const set = { status: 'error', lastError: error, reviewStatus, reviewCheckAt: null, registerAsap: false, settingUpSince: null, codeSentAt: null, updatedAt: now };
   if (pin) set.registrationPinEnc = encryptSecret(pin);
   await WhatsAppAccount.updateOne({ shopDomain: shop }, { $set: set });
 }
@@ -181,13 +224,21 @@ async function completeRegistration(shop, account, accessToken, opts = {}) {
     return { status: 409, body: { error: REJECTED_TEXT } };
   }
 
-  await noteRegisterTry(shop, now);
+  await noteRegisterTry(shop, now, pin);
   try {
     await registerPhone({ phoneNumberId: account.phoneNumberId, accessToken, pin });
   } catch (err) {
     if (!(err instanceof WhatsAppApiError)) throw err;
     console.warn(`[whatsapp-cloud] number registration failed for ${shop}: ${err.message}`);
     const code = Number(err.code);
+    if (err.timedOut) {
+      // Meta was slow, which is not a refusal: it may have registered the number anyway.
+      if (await numberIsConnected(shop, account.phoneNumberId, accessToken)) {
+        return markConnected(shop, account, accessToken, { pin, reviewStatus, now, subscribed: opts.subscribed });
+      }
+      await retrySoon(shop, { reviewStatus, now });
+      return { status: 202, body: { settingUp: true } };
+    }
     if (isReviewHold(err)) {
       await holdForReview(shop, { pin, reviewStatus, now });
       return { status: 202, body: { inReview: true } };
@@ -200,7 +251,7 @@ async function completeRegistration(shop, account, accessToken, opts = {}) {
       // "Phone number needs to be verified before registering" (phase W4c): the caller texts a code.
       await WhatsAppAccount.updateOne(
         { shopDomain: shop },
-        { $set: { status: 'needs_code', lastError: null, registrationPinEnc: encryptSecret(pin), reviewStatus, reviewCheckAt: null, registerAsap: false, codeSentAt: null, codeTries: 0, updatedAt: now } }
+        { $set: { status: 'needs_code', lastError: null, registrationPinEnc: encryptSecret(pin), reviewStatus, reviewCheckAt: null, registerAsap: false, settingUpSince: null, codeSentAt: null, codeTries: 0, updatedAt: now } }
       );
       return { status: 409, body: { needsCode: true }, needsCode: true };
     }
@@ -208,8 +259,12 @@ async function completeRegistration(shop, account, accessToken, opts = {}) {
     await saveFailure(shop, { error, pin, reviewStatus, now });
     return { status: 502, body: { error } };
   }
+  return markConnected(shop, account, accessToken, { pin, reviewStatus, now, subscribed: opts.subscribed });
+}
 
-  const subscribed = typeof opts.subscribed === 'boolean' ? opts.subscribed : await trySubscribe(shop, account.wabaId, accessToken);
+/** The number is registered: mark it connected, subscribe our app to the WABA's webhooks, add the templates. */
+async function markConnected(shop, account, accessToken, { pin, reviewStatus, now, subscribed: given }) {
+  const subscribed = typeof given === 'boolean' ? given : await trySubscribe(shop, account.wabaId, accessToken);
   await WhatsAppAccount.updateOne(
     { shopDomain: shop },
     {
@@ -220,6 +275,7 @@ async function completeRegistration(shop, account, accessToken, opts = {}) {
         reviewStatus,
         reviewCheckAt: null,
         registerAsap: false,
+        settingUpSince: null,
         connectedAt: now,
         disconnectedAt: null,
         codeSentAt: null,
@@ -258,7 +314,7 @@ async function checkHeld(account, now) {
   }
   const reviewStatus = await readReview(shop, account.wabaId, accessToken);
   if (HELD.includes(reviewStatus)) {
-    if (account.status !== 'in_review') {
+    if (account.status !== 'in_review' || account.settingUpSince) {
       const saved = account.registrationPinEnc ? decryptSecret(account.registrationPinEnc) : null;
       await holdForReview(shop, { pin: /^\d{6}$/.test(String(saved || '')) ? saved : newPin(), reviewStatus, now });
       return;
@@ -267,6 +323,13 @@ async function checkHeld(account, now) {
       { shopDomain: shop },
       { $set: { reviewStatus, reviewCheckAt: new Date(now.getTime() + REVIEW_CHECK_MS), registerAsap: false, updatedAt: now } }
     );
+    return;
+  }
+  const saved = account.registrationPinEnc ? decryptSecret(account.registrationPinEnc) : null;
+  const pin = /^\d{6}$/.test(String(saved || '')) ? saved : newPin();
+  // A register call Meta answered late may have worked: then no new call is needed.
+  if (await numberIsConnected(shop, account.phoneNumberId, accessToken)) {
+    await markConnected(shop, account, accessToken, { pin, reviewStatus, now });
     return;
   }
   // Meta just stopped holding it (webhook or a changed answer): register now. Otherwise keep a gap.
@@ -350,4 +413,5 @@ module.exports = {
   REGISTER_FAILED_RE,
   AUTO_REGISTER_TRIES,
   REGISTER_GAP_MS,
+  SLOW_RETRY_MS,
 };

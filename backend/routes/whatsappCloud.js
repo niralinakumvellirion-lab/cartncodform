@@ -66,6 +66,11 @@ const CODE_TRIES = 5;
 const CODE_FIELDS =
   'status connectedVia accessTokenEnc registrationPinEnc lastError wabaId phoneNumberId displayPhoneNumber codeSentAt codeSends codeTries';
 
+// Phase W4d: Meta can take up to a minute to register a number, longer than the admin waits for an answer
+// (30 s). After this the request answers { settingUp: true }; the registration carries on, saves its own result,
+// and the card says "Meta is still setting up your number" until then.
+let registerWaitMs = 15000;
+
 // Resolve to the promise's result, or to undefined once `ms` passes (the work carries on).
 function within(promise, ms) {
   let timer;
@@ -73,6 +78,14 @@ function within(promise, ms) {
     promise,
     new Promise((resolve) => { timer = setTimeout(resolve, ms); }),
   ]).finally(() => clearTimeout(timer));
+}
+
+function registerWithin(shop, account, accessToken, opts) {
+  const work = completeRegistration(shop, account, accessToken, opts).catch((err) => {
+    console.error(`[whatsapp-cloud] registration failed for ${shop}: ${err && err.message}`);
+    return { status: 500, body: { error: 'Something went wrong. Try again.' } };
+  });
+  return within(work, registerWaitMs).then((out) => out || { status: 202, body: { settingUp: true } });
 }
 
 function shopOf(req) {
@@ -130,6 +143,7 @@ function publicAccount(account) {
     tokenExpiresAt: account.tokenExpiresAt || null,
     lastError: account.lastError || null,
   };
+  if (account.status === 'in_review' && account.settingUpSince) out.settingUp = true;
   const verify = verifyInfo(account);
   if (verify) out.verify = verify;
   return out;
@@ -336,7 +350,7 @@ router.get('/:shopDomain', ...guard, async (req, res) => {
     const [account, byStatus, optOuts] = await Promise.all([
       WhatsAppAccount.findOne({ shopDomain: shop })
         // accessTokenEnc only decides whether a code can be sent: never returned.
-        .select('status wabaId phoneNumberId displayPhoneNumber verifiedName connectedAt connectedVia tokenExpiresAt lastError messages accessTokenEnc codeSentAt')
+        .select('status wabaId phoneNumberId displayPhoneNumber verifiedName connectedAt connectedVia tokenExpiresAt lastError messages accessTokenEnc codeSentAt settingUpSince')
         .lean(),
       WhatsAppMessage.aggregate([
         { $match: { shopDomain: shop, createdAt: { $gte: since } } },
@@ -619,7 +633,7 @@ router.post('/:shopDomain/connect-embedded', ...guard, requireBeta, async (req, 
     let needsCode = !businessApp && (await numberNeedsCode(shop, phoneNumberId, accessToken));
 
     // A Business app number is connected now. A Cloud API number is saved first and then registered
-    // (phase W4d: or held for Meta's review); this text stays only if the server stops in between.
+    // (phase W4d: or held for Meta's review).
     const saved = await saveConnection(shop, {
       wabaId,
       phoneNumberId,
@@ -629,19 +643,22 @@ router.post('/:shopDomain/connect-embedded', ...guard, requireBeta, async (req, 
         tokenExpiresAt,
         connectedVia: 'embedded_signup',
         registrationPinEnc: businessApp ? null : encryptSecret(pin),
-        status: businessApp ? 'connected' : needsCode ? 'needs_code' : 'error',
-        lastError: businessApp ? (subscribed ? null : WEBHOOK_WARNING) : needsCode ? null : registerError(null),
+        // A Cloud API number is being set up until the registration below ends (phase W4d).
+        status: businessApp ? 'connected' : needsCode ? 'needs_code' : 'in_review',
+        lastError: businessApp && !subscribed ? WEBHOOK_WARNING : null,
+        settingUpSince: businessApp || needsCode ? null : new Date(),
         reviewStatus: null,
-        // Keeps the poller off this account while the registration below runs.
-        reviewCheckAt: new Date(Date.now() + 10 * 60 * 1000),
-        registerAsap: false,
+        // Keeps the poller off this account while the registration below runs; if the server stops in
+        // between, the poller takes it over then.
+        reviewCheckAt: businessApp || needsCode ? null : new Date(Date.now() + 10 * 60 * 1000),
+        registerAsap: !businessApp && !needsCode,
         codeSentAt: null,
         codeTries: 0,
       },
     });
     if (!saved.ok) return res.status(saved.status).json({ error: saved.error });
     if (!businessApp && !needsCode) {
-      const out = await completeRegistration(
+      const out = await registerWithin(
         shop,
         { phoneNumberId, wabaId, registrationPinEnc: encryptSecret(pin) },
         accessToken,
@@ -692,7 +709,7 @@ router.post('/:shopDomain/resend-code', ...guard, requireBeta, async (req, res) 
       console.warn(`[whatsapp-cloud] number verification check failed for ${shop}: ${String(err && err.message).slice(0, 300)}`);
       return null;
     })) === 'VERIFIED';
-    const out = verified ? await completeRegistration(shop, account, accessToken) : await sendCode(shop, account, accessToken);
+    const out = verified ? await registerWithin(shop, account, accessToken) : await sendCode(shop, account, accessToken);
     return res.status(out.status).json(out.body);
   } catch (err) {
     return serverError(res, 'code send', err);
@@ -733,7 +750,7 @@ router.post('/:shopDomain/verify-code', ...guard, requireBeta, async (req, res) 
         return res.status(status).json({ error });
       }
     }
-    const out = await completeRegistration(shop, account, accessToken);
+    const out = await registerWithin(shop, account, accessToken);
     return res.status(out.status).json(out.body);
   } catch (err) {
     return serverError(res, 'code check', err);
@@ -743,5 +760,6 @@ router.post('/:shopDomain/verify-code', ...guard, requireBeta, async (req, res) 
 router._helpers = {
   betaShops, testSendError, connectError, exchangeError, registerError, embeddedSignupConfig, newPin, findSharedNumber,
   ES_REDIRECT_URI, maskPhone, waitsForCode, codeError,
+  setRegisterWait(ms) { registerWaitMs = ms; }, // tests
 };
 module.exports = router;

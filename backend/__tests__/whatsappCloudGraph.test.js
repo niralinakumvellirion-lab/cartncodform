@@ -5,7 +5,7 @@ const axios = require('axios');
 const {
   getWabaPhoneNumber, listPhoneNumbers, subscribeApp, exchangeCode, debugToken, registerPhone, WhatsAppApiError,
   getPhoneNumberPlatform, getCodeVerificationStatus, requestVerificationCode, verifyPhoneCode, metaText,
-  getWabaReviewStatus,
+  getWabaReviewStatus, getPhoneNumberStatus,
 } = require('../utils/whatsappCloud');
 
 const WABA = '1920206902685580';
@@ -339,5 +339,31 @@ describe('account review helper (phase W4d)', () => {
     await expect(getWabaReviewStatus({ wabaId: WABA, accessToken: 'tok' })).rejects.toMatchObject({ code: 100 });
     await expect(getWabaReviewStatus({ wabaId: 'x', accessToken: 'tok' })).rejects.toBeInstanceOf(WhatsAppApiError);
     await expect(getWabaReviewStatus({ wabaId: WABA, accessToken: '' })).rejects.toBeInstanceOf(WhatsAppApiError);
+  });
+});
+
+describe('slow registration (phase W4d)', () => {
+  test('registerPhone waits up to 60 s, and a timeout is flagged as Meta being slow, not a refusal', async () => {
+    axios.post.mockResolvedValueOnce({ data: { success: true } });
+    await registerPhone({ phoneNumberId: PNID, accessToken: 'tok', pin: '048213' });
+    expect(axios.post.mock.calls[0][2].timeout).toBe(60000);
+    axios.post.mockRejectedValueOnce(Object.assign(new Error('timeout of 60000ms exceeded'), { code: 'ECONNABORTED' }));
+    const slow = await registerPhone({ phoneNumberId: PNID, accessToken: 'tok', pin: '048213' }).catch((e) => e);
+    expect(slow).toBeInstanceOf(WhatsAppApiError);
+    expect(slow.timedOut).toBe(true);
+    axios.post.mockRejectedValueOnce({ response: { status: 400, data: { error: { code: 100, message: '(#100) Invalid parameter' } } } });
+    const refused = await registerPhone({ phoneNumberId: PNID, accessToken: 'tok', pin: '048213' }).catch((e) => e);
+    expect(refused.timedOut).toBe(false);
+  });
+
+  test("getPhoneNumberStatus reads the number's own status", async () => {
+    axios.get.mockResolvedValueOnce({ data: { id: PNID, status: 'connected' } });
+    await expect(getPhoneNumberStatus({ phoneNumberId: PNID, accessToken: 'tok' })).resolves.toBe('CONNECTED');
+    const [url, opts] = axios.get.mock.calls[0];
+    expect(url).toBe(`https://graph.facebook.com/v25.0/${PNID}`);
+    expect(opts.params).toEqual({ fields: 'status' });
+    axios.get.mockResolvedValueOnce({ data: { id: PNID } });
+    await expect(getPhoneNumberStatus({ phoneNumberId: PNID, accessToken: 'tok' })).resolves.toBeNull();
+    await expect(getPhoneNumberStatus({ phoneNumberId: 'x', accessToken: 'tok' })).rejects.toBeInstanceOf(WhatsAppApiError);
   });
 });

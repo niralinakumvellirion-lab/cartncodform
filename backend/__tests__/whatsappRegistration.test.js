@@ -9,6 +9,7 @@ jest.mock('../utils/whatsappCloud', () => {
     subscribeApp: jest.fn(),
     getWabaReviewStatus: jest.fn(),
     getCodeVerificationStatus: jest.fn(),
+    getPhoneNumberStatus: jest.fn(),
   };
 });
 jest.mock('../services/whatsappAutomation', () => ({
@@ -21,11 +22,12 @@ const mongoose = require('mongoose');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
 const { encryptSecret, decryptSecret } = require('../utils/appCredentials');
 const {
-  registerPhone, subscribeApp, getWabaReviewStatus, getCodeVerificationStatus, WhatsAppApiError,
+  registerPhone, subscribeApp, getWabaReviewStatus, getCodeVerificationStatus, getPhoneNumberStatus, WhatsAppApiError,
 } = require('../utils/whatsappCloud');
 const automation = require('../services/whatsappAutomation');
 const {
-  processReviewHolds, applyAccountReview, isReviewHold, REJECTED_TEXT, AUTO_REGISTER_TRIES,
+  processReviewHolds, applyAccountReview, isReviewHold, completeRegistration, REJECTED_TEXT, AUTO_REGISTER_TRIES,
+  SLOW_RETRY_MS,
 } = require('../services/whatsappRegistration');
 
 const SHOP = 'held.myshopify.com';
@@ -60,6 +62,7 @@ beforeEach(async () => {
   subscribeApp.mockResolvedValue(true);
   getWabaReviewStatus.mockResolvedValue('PENDING');
   getCodeVerificationStatus.mockResolvedValue('VERIFIED');
+  getPhoneNumberStatus.mockResolvedValue('PENDING');
   logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
   warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -296,4 +299,77 @@ test('isReviewHold: #100 about the WhatsApp account only', () => {
   expect(isReviewHold(new WhatsAppApiError(100, '(#100) Invalid parameter', 400))).toBe(false);
   expect(isReviewHold(new WhatsAppApiError(133005, 'x', 400, null, { details: 'WABA' }))).toBe(false);
   expect(isReviewHold(new Error('WABA'))).toBe(false);
+});
+
+describe('Meta slow to register (phase W4d)', () => {
+  const SLOW = new WhatsAppApiError(null, 'timeout of 60000ms exceeded', null, null, { timedOut: true });
+
+  test('a timed-out register: the number connected anyway is saved as connected, no second call', async () => {
+    getWabaReviewStatus.mockResolvedValue('APPROVED');
+    await held({ status: 'needs_code' });
+    registerPhone.mockRejectedValueOnce(SLOW);
+    getPhoneNumberStatus.mockResolvedValueOnce('CONNECTED');
+    const out = await completeRegistration(SHOP, await load(), TOKEN);
+    expect(out.status).toBe(200);
+    expect(registerPhone).toHaveBeenCalledTimes(1);
+    const a = await load();
+    expect(a.status).toBe('connected');
+    expect(a.settingUpSince).toBeNull();
+  });
+
+  test('a timed-out register, number not connected: the poller tries again after 2 minutes, without the 8-hour gap', async () => {
+    getWabaReviewStatus.mockResolvedValue('APPROVED');
+    await held({ status: 'needs_code' });
+    registerPhone.mockRejectedValueOnce(SLOW);
+    const now = new Date();
+    const out = await completeRegistration(SHOP, await load(), TOKEN, { now });
+    expect(out).toEqual({ status: 202, body: { settingUp: true } });
+    let a = await load();
+    expect(a.status).toBe('in_review');
+    expect(a.lastError).toBeNull();
+    expect(a.reviewCheckAt.getTime()).toBe(now.getTime() + SLOW_RETRY_MS);
+
+    expect(await processReviewHolds(new Date(now.getTime() + 60 * 1000))).toBe(0); // not before 2 minutes
+    await processReviewHolds(new Date(now.getTime() + SLOW_RETRY_MS + 1000));
+    expect(registerPhone).toHaveBeenCalledTimes(2);
+    a = await load();
+    expect(a.status).toBe('connected');
+    expect(a.settingUpSince).toBeNull();
+  });
+
+  test('the poller sees the number connected (Meta finished late): connected without a new register call', async () => {
+    getWabaReviewStatus.mockResolvedValue('APPROVED');
+    await held({ reviewStatus: 'APPROVED', settingUpSince: new Date(Date.now() - 3 * 60 * 1000), registerAsap: true });
+    getPhoneNumberStatus.mockResolvedValueOnce('CONNECTED');
+    await processReviewHolds(new Date());
+    expect(registerPhone).not.toHaveBeenCalled();
+    const a = await load();
+    expect(a.status).toBe('connected');
+    expect(a.settingUpSince).toBeNull();
+  });
+
+  test('the server stopped during a register call: the poller takes it over once the guard passes', async () => {
+    getWabaReviewStatus.mockResolvedValue('APPROVED');
+    await held({
+      reviewStatus: null, settingUpSince: new Date(Date.now() - 11 * 60 * 1000), registerAsap: true,
+      registerTries: [new Date(Date.now() - 11 * 60 * 1000)], reviewCheckAt: new Date(Date.now() - 60 * 1000),
+    });
+    await processReviewHolds(new Date());
+    expect(registerPhone).toHaveBeenCalledTimes(1);
+    expect((await load()).status).toBe('connected');
+  });
+
+  test('while a register call runs the account shows as being set up', async () => {
+    getWabaReviewStatus.mockResolvedValue('APPROVED');
+    await held({ status: 'needs_code' });
+    let during;
+    registerPhone.mockImplementationOnce(async () => {
+      during = await load();
+      return true;
+    });
+    await completeRegistration(SHOP, await load(), TOKEN);
+    expect(during.status).toBe('in_review');
+    expect(during.settingUpSince).toBeInstanceOf(Date);
+    expect(during.reviewCheckAt.getTime()).toBeGreaterThan(Date.now() + 9 * 60 * 1000);
+  });
 });

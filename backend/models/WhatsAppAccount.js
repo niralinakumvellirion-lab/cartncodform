@@ -38,6 +38,9 @@ const WhatsAppAccountSchema = new mongoose.Schema({
   reviewCheckAt: { type: Date, default: null },
   registerTries: { type: [Date], default: undefined },
   registerAsap: { type: Boolean, default: false },
+  // Phase W4d: a /register call is running or Meta did not answer it in time; the card says Meta is still
+  // setting up the number, and the poller looks again shortly.
+  settingUpSince: { type: Date, default: null },
   // Phase W4c: the last code we asked Meta to text, the sends of the last 24 hours (limit 5) and the wrong
   // tries on the current code (limit 5). The code itself is never stored.
   codeSentAt: { type: Date, default: null },

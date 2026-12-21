@@ -122,6 +122,10 @@ export function whatsappCaptureHelp(data) {
 /** One-line summary for the Settings section header. */
 // Phase W4d: Meta holds the new WhatsApp account for review; the backend registers the number once Meta clears it.
 const REVIEW_TEXT = 'Meta is reviewing your WhatsApp account';
+// Meta is slow to register the number; the backend finishes it (or tries again) by itself.
+const SETUP_TEXT = 'Meta is still setting up your number';
+const SETUP_REFRESH_MS = 10000;
+const SETUP_REFRESH_FOR_MS = 3 * 60 * 1000;
 
 export function whatsappSummary(data) {
   if (!data || !data.available) return '';
@@ -129,7 +133,7 @@ export function whatsappSummary(data) {
   const expiry = tokenExpiryNote(a);
   if (expiry && expiry.ended) return 'Needs attention · connect again';
   if (a.verify) return 'Needs attention · verify your number';
-  if (a.status === 'in_review') return REVIEW_TEXT;
+  if (a.status === 'in_review') return a.settingUp ? SETUP_TEXT : REVIEW_TEXT;
   if (a.status === 'connected') {
     const on = LIVE_TYPES.filter((m) => data.messages && data.messages[m.key]).length;
     return `Connected · ${a.displayPhoneNumber || a.verifiedName || 'your number'} · ${on} of ${LIVE_TYPES.length} messages on`;
@@ -389,7 +393,19 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
   // Phase W4c: the number waits for its SMS code (or its registration failed and a code can fix it).
   const verify = !connected && account.verify ? account.verify : null;
   const review = account.status === 'in_review';
+  const settingUp = review && Boolean(account.settingUp);
   const failed = account.status === 'error' && !verify;
+
+  // Meta is still registering the number: look again every few seconds for a while, so Connected shows up.
+  useEffect(() => {
+    if (!settingUp || !reload) return undefined;
+    const timer = setInterval(() => { reload(); }, SETUP_REFRESH_MS);
+    const stop = setTimeout(() => clearInterval(timer), SETUP_REFRESH_FOR_MS);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(stop);
+    };
+  }, [settingUp, reload]);
 
   async function toggle(key) {
     const next = !messages[key];
@@ -453,7 +469,7 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
   const statusText = connected
     ? `Connected: ${account.displayPhoneNumber || 'your number'}${account.verifiedName ? ` (${account.verifiedName})` : ''}`
     : review
-      ? REVIEW_TEXT
+      ? settingUp ? SETUP_TEXT : REVIEW_TEXT
       : verify
       ? 'Not connected yet'
       : failed

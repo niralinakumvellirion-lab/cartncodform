@@ -366,3 +366,45 @@ describe("WhatsAppSettingsCard: Meta is reviewing the new WhatsApp account (phas
     expect(screen.queryByText(/Automatic messages/)).toBeNull();
   });
 });
+
+describe('WhatsAppSettingsCard: Meta still setting up the number (phase W4d)', () => {
+  const ES = { appId: '2205743563355364', configId: '29556832653958576', graphVersion: 'v25.0', redirectUri: 'https://app.shopireachboost.com/whatsapp-connected' };
+  const settingUp = {
+    ...NOT_CONNECTED,
+    embeddedSignup: ES,
+    account: { status: 'in_review', settingUp: true, displayPhoneNumber: '+91 98988 16322', lastError: null },
+  };
+
+  afterEach(() => jest.useRealTimers());
+
+  it('one line, no error, and the page looks again every 10 seconds for a while', () => {
+    jest.useFakeTimers();
+    const reload = jest.fn().mockResolvedValue();
+    render(<WhatsAppSettingsCard shop={SHOP} data={settingUp} reload={reload} setData={jest.fn()} />);
+    expect(screen.getByText('Meta is still setting up your number')).toBeInTheDocument();
+    expect(screen.queryByText('Meta is reviewing your WhatsApp account')).toBeNull();
+    expect(screen.queryByText(/did not finish setting up/)).toBeNull();
+    expect(screen.queryByText('WhatsApp stopped sending')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Connect a different number' })).toBeInTheDocument();
+    act(() => { jest.advanceTimersByTime(10000); });
+    expect(reload).toHaveBeenCalledTimes(1);
+    act(() => { jest.advanceTimersByTime(5 * 60 * 1000); });
+    expect(reload.mock.calls.length).toBeLessThanOrEqual(18); // stops after 3 minutes
+    const n = reload.mock.calls.length;
+    act(() => { jest.advanceTimersByTime(60 * 1000); });
+    expect(reload).toHaveBeenCalledTimes(n);
+  });
+
+  it('a review hold does not refresh by itself', () => {
+    jest.useFakeTimers();
+    const reload = jest.fn().mockResolvedValue();
+    const held = { ...settingUp, account: { ...settingUp.account, settingUp: undefined } };
+    render(<WhatsAppSettingsCard shop={SHOP} data={held} reload={reload} setData={jest.fn()} />);
+    act(() => { jest.advanceTimersByTime(60 * 1000); });
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('summary line', () => {
+    expect(whatsappSummary({ available: true, account: { status: 'in_review', settingUp: true } })).toBe('Meta is still setting up your number');
+  });
+});

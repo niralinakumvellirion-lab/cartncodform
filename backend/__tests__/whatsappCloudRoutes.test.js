@@ -30,6 +30,7 @@ jest.mock('../utils/whatsappCloud', () => {
     getPhoneNumberPlatform: jest.fn(),
     getCodeVerificationStatus: jest.fn(),
     getWabaReviewStatus: jest.fn(),
+    getPhoneNumberStatus: jest.fn(),
     requestVerificationCode: jest.fn(),
     verifyPhoneCode: jest.fn(),
   };
@@ -46,7 +47,7 @@ const WhatsAppTemplate = require('../models/WhatsAppTemplate');
 const {
   sendTemplate, getWabaPhoneNumber, subscribeApp, createTemplate, getTemplatesByName, WhatsAppApiError,
   exchangeCode, debugToken, registerPhone, listPhoneNumbers, getPhoneNumberPlatform,
-  getCodeVerificationStatus, requestVerificationCode, verifyPhoneCode, getWabaReviewStatus,
+  getCodeVerificationStatus, requestVerificationCode, verifyPhoneCode, getWabaReviewStatus, getPhoneNumberStatus,
 } = require('../utils/whatsappCloud');
 const router = require('../routes/whatsappCloud');
 
@@ -116,6 +117,7 @@ beforeEach(async () => {
   getPhoneNumberPlatform.mockResolvedValue({ onBizApp: false, platformType: 'CLOUD_API' });
   getCodeVerificationStatus.mockResolvedValue('VERIFIED');
   getWabaReviewStatus.mockResolvedValue('APPROVED');
+  getPhoneNumberStatus.mockResolvedValue('PENDING');
   requestVerificationCode.mockResolvedValue(true);
   verifyPhoneCode.mockResolvedValue(true);
   delete process.env.META_APP_ID;
@@ -1123,5 +1125,83 @@ describe("Meta's review hold on a new WhatsApp account (phase W4d)", () => {
     );
     expect(registerError(new WhatsAppApiError(133016, 'Rate limit', 400))).toMatch(/10 setup tries/);
     expect(registerError(new WhatsAppApiError(133005, 'PIN mismatch', 400))).toMatch(/two-step verification PIN/);
+  });
+});
+
+describe('Meta slow to register the number (phase W4d)', () => {
+  const body = { code: CODE, wabaId: WABA, phoneNumberId: PNID, flow: 'cloud' };
+  const SLOW = new WhatsAppApiError(null, 'timeout of 60000ms exceeded', null, null, { timedOut: true });
+
+  function setUpMeta() {
+    process.env.META_APP_ID = APP_ID;
+    process.env.WHATSAPP_ES_CONFIG_ID = CONFIG_ID;
+    process.env.META_APP_SECRET = 'app-secret-for-tests';
+  }
+
+  afterEach(() => router._helpers.setRegisterWait(15000));
+
+  test('a register call that timed out but worked on Meta\'s side is saved as connected', async () => {
+    setUpMeta();
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    registerPhone.mockRejectedValueOnce(SLOW);
+    getPhoneNumberStatus.mockResolvedValueOnce('CONNECTED');
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ connected: true, webhookSubscribed: true });
+    expect(getPhoneNumberStatus).toHaveBeenCalledWith({ phoneNumberId: PNID, accessToken: TOKEN });
+    const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(saved.status).toBe('connected');
+    expect(saved.lastError).toBeNull();
+    expect(saved.settingUpSince).toBeNull();
+  });
+
+  test('a timeout with the number not connected yet: no error, the poller looks again in 2 minutes', async () => {
+    setUpMeta();
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    registerPhone.mockRejectedValueOnce(SLOW);
+    const before = Date.now();
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(202);
+    expect(r.json).toEqual({ settingUp: true });
+    const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(saved.status).toBe('in_review');
+    expect(saved.lastError).toBeNull();
+    expect(saved.registerAsap).toBe(true);
+    expect(saved.settingUpSince).toBeInstanceOf(Date);
+    expect(saved.reviewCheckAt.getTime()).toBeGreaterThanOrEqual(before + 2 * 60 * 1000 - 1000);
+    expect(saved.reviewCheckAt.getTime()).toBeLessThan(before + 3 * 60 * 1000);
+    expect(decryptSecret(saved.accessTokenEnc)).toBe(TOKEN);
+    const { json, text } = await call('GET', SHOP);
+    expect(json.account).toMatchObject({ status: 'in_review', settingUp: true, lastError: null });
+    expect(text).not.toMatch(/did not finish setting up/);
+  });
+
+  test('a register call longer than the admin waits: answers "setting up" and finishes by itself', async () => {
+    setUpMeta();
+    router._helpers.setRegisterWait(50);
+    registerPhone.mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve(true), 400)));
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(202);
+    expect(r.json).toEqual({ settingUp: true });
+    expect((await call('GET', SHOP)).json.account).toMatchObject({ status: 'in_review', settingUp: true });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const { json } = await call('GET', SHOP);
+    expect(json.account.status).toBe('connected');
+    expect(json.account.settingUp).toBeUndefined();
+  });
+
+  test('a slow register after the SMS code is not an error either', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await connectedAccount({
+      status: 'needs_code', connectedVia: 'embedded_signup', registrationPinEnc: encryptSecret('246810'),
+      codeSentAt: new Date(), codeTries: 0,
+    });
+    registerPhone.mockRejectedValueOnce(SLOW);
+    const r = await call('POST', `${SHOP}/verify-code`, { code: '482913' });
+    expect(r.status).toBe(202);
+    expect(r.json).toEqual({ settingUp: true });
+    const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(saved.status).toBe('in_review');
+    expect(decryptSecret(saved.registrationPinEnc)).toBe('246810');
   });
 });

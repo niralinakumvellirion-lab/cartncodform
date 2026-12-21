@@ -133,3 +133,7 @@ Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook
   8 h and 6 times in 72 h (Meta allows 10). REJECTED fails with a plain text; 133016 waits a day.
 - Owner step in Meta: App Dashboard > WhatsApp > Configuration > Webhook fields: subscribe
   `account_review_update`. Without it the hourly poller still registers the number, only later.
+- Meta can be slow to register: `/register` waits 60 s. A timeout reads the number's `status`; CONNECTED is
+  saved as connected, anything else is retried by the poller after 2 minutes. The routes answer
+  `{ settingUp: true }` after 15 s (the admin gives up at 30 s), and the card says "Meta is still setting up your
+  number" while it finishes.
