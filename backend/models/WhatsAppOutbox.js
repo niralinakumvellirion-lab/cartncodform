@@ -11,8 +11,12 @@ const WhatsAppOutboxSchema = new mongoose.Schema({
   kind: { type: String, enum: ['order_confirmation', 'abandoned_cart'], required: true },
   refId: { type: String, required: true }, // order id, or checkout token for abandoned carts
   cartToken: { type: String, default: null }, // abandoned carts: lets orders/create cancel the reminder
+  productId: { type: String, default: null }, // first item's product: its photo heads the message (W7 cart, W8 order)
   phone: { type: String, required: true }, // E.164
   vars: { type: [String], default: [] }, // template body variables, plain text
+  // W8: the same values by name (customer_name, order_number, total, store_name, items, cart_link), for a
+  // seller's own message and library templates. null on rows queued before W8: those use our template.
+  values: { type: mongoose.Schema.Types.Mixed, default: null },
   sendAfter: { type: Date, required: true },
   status: { type: String, enum: STATUSES, default: 'queued' },
   reason: { type: String, default: null }, // why skipped / failed / deferred (no PII)

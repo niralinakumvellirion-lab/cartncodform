@@ -213,6 +213,90 @@ async function getTemplatesByName({ wabaId, accessToken, name }) {
     }));
 }
 
+const UPLOAD_TYPES = new Set(['image/jpeg', 'image/png']);
+const UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Phase W7: upload a template's example media with Meta's Resumable Upload API and return its handle, the
+ * value a media HEADER needs in `example.header_handle` at creation. Two calls: start a session on our app
+ * (POST /{app-id}/uploads), then send the bytes in one go (POST /upload:<session>). The token goes in the
+ * Authorization header on both, never in the URL. Throws WhatsAppApiError.
+ */
+async function uploadTemplateMedia({ appId, accessToken, fileName, fileType, bytes }) {
+  if (!GRAPH_ID_RE.test(String(appId || ''))) throw new WhatsAppApiError(null, 'Meta app id missing');
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  if (!/^[A-Za-z0-9._-]{1,100}$/.test(String(fileName || ''))) throw new WhatsAppApiError(null, 'invalid file name');
+  if (!UPLOAD_TYPES.has(fileType)) throw new WhatsAppApiError(null, 'unsupported file type');
+  if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > UPLOAD_MAX_BYTES) {
+    throw new WhatsAppApiError(null, 'invalid file');
+  }
+  const auth = { Authorization: `OAuth ${accessToken}` };
+  let session;
+  try {
+    const { data } = await axios.post(`${GRAPH_URL}/${graphVersion()}/${appId}/uploads`, null, {
+      params: { file_name: fileName, file_length: bytes.length, file_type: fileType },
+      headers: auth,
+      timeout: 15000,
+    });
+    session = data && typeof data.id === 'string' ? data.id : null;
+  } catch (err) {
+    throw graphError(err);
+  }
+  // "upload:<id>", sometimes followed by "?sig=...": used as the path of the next call, as Meta's docs do.
+  if (!session || !/^upload:[^\s#]{1,2000}$/.test(session)) throw new WhatsAppApiError(null, 'upload session not started');
+  let data;
+  try {
+    ({ data } = await axios.post(`${GRAPH_URL}/${graphVersion()}/${session}`, bytes, {
+      headers: { ...auth, file_offset: '0', 'Content-Type': fileType },
+      timeout: 30000,
+      maxBodyLength: UPLOAD_MAX_BYTES + 1024,
+    }));
+  } catch (err) {
+    throw graphError(err);
+  }
+  const handle = data && typeof data.h === 'string' ? data.h.trim() : '';
+  if (!handle || handle.length > 4000) throw new WhatsAppApiError(null, 'upload returned no handle');
+  return handle;
+}
+
+/**
+ * Phase W8: entries of Meta's Template Library (UTILITY / AUTHENTICATION templates with fixed text). Filters:
+ * usecase (e.g. ORDER_CONFIRMATION), topic, industry (E_COMMERCE), language (en_US), search. Returns
+ * [{ name, language, category, usecase, header, body, bodyParams, buttons }]. Used by
+ * scripts/whatsappLibraryLookup.js to pick an entry for utils/whatsappTemplates LIBRARY.
+ */
+async function listLibraryTemplates({ accessToken, usecase, topic, industry, language, search }) {
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  const params = {};
+  for (const [k, v] of Object.entries({ usecase, topic, industry, language, search })) {
+    if (typeof v === 'string' && /^[A-Za-z0-9_ ]{1,60}$/.test(v)) params[k] = v;
+  }
+  let data;
+  try {
+    ({ data } = await axios.get(`${GRAPH_URL}/${graphVersion()}/message_template_library`, {
+      params,
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 15000,
+    }));
+  } catch (err) {
+    throw graphError(err);
+  }
+  const rows = (data && Array.isArray(data.data) && data.data) || [];
+  const str = (v) => (typeof v === 'string' ? v : null);
+  return rows.filter((r) => r && typeof r.name === 'string').map((r) => ({
+    name: r.name,
+    language: str(r.language),
+    category: str(r.category),
+    usecase: str(r.usecase),
+    header: str(r.header),
+    body: str(r.body),
+    bodyParams: Array.isArray(r.body_params) ? r.body_params.map(String) : [],
+    buttons: Array.isArray(r.buttons)
+      ? r.buttons.filter(Boolean).map((b) => ({ type: str(b.type), text: str(b.text), url: str(b.url) }))
+      : [],
+  }));
+}
+
 /** Subscribe our app to the WABA's webhooks (idempotent). Returns true on success. */
 async function subscribeApp({ wabaId, accessToken }) {
   if (!GRAPH_ID_RE.test(String(wabaId || ''))) throw new WhatsAppApiError(null, 'invalid id');
@@ -448,6 +532,8 @@ module.exports = {
   subscribeApp,
   createTemplate,
   getTemplatesByName,
+  uploadTemplateMedia,
+  listLibraryTemplates,
   exchangeCode,
   debugToken,
   registerPhone,

@@ -6,7 +6,13 @@ const mongoose = require('mongoose');
 // CREATE_FAILED when the create call never reached or was refused by Meta.
 const WhatsAppTemplateSchema = new mongoose.Schema({
   shopDomain: { type: String, required: true, lowercase: true, trim: true },
-  key: { type: String, enum: ['order_confirmation', 'abandoned_cart', 'cod_otp'], required: true }, // cod_otp: W6a
+  // cod_otp: W6a. abandoned_cart_image: W7, the cart reminder with the product photo (srb_abandoned_cart_v2).
+  // order_confirmation_library: W8, Meta Template Library version (only while utils/whatsappTemplates LIBRARY has one).
+  key: {
+    type: String,
+    enum: ['order_confirmation', 'abandoned_cart', 'abandoned_cart_image', 'order_confirmation_library', 'cod_otp'],
+    required: true,
+  },
   name: { type: String, required: true },
   language: { type: String, required: true },
   category: { type: String, default: null },

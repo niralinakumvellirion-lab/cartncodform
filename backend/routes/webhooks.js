@@ -55,6 +55,7 @@ const WhatsAppMessage = require('../models/WhatsAppMessage');
 const WhatsAppOptOut = require('../models/WhatsAppOptOut');
 const WhatsAppOutbox = require('../models/WhatsAppOutbox');
 const WhatsAppTemplate = require('../models/WhatsAppTemplate');
+const WhatsAppCustomTemplate = require('../models/WhatsAppCustomTemplate');
 const whatsappAuto = require('../services/whatsappAutomation');
 
 // All models that hold shopDomain-scoped data and must be wiped on shop/redact.
@@ -107,6 +108,7 @@ const SHOP_REDACT_MODELS = [
   WhatsAppOptOut,
   WhatsAppOutbox,
   WhatsAppTemplate,
+  WhatsAppCustomTemplate,
 ];
 
 const router = express.Router();

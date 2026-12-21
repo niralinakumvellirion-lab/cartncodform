@@ -24,6 +24,7 @@ jest.mock('../utils/whatsappCloud', () => {
     subscribeApp: jest.fn(),
     createTemplate: jest.fn(),
     getTemplatesByName: jest.fn(),
+    uploadTemplateMedia: jest.fn(),
     exchangeCode: jest.fn(),
     debugToken: jest.fn(),
     registerPhone: jest.fn(),
@@ -49,6 +50,7 @@ const {
   sendTemplate, getWabaPhoneNumber, subscribeApp, createTemplate, getTemplatesByName, WhatsAppApiError,
   exchangeCode, debugToken, registerPhone, listPhoneNumbers, getPhoneNumberPlatform,
   getCodeVerificationStatus, requestVerificationCode, verifyPhoneCode, getWabaReviewStatus, getPhoneNumberStatus,
+  uploadTemplateMedia,
 } = require('../utils/whatsappCloud');
 const router = require('../routes/whatsappCloud');
 
@@ -159,6 +161,10 @@ describe('GET status', () => {
       orderConfirmation: { status: 'NOT_CREATED', reason: null, category: 'UTILITY' },
       abandonedCart: { status: 'NOT_CREATED', reason: null, category: 'MARKETING' },
       },
+      custom: { // W8: no own versions yet
+        orderConfirmation: expect.objectContaining({ sending: null, latest: null, fields: ['Customer name', 'Order number', 'Total', 'Store name'] }),
+        abandonedCart: expect.objectContaining({ sending: null, latest: null, fields: ['Customer name', 'Items', 'Total', 'Store name', 'Cart link'] }),
+      },
       stats: { sent: 0, delivered: 0, read: 0, failed: 0 },
       optOuts: 0,
     });
@@ -237,6 +243,21 @@ describe('PUT messages', () => {
     expect(r.status).toBe(200);
     expect(r.json.messages.abandonedCart).toBe(true);
     expect(r.json.templates.abandonedCart).toMatchObject({ status: 'CREATE_FAILED', reason: 'Permissions error' });
+  });
+
+  test('switching the cart reminder on makes v1 and the photo version v2 (phase W7)', async () => {
+    process.env.META_APP_ID = APP_ID;
+    await connectedAccount();
+    uploadTemplateMedia.mockResolvedValue('4::handle');
+    createTemplate.mockResolvedValue({ id: '998877', status: 'PENDING', category: 'MARKETING' });
+    const r = await call('PUT', `${SHOP}/messages`, { abandonedCart: true });
+    expect(r.status).toBe(200);
+    expect(createTemplate.mock.calls.map((c) => c[0].body.name)).toEqual(['srb_abandoned_cart_v1', 'srb_abandoned_cart_v2']);
+    expect(uploadTemplateMedia.mock.calls[0][0]).toMatchObject({ appId: APP_ID, accessToken: TOKEN });
+    // The screen still shows one cart reminder.
+    expect(Object.keys(r.json.templates)).toEqual(['orderConfirmation', 'abandonedCart']);
+    expect(r.json.templates.abandonedCart).toEqual({ status: 'PENDING', reason: null, category: 'MARKETING' });
+    expect(r.text).not.toContain(TOKEN);
   });
 });
 

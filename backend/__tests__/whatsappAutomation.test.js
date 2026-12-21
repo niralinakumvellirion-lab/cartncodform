@@ -3,7 +3,7 @@ process.env.APP_CREDENTIALS_KEY = require('crypto').randomBytes(32).toString('he
 
 jest.mock('../utils/whatsappCloud', () => {
   const actual = jest.requireActual('../utils/whatsappCloud');
-  return { ...actual, createTemplate: jest.fn(), getTemplatesByName: jest.fn() };
+  return { ...actual, createTemplate: jest.fn(), getTemplatesByName: jest.fn(), uploadTemplateMedia: jest.fn() };
 });
 
 const { MongoMemoryServer } = require('mongodb-memory-server');
@@ -54,7 +54,7 @@ async function setup({ messages = { orderConfirmation: true, abandonedCart: true
     status: 'connected', messages,
   });
   for (const key of approved) {
-    const name = key === 'order_confirmation' ? 'srb_order_confirmation_v1' : 'srb_abandoned_cart_v1';
+    const name = { order_confirmation: 'srb_order_confirmation_v1', abandoned_cart: 'srb_abandoned_cart_v1', abandoned_cart_image: 'srb_abandoned_cart_v2' }[key];
     await WhatsAppTemplate.create({ shopDomain: SHOP, key, name, language: 'en', status: 'APPROVED', metaTemplateId: `t-${key}` });
   }
   if (consent) {
@@ -284,7 +284,10 @@ describe('processWhatsAppOutbox', () => {
   const later = (ms) => new Date(Date.now() + ms);
   const send = jest.fn();
   const notQuiet = () => false;
-  const run = (now = new Date(), extra = {}) => auto.processWhatsAppOutbox(now, { sendWhatsAppTemplate: send, isQuietNow: notQuiet, ...extra });
+  // W7: no Shopify photo lookup and no Meta template request unless a test asks for them.
+  const run = (now = new Date(), extra = {}) => auto.processWhatsAppOutbox(now, {
+    sendWhatsAppTemplate: send, isQuietNow: notQuiet, productImage: jest.fn().mockResolvedValue(null), addImageTemplate: jest.fn(), ...extra,
+  });
 
   beforeEach(() => send.mockReset());
 
@@ -404,5 +407,215 @@ describe('processWhatsAppOutbox', () => {
     });
     await Promise.all([run(), run()]);
     expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ---------------------------------------------------------------- W7: cart reminder with the product photo
+
+describe('cart reminder with the product photo (phase W7)', () => {
+  const APP_ID = '2205743563355364';
+  const HANDLE = '4::aW1hZ2UvanBlZw==:ARZ';
+  const PHOTO = 'https://cdn.shopify.com/s/files/1/0001/files/blue-kurta.jpg?v=1699';
+  const SENT_PHOTO = `${PHOTO}&width=1000`;
+  const VARS = ['Priya', 'Blue Kurta', 'Demo Store', 'https://auto.myshopify.com/1/checkouts/chk_1/recover?key=k'];
+  const body = { type: 'body', parameters: VARS.map((text) => ({ type: 'text', text })) };
+  const header = (link) => ({ type: 'header', parameters: [{ type: 'image', image: { link } }] });
+  const send = jest.fn();
+  const later = (ms) => new Date(Date.now() + ms);
+  const cart = (extra = {}) => checkout({ line_items: [{ title: 'Blue Kurta', product_id: 632910392 }], ...extra });
+  const run = (now, extra = {}) => auto.processWhatsAppOutbox(now, {
+    sendWhatsAppTemplate: send, isQuietNow: () => false, productImage: jest.fn().mockResolvedValue(PHOTO), addImageTemplate: jest.fn(), ...extra,
+  });
+  const sentTemplate = () => send.mock.calls[0][0].template;
+  const v2Row = () => WhatsAppTemplate.findOne({ shopDomain: SHOP, key: 'abandoned_cart_image' }).lean();
+
+  beforeEach(() => {
+    process.env.META_APP_ID = APP_ID;
+    send.mockReset().mockResolvedValue({ sent: true, wamid: 'wamid.cart' });
+    cloud.uploadTemplateMedia.mockResolvedValue(HANDLE);
+    cloud.getTemplatesByName.mockResolvedValue([]);
+  });
+  afterEach(() => delete process.env.META_APP_ID);
+
+  describe('making v2', () => {
+    test('uploads the example image with our app id and the seller token, then creates v2 with the handle', async () => {
+      await setup({ approved: [] });
+      cloud.createTemplate.mockResolvedValue({ id: '7001', status: 'PENDING', category: 'MARKETING' });
+      const row = await auto.ensureTemplate(SHOP, 'abandoned_cart_image');
+      expect(row).toMatchObject({ name: 'srb_abandoned_cart_v2', status: 'PENDING', metaTemplateId: '7001' });
+      const upload = cloud.uploadTemplateMedia.mock.calls[0][0];
+      expect(upload).toMatchObject({ appId: APP_ID, accessToken: TOKEN, fileName: 'cart-image-example.jpg', fileType: 'image/jpeg' });
+      expect(upload.bytes.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
+      const created = cloud.createTemplate.mock.calls[0][0];
+      expect(created).toMatchObject({ wabaId: WABA, accessToken: TOKEN });
+      expect(created.body.components[0]).toEqual({ type: 'HEADER', format: 'IMAGE', example: { header_handle: [HANDLE] } });
+    });
+
+    test('making the cart reminder template makes v1 and v2 (switch-on and connect both call this)', async () => {
+      await setup({ approved: [] });
+      cloud.createTemplate.mockResolvedValueOnce({ id: '1', status: 'PENDING' }).mockResolvedValueOnce({ id: '2', status: 'PENDING' });
+      const row = await auto.ensureTemplate(SHOP, 'abandoned_cart');
+      expect(row).toMatchObject({ key: 'abandoned_cart', name: 'srb_abandoned_cart_v1', status: 'PENDING' });
+      expect(cloud.createTemplate.mock.calls.map((c) => c[0].body.name)).toEqual(['srb_abandoned_cart_v1', 'srb_abandoned_cart_v2']);
+      expect(await v2Row()).toMatchObject({ status: 'PENDING', metaTemplateId: '2' });
+      // The order confirmation has no photo version.
+      cloud.createTemplate.mockResolvedValueOnce({ id: '3', status: 'PENDING' });
+      await auto.ensureTemplate(SHOP, 'order_confirmation');
+      expect(cloud.createTemplate).toHaveBeenCalledTimes(3);
+    });
+
+    test('an upload Meta refuses leaves v2 CREATE_FAILED with the reason; v1 is made anyway', async () => {
+      await setup({ approved: [] });
+      cloud.uploadTemplateMedia.mockRejectedValue(new cloud.WhatsAppApiError(200, 'Permissions error'));
+      cloud.createTemplate.mockResolvedValue({ id: '1', status: 'PENDING' });
+      const row = await auto.ensureTemplate(SHOP, 'abandoned_cart');
+      expect(row).toMatchObject({ key: 'abandoned_cart', status: 'PENDING' });
+      expect(cloud.createTemplate).toHaveBeenCalledTimes(1);
+      expect(await v2Row()).toMatchObject({ status: 'CREATE_FAILED', reason: 'Permissions error' });
+    });
+
+    test('a v2 already in the WABA is adopted', async () => {
+      await setup({ approved: [] });
+      cloud.createTemplate.mockRejectedValue(new cloud.WhatsAppApiError(100, 'Content in this language already exists'));
+      cloud.getTemplatesByName.mockResolvedValue([{ id: '88', name: 'srb_abandoned_cart_v2', language: 'en', status: 'APPROVED', category: 'MARKETING' }]);
+      expect(await auto.ensureTemplate(SHOP, 'abandoned_cart_image')).toMatchObject({ status: 'APPROVED', metaTemplateId: '88' });
+    });
+
+    test("Meta's approval webhook for v2 updates the v2 row only", async () => {
+      await setup({ approved: ['abandoned_cart'] });
+      await WhatsAppTemplate.create({ shopDomain: SHOP, key: 'abandoned_cart_image', name: 'srb_abandoned_cart_v2', language: 'en', status: 'PENDING', metaTemplateId: '7001' });
+      const n = await auto.applyTemplateStatusEvent(WABA, { event: 'APPROVED', message_template_name: 'srb_abandoned_cart_v2', message_template_language: 'en', message_template_id: 7001 });
+      expect(n).toBe(1);
+      expect((await v2Row()).status).toBe('APPROVED');
+      expect((await WhatsAppTemplate.findOne({ shopDomain: SHOP, key: 'abandoned_cart' }).lean()).status).toBe('APPROVED');
+    });
+  });
+
+  test('the queued reminder keeps the product of the first named item for its photo', async () => {
+    await setup();
+    await auto.queueAbandonedCart(SHOP, checkout({ line_items: [{ title: 'Blue Kurta', product_id: 632910392 }, { title: 'Dupatta', product_id: 5 }] }));
+    expect((await WhatsAppOutbox.findOne().lean()).productId).toBe('632910392');
+    // The cart changed: the reminder follows the new first item.
+    await auto.queueAbandonedCart(SHOP, checkout({ line_items: [{ title: 'Gift wrap' }] }));
+    expect((await WhatsAppOutbox.findOne().lean()).productId).toBeNull();
+  });
+
+  describe('sending: v1 to v2', () => {
+    test('a seller already sending v1 keeps sending v1 and the poller asks Meta for v2, once', async () => {
+      await setup(); // v1 approved before W7, no v2 row
+      cloud.createTemplate.mockResolvedValue({ id: '7001', status: 'PENDING' });
+      await auto.queueAbandonedCart(SHOP, cart());
+      // The poller's own v2 request (no stub): uploads the example and creates v2.
+      const realRun = (now) => auto.processWhatsAppOutbox(now, { sendWhatsAppTemplate: send, isQuietNow: () => false, productImage: jest.fn() });
+      await realRun(later(6 * MIN));
+      expect(sentTemplate()).toEqual({ name: 'srb_abandoned_cart_v1', language: 'en', components: [body] });
+      expect(cloud.createTemplate).toHaveBeenCalledTimes(1);
+      expect(cloud.createTemplate.mock.calls[0][0].body.name).toBe('srb_abandoned_cart_v2');
+      expect(await v2Row()).toMatchObject({ status: 'PENDING' });
+
+      // Next cart while Meta reviews v2: still v1, Meta not asked again.
+      await auto.queueAbandonedCart(SHOP, cart({ token: 'chk_2', cart_token: 'cart_2' }));
+      await realRun(later(6 * MIN));
+      expect(send.mock.calls[1][0].template.name).toBe('srb_abandoned_cart_v1');
+      expect(cloud.createTemplate).toHaveBeenCalledTimes(1);
+    });
+
+    test('once Meta approves v2, the reminder goes with the product photo in the header', async () => {
+      await setup({ approved: ['abandoned_cart', 'abandoned_cart_image'] });
+      const productImage = jest.fn().mockResolvedValue(PHOTO);
+      const addImageTemplate = jest.fn();
+      await auto.queueAbandonedCart(SHOP, cart());
+      expect(await run(later(6 * MIN), { productImage, addImageTemplate })).toMatchObject({ sent: 1 });
+      expect(productImage).toHaveBeenCalledWith(SHOP, '632910392');
+      expect(send).toHaveBeenCalledWith({
+        shopDomain: SHOP, to: PHONE, kind: 'abandoned_cart',
+        template: { name: 'srb_abandoned_cart_v2', language: 'en', components: [header(SENT_PHOTO), body] },
+      });
+      expect(addImageTemplate).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ['no photo on the product', null],
+      ['a WebP photo', 'https://cdn.shopify.com/s/files/1/0001/files/blue-kurta.webp?v=1'],
+      ['a plain http photo', 'http://cdn.shopify.com/s/files/1/0001/files/blue-kurta.jpg'],
+    ])('v2 approved but %s: v1, without a header', async (_, photo) => {
+      await setup({ approved: ['abandoned_cart', 'abandoned_cart_image'] });
+      await auto.queueAbandonedCart(SHOP, cart());
+      await run(later(6 * MIN), { productImage: jest.fn().mockResolvedValue(photo) });
+      expect(sentTemplate()).toEqual({ name: 'srb_abandoned_cart_v1', language: 'en', components: [body] });
+    });
+
+    test('v2 approved but the photo lookup fails: v1', async () => {
+      await setup({ approved: ['abandoned_cart', 'abandoned_cart_image'] });
+      await auto.queueAbandonedCart(SHOP, cart());
+      await run(later(6 * MIN), { productImage: jest.fn().mockRejectedValue(new Error('Shopify down')) });
+      expect(sentTemplate().name).toBe('srb_abandoned_cart_v1');
+    });
+
+    test('v2 approved, custom item with no product: v1, Shopify not asked', async () => {
+      await setup({ approved: ['abandoned_cart', 'abandoned_cart_image'] });
+      const productImage = jest.fn().mockResolvedValue(PHOTO);
+      await auto.queueAbandonedCart(SHOP, checkout({ line_items: [{ title: 'Gift wrap' }] }));
+      await run(later(6 * MIN), { productImage });
+      expect(productImage).not.toHaveBeenCalled();
+      expect(sentTemplate().name).toBe('srb_abandoned_cart_v1');
+    });
+
+    test('only v2 approved (v1 not): sent with a photo, skipped without one, never v2 without its header', async () => {
+      await setup({ approved: ['abandoned_cart_image'] });
+      await auto.queueAbandonedCart(SHOP, cart());
+      await auto.queueAbandonedCart(SHOP, cart({ token: 'chk_2', cart_token: 'cart_2' }));
+      expect(await WhatsAppOutbox.countDocuments({ status: 'queued' })).toBe(2);
+      const productImage = jest.fn().mockResolvedValueOnce(PHOTO).mockResolvedValueOnce(null);
+      expect(await run(later(6 * MIN), { productImage })).toMatchObject({ sent: 1, skipped: 1 });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(sentTemplate().name).toBe('srb_abandoned_cart_v2');
+      expect(sentTemplate().components[0]).toEqual(header(SENT_PHOTO));
+      expect((await WhatsAppOutbox.findOne({ status: 'skipped' }).lean()).reason).toBe('no_image');
+    });
+
+    test('order confirmations are unchanged: no photo lookup, no header', async () => {
+      await setup({ approved: ['order_confirmation', 'abandoned_cart', 'abandoned_cart_image'] });
+      const productImage = jest.fn().mockResolvedValue(PHOTO);
+      await auto.queueOrderConfirmation(SHOP, order());
+      await run(new Date(), { productImage });
+      expect(productImage).not.toHaveBeenCalled();
+      expect(sentTemplate().components.map((c) => c.type)).toEqual(['body']);
+    });
+
+    test('quiet hours hold the reminder before any photo lookup or template request', async () => {
+      await setup();
+      const productImage = jest.fn();
+      const addImageTemplate = jest.fn();
+      await auto.queueAbandonedCart(SHOP, cart());
+      expect(await run(later(6 * MIN), { isQuietNow: () => true, productImage, addImageTemplate })).toMatchObject({ deferred: 1 });
+      expect(productImage).not.toHaveBeenCalled();
+      expect(addImageTemplate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the poller asks Meta for v2', () => {
+    const { imageTemplateDue } = auto._internals;
+    const now = new Date('2026-12-21T10:00:00Z');
+    const hoursAgo = (h) => new Date(now.getTime() - h * 60 * MIN);
+
+    test('no v2 yet: ask. Meta refused it: ask again after a day. Pending, approved or deleted by the seller: never', () => {
+      expect(imageTemplateDue(null, now)).toBe(true);
+      expect(imageTemplateDue({ status: 'CREATE_FAILED', lastSyncedAt: hoursAgo(2) }, now)).toBe(false);
+      expect(imageTemplateDue({ status: 'CREATE_FAILED', lastSyncedAt: hoursAgo(25) }, now)).toBe(true);
+      expect(imageTemplateDue({ status: 'CREATE_FAILED', lastSyncedAt: null }, now)).toBe(true);
+      for (const status of ['PENDING', 'APPROVED', 'REJECTED', 'PAUSED', 'NOT_CREATED']) {
+        expect(imageTemplateDue({ status, lastSyncedAt: hoursAgo(100) }, now)).toBe(false);
+      }
+    });
+
+    test('a failing request never stops the v1 reminder', async () => {
+      await setup();
+      await auto.queueAbandonedCart(SHOP, cart());
+      const addImageTemplate = jest.fn().mockRejectedValue(new Error('boom'));
+      expect(await run(later(6 * MIN), { addImageTemplate })).toMatchObject({ sent: 1 });
+      expect(addImageTemplate).toHaveBeenCalledWith(SHOP);
+      expect(sentTemplate().name).toBe('srb_abandoned_cart_v1');
+    });
   });
 });

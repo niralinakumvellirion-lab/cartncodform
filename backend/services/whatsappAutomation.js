@@ -15,9 +15,21 @@
  * (processWhatsAppOutbox) re-checks all of that and sends through services/whatsappSender.js,
  * which adds the connection, token and STOP gates.
  *
+ * Phase W7: the cart reminder has a second template, srb_abandoned_cart_v2, with the photo of the cart's first
+ * product as an IMAGE header. Both are made together; the poller asks for v2 for sellers who were already
+ * sending v1. A reminder goes out as v2 only when Meta approved v2 and the photo is a usable https jpg/png,
+ * else as v1, so v2 never goes out without its photo and a seller waiting on Meta keeps sending v1.
+ *
+ * Phase W8: a message can also have a Meta Template Library version (order confirmation, only while
+ * utils/whatsappTemplates LIBRARY has an entry) and the seller's own version (services/whatsappCustom). Sending
+ * picks the seller's approved version, then the library one, then ours; each falls through when it can't be
+ * filled (a photo missing, a row queued before W8 without named values).
+ *
  * Never logs phone numbers, names, links or tokens.
  */
 
+const fs = require('fs');
+const path = require('path');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
 const WhatsAppTemplate = require('../models/WhatsAppTemplate');
 const WhatsAppOutbox = require('../models/WhatsAppOutbox');
@@ -28,9 +40,11 @@ const { decryptSecret } = require('../utils/appCredentials');
 const { normalizePhone } = require('../utils/phone');
 const { isQuietNow } = require('../utils/timezone');
 const { hasActivePlan } = require('../utils/planAccess');
+const { fetchProductImageWithTimeout } = require('../utils/productImage');
 const cloud = require('../utils/whatsappCloud');
 const T = require('../utils/whatsappTemplates');
 const sender = require('./whatsappSender');
+const custom = require('./whatsappCustom');
 
 const CART_DELAY_MS = 5 * 60 * 1000; // abandoned cart: 5 minutes after the last checkout update
 const MAX_QUEUE_AGE_MS = 24 * 60 * 60 * 1000; // never send a reminder about something a day old
@@ -40,6 +54,8 @@ const RETRY_MS = 5 * 60 * 1000;
 const MAX_ATTEMPTS = 3;
 const BATCH = 25;
 const SYNC_EVERY_MS = 60 * 1000;
+const IMAGE_LOOKUP_MS = 3000; // W7: the product photo lookup never holds a send up longer than this
+const IMAGE_TEMPLATE_RETRY_MS = 24 * 60 * 60 * 1000; // W7: the poller asks again for a v2 Meta refused
 // Meta errors worth one more try later: rate limits, temporary outages.
 const TRANSIENT_CODES = new Set([4, 80007, 130429, 131000, 131016, 131048, 131056, 133004]);
 const TOKEN_INVALID_CODE = 190;
@@ -119,15 +135,53 @@ async function saveCreateFailure(shopDomain, def, reason, now = new Date()) {
   );
 }
 
+const exampleFiles = new Map();
+
+// W7: the example image Meta reviews for an IMAGE header template (backend/assets/whatsapp), read once.
+function exampleBytes(def) {
+  const file = def.headerExample.file;
+  if (!exampleFiles.has(file)) exampleFiles.set(file, fs.readFileSync(path.join(__dirname, '..', 'assets', 'whatsapp', file)));
+  return exampleFiles.get(file);
+}
+
+// The Graph create body. An IMAGE header template first uploads its example image to get the handle Meta
+// needs, with our app id and the seller's token (phase W7).
+async function createBodyFor(def, token) {
+  if (def.header !== 'IMAGE') return T.createBody(def);
+  const headerHandle = await cloud.uploadTemplateMedia({
+    appId: String(process.env.META_APP_ID || '').trim(),
+    accessToken: token,
+    fileName: def.headerExample.file,
+    fileType: def.headerExample.type,
+    bytes: exampleBytes(def),
+  });
+  return T.createBody(def, { headerHandle });
+}
+
 /**
  * Make sure the template for `key` exists in the seller's WABA. Creates it when we have no row or
  * the last create failed; if Meta already has one with that name (created before), adopts it.
  * Returns the stored row (lean) or null when the shop is not connected.
+ * A message with a photo version (the cart reminder, W7) gets that template too; its failure never
+ * changes what is returned.
  */
 async function ensureTemplate(shopDomain, key) {
-  const shop = lower(shopDomain);
-  const def = T.ALL_TEMPLATES[key];
+  const def = T.defFor(key);
   if (!def) throw new Error(`unknown template key ${key}`);
+  const row = await ensureOne(lower(shopDomain), def);
+  // W7 photo version, W8 library version (only while configured).
+  for (const extra of [def.imageKey, def.libraryKey].map((k) => k && T.defFor(k)).filter(Boolean)) {
+    try {
+      await ensureOne(lower(shopDomain), extra);
+    } catch (err) {
+      console.error(`[whatsapp-auto] template ${extra.name} for ${lower(shopDomain)}: ${err.message}`);
+    }
+  }
+  return row;
+}
+
+async function ensureOne(shop, def) {
+  const key = def.key;
   const existing = await WhatsAppTemplate.findOne({ shopDomain: shop, key }).lean();
   if (existing && !['NOT_CREATED', 'CREATE_FAILED'].includes(existing.status)) return existing;
 
@@ -136,7 +190,8 @@ async function ensureTemplate(shopDomain, key) {
   if (!account || !account.wabaId || !token) return existing || null;
 
   try {
-    const created = await cloud.createTemplate({ wabaId: account.wabaId, accessToken: token, body: T.createBody(def) });
+    const body = await createBodyFor(def, token);
+    const created = await cloud.createTemplate({ wabaId: account.wabaId, accessToken: token, body });
     await saveFromMeta(shop, def, { ...created, status: created.status || 'PENDING' });
   } catch (err) {
     if (!(err instanceof cloud.WhatsAppApiError)) throw err;
@@ -167,6 +222,7 @@ async function ensureTemplate(shopDomain, key) {
  */
 async function resetTemplates(shopDomain) {
   const res = await WhatsAppTemplate.deleteMany({ shopDomain: lower(shopDomain) });
+  await custom.resetCustom(shopDomain); // W8: the seller's versions were in the old account too
   return res.deletedCount || 0;
 }
 
@@ -181,7 +237,7 @@ async function syncTemplates(shopDomain, { force = false, now = new Date() } = {
   if (!account || !account.wabaId || !token) return 0;
   let updated = 0;
   for (const row of due) {
-    const def = T.ALL_TEMPLATES[row.key];
+    const def = T.defFor(row.key);
     if (!def) continue;
     try {
       const metaRows = await cloud.getTemplatesByName({ wabaId: account.wabaId, accessToken: token, name: def.name });
@@ -213,8 +269,13 @@ async function applyTemplateStatusEvent(wabaId, value) {
   const name = value.message_template_name;
   const status = typeof value.event === 'string' ? value.event.toUpperCase() : null;
   if (typeof name !== 'string' || !status || !/^[A-Z_]{3,40}$/.test(status)) return 0;
-  const def = Object.values(T.ALL_TEMPLATES).find((d) => d.name === name);
-  if (!def) return 0; // not one of ours
+  const def = T.defByName(name);
+  if (!def) {
+    // W8: one of the seller's own versions, or not ours at all.
+    if (!/^srb_[a-z_]+_c\d+$/.test(name)) return 0;
+    const shops = await WhatsAppAccount.distinct('shopDomain', { wabaId });
+    return custom.applyCustomStatusEvent(shops, name, status, value);
+  }
   if (value.message_template_language && value.message_template_language !== def.language) return 0;
   const shops = await WhatsAppAccount.distinct('shopDomain', { wabaId });
   if (!shops.length) return 0;
@@ -242,7 +303,9 @@ async function templateSummary(shopDomain) {
   const rows = await WhatsAppTemplate.find({ shopDomain: lower(shopDomain) }).select('key status reason category').lean();
   const out = {};
   for (const def of Object.values(T.TEMPLATES)) {
-    const r = rows.find((x) => x.key === def.key);
+    // W8: an approved library version sends while ours waits for Meta.
+    const lib = def.libraryKey && T.defFor(def.libraryKey) ? rows.find((x) => x.key === def.libraryKey && x.status === 'APPROVED') : null;
+    const r = lib || rows.find((x) => x.key === def.key);
     out[def.setting] = r
       ? { status: r.status, reason: r.reason || null, category: r.category || def.category }
       : { status: 'NOT_CREATED', reason: null, category: def.category };
@@ -252,7 +315,6 @@ async function templateSummary(shopDomain) {
 
 // ---------------------------------------------------------------- queue
 
-/** Switch on + connected + template approved -> { account, template }, else null. */
 /**
  * Phase W4d: the template for the seller's "Send test": one of ours that Meta APPROVED in the seller's WABA
  * (order confirmation first), with sample values. null while Meta has approved none.
@@ -273,13 +335,36 @@ async function testTemplate(shopDomain) {
   return null;
 }
 
+/**
+ * Switch on + connected + a template approved -> { account, template, imageTemplate, imageRow }, else null.
+ * `template`: the APPROVED text template or null. Cart reminder (W7): `imageTemplate` is v2 when APPROVED,
+ * `imageRow` the v2 row in any state (null: never asked for); either template approved makes it ready.
+ */
 async function readyFor(shopDomain, kind) {
   const def = T.TEMPLATES[kind];
   if (!def) return null;
   const account = await WhatsAppAccount.findOne({ shopDomain, status: 'connected' }).select('messages').lean();
   if (!account || !account.messages || !account.messages[def.setting]) return null;
-  const template = await WhatsAppTemplate.findOne({ shopDomain, key: kind, status: 'APPROVED' }).lean();
-  return template ? { account, template } : null;
+  const libDef = def.libraryKey ? T.defFor(def.libraryKey) : null;
+  const keys = [kind, def.imageKey, libDef && libDef.key].filter(Boolean);
+  const [rows, mine] = await Promise.all([
+    WhatsAppTemplate.find({ shopDomain, key: { $in: keys } }).lean(),
+    custom.activeCustom(shopDomain, kind),
+  ]);
+  const approved = (key) => rows.find((r) => r.key === key && r.status === 'APPROVED') || null;
+  const template = approved(kind);
+  const imageTemplate = def.imageKey ? approved(def.imageKey) : null;
+  const libraryRow = libDef ? approved(libDef.key) : null;
+  if (!template && !imageTemplate && !libraryRow && !mine) return null;
+  const imageRow = def.imageKey ? rows.find((r) => r.key === def.imageKey) || null : null;
+  return {
+    account,
+    template,
+    imageTemplate,
+    imageRow,
+    library: libraryRow ? { row: libraryRow, def: libDef } : null, // W8
+    custom: mine || null, // W8: the seller's approved version
+  };
 }
 
 function hasConsent(shopDomain, phone) {
@@ -330,6 +415,8 @@ async function queueOrderConfirmation(shopDomain, order) {
         $setOnInsert: {
           phone,
           vars: T.orderVars(order, store, shop),
+          values: T.orderValues(order, store, shop), // W8
+          productId: T.cartProductId(order), // W8: a seller's version may carry the product photo
           sendAfter: now,
           status: 'queued',
           attempts: 0,
@@ -368,7 +455,15 @@ async function queueAbandonedCart(shopDomain, checkout) {
     await WhatsAppOutbox.updateOne(
       { shopDomain: shop, kind: 'abandoned_cart', refId: token, status: 'queued' },
       {
-        $set: { phone, cartToken, vars: T.cartVars(checkout, store, shop), sendAfter: new Date(now.getTime() + CART_DELAY_MS), updatedAt: now },
+        $set: {
+          phone,
+          cartToken,
+          vars: T.cartVars(checkout, store, shop),
+          values: T.cartValues(checkout, store, shop), // W8
+          productId: T.cartProductId(checkout), // W7: its photo is looked up at send time
+          sendAfter: new Date(now.getTime() + CART_DELAY_MS),
+          updatedAt: now,
+        },
         $setOnInsert: { attempts: 0, createdAt: now },
       },
       { upsert: true }
@@ -419,6 +514,79 @@ async function defer(row, ms, reason, now, { refundAttempt = false } = {}) {
   return 'deferred';
 }
 
+// W7: ask Meta for the photo template when this seller has none yet (sellers who were sending v1 before W7),
+// or Meta refused it a day ago or more. One deleted in WhatsApp Manager (NOT_CREATED) is left alone.
+function imageTemplateDue(imageRow, now) {
+  if (!imageRow) return true;
+  if (imageRow.status !== 'CREATE_FAILED') return false;
+  return !imageRow.lastSyncedAt || now - new Date(imageRow.lastSyncedAt) >= IMAGE_TEMPLATE_RETRY_MS;
+}
+
+async function askForImageTemplate(shopDomain, deps) {
+  try {
+    await deps.addImageTemplate(shopDomain);
+  } catch (err) {
+    console.error(`[whatsapp-auto] photo template request failed for ${shopDomain}: ${err.message}`);
+  }
+}
+
+// The first product's photo as a header link, or null (no product, lookup failed, not an https jpg/png).
+async function productPhoto(row, deps) {
+  if (!row.productId) return null;
+  let raw = null;
+  try {
+    raw = await deps.productImage(row.shopDomain, row.productId);
+  } catch {
+    raw = null;
+  }
+  return T.headerImageUrl(raw);
+}
+
+// W7: v2 with the cart product's photo as its header, or null (v2 not approved, no product, no usable photo).
+async function photoTemplate(row, ready, deps) {
+  if (!ready.imageTemplate) return null;
+  const image = await productPhoto(row, deps);
+  if (!image) return null;
+  return {
+    name: ready.imageTemplate.name,
+    language: ready.imageTemplate.language,
+    components: T.sendComponents(row.vars, { image }),
+  };
+}
+
+// W8: the seller's approved version, or null when it can't be filled (old row, missing photo or offer image).
+async function customTemplate(row, mine, deps) {
+  if (!mine || !row.values) return null;
+  let image = null;
+  if (mine.header === 'product') image = await productPhoto(row, deps);
+  if (mine.header === 'offer') image = T.headerImageUrl(mine.offerImageUrl);
+  if (mine.header !== 'none' && !image) return null;
+  const components = T.namedComponents(mine.fields, row.values, { image });
+  return components ? { name: mine.name, language: mine.language, components } : null;
+}
+
+// W8: the library version, or null.
+function libraryTemplate(row, library) {
+  if (!library || !row.values) return null;
+  const components = T.namedComponents(library.def.library.params, row.values);
+  return components ? { name: library.row.name, language: library.row.language, components } : null;
+}
+
+/** What goes out: the seller's version, the library one, ours with the photo (cart), ours. null: nothing fits. */
+async function pickTemplate(row, ready, deps) {
+  const mine = await customTemplate(row, ready.custom, deps);
+  if (mine) return mine;
+  const lib = libraryTemplate(row, ready.library);
+  if (lib) return lib;
+  if (row.kind === 'abandoned_cart') {
+    const withPhoto = await photoTemplate(row, ready, deps);
+    if (withPhoto) return withPhoto;
+  }
+  return ready.template
+    ? { name: ready.template.name, language: ready.template.language, components: T.sendComponents(row.vars) }
+    : null;
+}
+
 async function sendOne(row, now, deps) {
   const store = await Store.findOne({ shopDomain: row.shopDomain })
     .select('timezone quietHours suspended subscriptionStatus isInternal')
@@ -433,13 +601,17 @@ async function sendOne(row, now, deps) {
     const recovered = await AbandonedCustomer.exists({ shopDomain: row.shopDomain, sessionId: { $in: tokens }, status: 'recovered' });
     if (recovered) return finish(row, 'skipped', 'order_placed');
     if (deps.isQuietNow(store, now)) return defer(row, QUIET_RETRY_MS, 'quiet_hours', now, { refundAttempt: true });
+    if (imageTemplateDue(ready.imageRow, now)) await askForImageTemplate(row.shopDomain, deps);
   }
+  // Only image versions approved and no usable image: an image template never goes out without its header.
+  const template = await pickTemplate(row, ready, deps);
+  if (!template) return finish(row, 'skipped', 'no_image');
 
   const result = await deps.sendWhatsAppTemplate({
     shopDomain: row.shopDomain,
     to: row.phone,
     kind: row.kind,
-    template: { name: ready.template.name, language: ready.template.language, components: T.sendComponents(row.vars) },
+    template,
   });
   if (result.sent) return finish(row, 'sent', null, { wamid: result.wamid || null });
   const code = Number(result.errorCode);
@@ -452,7 +624,14 @@ async function sendOne(row, now, deps) {
 
 /** Poller step: send due rows. -> { sent, skipped, failed, deferred } */
 async function processWhatsAppOutbox(now = new Date(), overrides = {}) {
-  const deps = { sendWhatsAppTemplate: sender.sendWhatsAppTemplate, isQuietNow, ...overrides };
+  const deps = {
+    sendWhatsAppTemplate: sender.sendWhatsAppTemplate,
+    isQuietNow,
+    productImage: (shop, productId) => fetchProductImageWithTimeout(shop, productId, IMAGE_LOOKUP_MS),
+    addImageTemplate: (shop) => ensureOne(lower(shop), T.CART_IMAGE),
+    syncPendingCustom: custom.syncPendingCustom, // W8: a seller's version Meta decided on without a webhook
+    ...overrides,
+  };
   const summary = { sent: 0, skipped: 0, failed: 0, deferred: 0 };
   await WhatsAppOutbox.updateMany(
     { status: 'sending', claimedAt: { $lt: new Date(now.getTime() - STUCK_MS) } },
@@ -462,6 +641,11 @@ async function processWhatsAppOutbox(now = new Date(), overrides = {}) {
     { status: 'queued', createdAt: { $lt: new Date(now.getTime() - MAX_QUEUE_AGE_MS) } },
     { $set: { status: 'skipped', reason: 'expired', updatedAt: now } }
   );
+  try {
+    await deps.syncPendingCustom(now);
+  } catch (err) {
+    console.error(`[whatsapp-auto] custom template check failed: ${err.message}`);
+  }
   for (let i = 0; i < BATCH; i += 1) {
     const row = await WhatsAppOutbox.findOneAndUpdate(
       { status: 'queued', sendAfter: { $lte: now } },
@@ -496,5 +680,7 @@ module.exports = {
   queueAbandonedCart,
   cancelCartReminders,
   processWhatsAppOutbox,
-  _internals: { readyFor, consentedPhone, TRANSIENT_CODES },
+  _internals: { readyFor, consentedPhone, imageTemplateDue, TRANSIENT_CODES },
+  // W8: for services/whatsappCustom (loaded lazily there).
+  _shared: { connectedAccount, tokenOf, markTokenInvalid, plainReason, exampleBytes },
 };
