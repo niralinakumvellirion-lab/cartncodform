@@ -183,6 +183,28 @@ describe('account changes', () => {
     expect(acc).toMatchObject({ status: 'disconnected', accessTokenEnc: null });
   });
 
+  test('account_review_update APPROVED marks a held number for registration (phase W4d)', async () => {
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    await WhatsAppAccount.updateOne({ shopDomain: SHOP }, { $set: { status: 'in_review', reviewStatus: 'PENDING' } });
+    const body = {
+      object: 'whatsapp_business_account',
+      entry: [{ id: WABA, changes: [{ field: 'account_review_update', value: { decision: 'APPROVED' } }] }],
+    };
+    expect((await post(body)).status).toBe(200);
+    const acc = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(acc).toMatchObject({ status: 'in_review', reviewStatus: 'APPROVED', registerAsap: true });
+    expect(acc.reviewCheckAt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
+  test('account_review_update leaves a connected number alone', async () => {
+    const body = {
+      object: 'whatsapp_business_account',
+      entry: [{ id: WABA, changes: [{ field: 'account_review_update', value: { decision: 'REJECTED' } }] }],
+    };
+    expect((await post(body)).status).toBe(200);
+    expect((await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean()).status).toBe('connected');
+  });
+
   test('message_template_status_update saves Meta review of our template (phase W3)', async () => {
     const WhatsAppTemplate = require('../models/WhatsAppTemplate');
     await WhatsAppTemplate.create({ shopDomain: SHOP, key: 'order_confirmation', name: 'srb_order_confirmation_v1', language: 'en', status: 'PENDING' });

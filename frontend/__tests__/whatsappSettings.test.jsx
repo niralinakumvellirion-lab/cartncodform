@@ -57,6 +57,7 @@ describe('whatsappSummary', () => {
     expect(whatsappSummary(CONNECTED)).toBe('Connected · +1 555-645-8925 · 1 of 2 messages on');
     expect(whatsappSummary(NOT_CONNECTED)).toBe('Not connected · send from your own WhatsApp Business number');
     expect(whatsappSummary({ available: true, account: { status: 'error' } })).toBe('Needs attention · connect again');
+    expect(whatsappSummary({ available: true, account: { status: 'in_review' } })).toBe('Meta is reviewing your WhatsApp account');
     expect(whatsappSummary({ available: true, account: { status: 'needs_code', verify: { phone: '+91 •••• 6322', codeSent: true } } }))
       .toBe('Needs attention · verify your number');
   });
@@ -227,7 +228,6 @@ describe('templateStatusText', () => {
 
 describe('WhatsAppSettingsCard: verify the number with an SMS code (phase W4c)', () => {
   const ES = { appId: '2205743563355364', configId: '29556832653958576', graphVersion: 'v25.0', redirectUri: 'https://app.shopireachboost.com/whatsapp-connected' };
-  const REG_FAILED = 'Meta did not finish setting up this number (error 100). Connect again.';
   function waiting(verify, status = 'needs_code', extra = {}) {
     return {
       ...NOT_CONNECTED,
@@ -240,12 +240,12 @@ describe('WhatsAppSettingsCard: verify the number with an SMS code (phase W4c)',
     jest.useRealTimers();
   });
 
-  it('the failed number from before offers Send code instead of the error banner', async () => {
+  it('a number whose code could not be sent offers Send code, with no error banner', async () => {
     const reload = jest.fn().mockResolvedValue();
     render(
       <WhatsAppSettingsCard
         shop={SHOP}
-        data={waiting({ phone: '+91 •••• 6322', codeSent: false, codeSentAt: null }, 'error', { lastError: REG_FAILED })}
+        data={waiting({ phone: '+91 •••• 6322', codeSent: false, codeSentAt: null })}
         reload={reload}
         setData={jest.fn()}
       />
@@ -341,5 +341,28 @@ describe('WhatsAppSettingsCard: verify the number with an SMS code (phase W4c)',
       />
     );
     expect(screen.getByRole('button', { name: 'Resend code' })).toBeInTheDocument();
+  });
+});
+
+describe("WhatsAppSettingsCard: Meta is reviewing the new WhatsApp account (phase W4d)", () => {
+  const ES = { appId: '2205743563355364', configId: '29556832653958576', graphVersion: 'v25.0', redirectUri: 'https://app.shopireachboost.com/whatsapp-connected' };
+  const held = {
+    ...NOT_CONNECTED,
+    embeddedSignup: ES,
+    account: { status: 'in_review', displayPhoneNumber: '+91 98988 16322', lastError: null, connectedVia: 'embedded_signup' },
+  };
+
+  it('one line and Connect a different number: no Send code, no banner, no Connect again', () => {
+    render(<WhatsAppSettingsCard shop={SHOP} data={held} reload={jest.fn()} setData={jest.fn()} />);
+    expect(screen.getByText('Meta is reviewing your WhatsApp account')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Connect a different number' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send code' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Connect WhatsApp' })).toBeNull();
+    expect(screen.queryByText('WhatsApp stopped sending')).toBeNull();
+    expect(screen.queryByText(/Connect again/)).toBeNull();
+    expect(screen.queryByText('Connect your WhatsApp number')).toBeNull();
+    expect(screen.queryByText(/Log in with Facebook/)).toBeNull();
+    expect(screen.queryByText(/Connect with an access token instead/)).toBeNull();
+    expect(screen.queryByText(/Automatic messages/)).toBeNull();
   });
 });

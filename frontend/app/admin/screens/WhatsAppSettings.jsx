@@ -120,12 +120,16 @@ export function whatsappCaptureHelp(data) {
 }
 
 /** One-line summary for the Settings section header. */
+// Phase W4d: Meta holds the new WhatsApp account for review; the backend registers the number once Meta clears it.
+const REVIEW_TEXT = 'Meta is reviewing your WhatsApp account';
+
 export function whatsappSummary(data) {
   if (!data || !data.available) return '';
   const a = data.account || {};
   const expiry = tokenExpiryNote(a);
   if (expiry && expiry.ended) return 'Needs attention · connect again';
   if (a.verify) return 'Needs attention · verify your number';
+  if (a.status === 'in_review') return REVIEW_TEXT;
   if (a.status === 'connected') {
     const on = LIVE_TYPES.filter((m) => data.messages && data.messages[m.key]).length;
     return `Connected · ${a.displayPhoneNumber || a.verifiedName || 'your number'} · ${on} of ${LIVE_TYPES.length} messages on`;
@@ -384,6 +388,7 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
   const expiry = tokenExpiryNote(account);
   // Phase W4c: the number waits for its SMS code (or its registration failed and a code can fix it).
   const verify = !connected && account.verify ? account.verify : null;
+  const review = account.status === 'in_review';
   const failed = account.status === 'error' && !verify;
 
   async function toggle(key) {
@@ -447,7 +452,9 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
 
   const statusText = connected
     ? `Connected: ${account.displayPhoneNumber || 'your number'}${account.verifiedName ? ` (${account.verifiedName})` : ''}`
-    : verify
+    : review
+      ? REVIEW_TEXT
+      : verify
       ? 'Not connected yet'
       : failed
         ? 'Needs attention'
@@ -562,7 +569,13 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
         </>
       ) : null}
 
-      {!connected && es ? (
+      {review && es ? (
+        <div className="wa-block">
+          <ConnectWhatsAppButton shop={shop} config={es} onDone={reload} primary={false} label="Connect a different number" />
+        </div>
+      ) : null}
+
+      {!connected && !review && es ? (
         <div className="wa-block">
           <h3 className="wa-h">Connect your WhatsApp number</h3>
           {verify ? (

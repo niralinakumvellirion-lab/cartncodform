@@ -119,3 +119,17 @@ Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook
   contacts to us; we only send order and cart messages.
 - On these numbers: 20 messages a second; broadcast lists read-only; disappearing messages, view-once and
   live location off; group chats not shared. Messages the seller sends from the phone app stay free.
+
+## W4c / W4d: number code and Meta's review hold
+- W4c: a number Meta's popup did not verify (`code_verification_status` not VERIFIED, or register 133006)
+  gets an SMS code: `needs_code`, then `verify-code` / `resend-code` (30 s apart, 5 a day, 5 tries a code).
+- W4d: Meta can hold a new WhatsApp account made in a new portfolio (`account_review_status` PENDING /
+  DEFERRED); its number cannot register (#100 "Phone not linked to WABA - Unverified WABA", in the seller's
+  Facebook language). Unverified businesses can register normally (2 numbers, 250 a day), so this is a review
+  hold, not a verification rule. Such a connection is saved `in_review` (token and PIN kept). The card says
+  "Meta is reviewing your WhatsApp account".
+- The poller (`services/whatsappRegistration.js`) reads the review hourly and registers once Meta stops
+  holding: on the next tick after the `account_review_update` webhook says APPROVED, otherwise at most every
+  8 h and 6 times in 72 h (Meta allows 10). REJECTED fails with a plain text; 133016 waits a day.
+- Owner step in Meta: App Dashboard > WhatsApp > Configuration > Webhook fields: subscribe
+  `account_review_update`. Without it the hourly poller still registers the number, only later.

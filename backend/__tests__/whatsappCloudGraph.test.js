@@ -5,6 +5,7 @@ const axios = require('axios');
 const {
   getWabaPhoneNumber, listPhoneNumbers, subscribeApp, exchangeCode, debugToken, registerPhone, WhatsAppApiError,
   getPhoneNumberPlatform, getCodeVerificationStatus, requestVerificationCode, verifyPhoneCode, metaText,
+  getWabaReviewStatus,
 } = require('../utils/whatsappCloud');
 
 const WABA = '1920206902685580';
@@ -321,5 +322,22 @@ describe('number verification helpers (phase W4c)', () => {
     await expect(verifyPhoneCode({ phoneNumberId: PNID, accessToken: 'tok', code: '12345a' })).rejects.toThrow(WhatsAppApiError);
     expect(axios.get).not.toHaveBeenCalled();
     expect(axios.post).not.toHaveBeenCalled();
+  });
+});
+
+describe('account review helper (phase W4d)', () => {
+  test("getWabaReviewStatus reads the WhatsApp account's review status", async () => {
+    axios.get.mockResolvedValueOnce({ data: { id: WABA, account_review_status: 'pending' } });
+    await expect(getWabaReviewStatus({ wabaId: WABA, accessToken: 'tok' })).resolves.toBe('PENDING');
+    const [url, opts] = axios.get.mock.calls[0];
+    expect(url).toBe(`https://graph.facebook.com/v25.0/${WABA}`);
+    expect(opts.params).toEqual({ fields: 'account_review_status' });
+    expect(opts.headers).toEqual({ Authorization: 'Bearer tok' });
+    axios.get.mockResolvedValueOnce({ data: { id: WABA } });
+    await expect(getWabaReviewStatus({ wabaId: WABA, accessToken: 'tok' })).resolves.toBeNull();
+    axios.get.mockRejectedValueOnce({ response: { status: 400, data: { error: { code: 100, message: 'Unknown field' } } } });
+    await expect(getWabaReviewStatus({ wabaId: WABA, accessToken: 'tok' })).rejects.toMatchObject({ code: 100 });
+    await expect(getWabaReviewStatus({ wabaId: 'x', accessToken: 'tok' })).rejects.toBeInstanceOf(WhatsAppApiError);
+    await expect(getWabaReviewStatus({ wabaId: WABA, accessToken: '' })).rejects.toBeInstanceOf(WhatsAppApiError);
   });
 });

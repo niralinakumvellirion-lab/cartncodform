@@ -1317,6 +1317,12 @@ async function runPollerTick() {
     console.error('[whatsapp-auto] outbox error (poller tick):', err.message);
   }
   try {
+    // Phase W4d: numbers whose new WhatsApp account Meta holds for review register once Meta clears it.
+    await require('./services/whatsappRegistration').processReviewHolds();
+  } catch (err) {
+    console.error('[whatsapp-cloud] review hold check failed (poller tick):', err.message);
+  }
+  try {
     // Phase AR8: COD form orders become real Shopify orders (draft order completed as payment pending).
     await require('./services/codShopifyOrder').processCodShopifyOrders();
   } catch (err) {

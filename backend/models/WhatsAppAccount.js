@@ -21,14 +21,23 @@ const WhatsAppAccountSchema = new mongoose.Schema({
   registrationPinEnc: { type: String, default: null },
 
   // needs_code (phase W4c): Meta did not verify the number in its popup; we texted a code and wait for the
-  // seller to type it in. Nothing sends until it is 'connected'.
+  // seller to type it in. in_review (phase W4d): Meta holds the new WhatsApp account for review, so the
+  // number cannot be registered yet; the poller registers it once Meta clears it. Nothing sends until it is
+  // 'connected'.
   status: {
     type: String,
-    enum: ['connected', 'disconnected', 'error', 'needs_code'],
+    enum: ['connected', 'disconnected', 'error', 'needs_code', 'in_review'],
     default: 'disconnected',
     index: true,
   },
   lastError: { type: String, default: null },
+  // Phase W4d: Meta's last account_review_status (APPROVED / PENDING / DEFERRED / REJECTED, UNKNOWN when it did
+  // not say), when the poller looks again, our /register calls of the last 72 h (Meta allows 10), and whether
+  // Meta's APPROVED webhook asked for a register on the next tick.
+  reviewStatus: { type: String, default: null },
+  reviewCheckAt: { type: Date, default: null },
+  registerTries: { type: [Date], default: undefined },
+  registerAsap: { type: Boolean, default: false },
   // Phase W4c: the last code we asked Meta to text, the sends of the last 24 hours (limit 5) and the wrong
   // tries on the current code (limit 5). The code itself is never stored.
   codeSentAt: { type: Date, default: null },

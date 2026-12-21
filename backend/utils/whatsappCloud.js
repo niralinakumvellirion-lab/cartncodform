@@ -321,6 +321,27 @@ async function getCodeVerificationStatus({ phoneNumberId, accessToken }) {
 }
 
 /** Phase W4c: Meta texts (SMS) a verification code to the business number. Returns true on success. */
+/**
+ * Phase W4d: Meta's review of the WhatsApp Business Account: APPROVED, PENDING, DEFERRED or REJECTED. A new
+ * account in a new portfolio can be held (PENDING/DEFERRED) and "cannot be used with our APIs" until Meta clears
+ * it, so registering its number fails. null when Meta does not say.
+ */
+async function getWabaReviewStatus({ wabaId, accessToken }) {
+  if (!GRAPH_ID_RE.test(String(wabaId || ''))) throw new WhatsAppApiError(null, 'invalid id');
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  try {
+    const { data } = await axios.get(`${GRAPH_URL}/${graphVersion()}/${wabaId}`, {
+      params: { fields: 'account_review_status' },
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 15000,
+    });
+    const s = data && data.account_review_status;
+    return typeof s === 'string' && /^[A-Za-z_]{1,40}$/.test(s) ? s.toUpperCase() : null;
+  } catch (err) {
+    throw graphError(err);
+  }
+}
+
 async function requestVerificationCode({ phoneNumberId, accessToken, language = 'en' }) {
   if (!GRAPH_ID_RE.test(String(phoneNumberId || ''))) throw new WhatsAppApiError(null, 'invalid id');
   if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
@@ -402,6 +423,7 @@ module.exports = {
   debugToken,
   registerPhone,
   getCodeVerificationStatus,
+  getWabaReviewStatus,
   requestVerificationCode,
   verifyPhoneCode,
   metaText,
