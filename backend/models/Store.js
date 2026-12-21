@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { sealToken, openToken, openTokenFields } = require('../utils/tokenCrypto');
 
 const storeSchema = new mongoose.Schema({
   shopDomain: {
@@ -8,9 +9,12 @@ const storeSchema = new mongoose.Schema({
     trim: true,
     lowercase: true,
   },
+  // Shopify tokens are saved encrypted (utils/tokenCrypto.js, phase 125): set seals, get opens.
   accessToken: {
     type: String,
     required: true,
+    set: sealToken,
+    get: openToken,
   },
   ownerEmail: {
     type: String,
@@ -290,7 +294,7 @@ const storeSchema = new mongoose.Schema({
   // (see /api/auth/refresh-token). Preferred over the offline `accessToken`
   // when present and unexpired, since it reflects whatever scopes the
   // merchant currently has approved. Falls back to `accessToken` once expired.
-  onlineAccessToken: { type: String, default: null },
+  onlineAccessToken: { type: String, default: null, set: sealToken, get: openToken },
   onlineTokenExpiresAt: { type: Date, default: null },
 
   // --- expiring offline token: Shopify's newer offline access tokens carry
@@ -299,7 +303,7 @@ const storeSchema = new mongoose.Schema({
   // gets). Populated alongside `accessToken` at OAuth callback time.
   accessTokenExpiresAt: { type: Date, default: null },
   // Refresh pair for the expiring offline token (90-day refresh token).
-  refreshToken: { type: String, default: null },
+  refreshToken: { type: String, default: null, set: sealToken, get: openToken },
   refreshTokenExpiresAt: { type: Date, default: null },
 
   installedAt: {
@@ -318,6 +322,13 @@ const storeSchema = new mongoose.Schema({
   suspendedReason: { type: String,  default: null },
   suspendedNote:   { type: String,  default: null, maxlength: 500 },
   suspendedBy:     { type: String,  default: null }, // staff email
+});
+
+// .lean() results skip getters: open the token fields there too, so every caller gets the plain token.
+storeSchema.post(['find', 'findOne', 'findOneAndUpdate', 'findOneAndReplace', 'findOneAndDelete'], function openLean(res) {
+  if (!res || !this.mongooseOptions().lean) return;
+  if (Array.isArray(res)) res.forEach(openTokenFields);
+  else openTokenFields(res);
 });
 
 module.exports = mongoose.model('Store', storeSchema);
