@@ -367,3 +367,55 @@ describe('slow registration (phase W4d)', () => {
     await expect(getPhoneNumberStatus({ phoneNumberId: 'x', accessToken: 'tok' })).rejects.toBeInstanceOf(WhatsAppApiError);
   });
 });
+
+describe('uploadTemplateMedia (phase W7: example image for an IMAGE header)', () => {
+  const { uploadTemplateMedia } = require('../utils/whatsappCloud');
+  const APP = '2205743563355364';
+  const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+  const args = (extra = {}) => ({ appId: APP, accessToken: 'tok', fileName: 'cart-image-example.jpg', fileType: 'image/jpeg', bytes, ...extra });
+
+  test('starts an upload session on the app, sends the bytes, returns the handle', async () => {
+    axios.post
+      .mockResolvedValueOnce({ data: { id: 'upload:MTphdHRhY2g6abc?sig=ARx' } })
+      .mockResolvedValueOnce({ data: { h: '4::aW1hZ2UvanBlZw==:ARZ' } });
+    await expect(uploadTemplateMedia(args())).resolves.toBe('4::aW1hZ2UvanBlZw==:ARZ');
+
+    const [url1, body1, opts1] = axios.post.mock.calls[0];
+    expect(url1).toBe(`https://graph.facebook.com/v25.0/${APP}/uploads`);
+    expect(body1).toBeNull();
+    expect(opts1.params).toEqual({ file_name: 'cart-image-example.jpg', file_length: bytes.length, file_type: 'image/jpeg' });
+    expect(opts1.headers.Authorization).toBe('OAuth tok');
+
+    const [url2, body2, opts2] = axios.post.mock.calls[1];
+    expect(url2).toBe('https://graph.facebook.com/v25.0/upload:MTphdHRhY2g6abc?sig=ARx');
+    expect(body2).toBe(bytes);
+    expect(opts2.headers).toMatchObject({ Authorization: 'OAuth tok', file_offset: '0', 'Content-Type': 'image/jpeg' });
+    // The token never goes in a URL or query string.
+    expect(`${url1} ${JSON.stringify(opts1.params)} ${url2}`).not.toContain('tok');
+  });
+
+  test('refuses a missing app id, odd files and types before calling Meta', async () => {
+    await expect(uploadTemplateMedia(args({ appId: '' }))).rejects.toThrow('Meta app id missing');
+    await expect(uploadTemplateMedia(args({ accessToken: '' }))).rejects.toThrow(WhatsAppApiError);
+    await expect(uploadTemplateMedia(args({ fileType: 'image/webp' }))).rejects.toThrow(WhatsAppApiError);
+    await expect(uploadTemplateMedia(args({ fileName: '../x.jpg' }))).rejects.toThrow(WhatsAppApiError);
+    await expect(uploadTemplateMedia(args({ bytes: Buffer.alloc(0) }))).rejects.toThrow(WhatsAppApiError);
+    await expect(uploadTemplateMedia(args({ bytes: Buffer.alloc(5 * 1024 * 1024 + 1) }))).rejects.toThrow(WhatsAppApiError);
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  test("passes on Meta's error, and fails without a session or a handle", async () => {
+    axios.post.mockRejectedValueOnce({ response: { status: 400, data: { error: { code: 100, message: 'Invalid parameter' } } } });
+    await expect(uploadTemplateMedia(args())).rejects.toMatchObject({ code: 100 });
+
+    axios.post.mockResolvedValueOnce({ data: {} });
+    await expect(uploadTemplateMedia(args())).rejects.toThrow('upload session not started');
+
+    axios.post.mockResolvedValueOnce({ data: { id: 'upload:abc' } }).mockResolvedValueOnce({ data: {} });
+    await expect(uploadTemplateMedia(args())).rejects.toThrow('upload returned no handle');
+
+    axios.post.mockResolvedValueOnce({ data: { id: 'upload:abc' } })
+      .mockRejectedValueOnce({ response: { status: 403, data: { error: { code: 200, message: 'Permissions error' } } } });
+    await expect(uploadTemplateMedia(args())).rejects.toMatchObject({ code: 200 });
+  });
+});

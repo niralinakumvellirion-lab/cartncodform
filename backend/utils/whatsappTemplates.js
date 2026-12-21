@@ -30,10 +30,26 @@ const TEMPLATES = {
       'Hi {{1}}, you left {{2}} in your cart at {{3}}. ' +
       'You can finish your order here: {{4}} (your items are saved).',
     example: ['Priya', 'Blue Cotton Kurta', 'Demo Store', 'https://demo-store.myshopify.com/cart'],
+    imageKey: 'abandoned_cart_image', // phase W7: the same reminder with the product photo on top
   },
 };
 
 const KEYS = Object.keys(TEMPLATES);
+
+// Phase W7: the cart reminder with the photo of the cart's first product as an IMAGE header. Same words as v1.
+// Not in TEMPLATES (no switch of its own): it rides on the abandonedCart switch. It only ever goes out with a
+// photo; a cart without a usable photo, or a seller whose v2 Meta hasn't approved yet, gets v1.
+// `headerExample` is the image Meta reviews at creation (uploaded with the Resumable Upload API).
+const CART_IMAGE = {
+  key: 'abandoned_cart_image',
+  name: 'srb_abandoned_cart_v2',
+  language: 'en',
+  category: 'MARKETING',
+  header: 'IMAGE',
+  body: TEMPLATES.abandoned_cart.body,
+  example: TEMPLATES.abandoned_cart.example,
+  headerExample: { file: 'cart-image-example.jpg', type: 'image/jpeg' },
+};
 
 // Phase W6a: the COD form OTP, sent from the seller's number. A Meta AUTHENTICATION template: WhatsApp sets
 // the text ("<code> is your verification code." + security line + expiry line); we add a copy-code button.
@@ -47,10 +63,13 @@ const COD_OTP = {
 };
 
 // Every template the app creates in a seller's WABA, by key.
-const ALL_TEMPLATES = { ...TEMPLATES, [COD_OTP.key]: COD_OTP };
+const ALL_TEMPLATES = { ...TEMPLATES, [CART_IMAGE.key]: CART_IMAGE, [COD_OTP.key]: COD_OTP };
 
-/** Graph API body for POST /{waba}/message_templates. */
-function createBody(def) {
+/**
+ * Graph API body for POST /{waba}/message_templates. An IMAGE header template needs `headerHandle`: the handle
+ * of its uploaded example image (whatsappCloud.uploadTemplateMedia).
+ */
+function createBody(def, { headerHandle } = {}) {
   if (def.category === 'AUTHENTICATION') {
     return {
       name: def.name,
@@ -64,15 +83,16 @@ function createBody(def) {
       ],
     };
   }
-  return {
-    name: def.name,
-    language: def.language,
-    category: def.category,
-    components: [
-      { type: 'BODY', text: def.body, example: { body_text: [def.example] } },
-      { type: 'FOOTER', text: FOOTER },
-    ],
-  };
+  const components = [];
+  if (def.header === 'IMAGE') {
+    if (typeof headerHandle !== 'string' || !headerHandle) throw new Error(`${def.name} needs an uploaded example image`);
+    components.push({ type: 'HEADER', format: 'IMAGE', example: { header_handle: [headerHandle] } });
+  }
+  components.push(
+    { type: 'BODY', text: def.body, example: { body_text: [def.example] } },
+    { type: 'FOOTER', text: FOOTER }
+  );
+  return { name: def.name, language: def.language, category: def.category, components };
 }
 
 /** One plain-text template parameter: no newlines/tabs, single spaces, trimmed, capped. */
@@ -167,9 +187,45 @@ function testVars(key, store, shopDomain) {
   return ['there', '#TEST', name, formatMoney(1, currency)];
 }
 
-/** Cloud API `components` for a send. */
-function sendComponents(vars) {
-  return [{ type: 'body', parameters: (vars || []).map((text) => ({ type: 'text', text: String(text) })) }];
+/**
+ * Phase W7: the product whose photo heads the cart reminder: the first named line item, the one {{2}} names
+ * (itemSummary). Shopify's checkout webhook has no image on line items, only product_id. null for a custom item.
+ */
+function cartProductId(checkout) {
+  const items = Array.isArray(checkout && checkout.line_items) ? checkout.line_items : [];
+  const first = items.find((i) => i && (i.title || i.name));
+  const id = first && first.product_id != null ? String(first.product_id) : '';
+  return /^\d{1,20}$/.test(id) ? id : null;
+}
+
+const HEADER_IMAGE_WIDTH = 1000; // px: a product photo this wide stays far under Meta's 5 MB image limit
+const HEADER_IMAGE_PATH_RE = /\.(jpe?g|png)$/i; // Meta's template image types; WebP/AVIF/GIF are left out
+
+/**
+ * Phase W7: the product photo as a template header link, or null. Meta fetches the link itself and reports a
+ * bad one only later on the status webhook (the message is lost), so only an https URL whose path ends in
+ * .jpg/.jpeg/.png passes. Shopify CDN photos get `width=1000` so a huge original is resized.
+ */
+function headerImageUrl(raw) {
+  let s = typeof raw === 'string' ? raw.trim() : '';
+  if (s.startsWith('//')) s = `https:${s}`;
+  let u;
+  try {
+    u = new URL(s);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:' || u.username || u.password || !HEADER_IMAGE_PATH_RE.test(u.pathname)) return null;
+  const shopifyCdn = u.hostname === 'cdn.shopify.com' || u.pathname.startsWith('/cdn/shop/');
+  if (shopifyCdn && !u.searchParams.has('width')) u.searchParams.set('width', String(HEADER_IMAGE_WIDTH));
+  return u.href.length <= 1000 ? u.href : null;
+}
+
+/** Cloud API `components` for a send. `image`: the header photo link of an IMAGE header template (W7). */
+function sendComponents(vars, { image } = {}) {
+  const body = { type: 'body', parameters: (vars || []).map((text) => ({ type: 'text', text: String(text) })) };
+  if (!image) return [body];
+  return [{ type: 'header', parameters: [{ type: 'image', image: { link: String(image) } }] }, body];
 }
 
 /** Cloud API `components` for the OTP: the code goes in the body and in the copy-code button. */
@@ -185,8 +241,11 @@ module.exports = {
   FOOTER,
   TEMPLATES,
   KEYS,
+  CART_IMAGE,
   COD_OTP,
   ALL_TEMPLATES,
+  cartProductId,
+  headerImageUrl,
   OTP_MINUTES,
   otpComponents,
   createBody,

@@ -11,6 +11,7 @@ const WhatsAppOutboxSchema = new mongoose.Schema({
   kind: { type: String, enum: ['order_confirmation', 'abandoned_cart'], required: true },
   refId: { type: String, required: true }, // order id, or checkout token for abandoned carts
   cartToken: { type: String, default: null }, // abandoned carts: lets orders/create cancel the reminder
+  productId: { type: String, default: null }, // abandoned carts: the first item's product, its photo heads the reminder (W7)
   phone: { type: String, required: true }, // E.164
   vars: { type: [String], default: [] }, // template body variables, plain text
   sendAfter: { type: Date, required: true },

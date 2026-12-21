@@ -19,6 +19,7 @@ Meta app: ShopiReachBoost (app ID 2205743563355364), business portfolio "Shopi R
 | W6a | COD form OTP on WhatsApp (backend): AUTHENTICATION template `srb_cod_otp_v1` (copy-code button) in the seller's WABA, sent from the seller's number, Meta bills the seller; SMS limits kept + 500 a store a day | W4, COD OTP switch on |
 | W6b | COD form: phone step first, the rest opens after the code; "Continue without code" after 30 s (order shows "Phone not verified") | W6a |
 | W6c | Admin COD OTP screen: works with WhatsApp (no SMS), shows the OTP template status and that Meta bills per OTP | W6a |
+| W7 | Cart reminder with the cart product's photo: template `srb_abandoned_cart_v2` (IMAGE header, same words), v1 stays the fallback | W3, `META_APP_ID` on Render |
 
 ## Rules
 - Every send goes through `services/whatsappSender.js`. It refuses opted-out numbers (STOP reply,
@@ -143,3 +144,17 @@ Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook
 - Send test uses one of our templates Meta approved in the seller's WABA (order confirmation first) with sample
   values (`#TEST`, 1 in the store currency). Meta's `hello_world` goes out only from Meta's test numbers (131058).
   Until one is approved the card shows "Test available once Meta approves your messages" with Send test off.
+
+## W7: cart reminder with the product photo (built, not live)
+- New template `srb_abandoned_cart_v2` (key `abandoned_cart_image`, MARKETING, `en`): IMAGE header, then the v1 body
+  and footer. No switch of its own: `ensureTemplate(shop, 'abandoned_cart')` makes v1 and v2, so switching the
+  cart reminder on and connecting WhatsApp make both. Sellers already sending v1 get v2 asked for by the poller on
+  their next cart reminder (and again a day after a failed create). A v2 deleted in WhatsApp Manager is left alone.
+- Creating v2 first uploads `backend/assets/whatsapp/cart-image-example.jpg` with Meta's Resumable Upload API
+  (`POST /{META_APP_ID}/uploads`, then `/upload:<id>`, the seller's token in the header) for `header_handle`.
+- Sending: the outbox row keeps the first named item's `product_id` (checkout webhooks carry no image). At send
+  time the poller looks up the product's photo (`utils/productImage`, 3 s cap, 24 h cache). v2 goes only when
+  Meta approved it and the photo is an https .jpg/.jpeg/.png (`width=1000` added on Shopify's CDN); otherwise
+  v1. Only v2 approved and no photo: skipped `no_image`. v2 never goes out without its header.
+- Meta reports a photo it can't fetch (131053) only on the status webhook, so the send-time URL check is strict.
+
