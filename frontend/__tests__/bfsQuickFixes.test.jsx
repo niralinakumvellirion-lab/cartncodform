@@ -34,7 +34,8 @@ describe('4.1.4 nav menu', () => {
 
 describe('3.1.1 App Bridge in <head>', () => {
   it('root layout renders AdminHead inside <head>; AdminHead has the plain (sync) App Bridge script', () => {
-    expect(fs.readFileSync(root('app/layout.js'), 'utf8')).toMatch(/<head>\s*<AdminHead \/>\s*<\/head>/);
+    // AdminHead alone in <head>; it takes the store's App Bridge key (early-access stores, phase 84a)
+    expect(fs.readFileSync(root('app/layout.js'), 'utf8')).toMatch(/<head>\s*<AdminHead(\s+\w+=\{\w+\})*\s*\/>\s*<\/head>/);
     const head = fs.readFileSync(root('app/components/AdminHead.js'), 'utf8');
     expect(head).toContain('<script src="https://cdn.shopify.com/shopifycloud/app-bridge.js" />');
     expect(head).toContain("segment !== 'admin'");

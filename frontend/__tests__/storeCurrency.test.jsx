@@ -47,9 +47,14 @@ describe('useMoney()', () => {
 });
 
 describe('screens showing real money', () => {
-  const SCREENS = ['CodOrders', 'Customers', 'Insights', 'Messages', 'Profile'];
+  const SCREENS = ['CodOrders', 'Customers', 'Messages', 'Profile'];
   it.each(SCREENS)('%s has no hard-coded ₹', (name) => {
     expect(read(`app/admin/screens/${name}.jsx`)).not.toMatch(/₹/);
+  });
+  // the dashboard: its money cards, and the shop's figures that were on the Insights page (phase 116)
+  const DASHBOARD = fs.readdirSync(path.join(__dirname, '..', 'app/admin/dashboard')).filter((f) => /\.jsx?$/.test(f));
+  it.each(DASHBOARD)('dashboard/%s has no hard-coded ₹', (file) => {
+    expect(read(`app/admin/dashboard/${file}`)).not.toMatch(/₹/);
   });
   it('Back in stock keeps ₹ only in its example hint', () => {
     const lines = read('app/admin/screens/BackInStock.jsx').split(/\r?\n/).filter((l) => l.includes('₹'));

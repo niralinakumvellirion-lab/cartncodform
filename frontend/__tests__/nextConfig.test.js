@@ -108,7 +108,7 @@ describe('next.config redirects', () => {
     const plans = rules.find((r) => r.source === '/plans/:path*');
     expect(plans).toMatchObject({ destination: '/admin/plans/:path*', permanent: false });
     expect(plans.missing).toEqual([{ type: 'host', value: 'admin.shopireachboost.com' }]);
-    for (const page of ['dashboard', 'settings-page', 'signals', 'reviews', 'cod', 'discounts']) {
+    for (const page of ['dashboard', 'settings-page', 'customers', 'reviews', 'cod', 'discounts']) {
       expect(rules.find((r) => r.source === `/${page}/:path*`)).toMatchObject({ destination: `/admin/${page}/:path*` });
     }
   });
