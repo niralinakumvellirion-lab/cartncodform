@@ -161,6 +161,10 @@ describe('GET status', () => {
       orderConfirmation: { status: 'NOT_CREATED', reason: null, category: 'UTILITY' },
       abandonedCart: { status: 'NOT_CREATED', reason: null, category: 'MARKETING' },
       },
+      custom: { // W8: no own versions yet
+        orderConfirmation: expect.objectContaining({ sending: null, latest: null, fields: ['Customer name', 'Order number', 'Total', 'Store name'] }),
+        abandonedCart: expect.objectContaining({ sending: null, latest: null, fields: ['Customer name', 'Items', 'Total', 'Store name', 'Cart link'] }),
+      },
       stats: { sent: 0, delivered: 0, read: 0, failed: 0 },
       optOuts: 0,
     });

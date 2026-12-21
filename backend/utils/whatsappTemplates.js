@@ -19,6 +19,7 @@ const TEMPLATES = {
       'Hi {{1}}, thank you for your order {{2}} from {{3}}. Your order total is {{4}}. ' +
       'We have received your order and are getting it ready.',
     example: ['Priya', '#1001', 'Demo Store', '₹1,299.00'],
+    libraryKey: 'order_confirmation_library', // phase W8: Meta Template Library version, when LIBRARY has one
   },
   abandoned_cart: {
     key: 'abandoned_cart',
@@ -65,11 +66,50 @@ const COD_OTP = {
 // Every template the app creates in a seller's WABA, by key.
 const ALL_TEMPLATES = { ...TEMPLATES, [CART_IMAGE.key]: CART_IMAGE, [COD_OTP.key]: COD_OTP };
 
+// Phase W8: Meta Template Library versions. Meta's docs: library templates hold fixed text, are categorised as
+// UTILITY, and only a customised one "will have to go through review". The library can only be listed with a live
+// token, so an entry goes here only after it was checked on a connected account (scripts/whatsappLibraryLookup.js).
+// Shape: { library: '<Meta library name>', name: '<our name>', language: 'en_US', params: ['customer_name', ...]
+// (our value for each {{n}} in order), buttonInputs?: [...] (Meta's library_template_button_inputs) }.
+// null: off, our own template is used.
+const LIBRARY = {
+  order_confirmation: null,
+};
+
+/** The library template definition for `key` ('order_confirmation_library'), or null while LIBRARY has none. */
+function libraryDef(key) {
+  const message = Object.keys(TEMPLATES).find((k) => TEMPLATES[k].libraryKey === key);
+  const entry = message ? LIBRARY[message] : null;
+  if (!entry) return null;
+  return { key, message, name: entry.name, language: entry.language, category: 'UTILITY', library: entry };
+}
+
+/** Any template we create, by key (library versions only while configured). */
+function defFor(key) {
+  return ALL_TEMPLATES[key] || libraryDef(key);
+}
+
+/** Our template definition with this Meta name, or null. */
+function defByName(name) {
+  const lib = Object.values(TEMPLATES).map((t) => t.libraryKey && libraryDef(t.libraryKey)).filter(Boolean);
+  return [...Object.values(ALL_TEMPLATES), ...lib].find((d) => d.name === name) || null;
+}
+
 /**
  * Graph API body for POST /{waba}/message_templates. An IMAGE header template needs `headerHandle`: the handle
  * of its uploaded example image (whatsappCloud.uploadTemplateMedia).
  */
 function createBody(def, { headerHandle } = {}) {
+  if (def.library) {
+    const entry = def.library;
+    return {
+      name: def.name,
+      language: def.language,
+      category: 'UTILITY', // Meta: "Must be UTILITY for use with Template Library"
+      library_template_name: entry.library,
+      ...(entry.buttonInputs ? { library_template_button_inputs: entry.buttonInputs } : {}),
+    };
+  }
   if (def.category === 'AUTHENTICATION') {
     return {
       name: def.name,
@@ -176,6 +216,19 @@ function cartVars(checkout, store, shopDomain) {
   ];
 }
 
+/** Phase W8: the same values by name, for a seller's own message and library templates. */
+function orderValues(order, store, shopDomain) {
+  const [customer_name, order_number, store_name, total] = orderVars(order, store, shopDomain);
+  return { customer_name, order_number, store_name, total };
+}
+
+function cartValues(checkout, store, shopDomain) {
+  const c = checkout || {};
+  const [customer_name, items, store_name, cart_link] = cartVars(c, store, shopDomain);
+  const total = formatMoney(c.total_price, c.presentment_currency || c.currency) || 'as shown at checkout';
+  return { customer_name, items, store_name, cart_link, total };
+}
+
 /**
  * Phase W4d: sample values for the seller's "Send test" (Meta's hello_world goes out only from Meta's own test
  * numbers). Order confirmation: order #TEST of 1 in the store currency; abandoned cart: a test item.
@@ -228,6 +281,108 @@ function sendComponents(vars, { image } = {}) {
   return [{ type: 'header', parameters: [{ type: 'image', image: { link: String(image) } }] }, body];
 }
 
+// ---------------------------------------------------------------- W8: the seller's own message
+
+const FIELDS = {
+  customer_name: { label: 'Customer name', example: 'Priya' },
+  order_number: { label: 'Order number', example: '#1001' },
+  total: { label: 'Total', example: '₹1,299.00' },
+  store_name: { label: 'Store name', example: 'Demo Store' },
+  items: { label: 'Items', example: 'Blue Cotton Kurta' },
+  cart_link: { label: 'Cart link', example: 'https://demo-store.myshopify.com/cart' },
+};
+// The fields a seller may put in each message, in the order the editor offers them.
+const CUSTOM_FIELDS = {
+  order_confirmation: ['customer_name', 'order_number', 'total', 'store_name'],
+  abandoned_cart: ['customer_name', 'items', 'total', 'store_name', 'cart_link'],
+};
+const CUSTOM_MAX_CHARS = 900; // Meta's body limit is 1024 with the values filled in
+const CUSTOM_MAX_FIELDS = 10;
+const CUSTOM_HEADERS = ['none', 'product', 'offer'];
+
+/** Our ready-made words with the editor's {Field} names, to start the editor from. */
+function readyMadeText(message) {
+  const def = TEMPLATES[message];
+  if (!def) return '';
+  const fields = { order_confirmation: ['customer_name', 'order_number', 'store_name', 'total'], abandoned_cart: ['customer_name', 'items', 'store_name', 'cart_link'] }[message];
+  return def.body.replace(/\{\{(\d+)\}\}/g, (_, n) => `{${FIELDS[fields[Number(n) - 1]].label}}`);
+}
+
+/**
+ * The seller's text -> Meta body. Fields are written {Customer name} (any case). Returns
+ * { text, body, fields, example } or { error } in plain words. Meta's rules: numbered {{n}}, not first or last,
+ * an example value each.
+ */
+function parseCustomText(message, raw) {
+  const allowed = CUSTOM_FIELDS[message];
+  if (!allowed) return { error: 'This message cannot be changed.' };
+  const text = String(raw == null ? '' : raw)
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\t\u00a0]/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (!text) return { error: 'Write your message.' };
+  if (text.length > CUSTOM_MAX_CHARS) return { error: `Keep it under ${CUSTOM_MAX_CHARS} characters.` };
+  if (/\{\{|\}\}/.test(text)) return { error: 'Remove the { or } that is not part of a field.' };
+  const fields = [];
+  let body = '';
+  let last = 0;
+  for (const m of text.matchAll(/\{([^{}\n]{1,40})\}/g)) {
+    const name = m[1].trim().toLowerCase();
+    const key = allowed.find((k) => FIELDS[k].label.toLowerCase() === name);
+    if (!key) return { error: `{${m[1].trim()}} can't be used here. Use ${allowed.map((k) => `{${FIELDS[k].label}}`).join(', ')}.` };
+    fields.push(key);
+    body += `${text.slice(last, m.index)}{{${fields.length}}}`;
+    last = m.index + m[0].length;
+  }
+  body += text.slice(last);
+  if (/[{}]/.test(body.replace(/\{\{\d+\}\}/g, ''))) return { error: 'Remove the { or } that is not part of a field.' };
+  if (fields.length > CUSTOM_MAX_FIELDS) return { error: `Use at most ${CUSTOM_MAX_FIELDS} fields.` };
+  if (body.startsWith('{{') || body.endsWith('}}')) return { error: 'Start and end the message with words, not a field.' };
+  return { text, body, fields, example: fields.map((k) => FIELDS[k].example) };
+}
+
+/** Graph create body of a seller's version (`row`: WhatsAppCustomTemplate), via createBody. */
+function customDef(row) {
+  const parsed = parseCustomText(row.message, row.text);
+  if (parsed.error) throw new Error(parsed.error);
+  return {
+    key: `${row.message}_custom`,
+    name: row.name,
+    language: row.language,
+    category: row.category,
+    ...(row.header !== 'none' ? { header: 'IMAGE' } : {}),
+    body: parsed.body,
+    example: parsed.example,
+  };
+}
+
+// Meta's rejection codes in plain words for the seller (phase W8). Anything else: Meta's own text, cleaned.
+const REJECTION_WORDS = {
+  INVALID_FORMAT: "Meta says the format breaks its rules, often a field next to another field or too many fields for the length.",
+  TAG_CONTENT_MISMATCH: "Meta says the words don't fit this kind of message.",
+  INCORRECT_CATEGORY: "Meta says the words don't fit this kind of message.",
+  PROMOTIONAL: 'Meta found it too promotional for this kind of message.',
+  ABUSIVE_CONTENT: "Meta found words that break its rules.",
+  SCAM: 'Meta flagged it as possibly misleading.',
+};
+
+function plainRejection(reason) {
+  const code = typeof reason === 'string' ? reason.trim().toUpperCase() : '';
+  if (!code || code === 'NONE') return 'Meta rejected it without a reason.';
+  if (REJECTION_WORDS[code]) return REJECTION_WORDS[code];
+  if (/^[A-Z_]+$/.test(code)) return `Meta rejected it (${code.toLowerCase().replace(/_/g, ' ')}).`;
+  return cleanVar(reason, 160);
+}
+
+/** Send components from named values: one per field in order; null when a value is missing (an old queued row). */
+function namedComponents(fields, values, { image } = {}) {
+  const v = values || {};
+  const vars = (fields || []).map((k) => (v[k] != null && String(v[k]).trim() ? String(v[k]) : null));
+  if (vars.some((x) => x == null)) return null;
+  return sendComponents(vars, { image });
+}
+
 /** Cloud API `components` for the OTP: the code goes in the body and in the copy-code button. */
 function otpComponents(code) {
   const text = String(code);
@@ -246,6 +401,21 @@ module.exports = {
   ALL_TEMPLATES,
   cartProductId,
   headerImageUrl,
+  LIBRARY,
+  libraryDef,
+  defFor,
+  defByName,
+  FIELDS,
+  CUSTOM_FIELDS,
+  CUSTOM_HEADERS,
+  CUSTOM_MAX_CHARS,
+  readyMadeText,
+  parseCustomText,
+  customDef,
+  namedComponents,
+  plainRejection,
+  orderValues,
+  cartValues,
   OTP_MINUTES,
   otpComponents,
   createBody,

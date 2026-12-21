@@ -2,12 +2,14 @@
 
 // Phase W2/W3/W4: Settings > WhatsApp. Shows the seller's WhatsApp Cloud API connection, the Connect
 // WhatsApp button (Meta Embedded Signup, W4), a test message, which automatic messages are on and whether
-// Meta approved each one's template. The backend decides everything (routes/whatsappCloud.js);
+// Meta approved each one's template, and (W8) "Customise" for each message (WhatsAppCustomMessage.jsx).
+// The backend decides everything (routes/whatsappCloud.js);
 // this file only fetches and renders. Hidden unless the backend says `available` (beta shops).
 import InlineStyle from '../../components/InlineStyle';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Banner, Button } from '@shopify/polaris';
 import { apiGet, apiSend } from '../../../lib/api';
+import { CustomMessageEditor, customStatusText, CUSTOM_CSS } from './WhatsAppCustomMessage';
 import {
   buildSignupUrl, newState, parseSigninReply, parseSignupMessage, tokenExpiryNote, waitFor,
 } from '../lib/whatsappEmbeddedSignup';
@@ -153,6 +155,7 @@ const CSS =
   '.wa-dot{width:8px;height:8px;border-radius:50%;background:#d1d5db;flex-shrink:0}' +
   '.wa-dot.is-on{background:#16a34a}.wa-dot.is-err{background:#d72c0d}' +
   '.wa-row{display:flex;gap:10px;align-items:flex-start;padding:6px 0}' +
+  '.wa-row>div{flex:1;min-width:0}' +
   '.wa-row input[type=checkbox]{margin-top:3px;width:16px;height:16px;accent-color:#303030}' +
   '.wa-row label{font-size:13px;color:#303030;font-weight:550}' +
   '.wa-row .wa-p{margin:0}' +
@@ -379,8 +382,11 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
   const messages = (data && data.messages) || {};
   const templates = (data && data.templates) || {};
   const stats = (data && data.stats) || {};
+  const customs = (data && data.custom) || {}; // W8: the seller's own versions, per message
 
   const [toggleErr, setToggleErr] = useState('');
+  const [editing, setEditing] = useState(''); // W8: the message whose editor is open
+  const [resetting, setResetting] = useState('');
   const [savingKey, setSavingKey] = useState('');
   const [testPhone, setTestPhone] = useState('');
   const [testBusy, setTestBusy] = useState(false);
@@ -425,6 +431,25 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
       setToggleErr(err.message || 'Could not save. Try again.');
     } finally {
       setSavingKey('');
+    }
+  }
+
+  // W8: the backend answers with `custom` for every message.
+  function saveCustom(next) {
+    if (setData && next) setData((d) => (d ? { ...d, custom: next } : d));
+    else reload();
+  }
+
+  async function switchToReadyMade(key) {
+    setResetting(key);
+    setToggleErr('');
+    try {
+      const res = await apiSend(`${base(shop)}/messages/${key}/custom`, 'DELETE');
+      saveCustom(res && res.custom);
+    } catch (err) {
+      setToggleErr(err.message || 'Could not save. Try again.');
+    } finally {
+      setResetting('');
     }
   }
 
@@ -482,7 +507,7 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
 
   return (
     <div>
-      <InlineStyle css={CSS} />
+      <InlineStyle css={CSS + CUSTOM_CSS} />
 
       <div className="wa-block">
         <div className="wa-status" role="status">
@@ -527,7 +552,14 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
             {WA_MESSAGE_TYPES.map((m) => {
               const id = `wa-msg-${m.key}`;
               const on = !m.soon && !!messages[m.key];
-              const note = m.soon ? '' : templateStatusText(templates[m.key], on);
+              const mine = m.soon ? null : customs[m.key] || null;
+              // W8: the seller's approved version sends in place of the ready-made one.
+              const note = m.soon ? '' : mine && mine.sending
+                ? (on ? 'Your own message is approved by Meta. Sending.' : 'Your own message is approved by Meta.')
+                : templateStatusText(templates[m.key], on);
+              const tone = mine && mine.sending ? 'wa-ok' : templateTone(templates[m.key]);
+              const later = customStatusText(mine);
+              const open = editing === m.key;
               return (
                 <div className="wa-row" key={m.key}>
                   <input
@@ -541,9 +573,33 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
                     <label htmlFor={id}>{m.label}</label>
                     <p className="wa-p">{m.help}</p>
                     {note ? (
-                      <p className={`${templateTone(templates[m.key])} wa-note`} data-testid={`wa-template-${m.key}`}>
+                      <p className={`${tone} wa-note`} data-testid={`wa-template-${m.key}`}>
                         {note}
                       </p>
+                    ) : null}
+                    {later ? (
+                      <p className={`${later.tone} wa-note`} data-testid={`wa-custom-${m.key}`}>{later.text}</p>
+                    ) : null}
+                    {mine && !open ? (
+                      <div className="wa-links">
+                        <button type="button" className="wa-link" onClick={() => setEditing(m.key)} disabled={resetting !== ''}>
+                          Customise
+                        </button>
+                        {mine.sending || mine.latest ? (
+                          <button type="button" className="wa-link" onClick={() => switchToReadyMade(m.key)} disabled={resetting !== ''}>
+                            Use ready-made
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {mine && open ? (
+                      <CustomMessageEditor
+                        shop={shop}
+                        setting={m.key}
+                        custom={mine}
+                        onSaved={saveCustom}
+                        onClose={() => setEditing('')}
+                      />
                     ) : null}
                   </div>
                 </div>

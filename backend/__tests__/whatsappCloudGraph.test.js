@@ -419,3 +419,29 @@ describe('uploadTemplateMedia (phase W7: example image for an IMAGE header)', ()
     await expect(uploadTemplateMedia(args())).rejects.toMatchObject({ code: 200 });
   });
 });
+
+describe('listLibraryTemplates (phase W8)', () => {
+  const { listLibraryTemplates } = require('../utils/whatsappCloud');
+
+  test('reads the library with filters and keeps only what we use', async () => {
+    axios.get.mockResolvedValue({ data: { data: [
+      { name: 'low_balance_warning_1', language: 'en_US', category: 'UTILITY', usecase: 'LOW_BALANCE_WARNING', header: 'Low', body: 'Hi {{1}}', body_params: ['Jim'], buttons: [{ type: 'URL', text: 'Pay', url: 'https://x.com/' }], id: '9' },
+      { nope: true },
+    ] } });
+    const rows = await listLibraryTemplates({ accessToken: 'tok', usecase: 'ORDER_CONFIRMATION', language: 'en_US', industry: 'E_COMMERCE', search: 'bad&x=1' });
+    const [url, opts] = axios.get.mock.calls[0];
+    expect(url).toBe('https://graph.facebook.com/v25.0/message_template_library');
+    expect(opts.params).toEqual({ usecase: 'ORDER_CONFIRMATION', language: 'en_US', industry: 'E_COMMERCE' });
+    expect(opts.headers.Authorization).toBe('Bearer tok');
+    expect(rows).toEqual([{
+      name: 'low_balance_warning_1', language: 'en_US', category: 'UTILITY', usecase: 'LOW_BALANCE_WARNING', header: 'Low',
+      body: 'Hi {{1}}', bodyParams: ['Jim'], buttons: [{ type: 'URL', text: 'Pay', url: 'https://x.com/' }],
+    }]);
+  });
+
+  test("passes on Meta's error", async () => {
+    axios.get.mockRejectedValue({ response: { status: 400, data: { error: { code: 100, message: 'Unsupported get request' } } } });
+    await expect(listLibraryTemplates({ accessToken: 'tok' })).rejects.toMatchObject({ code: 100 });
+    await expect(listLibraryTemplates({})).rejects.toThrow('missing access token');
+  });
+});

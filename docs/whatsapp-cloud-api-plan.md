@@ -20,6 +20,7 @@ Meta app: ShopiReachBoost (app ID 2205743563355364), business portfolio "Shopi R
 | W6b | COD form: phone step first, the rest opens after the code; "Continue without code" after 30 s (order shows "Phone not verified") | W6a |
 | W6c | Admin COD OTP screen: works with WhatsApp (no SMS), shows the OTP template status and that Meta bills per OTP | W6a |
 | W7 | Cart reminder with the cart product's photo: template `srb_abandoned_cart_v2` (IMAGE header, same words), v1 stays the fallback | W3, `META_APP_ID` on Render |
+| W8 | Seller's own wording and image per message (Meta review, current one keeps sending); Template Library support for the order confirmation, off until an entry is confirmed | W7, Cloudinary env |
 
 ## Rules
 - Every send goes through `services/whatsappSender.js`. It refuses opted-out numbers (STOP reply,
@@ -157,4 +158,26 @@ Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook
   Meta approved it and the photo is an https .jpg/.jpeg/.png (`width=1000` added on Shopify's CDN); otherwise
   v1. Only v2 approved and no photo: skipped `no_image`. v2 never goes out without its header.
 - Meta reports a photo it can't fetch (131053) only on the status webhook, so the send-time URL check is strict.
+
+## W8: ready-made and custom messages (built, not live)
+- **Template Library.** Meta's docs (developers.facebook.com/documentation/business-messaging/whatsapp/templates/
+  template-library) say library templates are pre-written UTILITY or AUTHENTICATION templates and that a customised one
+  "will have to go through review"; they do not say an uncustomised one is approved instantly. The library has no
+  MARKETING templates, so the cart reminder stays ours. The library can only be listed with a live token, so no entry
+  is hard-coded: `utils/whatsappTemplates` `LIBRARY.order_confirmation` is `null` (off). To turn it on, run
+  `node scripts/whatsappLibraryLookup.js <shop> ORDER_CONFIRMATION en_US` with a connected shop, pick the entry and
+  set `{ library, name, language, params, buttonInputs? }`. It is then created with `library_template_name` next to
+  ours and sent (with our values mapped by name) once Meta approves it. The COD OTP keeps `srb_cod_otp_v1`: it is
+  already Meta's preset authentication layout (code + copy-code button), which the library adds nothing to.
+- **Custom messages** (order confirmation, cart reminder). "Customise" opens inline under the message in Messages >
+  WhatsApp: the words with `{Customer name}`-style fields (order: name, order number, total, store; cart: also items
+  and cart link), and an image header: none, the product's own photo (looked up per send, like W7) or the seller's
+  offer image. Submit creates `srb_<message>_c<n>` in the seller's WABA at once (`WhatsAppCustomTemplate`, 20 a day).
+  The ready-made (or the last approved own) message keeps sending until Meta approves; `message_template_status_update`
+  switches it over, with a poller fallback every 10 minutes for versions in review. A rejection shows Meta's reason in
+  plain words and changes nothing. "Use ready-made" stops using them (rows kept, so names never repeat).
+- **Offer image**: stored on our Cloudinary (`POST /offer-image`, JPG/PNG up to 5 MB), the same storage as email
+  photos. No new Shopify scope. Meta's example is the image itself (Resumable Upload API); each send links it.
+- **Send order** in the poller: the seller's approved version, then an approved library version, then ours (W7 photo
+  logic for the cart). Each falls through when it can't be filled; rows queued before W8 (no named `values`) use ours.
 

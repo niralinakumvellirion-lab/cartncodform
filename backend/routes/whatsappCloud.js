@@ -21,6 +21,10 @@
  *                                     (phase W4c), then registers the number
  *   POST /:shopDomain/resend-code     texts a new code (30 s apart, 5 a day); also "Send code" when the
  *                                     code could not be sent at connect
+ *   PUT  /:shopDomain/messages/:message/custom  { text, header: none|product|offer, offerImageUrl? } the seller's
+ *                                     own version, sent to Meta for review (phase W8); the current one keeps sending
+ *   DELETE /:shopDomain/messages/:message/custom  back to the ready-made message (phase W8)
+ *   POST /:shopDomain/offer-image     { dataUrl } JPEG/PNG up to 5 MB -> { url } on our Cloudinary (phase W8)
  *
  * Phase W4d: Meta can hold a new WhatsApp account for review. The connection is then saved as 'in_review'
  * and the poller registers the number once Meta clears it (services/whatsappRegistration.js).
@@ -30,6 +34,7 @@
  */
 
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
 const WhatsAppMessage = require('../models/WhatsAppMessage');
@@ -41,6 +46,8 @@ const {
 } = require('../utils/whatsappCloud');
 const { sendWhatsAppTemplate, disconnectAccount } = require('../services/whatsappSender');
 const automation = require('../services/whatsappAutomation');
+const custom = require('../services/whatsappCustom');
+const { uploadImage } = require('../utils/cloudinary');
 const {
   completeRegistration, registerError, trySubscribe, followTemplates, newPin, WEBHOOK_WARNING,
 } = require('../services/whatsappRegistration');
@@ -51,6 +58,7 @@ const guard = [requireAuth, requireStoreOwner];
 
 const MESSAGE_KEYS = ['orderConfirmation', 'abandonedCart', 'backInStock'];
 const TEST_LIMIT_PER_HOUR = 5;
+const OFFER_IMAGE_MAX_BYTES = 5 * 1024 * 1024; // Meta's image limit (phase W8)
 // Meta adds this template to every new WhatsApp Business Account.
 // Phase W4d: Send test uses one of our templates Meta approved (Meta's hello_world goes out only from Meta's
 // own test numbers, error 131058).
@@ -387,11 +395,14 @@ router.get('/:shopDomain', ...guard, async (req, res) => {
     if (account && account.status === 'connected') {
       // Follow Meta's template review (at most once a minute; never holds the screen up long).
       await within(
-        automation.syncTemplates(shop).catch((err) => console.error(`[whatsapp-cloud] template sync failed for ${shop}: ${err.message}`)),
+        Promise.all([
+          automation.syncTemplates(shop).catch((err) => console.error(`[whatsapp-cloud] template sync failed for ${shop}: ${err.message}`)),
+          custom.syncCustom(shop).catch((err) => console.error(`[whatsapp-cloud] custom template sync failed for ${shop}: ${err.message}`)),
+        ]),
         SYNC_WAIT_MS
       );
     }
-    const templates = await automation.templateSummary(shop);
+    const [templates, customs] = await Promise.all([automation.templateSummary(shop), custom.customSummary(shop)]);
     const n = Object.fromEntries(byStatus.map((r) => [r._id, r.n]));
     const read = n.read || 0;
     const delivered = (n.delivered || 0) + read;
@@ -408,6 +419,7 @@ router.get('/:shopDomain', ...guard, async (req, res) => {
       account: publicAccount(account),
       messages: messagesOf(account),
       templates,
+      custom: customs, // W8: the seller's own versions per message
       stats,
       optOuts,
     });
@@ -448,6 +460,60 @@ router.put('/:shopDomain/messages', ...guard, requireBeta, async (req, res) => {
     return res.json({ messages: messagesOf(account), templates: await automation.templateSummary(shop) });
   } catch (err) {
     return serverError(res, 'messages', err);
+  }
+});
+
+// Phase W8: the seller's own version of a message. Meta reviews it; the current message keeps sending meanwhile.
+router.put('/:shopDomain/messages/:message/custom', ...guard, requireBeta, async (req, res) => {
+  const shop = shopOf(req);
+  try {
+    const out = await custom.submitCustom(shop, req.params.message, req.body);
+    if (out.status !== 200) return res.status(out.status).json({ error: out.error });
+    return res.json({ custom: out.custom });
+  } catch (err) {
+    return serverError(res, 'custom message', err);
+  }
+});
+
+router.delete('/:shopDomain/messages/:message/custom', ...guard, requireBeta, async (req, res) => {
+  try {
+    const out = await custom.removeCustom(shopOf(req), req.params.message);
+    if (out.status !== 200) return res.status(out.status).json({ error: out.error });
+    return res.json({ custom: out.custom });
+  } catch (err) {
+    return serverError(res, 'custom message reset', err);
+  }
+});
+
+// 20 offer images an hour per shop (Cloudinary storage).
+const offerImageLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  keyGenerator: (req) => `shop:${shopOf(req)}`, // the guard has checked the shop
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many images. Try again in an hour.' },
+});
+
+// Phase W8: the seller's offer image for a message header, kept on our Cloudinary (no Shopify file scope).
+router.post('/:shopDomain/offer-image', ...guard, requireBeta, offerImageLimiter, express.json({ limit: '8mb' }), async (req, res) => {
+  try {
+    if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_UPLOAD_PRESET) {
+      return res.status(503).json({ error: 'Image upload is not set up yet.' });
+    }
+    const dataUrl = req.body && req.body.dataUrl;
+    if (typeof dataUrl !== 'string' || !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)) {
+      return res.status(400).json({ error: 'Use a JPG or PNG image.' });
+    }
+    const bytes = Math.floor((dataUrl.length - dataUrl.indexOf(',') - 1) * 3 / 4);
+    if (bytes > OFFER_IMAGE_MAX_BYTES) return res.status(413).json({ error: 'Use an image under 5 MB.' });
+    const result = await uploadImage(dataUrl);
+    if (!result || !custom.isOurOfferImage(result.url)) {
+      return res.status(502).json({ error: 'Could not save the image. Try again.' });
+    }
+    return res.json({ url: result.url });
+  } catch (err) {
+    return serverError(res, 'offer image', err);
   }
 });
 

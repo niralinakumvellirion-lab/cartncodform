@@ -172,3 +172,102 @@ describe('cart reminder with the product photo (phase W7)', () => {
     });
   });
 });
+
+describe("the seller's own message (phase W8)", () => {
+  test('our ready-made words in editor form turn back into our exact Meta body', () => {
+    for (const key of ['order_confirmation', 'abandoned_cart']) {
+      const parsed = T.parseCustomText(key, T.readyMadeText(key));
+      expect(parsed.error).toBeUndefined();
+      expect(parsed.body).toBe(T.TEMPLATES[key].body);
+      expect(parsed.example).toEqual(T.TEMPLATES[key].example);
+    }
+  });
+
+  test('fields in any case become numbered variables with example values', () => {
+    const p = T.parseCustomText('abandoned_cart', ' Hi {customer NAME}, {Items} wait at {Store name}.\r\n\r\n\r\nFinish: {Cart link} now ');
+    expect(p).toEqual({
+      text: 'Hi {customer NAME}, {Items} wait at {Store name}.\n\nFinish: {Cart link} now',
+      body: 'Hi {{1}}, {{2}} wait at {{3}}.\n\nFinish: {{4}} now',
+      fields: ['customer_name', 'items', 'store_name', 'cart_link'],
+      example: ['Priya', 'Blue Cotton Kurta', 'Demo Store', 'https://demo-store.myshopify.com/cart'],
+    });
+    // A field may repeat.
+    expect(T.parseCustomText('order_confirmation', 'Hi {Total} and {Total} ok').fields).toEqual(['total', 'total']);
+  });
+
+  test("Meta's rules come back in plain words", () => {
+    const err = (key, text) => T.parseCustomText(key, text).error;
+    expect(err('order_confirmation', '  ')).toBe('Write your message.');
+    expect(err('order_confirmation', 'Hi {Cart link} ok')).toMatch(/\{Cart link\} can't be used here/);
+    expect(err('order_confirmation', '{Customer name}, thanks')).toMatch(/Start and end/);
+    expect(err('order_confirmation', 'Thanks {Customer name}')).toMatch(/Start and end/);
+    expect(err('order_confirmation', 'Hi {{1}} there')).toMatch(/\{ or \}/);
+    expect(err('order_confirmation', 'Use code {SAVE10 today')).toMatch(/\{ or \}/);
+    expect(err('order_confirmation', `Hi ${'x'.repeat(900)}`)).toMatch(/under 900/);
+    expect(err('order_confirmation', `Hi ${'{Total} '.repeat(11)}ok`)).toMatch(/at most 10/);
+    expect(err('cod_otp', 'Hi')).toMatch(/cannot be changed/);
+  });
+
+  test('a custom row becomes a Meta create body, with an IMAGE header when it has one', () => {
+    const row = { message: 'order_confirmation', name: 'srb_order_confirmation_c2', language: 'en', category: 'UTILITY', text: 'Hi {Customer name}, order {Order number} is in.', header: 'none' };
+    expect(T.createBody(T.customDef(row))).toEqual({
+      name: 'srb_order_confirmation_c2', language: 'en', category: 'UTILITY',
+      components: [
+        { type: 'BODY', text: 'Hi {{1}}, order {{2}} is in.', example: { body_text: [['Priya', '#1001']] } },
+        { type: 'FOOTER', text: 'Reply STOP to unsubscribe' },
+      ],
+    });
+    const withImage = T.createBody(T.customDef({ ...row, header: 'offer' }), { headerHandle: '4::h' });
+    expect(withImage.components[0]).toEqual({ type: 'HEADER', format: 'IMAGE', example: { header_handle: ['4::h'] } });
+  });
+
+  test('named values fill the fields in order; a missing value means this version cannot be used', () => {
+    const values = { customer_name: 'Priya', order_number: '#1042', total: '₹1,299.00', store_name: 'Demo Store' };
+    expect(T.namedComponents(['order_number', 'customer_name'], values)).toEqual([
+      { type: 'body', parameters: [{ type: 'text', text: '#1042' }, { type: 'text', text: 'Priya' }] },
+    ]);
+    expect(T.namedComponents(['cart_link'], values)).toBeNull();
+    expect(T.namedComponents(['total'], null)).toBeNull();
+    expect(T.namedComponents(['total'], values, { image: 'https://x.com/a.jpg' })[0].type).toBe('header');
+  });
+
+  test('order and cart values', () => {
+    expect(T.orderValues({ name: '#1042', customer: { first_name: 'Priya' }, total_price: '1299', currency: 'INR' }, { shopName: 'Demo Store' }, SHOP))
+      .toEqual({ customer_name: 'Priya', order_number: '#1042', store_name: 'Demo Store', total: '₹1,299.00' });
+    expect(T.cartValues({ line_items: [{ title: 'Kurta' }], total_price: '999', currency: 'INR', abandoned_checkout_url: 'https://x.com/r' }, null, SHOP))
+      .toEqual({ customer_name: 'there', items: 'Kurta', store_name: 'demo-store', cart_link: 'https://x.com/r', total: '₹999.00' });
+    expect(T.cartValues({}, null, SHOP).total).toBe('as shown at checkout');
+  });
+
+  test("Meta's rejection codes in plain words", () => {
+    expect(T.plainRejection('INVALID_FORMAT')).toMatch(/format breaks its rules/);
+    expect(T.plainRejection('PROMOTIONAL')).toMatch(/promotional/);
+    expect(T.plainRejection('NONE')).toBe('Meta rejected it without a reason.');
+    expect(T.plainRejection(null)).toBe('Meta rejected it without a reason.');
+    expect(T.plainRejection('NEW_CODE')).toBe('Meta rejected it (new code).');
+  });
+});
+
+describe('Meta Template Library version (phase W8)', () => {
+  afterEach(() => { T.LIBRARY.order_confirmation = null; });
+
+  test('off until an entry is confirmed', () => {
+    expect(T.LIBRARY.order_confirmation).toBeNull();
+    expect(T.defFor('order_confirmation_library')).toBeNull();
+    expect(T.defByName('srb_order_confirmation_lib')).toBeNull();
+  });
+
+  test('a configured entry is created with library_template_name as UTILITY', () => {
+    T.LIBRARY.order_confirmation = {
+      library: 'order_confirmation_x', name: 'srb_order_confirmation_lib', language: 'en_US', params: ['customer_name', 'order_number'],
+      buttonInputs: [{ type: 'URL', url: { base_url: 'https://demo.myshopify.com/{{1}}', url_suffix_example: 'https://demo.myshopify.com/orders' } }],
+    };
+    const def = T.defFor('order_confirmation_library');
+    expect(def).toMatchObject({ key: 'order_confirmation_library', message: 'order_confirmation', name: 'srb_order_confirmation_lib', category: 'UTILITY' });
+    expect(T.defByName('srb_order_confirmation_lib')).toMatchObject({ key: 'order_confirmation_library' });
+    expect(T.createBody(def)).toEqual({
+      name: 'srb_order_confirmation_lib', language: 'en_US', category: 'UTILITY', library_template_name: 'order_confirmation_x',
+      library_template_button_inputs: T.LIBRARY.order_confirmation.buttonInputs,
+    });
+  });
+});

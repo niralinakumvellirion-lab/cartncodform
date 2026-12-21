@@ -259,6 +259,44 @@ async function uploadTemplateMedia({ appId, accessToken, fileName, fileType, byt
   return handle;
 }
 
+/**
+ * Phase W8: entries of Meta's Template Library (UTILITY / AUTHENTICATION templates with fixed text). Filters:
+ * usecase (e.g. ORDER_CONFIRMATION), topic, industry (E_COMMERCE), language (en_US), search. Returns
+ * [{ name, language, category, usecase, header, body, bodyParams, buttons }]. Used by
+ * scripts/whatsappLibraryLookup.js to pick an entry for utils/whatsappTemplates LIBRARY.
+ */
+async function listLibraryTemplates({ accessToken, usecase, topic, industry, language, search }) {
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  const params = {};
+  for (const [k, v] of Object.entries({ usecase, topic, industry, language, search })) {
+    if (typeof v === 'string' && /^[A-Za-z0-9_ ]{1,60}$/.test(v)) params[k] = v;
+  }
+  let data;
+  try {
+    ({ data } = await axios.get(`${GRAPH_URL}/${graphVersion()}/message_template_library`, {
+      params,
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 15000,
+    }));
+  } catch (err) {
+    throw graphError(err);
+  }
+  const rows = (data && Array.isArray(data.data) && data.data) || [];
+  const str = (v) => (typeof v === 'string' ? v : null);
+  return rows.filter((r) => r && typeof r.name === 'string').map((r) => ({
+    name: r.name,
+    language: str(r.language),
+    category: str(r.category),
+    usecase: str(r.usecase),
+    header: str(r.header),
+    body: str(r.body),
+    bodyParams: Array.isArray(r.body_params) ? r.body_params.map(String) : [],
+    buttons: Array.isArray(r.buttons)
+      ? r.buttons.filter(Boolean).map((b) => ({ type: str(b.type), text: str(b.text), url: str(b.url) }))
+      : [],
+  }));
+}
+
 /** Subscribe our app to the WABA's webhooks (idempotent). Returns true on success. */
 async function subscribeApp({ wabaId, accessToken }) {
   if (!GRAPH_ID_RE.test(String(wabaId || ''))) throw new WhatsAppApiError(null, 'invalid id');
@@ -495,6 +533,7 @@ module.exports = {
   createTemplate,
   getTemplatesByName,
   uploadTemplateMedia,
+  listLibraryTemplates,
   exchangeCode,
   debugToken,
   registerPhone,
