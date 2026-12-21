@@ -1,0 +1,463 @@
+/* eslint-disable */
+// Phase F1: the Features page pictures, ported as-is from the approved preview
+// (docs/previews/features-gallery-preview.html). Static markup only: no shop data and no user input goes in.
+// Every visual is a 360×220 canvas (.cv) that Features.jsx scales to its stage. CSS is scoped to .ccf-ft and
+// keyframes are prefixed ccfft- so nothing leaks into the rest of the admin.
+/* ── Icons ─────────────────────────────────────────────────────────────── */
+const IC = {
+  money:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>',
+  ads:'<path d="M4 10v4h3l6 4V6L7 10H4z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
+  people:'<circle cx="9" cy="8" r="3"/><path d="M3.5 19c0-3 2.6-5 5.5-5s5.5 2 5.5 5"/><path d="M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2c1.9.6 3 2.4 3 4.8"/>',
+  person:'<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/>',
+  bolt:'<path d="M13 3L5 13h6l-1 8 8-10h-6l1-8z"/>',
+  chat:'<path d="M4.5 19.5l1.2-3.6A7.8 7.8 0 1 1 8.7 18.6z"/><path d="M9.3 9.5c.3 1.9 1.6 3.4 3.6 4.1l1.2-1.1 1.6.8"/>',
+  send:'<path d="M4 12l16-8-6 16-2-6-8-2z"/><path d="M12 14l8-10"/>',
+  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 7l8 6 8-6"/>',
+  pulse:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  popup:'<rect x="3" y="4" width="18" height="16" rx="2"/><rect x="7" y="8" width="10" height="8" rx="1.5"/>',
+  game:'<rect x="3" y="7" width="18" height="10" rx="5"/><path d="M8 10v4M6 12h4"/><path d="M15.5 11h.01M17.5 13h.01"/>',
+  sticky:'<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><rect x="8.5" y="15" width="7" height="3" rx="1"/>',
+  ruler:'<path d="M3.5 16.5L16.5 3.5l4 4L7.5 20.5z"/><path d="M7.5 12.5l2 2M10.5 9.5l2 2M13.5 6.5l2 2"/>',
+  bell:'<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  tag:'<path d="M3.5 12.5V4h8.5l9 9-8.5 8.5z"/><circle cx="8" cy="8.5" r="1.3"/>',
+  star:'<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+  cod:'<rect x="3" y="8" width="18" height="8" rx="4"/><path d="M8 12h8"/>',
+  otp:'<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18h3"/><path d="M9.5 10.5l1.8 1.8 3.4-3.6"/>',
+  card:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/>',
+  partial:'<circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/>',
+  shield:'<path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z"/><path d="M12 8v5"/><path d="M12 16.5v.01"/>',
+  stack:'<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+  ticket:'<path d="M3 6.5h18v3.5a2 2 0 0 0 0 4v3.5H3V14a2 2 0 0 0 0-4z"/><path d="M14.5 7v10" stroke-dasharray="2 2"/>',
+  gift:'<rect x="3.5" y="9" width="17" height="11.5" rx="1.5"/><path d="M3.5 13h17M12 9v11.5"/><path d="M12 9c-1.5-3.5-5.5-4-5.5-1.5S10 9 12 9zm0 0c1.5-3.5 5.5-4 5.5-1.5S14 9 12 9z"/>',
+  pencil:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
+  voice:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+  moon:'<path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/>',
+  plan:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  search:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  play:'<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z" fill="currentColor" stroke="none"/>',
+  chevR:'<path d="M9 6l6 6-6 6"/>',
+  chevD:'<path d="M6 9l6 6 6-6"/>',
+  close:'<path d="M6 6l12 12M18 6L6 18"/>',
+  dots:'<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
+  home:'<path d="M4 11l8-6.5 8 6.5V20h-5v-5h-6v5H4z"/>',
+  inbox:'<path d="M4 13l2.5-8h11L20 13v6H4z"/><path d="M4 13h5l1 2h4l1-2h5"/>',
+  box:'<path d="M12 3l8.5 4.5v9L12 21l-8.5-4.5v-9z"/><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9"/>',
+  chart:'<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+  srb:'<path d="M4 19h16"/><path d="M5 15l4-5 3 3 6-7"/><path d="M15 6h3v3"/>'
+};
+const svg = (k, sw) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw || 1.7}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
+
+/* ── Visual helpers (360×220 canvas) ───────────────────────────────────── */
+const KURTA = (w, h, r) => `<svg class="img" width="${w}" height="${h}" viewBox="0 0 60 60" preserveAspectRatio="xMidYMid slice" style="border-radius:${r == null ? 8 : r}px;display:block"><rect width="60" height="60" fill="#EFE6DA"/><path d="M23 13.5l7-3 7 3 8 6-4 6-4-3v26H23V22.5l-4 3-4-6z" fill="#CDB89A"/><path d="M30 10.5v11" stroke="#B59C7C" stroke-width="1"/></svg>`;
+const PH = (inner, style) => `<div class="ph" style="${style}"><div class="scr">${inner}</div></div>`;
+const WAH = `<div class="wah"><span class="wav">A</span><span>Aarna Studio</span></div>`;
+const CUR = (x, y, fx, fy, d) => `<i class="cur" style="left:${x}px;top:${y}px;--fx:${fx}px;--fy:${fy}px;animation-delay:${d || 0}s"></i>`;
+const STORE = (inner) => `<div class="pp">${inner}</div>`;
+const orderConf = `Hi Priya, thank you for your order <b>#1042</b> from Aarna Studio. Your order total is <b>₹1,299.00</b>. We have received your order and are getting it ready.`;
+const cartMsg = `Hi Priya, you left <b>Linen kurta</b> in your cart at Aarna Studio. You can finish your order here: <span style="color:#027EB5">aarna.in/cart</span> (your items are saved).`;
+const otpMsg = `<b>482913</b> is your verification code. For your security, do not share this code.<span class="m" style="display:block;margin-top:3px;font-size:8px">This code expires in 10 minutes.</span>`;
+
+const codForm = (extra, opts) => `
+  <b class="t11">Delivery details</b>
+  <div class="lbl">Full name</div><div class="fld">Priya Sharma</div>
+  <div class="lbl">Phone number</div><div class="fld">98765 43210</div>
+  ${extra || ''}
+  ${opts && opts.noBtn ? '' : `<div class="mbtn">Place order · ₹1,299</div>`}`;
+
+const V = {};
+
+V.money = () => `
+<div class="w" style="left:28px;top:22px;width:304px;padding:14px 16px">
+  <div class="row sb"><b class="t12">Money earned</b><span class="m t10">December</span></div>
+  <div class="big q d0">₹48,250</div>
+  <div class="m t10 q d0">37 orders · your plan $24.99</div>
+  <div class="br q d1"><span>Automation</span><i style="--w:100%"></i><b>₹21,400</b></div>
+  <div class="br q d2"><span>WhatsApp</span><i style="--w:74%"></i><b>₹15,900</b></div>
+  <div class="br q d3"><span>Popup</span><i style="--w:51%"></i><b>₹10,950</b></div>
+</div>`;
+
+V.ads = () => `
+<div class="w" style="left:24px;top:40px;width:312px;padding:14px 16px">
+  <div class="row sb"><b class="t12">From ads</b><span class="m t10">Last 30 days</span></div>
+  <div class="tiles3">
+    <div class="tile qs d1"><div class="num">1,284</div><div class="m t10">came from an ad</div></div>
+    <div class="tile qs d2"><div class="num">412</div><div class="m t10">you can reach again</div></div>
+    <div class="tile qs d3"><div class="num">96</div><div class="m t10">unlocked a price</div></div>
+  </div>
+</div>`;
+
+V.customers = () => `
+<div class="w" style="left:22px;top:20px;width:316px;padding:9px 0 3px">
+  <div class="row sb px" style="padding-bottom:5px"><b class="t12">Customers</b><span class="m t10">2,318</span></div>
+  <div class="cr q d0"><span class="av" style="background:#E0F0FF;color:#00527C">P</span><span class="nm2">Priya Sharma</span><i class="ch on">Push</i><i class="ch on">Email</i><i class="ch on">WhatsApp</i></div>
+  <div class="cr q d1"><span class="av" style="background:#F1E8FF;color:#5E2DB3">R</span><span class="nm2">Rahul Verma</span><i class="ch on">Push</i><i class="ch">Email</i><i class="ch on">WhatsApp</i></div>
+  <div class="cr q d2"><span class="av" style="background:#CDFEE1;color:#0C5132">S</span><span class="nm2">Sneha Patel</span><i class="ch">Push</i><i class="ch on">Email</i><i class="ch on">WhatsApp</i></div>
+  <div class="cr q d3"><span class="av" style="background:#F1F1F1;color:#616161">?</span><span class="nm2 m">Anonymous visitor</span><i class="ch on">Push</i><i class="ch">Email</i><i class="ch">WhatsApp</i></div>
+  <div class="cr q d4"><span class="av" style="background:#FFF1E3;color:#5E4200">A</span><span class="nm2">Anil Mehta</span><i class="ch on">Push</i><i class="ch on">Email</i><i class="ch">WhatsApp</i></div>
+</div>`;
+
+V.profile = () => `
+<div class="w" style="left:24px;top:14px;width:312px;padding:12px 14px">
+  <div class="row g8"><span class="av lg">PS</span><div><b class="t12">Priya Sharma</b><div class="m t10">3 orders · Push, Email, WhatsApp</div></div></div>
+  <div class="cap">What they want</div>
+  <div class="row g8 q d0">${KURTA(30, 30, 5)}<div><div class="t11 b">Linen kurta</div><div class="m t10">Viewed 4 times this week</div></div></div>
+  <div class="cap">What's happened</div>
+  <div class="ti q d1"><i></i>Came from Instagram<span class="m">2 Dec</span></div>
+  <div class="ti q d2"><i></i>Added to cart<span class="m">3 Dec</span></div>
+  <div class="ti q d3"><i class="ok"></i>Ordered #1042<span class="m">5 Dec</span></div>
+</div>`;
+
+V.automation = () => `
+<div class="w" style="left:24px;top:22px;width:312px">
+  <div class="ar q d0"><div><b>Cart left behind</b><div class="m t10">After 30 min</div></div><i class="tg on"></i></div>
+  <div class="ar q d1"><div><b>Checkout left behind</b><div class="m t10">After 1 hr</div></div><i class="tg on"></i></div>
+  <div class="ar q d2"><div><b>Price dropped</b><div class="m t10">At the best time for each customer</div></div><i class="tg on"></i></div>
+  <div class="ar q d3"><div><b>Going quiet</b><div class="m t10">A buyer who hasn't visited in 21 days</div></div><i class="tg anim"></i></div>
+</div>${CUR(305, 167, 30, 40, 0)}`;
+
+V.whatsapp = () => `
+${PH(`${WAH}<div class="wab"><div class="chatup" style="display:flex;flex-direction:column;gap:6px;align-items:flex-start">
+  <div class="day q d0">Yesterday</div>
+  <div class="bub q d0">${cartMsg}<span class="tm">7:07 pm</span></div>
+  <div class="day q d4">Today</div>
+  <div class="bub q d4">${orderConf}<span class="tm">10:12 am</span></div>
+</div></div>`, 'left:30px;top:14px')}
+<div class="w" style="left:196px;top:46px;width:142px">
+  <div class="wr"><span>Order confirmation</span><i class="tg on"></i></div>
+  <div class="wr"><span>Abandoned cart</span><i class="tg on"></i></div>
+  <div class="wr dim"><span>Back in stock</span><span class="soon">Soon</span></div>
+</div>
+<div class="w q d1" style="left:196px;top:150px;width:142px;padding:7px 10px;font-size:9.5px"><b>+91 98200 41177</b><div class="m t9">Your own number</div></div>`;
+
+V.sent = () => `
+<div class="w" style="left:22px;top:22px;width:316px;padding:6px 0 2px">
+  <div class="row sb px" style="padding-bottom:4px"><b class="t12">Sent messages</b><span class="m t10">Today</span></div>
+  <div class="sr q d0"><span class="ci">${svg('bell')}</span><div><b>Cart left behind</b> <span class="m">· Priya</span></div><span class="pill p-blue">clicked</span></div>
+  <div class="sr q d1"><span class="ci">${svg('mail')}</span><div><b>Price dropped</b> <span class="m">· Rahul</span></div><span class="pill p-blue">opened</span></div>
+  <div class="sr q d2"><span class="ci" style="background:#E7F8EE;color:#1F7A4D">${svg('chat')}</span><div><b>Abandoned cart</b> <span class="m">· Sneha</span></div><span class="pill p-green">converted · ₹1,299</span></div>
+  <div class="sr q d3"><span class="ci">${svg('bell')}</span><div><b>Keeps coming back</b> <span class="m">· Anil</span></div><span class="pill p-grey">scheduled</span></div>
+</div>`;
+
+V.queue = () => `
+<div class="w" style="left:22px;top:26px;width:316px;padding:6px 0 2px">
+  <div class="row sb px" style="padding-bottom:4px"><b class="t12">Queue</b><span class="row g4 m t10"><span style="width:12px;height:12px;display:inline-flex;animation:ccfft-clock 4s linear infinite">${svg('clock', 2)}</span>3 waiting</span></div>
+  <div class="sr q d0"><span class="ci">${svg('bell')}</span><div><b>Cart left behind</b><div class="m t10">Push · Priya</div></div><span class="pill p-amber">in 12 min</span></div>
+  <div class="sr q d1"><span class="ci">${svg('mail')}</span><div><b>Christmas email</b><div class="m t10">Email · 1,940 people</div></div><span class="pill p-grey">24 Dec, 10:00</span></div>
+  <div class="sr q d2"><span class="ci">${svg('mail')}</span><div><b>Three days after buying</b><div class="m t10">Email · Rahul</div></div><span class="pill p-grey">Tomorrow</span></div>
+</div>`;
+
+V.festival = () => `
+<div class="w" style="left:20px;top:24px;width:150px;padding:10px 12px">
+  <b class="t11">Coming up</b>
+  <div class="ar q d0" style="padding:7px 0;border-top:0"><div><b>Christmas</b><div class="m t10">25 Dec · in 4 days</div></div></div>
+  <div class="ar q d1" style="padding:7px 0"><div><b>New Year</b><div class="m t10">1 Jan · in 11 days</div></div></div>
+  <div class="ar q d2" style="padding:7px 0"><div><b>Lohri</b><div class="m t10">13 Jan · in 23 days</div></div></div>
+</div>
+<div class="w" style="left:184px;top:16px;width:156px;padding:8px">
+  <div class="t9 b" style="letter-spacing:.08em;text-align:center">AARNA</div>
+  <div style="position:relative;height:70px;border-radius:6px;background:#F1F1F1;margin-top:6px;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#8A8A8A;font-size:9px">Offer photo
+    <div class="qf d1" style="position:absolute;inset:0;background:linear-gradient(135deg,#B91C1C,#7F1D1D);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:12px;text-align:center;line-height:1.2">Christmas sale<br><span style="font-size:9px;font-weight:600">20% off</span></div>
+  </div>
+  <div class="t10 b" style="margin-top:7px">Merry Christmas, Priya</div><div class="sk" style="width:90%"></div><div class="sk" style="width:70%"></div>
+  <div class="mbtn" style="background:#B91C1C">Shop the sale</div>
+</div>`;
+
+V.email = () => `
+<div class="w" style="left:40px;top:14px;width:200px;padding:10px">
+  <div class="t9 b" style="letter-spacing:.08em;text-align:center">AARNA</div>
+  <div class="hero" style="margin-top:6px"></div>
+  <div class="t11 b" style="margin-top:8px">Still thinking about it?</div>
+  <div class="sk" style="width:94%"></div><div class="sk" style="width:76%"></div>
+  <div class="row g8" style="margin-top:7px">${KURTA(34, 34, 5)}<div style="flex:1"><div class="t10 b">Linen kurta</div><div class="m t10">₹1,299</div></div></div>
+  <div class="mbtn">Complete your order</div>
+</div>
+<div class="w" style="left:254px;top:40px;width:72px;padding:10px;display:flex;flex-direction:column;gap:9px;align-items:center">
+  <span class="t9 b m">Colours</span>
+  <span class="sw" style="background:#C9B79C;box-shadow:0 0 0 1px #fff,0 0 0 2px #303030"></span>
+  <span class="sw" style="background:#8FB3D9"></span>
+  <span class="sw" style="background:#D98FA3"></span>
+</div>`;
+
+V.activity = () => `
+<div class="w" style="left:24px;top:22px;width:312px;padding:12px 14px">
+  <div class="row sb"><b class="t12">Activity</b><span class="m t10">Today</span></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+    <div class="tile qs d0"><div class="m t10">Added to cart</div><div class="num">128</div></div>
+    <div class="tile qs d1"><div class="m t10">Started checkout</div><div class="num">64</div></div>
+    <div class="tile qs d2"><div class="m t10">Purchased</div><div class="num">31</div></div>
+    <div class="tile qs d3"><div class="m t10">Revisited</div><div class="num">210</div></div>
+  </div>
+</div>`;
+
+V.popup = () => `
+${PH(STORE(`${KURTA(130, 120)}<div class="t10 b" style="margin-top:7px">Linen kurta</div><div class="m t10">₹1,299</div><div class="sk"></div><div class="sk" style="width:70%"></div>`) + `
+<div class="ov qf d0"></div>
+<div class="sheet qu d0" style="padding:14px 12px 16px;text-align:center">
+  <div class="t12 b">Get 10% off your first order</div>
+  <div class="fld ph2" style="margin-top:9px">Email or WhatsApp number</div>
+  <div class="mbtn">Allow</div><div class="t9 m" style="margin-top:6px">Not now</div>
+</div>`, 'left:105px;top:12px')}`;
+
+V.playwin = () => `
+<div class="w" style="left:22px;top:20px;width:150px;padding:10px">
+  ${KURTA(130, 72, 6)}
+  <div class="t10 b" style="margin-top:6px">Linen kurta</div><div class="m t10">₹1,299</div>
+  <div class="mbtn" style="margin-top:6px">Spin to win a discount</div>
+</div>
+<div style="position:absolute;left:210px;top:38px;width:120px;display:flex;flex-direction:column;align-items:center">
+  <span class="wpin" style="top:-8px;left:53px;z-index:2"></span>
+  <div class="wheel"></div>
+</div>
+<div class="w qs d6" style="left:192px;top:150px;width:156px;padding:8px 10px;text-align:center">
+  <div class="t10 b">You won 10% off</div><div class="code" style="margin-top:2px">PLAY-8K2D</div>
+</div>`;
+
+V.sticky = () => `
+${PH(`<div style="position:absolute;inset:0;padding:22px 10px 0;animation:ccfft-scrollpg 10s cubic-bezier(.4,0,.2,1) infinite">
+  ${KURTA(130, 120)}
+  <div class="t10 b" style="margin-top:7px">Linen kurta</div><div class="m t10">₹1,299</div>
+  <div class="szc"><span>S</span><span class="sel">M</span><span>L</span><span>XL</span></div>
+  <div class="sk" style="margin-top:9px"></div><div class="sk"></div><div class="sk" style="width:80%"></div><div class="sk"></div><div class="sk" style="width:60%"></div>
+  <div class="sk" style="margin-top:9px"></div><div class="sk"></div><div class="sk" style="width:80%"></div>
+</div>
+<div style="position:absolute;left:0;right:0;bottom:0;background:#fff;box-shadow:0 -6px 16px rgba(0,0,0,.12);padding:7px 8px 9px;display:flex;align-items:center;gap:6px">
+  ${KURTA(24, 24, 4)}<div style="flex:1;font-size:8.5px"><b>Linen kurta</b><div class="m">₹1,299</div></div><span class="mbtn" style="margin:0;padding:0 8px;height:22px">Add to cart</span>
+</div>`, 'left:105px;top:12px')}`;
+
+V.size = () => `
+<div class="w" style="left:22px;top:22px;width:146px;padding:10px">
+  ${KURTA(126, 70, 6)}
+  <div class="t10 b" style="margin-top:6px">Linen kurta</div>
+  <div class="szc"><span>S</span><span class="sel">M</span><span>L</span><span>XL</span></div>
+  <div class="t10 b" style="margin-top:7px;text-decoration:underline">Find my size</div>
+</div>
+<div class="w" style="left:180px;top:22px;width:158px;padding:10px">
+  <div class="lbl" style="margin-top:0">Chest</div><div class="fld"><span class="typing" style="display:inline-block;animation:ccfft-typein 10s steps(6) infinite both">38 in</span></div>
+  <div class="lbl">Waist</div><div class="fld"><span style="display:inline-block;animation:ccfft-typein 10s steps(6) infinite both;animation-delay:.6s">32 in</span></div>
+  <div class="row sb qs d4" style="margin-top:8px"><span class="t10">Your size</span><span class="pill p-green" style="font-size:11px">M</span></div>
+  <div class="row g6 q d5" style="margin-top:8px">
+    ${['Slim', 'Average', 'Curvy'].map((t, i) => `<div style="flex:1;text-align:center;font-size:8px;${i === 1 ? 'font-weight:650' : 'color:#616161'}"><div style="height:30px;border-radius:5px;background:#F7F2EA;box-shadow:inset 0 0 0 1px ${i === 1 ? '#303030' : '#E3E3E3'};display:flex;align-items:flex-end;justify-content:center"><svg width="16" height="26" viewBox="0 0 16 26"><circle cx="8" cy="5" r="3.2" fill="#CDB89A"/><path d="M${4 - i} 10h${8 + 2 * i}l1 14H${3 - i}z" fill="#CDB89A"/></svg></div>${t}</div>`).join('')}
+  </div>
+</div>`;
+
+V.bis = () => `
+<div class="w" style="left:22px;top:22px;width:170px;padding:10px">
+  ${KURTA(150, 70, 6)}
+  <div class="t10 b" style="margin-top:6px">Linen kurta</div>
+  <div class="szc"><span>S</span><span>M</span><span class="out">L</span><span>XL</span></div>
+  <div class="mbtn l">Notify me when L is back</div>
+</div>
+<div class="w" style="left:204px;top:22px;width:134px;padding:10px">
+  <b class="t10">Waiting</b>
+  <div class="ti q d0" style="margin-top:5px"><i style="background:#1F7A4D"></i>Priya · WhatsApp</div>
+  <div class="ti q d1"><i style="background:#303030"></i>Rahul · Push</div>
+  <div class="ti q d2"><i style="background:#2C6ECB"></i>Sneha · Email</div>
+</div>
+<div class="toastv qs d5" style="left:192px;top:150px;width:156px"><span class="ai2">A</span><div><b>Back in stock</b><div class="m">Linen kurta, size L</div></div></div>`;
+
+V.pricedrop = () => `
+<div class="w" style="left:30px;top:22px;width:170px;padding:10px">
+  ${KURTA(150, 82, 6)}
+  <div class="t10 b" style="margin-top:6px">Linen kurta</div>
+  <div class="row g6" style="margin-top:2px">
+    <span class="t11 b" style="position:relative">₹1,499<i style="position:absolute;left:0;top:50%;height:1.5px;background:#C70A24;animation:ccfft-strike 10s infinite both;animation-delay:1.1s"></i></span>
+    <span class="t11 b q d3" style="color:#C70A24">₹1,199</span>
+  </div>
+  <div class="mbtn l">Notify me if the price drops</div>
+</div>
+<div class="toastv qs d4" style="left:186px;top:120px;width:150px"><span class="ai2">A</span><div><b>Price dropped</b><div class="m">Linen kurta is now ₹1,199</div></div></div>`;
+
+V.reviews = () => `
+<div class="w" style="left:22px;top:20px;width:316px;padding:12px 14px">
+  <div class="row g8"><span style="font-size:22px;font-weight:700;letter-spacing:-.02em">4.8</span><div><div class="stars">★★★★★</div><div class="m t10">126 reviews</div></div></div>
+  <div class="q d1" style="border-top:1px solid #F1F1F1;margin-top:9px;padding-top:9px">
+    <div class="row g6"><b class="t10">Priya S.</b><span class="pill p-green">Verified owner</span><span class="stars" style="margin-left:auto">★★★★★</span></div>
+    <div class="t10" style="margin-top:4px">Lovely fabric and true to size. Ordering another colour.</div>
+    <div class="row g6" style="margin-top:6px"><span class="thumb">${KURTA(30, 30, 0)}</span><span class="thumb" style="background:linear-gradient(135deg,#D6E6F5,#8FB3D9)"></span><span class="m t10" style="margin-left:auto">Helpful · 12</span></div>
+  </div>
+  <div class="q d3" style="border-top:1px solid #F1F1F1;margin-top:8px;padding-top:8px">
+    <div class="row g6"><b class="t10">Rahul V.</b><span class="pill p-green">Verified owner</span><span class="stars" style="margin-left:auto">★★★★☆</span></div>
+    <div class="t10" style="margin-top:4px">Good quality. Delivery was quick.</div>
+  </div>
+</div>`;
+
+V.cod = () => `
+${PH(STORE(`${KURTA(130, 86)}<div class="t10 b" style="margin-top:7px">Linen kurta</div><div class="m t10">₹1,299</div>
+  <div class="mbtn l" style="margin-top:6px">Add to cart</div><div class="mbtn">Order with Cash on Delivery</div>`) + `
+  <div class="ov qf d2"></div>
+  <div class="sheet qu d2">${codForm(`<div class="lbl">Full address</div><div class="fld">12 MG Road, Koregaon Park, Pune</div>`)}</div>
+  ${CUR(61, 183, 30, 50, 0.2)}`, 'left:105px;top:10px')}`;
+
+V.otp = () => `
+<div class="w" style="left:20px;top:16px;width:170px;padding:10px">
+  <div class="lbl" style="margin-top:0">Phone number</div><div class="fld">98765 43210<span class="ok" style="margin-left:auto">✓</span></div>
+  <div class="otpb">${'482913'.split('').map((c, i) => `<span class="q d${Math.min(7, 2 + i)}">${c}</span>`).join('')}</div>
+  <div class="t10 ok qs d6" style="margin-top:6px">Verified · address filled in</div>
+  <div class="lbl">Full address</div><div class="fld"><span style="display:inline-block;white-space:nowrap;animation:ccfft-typein 10s steps(14) infinite both;animation-delay:3.6s">12 MG Road, Pune</span></div>
+</div>
+${PH(`${WAH}<div class="wab"><div class="bub qs d1">${otpMsg}<span class="bt">Copy code</span></div></div>`, 'left:206px;top:22px')}`;
+
+V.prepaid = () => `
+<div class="w" style="left:44px;top:18px;width:272px;padding:12px 14px">
+  <b class="t11">Payment</b>
+  <div class="opt sel q d0"><span class="rd"></span><div><b>Pay online and save ₹65</b><div class="m t9">UPI, cards, wallets</div></div><span class="r">₹1,234</span></div>
+  <div class="opt q d1"><span class="rd"></span><div><b>Cash on delivery</b><div class="m t9">Pay when it arrives</div></div><span class="r">₹1,299</span></div>
+  <div class="mbtn q d2" style="margin-top:10px">Pay ₹1,234 online</div>
+</div>`;
+
+V.partial = () => `
+<div class="w" style="left:44px;top:24px;width:272px;padding:12px 14px">
+  <b class="t11">Payment</b>
+  <div class="opt sel"><span class="rd"></span><div><b>Pay ₹199 now, ₹1,100 on delivery</b></div></div>
+  <div class="split"><i style="flex:0 0 22%;background:#303030;color:#fff;animation:ccfft-cdl 10s cubic-bezier(.2,.7,.2,1) infinite both">₹199 online</i><i style="flex:1;background:#F1F1F1;color:#616161">₹1,100 cash on delivery</i></div>
+  <div class="mbtn q d3" style="margin-top:10px">Pay ₹199 at checkout</div>
+</div>`;
+
+V.fake = () => `
+<div class="w" style="left:24px;top:16px;width:312px;padding:10px 12px">
+  <div class="row g8"><b class="t11">#1043</b><span class="m t10">Rahul V. · ₹2,450 · COD</span><span class="pill p-red qs d1" style="margin-left:auto">Refused before</span></div>
+  <div class="t10 b" style="margin-top:10px">When a risky phone or address orders again</div>
+  <div class="opt sel"><span class="rd"></span>Only warn me</div>
+  <div class="opt"><span class="rd"></span>Ask them to pay online</div>
+  <div class="opt"><span class="rd"></span>Block cash on delivery</div>
+</div>`;
+
+V.upsell = () => `
+<div class="w" style="left:44px;top:14px;width:272px;padding:10px 12px">
+  <div class="row g8">${KURTA(34, 34, 5)}<div><div class="t10 b">Linen kurta</div><div class="m t10">₹999</div></div></div>
+  <div class="opt"><span class="rd"></span><b>Buy 1</b><span class="r">₹999</span></div>
+  <div class="opt sel"><span class="rd"></span><div><b>Buy 2</b> <span class="pill p-green">Save 10%</span></div><span class="r">₹1,798</span></div>
+  <div class="opt"><span class="rd"></span><div><b>Buy 3</b> <span class="pill p-green">Save 15%</span> <span class="pill p-grey">Best value</span></div><span class="r">₹2,547</span></div>
+  <div class="mbtn q d2" style="margin-top:8px">Add 2 to cart · you save ₹200</div>
+</div>`;
+
+V.popupoffer = () => `
+<div class="tix qs d0" style="left:40px;top:30px;transform:rotate(-6deg);--hole:#FCFAF6"><span class="t9 m">10% off for subscribing</span><span class="code">PUSH-A1B2C3</span></div>
+<div class="tix qs d1" style="left:110px;top:80px;transform:rotate(2deg);--hole:#FCFAF6"><span class="t9 m">10% off for subscribing</span><span class="code">EMAIL-K7M2Q9</span></div>
+<div class="tix qs d2" style="left:180px;top:128px;transform:rotate(-2deg);--hole:#FCFAF6"><span class="t9 m">10% off for subscribing</span><span class="code">PUSH-R4T8W1</span></div>`;
+
+V.birthday = () => `
+<div class="w" style="left:24px;top:30px;width:140px;padding:10px">
+  <b class="t10">Your birthday</b>
+  <div class="row g4" style="margin-top:6px"><div class="fld" style="flex:1;margin:0">14</div><div class="fld" style="flex:1.4;margin:0">March</div></div>
+  <div class="mbtn">Save</div>
+</div>
+<div class="w qs d3" style="left:178px;top:20px;width:160px;padding:10px">
+  <div class="t9 m">12 Mar · Email</div>
+  <div class="t11 b" style="margin-top:3px">Happy birthday, Priya 🎂</div>
+  <div class="t10" style="margin-top:3px">A gift from Aarna Studio: 15% off.</div>
+  <div class="tix" style="position:relative;width:auto;height:auto;margin-top:8px;padding:7px 10px;box-shadow:inset 0 0 0 1px #E3E3E3;--hole:#fff"><span class="code" style="font-size:10px">BDAY-7K2M</span></div>
+</div>`;
+
+V.priceeditor = () => `
+<div class="w" style="left:24px;top:14px;width:312px;padding:10px 12px">
+  <b class="t11">Price editor</b>
+  ${[['Linen kurta', '₹1,199'], ['Cotton kurta', '₹1,299'], ['Silk dupatta', '₹1,099']].map(([n, p], i) => `
+  <div class="ar" style="padding:6px 0;${i === 0 ? 'border-top:0;margin-top:4px' : ''}"><span class="ck">✓</span>${KURTA(22, 22, 4)}<div class="t10 b">${n}</div>
+    <span style="position:relative;width:46px;text-align:right" class="t10 b"><span class="qx d4" style="position:absolute;right:0">${p}</span><span class="qf d4">₹999</span></span></div>`).join('')}
+  <div class="row g8" style="margin-top:6px"><div class="fld" style="margin:0;flex:1"><span class="m">New price</span><b style="margin-left:auto">₹999</b></div><span class="mbtn" style="margin:0;padding:0 10px">Apply to 3 products</span></div>
+</div>${CUR(270, 178, -40, -30, 1.2)}`;
+
+const langs = [
+  ['English', 'Your Linen kurta is still in your cart.'],
+  ['Hinglish', 'Aapka Linen kurta abhi bhi cart mein hai.'],
+  ['Hindi', 'आपका लिनन कुर्ता अभी भी कार्ट में है।'],
+  ['Gujarati', 'તમારો લિનન કુર્તો હજી કાર્ટમાં છે.']
+];
+V.voice = () => `
+<div class="w" style="left:24px;top:16px;width:312px;padding:12px 14px">
+  <div class="t10 b">Tone</div>
+  <div class="row g8" style="margin-top:5px;font-size:10px"><span class="row g4"><span class="rd sel"></span>Friendly</span><span class="row g4"><span class="rd"></span>Direct</span><span class="row g4"><span class="rd"></span>Playful</span></div>
+  <div class="t10 b" style="margin-top:10px">Language</div>
+  <div class="row g8" style="margin-top:5px;font-size:10px">${langs.map(([l], i) => `<span class="row g4" style="position:relative"><span class="rd"></span><span class="rd sel lsel l${i}" style="position:absolute;left:0"></span>${l}</span>`).join('')}</div>
+  <div class="lang" style="margin-top:10px">${langs.map(([, t], i) => `<div class="l${i}"><div class="bub" style="box-shadow:inset 0 0 0 1px #E3E3E3;font-size:10.5px;padding:8px 10px;border-radius:2px 10px 10px 10px">${t}</div></div>`).join('')}</div>
+</div>`;
+
+V.often = () => `
+<div class="w" style="left:24px;top:26px;width:312px;padding:12px 14px">
+  <div class="row sb"><b class="t11">Most messages per customer</b><span class="t10 b">1 a day · 3 a week</span></div>
+  <div class="row g6" style="margin-top:8px">${[1, 1, 1, 0, 0, 0, 0].map((on, i) => `<span class="q d${i}" style="flex:1;height:16px;border-radius:4px;background:${on ? '#303030' : '#F1F1F1'}"></span>`).join('')}</div>
+  <div class="row sb" style="margin-top:14px"><b class="t11 row g4"><span style="width:12px;height:12px;display:inline-flex">${svg('moon', 2)}</span>Quiet hours</b><span class="t10 b">10 pm – 8 am</span></div>
+  <div style="position:relative;height:16px;border-radius:4px;background:#F7F7F7;margin-top:8px;box-shadow:inset 0 0 0 1px #EBEBEB">
+    <span class="night" style="left:0;width:33.3%"></span><span class="night" style="left:91.6%;width:8.4%"></span>
+    <span class="dial" style="left:33%;animation:ccfft-cdl 10s infinite both"></span>
+  </div>
+  <div class="row sb m t9" style="margin-top:3px"><span>12 am</span><span>8 am</span><span>12 pm</span><span>10 pm</span></div>
+</div>`;
+
+V.plans = () => `
+<div class="w" style="left:24px;top:22px;width:312px;padding:12px 14px">
+  <div class="row sb"><b class="t12">Plans and usage</b><span class="pill p-grey" style="font-size:10px">Growth · $24.99</span></div>
+  <div class="usage"><div class="row sb"><span>COD orders</span><span class="m">212 · unlimited</span></div><div class="tr"><i style="--w:100%;background:#29845A"></i></div></div>
+  <div class="usage"><div class="row sb"><span>Messages</span><span class="m">3,410 of 25,000</span></div><div class="tr"><i style="--w:14%"></i></div></div>
+  <div class="usage"><div class="row sb"><span>Subscribers</span><span class="m">8,920 of 25,000</span></div><div class="tr"><i style="--w:36%"></i></div></div>
+</div>`;
+
+/* Walkthrough scenes (step-specific) */
+const S = {};
+S.whatsapp = [
+  () => `<div class="w" style="left:40px;top:40px;width:280px;padding:14px 16px">
+    <b class="t12">WhatsApp</b>
+    <div class="m t10 qx d3" style="margin-top:4px">Not connected · send from your own WhatsApp Business number</div>
+    <div class="t10 qf d3" style="margin-top:-14px"><span class="pill p-green">Connected</span> <b style="margin-left:4px">+91 98200 41177</b></div>
+    <div class="mbtn" style="margin-top:14px;width:120px">Connect WhatsApp</div>
+  </div>${CUR(100, 112, 70, 60, 0.3)}`,
+  () => `<div class="w" style="left:40px;top:34px;width:280px">
+    <div class="wr" style="padding:12px 14px"><span>Order confirmation</span><span style="position:relative;width:96px;text-align:right"><span class="pill p-amber qx d2" style="position:absolute;right:0">Waiting for Meta</span><span class="pill p-green qf d2">Approved</span></span></div>
+    <div class="wr" style="padding:12px 14px"><span>Abandoned cart</span><span style="position:relative;width:96px;text-align:right"><span class="pill p-amber qx d5" style="position:absolute;right:0">Waiting for Meta</span><span class="pill p-green qf d5">Approved</span></span></div>
+    <div class="wr dim" style="padding:12px 14px"><span>Back in stock</span><span class="soon">Soon</span></div>
+  </div>`,
+  () => `${PH(`${WAH}<div class="wab"><div class="day q d0">Today</div><div class="bub qs d1">${orderConf}<span class="tm">10:12 am</span></div></div>`, 'left:105px;top:12px')}
+    <div class="toastv qs d0" style="left:10px;top:60px;width:124px;white-space:nowrap"><span class="ai2" style="background:#29845A">✓</span><div><b>Order #1042</b><div class="m">₹1,299 · just now</div></div></div>`,
+  () => `${PH(`${WAH}<div class="wab"><div class="day q d0">Today</div><div class="bub qs d3">${cartMsg}<span class="tm">7:07 pm</span></div></div>`, 'left:105px;top:12px')}
+    <div class="w" style="left:4px;top:56px;width:124px;padding:8px 10px;font-size:9.5px;white-space:nowrap">
+      <div class="ti q d0"><i></i>Left checkout<span class="m">7:02</span></div>
+      <div class="ti q d2"><i class="ok"></i>Reminder<span class="m">7:07</span></div>
+    </div>`
+];
+S.otp = [
+  () => `${PH(STORE(`<div style="margin-top:2px">${codForm(`<div class="mbtn qs d3">Send code on WhatsApp</div>`, { noBtn: true }).replace('<div class="fld">98765 43210</div>', '<div class="fld"><span style="display:inline-block;white-space:nowrap;animation:ccfft-typein 10s steps(11) infinite both;animation-delay:.3s">98765 43210</span></div>')}</div>`), 'left:105px;top:12px')}`,
+  () => `${PH(`${WAH}<div class="wab"><div class="day q d0">Today</div><div class="bub qs d1">${otpMsg}<span class="bt">Copy code</span></div></div>`, 'left:105px;top:12px')}`,
+  () => `${PH(STORE(`<div class="lbl" style="margin-top:2px">Phone number</div><div class="fld">98765 43210<span class="ok" style="margin-left:auto">✓</span></div>
+    <div class="otpb">${'482913'.split('').map((c) => `<span>${c}</span>`).join('')}</div>
+    <div class="t10 ok qs d1" style="margin-top:6px">Verified</div>
+    <div class="lbl">Full name</div><div class="fld"><span style="display:inline-block;white-space:nowrap;animation:ccfft-typein 10s steps(12) infinite both;animation-delay:1.4s">Priya Sharma</span></div>
+    <div class="lbl">Full address</div><div class="fld"><span style="display:inline-block;white-space:nowrap;animation:ccfft-typein 10s steps(16) infinite both;animation-delay:1.9s">12 MG Road, Pune</span></div>
+    <div class="mbtn q d5">Place order · ₹1,299</div>`), 'left:105px;top:12px')}`,
+  () => `<div class="w" style="left:44px;top:40px;width:272px;padding:14px 16px">
+    <b class="t11">When to ask</b>
+    <div class="opt"><span class="rd"></span>All COD orders</div>
+    <div class="opt sel"><span class="rd"></span>Orders of <span class="fld" style="margin:0;height:20px;width:54px">₹ 999</span> and above</div>
+  </div>`
+];
+S.cod = [
+  () => `<div class="w" style="left:20px;top:22px;width:120px;padding:10px;font-size:9.5px">
+      <b class="t10">Product page</b>
+      <div class="ar" style="padding:6px 0;margin-top:4px;border-top:0">Product title</div>
+      <div class="ar" style="padding:6px 0">Price</div>
+      <div class="ar" style="padding:6px 0">Buy buttons</div>
+      <div class="ar qs d2" style="padding:6px 0;font-weight:650">Cash on delivery button</div>
+    </div>
+    ${PH(STORE(`${KURTA(130, 80)}<div class="t10 b" style="margin-top:7px">Linen kurta</div><div class="m t10">₹1,299</div>
+      <div class="mbtn l" style="margin-top:6px">Add to cart</div><div class="mbtn qs d3">Order with Cash on Delivery</div>`), 'left:170px;top:10px')}`,
+  () => `${PH(STORE(`<div style="margin-top:2px">${codForm(`<div class="lbl">Full address</div><div class="fld">12 MG Road, Koregaon Park, Pune</div><div class="lbl">Pincode</div><div class="fld">411001</div>`)}</div>`), 'left:105px;top:12px')}`,
+  () => `<div class="w" style="left:44px;top:32px;width:272px;padding:14px 16px">
+      <div class="row g8"><b class="t12">#1043</b><span class="pill p-amber">Payment pending</span><span class="pill p-grey">Unfulfilled</span></div>
+      <div class="row g8 q d1" style="margin-top:10px">${KURTA(32, 32, 5)}<div style="flex:1"><div class="t10 b">Linen kurta</div><div class="m t10">M · ₹1,299 × 1</div></div><b class="t11">₹1,299</b></div>
+      <div class="row sb q d2" style="margin-top:10px;border-top:1px solid #F1F1F1;padding-top:8px"><span class="t10 m">Payment</span><b class="t10">Cash on Delivery (COD)</b></div>
+    </div>`,
+  () => `<div class="w" style="left:24px;top:22px;width:312px;padding:6px 0 2px">
+      <div class="row sb px" style="padding-bottom:4px"><b class="t12">Orders</b><span class="m t10">Cash on delivery</span></div>
+      <div class="sr q d0"><div><b>#1043</b> <span class="m">· Priya Sharma</span></div><span class="t10 b">₹1,299</span><span class="pill p-amber">Pending</span></div>
+      <div class="sr q d1"><div><b>#1042</b> <span class="m">· Sneha Patel</span></div><span class="t10 b">₹2,450</span><span class="pill p-green">Delivered</span></div>
+      <div class="sr q d2"><div><b>#1041</b> <span class="m">· Anil Mehta</span></div><span class="t10 b">₹899</span><span class="pill p-green">Delivered</span></div>
+      <div class="sr q d3"><div><b>#1040</b> <span class="m">· Rahul Verma</span></div><span class="t10 b">₹1,750</span><span class="pill p-red">Refused</span></div>
+    </div>`
+];
+
+
+export const VISUAL_CSS = ".ccf-ft .cv{position:absolute;left:50%;top:50%;width:360px;height:220px;margin:-110px 0 0 -180px;transform:scale(var(--k,1));font-size:11px;line-height:1.35;color:#303030;pointer-events:none}\n.ccf-ft .cv *{box-sizing:border-box}\n.ccf-ft .w{position:absolute;background:#fff;border-radius:10px;box-shadow:0 0 0 1px rgba(0,0,0,.05),0 1px 2px rgba(0,0,0,.06),0 10px 28px -10px rgba(0,0,0,.22)}\n.ccf-ft .ph{position:absolute;width:150px;height:300px;border-radius:26px;background:#141414;padding:5px;box-shadow:0 20px 40px -14px rgba(0,0,0,.4)}\n.ccf-ft .scr{border-radius:21px;background:#fff;height:100%;overflow:hidden;position:relative}\n.ccf-ft .row{display:flex;align-items:center}\n.ccf-ft .sb{justify-content:space-between}\n.ccf-ft .g4{gap:4px}.ccf-ft .g6{gap:6px}.ccf-ft .g8{gap:8px}\n.ccf-ft .m{color:#616161}.ccf-ft .t9{font-size:9px}.ccf-ft .t10{font-size:10px}.ccf-ft .t11{font-size:11px}.ccf-ft .t12{font-size:12px}.ccf-ft .b{font-weight:650}\n.ccf-ft .big{font-size:26px;font-weight:700;letter-spacing:-.02em;margin-top:6px;line-height:1.1}\n.ccf-ft .num{font-size:20px;font-weight:700;letter-spacing:-.02em}\n.ccf-ft .br{display:grid;grid-template-columns:62px 1fr 50px;align-items:center;gap:8px;margin-top:9px;font-size:10px}\n.ccf-ft .br i{display:block;height:6px;border-radius:3px;background:#F1F1F1;overflow:hidden}\n.ccf-ft .br i::after{content:\"\";display:block;height:100%;width:var(--w);background:#303030;border-radius:3px;transform-origin:left;animation:ccfft-grow 10s cubic-bezier(.2,.7,.2,1) infinite both;animation-delay:inherit}\n.ccf-ft .br b{text-align:right;font-weight:600}\n.ccf-ft .tiles3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}\n.ccf-ft .tile{border-radius:8px;background:#F7F7F7;padding:10px}\n.ccf-ft .cr{display:flex;align-items:center;gap:8px;padding:6px 12px;border-top:1px solid #F1F1F1;font-size:10.5px}\n.ccf-ft .av{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;flex-shrink:0}\n.ccf-ft .av.lg{width:32px;height:32px;font-size:12px;background:#F1E8FF;color:#5E2DB3}\n.ccf-ft .nm2{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.ccf-ft .ch{font-style:normal;font-size:8.5px;font-weight:600;padding:1px 5px;border-radius:5px;background:#F7F7F7;color:#B5B5B5}\n.ccf-ft .ch.on{background:#EAF4FF;color:#00527C}\n.ccf-ft .px{padding-left:12px;padding-right:12px}\n.ccf-ft .cap{font-size:10px;font-weight:650;margin:10px 0 6px}\n.ccf-ft .ti{display:flex;align-items:center;gap:8px;font-size:10.5px;height:18px;position:relative}\n.ccf-ft .ti i{width:8px;height:8px;border-radius:50%;background:#B5B5B5;flex-shrink:0}\n.ccf-ft .ti i.ok{background:#29845A}\n.ccf-ft .ti span{margin-left:auto}\n.ccf-ft .ar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid #F1F1F1;font-size:10.5px}\n.ccf-ft .ar:first-child{border-top:0}\n.ccf-ft .ar>div{flex:1;min-width:0}\n.ccf-ft .tg{display:inline-block;width:24px;height:14px;border-radius:7px;background:#CCCCCC;position:relative;flex-shrink:0}\n.ccf-ft .tg::after{content:\"\";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}\n.ccf-ft .tg.on{background:#29845A}\n.ccf-ft .tg.on::after{left:12px}\n.ccf-ft .tg.anim{animation:ccfft-tgbg 10s infinite}\n.ccf-ft .tg.anim::after{animation:ccfft-tgk 10s infinite}\n.ccf-ft .wah{height:34px;background:#008069;color:#fff;display:flex;align-items:center;gap:6px;padding:0 8px;font-size:10px;font-weight:600;margin-top:14px}\n.ccf-ft .wav{width:20px;height:20px;border-radius:50%;background:#fff;color:#008069;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800}\n.ccf-ft .wab{background:#EFEAE2;position:absolute;top:48px;left:0;right:0;bottom:0;overflow:hidden;padding:8px 7px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}\n.ccf-ft .bub{background:#fff;border-radius:2px 9px 9px 9px;padding:6px 7px;font-size:9px;line-height:1.35;box-shadow:0 1px 0 rgba(0,0,0,.08);max-width:92%}\n.ccf-ft .bub .bt{display:block;text-align:center;border-top:1px solid #EEE;margin:5px -7px -6px;padding:5px 0;color:#027EB5;font-weight:600}\n.ccf-ft .bub .tm{display:block;text-align:right;color:#8A8A8A;font-size:7.5px;margin-top:2px}\n.ccf-ft .day{align-self:center;background:#fff;border-radius:6px;padding:1px 7px;font-size:8px;color:#616161;box-shadow:0 1px 0 rgba(0,0,0,.06)}\n.ccf-ft .wr{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 10px;border-top:1px solid #F1F1F1;font-size:10px;font-weight:600}\n.ccf-ft .wr:first-child{border-top:0}\n.ccf-ft .wr.dim{color:#8A8A8A}\n.ccf-ft .soon{font-size:8.5px;font-weight:600;background:#EBEBEB;color:#4A4A4A;border-radius:5px;padding:1px 6px}\n.ccf-ft .pill{display:inline-flex;align-items:center;font-size:9px;font-weight:600;border-radius:6px;padding:1px 6px;white-space:nowrap}\n.ccf-ft .p-blue{background:#EAF4FF;color:#00527C}.ccf-ft .p-green{background:#CDFEE1;color:#0C5132}.ccf-ft .p-grey{background:#F1F1F1;color:#616161}.ccf-ft .p-red{background:#FEE9E8;color:#8E1F0B}.ccf-ft .p-amber{background:#FFF1E3;color:#5E4200}\n.ccf-ft .sr{display:flex;align-items:center;gap:8px;padding:7px 12px;border-top:1px solid #F1F1F1;font-size:10.5px}\n.ccf-ft .sr .ci{width:20px;height:20px;border-radius:6px;background:#F1F1F1;display:flex;align-items:center;justify-content:center;flex-shrink:0}\n.ccf-ft .sr .ci svg{width:12px;height:12px}\n.ccf-ft .sr>div{flex:1;min-width:0}\n.ccf-ft .pp{position:absolute;inset:0;padding:22px 10px 10px}\n.ccf-ft .pp .img{display:block;border-radius:8px;width:100%}\n.ccf-ft .sk{height:6px;border-radius:3px;background:#EBEBEB;margin-top:5px}\n.ccf-ft .mbtn{display:flex;align-items:center;justify-content:center;height:24px;border-radius:6px;background:#303030;color:#fff;font-size:9.5px;font-weight:600;margin-top:7px}\n.ccf-ft .mbtn.l{background:#fff;color:#303030;box-shadow:inset 0 0 0 1px #CCCCCC}\n.ccf-ft .mbtn.g{background:#1F7A4D}\n.ccf-ft .fld{height:22px;border-radius:5px;box-shadow:inset 0 0 0 1px #CCCCCC;display:flex;align-items:center;padding:0 7px;font-size:9.5px;color:#303030;margin-top:5px;background:#fff;position:relative;overflow:hidden}\n.ccf-ft .fld.ph2{color:#8A8A8A}\n.ccf-ft .lbl{font-size:8.5px;font-weight:600;color:#616161;margin-top:7px}\n.ccf-ft .opt{display:flex;align-items:center;gap:7px;padding:7px 8px;border-radius:7px;box-shadow:inset 0 0 0 1px #E3E3E3;font-size:10px;margin-top:6px;background:#fff}\n.ccf-ft .opt.sel{box-shadow:inset 0 0 0 1px #303030}\n.ccf-ft .rd{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 1px #8A8A8A;flex-shrink:0;position:relative;background:#fff}\n.ccf-ft .opt.sel .rd,.ccf-ft .rd.sel{box-shadow:inset 0 0 0 1px #303030}\n.ccf-ft .opt.sel .rd::after,.ccf-ft .rd.sel::after{content:\"\";position:absolute;inset:3px;border-radius:50%;background:#303030}\n.ccf-ft .opt b{font-weight:650}\n.ccf-ft .opt .r{margin-left:auto;font-weight:650}\n.ccf-ft .cur{position:absolute;width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 0 0 2px #303030,0 4px 10px rgba(0,0,0,.3);animation:ccfft-cur 10s cubic-bezier(.4,0,.2,1) infinite both;z-index:5}\n.ccf-ft .cur::after{content:\"\";position:absolute;inset:-8px;border-radius:50%;border:2px solid #303030;opacity:0;animation:ccfft-ripple 10s infinite both;animation-delay:inherit}\n.ccf-ft .sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:14px 14px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.18);padding:10px 10px 12px}\n.ccf-ft .ov{position:absolute;inset:0;background:rgba(0,0,0,.42)}\n.ccf-ft .toastv{position:absolute;background:#fff;border-radius:10px;box-shadow:0 10px 28px -8px rgba(0,0,0,.3),0 0 0 1px rgba(0,0,0,.05);padding:7px 9px;display:flex;gap:8px;align-items:center;font-size:9.5px}\n.ccf-ft .toastv .ai2{width:22px;height:22px;border-radius:6px;background:#303030;color:#fff;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;flex-shrink:0}\n.ccf-ft .szc{display:flex;gap:5px;margin-top:6px}\n.ccf-ft .szc span{flex:1;height:20px;border-radius:5px;box-shadow:inset 0 0 0 1px #CCCCCC;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;background:#fff}\n.ccf-ft .szc span.out{color:#B5B5B5;background:linear-gradient(to top right,transparent 47%,#CCCCCC 48%,#CCCCCC 52%,transparent 53%)}\n.ccf-ft .szc span.sel{box-shadow:inset 0 0 0 1px #303030}\n.ccf-ft .stars{color:#E8A400;letter-spacing:1px;font-size:10px}\n.ccf-ft .thumb{width:30px;height:30px;border-radius:5px;flex-shrink:0;overflow:hidden}\n.ccf-ft .otpb{display:flex;gap:4px;margin-top:6px}\n.ccf-ft .otpb span{flex:1;height:22px;border-radius:5px;box-shadow:inset 0 0 0 1px #CCCCCC;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;background:#fff}\n.ccf-ft .ok{color:#0C5132;font-weight:650}\n.ccf-ft .wheel{width:96px;height:96px;border-radius:50%;background:conic-gradient(#303030 0 45deg,#F1E8FF 45deg 90deg,#FFB224 90deg 135deg,#EAF4FF 135deg 180deg,#29845A 180deg 225deg,#FEE9E8 225deg 270deg,#7B61FF 270deg 315deg,#FFF1E3 315deg 360deg);box-shadow:0 0 0 4px #fff,0 0 0 5px #E3E3E3,0 8px 20px -6px rgba(0,0,0,.3);animation:ccfft-spin 10s cubic-bezier(.15,.75,.2,1) infinite}\n.ccf-ft .wpin{position:absolute;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:12px solid #303030}\n.ccf-ft .tix{position:absolute;width:150px;height:62px;border-radius:9px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.05),0 10px 24px -10px rgba(0,0,0,.3);padding:9px 12px;display:flex;flex-direction:column;justify-content:space-between}\n.ccf-ft .tix::before,.ccf-ft .tix::after{content:\"\";position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:var(--hole,#F7F2EA);margin-top:-6px}\n.ccf-ft .tix::before{left:-6px}.ccf-ft .tix::after{right:-6px}\n.ccf-ft .code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;font-size:11px;letter-spacing:.04em}\n.ccf-ft .sw{width:16px;height:16px;border-radius:50%;flex-shrink:0}\n.ccf-ft .hero{height:56px;border-radius:6px;animation:ccfft-hue 10s infinite}\n.ccf-ft .night{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,#E3E3E3 0 3px,#F1F1F1 3px 6px);border-radius:4px}\n.ccf-ft .dial{position:absolute;width:10px;height:10px;border-radius:50%;background:#303030;top:50%;margin-top:-5px;box-shadow:0 0 0 3px #fff}\n.ccf-ft .usage{margin-top:9px;font-size:10px}\n.ccf-ft .usage .tr{height:6px;border-radius:3px;background:#F1F1F1;margin-top:4px;overflow:hidden}\n.ccf-ft .usage .tr i{display:block;height:100%;width:var(--w);background:#303030;border-radius:3px;transform-origin:left;animation:ccfft-grow 10s cubic-bezier(.2,.7,.2,1) infinite both}\n.ccf-ft .split{display:flex;height:22px;border-radius:6px;overflow:hidden;margin-top:8px;font-size:9px;font-weight:650}\n.ccf-ft .split i{font-style:normal;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}\n.ccf-ft .ck{width:11px;height:11px;border-radius:3px;background:#303030;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:8px;font-weight:800}\n.ccf-ft .lang{position:relative;height:40px}\n.ccf-ft .lang>div{position:absolute;inset:0;animation:ccfft-cyc4 10s infinite both}\n.ccf-ft .lsel{animation:ccfft-cyc4 10s infinite both}\n.ccf-ft .lang>.l1{animation-delay:-6s}.ccf-ft .lang>.l2{animation-delay:-4s}.ccf-ft .lang>.l3{animation-delay:-2s}\n.ccf-ft .typing::after{content:\"|\";animation:ccfft-blink 1s steps(1) infinite;margin-left:1px;color:#303030}\n.ccf-ft .hl{position:absolute;border-radius:9px;box-shadow:0 0 0 2px #2C6ECB;animation:ccfft-hlp 2.4s ease-in-out infinite}\n.ccf-ft .q{animation:ccfft-seq 10s cubic-bezier(.2,.7,.2,1) infinite both}\n.ccf-ft .qs{animation:ccfft-seqs 10s cubic-bezier(.2,.7,.2,1) infinite both}\n.ccf-ft .qu{animation:ccfft-sheet 10s cubic-bezier(.2,.8,.2,1) infinite both}\n.ccf-ft .qf{animation:ccfft-fade 10s ease infinite both}\n.ccf-ft .qx{animation:ccfft-fadeout 10s ease infinite both}\n.ccf-ft .d0{animation-delay:.1s}.ccf-ft .d1{animation-delay:.5s}.ccf-ft .d2{animation-delay:1.1s}.ccf-ft .d3{animation-delay:1.7s}.ccf-ft .d4{animation-delay:2.3s}.ccf-ft .d5{animation-delay:2.9s}.ccf-ft .d6{animation-delay:3.5s}.ccf-ft .d7{animation-delay:4.1s}\n.ccf-ft .l0{animation-delay:0s}.ccf-ft .l1{animation-delay:-6s}.ccf-ft .l2{animation-delay:-4s}.ccf-ft .l3{animation-delay:-2s}\n@keyframes ccfft-seq0{0%,1%{opacity:0;transform:translateY(8px)}6%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq0{0%,1%{opacity:0;transform:scale(.92)}6%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d0{animation-name:ccfft-seq0;animation-delay:0s}.ccf-ft .qs.d0{animation-name:ccfft-sq0;animation-delay:0s}\n@keyframes ccfft-seq1{0%,6%{opacity:0;transform:translateY(8px)}11%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq1{0%,6%{opacity:0;transform:scale(.92)}11%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d1{animation-name:ccfft-seq1;animation-delay:0s}.ccf-ft .qs.d1{animation-name:ccfft-sq1;animation-delay:0s}\n@keyframes ccfft-seq2{0%,11%{opacity:0;transform:translateY(8px)}16%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq2{0%,11%{opacity:0;transform:scale(.92)}16%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d2{animation-name:ccfft-seq2;animation-delay:0s}.ccf-ft .qs.d2{animation-name:ccfft-sq2;animation-delay:0s}\n@keyframes ccfft-seq3{0%,16%{opacity:0;transform:translateY(8px)}21%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq3{0%,16%{opacity:0;transform:scale(.92)}21%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d3{animation-name:ccfft-seq3;animation-delay:0s}.ccf-ft .qs.d3{animation-name:ccfft-sq3;animation-delay:0s}\n@keyframes ccfft-seq4{0%,21%{opacity:0;transform:translateY(8px)}26%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq4{0%,21%{opacity:0;transform:scale(.92)}26%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d4{animation-name:ccfft-seq4;animation-delay:0s}.ccf-ft .qs.d4{animation-name:ccfft-sq4;animation-delay:0s}\n@keyframes ccfft-seq5{0%,26%{opacity:0;transform:translateY(8px)}31%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq5{0%,26%{opacity:0;transform:scale(.92)}31%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d5{animation-name:ccfft-seq5;animation-delay:0s}.ccf-ft .qs.d5{animation-name:ccfft-sq5;animation-delay:0s}\n@keyframes ccfft-seq6{0%,31%{opacity:0;transform:translateY(8px)}36%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq6{0%,31%{opacity:0;transform:scale(.92)}36%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d6{animation-name:ccfft-seq6;animation-delay:0s}.ccf-ft .qs.d6{animation-name:ccfft-sq6;animation-delay:0s}\n@keyframes ccfft-seq7{0%,36%{opacity:0;transform:translateY(8px)}41%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sq7{0%,36%{opacity:0;transform:scale(.92)}41%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:none}}\n.ccf-ft .q.d7{animation-name:ccfft-seq7;animation-delay:0s}.ccf-ft .qs.d7{animation-name:ccfft-sq7;animation-delay:0s}\n@keyframes ccfft-seq{0%{opacity:0;transform:translateY(8px)}7%,84%{opacity:1;transform:none}92%,100%{opacity:0;transform:none}}\n@keyframes ccfft-seqs{0%{opacity:0;transform:scale(.92)}8%,84%{opacity:1;transform:none}92%,100%{opacity:0;transform:none}}\n@keyframes ccfft-sheet{0%,18%{transform:translateY(105%)}30%,84%{transform:none}94%,100%{transform:translateY(105%)}}\n@keyframes ccfft-fade{0%,20%{opacity:0}28%,84%{opacity:1}92%,100%{opacity:0}}\n@keyframes ccfft-fadeout{0%,20%{opacity:1}28%,92%{opacity:0}100%{opacity:1}}\n@keyframes ccfft-grow{0%{transform:scaleX(0)}14%,86%{transform:scaleX(1)}96%,100%{transform:scaleX(0)}}\n@keyframes ccfft-cur{0%{opacity:0;transform:translate(var(--fx,40px),var(--fy,40px))}8%{opacity:1;transform:translate(var(--fx,40px),var(--fy,40px))}22%,30%{opacity:1;transform:translate(0,0)}25%{transform:translate(0,0) scale(.8)}40%,100%{opacity:0;transform:translate(0,0)}}\n@keyframes ccfft-ripple{0%,22%{opacity:0;transform:scale(.4)}25%{opacity:.6;transform:scale(.6)}36%,100%{opacity:0;transform:scale(1.6)}}\n@keyframes ccfft-tgbg{0%,26%{background:#CCCCCC}30%,90%{background:#29845A}96%,100%{background:#CCCCCC}}\n@keyframes ccfft-tgk{0%,26%{left:2px}30%,90%{left:12px}96%,100%{left:2px}}\n@keyframes ccfft-spin{0%,8%{transform:rotate(0)}40%,100%{transform:rotate(1462deg)}}\n@keyframes ccfft-hue{0%,30%{background:linear-gradient(135deg,#E9DCC7,#C9B79C)}36%,63%{background:linear-gradient(135deg,#D6E6F5,#8FB3D9)}70%,96%{background:linear-gradient(135deg,#F3D9DF,#D98FA3)}100%{background:linear-gradient(135deg,#E9DCC7,#C9B79C)}}\n@keyframes ccfft-cyc4{0%{opacity:0}2%,23%{opacity:1}26%,100%{opacity:0}}\n@keyframes ccfft-blink{50%{opacity:0}}\n@keyframes ccfft-scrollpg{0%,12%{transform:translateY(0)}45%,80%{transform:translateY(-120px)}95%,100%{transform:translateY(0)}}\n@keyframes ccfft-hlp{0%,100%{box-shadow:0 0 0 2px #2C6ECB}50%{box-shadow:0 0 0 2px #2C6ECB,0 0 0 6px rgba(44,110,203,.18)}}\n@keyframes ccfft-chatup{0%,38%{transform:translateY(0)}46%,84%{transform:translateY(-96px)}92%,100%{transform:translateY(0)}}\n.ccf-ft .chatup{animation:ccfft-chatup 10s cubic-bezier(.4,0,.2,1) infinite both;align-self:stretch}\n@keyframes ccfft-clock{to{transform:rotate(360deg)}}\n@keyframes ccfft-strike{0%,22%{width:0}30%,84%{width:100%}92%,100%{width:0}}\n@keyframes ccfft-typein{0%,6%{clip-path:inset(0 100% 0 0)}26%,84%{clip-path:inset(0 0 0 0)}92%,100%{clip-path:inset(0 100% 0 0)}}\n@keyframes ccfft-cdl{0%,14%{transform:translateX(-50%)}26%,84%{transform:translateX(0)}92%,100%{transform:translateX(-50%)}}\n@media (prefers-reduced-motion:reduce){\n  .ccf-ft .cv *,.ccf-ft .cv *::after{animation:none!important}\n  .ccf-ft .q,.ccf-ft .qs,.ccf-ft .qf,.ccf-ft .lang>div:first-child,.ccf-ft .lsel.l0{opacity:1}\n  .ccf-ft .qu{transform:none}.ccf-ft .cur,.ccf-ft .qx{display:none}\n}";
+
+export { IC, svg, V, S };

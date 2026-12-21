@@ -1,7 +1,9 @@
-// Phase 110: the admin menu is 6 groups; each group's screens are tabs.
+// Phase 110: the admin menu is 6 groups (7 with Features, phase F1); each group's screens are tabs.
 // Shopify's app menu is a flat list, so grouping happens with tabs.
 export const NAV_GROUPS = [
   { id: 'home', label: 'Home', tabs: [['/admin/dashboard', 'Dashboard']] },
+  // Phase F1: first in the menu, every feature with How it works.
+  { id: 'features', label: 'Features', tabs: [['/admin/features', 'Features']] },
   { id: 'customers', label: 'Customers', tabs: [['/admin/customers', 'Customers']] },
   { id: 'messages', label: 'Messages', tabs: [
     // Phase 110b: most used first.

@@ -8,7 +8,7 @@ import { apiGet } from '../../../lib/api';
 import { NAV_GROUPS, tabFor, keepParams, visibleTabs } from './navGroups';
 
 // Is WhatsApp sending on for this store? Asked only while the Messages group is open (false until known).
-function useWhatsAppAvailable(shop) {
+export function useWhatsAppAvailable(shop) {
   const [available, setAvailable] = useState(false);
   useEffect(() => {
     if (!shop) return undefined;

@@ -15,9 +15,16 @@ import { useMoney } from '../components/money';
  * Phase 52 — the Cash on delivery page, in the same simple style as Find my size: a setup checklist, settings as
  * rows with a plain summary and Edit, then results and orders. The pay-online offer opens as its own page.
  */
+/** Phase F1: a link can open one part directly (?view=prepaid|partial|otp|fake), e.g. from Features. */
+export function initialView() {
+  if (typeof window === 'undefined') return 'home';
+  const v = new URLSearchParams(window.location.search).get('view');
+  return ['prepaid', 'partial', 'otp', 'fake'].includes(v) ? v : 'home';
+}
+
 export default function CodHome({ shop }) {
   const fmt = useMoney(); // the store's currency
-  const [view, setView] = useState('home'); // home · prepaid · partial · otp · fake
+  const [view, setView] = useState(initialView); // home · prepaid · partial · otp · fake
   const [open, setOpen] = useState(''); // the settings row open ('' = none): button
   const [orderCount, setOrderCount] = useState(null);
   // Loaded once: tells the row whether the offer is locked (Free plan), and is handed to the offer page itself.
