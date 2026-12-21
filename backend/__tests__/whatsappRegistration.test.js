@@ -373,3 +373,41 @@ describe('Meta slow to register (phase W4d)', () => {
     expect(during.reviewCheckAt.getTime()).toBeGreaterThan(Date.now() + 9 * 60 * 1000);
   });
 });
+
+describe('COD form OTP template when the number connects (W6a on W4c/W4d)', () => {
+  const CodOtpSettings = require('../models/CodOtpSettings');
+  const keys = () => automation.ensureTemplate.mock.calls.map((c) => c[1]);
+
+  test('auto-register by the poller, COD OTP on: the OTP template is added', async () => {
+    await CodOtpSettings.create({ shopDomain: SHOP, enabled: true, mode: 'all' });
+    await held();
+    getWabaReviewStatus.mockResolvedValueOnce('APPROVED');
+    await processReviewHolds(new Date());
+    expect((await load()).status).toBe('connected');
+    expect(keys()).toEqual(expect.arrayContaining(['order_confirmation', 'cod_otp']));
+  });
+
+  test('registered after the SMS code (or a connect), COD OTP on: the OTP template is added', async () => {
+    await CodOtpSettings.create({ shopDomain: SHOP, enabled: true, mode: 'all' });
+    await held({ status: 'needs_code', reviewStatus: null, reviewCheckAt: null });
+    const out = await completeRegistration(SHOP, await load(), TOKEN, { review: 'APPROVED' });
+    expect(out.status).toBe(200);
+    expect(keys()).toContain('cod_otp');
+  });
+
+  test('COD OTP off: only the automatic messages get templates', async () => {
+    await held();
+    getWabaReviewStatus.mockResolvedValueOnce('APPROVED');
+    await processReviewHolds(new Date());
+    expect((await load()).status).toBe('connected');
+    expect(keys()).not.toContain('cod_otp');
+    expect(keys()).toContain('order_confirmation');
+  });
+
+  test('still held: no OTP template yet', async () => {
+    await CodOtpSettings.create({ shopDomain: SHOP, enabled: true, mode: 'all' });
+    await held();
+    await processReviewHolds(new Date());
+    expect(automation.ensureTemplate).not.toHaveBeenCalled();
+  });
+});

@@ -123,6 +123,9 @@ async function followTemplates(shop, prevWabaId, wabaId, connected) {
     for (const [setting, key] of Object.entries(AUTO_KEYS)) {
       if (account && account.messages && account.messages[setting]) await automation.ensureTemplate(shop, key);
     }
+    // W6a: the COD form OTP template, when the seller has OTP on (never throws). Lazy: utils/codOtp loads
+    // whatsappAutomation lazily too.
+    await require('../utils/codOtp').ensureOtpTemplate(shop);
   } catch (err) {
     console.error(`[whatsapp-cloud] template follow-up failed for ${shop}: ${err.message}`);
   }

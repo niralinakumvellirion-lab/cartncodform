@@ -5,7 +5,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
-import CodOtp, { otpChanged } from '../app/admin/screens/CodOtp';
+import CodOtp, { otpChanged, templateLine } from '../app/admin/screens/CodOtp';
 import CodHome from '../app/admin/screens/CodHome';
 
 jest.mock('../app/admin/screens/CodOrders', () => () => <div>ORDERS LIST</div>);
@@ -62,12 +62,72 @@ describe('settings page', () => {
     expect(screen.queryByRole('switch')).toBeNull();
   });
 
-  it('SMS not set up yet: says so, still lets the seller save', async () => {
-    apiGet.mockResolvedValue(reply({ smsReady: false }, { enabled: true }));
+  it('no WhatsApp and no SMS: one line with a Connect WhatsApp link, still lets the seller save (W6c)', async () => {
+    apiGet.mockResolvedValue(reply({ smsReady: false, channel: null, whatsapp: { connected: false, template: 'NOT_CREATED' } }, { enabled: true }));
     render(<CodOtp shop={SHOP} />);
-    expect(await screen.findByText(/SMS sending is being set up/)).toBeInTheDocument();
+    expect(await screen.findByText(/WhatsApp is not connected/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Connect WhatsApp' })).toHaveAttribute('href', `/admin/whatsapp?shop=${SHOP}&host=h`);
     expect(screen.getByText('Off')).toBeInTheDocument();
+    expect(screen.queryByTestId('otp-usage')).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Ask for a WhatsApp code before COD orders' })).toBeChecked();
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+  });
+});
+
+describe('WhatsApp code (W6c)', () => {
+  const waReply = (wa = {}, over = {}, s = { enabled: true, mode: 'all' }) => reply({
+    smsReady: false, channel: 'whatsapp', ...over,
+    whatsapp: { connected: true, number: '+91 98250 31847', template: 'APPROVED', reason: null, ...wa },
+  }, s);
+
+  it('templateLine names every Meta status', () => {
+    expect(templateLine('APPROVED')).toEqual({ text: 'Approved by Meta', retry: false });
+    expect(templateLine('PENDING').text).toBe('Waiting for Meta');
+    expect(templateLine('REJECTED', 'Bad format')).toEqual({ text: 'Rejected by Meta: Bad format', retry: false });
+    expect(templateLine('CREATE_FAILED', 'Permissions error')).toEqual({ text: 'Could not add: Permissions error', retry: true });
+    expect(templateLine('NOT_CREATED')).toEqual({ text: 'Not added yet', retry: true });
+  });
+
+  it('live: the number, Meta approved, the cost; no SMS count or helper text', async () => {
+    apiGet.mockResolvedValue(waReply());
+    render(<CodOtp shop={SHOP} />);
+    expect(await screen.findByText('Live on COD form')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Ask for a WhatsApp code before COD orders' })).toBeChecked();
+    const list = screen.getByTestId('otp-whatsapp');
+    expect(list).toHaveTextContent('Sent from+91 98250 31847');
+    expect(list).toHaveTextContent('Code messageApproved by Meta');
+    expect(list).toHaveTextContent('CostAbout ₹0.12 a code, billed to you by Meta');
+    expect(screen.queryByTestId('otp-usage')).toBeNull();
+    expect(screen.queryByText(/WhatsApp is not connected/)).toBeNull();
+    expect(screen.queryByText(/Small orders stay quick|Fewer fake COD orders|by SMS/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('waiting for Meta: the pill and the row say so', async () => {
+    apiGet.mockResolvedValue(waReply({ template: 'PENDING' }, { channel: null }));
+    render(<CodOtp shop={SHOP} />);
+    expect(await screen.findAllByText('Waiting for Meta')).toHaveLength(2);
+    expect(screen.queryByText('Live on COD form')).toBeNull();
+  });
+
+  it('could not add: Try again saves the saved settings again', async () => {
+    apiGet.mockResolvedValue(waReply({ template: 'CREATE_FAILED', reason: 'Permissions error' }, { channel: null }));
+    apiSend.mockResolvedValue(waReply());
+    render(<CodOtp shop={SHOP} />);
+    expect(await screen.findByText(/Could not add: Permissions error/)).toBeInTheDocument();
+    expect(screen.getByText('Off')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/cod-otp/${SHOP}`, 'PUT', { enabled: true, mode: 'all', above: 500 }));
+    expect(await screen.findByText('Approved by Meta')).toBeInTheDocument();
+    expect(screen.getByText('Live on COD form')).toBeInTheDocument();
+  });
+
+  it('off and not added yet: no Try again (the switch adds it)', async () => {
+    apiGet.mockResolvedValue(waReply({ template: 'NOT_CREATED' }, { channel: null }, { enabled: false }));
+    render(<CodOtp shop={SHOP} />);
+    expect(await screen.findByText('Not added yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.getByText('Off')).toBeInTheDocument();
   });
 });
 
@@ -83,5 +143,22 @@ describe('COD page row', () => {
     await waitFor(() => expect(row).toHaveTextContent('orders of ₹700 and above · 12 of 300 SMS used this month'));
     fireEvent.click(row);
     expect(await screen.findByText('When to ask')).toBeInTheDocument();
+  });
+
+  it('W6c: says "on WhatsApp" instead of an SMS count, and "not live yet" when no code goes out', async () => {
+    let otp = reply({ channel: 'whatsapp', whatsapp: { connected: true, template: 'APPROVED' } }, { enabled: true, mode: 'all' });
+    apiGet.mockImplementation(async (url) => {
+      if (url.startsWith('/api/cod-otp/')) return otp;
+      if (url.startsWith('/api/partial-cod/')) return { settings: { enabled: false }, allowed: true, codFormSeenAt: null };
+      return { settings: { enabled: false, discountType: 'percent', value: 5 }, allowed: true };
+    });
+    const { unmount } = render(<CodHome shop={SHOP} />);
+    const row = screen.getByRole('button', { name: 'Phone OTP and saved address' });
+    await waitFor(() => expect(row).toHaveTextContent('On · all COD orders · on WhatsApp'));
+    unmount();
+    otp = reply({ channel: null }, { enabled: true, mode: 'all' });
+    render(<CodHome shop={SHOP} />);
+    const row2 = screen.getByRole('button', { name: 'Phone OTP and saved address' });
+    await waitFor(() => expect(row2).toHaveTextContent('On · all COD orders · not live yet'));
   });
 });

@@ -7,6 +7,10 @@
  * - A correct code gives a token; the order sends it back so the order is marked "phone verified".
  * - The OTP never blocks an order: no SMS, no code or Skip -> the order goes through as "phone not verified".
  * - The saved address comes back only after a correct code for that phone on that store.
+ * Phase W6a — the code goes on WhatsApp, from the seller's own number, when the store's WhatsApp is connected
+ *   and its OTP template (AUTHENTICATION, copy-code button) is approved. Meta bills the seller per OTP, so it
+ *   does not use the plan's SMS quota; a per-store daily cap protects the seller's bill. Otherwise SMS when
+ *   MSG91 is set up, else no OTP.
  * Never logs phones, codes or addresses.
  */
 const crypto = require('crypto');
@@ -14,9 +18,13 @@ const Store = require('../models/Store');
 const CodOtp = require('../models/CodOtp');
 const CodOtpSettings = require('../models/CodOtpSettings');
 const SavedAddress = require('../models/SavedAddress');
+const WhatsAppAccount = require('../models/WhatsAppAccount');
+const WhatsAppTemplate = require('../models/WhatsAppTemplate');
 const { PLANS, tierOf } = require('./plans');
 const { checkCodPhone } = require('./codChecks');
 const { smsReady, sendOtpSms } = require('./sms');
+const { COD_OTP, otpComponents } = require('./whatsappTemplates');
+const { sendWhatsAppTemplate } = require('../services/whatsappSender');
 
 const CODE_MINUTES = 10;
 const RESEND_SECONDS = 30;
@@ -24,6 +32,7 @@ const MAX_PER_PHONE_HOUR = 5;
 const MAX_TRIES = 5;
 const TOKEN_MINUTES = 60;
 const IP_LIMIT = 10; // sends per shop + browser IP per hour (stops one visitor using up the plan's SMS)
+const WA_DAY_LIMIT = 500; // W6a: WhatsApp OTPs per store per 24 h (Meta bills the seller for each)
 
 const DEFAULTS = Object.freeze({ enabled: false, mode: 'above', above: 500 });
 
@@ -65,16 +74,31 @@ async function saveSettings(shopDomain, settings) {
   return getSettings(shopDomain);
 }
 
-/** For the COD form: { mode, above } when OTP is on and can be sent, else null. */
+/** W6a: the store's WhatsApp is connected and Meta approved its OTP template. */
+async function whatsappOtpReady(shopDomain) {
+  const [account, template] = await Promise.all([
+    WhatsAppAccount.exists({ shopDomain, status: 'connected' }),
+    WhatsAppTemplate.exists({ shopDomain, key: COD_OTP.key, status: 'APPROVED' }),
+  ]);
+  return !!(account && template);
+}
+
+/**
+ * For the COD form: { mode, above, channel: 'whatsapp' | 'sms' } when OTP is on and can be sent, else null.
+ * The seller's switch and a plan that includes OTP are needed either way; the month quota counts SMS only.
+ */
 async function formBoot(shopDomain) {
   try {
-    if (!smsReady()) return null;
+    const s = await getSettings(shopDomain);
+    if (!s.enabled) return null;
     const store = await Store.findOne({ shopDomain }).lean();
     const quota = quotaOf(store);
     if (!quota) return null;
-    const s = await getSettings(shopDomain);
-    if (!s.enabled || s.used >= quota) return null;
-    return { mode: s.mode, above: s.mode === 'above' ? s.above : 0 };
+    let channel = null;
+    if (await whatsappOtpReady(shopDomain)) channel = 'whatsapp';
+    else if (smsReady() && s.used < quota) channel = 'sms';
+    if (!channel) return null;
+    return { mode: s.mode, above: s.mode === 'above' ? s.above : 0, channel };
   } catch (err) {
     console.warn('[otp] form settings skipped:', err.message);
     return null;
@@ -117,6 +141,58 @@ function ipAllowed(shopDomain, ip, now = Date.now()) {
   return true;
 }
 
+/** W6a: the code as an authentication template from the seller's number (connection, token and STOP gates). */
+async function sendOtpWhatsApp(shopDomain, phone, code) {
+  try {
+    const r = await sendWhatsAppTemplate({
+      shopDomain, to: phone, kind: 'cod_otp',
+      template: { name: COD_OTP.name, language: COD_OTP.language, components: otpComponents(code) },
+    });
+    return !!(r && r.sent);
+  } catch (err) {
+    console.warn('[otp] WhatsApp send error:', err.message);
+    return false;
+  }
+}
+
+/**
+ * W6a: create the OTP template in the seller's WhatsApp Business Account when OTP is on and WhatsApp is
+ * connected (Meta then reviews it). `sync` also refreshes template statuses from Meta (at most once a
+ * minute). Never throws. -> the template row or null.
+ */
+async function ensureOtpTemplate(shopDomain, { sync = false } = {}) {
+  try {
+    const s = await CodOtpSettings.findOne({ shopDomain }).select('enabled').lean();
+    if (!s || !s.enabled) return null;
+    if (!(await WhatsAppAccount.exists({ shopDomain, status: 'connected' }))) return null;
+    const automation = require('../services/whatsappAutomation');
+    const row = await automation.ensureTemplate(shopDomain, COD_OTP.key);
+    if (sync && row && row.status !== 'APPROVED') await automation.syncTemplates(shopDomain);
+    return await WhatsAppTemplate.findOne({ shopDomain, key: COD_OTP.key }).lean();
+  } catch (err) {
+    console.warn('[otp] WhatsApp OTP template not ready:', err.message);
+    return null;
+  }
+}
+
+/**
+ * W6c: the WhatsApp side of the OTP for the admin screen:
+ * { connected, number, template: Meta status | NOT_CREATED | CREATE_FAILED, reason }. No PII beyond the
+ * seller's own business number.
+ */
+async function whatsappStatus(shopDomain) {
+  const [account, template] = await Promise.all([
+    WhatsAppAccount.findOne({ shopDomain, status: 'connected' }).select('displayPhoneNumber').lean(),
+    WhatsAppTemplate.findOne({ shopDomain, key: COD_OTP.key }).select('status reason').lean(),
+  ]);
+  return {
+    connected: !!account,
+    number: (account && account.displayPhoneNumber) || null,
+    template: (template && template.status) || 'NOT_CREATED',
+    reason: (template && template.reason) || null,
+  };
+}
+
 /** Indian mobile only (the SMS route). -> '+91XXXXXXXXXX' or ''. */
 function otpPhone(raw) {
   const p = checkCodPhone(raw);
@@ -124,13 +200,15 @@ function otpPhone(raw) {
 }
 
 /**
- * Sends a code. -> { ok: true, resendIn } | { ok: false, code, error, wait? }
- * codes: OFF, PHONE, TOO_SOON, TOO_MANY, SMS_FAILED
+ * Sends a code. -> { ok: true, resendIn, channel } | { ok: false, code, error, wait?, channel? }
+ * codes: OFF, PHONE, TOO_SOON, TOO_MANY, SMS_FAILED, SEND_FAILED (WhatsApp)
  */
 async function sendCode({ shopDomain, phone: rawPhone, ip, now = new Date() }) {
   const phone = otpPhone(rawPhone);
   if (!phone) return { ok: false, code: 'PHONE', error: 'Enter a valid 10-digit Indian mobile number.' };
-  if (!(await formBoot(shopDomain))) return { ok: false, code: 'OFF', error: 'OTP is not available right now. You can place your order without it.' };
+  const boot = await formBoot(shopDomain);
+  if (!boot) return { ok: false, code: 'OFF', error: 'OTP is not available right now. You can place your order without it.' };
+  const { channel } = boot;
 
   const last = await CodOtp.findOne({ shopDomain, phone }).sort({ createdAt: -1 }).lean();
   if (last) {
@@ -142,22 +220,29 @@ async function sendCode({ shopDomain, phone: rawPhone, ip, now = new Date() }) {
     return { ok: false, code: 'TOO_MANY', error: 'Too many codes asked. You can place your order without the OTP.' };
   }
 
-  const store = await Store.findOne({ shopDomain }).lean();
-  if (!(await reserveOne(shopDomain, quotaOf(store), now))) {
-    return { ok: false, code: 'OFF', error: 'OTP is not available right now. You can place your order without it.' };
+  if (channel === 'whatsapp') {
+    // Meta bills the seller for each code: cap a store's day so a bot can't run up the bill.
+    const today = await CodOtp.countDocuments({ shopDomain, channel: 'whatsapp', createdAt: { $gt: new Date(now.getTime() - 24 * 60 * 60 * 1000) } });
+    if (today >= WA_DAY_LIMIT) return { ok: false, code: 'TOO_MANY', channel, error: 'Too many codes asked. You can place your order without the OTP.' };
+  } else {
+    const store = await Store.findOne({ shopDomain }).lean();
+    if (!(await reserveOne(shopDomain, quotaOf(store), now))) {
+      return { ok: false, code: 'OFF', error: 'OTP is not available right now. You can place your order without it.' };
+    }
   }
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
   await CodOtp.create({
-    shopDomain, phone, codeHash: hashCode(shopDomain, phone, code),
+    shopDomain, phone, channel, codeHash: hashCode(shopDomain, phone, code),
     expiresAt: new Date(now.getTime() + CODE_MINUTES * 60 * 1000), createdAt: now,
   });
-  const sent = await sendOtpSms(phone, code);
+  const sent = channel === 'whatsapp' ? await sendOtpWhatsApp(shopDomain, phone, code) : await sendOtpSms(phone, code);
   if (!sent) {
-    await giveBack(shopDomain);
+    if (channel !== 'whatsapp') await giveBack(shopDomain);
     await CodOtp.deleteMany({ shopDomain, phone, createdAt: now }).catch(() => {});
+    if (channel === 'whatsapp') return { ok: false, code: 'SEND_FAILED', channel, error: 'We could not send the code on WhatsApp. You can place your order without it.' };
     return { ok: false, code: 'SMS_FAILED', error: 'We could not send the code. You can place your order without it.' };
   }
-  return { ok: true, resendIn: RESEND_SECONDS };
+  return { ok: true, resendIn: RESEND_SECONDS, channel };
 }
 
 /**
@@ -177,7 +262,8 @@ async function verifyCode({ shopDomain, phone: rawPhone, code, now = new Date() 
     row.attempts += 1;
     await row.save();
     const left = MAX_TRIES - row.attempts;
-    return { ok: false, code: left > 0 ? 'WRONG' : 'TOO_MANY', error: left > 0 ? 'Wrong code. Please check the SMS and try again.' : 'Too many wrong codes. Tap Resend code, or place your order without it.' };
+    const where = row.channel === 'whatsapp' ? 'WhatsApp' : 'the SMS';
+    return { ok: false, code: left > 0 ? 'WRONG' : 'TOO_MANY', error: left > 0 ? `Wrong code. Please check ${where} and try again.` : 'Too many wrong codes. Tap Resend code, or place your order without it.' };
   }
 
   row.verifiedAt = now;
@@ -218,4 +304,5 @@ async function saveAddress({ shopDomain, phone: rawPhone, name, email, address, 
 module.exports = {
   sanitizeSettings, getSettings, saveSettings, formBoot, sendCode, verifyCode, phoneVerifiedFor, otpDue, saveAddress,
   quotaOf, monthKey, otpPhone, DEFAULTS, _ipHits: ipHits,
+  whatsappOtpReady, ensureOtpTemplate, whatsappStatus, WA_DAY_LIMIT,
 };
