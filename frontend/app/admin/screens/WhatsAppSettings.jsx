@@ -125,6 +125,7 @@ export function whatsappSummary(data) {
   const a = data.account || {};
   const expiry = tokenExpiryNote(a);
   if (expiry && expiry.ended) return 'Needs attention · connect again';
+  if (a.verify) return 'Needs attention · verify your number';
   if (a.status === 'connected') {
     const on = LIVE_TYPES.filter((m) => data.messages && data.messages[m.key]).length;
     return `Connected · ${a.displayPhoneNumber || a.verifiedName || 'your number'} · ${on} of ${LIVE_TYPES.length} messages on`;
@@ -153,7 +154,102 @@ const CSS =
   '.wa-ok{font-size:13px;color:#0C5132;margin:8px 0 0}' +
   '.wa-row .wa-note{margin:4px 0 0}' +
   '.wa-err{font-size:13px;color:#8E1F0B;background:#FEE9E8;border-radius:8px;padding:8px 12px;margin:8px 0 0;overflow-wrap:anywhere}' +
-  '.wa-link{background:none;border:0;padding:0;font:inherit;font-size:13px;color:#005BD3;text-decoration:underline;cursor:pointer}';
+  '.wa-link{background:none;border:0;padding:0;font:inherit;font-size:13px;color:#005BD3;text-decoration:underline;cursor:pointer}' +
+  '.wa-line{font-size:13px;line-height:20px;color:#303030;margin:0 0 8px}' +
+  '.wa-inline input.wa-code{width:120px;letter-spacing:2px}' +
+  '.wa-verify{margin:0 0 12px}';
+
+// Phase W4c: when "Resend code" shows after a code was sent (the backend allows one per 30 s).
+const RESEND_AFTER_MS = 30 * 1000;
+
+/**
+ * Phase W4c: Meta's popup did not verify the number. `verify` comes from the backend: { phone (masked),
+ * codeSent, codeSentAt }. Before a code is sent: Send code. After: the code field, Verify, and Resend code
+ * once 30 s have passed. `onDone` reloads the status (Connected after a right code).
+ */
+export function VerifyNumber({ shop, verify, onDone }) {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const sentAt = verify && verify.codeSent && verify.codeSentAt ? new Date(verify.codeSentAt).getTime() : 0;
+  const [canResend, setCanResend] = useState(false);
+
+  useEffect(() => {
+    const left = sentAt ? RESEND_AFTER_MS - (Date.now() - sentAt) : 0;
+    if (left <= 0) {
+      setCanResend(true);
+      return undefined;
+    }
+    setCanResend(false);
+    const t = setTimeout(() => setCanResend(true), left);
+    return () => clearTimeout(t);
+  }, [sentAt]);
+
+  async function send() {
+    if (busy) return;
+    setBusy('send');
+    setErr('');
+    try {
+      await apiSend(`${base(shop)}/resend-code`, 'POST', {});
+      setCode('');
+    } catch (e) {
+      setErr(e.message || 'Could not send the code. Try again.');
+    }
+    setBusy('');
+    if (onDone) await onDone();
+  }
+
+  async function check(e) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy('verify');
+    setErr('');
+    try {
+      await apiSend(`${base(shop)}/verify-code`, 'POST', { code });
+    } catch (e2) {
+      setErr(e2.message || 'Could not check the code. Try again.');
+    }
+    setBusy('');
+    if (onDone) await onDone();
+  }
+
+  if (!verify.codeSent) {
+    return (
+      <div className="wa-verify">
+        <div className="wa-inline">
+          <span className="wa-line" style={{ margin: 0 }}>Verify {verify.phone}</span>
+          <Button variant="primary" onClick={send} loading={busy === 'send'}>Send code</Button>
+        </div>
+        {err ? <p className="wa-err" role="alert">{err}</p> : null}
+      </div>
+    );
+  }
+
+  return (
+    <form className="wa-verify" onSubmit={check} autoComplete="off">
+      <p className="wa-line">Enter the code sent to {verify.phone}</p>
+      <div className="wa-inline">
+        <label htmlFor="wa-code" style={{ position: 'absolute', left: -9999 }}>Code</label>
+        <input
+          id="wa-code"
+          className="wa-code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={7}
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+        />
+        <Button submit variant="primary" loading={busy === 'verify'} disabled={code.replace(/\D/g, '').length !== 6}>
+          Verify
+        </Button>
+        {canResend ? (
+          <button type="button" className="wa-link" onClick={send} disabled={busy !== ''}>Resend code</button>
+        ) : null}
+      </div>
+      {err ? <p className="wa-err" role="alert">{err}</p> : null}
+    </form>
+  );
+}
 
 // After the sign-in window closes without a reply, how long a reply already on its way may still take.
 const CLOSED_GRACE_MS = 1500;
@@ -286,6 +382,9 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
   const [showTokenForm, setShowTokenForm] = useState(false);
   const es = (data && data.embeddedSignup) || null;
   const expiry = tokenExpiryNote(account);
+  // Phase W4c: the number waits for its SMS code (or its registration failed and a code can fix it).
+  const verify = !connected && account.verify ? account.verify : null;
+  const failed = account.status === 'error' && !verify;
 
   async function toggle(key) {
     const next = !messages[key];
@@ -348,9 +447,11 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
 
   const statusText = connected
     ? `Connected: ${account.displayPhoneNumber || 'your number'}${account.verifiedName ? ` (${account.verifiedName})` : ''}`
-    : account.status === 'error'
-      ? 'Needs attention'
-      : 'Not connected';
+    : verify
+      ? 'Not connected yet'
+      : failed
+        ? 'Needs attention'
+        : 'Not connected';
 
   return (
     <div>
@@ -358,10 +459,10 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
 
       <div className="wa-block">
         <div className="wa-status" role="status">
-          <span className={`wa-dot${connected ? ' is-on' : account.status === 'error' ? ' is-err' : ''}`} aria-hidden="true" />
+          <span className={`wa-dot${connected ? ' is-on' : failed ? ' is-err' : ''}`} aria-hidden="true" />
           <span>{statusText}</span>
         </div>
-        {account.status === 'error' ? (
+        {failed ? (
           <div style={{ marginTop: 10 }}>
             <Banner tone="critical" title="WhatsApp stopped sending">
               <p>{account.lastError || 'Meta rejected the access token.'} Connect again to keep sending.</p>
@@ -464,13 +565,23 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
       {!connected && es ? (
         <div className="wa-block">
           <h3 className="wa-h">Connect your WhatsApp number</h3>
-          <p className="wa-p">
-            Log in with Facebook, pick or create your WhatsApp Business account and verify your number with a code. Messages
-            then go out from your number, and Meta bills you for them: add a payment method in WhatsApp Manager when Meta
-            asks.
-          </p>
-          <ConnectWhatsAppButton shop={shop} config={es} onDone={reload} />
-          {data.connectWithToken && !showTokenForm ? (
+          {verify ? (
+            <VerifyNumber shop={shop} verify={verify} onDone={reload} />
+          ) : (
+            <p className="wa-p">
+              Log in with Facebook, pick or create your WhatsApp Business account and verify your number with a code.
+              Messages then go out from your number, and Meta bills you for them: add a payment method in WhatsApp Manager
+              when Meta asks.
+            </p>
+          )}
+          <ConnectWhatsAppButton
+            shop={shop}
+            config={es}
+            onDone={reload}
+            primary={!verify}
+            label={verify ? 'Connect a different number' : 'Connect WhatsApp'}
+          />
+          {data.connectWithToken && !showTokenForm && !verify ? (
             <p className="wa-p" style={{ marginTop: 10 }}>
               <button type="button" className="wa-link" onClick={() => setShowTokenForm(true)}>
                 Connect with an access token instead

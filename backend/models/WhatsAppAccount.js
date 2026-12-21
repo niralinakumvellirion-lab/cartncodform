@@ -20,13 +20,20 @@ const WhatsAppAccountSchema = new mongoose.Schema({
   // token, so a reconnect can register again with the same PIN.
   registrationPinEnc: { type: String, default: null },
 
+  // needs_code (phase W4c): Meta did not verify the number in its popup; we texted a code and wait for the
+  // seller to type it in. Nothing sends until it is 'connected'.
   status: {
     type: String,
-    enum: ['connected', 'disconnected', 'error'],
+    enum: ['connected', 'disconnected', 'error', 'needs_code'],
     default: 'disconnected',
     index: true,
   },
   lastError: { type: String, default: null },
+  // Phase W4c: the last code we asked Meta to text, the sends of the last 24 hours (limit 5) and the wrong
+  // tries on the current code (limit 5). The code itself is never stored.
+  codeSentAt: { type: Date, default: null },
+  codeSends: { type: [Date], default: undefined },
+  codeTries: { type: Number, default: 0 },
   // Automatic messages the seller switched on (phase W2 saves them, W3 sends them). Default off.
   messages: {
     orderConfirmation: { type: Boolean, default: false },

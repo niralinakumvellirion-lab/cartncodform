@@ -12,14 +12,30 @@ function graphVersion() {
 }
 
 class WhatsAppApiError extends Error {
-  constructor(code, title, httpStatus, subcode) {
-    super(`WhatsApp API error${code ? ` ${code}` : ''}${subcode ? `/${subcode}` : ''}: ${title || 'request failed'}`);
+  // `extra`: Meta's error_data.details and error_user_msg (phase W4c), already cleaned by metaText.
+  constructor(code, title, httpStatus, subcode, extra = {}) {
+    const details = (extra && extra.details) || null;
+    const userMsg = (extra && extra.userMsg) || null;
+    const more = [details, userMsg && userMsg !== details ? userMsg : null].filter(Boolean).join(' / ');
+    super(
+      `WhatsApp API error${code ? ` ${code}` : ''}${subcode ? `/${subcode}` : ''}: ${title || 'request failed'}` +
+        (more ? ` (${more})` : '')
+    );
     this.name = 'WhatsAppApiError';
     this.code = code || null;
     this.title = title || null;
     this.httpStatus = httpStatus || null;
     this.subcode = subcode || null; // Meta's error_subcode, e.g. 36007 expired code
+    this.details = details; // Meta's error_data.details: the real reason behind a "(#100) Invalid parameter"
+    this.userMsg = userMsg; // Meta's error_user_msg
   }
+}
+
+// Meta's free text for logs: one line, runs of 7+ digits (phone numbers, ids) masked, cut to 200 chars.
+function metaText(value) {
+  if (typeof value !== 'string') return null;
+  const s = value.replace(/\s+/g, ' ').replace(/\+?\d[\d ().-]{5,}\d/g, '[number]').trim().slice(0, 200);
+  return s || null;
 }
 
 // "+919876543210" -> "919876543210" (the Cloud API's `to` / `wa_id` form).
@@ -65,11 +81,15 @@ async function sendTemplate({ phoneNumberId, accessToken, to, name, language = '
   }
 }
 
-// Meta's error -> WhatsAppApiError (code + Meta's short message, cut to 200 chars, no PII).
+// Meta's error -> WhatsAppApiError (code + Meta's short message, cut to 200 chars, no PII), with
+// error_data.details and error_user_msg when Meta sends them (phase W4c).
 function graphError(err) {
   const e = err && err.response && err.response.data && err.response.data.error;
   const title = e && typeof e.message === 'string' ? e.message.slice(0, 200) : err && err.message;
-  return new WhatsAppApiError(e && e.code, title, err && err.response && err.response.status, e && e.error_subcode);
+  const extra = e
+    ? { details: metaText(e.error_data && e.error_data.details), userMsg: metaText(e.error_user_msg) }
+    : {};
+  return new WhatsAppApiError(e && e.code, title, err && err.response && err.response.status, e && e.error_subcode, extra);
 }
 
 const GRAPH_ID_RE = /^\d{5,30}$/;
@@ -281,6 +301,59 @@ async function registerPhone({ phoneNumberId, accessToken, pin }) {
 }
 
 /**
+ * Phase W4c: whether Meta has seen the number's ownership code: 'VERIFIED', 'NOT_VERIFIED', 'EXPIRED', or
+ * null when Meta does not say. A number must be VERIFIED before it can be registered.
+ */
+async function getCodeVerificationStatus({ phoneNumberId, accessToken }) {
+  if (!GRAPH_ID_RE.test(String(phoneNumberId || ''))) throw new WhatsAppApiError(null, 'invalid id');
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  try {
+    const { data } = await axios.get(`${GRAPH_URL}/${graphVersion()}/${phoneNumberId}`, {
+      params: { fields: 'code_verification_status' },
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 15000,
+    });
+    const s = data && data.code_verification_status;
+    return typeof s === 'string' && /^[A-Za-z_]{1,40}$/.test(s) ? s.toUpperCase() : null;
+  } catch (err) {
+    throw graphError(err);
+  }
+}
+
+/** Phase W4c: Meta texts (SMS) a verification code to the business number. Returns true on success. */
+async function requestVerificationCode({ phoneNumberId, accessToken, language = 'en' }) {
+  if (!GRAPH_ID_RE.test(String(phoneNumberId || ''))) throw new WhatsAppApiError(null, 'invalid id');
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  try {
+    const { data } = await axios.post(`${GRAPH_URL}/${graphVersion()}/${phoneNumberId}/request_code`, null, {
+      params: { code_method: 'SMS', language },
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 15000,
+    });
+    return Boolean(data && data.success);
+  } catch (err) {
+    throw graphError(err);
+  }
+}
+
+/** Phase W4c: send the seller's 6-digit code to Meta. Returns true when Meta accepts it. */
+async function verifyPhoneCode({ phoneNumberId, accessToken, code }) {
+  if (!GRAPH_ID_RE.test(String(phoneNumberId || ''))) throw new WhatsAppApiError(null, 'invalid id');
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  if (!/^\d{6}$/.test(String(code || ''))) throw new WhatsAppApiError(null, 'invalid code');
+  try {
+    const { data } = await axios.post(
+      `${GRAPH_URL}/${graphVersion()}/${phoneNumberId}/verify_code`,
+      { code: String(code) },
+      { headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, timeout: 15000 }
+    );
+    return Boolean(data && data.success);
+  } catch (err) {
+    throw graphError(err);
+  }
+}
+
+/**
  * Meta signs every webhook POST: X-Hub-Signature-256: sha256=<hex HMAC of the raw body>,
  * keyed with the Meta app secret.
  */
@@ -328,6 +401,10 @@ module.exports = {
   exchangeCode,
   debugToken,
   registerPhone,
+  getCodeVerificationStatus,
+  requestVerificationCode,
+  verifyPhoneCode,
+  metaText,
   verifySignature,
   isStopReply,
   isStartReply,
