@@ -55,8 +55,64 @@ export function matchesQuery(f, q) {
   const words = String(q || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const group = (FEATURE_GROUPS.find((g) => g[0] === f.g) || [])[1] || '';
-  const text = `${f.name} ${f.steps.join(' ')} ${group}`.toLowerCase();
+  const text = `${f.name} ${f.steps.join(' ')} ${group} ${DESC[f.id] || ''}`.toLowerCase();
   return words.every((w) => text.includes(w));
+}
+
+// Phase 123: the Features page is a list. One short line per feature, in the list's own groups.
+export const DESC = {
+  cod: 'Shoppers order with a short form and pay when it arrives.',
+  otp: 'A WhatsApp code checks the phone, then the saved address fills in.',
+  prepaid: 'A discount for paying online instead of cash.',
+  partial: 'Take a small advance online, the rest in cash.',
+  fake: 'Flag orders from phones or addresses that refused before.',
+  upsell: 'Buy more, save more on the product page.',
+  popupoffer: 'A one-time code for shoppers who subscribe.',
+  birthday: 'A gift code goes out before each birthday.',
+  priceeditor: 'Set one price on many products at once.',
+  whatsapp: 'Order confirmations and cart reminders from your own number.',
+  automation: 'Messages for moments like Cart left behind or Going quiet.',
+  festival: 'An offer email for each festival coming up.',
+  email: 'Change the words, photo and colours of every email.',
+  sent: 'Every message sent, and what happened next.',
+  queue: 'Messages waiting to go out.',
+  activity: 'Carts, checkouts, orders and return visits.',
+  popup: 'Shoppers allow push, or leave an email or WhatsApp number.',
+  playwin: 'A quick game on product pages that wins a discount.',
+  sticky: 'Add to cart stays on screen while shoppers scroll.',
+  size: 'Shoppers enter measurements and get their size.',
+  bis: 'A Notify me box on sold-out sizes.',
+  pricedrop: 'Shoppers hear when a price goes down.',
+  reviews: 'Reviews with photos and a Verified owner badge.',
+  money: 'Orders our messages brought back, by feature.',
+  ads: 'Shoppers who came from an ad, and how many you can reach.',
+  customers: 'Everyone who visited, signed up or bought.',
+  profile: 'What each shopper wants and everything they did.',
+  voice: 'The tone and language of every message.',
+  often: 'The most messages a shopper gets, and quiet hours.',
+  plans: 'This month’s usage and your plan.',
+};
+
+export const LIST_GROUPS = [
+  { key: 'cod', label: 'Cash on delivery', sub: 'Take COD orders and stop fake ones', ids: ['cod', 'otp', 'prepaid', 'partial', 'fake'] },
+  { key: 'offers', label: 'Offers & discounts', sub: 'Help shoppers buy more', ids: ['upsell', 'popupoffer', 'birthday', 'priceeditor'] },
+  { key: 'messages', label: 'Messages', sub: 'Bring shoppers back with push, email and WhatsApp', ids: ['whatsapp', 'automation', 'festival', 'email', 'sent', 'queue', 'activity'] },
+  { key: 'widgets', label: 'Store widgets', sub: 'Boxes and buttons on your store', ids: ['popup', 'playwin', 'sticky', 'size', 'bis', 'pricedrop', 'reviews'] },
+  { key: 'reports', label: 'Customers & reports', sub: 'Who your shoppers are and what the app earned', ids: ['money', 'ads', 'customers', 'profile'] },
+  { key: 'settings', label: 'Settings', sub: 'How the app writes and how often it sends', ids: ['voice', 'often', 'plans'] },
+];
+
+// Features with an on/off switch (the same list as backend/utils/featureStatus.js). The rest are pages.
+export const SWITCH_IDS = ['cod', 'otp', 'prepaid', 'partial', 'fake', 'upsell', 'popupoffer', 'birthday',
+  'whatsapp', 'automation', 'popup', 'playwin', 'sticky', 'size', 'bis', 'pricedrop', 'reviews'];
+
+/** The list's groups with what matches the search. WhatsApp only when sending is available for the store. */
+export function listGroups({ q = '', whatsappAvailable = false } = {}) {
+  return LIST_GROUPS.map((g) => ({
+    ...g,
+    items: g.ids.map((id) => featureById[id])
+      .filter((f) => f && (!f.needsWhatsApp || whatsappAvailable) && matchesQuery(f, q)),
+  })).filter((g) => g.items.length);
 }
 
 /**
