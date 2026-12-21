@@ -130,12 +130,15 @@ export default function CodHome({ shop }) {
       : !ps.enabled ? 'Off · shoppers pay a small advance online, the rest in cash'
         : `On · ${ps.advanceType === 'percent' ? `${ps.value}% of the order` : fmt(Number(ps.value) || 0)} paid at checkout${ps.mustAbove > 0 ? ` · a must above ${fmt(ps.mustAbove)}` : ''}`;
   const os = otpInfo && otpInfo.settings;
+  // Phase W6c: the code goes on WhatsApp (no SMS count); an older backend has no `channel` (SMS).
+  const otpVia = (d) => (d.channel === 'whatsapp' ? 'on WhatsApp'
+    : d.channel === null ? 'not live yet' : `${d.used} of ${d.quota} SMS used this month`);
   const otpLocked = !!(otpInfo && otpInfo.allowed === false);
   const otpSummary = otpLocked
     ? `Included in the ${otpInfo.upgradePlanName || 'paid'} plan and above`
     : !os ? 'Loading…'
-      : !os.enabled ? 'Off · shoppers verify their phone by SMS, and their address fills in next time'
-        : `On · ${os.mode === 'all' ? 'all COD orders' : `orders of ${fmt(Number(os.above) || 0)} and above`} · ${otpInfo.used} of ${otpInfo.quota} SMS used this month`;
+      : !os.enabled ? 'Off · shoppers verify their phone, and their address fills in next time'
+        : `On · ${os.mode === 'all' ? 'all COD orders' : `orders of ${fmt(Number(os.above) || 0)} and above`} · ${otpVia(otpInfo)}`;
 
   return (
     <div className="cod-page">

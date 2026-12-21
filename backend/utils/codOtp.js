@@ -175,6 +175,24 @@ async function ensureOtpTemplate(shopDomain, { sync = false } = {}) {
   }
 }
 
+/**
+ * W6c: the WhatsApp side of the OTP for the admin screen:
+ * { connected, number, template: Meta status | NOT_CREATED | CREATE_FAILED, reason }. No PII beyond the
+ * seller's own business number.
+ */
+async function whatsappStatus(shopDomain) {
+  const [account, template] = await Promise.all([
+    WhatsAppAccount.findOne({ shopDomain, status: 'connected' }).select('displayPhoneNumber').lean(),
+    WhatsAppTemplate.findOne({ shopDomain, key: COD_OTP.key }).select('status reason').lean(),
+  ]);
+  return {
+    connected: !!account,
+    number: (account && account.displayPhoneNumber) || null,
+    template: (template && template.status) || 'NOT_CREATED',
+    reason: (template && template.reason) || null,
+  };
+}
+
 /** Indian mobile only (the SMS route). -> '+91XXXXXXXXXX' or ''. */
 function otpPhone(raw) {
   const p = checkCodPhone(raw);
@@ -286,5 +304,5 @@ async function saveAddress({ shopDomain, phone: rawPhone, name, email, address, 
 module.exports = {
   sanitizeSettings, getSettings, saveSettings, formBoot, sendCode, verifyCode, phoneVerifiedFor, otpDue, saveAddress,
   quotaOf, monthKey, otpPhone, DEFAULTS, _ipHits: ipHits,
-  whatsappOtpReady, ensureOtpTemplate, WA_DAY_LIMIT,
+  whatsappOtpReady, ensureOtpTemplate, whatsappStatus, WA_DAY_LIMIT,
 };

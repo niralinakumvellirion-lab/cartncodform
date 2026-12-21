@@ -76,7 +76,8 @@ const order = (over = {}) => req('POST', '/apps/cartncodform/cod-order', {
 const lastCode = () => sms[sms.length - 1].otp;
 
 beforeAll(async () => {
-  mongod = await MongoMemoryServer.create();
+  // mongod gets 60 s to start (default 10 s): a slow start on a busy machine failed the whole file.
+  mongod = await MongoMemoryServer.create({ instance: { launchTimeout: 60000 } });
   await mongoose.connect(mongod.getUri());
   await Promise.all([Store.init(), CodOrder.init(), CodOtp.init(), CodOtpSettings.init(), SavedAddress.init()]);
   const app = express();

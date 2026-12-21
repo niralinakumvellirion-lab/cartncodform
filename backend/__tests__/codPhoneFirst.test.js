@@ -40,7 +40,8 @@ let base;
 const flush = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 
 beforeAll(async () => {
-  mongod = await MongoMemoryServer.create();
+  // mongod gets 60 s to start (default 10 s): a slow start on a busy machine failed the whole file.
+  mongod = await MongoMemoryServer.create({ instance: { launchTimeout: 60000 } });
   await mongoose.connect(mongod.getUri());
   const app = express();
   app.use(express.json());

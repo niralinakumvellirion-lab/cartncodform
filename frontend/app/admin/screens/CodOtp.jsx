@@ -6,6 +6,8 @@ import { apiGet, apiSend } from '../../../lib/api';
 /**
  * Phase 113 — Phone OTP & saved address (COD form). The seller turns it on and picks when to ask:
  * every COD order, or orders of ₹X and above. SMS are included in the plan (no cost per SMS for the seller).
+ * Phase W6c — the code goes on WhatsApp from the seller's own number when WhatsApp is connected (Meta bills the
+ * seller, about ₹0.12 a code); the screen shows the number, Meta's review of the code message and the cost.
  * Renders only; rules live in backend/utils/codOtp.js.
  */
 
@@ -14,6 +16,26 @@ const ACCENT = '#303030';
 function plansHref() {
   if (typeof window === 'undefined') return '/admin/plans';
   return `/admin/plans${window.location.search || ''}`;
+}
+
+function whatsappHref() {
+  if (typeof window === 'undefined') return '/admin/whatsapp';
+  return `/admin/whatsapp${window.location.search || ''}`;
+}
+
+/** W6c: Meta's review of the OTP message -> { text, retry } (retry: a create that can be tried again). */
+export function templateLine(status, reason) {
+  const why = reason ? `: ${reason}` : '';
+  switch (status) {
+    case 'APPROVED': return { text: 'Approved by Meta', retry: false };
+    case 'PENDING':
+    case 'IN_APPEAL': return { text: 'Waiting for Meta', retry: false };
+    case 'REJECTED': return { text: `Rejected by Meta${why}`, retry: false };
+    case 'PAUSED': return { text: 'Paused by Meta', retry: false };
+    case 'DISABLED': return { text: 'Turned off by Meta', retry: false };
+    case 'CREATE_FAILED': return { text: `Could not add${why}`, retry: true };
+    default: return { text: 'Not added yet', retry: true };
+  }
 }
 
 /** Changed since the last save? */
@@ -47,13 +69,13 @@ export default function CodOtp({ shop, onBack = null }) {
     setSaved(false);
   }
 
-  async function save() {
+  async function save(values = form) {
     setSaving(true);
     setError('');
     setSaved(false);
     try {
       apply(await apiSend(`/api/cod-otp/${encodeURIComponent(shop)}`, 'PUT', {
-        enabled: !!form.enabled, mode: form.mode, above: Number(form.above),
+        enabled: !!values.enabled, mode: values.mode, above: Number(values.above),
       }));
       setSaved(true);
     } catch (err) {
@@ -76,17 +98,19 @@ export default function CodOtp({ shop, onBack = null }) {
     );
   }
 
-  const on = data.settings.enabled && data.allowed && data.smsReady;
+  const wa = data.whatsapp || { connected: false };
+  // W6c: the code goes on WhatsApp when it's connected; SMS only when MSG91 is set up and WhatsApp isn't.
+  const viaSms = !wa.connected && !!data.smsReady;
+  const enabledNow = !!(data.settings.enabled && data.allowed);
+  // An older backend has no `channel`: fall back to the SMS rule.
+  const on = enabledNow && (data.channel === undefined ? !!data.smsReady : !!data.channel);
+  const waiting = enabledNow && !on && wa.connected && ['PENDING', 'IN_APPEAL', 'NOT_CREATED'].includes(wa.template);
   const header = (
     <div style={ui.header}>
-      <div>
-        {title}
-        <p style={ui.sub}>
-          Shoppers verify their phone with a code by SMS. Fewer fake COD orders, and shoppers who ordered before
-          get their address filled in. Addresses stay on your store only.
-        </p>
-      </div>
-      <span style={{ ...ui.pill, ...(on ? ui.pillOn : null) }}>{on ? 'Live on COD form' : 'Off'}</span>
+      {title}
+      <span style={{ ...ui.pill, ...(on ? ui.pillOn : waiting ? ui.pillWait : null) }}>
+        {on ? 'Live on COD form' : waiting ? 'Waiting for Meta' : 'Off'}
+      </span>
     </div>
   );
 
@@ -105,13 +129,16 @@ export default function CodOtp({ shop, onBack = null }) {
 
   const dirty = otpChanged(form, data.settings);
   const left = Math.max(0, data.quota - data.used);
+  const tpl = templateLine(wa.template, wa.reason);
 
   return (
     <div style={ui.page}>
       {back}
       {header}
-      {!data.smsReady ? (
-        <p role="status" style={ui.note}>SMS sending is being set up. You can save your choice now: it starts working on your COD form soon.</p>
+      {!wa.connected && !viaSms ? (
+        <p role="status" style={ui.note}>
+          WhatsApp is not connected. <a href={whatsappHref()} style={ui.link}>Connect WhatsApp</a>
+        </p>
       ) : null}
 
       <div style={ui.card} aria-label="Phone OTP settings">
@@ -129,7 +156,7 @@ export default function CodOtp({ shop, onBack = null }) {
             <span aria-hidden="true" style={{ ...ui.switchTrack, ...(form.enabled ? { background: '#29845A' } : null) }}>
               <span style={{ ...ui.switchKnob, ...(form.enabled ? { transform: 'translateX(18px)' } : null) }} />
             </span>
-            <span style={ui.switchText}>Ask shoppers to verify their phone with an OTP</span>
+            <span style={ui.switchText}>{viaSms ? 'Ask shoppers to verify their phone with an OTP' : 'Ask for a WhatsApp code before COD orders'}</span>
           </label>
         </section>
 
@@ -159,20 +186,39 @@ export default function CodOtp({ shop, onBack = null }) {
                 <span>All COD orders</span>
               </label>
             </div>
-            <p style={ui.hint}>Small orders stay quick. If the SMS does not arrive, shoppers can still order: you see “Phone not verified” on the order, so call first.</p>
           </section>
         ) : null}
 
-        <section style={ui.section}>
-          <h2 style={ui.h2}>SMS this month</h2>
-          <p style={ui.usage} data-testid="otp-usage">
-            <strong>{data.used}</strong> of {data.quota} used · {left} left · included in your {data.planName} plan
-          </p>
-          <div style={ui.bar} aria-hidden="true">
-            <span style={{ ...ui.barFill, width: `${Math.min(100, Math.round((data.used / Math.max(1, data.quota)) * 100))}%` }} />
-          </div>
-          <p style={ui.hint}>When none are left, the form stops asking until next month. Orders never stop.</p>
-        </section>
+        {wa.connected ? (
+          <section style={ui.section}>
+            <h2 style={ui.h2}>WhatsApp</h2>
+            <dl style={ui.list} data-testid="otp-whatsapp">
+              <div style={ui.listRow}><dt style={ui.dt}>Sent from</dt><dd style={ui.dd}>{wa.number || 'Your WhatsApp number'}</dd></div>
+              <div style={ui.listRow}>
+                <dt style={ui.dt}>Code message</dt>
+                <dd style={ui.dd}>
+                  {tpl.text}
+                  {tpl.retry && data.settings.enabled ? (
+                    <button type="button" onClick={() => save(data.settings)} disabled={saving} style={ui.inlineBtn}>Try again</button>
+                  ) : null}
+                </dd>
+              </div>
+              <div style={ui.listRow}><dt style={ui.dt}>Cost</dt><dd style={ui.dd}>About ₹0.12 a code, billed to you by Meta</dd></div>
+            </dl>
+          </section>
+        ) : null}
+
+        {viaSms ? (
+          <section style={ui.section}>
+            <h2 style={ui.h2}>SMS this month</h2>
+            <p style={ui.usage} data-testid="otp-usage">
+              <strong>{data.used}</strong> of {data.quota} used · {left} left · included in your {data.planName} plan
+            </p>
+            <div style={ui.bar} aria-hidden="true">
+              <span style={{ ...ui.barFill, width: `${Math.min(100, Math.round((data.used / Math.max(1, data.quota)) * 100))}%` }} />
+            </div>
+          </section>
+        ) : null}
 
         <div style={ui.footer}>
           <div style={{ minHeight: 20 }}>
@@ -180,7 +226,7 @@ export default function CodOtp({ shop, onBack = null }) {
             {saved ? <p role="status" style={ui.ok}>Saved.</p> : null}
             {!error && !saved && dirty ? <p style={ui.unsaved}>Unsaved changes.</p> : null}
           </div>
-          <button type="button" onClick={save} disabled={saving} style={ui.save}>{saving ? 'Saving…' : 'Save'}</button>
+          <button type="button" onClick={() => save()} disabled={saving} style={ui.save}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
     </div>
@@ -196,6 +242,7 @@ const ui = {
   sub: { margin: '4px 0 0', fontSize: 13.5, color: '#6B7280', maxWidth: 560, lineHeight: 1.6 },
   pill: { fontSize: 12.5, fontWeight: 700, borderRadius: 999, padding: '5px 12px', background: '#F3F4F6', color: '#4B5563', whiteSpace: 'nowrap' },
   pillOn: { background: '#DCFCE7', color: '#166534' },
+  pillWait: { background: '#FFF1D6', color: '#8A6116' },
   locked: { background: '#F2F7FE', border: '1px solid #C6DCF8', color: '#13315C', borderRadius: 10, padding: '12px 14px', fontSize: 14 },
   note: { background: '#F2F7FE', border: '1px solid #C6DCF8', color: '#13315C', borderRadius: 10, padding: '10px 14px', fontSize: 13.5, margin: '0 0 14px' },
   link: { color: ACCENT, fontWeight: 700, textDecoration: 'underline' },
@@ -209,11 +256,15 @@ const ui = {
   switchText: { fontSize: 14, fontWeight: 600 },
   radios: { display: 'flex', flexDirection: 'column', gap: 10 },
   radio: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, flexWrap: 'wrap', cursor: 'pointer' },
-  affix: { display: 'inline-flex', alignItems: 'center', height: 34, border: '1px solid #D1D5DB', borderRadius: 8, background: '#fff', overflow: 'hidden', width: 130 },
+  affix: { display: 'inline-flex', alignItems: 'center', height: 34, border: '1px solid #D1D5DB', borderRadius: 8, background: '#fff', overflow: 'hidden', width: 104 },
   affixSign: { padding: '0 8px', color: '#6B7280', fontSize: 14, background: '#F9FAFB', alignSelf: 'stretch', display: 'flex', alignItems: 'center' },
   affixInput: { flex: 1, minWidth: 0, height: '100%', border: 'none', outline: 'none', padding: '0 8px', fontSize: 14, fontFamily: 'inherit' },
-  hint: { fontSize: 12.5, color: '#6B7280', margin: '10px 0 0', lineHeight: 1.5 },
   usage: { fontSize: 14, margin: 0 },
+  list: { margin: 0, display: 'flex', flexDirection: 'column', gap: 8 },
+  listRow: { display: 'flex', gap: 12, alignItems: 'baseline', fontSize: 14, flexWrap: 'wrap' },
+  dt: { width: 104, flex: '0 0 auto', color: '#6B7280', margin: 0 },
+  dd: { margin: 0, flex: '1 1 140px', minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' },
+  inlineBtn: { background: 'none', border: 'none', padding: 0, color: '#005BD3', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' },
   bar: { height: 6, background: '#F3F4F6', borderRadius: 999, overflow: 'hidden', marginTop: 8 },
   barFill: { display: 'block', height: '100%', background: '#29845A' },
   footer: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 20px', background: '#FAFAFA' },

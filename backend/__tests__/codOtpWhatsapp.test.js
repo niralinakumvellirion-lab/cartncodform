@@ -113,7 +113,8 @@ async function waitFor(check, ms = 3000) {
 }
 
 beforeAll(async () => {
-  mongod = await MongoMemoryServer.create();
+  // mongod gets 60 s to start (default 10 s): a slow start on a busy machine failed the whole file.
+  mongod = await MongoMemoryServer.create({ instance: { launchTimeout: 60000 } });
   await mongoose.connect(mongod.getUri());
   await Promise.all([Store, CodOrder, CodOtp, CodOtpSettings, SavedAddress, WhatsAppAccount, WhatsAppTemplate, WhatsAppMessage, WhatsAppOptOut].map((m) => m.init()));
   const app = express();
@@ -254,6 +255,50 @@ describe('creating the template in the seller WABA', () => {
   it('ensureOtpTemplate never throws', async () => {
     jest.spyOn(CodOtpSettings, 'findOne').mockImplementation(() => { throw new Error('db down'); });
     await expect(otp.ensureOtpTemplate(SHOP)).resolves.toBeNull();
+  });
+});
+
+describe('the admin screen data (W6c)', () => {
+  it('GET reports the channel, the sending number and the OTP message status', async () => {
+    await readyStore();
+    await WhatsAppAccount.updateOne({ shopDomain: SHOP }, { displayPhoneNumber: '+91 98250 31847' });
+    const r = await req('GET', `/api/cod-otp/${SHOP}`);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({
+      channel: 'whatsapp',
+      whatsapp: { connected: true, number: '+91 98250 31847', template: 'APPROVED', reason: null },
+      settings: { enabled: true, mode: 'all' },
+      smsReady: false,
+    });
+  });
+
+  it('GET waits for the first create so the screen shows Meta\'s answer', async () => {
+    await store();
+    await turnOn();
+    await connect();
+    cloud.createTemplate.mockResolvedValue({ id: 'tpl-otp-2', status: 'PENDING', category: 'AUTHENTICATION' });
+    const r = await req('GET', `/api/cod-otp/${SHOP}`);
+    expect(r.body.whatsapp).toMatchObject({ connected: true, template: 'PENDING' });
+    expect(r.body.channel).toBeNull(); // not approved yet: the form asks no code
+  });
+
+  it('not connected: connected false, NOT_CREATED, no channel', async () => {
+    await store();
+    await turnOn();
+    const r = await req('GET', `/api/cod-otp/${SHOP}`);
+    expect(r.body).toMatchObject({ channel: null, whatsapp: { connected: false, number: null, template: 'NOT_CREATED' } });
+  });
+
+  it('a create error shows with its reason, and PUT tries again', async () => {
+    await store();
+    await turnOn();
+    await connect();
+    cloud.createTemplate.mockRejectedValueOnce(new cloud.WhatsAppApiError(200, 'Permissions error'));
+    const first = await req('GET', `/api/cod-otp/${SHOP}`);
+    expect(first.body.whatsapp.template).toBe('CREATE_FAILED');
+    expect(first.body.whatsapp.reason).toBeTruthy();
+    const again = await req('PUT', `/api/cod-otp/${SHOP}`, { enabled: true, mode: 'all' });
+    expect(again.body).toMatchObject({ channel: 'whatsapp', whatsapp: { template: 'APPROVED' } });
   });
 });
 
