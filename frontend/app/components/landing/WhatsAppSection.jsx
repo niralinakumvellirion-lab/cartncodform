@@ -5,6 +5,8 @@ import { META_RATE, TYPICAL_RATE, EXAMPLE, EXAMPLE_TYPICAL, exampleMetaBill, inr
 
 // What the code really does (services/whatsappAutomation.js, routes/whatsappWebhook.js).
 export const WA_POINTS = [
+  // Meta's brand rules: say what it is built on, never "official", "partner" or "powered by"
+  'Built on Meta’s WhatsApp Business Platform',
   'From your own WhatsApp Business number',
   'Meta bills your own account',
   'Order confirmation as each order comes in',

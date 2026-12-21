@@ -13,7 +13,7 @@ jest.mock('lenis', () => ({
 import fs from 'fs';
 import path from 'path';
 import Navbar from '../app/components/landing/Navbar';
-import HeroSection, { THEIR_UPDATE, OUR_UPDATE } from '../app/components/landing/HeroSection';
+import HeroSection, { THEIR_UPDATE, OUR_UPDATE, HERO_TRUST } from '../app/components/landing/HeroSection';
 import AppsSection from '../app/components/landing/AppsSection';
 import { createLiquid } from '../app/components/landing/liquid';
 import WhatsAppSection from '../app/components/landing/WhatsAppSection';
@@ -21,6 +21,7 @@ import TrackingSection from '../app/components/landing/TrackingSection';
 import LiveProfile from '../app/components/landing/LiveProfile';
 import Stack from '../app/components/landing/Stack';
 import ShopifySection from '../app/components/landing/ShopifySection';
+import RtoSection, { RtoCalculator } from '../app/components/landing/RtoSection';
 import PricingSection from '../app/components/landing/PricingSection';
 import FaqSection from '../app/components/landing/FaqSection';
 import Footer from '../app/components/landing/Footer';
@@ -28,13 +29,15 @@ import { PHONE, PHONE_DISPLAY, SUPPORT_EMAIL } from '../app/components/landing/c
 import SupportPage from '../app/support/page';
 import PrivacyPage from '../app/privacy/page';
 import TermsPage from '../app/terms/page';
-import { GROUPS, ALL_APPS, LIVE_APPS, SOON_APPS, TIMELINE, PRICE_MONTHLY, META_RATE, TYPICAL_RATE, EXAMPLE } from '../app/components/landing/content';
+import SecurityPage, { SECURITY_FACTS } from '../app/security/page';
+import { WA_POINTS } from '../app/components/landing/WhatsAppSection';
+import { GROUPS, ALL_APPS, LIVE_APPS, SOON_APPS, TIMELINE, PRICE_MONTHLY, META_RATE, TYPICAL_RATE, EXAMPLE, RTO_INPUTS, RTO_FACTS, rtoMonth } from '../app/components/landing/content';
 
 const ROOT = path.join(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 
-const SECTIONS = [Navbar, HeroSection, AppsSection, WhatsAppSection, TrackingSection, ShopifySection, PricingSection, FaqSection, Footer];
+const SECTIONS = [Navbar, HeroSection, AppsSection, WhatsAppSection, TrackingSection, ShopifySection, RtoSection, PricingSection, FaqSection, Footer];
 const renderAll = () => {
   const box = document.createElement('div');
   SECTIONS.forEach((S) => box.appendChild(render(<S />).container));
@@ -67,8 +70,63 @@ describe('no store address', () => {
   // Shopify forbids asking a merchant to type their myshopify.com address to install (was InstallModal's test)
   it('no section has a text field or a form, or mentions a myshopify.com address', () => {
     const box = renderAll();
-    expect(box.querySelector('input, textarea, form')).toBeNull();
+    // the RTO calculator's sliders are the only inputs
+    expect(box.querySelector('input:not([type="range"]), textarea, form')).toBeNull();
     expect(box.textContent).not.toMatch(/myshopify\.com/i);
+  });
+});
+
+describe('proof we can show today (phase LP2)', () => {
+  it('claims nothing Meta, Shopify or ASCI rules forbid, on the landing page and the security page', () => {
+    const text = [renderAll(), render(<SecurityPage />).container].map((c) => c.textContent).join(' ');
+    expect(text).not.toMatch(/\b(best|No\.? ?1|#1|cheapest|official|guarantee)\b/i);
+    expect(text).not.toMatch(/Meta (Business )?Partner|Powered by|Tech Provider|Built for Shopify|Shopify[- ]approved|endorsed by Meta|Meta Verified/i);
+  });
+
+  it('says what WhatsApp is built on, and that a Shopify Partner makes it: at the top, and again below', () => {
+    expect(HERO_TRUST).toEqual(['Built on Meta’s WhatsApp Business Platform', 'Made by a Shopify Partner in Surat']);
+    const trust = render(<HeroSection />).container.querySelector('[data-trust]');
+    expect([...trust.querySelectorAll('li')].map((li) => li.textContent)).toEqual(HERO_TRUST);
+    // the WhatsApp mark only, in WhatsApp green; no Meta or Shopify logo, no image badges
+    expect(trust.querySelectorAll('svg')[0].getAttribute('class')).toContain('text-[#25D366]');
+    expect(trust.querySelector('img')).toBeNull();
+    expect(WA_POINTS[0]).toBe('Built on Meta’s WhatsApp Business Platform');
+    const footer = render(<Footer />).container;
+    expect(footer.textContent).toContain('Made by a Shopify Partner in Surat.');
+    expect(footer.textContent).toContain('ShopiReachBoost is not made or endorsed by Shopify.');
+    expect(footer.querySelector('a[href="/security"]')).not.toBeNull();
+  });
+
+  it('RTO calculator: shipping there and back on the COD orders that come back, nothing more', () => {
+    expect(rtoMonth({ orders: 1000, cod: 50, rto: 25, cost: 150 })).toEqual({ parcels: 125, month: 18750, year: 225000 });
+    expect(RTO_INPUTS.map((i) => i.key)).toEqual(['orders', 'cod', 'rto', 'cost']);
+    const { container } = render(<RtoCalculator />);
+    expect(container.querySelector('[data-rto="month"]').textContent).toBe('₹18,750');
+    expect(container.textContent).toContain('125 parcels back · ₹2,25,000 a year');
+    fireEvent.change(container.querySelector('input[name="orders"]'), { target: { value: '2000' } });
+    expect(container.querySelector('[data-rto="month"]').textContent).toBe('₹37,500');
+    expect([...container.querySelectorAll('input')].every((i) => i.type === 'range')).toBe(true);
+  });
+
+  it('quotes each market figure with its source link, and sits just before pricing', () => {
+    expect(RTO_FACTS.map((f) => f.figure)).toEqual(['52%', '58%']);
+    const card = render(<RtoSection />).container;
+    for (const f of RTO_FACTS) {
+      const a = card.querySelector(`a[href="${f.href}"]`);
+      expect([f.figure, a && a.textContent, a && a.rel]).toEqual([f.figure, f.source, 'noopener noreferrer']);
+    }
+    expect(read('frontend/app/page.js')).toMatch(/<ShopifySection \/>\s*<RtoSection \/>\s*<PricingSection \/>/);
+  });
+
+  it('security page: one line per fact the code backs, and a way to report a problem', () => {
+    const page = render(<SecurityPage />).container;
+    expect(page.querySelectorAll('li')).toHaveLength(SECURITY_FACTS.length);
+    expect(page.textContent).toContain('AES-256-GCM');
+    expect(read('backend/utils/appCredentials.js')).toMatch(/aes-256-gcm/);
+    expect(read('backend/models/WhatsAppAccount.js')).toMatch(/accessTokenEnc/);
+    expect(read('backend/routes/webhooks.js')).toMatch(/X-Shopify-Hmac-Sha256/);
+    expect(read('backend/routes/webhooks.js')).toMatch(/shop\/redact/);
+    expect(page.querySelector('a[href^="mailto:"]')).not.toBeNull();
   });
 });
 
@@ -429,7 +487,10 @@ describe('early access, not the App Store', () => {
     const text = renderAll().textContent;
     expect(render(<PricingSection />).container.textContent).toContain('₹2,000');
     expect(render(<PricingSection />).container.textContent).toContain('₹2,547');
-    expect(text).not.toMatch(/Install (from|on) (the )?(Shopify )?App Store|Add app|Built for Shopify|Shopify Partner|[Cc]ertified/);
+    expect(text).not.toMatch(/Install (from|on) (the )?(Shopify )?App Store|Add app|Built for Shopify|[Cc]ertified/);
+    // Shopify allows "Shopify Partner" as plain text (no badge): the hero line and the footer line only
+    expect(text.match(/Shopify Partner/g)).toEqual(['Shopify Partner', 'Shopify Partner']);
+    expect(text).toContain('Made by a Shopify Partner in Surat.');
     expect(text).toContain('Can I install it from the Shopify App Store?Not yet.');
     expect(text).toContain('not made or endorsed by Shopify');
   });

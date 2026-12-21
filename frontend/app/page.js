@@ -4,6 +4,7 @@ import AppsSection from './components/landing/AppsSection';
 import WhatsAppSection from './components/landing/WhatsAppSection';
 import TrackingSection from './components/landing/TrackingSection';
 import ShopifySection from './components/landing/ShopifySection';
+import RtoSection from './components/landing/RtoSection';
 import PricingSection, { PRICING_CTA_ID } from './components/landing/PricingSection';
 import FaqSection from './components/landing/FaqSection';
 import Footer from './components/landing/Footer';
@@ -20,6 +21,7 @@ export default function LandingPage() {
         <WhatsAppSection />
         <TrackingSection />
         <ShopifySection />
+        <RtoSection />
         <PricingSection />
         {/* the last card ends the page: the questions, then the footer */}
         <div>
