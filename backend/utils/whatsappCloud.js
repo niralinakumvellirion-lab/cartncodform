@@ -28,6 +28,8 @@ class WhatsAppApiError extends Error {
     this.subcode = subcode || null; // Meta's error_subcode, e.g. 36007 expired code
     this.details = details; // Meta's error_data.details: the real reason behind a "(#100) Invalid parameter"
     this.userMsg = userMsg; // Meta's error_user_msg
+    // Phase W4d: Meta did not answer in time. The call may still have worked on Meta's side.
+    this.timedOut = Boolean(extra && extra.timedOut);
   }
 }
 
@@ -88,7 +90,11 @@ function graphError(err) {
   const title = e && typeof e.message === 'string' ? e.message.slice(0, 200) : err && err.message;
   const extra = e
     ? { details: metaText(e.error_data && e.error_data.details), userMsg: metaText(e.error_user_msg) }
-    : {};
+    : {
+      timedOut: Boolean(
+        err && !err.response && (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT' || /timeout/i.test(String(err.message)))
+      ),
+    };
   return new WhatsAppApiError(e && e.code, title, err && err.response && err.response.status, e && e.error_subcode, extra);
 }
 
@@ -284,6 +290,8 @@ async function debugToken({ token, appId, appSecret }) {
  * Register a number for the Cloud API (needed once before it can send). `pin` becomes the number's
  * two-step verification PIN: 6 digits. Returns true on success.
  */
+const REGISTER_TIMEOUT_MS = 60000;
+
 async function registerPhone({ phoneNumberId, accessToken, pin }) {
   if (!GRAPH_ID_RE.test(String(phoneNumberId || ''))) throw new WhatsAppApiError(null, 'invalid id');
   if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
@@ -292,7 +300,8 @@ async function registerPhone({ phoneNumberId, accessToken, pin }) {
     const { data } = await axios.post(
       `${GRAPH_URL}/${graphVersion()}/${phoneNumberId}/register`,
       { messaging_product: 'whatsapp', pin: String(pin) },
-      { headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, timeout: 15000 }
+      // Phase W4d: Meta can take longer than 15 s to register a number.
+      { headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, timeout: REGISTER_TIMEOUT_MS }
     );
     return Boolean(data && data.success);
   } catch (err) {
@@ -321,6 +330,47 @@ async function getCodeVerificationStatus({ phoneNumberId, accessToken }) {
 }
 
 /** Phase W4c: Meta texts (SMS) a verification code to the business number. Returns true on success. */
+/**
+ * Phase W4d: Meta's review of the WhatsApp Business Account: APPROVED, PENDING, DEFERRED or REJECTED. A new
+ * account in a new portfolio can be held (PENDING/DEFERRED) and "cannot be used with our APIs" until Meta clears
+ * it, so registering its number fails. null when Meta does not say.
+ */
+async function getWabaReviewStatus({ wabaId, accessToken }) {
+  if (!GRAPH_ID_RE.test(String(wabaId || ''))) throw new WhatsAppApiError(null, 'invalid id');
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  try {
+    const { data } = await axios.get(`${GRAPH_URL}/${graphVersion()}/${wabaId}`, {
+      params: { fields: 'account_review_status' },
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 15000,
+    });
+    const s = data && data.account_review_status;
+    return typeof s === 'string' && /^[A-Za-z_]{1,40}$/.test(s) ? s.toUpperCase() : null;
+  } catch (err) {
+    throw graphError(err);
+  }
+}
+
+/**
+ * Phase W4d: the number's own status (CONNECTED once it is registered and can send; PENDING before). Read after
+ * a /register call that timed out, to see whether Meta registered the number anyway. null when Meta does not say.
+ */
+async function getPhoneNumberStatus({ phoneNumberId, accessToken }) {
+  if (!GRAPH_ID_RE.test(String(phoneNumberId || ''))) throw new WhatsAppApiError(null, 'invalid id');
+  if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
+  try {
+    const { data } = await axios.get(`${GRAPH_URL}/${graphVersion()}/${phoneNumberId}`, {
+      params: { fields: 'status' },
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 15000,
+    });
+    const s = data && data.status;
+    return typeof s === 'string' && /^[A-Za-z_]{1,40}$/.test(s) ? s.toUpperCase() : null;
+  } catch (err) {
+    throw graphError(err);
+  }
+}
+
 async function requestVerificationCode({ phoneNumberId, accessToken, language = 'en' }) {
   if (!GRAPH_ID_RE.test(String(phoneNumberId || ''))) throw new WhatsAppApiError(null, 'invalid id');
   if (!accessToken) throw new WhatsAppApiError(null, 'missing access token');
@@ -402,6 +452,9 @@ module.exports = {
   debugToken,
   registerPhone,
   getCodeVerificationStatus,
+  getWabaReviewStatus,
+  getPhoneNumberStatus,
+  REGISTER_TIMEOUT_MS,
   requestVerificationCode,
   verifyPhoneCode,
   metaText,

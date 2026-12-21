@@ -29,6 +29,8 @@ jest.mock('../utils/whatsappCloud', () => {
     registerPhone: jest.fn(),
     getPhoneNumberPlatform: jest.fn(),
     getCodeVerificationStatus: jest.fn(),
+    getWabaReviewStatus: jest.fn(),
+    getPhoneNumberStatus: jest.fn(),
     requestVerificationCode: jest.fn(),
     verifyPhoneCode: jest.fn(),
   };
@@ -42,10 +44,11 @@ const WhatsAppMessage = require('../models/WhatsAppMessage');
 const WhatsAppOptOut = require('../models/WhatsAppOptOut');
 const { encryptSecret, decryptSecret } = require('../utils/appCredentials');
 const WhatsAppTemplate = require('../models/WhatsAppTemplate');
+const Store = require('../models/Store');
 const {
   sendTemplate, getWabaPhoneNumber, subscribeApp, createTemplate, getTemplatesByName, WhatsAppApiError,
   exchangeCode, debugToken, registerPhone, listPhoneNumbers, getPhoneNumberPlatform,
-  getCodeVerificationStatus, requestVerificationCode, verifyPhoneCode,
+  getCodeVerificationStatus, requestVerificationCode, verifyPhoneCode, getWabaReviewStatus, getPhoneNumberStatus,
 } = require('../utils/whatsappCloud');
 const router = require('../routes/whatsappCloud');
 
@@ -114,6 +117,8 @@ beforeEach(async () => {
   registerPhone.mockResolvedValue(true);
   getPhoneNumberPlatform.mockResolvedValue({ onBizApp: false, platformType: 'CLOUD_API' });
   getCodeVerificationStatus.mockResolvedValue('VERIFIED');
+  getWabaReviewStatus.mockResolvedValue('APPROVED');
+  getPhoneNumberStatus.mockResolvedValue('PENDING');
   requestVerificationCode.mockResolvedValue(true);
   verifyPhoneCode.mockResolvedValue(true);
   delete process.env.META_APP_ID;
@@ -256,15 +261,67 @@ describe('GET status follows Meta review (phase W3)', () => {
 });
 
 describe('POST test', () => {
-  test("sends Meta's hello_world (en_US) from the shop's number and logs a test row", async () => {
+  const approve = (key, name) => WhatsAppTemplate.create({ shopDomain: SHOP, key, name, language: 'en', status: 'APPROVED', metaTemplateId: name });
+  const approveOrder = () => approve('order_confirmation', 'srb_order_confirmation_v1');
+  const params = () => sendTemplate.mock.calls[0][0].components[0].parameters.map((p) => p.text);
+
+  test('sends our approved order confirmation with sample values (phase W4d) and logs a test row', async () => {
     await connectedAccount();
+    await Store.collection.insertOne({ shopDomain: SHOP, shopName: 'Demo Store', currencyCode: 'INR' });
+    await approve('abandoned_cart', 'srb_abandoned_cart_v1');
+    await approveOrder();
     const r = await call('POST', `${SHOP}/test`, { phone: '98765 43210' });
     expect(r.status).toBe(200);
     expect(r.json).toEqual({ sent: true });
     expect(sendTemplate).toHaveBeenCalledWith(expect.objectContaining({
-      phoneNumberId: PNID, accessToken: TOKEN, to: PHONE, name: 'hello_world', language: 'en_US',
+      phoneNumberId: PNID, accessToken: TOKEN, to: PHONE, name: 'srb_order_confirmation_v1', language: 'en',
     }));
+    expect(params()).toEqual(['there', '#TEST', 'Demo Store', '₹1.00']);
     expect(await WhatsAppMessage.countDocuments({ shopDomain: SHOP, kind: 'test', status: 'sent' })).toBe(1);
+  });
+
+  test('uses the abandoned cart message when only that one is approved', async () => {
+    await connectedAccount();
+    await approve('abandoned_cart', 'srb_abandoned_cart_v1');
+    await WhatsAppTemplate.create({ shopDomain: SHOP, key: 'order_confirmation', name: 'srb_order_confirmation_v1', language: 'en', status: 'PENDING', metaTemplateId: '9' });
+    expect((await call('POST', `${SHOP}/test`, { phone: PHONE })).status).toBe(200);
+    expect(sendTemplate.mock.calls[0][0].name).toBe('srb_abandoned_cart_v1');
+    expect(params()).toEqual(['there', 'a test item', 'beta', `https://${SHOP}/cart`]);
+  });
+
+  test('no approved message yet: one plain line, nothing sent', async () => {
+    await connectedAccount();
+    await WhatsAppTemplate.create({ shopDomain: SHOP, key: 'order_confirmation', name: 'srb_order_confirmation_v1', language: 'en', status: 'PENDING', metaTemplateId: '9' });
+    const r = await call('POST', `${SHOP}/test`, { phone: PHONE });
+    expect(r.status).toBe(409);
+    expect(r.json).toEqual({ error: 'Test available once Meta approves your messages', reason: 'no_template' });
+    expect(sendTemplate).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [131058, /only from Meta's test numbers/],
+    [131026, /could not deliver to this number/],
+    [131042, /payment method/],
+    [130429, /Try again in a minute/],
+    [132015, /low quality/],
+  ])('Meta error %s in plain words', async (code, text) => {
+    await connectedAccount();
+    await approveOrder();
+    sendTemplate.mockRejectedValueOnce(new WhatsAppApiError(code, `(#${code}) Something`, 400));
+    const r = await call('POST', `${SHOP}/test`, { phone: PHONE });
+    expect(r.status).toBe(502);
+    expect(r.json.error).toMatch(text);
+    expect(r.json.error).not.toMatch(/error \d/);
+  });
+
+  test("another error shows Meta's own reason when it gave one", async () => {
+    await connectedAccount();
+    await approveOrder();
+    sendTemplate.mockRejectedValueOnce(new WhatsAppApiError(131999, '(#131999) Something', 400, null, { details: 'The recipient is on an old WhatsApp version.' }));
+    const r = await call('POST', `${SHOP}/test`, { phone: PHONE });
+    expect(r.json.error).toBe('Meta did not send the message: The recipient is on an old WhatsApp version.');
+    sendTemplate.mockRejectedValueOnce(new WhatsAppApiError(131999, '(#131999) Something', 400));
+    expect((await call('POST', `${SHOP}/test`, { phone: PHONE })).json.error).toBe('Meta did not send the message (error 131999).');
   });
 
   test('allows 5 test messages an hour', async () => {
@@ -281,6 +338,7 @@ describe('POST test', () => {
     expect((await call('POST', `${SHOP}/test`, { phone: '' })).status).toBe(400);
     expect((await call('POST', `${SHOP}/test`, { phone: PHONE })).json.error).toBe('Connect WhatsApp first.');
     await connectedAccount();
+    await approveOrder();
     expect((await call('POST', `${SHOP}/test`, { phone: '12' })).status).toBe(400);
 
     await WhatsAppOptOut.create({ shopDomain: SHOP, phone: PHONE, source: 'reply_stop' });
@@ -882,7 +940,7 @@ describe('number verification by SMS code (phase W4c)', () => {
     expect(verifyPhoneCode).not.toHaveBeenCalled();
   });
 
-  test('a registration that fails after the code is saved as needing attention, and can be retried', async () => {
+  test('a registration that fails after the code is saved as needing attention, with no Send code (W4d)', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     await waitingAccount();
     registerPhone.mockRejectedValueOnce(new WhatsAppApiError(100, '(#100) Invalid parameter', 400));
@@ -891,7 +949,7 @@ describe('number verification by SMS code (phase W4c)', () => {
     expect(r.json.error).toBe(REG_FAILED);
     const { json } = await call('GET', SHOP);
     expect(json.account.status).toBe('error');
-    expect(json.account.verify).toMatchObject({ codeSent: false });
+    expect(json.account.verify).toBeUndefined();
     warn.mockRestore();
   });
 
@@ -921,28 +979,21 @@ describe('number verification by SMS code (phase W4c)', () => {
     expect(saved.codeSends).toHaveLength(5);
   });
 
-  test("the test store's state (registration failed before W4c) can get a code without reconnecting", async () => {
+  test("a registration that failed before W4d gets no Send code: the poller sorts it (W4d)", async () => {
     await connectedAccount({
       status: 'error', connectedVia: 'embedded_signup', registrationPinEnc: encryptSecret('246810'),
       displayPhoneNumber: '+91 98988 16322', lastError: REG_FAILED,
     });
-    let { json } = await call('GET', SHOP);
-    expect(json.account.verify).toEqual({ phone: '+91 •••• 6322', codeSent: false, codeSentAt: null });
-    getCodeVerificationStatus.mockResolvedValueOnce('NOT_VERIFIED');
-    const r = await call('POST', `${SHOP}/resend-code`, {});
-    expect(r.status).toBe(200);
-    expect(r.json.codeSent).toBe(true);
-    ({ json } = await call('GET', SHOP));
-    expect(json.account.status).toBe('needs_code');
-    expect(json.account.verify.codeSent).toBe(true);
-    expect((await call('POST', `${SHOP}/verify-code`, { code: SMS })).json).toEqual({ connected: true, webhookSubscribed: true });
-    expect(registerPhone).toHaveBeenCalledWith({ phoneNumberId: PNID, accessToken: TOKEN, pin: '246810' });
+    const { json } = await call('GET', SHOP);
+    expect(json.account.status).toBe('error');
+    expect(json.account.verify).toBeUndefined();
+    expect((await call('POST', `${SHOP}/resend-code`, {})).status).toBe(409);
+    expect(requestVerificationCode).not.toHaveBeenCalled();
+    expect(registerPhone).not.toHaveBeenCalled();
   });
 
   test('Send code on a number Meta already verified registers it at once', async () => {
-    await connectedAccount({
-      status: 'error', connectedVia: 'embedded_signup', registrationPinEnc: encryptSecret('246810'), lastError: REG_FAILED,
-    });
+    await waitingAccount({ codeSentAt: null, codeSends: [] });
     getCodeVerificationStatus.mockResolvedValueOnce('VERIFIED');
     const r = await call('POST', `${SHOP}/resend-code`, {});
     expect(r.status).toBe(200);
@@ -989,5 +1040,222 @@ describe('number verification by SMS code (phase W4c)', () => {
     expect(codeError(new WhatsAppApiError(131000, 'Something went wrong', 500), 'send')).toEqual([502, 'Meta could not send the code (error 131000). Try again.']);
     expect(codeError(new WhatsAppApiError(1, 'Boom', 500), 'verify')).toEqual([502, 'Meta could not check the code. Try again.']);
     expect(codeError(new WhatsAppApiError(136025, 'x', 400, null, { details: 'Too many attempts' }), 'verify')[0]).toBe(429);
+  });
+});
+
+describe("Meta's review hold on a new WhatsApp account (phase W4d)", () => {
+  const body = { code: CODE, wabaId: WABA, phoneNumberId: PNID, flow: 'cloud' };
+  const HOLD_EN = 'Phone not linked to WABA - Unverified WABA: Your WhatsApp Business account is not verified.';
+  // Meta writes the reason in the seller's Facebook language; "WABA" stays in English.
+  const HOLD_GU = 'WABA સાથે ફોન લિંક થઈ શક્યો નહિ - ખાતરી કર્યા વગરનું WABA';
+
+  function setUpMeta() {
+    process.env.META_APP_ID = APP_ID;
+    process.env.WHATSAPP_ES_CONFIG_ID = CONFIG_ID;
+    process.env.META_APP_SECRET = 'app-secret-for-tests';
+  }
+
+  function logs(spy) {
+    return spy.mock.calls.map((c) => c.join(' ')).join('\n');
+  }
+
+  test('an account Meta is reviewing is saved as in_review without spending a registration', async () => {
+    setUpMeta();
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    getWabaReviewStatus.mockResolvedValueOnce('PENDING');
+    const before = Date.now();
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(202);
+    expect(r.json).toEqual({ inReview: true });
+    expect(getWabaReviewStatus).toHaveBeenCalledWith({ wabaId: WABA, accessToken: TOKEN });
+    expect(registerPhone).not.toHaveBeenCalled();
+    expect(subscribeApp).toHaveBeenCalledTimes(1); // subscribed, so Meta's review webhook reaches us
+    const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(saved.status).toBe('in_review');
+    expect(saved.lastError).toBeNull();
+    expect(saved.reviewStatus).toBe('PENDING');
+    expect(decryptSecret(saved.accessTokenEnc)).toBe(TOKEN);
+    expect(decryptSecret(saved.registrationPinEnc)).toMatch(/^\d{6}$/);
+    expect(saved.reviewCheckAt.getTime()).toBeGreaterThanOrEqual(before + 59 * 60 * 1000);
+    const { json, text } = await call('GET', SHOP);
+    expect(json.account.status).toBe('in_review');
+    expect(json.account.lastError).toBeNull();
+    expect(json.account.verify).toBeUndefined();
+    expect(text).not.toContain(TOKEN);
+    expect(logs(log)).not.toContain(TOKEN);
+    log.mockRestore();
+  });
+
+  test.each([['English', HOLD_EN], ["the seller's language", HOLD_GU]])(
+    "Meta's #100 Unverified WABA on register (%s) holds the account instead of failing it",
+    async (_lang, details) => {
+      setUpMeta();
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      registerPhone.mockRejectedValueOnce(new WhatsAppApiError(100, '(#100) Invalid parameter', 400, null, { details }));
+      const r = await call('POST', `${SHOP}/connect-embedded`, body);
+      expect(r.status).toBe(202);
+      expect(r.json).toEqual({ inReview: true });
+      const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+      expect(saved.status).toBe('in_review');
+      expect(saved.reviewStatus).toBe('APPROVED');
+      expect(saved.registerTries).toHaveLength(1);
+      expect(requestVerificationCode).not.toHaveBeenCalled();
+      warn.mockRestore();
+    }
+  );
+
+  test("any other registration failure shows Meta's own reason instead of the error number", async () => {
+    setUpMeta();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    registerPhone.mockRejectedValueOnce(
+      new WhatsAppApiError(100, '(#100) Invalid parameter', 400, null, { userMsg: 'The display name was rejected.' })
+    );
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(502);
+    expect(r.json.error).toBe('Meta did not finish setting up this number: The display name was rejected. Connect again.');
+    const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(saved.status).toBe('error');
+    expect(saved.reviewStatus).toBe('APPROVED'); // set: the poller does not take it as an old (pre-W4d) error
+    warn.mockRestore();
+  });
+
+  test('an account Meta rejected fails with a plain reason, no registration', async () => {
+    setUpMeta();
+    getWabaReviewStatus.mockResolvedValueOnce('REJECTED');
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(409);
+    expect(r.json.error).toMatch(/^Meta did not approve this WhatsApp account/);
+    expect(registerPhone).not.toHaveBeenCalled();
+    expect((await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean()).status).toBe('error');
+  });
+
+  test("Meta's review check failing keeps the old flow: register and connect", async () => {
+    setUpMeta();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    getWabaReviewStatus.mockRejectedValueOnce(new WhatsAppApiError(100, 'Unknown field', 400));
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ connected: true, webhookSubscribed: true });
+    expect(registerPhone).toHaveBeenCalledTimes(1);
+    expect(logs(warn)).toContain(`account review check failed for ${SHOP}`);
+    const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(saved.status).toBe('connected');
+    expect(saved.reviewStatus).toBe('UNKNOWN');
+    expect(saved.reviewCheckAt).toBeNull();
+    warn.mockRestore();
+  });
+
+  test('a right code on an account Meta is reviewing holds it too', async () => {
+    await connectedAccount({
+      status: 'needs_code', connectedVia: 'embedded_signup', registrationPinEnc: encryptSecret('246810'),
+      codeSentAt: new Date(), codeTries: 0,
+    });
+    getWabaReviewStatus.mockResolvedValueOnce('DEFERRED');
+    const r = await call('POST', `${SHOP}/verify-code`, { code: '482913' });
+    expect(r.status).toBe(202);
+    expect(r.json).toEqual({ inReview: true });
+    expect(registerPhone).not.toHaveBeenCalled();
+    const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(saved.status).toBe('in_review');
+    expect(decryptSecret(saved.registrationPinEnc)).toBe('246810');
+    expect(saved.codeSentAt).toBeNull();
+  });
+
+  test('a held account gets no Send code and no code check', async () => {
+    await connectedAccount({ status: 'in_review', connectedVia: 'embedded_signup', registrationPinEnc: encryptSecret('246810') });
+    expect((await call('POST', `${SHOP}/resend-code`, {})).status).toBe(409);
+    expect((await call('POST', `${SHOP}/verify-code`, { code: '482913' })).status).toBe(409);
+    expect(requestVerificationCode).not.toHaveBeenCalled();
+    expect(verifyPhoneCode).not.toHaveBeenCalled();
+  });
+
+  test('registerError: Meta text first, the error number only when Meta says nothing more', () => {
+    const { registerError } = router._helpers;
+    expect(registerError(new WhatsAppApiError(100, '(#100) Invalid parameter', 400))).toBe(
+      'Meta did not finish setting up this number (error 100). Connect again.'
+    );
+    expect(registerError(new WhatsAppApiError(100, '(#100) Invalid parameter', 400, null, { details: 'Bad thing.' }))).toBe(
+      'Meta did not finish setting up this number: Bad thing. Connect again.'
+    );
+    expect(registerError(new WhatsAppApiError(133016, 'Rate limit', 400))).toMatch(/10 setup tries/);
+    expect(registerError(new WhatsAppApiError(133005, 'PIN mismatch', 400))).toMatch(/two-step verification PIN/);
+  });
+});
+
+describe('Meta slow to register the number (phase W4d)', () => {
+  const body = { code: CODE, wabaId: WABA, phoneNumberId: PNID, flow: 'cloud' };
+  const SLOW = new WhatsAppApiError(null, 'timeout of 60000ms exceeded', null, null, { timedOut: true });
+
+  function setUpMeta() {
+    process.env.META_APP_ID = APP_ID;
+    process.env.WHATSAPP_ES_CONFIG_ID = CONFIG_ID;
+    process.env.META_APP_SECRET = 'app-secret-for-tests';
+  }
+
+  afterEach(() => router._helpers.setRegisterWait(15000));
+
+  test('a register call that timed out but worked on Meta\'s side is saved as connected', async () => {
+    setUpMeta();
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    registerPhone.mockRejectedValueOnce(SLOW);
+    getPhoneNumberStatus.mockResolvedValueOnce('CONNECTED');
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ connected: true, webhookSubscribed: true });
+    expect(getPhoneNumberStatus).toHaveBeenCalledWith({ phoneNumberId: PNID, accessToken: TOKEN });
+    const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(saved.status).toBe('connected');
+    expect(saved.lastError).toBeNull();
+    expect(saved.settingUpSince).toBeNull();
+  });
+
+  test('a timeout with the number not connected yet: no error, the poller looks again in 2 minutes', async () => {
+    setUpMeta();
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    registerPhone.mockRejectedValueOnce(SLOW);
+    const before = Date.now();
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(202);
+    expect(r.json).toEqual({ settingUp: true });
+    const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(saved.status).toBe('in_review');
+    expect(saved.lastError).toBeNull();
+    expect(saved.registerAsap).toBe(true);
+    expect(saved.settingUpSince).toBeInstanceOf(Date);
+    expect(saved.reviewCheckAt.getTime()).toBeGreaterThanOrEqual(before + 2 * 60 * 1000 - 1000);
+    expect(saved.reviewCheckAt.getTime()).toBeLessThan(before + 3 * 60 * 1000);
+    expect(decryptSecret(saved.accessTokenEnc)).toBe(TOKEN);
+    const { json, text } = await call('GET', SHOP);
+    expect(json.account).toMatchObject({ status: 'in_review', settingUp: true, lastError: null });
+    expect(text).not.toMatch(/did not finish setting up/);
+  });
+
+  test('a register call longer than the admin waits: answers "setting up" and finishes by itself', async () => {
+    setUpMeta();
+    router._helpers.setRegisterWait(50);
+    registerPhone.mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve(true), 400)));
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.status).toBe(202);
+    expect(r.json).toEqual({ settingUp: true });
+    expect((await call('GET', SHOP)).json.account).toMatchObject({ status: 'in_review', settingUp: true });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const { json } = await call('GET', SHOP);
+    expect(json.account.status).toBe('connected');
+    expect(json.account.settingUp).toBeUndefined();
+  });
+
+  test('a slow register after the SMS code is not an error either', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await connectedAccount({
+      status: 'needs_code', connectedVia: 'embedded_signup', registrationPinEnc: encryptSecret('246810'),
+      codeSentAt: new Date(), codeTries: 0,
+    });
+    registerPhone.mockRejectedValueOnce(SLOW);
+    const r = await call('POST', `${SHOP}/verify-code`, { code: '482913' });
+    expect(r.status).toBe(202);
+    expect(r.json).toEqual({ settingUp: true });
+    const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(saved.status).toBe('in_review');
+    expect(decryptSecret(saved.registrationPinEnc)).toBe('246810');
   });
 });

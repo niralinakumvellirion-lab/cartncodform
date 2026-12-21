@@ -128,6 +128,9 @@ async function handleEvent(body) {
       } else if (change.field === 'message_template_status_update' && typeof entry.id === 'string') {
         // Meta reviewed one of our templates (phase W3): APPROVED / REJECTED / PAUSED / ...
         await require('../services/whatsappAutomation').applyTemplateStatusEvent(entry.id, value);
+      } else if (change.field === 'account_review_update' && typeof entry.id === 'string') {
+        // Meta finished reviewing a WhatsApp account (phase W4d): APPROVED registers a held number.
+        await require('../services/whatsappRegistration').applyAccountReview(entry.id, value);
       } else if (
         change.field === 'account_update' &&
         value.event === 'PARTNER_REMOVED' &&

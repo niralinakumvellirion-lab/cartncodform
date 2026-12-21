@@ -57,6 +57,7 @@ describe('whatsappSummary', () => {
     expect(whatsappSummary(CONNECTED)).toBe('Connected · +1 555-645-8925 · 1 of 2 messages on');
     expect(whatsappSummary(NOT_CONNECTED)).toBe('Not connected · send from your own WhatsApp Business number');
     expect(whatsappSummary({ available: true, account: { status: 'error' } })).toBe('Needs attention · connect again');
+    expect(whatsappSummary({ available: true, account: { status: 'in_review' } })).toBe('Meta is reviewing your WhatsApp account');
     expect(whatsappSummary({ available: true, account: { status: 'needs_code', verify: { phone: '+91 •••• 6322', codeSent: true } } }))
       .toBe('Needs attention · verify your number');
   });
@@ -133,8 +134,23 @@ describe('WhatsAppSettingsCard when connected', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Connect WhatsApp first.');
   });
 
-  it('sends a test message to the number typed', async () => {
+  const TEST_READY = {
+    ...CONNECTED,
+    templates: { ...CONNECTED.templates, orderConfirmation: { status: 'APPROVED', reason: null, category: 'UTILITY' } },
+  };
+
+  it('Send test stays off with one line until Meta approves one of our messages (phase W4d)', () => {
     renderCard();
+    expect(screen.getByText('Test available once Meta approves your messages')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send test' })).toBeDisabled();
+    expect(screen.queryByLabelText('Your WhatsApp number')).toBeNull();
+    expect(screen.queryByText(/hello_world/)).toBeNull();
+  });
+
+  it('sends a test message to the number typed', async () => {
+    renderCard(TEST_READY);
+    expect(screen.queryByText('Test available once Meta approves your messages')).toBeNull();
+    expect(screen.queryByText(/hello_world/)).toBeNull();
     fireEvent.change(screen.getByLabelText('Your WhatsApp number'), { target: { value: '+91 98765 43210' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send test' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${WA}/test`, 'POST', { phone: '+91 98765 43210' }));
@@ -143,7 +159,7 @@ describe('WhatsAppSettingsCard when connected', () => {
 
   it("shows Meta's refusal in plain words", async () => {
     apiSend.mockRejectedValueOnce(new Error("Meta's test number can only message numbers you added as recipients in the Meta dashboard."));
-    renderCard();
+    renderCard(TEST_READY);
     fireEvent.change(screen.getByLabelText('Your WhatsApp number'), { target: { value: '+91 98765 43210' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send test' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/added as recipients/);
@@ -227,7 +243,6 @@ describe('templateStatusText', () => {
 
 describe('WhatsAppSettingsCard: verify the number with an SMS code (phase W4c)', () => {
   const ES = { appId: '2205743563355364', configId: '29556832653958576', graphVersion: 'v25.0', redirectUri: 'https://app.shopireachboost.com/whatsapp-connected' };
-  const REG_FAILED = 'Meta did not finish setting up this number (error 100). Connect again.';
   function waiting(verify, status = 'needs_code', extra = {}) {
     return {
       ...NOT_CONNECTED,
@@ -240,12 +255,12 @@ describe('WhatsAppSettingsCard: verify the number with an SMS code (phase W4c)',
     jest.useRealTimers();
   });
 
-  it('the failed number from before offers Send code instead of the error banner', async () => {
+  it('a number whose code could not be sent offers Send code, with no error banner', async () => {
     const reload = jest.fn().mockResolvedValue();
     render(
       <WhatsAppSettingsCard
         shop={SHOP}
-        data={waiting({ phone: '+91 •••• 6322', codeSent: false, codeSentAt: null }, 'error', { lastError: REG_FAILED })}
+        data={waiting({ phone: '+91 •••• 6322', codeSent: false, codeSentAt: null })}
         reload={reload}
         setData={jest.fn()}
       />
@@ -341,5 +356,70 @@ describe('WhatsAppSettingsCard: verify the number with an SMS code (phase W4c)',
       />
     );
     expect(screen.getByRole('button', { name: 'Resend code' })).toBeInTheDocument();
+  });
+});
+
+describe("WhatsAppSettingsCard: Meta is reviewing the new WhatsApp account (phase W4d)", () => {
+  const ES = { appId: '2205743563355364', configId: '29556832653958576', graphVersion: 'v25.0', redirectUri: 'https://app.shopireachboost.com/whatsapp-connected' };
+  const held = {
+    ...NOT_CONNECTED,
+    embeddedSignup: ES,
+    account: { status: 'in_review', displayPhoneNumber: '+91 98988 16322', lastError: null, connectedVia: 'embedded_signup' },
+  };
+
+  it('one line and Connect a different number: no Send code, no banner, no Connect again', () => {
+    render(<WhatsAppSettingsCard shop={SHOP} data={held} reload={jest.fn()} setData={jest.fn()} />);
+    expect(screen.getByText('Meta is reviewing your WhatsApp account')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Connect a different number' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send code' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Connect WhatsApp' })).toBeNull();
+    expect(screen.queryByText('WhatsApp stopped sending')).toBeNull();
+    expect(screen.queryByText(/Connect again/)).toBeNull();
+    expect(screen.queryByText('Connect your WhatsApp number')).toBeNull();
+    expect(screen.queryByText(/Log in with Facebook/)).toBeNull();
+    expect(screen.queryByText(/Connect with an access token instead/)).toBeNull();
+    expect(screen.queryByText(/Automatic messages/)).toBeNull();
+  });
+});
+
+describe('WhatsAppSettingsCard: Meta still setting up the number (phase W4d)', () => {
+  const ES = { appId: '2205743563355364', configId: '29556832653958576', graphVersion: 'v25.0', redirectUri: 'https://app.shopireachboost.com/whatsapp-connected' };
+  const settingUp = {
+    ...NOT_CONNECTED,
+    embeddedSignup: ES,
+    account: { status: 'in_review', settingUp: true, displayPhoneNumber: '+91 98988 16322', lastError: null },
+  };
+
+  afterEach(() => jest.useRealTimers());
+
+  it('one line, no error, and the page looks again every 10 seconds for a while', () => {
+    jest.useFakeTimers();
+    const reload = jest.fn().mockResolvedValue();
+    render(<WhatsAppSettingsCard shop={SHOP} data={settingUp} reload={reload} setData={jest.fn()} />);
+    expect(screen.getByText('Meta is still setting up your number')).toBeInTheDocument();
+    expect(screen.queryByText('Meta is reviewing your WhatsApp account')).toBeNull();
+    expect(screen.queryByText(/did not finish setting up/)).toBeNull();
+    expect(screen.queryByText('WhatsApp stopped sending')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Connect a different number' })).toBeInTheDocument();
+    act(() => { jest.advanceTimersByTime(10000); });
+    expect(reload).toHaveBeenCalledTimes(1);
+    act(() => { jest.advanceTimersByTime(5 * 60 * 1000); });
+    expect(reload.mock.calls.length).toBeLessThanOrEqual(18); // stops after 3 minutes
+    const n = reload.mock.calls.length;
+    act(() => { jest.advanceTimersByTime(60 * 1000); });
+    expect(reload).toHaveBeenCalledTimes(n);
+  });
+
+  it('a review hold does not refresh by itself', () => {
+    jest.useFakeTimers();
+    const reload = jest.fn().mockResolvedValue();
+    const held = { ...settingUp, account: { ...settingUp.account, settingUp: undefined } };
+    render(<WhatsAppSettingsCard shop={SHOP} data={held} reload={reload} setData={jest.fn()} />);
+    act(() => { jest.advanceTimersByTime(60 * 1000); });
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('summary line', () => {
+    expect(whatsappSummary({ available: true, account: { status: 'in_review', settingUp: true } })).toBe('Meta is still setting up your number');
   });
 });

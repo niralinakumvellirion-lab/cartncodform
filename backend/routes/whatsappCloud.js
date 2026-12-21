@@ -12,21 +12,23 @@
  *   PUT  /:shopDomain/messages        { orderConfirmation?, abandonedCart?, backInStock? } booleans;
  *                                     switching a message on creates its template in the seller's
  *                                     WABA (phase W3). backInStock can only be off until it ships.
- *   POST /:shopDomain/test            { phone }  Meta's hello_world template, 5 per hour
+ *   POST /:shopDomain/test            { phone }  one of our approved templates with sample values, 5 per hour
  *   POST /:shopDomain/connect-token   { wabaId, phoneNumberId, accessToken }  beta connect
  *   POST /:shopDomain/connect-embedded { code, wabaId?, phoneNumberId?, flow }  Connect WhatsApp button
  *                                     (Meta Embedded Signup, phase W4)
  *   POST /:shopDomain/disconnect      deletes the access token
  *   POST /:shopDomain/verify-code     { code }  the SMS code for a number Meta's popup did not verify
  *                                     (phase W4c), then registers the number
- *   POST /:shopDomain/resend-code     texts a new code (30 s apart, 5 a day); also "Send code" for an
- *                                     Embedded Signup number whose registration failed
+ *   POST /:shopDomain/resend-code     texts a new code (30 s apart, 5 a day); also "Send code" when the
+ *                                     code could not be sent at connect
+ *
+ * Phase W4d: Meta can hold a new WhatsApp account for review. The connection is then saved as 'in_review'
+ * and the poller registers the number once Meta clears it (services/whatsappRegistration.js).
  *
  * Embedded Signup is offered only when META_APP_ID, WHATSAPP_ES_CONFIG_ID and META_APP_SECRET are set.
  * Never logs or returns access tokens, signup codes, PINs or phone numbers.
  */
 
-const crypto = require('crypto');
 const express = require('express');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
@@ -34,11 +36,14 @@ const WhatsAppMessage = require('../models/WhatsAppMessage');
 const WhatsAppOptOut = require('../models/WhatsAppOptOut');
 const { encryptSecret, decryptSecret } = require('../utils/appCredentials');
 const {
-  getWabaPhoneNumber, listPhoneNumbers, subscribeApp, exchangeCode, debugToken, registerPhone, graphVersion,
+  getWabaPhoneNumber, listPhoneNumbers, exchangeCode, debugToken, graphVersion,
   getPhoneNumberPlatform, getCodeVerificationStatus, requestVerificationCode, verifyPhoneCode, WhatsAppApiError,
 } = require('../utils/whatsappCloud');
 const { sendWhatsAppTemplate, disconnectAccount } = require('../services/whatsappSender');
 const automation = require('../services/whatsappAutomation');
+const {
+  completeRegistration, registerError, trySubscribe, followTemplates, newPin, WEBHOOK_WARNING,
+} = require('../services/whatsappRegistration');
 const { TEMPLATES } = require('../utils/whatsappTemplates');
 
 const router = express.Router();
@@ -47,7 +52,33 @@ const guard = [requireAuth, requireStoreOwner];
 const MESSAGE_KEYS = ['orderConfirmation', 'abandonedCart', 'backInStock'];
 const TEST_LIMIT_PER_HOUR = 5;
 // Meta adds this template to every new WhatsApp Business Account.
-const TEST_TEMPLATE = { name: 'hello_world', language: 'en_US' };
+// Phase W4d: Send test uses one of our templates Meta approved (Meta's hello_world goes out only from Meta's
+// own test numbers, error 131058).
+const NO_TEST_TEXT = 'Test available once Meta approves your messages';
+
+// Phase W4d: Meta's common send errors in plain words.
+const SEND_ERRORS = {
+  131058: "Meta's sample message goes out only from Meta's test numbers.",
+  131030: "Meta's test number can only message numbers you added as recipients in the Meta dashboard.",
+  131026: 'WhatsApp could not deliver to this number. Check that it uses WhatsApp.',
+  131021: 'Send the test to a number other than your business number.',
+  131049: 'Meta held this message back to limit business messages to this number. Try another number.',
+  131042: 'Meta could not charge your WhatsApp account. Check its payment method in WhatsApp Manager.',
+  131031: 'Meta has locked this WhatsApp account. Check it in WhatsApp Manager.',
+  368: 'Meta has paused sending from this account for a policy issue. Check it in WhatsApp Manager.',
+  131056: 'Too many messages to this number. Try again in a minute.',
+  130429: 'Too many messages right now. Try again in a minute.',
+  80007: 'Too many messages right now. Try again in a minute.',
+  131000: 'Meta had a problem sending. Try again in a few minutes.',
+  131016: 'Meta had a problem sending. Try again in a few minutes.',
+  132001: 'Meta cannot find this message in your WhatsApp account. Try again later.',
+  132015: 'Meta paused this message for low quality. Check it in WhatsApp Manager.',
+  132016: 'Meta turned this message off for low quality. Check it in WhatsApp Manager.',
+  133010: 'This number is not set up on WhatsApp yet. Connect again.',
+  131005: 'Meta does not let this app send from your number. Connect again.',
+  10: 'Meta does not let this app send from your number. Connect again.',
+  190: 'Meta says the access token is not valid any more. Connect again.',
+};
 const ID_RE = /^\d{5,30}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Settings keys that send automatically (phase W3) -> template key.
@@ -61,6 +92,11 @@ const CODE_TRIES = 5;
 const CODE_FIELDS =
   'status connectedVia accessTokenEnc registrationPinEnc lastError wabaId phoneNumberId displayPhoneNumber codeSentAt codeSends codeTries';
 
+// Phase W4d: Meta can take up to a minute to register a number, longer than the admin waits for an answer
+// (30 s). After this the request answers { settingUp: true }; the registration carries on, saves its own result,
+// and the card says "Meta is still setting up your number" until then.
+let registerWaitMs = 15000;
+
 // Resolve to the promise's result, or to undefined once `ms` passes (the work carries on).
 function within(promise, ms) {
   let timer;
@@ -68,6 +104,14 @@ function within(promise, ms) {
     promise,
     new Promise((resolve) => { timer = setTimeout(resolve, ms); }),
   ]).finally(() => clearTimeout(timer));
+}
+
+function registerWithin(shop, account, accessToken, opts) {
+  const work = completeRegistration(shop, account, accessToken, opts).catch((err) => {
+    console.error(`[whatsapp-cloud] registration failed for ${shop}: ${err && err.message}`);
+    return { status: 500, body: { error: 'Something went wrong. Try again.' } };
+  });
+  return within(work, registerWaitMs).then((out) => out || { status: 202, body: { settingUp: true } });
 }
 
 function shopOf(req) {
@@ -125,6 +169,7 @@ function publicAccount(account) {
     tokenExpiresAt: account.tokenExpiresAt || null,
     lastError: account.lastError || null,
   };
+  if (account.status === 'in_review' && account.settingUpSince) out.settingUp = true;
   const verify = verifyInfo(account);
   if (verify) out.verify = verify;
   return out;
@@ -139,22 +184,13 @@ function maskPhone(display) {
   return `${cc ? `${cc} ` : ''}•••• ${digits.slice(-4)}`;
 }
 
-// registerError's text: an Embedded Signup number Meta did not finish setting up.
-const REGISTER_FAILED_RE = /^Meta did not finish setting up this number/;
-
 /**
- * Phase W4c: a number waiting for its SMS code, or an Embedded Signup number whose registration failed
- * (saved before W4c as 'error'). Both can get a code without a new Meta sign-in: we still hold the token.
+ * Phase W4c: a number waiting for its SMS code; it can get one without a new Meta sign-in (we hold the token).
+ * Phase W4d: only 'needs_code'. A failed registration of a number Meta already counts as verified gets no
+ * Send code: a code would not help (the poller sorts the ones saved before W4d).
  */
 function waitsForCode(account) {
-  if (!account || !account.accessTokenEnc || !account.phoneNumberId) return false;
-  if (account.status === 'needs_code') return true;
-  return (
-    account.status === 'error' &&
-    account.connectedVia === 'embedded_signup' &&
-    Boolean(account.registrationPinEnc) &&
-    REGISTER_FAILED_RE.test(account.lastError || '')
-  );
+  return Boolean(account && account.accessTokenEnc && account.phoneNumberId && account.status === 'needs_code');
 }
 
 function verifyInfo(account) {
@@ -181,13 +217,13 @@ function testSendError(result) {
       return [409, 'The access token no longer works. Connect again.'];
     case 'opted_out':
       return [409, 'This number replied STOP, so it gets no messages until it replies START.'];
+    case 'no_template':
+      return [409, NO_TEST_TEXT];
     default: {
       const code = Number(result.errorCode);
-      if (code === 131030) {
-        return [502, "Meta's test number can only message numbers you added as recipients in the Meta dashboard."];
-      }
-      if (code === 132001) return [502, 'The hello_world template is not on this WhatsApp Business Account.'];
-      if (code === 190) return [502, 'Meta says the access token is not valid any more. Connect again.'];
+      if (SEND_ERRORS[code]) return [502, SEND_ERRORS[code]];
+      const detail = typeof result.detail === 'string' ? result.detail.trim().replace(/[.\s]+$/, '') : '';
+      if (detail) return [502, `Meta did not send the message: ${detail}.`];
       return [502, `Meta did not send the message${Number.isFinite(code) && code ? ` (error ${code})` : ''}.`];
     }
   }
@@ -216,19 +252,6 @@ function exchangeError(err) {
   const nums = [code, sub].filter((n) => Number.isFinite(n) && n > 0).join('/');
   const reason = title && !/^request failed$/.test(title) ? `: ${title.slice(0, 160).replace(/\.$/, '')}` : '';
   return `Meta refused the sign-in${reason}${nums ? ` (error ${nums})` : ''}. Click Connect WhatsApp again.`;
-}
-
-// Registering the number failed: the number cannot send yet. 133005: a different two-step PIN is set.
-function registerError(err) {
-  const code = Number(err && err.code);
-  if (code === 133005) {
-    return 'This number already has a two-step verification PIN. Turn it off in WhatsApp Manager, then connect again.';
-  }
-  return `Meta did not finish setting up this number${Number.isFinite(code) && code ? ` (error ${code})` : ''}. Connect again.`;
-}
-
-function newPin() {
-  return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
 }
 
 // Phase W4c: Meta's answer to a code request ('send') or a code check ('verify') -> [httpStatus, plain text].
@@ -287,47 +310,6 @@ async function claimCodeSend(shop, now) {
 }
 
 /**
- * Phase W4c: register the saved number (Meta has verified it) with the saved PIN, then mark it connected,
- * subscribe to webhooks and add the templates of the messages that are on. Returns { status, body }.
- */
-async function finishRegistration(shop, account, accessToken) {
-  const saved = account.registrationPinEnc ? decryptSecret(account.registrationPinEnc) : null;
-  const pin = /^\d{6}$/.test(String(saved || '')) ? saved : newPin();
-  try {
-    await registerPhone({ phoneNumberId: account.phoneNumberId, accessToken, pin });
-  } catch (err) {
-    if (!(err instanceof WhatsAppApiError)) throw err;
-    console.warn(`[whatsapp-cloud] number registration failed for ${shop}: ${err.message}`);
-    const error = registerError(err);
-    await WhatsAppAccount.updateOne(
-      { shopDomain: shop },
-      { $set: { status: 'error', lastError: error, registrationPinEnc: encryptSecret(pin), codeSentAt: null, updatedAt: new Date() } }
-    );
-    return { status: 502, body: { error } };
-  }
-  const subscribed = await trySubscribe(shop, account.wabaId, accessToken);
-  const now = new Date();
-  await WhatsAppAccount.updateOne(
-    { shopDomain: shop },
-    {
-      $set: {
-        status: 'connected',
-        lastError: subscribed ? null : WEBHOOK_WARNING,
-        registrationPinEnc: encryptSecret(pin),
-        connectedAt: now,
-        disconnectedAt: null,
-        codeSentAt: null,
-        codeTries: 0,
-        updatedAt: now,
-      },
-    }
-  );
-  await followTemplates(shop, account.wabaId, account.wabaId, true);
-  console.log(`[whatsapp-cloud] number verified and registered for ${shop}`);
-  return { status: 200, body: { connected: true, webhookSubscribed: subscribed } };
-}
-
-/**
  * Phase W4c: ask Meta to text a code to the shop's saved number. The caller has claimed the send
  * (claimCodeSend). Meta saying the number is already verified (136024) registers it at once.
  * Returns { status, body }.
@@ -338,7 +320,7 @@ async function sendCode(shop, account, accessToken) {
     await requestVerificationCode({ phoneNumberId: account.phoneNumberId, accessToken });
   } catch (err) {
     if (!(err instanceof WhatsAppApiError)) throw err;
-    if (Number(err.code) === 136024) return finishRegistration(shop, account, accessToken);
+    if (Number(err.code) === 136024) return completeRegistration(shop, account, accessToken);
     console.warn(`[whatsapp-cloud] code request failed for ${shop}: ${err.message}`);
     const [status, error] = codeError(err, 'send');
     return { status, body: { error } };
@@ -386,39 +368,6 @@ async function saveConnection(shop, { wabaId, phoneNumberId, info, accessToken, 
   return { ok: true };
 }
 
-/**
- * Templates live in one WhatsApp Business Account. A different account starts without them: forget
- * the old ones, then add them to the new account for every message that is on (Meta reviews them
- * again). The same account (a reconnect) keeps them. Never fails the connect.
- */
-async function followTemplates(shop, prevWabaId, wabaId, connected) {
-  try {
-    if (prevWabaId !== wabaId) {
-      const n = await automation.resetTemplates(shop);
-      if (n) console.log(`[whatsapp-cloud] new WhatsApp account for ${shop}: ${n} template(s) to add again`);
-    }
-    if (!connected) return;
-    const account = await WhatsAppAccount.findOne({ shopDomain: shop }).select('messages').lean();
-    for (const [setting, key] of Object.entries(AUTO_KEYS)) {
-      if (account && account.messages && account.messages[setting]) await automation.ensureTemplate(shop, key);
-    }
-  } catch (err) {
-    console.error(`[whatsapp-cloud] template follow-up failed for ${shop}: ${err.message}`);
-  }
-}
-
-// Webhooks (delivery status, STOP replies) only arrive once our app is subscribed to the WABA.
-async function trySubscribe(shop, wabaId, accessToken) {
-  try {
-    return await subscribeApp({ wabaId, accessToken });
-  } catch (err) {
-    console.warn(`[whatsapp-cloud] webhook subscribe failed for ${shop}: ${err.message}`);
-    return false;
-  }
-}
-
-const WEBHOOK_WARNING = 'Delivery updates and STOP replies may not arrive: webhook subscription failed.';
-
 router.get('/:shopDomain', ...guard, async (req, res) => {
   const shop = shopOf(req);
   if (!isAvailable(shop)) return res.json({ available: false });
@@ -426,8 +375,8 @@ router.get('/:shopDomain', ...guard, async (req, res) => {
     const since = new Date(Date.now() - 30 * DAY_MS);
     const [account, byStatus, optOuts] = await Promise.all([
       WhatsAppAccount.findOne({ shopDomain: shop })
-        // accessTokenEnc / registrationPinEnc only decide whether a code can be sent: never returned.
-        .select('status wabaId phoneNumberId displayPhoneNumber verifiedName connectedAt connectedVia tokenExpiresAt lastError messages accessTokenEnc registrationPinEnc codeSentAt')
+        // accessTokenEnc only decides whether a code can be sent: never returned.
+        .select('status wabaId phoneNumberId displayPhoneNumber verifiedName connectedAt connectedVia tokenExpiresAt lastError messages accessTokenEnc codeSentAt settingUpSince')
         .lean(),
       WhatsAppMessage.aggregate([
         { $match: { shopDomain: shop, createdAt: { $gte: since } } },
@@ -517,7 +466,13 @@ router.post('/:shopDomain/test', ...guard, requireBeta, async (req, res) => {
     if (recent >= TEST_LIMIT_PER_HOUR) {
       return res.status(429).json({ error: `You can send ${TEST_LIMIT_PER_HOUR} test messages an hour. Try again later.` });
     }
-    const result = await sendWhatsAppTemplate({ shopDomain: shop, to: phone, kind: 'test', template: TEST_TEMPLATE });
+    const template = await automation.testTemplate(shop);
+    if (!template) {
+      const connected = await WhatsAppAccount.exists({ shopDomain: shop, status: 'connected' });
+      const [status, error] = testSendError({ reason: connected ? 'no_template' : 'not_connected' });
+      return res.status(status).json({ error, reason: connected ? 'no_template' : 'not_connected' });
+    }
+    const result = await sendWhatsAppTemplate({ shopDomain: shop, to: phone, kind: 'test', template });
     if (result.sent) return res.json({ sent: true });
     const [status, error] = testSendError(result);
     return res.status(status).json({ error, reason: result.reason });
@@ -705,25 +660,12 @@ router.post('/:shopDomain/connect-embedded', ...guard, requireBeta, async (req, 
     const samePin = prev && prev.phoneNumberId === phoneNumberId && prev.registrationPinEnc
       ? decryptSecret(prev.registrationPinEnc) : null;
     const pin = /^\d{6}$/.test(String(samePin || '')) ? samePin : newPin();
-    let registerFailed = null;
     // Phase W4c: Meta's popup does not always verify the number. Unverified: text a code instead of
     // registering (Meta refuses that), and register once the seller types the code in.
-    let needsCode = false;
-    if (!businessApp) {
-      needsCode = await numberNeedsCode(shop, phoneNumberId, accessToken);
-      if (!needsCode) {
-        try {
-          await registerPhone({ phoneNumberId, accessToken, pin });
-        } catch (err) {
-          if (!(err instanceof WhatsAppApiError)) throw err;
-          console.warn(`[whatsapp-cloud] number registration failed for ${shop}: ${err.message}`);
-          // 133006: "Phone number needs to be verified before registering".
-          if (Number(err.code) === 133006) needsCode = true;
-          else registerFailed = registerError(err);
-        }
-      }
-    }
+    let needsCode = !businessApp && (await numberNeedsCode(shop, phoneNumberId, accessToken));
 
+    // A Business app number is connected now. A Cloud API number is saved first and then registered
+    // (phase W4d: or held for Meta's review).
     const saved = await saveConnection(shop, {
       wabaId,
       phoneNumberId,
@@ -733,13 +675,30 @@ router.post('/:shopDomain/connect-embedded', ...guard, requireBeta, async (req, 
         tokenExpiresAt,
         connectedVia: 'embedded_signup',
         registrationPinEnc: businessApp ? null : encryptSecret(pin),
-        status: needsCode ? 'needs_code' : registerFailed ? 'error' : 'connected',
-        lastError: registerFailed || (subscribed || needsCode ? null : WEBHOOK_WARNING),
+        // A Cloud API number is being set up until the registration below ends (phase W4d).
+        status: businessApp ? 'connected' : needsCode ? 'needs_code' : 'in_review',
+        lastError: businessApp && !subscribed ? WEBHOOK_WARNING : null,
+        settingUpSince: businessApp || needsCode ? null : new Date(),
+        reviewStatus: null,
+        // Keeps the poller off this account while the registration below runs; if the server stops in
+        // between, the poller takes it over then.
+        reviewCheckAt: businessApp || needsCode ? null : new Date(Date.now() + 10 * 60 * 1000),
+        registerAsap: !businessApp && !needsCode,
         codeSentAt: null,
         codeTries: 0,
       },
     });
     if (!saved.ok) return res.status(saved.status).json({ error: saved.error });
+    if (!businessApp && !needsCode) {
+      const out = await registerWithin(
+        shop,
+        { phoneNumberId, wabaId, registrationPinEnc: encryptSecret(pin) },
+        accessToken,
+        { subscribed }
+      );
+      if (out.needsCode) needsCode = true; // 133006 from Meta: text a code below
+      else if (out.status !== 200) return res.status(out.status).json(out.body);
+    }
     if (needsCode) {
       const account = { phoneNumberId, wabaId, displayPhoneNumber: info.displayPhoneNumber, registrationPinEnc: encryptSecret(pin) };
       const slot = await claimCodeSend(shop, new Date());
@@ -747,7 +706,6 @@ router.post('/:shopDomain/connect-embedded', ...guard, requireBeta, async (req, 
       // A code that could not be sent: the page offers Send code, and shows why here.
       return res.status(out.status).json(out.body.error ? { ...out.body, needsCode: true } : out.body);
     }
-    if (registerFailed) return res.status(502).json({ error: registerFailed });
     console.log(`[whatsapp-cloud] connected with Embedded Signup for ${shop}`);
     return res.json({ connected: true, webhookSubscribed: subscribed, tokenExpiresAt });
   } catch (err) {
@@ -766,8 +724,8 @@ router.post('/:shopDomain/disconnect', ...guard, requireBeta, async (req, res) =
   }
 });
 
-// Phase W4c: text a (new) code to the number waiting for one. Also the "Send code" of an Embedded Signup
-// number whose registration failed. Already verified: registers at once. Rate limited per store.
+// Phase W4c: text a (new) code to the number waiting for one. Already verified: registers at once (or
+// waits for Meta's review, W4d). Rate limited per store.
 router.post('/:shopDomain/resend-code', ...guard, requireBeta, async (req, res) => {
   const shop = shopOf(req);
   try {
@@ -783,7 +741,7 @@ router.post('/:shopDomain/resend-code', ...guard, requireBeta, async (req, res) 
       console.warn(`[whatsapp-cloud] number verification check failed for ${shop}: ${String(err && err.message).slice(0, 300)}`);
       return null;
     })) === 'VERIFIED';
-    const out = verified ? await finishRegistration(shop, account, accessToken) : await sendCode(shop, account, accessToken);
+    const out = verified ? await registerWithin(shop, account, accessToken) : await sendCode(shop, account, accessToken);
     return res.status(out.status).json(out.body);
   } catch (err) {
     return serverError(res, 'code send', err);
@@ -824,7 +782,7 @@ router.post('/:shopDomain/verify-code', ...guard, requireBeta, async (req, res) 
         return res.status(status).json({ error });
       }
     }
-    const out = await finishRegistration(shop, account, accessToken);
+    const out = await registerWithin(shop, account, accessToken);
     return res.status(out.status).json(out.body);
   } catch (err) {
     return serverError(res, 'code check', err);
@@ -834,5 +792,6 @@ router.post('/:shopDomain/verify-code', ...guard, requireBeta, async (req, res) 
 router._helpers = {
   betaShops, testSendError, connectError, exchangeError, registerError, embeddedSignupConfig, newPin, findSharedNumber,
   ES_REDIRECT_URI, maskPhone, waitsForCode, codeError,
+  setRegisterWait(ms) { registerWaitMs = ms; }, // tests
 };
 module.exports = router;
