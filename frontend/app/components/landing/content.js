@@ -136,6 +136,35 @@ export const SHOPIFY_FIT = [
   { icon: 'apps', title: 'Inside your Shopify admin', text: 'Every screen opens in Shopify. No new login.' },
 ];
 
+// RTO cost calculator: the seller's own numbers. Starting values only, edited with the sliders.
+// Cost counts shipping there and back, nothing else, so the result never overstates.
+export const RTO_INPUTS = [
+  { key: 'orders', label: 'Orders a month', min: 100, max: 10000, step: 100, start: 1000, show: (v) => v.toLocaleString('en-IN') },
+  { key: 'cod', label: 'Paid by COD', min: 10, max: 90, step: 5, start: 50, show: (v) => `${v}%` },
+  { key: 'rto', label: 'COD orders returned', min: 5, max: 60, step: 1, start: 25, show: (v) => `${v}%` },
+  { key: 'cost', label: 'Shipping, there and back', min: 40, max: 400, step: 10, start: 150, show: (v) => inr(v) },
+];
+export const rtoMonth = ({ orders, cod, rto, cost }) => {
+  const parcels = Math.round((orders * cod * rto) / 10000);
+  return { parcels, month: parcels * cost, year: parcels * cost * 12 };
+};
+
+// Figures checked on the source pages on 2026-12-21. Quote them only with their source.
+export const RTO_FACTS = [
+  {
+    figure: '52%',
+    text: 'of D2C shipments were prepaid this festive season. The rest went as COD.',
+    source: 'ClickPost, Great Indian Festive Report 2026',
+    href: 'https://www.clickpost.ai/clickpost-great-indian-festive-report-2026',
+  },
+  {
+    figure: '58%',
+    text: 'of COD orders came back in the 2025 festive quarter. Prepaid: under 15%.',
+    source: 'Unicommerce, India D2C Report 2026',
+    href: 'https://unicommerce.com/india-d2c-report-2026-april/',
+  },
+];
+
 export const PLAN_POINTS = [
   `All ${LIVE_APPS.length} apps, nothing locked`,
   'Meta bills your WhatsApp directly',

@@ -14,7 +14,7 @@ export default function Footer() {
               <span className="font-semibold text-[#0B0B12]">ShopiReachBoost</span>
             </div>
             <p className="mt-3 text-sm leading-relaxed text-stone-600">
-              {LIVE_APPS.length} Shopify apps in one, for Indian D2C stores.
+              {LIVE_APPS.length} Shopify apps in one, for Indian D2C stores. Made by a Shopify Partner in Surat.
             </p>
           </div>
 
@@ -37,6 +37,7 @@ export default function Footer() {
               <p className="text-stone-500">Legal</p>
               <Link href="/privacy" className="block text-stone-800 hover:text-stone-950">Privacy</Link>
               <Link href="/terms" className="block text-stone-800 hover:text-stone-950">Terms</Link>
+              <Link href="/security" className="block text-stone-800 hover:text-stone-950">Security</Link>
             </div>
           </div>
         </div>

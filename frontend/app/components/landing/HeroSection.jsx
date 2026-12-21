@@ -11,6 +11,10 @@ export const HERO_CTA_ID = 'hero-cta';
 export const THEIR_UPDATE = inr(TYPICAL_RATE.utility[1], 2); // ₹0.60, the most other apps charge
 export const OUR_UPDATE = `₹${META_RATE.utility}`; // ₹0.115, Meta's India rate, nothing added
 
+// What we are, in words the brand rules allow (docs/claims-and-proof-2027.md): no Meta or Shopify logo without
+// their written permission, so only the WhatsApp mark, unchanged and in WhatsApp green, next to its line.
+export const HERO_TRUST = ['Built on Meta’s WhatsApp Business Platform', 'Made by a Shopify Partner in Surat'];
+
 // Desktop: the admin as a seller sees it, with the two things that sell it floating on top.
 const LIVE_LIST = [
   'COD order form',
@@ -153,6 +157,16 @@ export default function HeroSection() {
 
       <div className="relative mx-auto max-w-[1200px] px-5 py-12 sm:px-8 lg:grid lg:grid-cols-[1fr_1.05fr] lg:items-center lg:gap-16 lg:py-20">
         <div>
+          <ul data-trust="" className="mb-8 flex flex-col gap-2.5 text-[14px] text-white/85 sm:flex-row sm:flex-wrap sm:gap-x-7 lg:mb-10 lg:text-[15px]">
+            <li className="flex items-center gap-2.5">
+              <WhatsAppIcon className="h-5 w-5 shrink-0 text-[#25D366]" />
+              {HERO_TRUST[0]}
+            </li>
+            <li className="flex items-center gap-2.5">
+              <Icon name="check" className="h-5 w-5 shrink-0 text-[#4ADE80]" />
+              {HERO_TRUST[1]}
+            </li>
+          </ul>
           <h1 className="font-display text-[44px] font-semibold leading-[1.0] tracking-[-0.04em] sm:text-[58px] lg:text-[64px]">
             <span className="block">{LIVE_APPS.length} Shopify apps.</span>
             <span className="block">One subscription.</span>
