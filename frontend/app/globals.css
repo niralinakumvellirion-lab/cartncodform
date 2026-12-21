@@ -10,6 +10,16 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Lenis (landing page) does the smoothing; the browser's own smooth scroll would fight it every frame. */
+html.lenis {
+  scroll-behavior: auto;
+}
+
+/* Landing page: the dark page shows when the browser bounces past the top or bottom, not white. */
+body:has(main[data-stack]) {
+  background-color: #0b0b12;
+}
+
 body {
   @apply bg-white text-gray-900 antialiased;
 }
@@ -55,34 +65,55 @@ body {
   animation: floatDelayed 6s ease-in-out infinite 1s;
 }
 
-/* Landing page phone animations (components/landing/screens.jsx). */
-@keyframes phoneFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
-@keyframes tapRing { 0% { transform: scale(.35); opacity: 0; } 30% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.3); opacity: 0; } }
-@keyframes sheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
-@keyframes popIn { 0% { transform: scale(.85); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
-@keyframes noteIn { 0% { transform: translateY(-40px) scale(.96); opacity: 0; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
-@keyframes fillBar { from { width: 0; } to { width: 100%; } }
-@keyframes confetti { 0% { transform: translateY(-30px) rotate(0); opacity: 1; } 100% { transform: translateY(520px) rotate(540deg); opacity: 0; } }
-@keyframes fadeUp { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  .lp-anim, .lp-anim * { animation: none !important; transition: none !important; }
+/* Landing page: the shopper timeline plays as a live feed (components/landing/LiveProfile.jsx). */
+@keyframes srb-feed-in {
+  from { grid-template-rows: 0fr; opacity: 0; transform: translateY(-6px); }
+  to { grid-template-rows: 1fr; opacity: 1; transform: translateY(0); }
 }
-/* Play & win strip (landing/gameScreens.jsx) */
-@keyframes gwWiggle { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-6deg); } 40% { transform: rotate(5deg); } 60% { transform: rotate(-3deg); } 80% { transform: rotate(2deg); } }
-@keyframes gwFall { from { transform: translateY(-80px); } to { transform: translateY(560px); } }
-@keyframes gwBasket { 0%, 100% { transform: translateX(-110px); } 25% { transform: translateX(40px); } 50% { transform: translateX(110px); } 75% { transform: translateX(-30px); } }
-@keyframes gwCloud { from { transform: translateX(420px); } to { transform: translateX(-160px); } }
-/* Deliver the order (landing/gameScreens.jsx TruckGame): road dashes, oncoming cars and the truck changing lanes. */
-/* Pop & pick (landing/gameScreens.jsx PopGame): the shot flies up and fades as it pops a group. */
-/* Lantern pop (landing/gameScreens.jsx LanternGame): the lanterns float and sway. */
-@keyframes gwLantern { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-10px) rotate(3deg); } }
-@keyframes gwShot { 0% { transform: translateY(0); opacity: 1; } 35% { transform: translateY(-260px); opacity: 1; } 45%, 100% { transform: translateY(-260px) scale(1.4); opacity: 0; } }
-@keyframes gwRoad { from { transform: translateY(0); } to { transform: translateY(48px); } }
-@keyframes gwCar { from { transform: translateY(-80px); } to { transform: translateY(460px); } }
-@keyframes gwSwerve { 0%, 100% { transform: translateX(0); } 20%, 45% { transform: translateX(84px); } 60%, 85% { transform: translateX(-84px); } }
-@keyframes gwPipes { from { transform: translateX(0); } to { transform: translateX(-480px); } }
-/* Fly the bag: the posts move 480px in 4s. The bag is between the posts of gap A (high) from 32% to 51%
-   and of gap B (low) from 82% to 101%; see FlyGame in landing/gameScreens.jsx. */
-@keyframes gwBob { 0%, 100% { transform: translateY(60px); } 12% { transform: translateY(40px); } 25% { transform: translateY(-40px); } 32% { transform: translateY(-75px); } 42% { transform: translateY(-85px); } 51% { transform: translateY(-60px); } 60% { transform: translateY(-10px); } 70% { transform: translateY(40px); } 80% { transform: translateY(62px); } 90% { transform: translateY(75px); } }
-@keyframes gwLid { 0% { transform: translateY(0) rotate(0); } 100% { transform: translateY(-54px) rotate(-18deg); opacity: 0; } }
-@keyframes gwPop { from { transform: translateY(115%); } to { transform: translateY(0); } }
+@keyframes srb-feed-flash {
+  from { background-color: #EEF2FF; }
+  to { background-color: rgba(238, 242, 255, 0); }
+}
+@keyframes srb-feed-ping {
+  from { transform: scale(1); opacity: 0.55; }
+  to { transform: scale(2.8); opacity: 0; }
+}
+.srb-feed-in { animation: srb-feed-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.srb-feed-flash { animation: srb-feed-flash 1600ms ease-out both; }
+.srb-feed-ping { animation: srb-feed-ping 1400ms ease-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .srb-feed-in, .srb-feed-flash, .srb-feed-ping { animation: none; }
+}
+
+/* Stack.jsx: a card is at least a screen tall; the section inside fills it, with its content centred.
+   The card's outer --srb-glass px are its glass edge: the section sits inside it, and liquid.js draws the
+   glass there (the liquid behind, bent, turning into the card's colour). Sizes match sizes() in Stack.jsx. */
+.srb-card {
+  --srb-glass: 7px;
+  --srb-radius: 24px;
+  display: flex;
+  flex-direction: column;
+}
+@media (min-width: 1024px) {
+  .srb-card {
+    --srb-glass: 12px;
+    --srb-radius: 36px;
+  }
+}
+.srb-card > :not([data-shade]) {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  margin: var(--srb-glass);
+  border-radius: calc(var(--srb-radius) - var(--srb-glass));
+  overflow: hidden;
+  overflow: clip;
+}
+.srb-card > [data-shade] {
+  inset: var(--srb-glass);
+  border-radius: calc(var(--srb-radius) - var(--srb-glass));
+}
+.srb-card > :not([data-shade]) > :not([aria-hidden]) {
+  width: 100%;
+}

@@ -1,4 +1,5 @@
 import LegalLayout from '../components/landing/LegalLayout';
+import { PHONE_HREF, PHONE_DISPLAY } from '../components/landing/contact';
 
 export const metadata = {
   title: 'Privacy Policy — ShopiReachBoost AI',
@@ -326,6 +327,10 @@ export default function PrivacyPage() {
             253, Abhishek Arcade, Yogi Chowk, Punagam<br />
             Surat, Gujarat 395010, India<br />
             Udyam Registration No. UDYAM-GJ-22-0705742<br />
+            <a href={PHONE_HREF} className="text-brand hover:underline">
+              {PHONE_DISPLAY}
+            </a>
+            <br />
             <a
               href="mailto:niralinakum.vellirion@gmail.com"
               className="text-brand hover:underline"

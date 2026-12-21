@@ -2,13 +2,13 @@ import './globals.css';
 import { headers } from 'next/headers';
 import AdminHead from './components/AdminHead';
 import { CLIENT_ID_HEADER, defaultClientId } from '../lib/appClientId';
+import { LIVE_APPS, META_RATE, TYPICAL_RATE, PRICE_MONTHLY, inr } from './components/landing/content';
 
 // Site-wide defaults; the home page (app/page.js) has no metadata of its own, so this is what Google
 // and WhatsApp link previews show for shopireachboost.com. The preview image is app/opengraph-image.jsx.
 // No canonical or og:url here: every page would inherit them and point at the home page.
-const SITE_TITLE = 'ShopiReachBoost AI · COD form, offers and follow-ups for Shopify';
-const SITE_DESCRIPTION =
-  'One Shopify app for Indian D2C stores: a COD form, WhatsApp, push and email follow-ups, quantity offers, a size finder and play-and-win games.';
+const SITE_TITLE = `ShopiReachBoost AI · ${LIVE_APPS.length} Shopify apps, one subscription`;
+const SITE_DESCRIPTION = `COD form, partial COD, offers, size finder, reviews and tracking for Indian Shopify stores. WhatsApp ₹${META_RATE.utility}, others up to ${inr(TYPICAL_RATE.utility[1], 2)}. Early access ${inr(PRICE_MONTHLY)}/month.`;
 
 export const metadata = {
   metadataBase: new URL('https://www.shopireachboost.com'),

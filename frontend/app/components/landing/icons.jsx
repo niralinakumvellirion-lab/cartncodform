@@ -15,9 +15,17 @@ const PATHS = {
   brain: 'M5 12h3l2-5 4 10 2-5h3',
   profile: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4.5 20a7.5 7.5 0 0115 0',
   chart: 'M4 4v16h16M8 14l3-3 3 2 5-6',
+  shield: 'M12 3l7.5 3v5.5c0 4.5-3.2 8.2-7.5 9.5-4.3-1.3-7.5-5-7.5-9.5V6L12 3zM9 12l2 2 4-4',
+  lock: 'M6.5 10.5h11v9h-11zM8.5 10.5V8a3.5 3.5 0 017 0v2.5M12 14v2.5',
+  tiers: 'M3 20h18M5 20v-5h4v5M10 20v-9h4v9M15 20V6h4v14',
+  popup: 'M4 5h16v14H4zM8 9h8M8 12.5h8M10 16h4',
+  bar: 'M3.5 9h17v6h-17zM13.5 9v6',
   arrow: 'M5 12h14M13 6l6 6-6 6',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   external: 'M14 5h5v5M19 5l-8 8M17 14v5H5V7h5',
+  spark: 'M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9-1.9 5.1-1.9-5.1L5 10.5l5.1-1.9L12 3.5zM18.5 15.5l.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8.8-1.7z',
+  apps: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z',
+  close: 'M6 6l12 12M18 6L6 18',
 };
 
 export default function Icon({ name, className = 'h-5 w-5' }) {
