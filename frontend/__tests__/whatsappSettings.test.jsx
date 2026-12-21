@@ -134,8 +134,23 @@ describe('WhatsAppSettingsCard when connected', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Connect WhatsApp first.');
   });
 
-  it('sends a test message to the number typed', async () => {
+  const TEST_READY = {
+    ...CONNECTED,
+    templates: { ...CONNECTED.templates, orderConfirmation: { status: 'APPROVED', reason: null, category: 'UTILITY' } },
+  };
+
+  it('Send test stays off with one line until Meta approves one of our messages (phase W4d)', () => {
     renderCard();
+    expect(screen.getByText('Test available once Meta approves your messages')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send test' })).toBeDisabled();
+    expect(screen.queryByLabelText('Your WhatsApp number')).toBeNull();
+    expect(screen.queryByText(/hello_world/)).toBeNull();
+  });
+
+  it('sends a test message to the number typed', async () => {
+    renderCard(TEST_READY);
+    expect(screen.queryByText('Test available once Meta approves your messages')).toBeNull();
+    expect(screen.queryByText(/hello_world/)).toBeNull();
     fireEvent.change(screen.getByLabelText('Your WhatsApp number'), { target: { value: '+91 98765 43210' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send test' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${WA}/test`, 'POST', { phone: '+91 98765 43210' }));
@@ -144,7 +159,7 @@ describe('WhatsAppSettingsCard when connected', () => {
 
   it("shows Meta's refusal in plain words", async () => {
     apiSend.mockRejectedValueOnce(new Error("Meta's test number can only message numbers you added as recipients in the Meta dashboard."));
-    renderCard();
+    renderCard(TEST_READY);
     fireEvent.change(screen.getByLabelText('Your WhatsApp number'), { target: { value: '+91 98765 43210' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send test' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/added as recipients/);

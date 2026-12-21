@@ -71,3 +71,13 @@ describe('cartVars', () => {
 test('sendComponents makes one body component with text parameters', () => {
   expect(T.sendComponents(['a', 'b'])).toEqual([{ type: 'body', parameters: [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }] }]);
 });
+
+describe('testVars (phase W4d)', () => {
+  test('order #TEST of 1 in the store currency, or a test item for the cart message', () => {
+    expect(T.testVars('order_confirmation', { shopName: 'Demo Store', currencyCode: 'USD' }, 'demo.myshopify.com'))
+      .toEqual(['there', '#TEST', 'Demo Store', '$1.00']);
+    expect(T.testVars('order_confirmation', null, 'demo.myshopify.com')).toEqual(['there', '#TEST', 'demo', '₹1.00']);
+    expect(T.testVars('abandoned_cart', { shopName: 'Demo Store' }, 'demo.myshopify.com'))
+      .toEqual(['there', 'a test item', 'Demo Store', 'https://demo.myshopify.com/cart']);
+  });
+});

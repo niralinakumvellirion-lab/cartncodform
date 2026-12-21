@@ -129,6 +129,17 @@ function cartVars(checkout, store, shopDomain) {
   ];
 }
 
+/**
+ * Phase W4d: sample values for the seller's "Send test" (Meta's hello_world goes out only from Meta's own test
+ * numbers). Order confirmation: order #TEST of 1 in the store currency; abandoned cart: a test item.
+ */
+function testVars(key, store, shopDomain) {
+  const name = storeName(store, shopDomain);
+  if (key === 'abandoned_cart') return ['there', 'a test item', name, recoveryUrl(null, shopDomain)];
+  const currency = store && typeof store.currencyCode === 'string' ? store.currencyCode : 'INR';
+  return ['there', '#TEST', name, formatMoney(1, currency)];
+}
+
 /** Cloud API `components` for a send. */
 function sendComponents(vars) {
   return [{ type: 'body', parameters: (vars || []).map((text) => ({ type: 'text', text: String(text) })) }];
@@ -147,5 +158,6 @@ module.exports = {
   recoveryUrl,
   orderVars,
   cartVars,
+  testVars,
   sendComponents,
 };

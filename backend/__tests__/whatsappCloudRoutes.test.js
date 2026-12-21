@@ -44,6 +44,7 @@ const WhatsAppMessage = require('../models/WhatsAppMessage');
 const WhatsAppOptOut = require('../models/WhatsAppOptOut');
 const { encryptSecret, decryptSecret } = require('../utils/appCredentials');
 const WhatsAppTemplate = require('../models/WhatsAppTemplate');
+const Store = require('../models/Store');
 const {
   sendTemplate, getWabaPhoneNumber, subscribeApp, createTemplate, getTemplatesByName, WhatsAppApiError,
   exchangeCode, debugToken, registerPhone, listPhoneNumbers, getPhoneNumberPlatform,
@@ -260,15 +261,67 @@ describe('GET status follows Meta review (phase W3)', () => {
 });
 
 describe('POST test', () => {
-  test("sends Meta's hello_world (en_US) from the shop's number and logs a test row", async () => {
+  const approve = (key, name) => WhatsAppTemplate.create({ shopDomain: SHOP, key, name, language: 'en', status: 'APPROVED', metaTemplateId: name });
+  const approveOrder = () => approve('order_confirmation', 'srb_order_confirmation_v1');
+  const params = () => sendTemplate.mock.calls[0][0].components[0].parameters.map((p) => p.text);
+
+  test('sends our approved order confirmation with sample values (phase W4d) and logs a test row', async () => {
     await connectedAccount();
+    await Store.collection.insertOne({ shopDomain: SHOP, shopName: 'Demo Store', currencyCode: 'INR' });
+    await approve('abandoned_cart', 'srb_abandoned_cart_v1');
+    await approveOrder();
     const r = await call('POST', `${SHOP}/test`, { phone: '98765 43210' });
     expect(r.status).toBe(200);
     expect(r.json).toEqual({ sent: true });
     expect(sendTemplate).toHaveBeenCalledWith(expect.objectContaining({
-      phoneNumberId: PNID, accessToken: TOKEN, to: PHONE, name: 'hello_world', language: 'en_US',
+      phoneNumberId: PNID, accessToken: TOKEN, to: PHONE, name: 'srb_order_confirmation_v1', language: 'en',
     }));
+    expect(params()).toEqual(['there', '#TEST', 'Demo Store', '₹1.00']);
     expect(await WhatsAppMessage.countDocuments({ shopDomain: SHOP, kind: 'test', status: 'sent' })).toBe(1);
+  });
+
+  test('uses the abandoned cart message when only that one is approved', async () => {
+    await connectedAccount();
+    await approve('abandoned_cart', 'srb_abandoned_cart_v1');
+    await WhatsAppTemplate.create({ shopDomain: SHOP, key: 'order_confirmation', name: 'srb_order_confirmation_v1', language: 'en', status: 'PENDING', metaTemplateId: '9' });
+    expect((await call('POST', `${SHOP}/test`, { phone: PHONE })).status).toBe(200);
+    expect(sendTemplate.mock.calls[0][0].name).toBe('srb_abandoned_cart_v1');
+    expect(params()).toEqual(['there', 'a test item', 'beta', `https://${SHOP}/cart`]);
+  });
+
+  test('no approved message yet: one plain line, nothing sent', async () => {
+    await connectedAccount();
+    await WhatsAppTemplate.create({ shopDomain: SHOP, key: 'order_confirmation', name: 'srb_order_confirmation_v1', language: 'en', status: 'PENDING', metaTemplateId: '9' });
+    const r = await call('POST', `${SHOP}/test`, { phone: PHONE });
+    expect(r.status).toBe(409);
+    expect(r.json).toEqual({ error: 'Test available once Meta approves your messages', reason: 'no_template' });
+    expect(sendTemplate).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [131058, /only from Meta's test numbers/],
+    [131026, /could not deliver to this number/],
+    [131042, /payment method/],
+    [130429, /Try again in a minute/],
+    [132015, /low quality/],
+  ])('Meta error %s in plain words', async (code, text) => {
+    await connectedAccount();
+    await approveOrder();
+    sendTemplate.mockRejectedValueOnce(new WhatsAppApiError(code, `(#${code}) Something`, 400));
+    const r = await call('POST', `${SHOP}/test`, { phone: PHONE });
+    expect(r.status).toBe(502);
+    expect(r.json.error).toMatch(text);
+    expect(r.json.error).not.toMatch(/error \d/);
+  });
+
+  test("another error shows Meta's own reason when it gave one", async () => {
+    await connectedAccount();
+    await approveOrder();
+    sendTemplate.mockRejectedValueOnce(new WhatsAppApiError(131999, '(#131999) Something', 400, null, { details: 'The recipient is on an old WhatsApp version.' }));
+    const r = await call('POST', `${SHOP}/test`, { phone: PHONE });
+    expect(r.json.error).toBe('Meta did not send the message: The recipient is on an old WhatsApp version.');
+    sendTemplate.mockRejectedValueOnce(new WhatsAppApiError(131999, '(#131999) Something', 400));
+    expect((await call('POST', `${SHOP}/test`, { phone: PHONE })).json.error).toBe('Meta did not send the message (error 131999).');
   });
 
   test('allows 5 test messages an hour', async () => {
@@ -285,6 +338,7 @@ describe('POST test', () => {
     expect((await call('POST', `${SHOP}/test`, { phone: '' })).status).toBe(400);
     expect((await call('POST', `${SHOP}/test`, { phone: PHONE })).json.error).toBe('Connect WhatsApp first.');
     await connectedAccount();
+    await approveOrder();
     expect((await call('POST', `${SHOP}/test`, { phone: '12' })).status).toBe(400);
 
     await WhatsAppOptOut.create({ shopDomain: SHOP, phone: PHONE, source: 'reply_stop' });

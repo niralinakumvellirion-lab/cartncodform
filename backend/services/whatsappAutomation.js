@@ -251,6 +251,26 @@ async function templateSummary(shopDomain) {
 // ---------------------------------------------------------------- queue
 
 /** Switch on + connected + template approved -> { account, template }, else null. */
+/**
+ * Phase W4d: the template for the seller's "Send test": one of ours that Meta APPROVED in the seller's WABA
+ * (order confirmation first), with sample values. null while Meta has approved none.
+ */
+async function testTemplate(shopDomain) {
+  const shop = lower(shopDomain);
+  const rows = await WhatsAppTemplate.find({ shopDomain: shop, status: 'APPROVED' }).select('key name language').lean();
+  for (const def of Object.values(T.TEMPLATES)) {
+    const row = rows.find((r) => r.key === def.key);
+    if (!row) continue;
+    const store = await Store.findOne({ shopDomain: shop }).select('shopName currencyCode').lean();
+    return {
+      name: row.name || def.name,
+      language: row.language || def.language,
+      components: T.sendComponents(T.testVars(def.key, store, shop)),
+    };
+  }
+  return null;
+}
+
 async function readyFor(shopDomain, kind) {
   const def = T.TEMPLATES[kind];
   if (!def) return null;
@@ -469,6 +489,7 @@ module.exports = {
   syncTemplates,
   applyTemplateStatusEvent,
   templateSummary,
+  testTemplate,
   queueOrderConfirmation,
   queueAbandonedCart,
   cancelCartReminders,

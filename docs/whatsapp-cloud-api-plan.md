@@ -137,3 +137,6 @@ Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook
   saved as connected, anything else is retried by the poller after 2 minutes. The routes answer
   `{ settingUp: true }` after 15 s (the admin gives up at 30 s), and the card says "Meta is still setting up your
   number" while it finishes.
+- Send test uses one of our templates Meta approved in the seller's WABA (order confirmation first) with sample
+  values (`#TEST`, 1 in the store currency). Meta's `hello_world` goes out only from Meta's test numbers (131058).
+  Until one is approved the card shows "Test available once Meta approves your messages" with Send test off.

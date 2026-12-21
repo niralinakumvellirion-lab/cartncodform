@@ -12,7 +12,7 @@
  *   PUT  /:shopDomain/messages        { orderConfirmation?, abandonedCart?, backInStock? } booleans;
  *                                     switching a message on creates its template in the seller's
  *                                     WABA (phase W3). backInStock can only be off until it ships.
- *   POST /:shopDomain/test            { phone }  Meta's hello_world template, 5 per hour
+ *   POST /:shopDomain/test            { phone }  one of our approved templates with sample values, 5 per hour
  *   POST /:shopDomain/connect-token   { wabaId, phoneNumberId, accessToken }  beta connect
  *   POST /:shopDomain/connect-embedded { code, wabaId?, phoneNumberId?, flow }  Connect WhatsApp button
  *                                     (Meta Embedded Signup, phase W4)
@@ -52,7 +52,33 @@ const guard = [requireAuth, requireStoreOwner];
 const MESSAGE_KEYS = ['orderConfirmation', 'abandonedCart', 'backInStock'];
 const TEST_LIMIT_PER_HOUR = 5;
 // Meta adds this template to every new WhatsApp Business Account.
-const TEST_TEMPLATE = { name: 'hello_world', language: 'en_US' };
+// Phase W4d: Send test uses one of our templates Meta approved (Meta's hello_world goes out only from Meta's
+// own test numbers, error 131058).
+const NO_TEST_TEXT = 'Test available once Meta approves your messages';
+
+// Phase W4d: Meta's common send errors in plain words.
+const SEND_ERRORS = {
+  131058: "Meta's sample message goes out only from Meta's test numbers.",
+  131030: "Meta's test number can only message numbers you added as recipients in the Meta dashboard.",
+  131026: 'WhatsApp could not deliver to this number. Check that it uses WhatsApp.',
+  131021: 'Send the test to a number other than your business number.',
+  131049: 'Meta held this message back to limit business messages to this number. Try another number.',
+  131042: 'Meta could not charge your WhatsApp account. Check its payment method in WhatsApp Manager.',
+  131031: 'Meta has locked this WhatsApp account. Check it in WhatsApp Manager.',
+  368: 'Meta has paused sending from this account for a policy issue. Check it in WhatsApp Manager.',
+  131056: 'Too many messages to this number. Try again in a minute.',
+  130429: 'Too many messages right now. Try again in a minute.',
+  80007: 'Too many messages right now. Try again in a minute.',
+  131000: 'Meta had a problem sending. Try again in a few minutes.',
+  131016: 'Meta had a problem sending. Try again in a few minutes.',
+  132001: 'Meta cannot find this message in your WhatsApp account. Try again later.',
+  132015: 'Meta paused this message for low quality. Check it in WhatsApp Manager.',
+  132016: 'Meta turned this message off for low quality. Check it in WhatsApp Manager.',
+  133010: 'This number is not set up on WhatsApp yet. Connect again.',
+  131005: 'Meta does not let this app send from your number. Connect again.',
+  10: 'Meta does not let this app send from your number. Connect again.',
+  190: 'Meta says the access token is not valid any more. Connect again.',
+};
 const ID_RE = /^\d{5,30}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Settings keys that send automatically (phase W3) -> template key.
@@ -191,13 +217,13 @@ function testSendError(result) {
       return [409, 'The access token no longer works. Connect again.'];
     case 'opted_out':
       return [409, 'This number replied STOP, so it gets no messages until it replies START.'];
+    case 'no_template':
+      return [409, NO_TEST_TEXT];
     default: {
       const code = Number(result.errorCode);
-      if (code === 131030) {
-        return [502, "Meta's test number can only message numbers you added as recipients in the Meta dashboard."];
-      }
-      if (code === 132001) return [502, 'The hello_world template is not on this WhatsApp Business Account.'];
-      if (code === 190) return [502, 'Meta says the access token is not valid any more. Connect again.'];
+      if (SEND_ERRORS[code]) return [502, SEND_ERRORS[code]];
+      const detail = typeof result.detail === 'string' ? result.detail.trim().replace(/[.\s]+$/, '') : '';
+      if (detail) return [502, `Meta did not send the message: ${detail}.`];
       return [502, `Meta did not send the message${Number.isFinite(code) && code ? ` (error ${code})` : ''}.`];
     }
   }
@@ -440,7 +466,13 @@ router.post('/:shopDomain/test', ...guard, requireBeta, async (req, res) => {
     if (recent >= TEST_LIMIT_PER_HOUR) {
       return res.status(429).json({ error: `You can send ${TEST_LIMIT_PER_HOUR} test messages an hour. Try again later.` });
     }
-    const result = await sendWhatsAppTemplate({ shopDomain: shop, to: phone, kind: 'test', template: TEST_TEMPLATE });
+    const template = await automation.testTemplate(shop);
+    if (!template) {
+      const connected = await WhatsAppAccount.exists({ shopDomain: shop, status: 'connected' });
+      const [status, error] = testSendError({ reason: connected ? 'no_template' : 'not_connected' });
+      return res.status(status).json({ error, reason: connected ? 'no_template' : 'not_connected' });
+    }
+    const result = await sendWhatsAppTemplate({ shopDomain: shop, to: phone, kind: 'test', template });
     if (result.sent) return res.json({ sent: true });
     const [status, error] = testSendError(result);
     return res.status(status).json({ error, reason: result.reason });

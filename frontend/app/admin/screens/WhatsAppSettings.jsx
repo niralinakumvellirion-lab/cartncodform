@@ -122,6 +122,8 @@ export function whatsappCaptureHelp(data) {
 /** One-line summary for the Settings section header. */
 // Phase W4d: Meta holds the new WhatsApp account for review; the backend registers the number once Meta clears it.
 const REVIEW_TEXT = 'Meta is reviewing your WhatsApp account';
+// Phase W4d: the test uses one of our messages Meta approved (Meta's own sample goes out only from its test numbers).
+const NO_TEST_TEXT = 'Test available once Meta approves your messages';
 // Meta is slow to register the number; the backend finishes it (or tries again) by itself.
 const SETUP_TEXT = 'Meta is still setting up your number';
 const SETUP_REFRESH_MS = 10000;
@@ -165,7 +167,8 @@ const CSS =
   '.wa-link{background:none;border:0;padding:0;font:inherit;font-size:13px;color:#005BD3;text-decoration:underline;cursor:pointer}' +
   '.wa-line{font-size:13px;line-height:20px;color:#303030;margin:0 0 8px}' +
   '.wa-inline input.wa-code{width:120px;letter-spacing:2px}' +
-  '.wa-verify{margin:0 0 12px}';
+  '.wa-verify{margin:0 0 12px}' +
+  '.wa-inline .wa-flex{margin:0}';
 
 // Phase W4c: when "Resend code" shows after a code was sent (the backend allows one per 30 s).
 const RESEND_AFTER_MS = 30 * 1000;
@@ -394,6 +397,7 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
   const verify = !connected && account.verify ? account.verify : null;
   const review = account.status === 'in_review';
   const settingUp = review && Boolean(account.settingUp);
+  const testReady = Object.values(templates).some((t) => t && t.status === 'APPROVED');
   const failed = account.status === 'error' && !verify;
 
   // Meta is still registering the number: look again every few seconds for a while, so Connected shows up.
@@ -550,19 +554,24 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
 
           <form className="wa-block" onSubmit={sendTest}>
             <h3 className="wa-h">Send a test message</h3>
-            <p className="wa-p">Sends Meta&apos;s &quot;hello_world&quot; message to your own phone.</p>
             <div className="wa-inline">
-              <label htmlFor="wa-test-phone" style={{ position: 'absolute', left: -9999 }}>Your WhatsApp number</label>
-              <input
-                id="wa-test-phone"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                placeholder="+91 98765 43210"
-                value={testPhone}
-                onChange={(e) => setTestPhone(e.target.value)}
-              />
-              <Button submit loading={testBusy} disabled={!testPhone.trim()}>Send test</Button>
+              {testReady ? (
+                <>
+                  <label htmlFor="wa-test-phone" style={{ position: 'absolute', left: -9999 }}>Your WhatsApp number</label>
+                  <input
+                    id="wa-test-phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    placeholder="+91 98765 43210"
+                    value={testPhone}
+                    onChange={(e) => setTestPhone(e.target.value)}
+                  />
+                </>
+              ) : (
+                <span className="wa-p wa-flex">{NO_TEST_TEXT}</span>
+              )}
+              <Button submit loading={testBusy} disabled={!testReady || !testPhone.trim()}>Send test</Button>
             </div>
             {testMsg.ok ? <p className="wa-ok" role="status">{testMsg.ok}</p> : null}
             {testMsg.err ? <p className="wa-err" role="alert">{testMsg.err}</p> : null}

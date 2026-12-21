@@ -119,7 +119,9 @@ async function sendWhatsAppTemplate({ shopDomain, to, kind = 'other', template, 
       );
     }
     console.warn(`[whatsapp] send failed for ${shop}: ${err.message}`);
-    return { sent: false, reason: 'api_error', errorCode: err.code };
+    // Meta's own reason (cleaned, numbers masked), for a code the admin has no plain words for.
+    const detail = err.userMsg || err.details || null;
+    return { sent: false, reason: 'api_error', errorCode: err.code, ...(detail ? { detail } : {}) };
   }
 }
 
