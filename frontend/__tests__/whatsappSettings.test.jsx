@@ -3,7 +3,7 @@
  * automatic-message switches, test send, beta connect with an access token, disconnect.
  */
 import React from 'react';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
 import Settings from '../app/admin/screens/Settings';
 import { WhatsAppSettingsCard, whatsappSummary, templateStatusText } from '../app/admin/screens/WhatsAppSettings';
@@ -57,6 +57,8 @@ describe('whatsappSummary', () => {
     expect(whatsappSummary(CONNECTED)).toBe('Connected · +1 555-645-8925 · 1 of 2 messages on');
     expect(whatsappSummary(NOT_CONNECTED)).toBe('Not connected · send from your own WhatsApp Business number');
     expect(whatsappSummary({ available: true, account: { status: 'error' } })).toBe('Needs attention · connect again');
+    expect(whatsappSummary({ available: true, account: { status: 'needs_code', verify: { phone: '+91 •••• 6322', codeSent: true } } }))
+      .toBe('Needs attention · verify your number');
   });
 });
 
@@ -220,5 +222,124 @@ describe('templateStatusText', () => {
     expect(templateStatusText(undefined, false)).toBe('');
     expect(templateStatusText(undefined, true)).toMatch(/Not added to your WhatsApp account yet/);
     expect(templateStatusText({ status: 'LIMIT_EXCEEDED' }, true)).toBe('Meta status: limit exceeded.');
+  });
+});
+
+describe('WhatsAppSettingsCard: verify the number with an SMS code (phase W4c)', () => {
+  const ES = { appId: '2205743563355364', configId: '29556832653958576', graphVersion: 'v25.0', redirectUri: 'https://app.shopireachboost.com/whatsapp-connected' };
+  const REG_FAILED = 'Meta did not finish setting up this number (error 100). Connect again.';
+  function waiting(verify, status = 'needs_code', extra = {}) {
+    return {
+      ...NOT_CONNECTED,
+      embeddedSignup: ES,
+      account: { status, displayPhoneNumber: '+91 98988 16322', lastError: null, verify, ...extra },
+    };
+  }
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('the failed number from before offers Send code instead of the error banner', async () => {
+    const reload = jest.fn().mockResolvedValue();
+    render(
+      <WhatsAppSettingsCard
+        shop={SHOP}
+        data={waiting({ phone: '+91 •••• 6322', codeSent: false, codeSentAt: null }, 'error', { lastError: REG_FAILED })}
+        reload={reload}
+        setData={jest.fn()}
+      />
+    );
+    expect(screen.queryByText('WhatsApp stopped sending')).toBeNull();
+    expect(screen.getByText('Not connected yet')).toBeInTheDocument();
+    expect(screen.getByText('Verify +91 •••• 6322')).toBeInTheDocument();
+    expect(screen.queryByText(/Connect with an access token instead/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Connect a different number' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${WA}/resend-code`, 'POST', {}));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+  });
+
+  it('a Send code refusal is shown under the line', async () => {
+    apiSend.mockRejectedValueOnce(new Error('Wait 30 seconds before asking for another code.'));
+    render(
+      <WhatsAppSettingsCard shop={SHOP} data={waiting({ phone: '+91 •••• 6322', codeSent: false, codeSentAt: null })} reload={jest.fn()} setData={jest.fn()} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Wait 30 seconds before asking for another code.');
+  });
+
+  it('a sent code: one line, the field and Verify, then the page reloads', async () => {
+    const reload = jest.fn().mockResolvedValue();
+    render(
+      <WhatsAppSettingsCard
+        shop={SHOP}
+        data={waiting({ phone: '+91 •••• 6322', codeSent: true, codeSentAt: new Date().toISOString() })}
+        reload={reload}
+        setData={jest.fn()}
+      />
+    );
+    expect(screen.getByText('Enter the code sent to +91 •••• 6322')).toBeInTheDocument();
+    expect(screen.queryByText(/Log in with Facebook/)).toBeNull();
+    const verifyBtn = screen.getByRole('button', { name: 'Verify' });
+    expect(verifyBtn).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: '48291' } });
+    expect(verifyBtn).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: '482913' } });
+    expect(verifyBtn).not.toBeDisabled();
+    fireEvent.click(verifyBtn);
+    await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${WA}/verify-code`, 'POST', { code: '482913' }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+  });
+
+  it("a wrong code shows Meta's plain reason", async () => {
+    apiSend.mockRejectedValueOnce(new Error("That code didn't work. Check the SMS and try again."));
+    render(
+      <WhatsAppSettingsCard
+        shop={SHOP}
+        data={waiting({ phone: '+91 •••• 6322', codeSent: true, codeSentAt: new Date().toISOString() })}
+        reload={jest.fn().mockResolvedValue()}
+        setData={jest.fn()}
+      />
+    );
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: '111111' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("That code didn't work.");
+  });
+
+  it('Resend code shows only after 30 seconds', async () => {
+    jest.useFakeTimers();
+    const reload = jest.fn().mockResolvedValue();
+    render(
+      <WhatsAppSettingsCard
+        shop={SHOP}
+        data={waiting({ phone: '+91 •••• 6322', codeSent: true, codeSentAt: new Date().toISOString() })}
+        reload={reload}
+        setData={jest.fn()}
+      />
+    );
+    expect(screen.queryByRole('button', { name: 'Resend code' })).toBeNull();
+    act(() => {
+      jest.advanceTimersByTime(29 * 1000);
+    });
+    expect(screen.queryByRole('button', { name: 'Resend code' })).toBeNull();
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Resend code' }));
+    jest.useRealTimers();
+    await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${WA}/resend-code`, 'POST', {}));
+  });
+
+  it('a code sent more than 30 seconds ago can be resent at once', () => {
+    render(
+      <WhatsAppSettingsCard
+        shop={SHOP}
+        data={waiting({ phone: '+91 •••• 6322', codeSent: true, codeSentAt: new Date(Date.now() - 45 * 1000).toISOString() })}
+        reload={jest.fn()}
+        setData={jest.fn()}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Resend code' })).toBeInTheDocument();
   });
 });

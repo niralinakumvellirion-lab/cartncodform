@@ -4,7 +4,7 @@ jest.mock('axios');
 const axios = require('axios');
 const {
   getWabaPhoneNumber, listPhoneNumbers, subscribeApp, exchangeCode, debugToken, registerPhone, WhatsAppApiError,
-  getPhoneNumberPlatform,
+  getPhoneNumberPlatform, getCodeVerificationStatus, requestVerificationCode, verifyPhoneCode, metaText,
 } = require('../utils/whatsappCloud');
 
 const WABA = '1920206902685580';
@@ -237,5 +237,89 @@ describe('getPhoneNumberPlatform (phase W4b)', () => {
     axios.get.mockRejectedValue({ response: { status: 400, data: { error: { code: 100, message: 'Tried accessing nonexisting field' } } } });
     await expect(getPhoneNumberPlatform({ phoneNumberId: PNID, accessToken: 'tok' }))
       .rejects.toMatchObject({ name: 'WhatsAppApiError', code: 100, httpStatus: 400 });
+  });
+});
+
+// Meta's error body as axios rejects it.
+function metaError(error, status = 400) {
+  return Object.assign(new Error('Request failed'), { response: { status, data: { error } } });
+}
+
+describe("Meta's error details (phase W4c)", () => {
+  test('keeps error_data.details and error_user_msg, with long digit runs masked', async () => {
+    axios.post.mockRejectedValueOnce(metaError({
+      message: '(#100) Invalid parameter', code: 100,
+      error_data: { details: 'Phone number +91 98988 16322 is not verified\nfor id 1469284262945449' },
+      error_user_msg: 'Verify the number first.',
+    }));
+    const err = await registerPhone({ phoneNumberId: PNID, accessToken: 'tok', pin: '123456' }).catch((e) => e);
+    expect(err).toBeInstanceOf(WhatsAppApiError);
+    expect(err.code).toBe(100);
+    expect(err.details).toBe('Phone number [number] is not verified for id [number]');
+    expect(err.userMsg).toBe('Verify the number first.');
+    expect(err.message).toBe(
+      'WhatsApp API error 100: (#100) Invalid parameter (Phone number [number] is not verified for id [number] / Verify the number first.)'
+    );
+    expect(err.message).not.toMatch(/98988|1469284262945449/);
+  });
+
+  test('an error without details keeps the old message exactly', async () => {
+    axios.post.mockRejectedValueOnce(metaError({ message: 'Two step verification PIN Mismatch', code: 133005 }));
+    const err = await registerPhone({ phoneNumberId: PNID, accessToken: 'tok', pin: '123456' }).catch((e) => e);
+    expect(err.message).toBe('WhatsApp API error 133005: Two step verification PIN Mismatch');
+    expect(err.details).toBeNull();
+    expect(err.userMsg).toBeNull();
+  });
+
+  test('metaText: one line, 200 chars at most, nothing for non-text', () => {
+    expect(metaText('a\n  b')).toBe('a b');
+    expect(metaText('x'.repeat(300))).toHaveLength(200);
+    expect(metaText(42)).toBeNull();
+    expect(metaText('   ')).toBeNull();
+    expect(metaText('code 123456 expired')).toBe('code 123456 expired');
+  });
+});
+
+describe('number verification helpers (phase W4c)', () => {
+  test('getCodeVerificationStatus reads the one field and upper-cases it', async () => {
+    axios.get.mockResolvedValueOnce({ data: { id: PNID, code_verification_status: 'not_verified' } });
+    await expect(getCodeVerificationStatus({ phoneNumberId: PNID, accessToken: 'tok' })).resolves.toBe('NOT_VERIFIED');
+    const [url, opts] = axios.get.mock.calls[0];
+    expect(url).toBe(`https://graph.facebook.com/v25.0/${PNID}`);
+    expect(opts.params).toEqual({ fields: 'code_verification_status' });
+    expect(opts.headers).toEqual({ Authorization: 'Bearer tok' });
+    axios.get.mockResolvedValueOnce({ data: { id: PNID } });
+    await expect(getCodeVerificationStatus({ phoneNumberId: PNID, accessToken: 'tok' })).resolves.toBeNull();
+    axios.get.mockResolvedValueOnce({ data: { code_verification_status: 'VERIFIED; drop' } });
+    await expect(getCodeVerificationStatus({ phoneNumberId: PNID, accessToken: 'tok' })).resolves.toBeNull();
+  });
+
+  test('requestVerificationCode asks for an SMS in English', async () => {
+    axios.post.mockResolvedValueOnce({ data: { success: true } });
+    await expect(requestVerificationCode({ phoneNumberId: PNID, accessToken: 'tok' })).resolves.toBe(true);
+    const [url, body, opts] = axios.post.mock.calls[0];
+    expect(url).toBe(`https://graph.facebook.com/v25.0/${PNID}/request_code`);
+    expect(body).toBeNull();
+    expect(opts.params).toEqual({ code_method: 'SMS', language: 'en' });
+    expect(opts.headers).toEqual({ Authorization: 'Bearer tok' });
+  });
+
+  test('verifyPhoneCode sends the 6 digits and maps a refusal', async () => {
+    axios.post.mockResolvedValueOnce({ data: { success: true } });
+    await expect(verifyPhoneCode({ phoneNumberId: PNID, accessToken: 'tok', code: '123456' })).resolves.toBe(true);
+    const [url, body] = axios.post.mock.calls[0];
+    expect(url).toBe(`https://graph.facebook.com/v25.0/${PNID}/verify_code`);
+    expect(body).toEqual({ code: '123456' });
+    axios.post.mockRejectedValueOnce(metaError({ message: "Code couldn't be verified", code: 136025 }));
+    await expect(verifyPhoneCode({ phoneNumberId: PNID, accessToken: 'tok', code: '654321' })).rejects.toMatchObject({ code: 136025 });
+  });
+
+  test('bad id, missing token or a code that is not 6 digits never reach Meta', async () => {
+    await expect(getCodeVerificationStatus({ phoneNumberId: '../x', accessToken: 'tok' })).rejects.toThrow(WhatsAppApiError);
+    await expect(requestVerificationCode({ phoneNumberId: PNID, accessToken: '' })).rejects.toThrow(WhatsAppApiError);
+    await expect(verifyPhoneCode({ phoneNumberId: PNID, accessToken: 'tok', code: '12345' })).rejects.toThrow(WhatsAppApiError);
+    await expect(verifyPhoneCode({ phoneNumberId: PNID, accessToken: 'tok', code: '12345a' })).rejects.toThrow(WhatsAppApiError);
+    expect(axios.get).not.toHaveBeenCalled();
+    expect(axios.post).not.toHaveBeenCalled();
   });
 });
