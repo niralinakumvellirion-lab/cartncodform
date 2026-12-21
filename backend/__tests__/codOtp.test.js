@@ -359,6 +359,7 @@ describe('COD form: the OTP step in a browser (jsdom)', () => {
       '/pincode': { found: true, city: 'Ahmedabad', state: 'Gujarat' },
     });
     expect(f.$('ccf-otp').hidden).toBe(false);
+    expect(f.$('ccf-rest').hidden).toBe(true); // W6b: phone step first
     f.type('ccf-name', 'Asha');
     f.type('ccf-phone', PHONE);
     f.$('ccf-otp-send').click();
@@ -369,25 +370,27 @@ describe('COD form: the OTP step in a browser (jsdom)', () => {
     f.$('ccf-otp-check').click();
     await flush();
     expect(f.$('ccf-otp-done').hidden).toBe(false);
+    expect(f.$('ccf-rest').hidden).toBe(false);
     expect(f.$('ccf-address').value).toBe('Flat 4, MG Road');
     expect(f.$('ccf-name').value).toBe('Asha'); // typed fields are never replaced
-    expect(f.$('ccf-otp-msg').textContent).toMatch(/filled in your saved address/);
+    expect(f.$('ccf-otp-msg').textContent).toBe(''); // W6b: the filled fields say it, no extra line
     f.submit();
     await flush();
     const sent = f.calls.find((c) => c.url.includes('/cod-order'));
     expect(sent.body.otpToken).toBe(token);
   });
 
-  it('no OTP yet -> the order waits and asks for it', async () => {
-    const f = await openForm({ '/cod-order': { success: true } });
+  it('no OTP yet -> no order; Enter on the phone step asks for the code (W6b)', async () => {
+    const f = await openForm({ '/otp/send': { ok: true, resendIn: 30 }, '/cod-order': { success: true } });
     f.fillForm();
     f.submit();
     await flush();
     expect(f.calls.some((c) => c.url.includes('/cod-order'))).toBe(false);
-    expect(f.$('err').textContent).toMatch(/verify your phone number/);
+    expect(f.calls.filter((c) => c.url.includes('/otp/send'))).toHaveLength(1);
+    expect(f.$('ccf-rest').hidden).toBe(true);
   });
 
-  it('SMS could not be sent -> "Order without OTP" -> the order goes through without a token', async () => {
+  it('SMS could not be sent -> "Continue without code" -> the order goes through without a token', async () => {
     const f = await openForm({
       '/otp/send': { ok: false, code: 'SMS_FAILED', error: 'We could not send the code. You can place your order without it.' },
       '/cod-order': { success: true },

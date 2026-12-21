@@ -649,8 +649,15 @@ router.get('/cod-form', async (req, res) => {
 
   // Partial COD: the advance rules, or null when off. Phase AR9: the advance is paid at Shopify checkout.
   const partialBoot = await partialCodBoot(shop);
-  // Phase 113 — phone OTP ({ mode, above } or null when off / no SMS left).
+  // Phase 113 — phone OTP ({ mode, above, channel } or null when off). Phase W6a: channel whatsapp | sms.
   const otpBoot = await codOtp.formBoot(shop);
+  // Phase W6b: with OTP on, the phone comes first and the rest opens after the code (or Continue without code).
+  const otpWa = !!(otpBoot && otpBoot.channel === 'whatsapp');
+  const otpGetLabel = otpWa ? 'Get code on WhatsApp' : 'Get code by SMS';
+  const otpCodeLabel = otpWa ? 'Code from WhatsApp' : 'Code from the SMS';
+  const nameField = `      <label for="ccf-name">Full name <span class="req">*</span></label>
+      <input type="text" id="ccf-name" name="name" autocomplete="name" placeholder="Your full name" />
+`;
   // Phase W3c: the WhatsApp tick shows only when the store sends WhatsApp messages.
   const waAsk = await whatsappConnected(shop);
 
@@ -824,22 +831,23 @@ ${poColors ? `  /* post-order colour overrides */
   .ccf-pp-or { display: flex; align-items: center; gap: 10px; color: #71717a; font-size: 12px; margin: 16px 0 0; }
   .ccf-pp-or::before, .ccf-pp-or::after { content: ""; flex: 1; height: 1px; background: #e4e4e7; }
   .ccf-pp-or + form label:first-child { margin-top: 10px; }
-  /* Phase 113 — phone OTP; a correct code fills the saved address. */
-  .ccf-otp[hidden], .ccf-otp [hidden] { display: none; }
-  .ccf-otp { margin-top: 8px; padding: 10px 12px; border: 1px solid #e4e4e7; border-radius: 10px; background: #fafafa; }
+  /* Phase 113 — phone OTP; a correct code fills the saved address. Phase W6b: phone step first, no box. */
+  .ccf-otp[hidden], .ccf-otp [hidden], .ccf-rest[hidden] { display: none; }
+  .ccf-otp { margin-top: 10px; }
+  .ccf-otp .ccf-otp-send { margin: 0; }
+  .ccf-otp.ccf-otp-inline .ccf-otp-send { min-height: 46px; border-radius: 10px; background: #fff; color: #18181b; border: 1px solid #18181b; font-size: 14.5px; }
+  .ccf-otp.ccf-otp-inline .ccf-otp-send:hover:not(:disabled) { background: #f4f4f5; }
   .ccf-otp-row { display: flex; align-items: center; gap: 8px; }
-  .ccf-otp-txt { flex: 1; font-size: 13px; color: #52525b; line-height: 1.4; }
   .ccf-otp-row input { flex: 1; min-width: 0; margin: 0; letter-spacing: 3px; font-size: 16px; }
   .ccf-otp-row input::placeholder { letter-spacing: 0; }
   .ccf-otp-links:empty, .ccf-otp-msg:empty { display: none; }
-  .ccf-otp-btn { flex: none; width: auto; margin: 0; padding: 9px 14px; font-size: 13.5px; font-weight: 600; border-radius: 8px;
-    border: 0; background: #111827; color: #fff; cursor: pointer; }
-  .ccf-otp-btn:disabled { opacity: .6; cursor: default; }
-  .ccf-otp-msg { margin: 6px 0 0; font-size: 12.5px; color: #52525b; }
+  .ccf-otp .ccf-otp-btn { flex: none; width: auto; margin: 0; min-height: 46px; padding: 0 20px; font-size: 15px; border-radius: 10px; }
+  .ccf-otp-msg { margin: 8px 0 0; font-size: 13px; color: #52525b; }
   .ccf-otp-msg.bad { color: #b91c1c; }
-  .ccf-otp-links { margin: 4px 0 0; display: flex; gap: 14px; flex-wrap: wrap; }
-  .ccf-otp-link { background: none; border: 0; padding: 0; width: auto; margin: 0; font-size: 12.5px; color: #2563eb; text-decoration: underline; cursor: pointer; }
-  .ccf-otp-done { margin: 0; font-size: 13.5px; font-weight: 600; color: #15803d; }
+  .ccf-otp-links { margin: 10px 0 0; display: flex; gap: 18px; flex-wrap: wrap; }
+  .ccf-otp .ccf-otp-link { background: none; border: 0; padding: 0; width: auto; min-height: 0; margin: 0; font-size: 13px; font-weight: 600; color: #18181b; text-decoration: underline; cursor: pointer; }
+  .ccf-otp .ccf-otp-link:hover:not(:disabled) { background: none; color: #52525b; }
+  .ccf-otp-done { margin: 0; font-size: 14px; font-weight: 600; color: #15803d; }
   /* Phase 111 — Partial COD: pay a small advance now, the rest on delivery. */
   .ccf-pc[hidden], .ccf-pc .ccf-pc-opt[hidden], .ccf-pc .ccf-pc-sub[hidden], .trust li[hidden] { display: none; }
   .ccf-pc { margin-top: 18px; }
@@ -901,29 +909,25 @@ ${poColors ? `  /* post-order colour overrides */
 
     <form id="cod-form" novalidate>
       <p class="sec">Delivery details</p>
-      <label for="ccf-name">Full name <span class="req">*</span></label>
-      <input type="text" id="ccf-name" name="name" autocomplete="name" placeholder="Your full name" />
-
+${otpBoot ? '' : nameField}
       <label for="ccf-phone">Phone number <span class="req">*</span></label>
-      <input type="tel" id="ccf-phone" name="phone" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="We call to confirm your order" />
+      <input type="tel" id="ccf-phone" name="phone" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="${otpBoot ? '10-digit mobile number' : 'We call to confirm your order'}" />
       <div class="ccf-otp" id="ccf-otp" hidden>
-        <div class="ccf-otp-row" id="ccf-otp-ask">
-          <span class="ccf-otp-txt">Verify your number by SMS. Ordered before? Your address fills in.</span>
-          <button type="button" class="ccf-otp-btn" id="ccf-otp-send">Send OTP</button>
-        </div>
+        <div id="ccf-otp-ask"><button type="button" class="ccf-otp-send" id="ccf-otp-send">${otpGetLabel}</button></div>
         <div class="ccf-otp-row" id="ccf-otp-enter" hidden>
-          <input type="text" id="ccf-otp-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-label="Code from the SMS" />
+          <input type="text" id="ccf-otp-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="${otpCodeLabel}" aria-label="${otpCodeLabel}" />
           <button type="button" class="ccf-otp-btn" id="ccf-otp-check">Verify</button>
         </div>
         <p class="ccf-otp-done" id="ccf-otp-done" hidden>&#10003; Number verified</p>
         <p class="ccf-otp-msg" id="ccf-otp-msg" aria-live="polite"></p>
         <p class="ccf-otp-links">
           <button type="button" class="ccf-otp-link" id="ccf-otp-resend" hidden>Resend code</button>
-          <button type="button" class="ccf-otp-link" id="ccf-otp-skip" hidden>Order without OTP</button>
+          <button type="button" class="ccf-otp-link" id="ccf-otp-skip" hidden>Continue without code</button>
         </p>
       </div>
+      <div class="ccf-rest" id="ccf-rest">
       <label class="ccf-wa" id="ccf-wa" hidden><input type="checkbox" id="ccf-wa-ok" name="whatsappConsent" value="1" /><span>Message me on WhatsApp about offers and order updates. Reply STOP anytime.</span></label>
-
+${otpBoot ? nameField : ''}
       <label for="ccf-email">Email <span class="opt">(optional, for order updates)</span></label>
       <input type="email" id="ccf-email" name="email" placeholder="you@example.com" autocomplete="email" />
 
@@ -958,6 +962,7 @@ ${poColors ? `  /* post-order colour overrides */
         <li id="ccf-trust-noadv"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>No advance payment</li>
         <li><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Pay when it arrives</li>
       </ul>
+      </div>
     </form>
   </div>
 </div>
@@ -1352,8 +1357,13 @@ ${poColors ? `  /* post-order colour overrides */
 
   // ── Phase 113: phone OTP. A correct code marks the order "phone verified" and fills the details saved
   // on this store's last order with this number. Never blocks the order: Skip shows after 30 s or when the
-  // SMS can't be sent. Written without backslashes (server template string).
+  // code can't be sent. Written without backslashes (server template string).
+  // Phase W6b: when the code is due at load, only the phone step shows; the rest (#ccf-rest) opens inline after
+  // a correct code or Continue without code, and never closes again. The code goes on WhatsApp (W6a) or SMS.
   var OTP = BOOT.otp || null;
+  var OTP_WHERE = OTP && OTP.channel === 'whatsapp' ? 'WhatsApp' : 'the SMS';
+  var restEl = document.getElementById('ccf-rest');
+  var otpGated = false;
   if (BOOT.whatsappAsk) document.getElementById('ccf-wa').hidden = false; // Phase W3c
   var otpBox = document.getElementById('ccf-otp');
   var otpEls = {
@@ -1367,6 +1377,19 @@ ${poColors ? `  /* post-order colour overrides */
   var otpPhoneDone = '';
   var otpSkipped = false;
   var otpSkipTimer = null;
+  var otpGetLabel = otpEls.send ? otpEls.send.textContent : '';
+  function otpOpenRest(focusNext) {
+    if (!otpGated) return;
+    otpGated = false;
+    if (restEl) restEl.hidden = false;
+    if (otpBox) otpBox.classList.add('ccf-otp-inline');
+    if (!focusNext) return;
+    var ids = ['ccf-name', 'ccf-address', 'ccf-pincode'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = document.getElementById(ids[i]);
+      if (el && !String(el.value || '').trim()) { try { el.focus(); } catch (e) {} return; }
+    }
+  }
   function otpNeeded() {
     if (!OTP || !otpBox) return false;
     if (OTP.mode === 'all') return true;
@@ -1379,7 +1402,9 @@ ${poColors ? `  /* post-order colour overrides */
   function otpShowSkip() { otpEls.skip.hidden = false; }
   function updateOtp() {
     if (!otpBox) return;
-    otpBox.hidden = !otpNeeded();
+    var need = otpNeeded();
+    otpBox.hidden = !need;
+    if (!need) otpOpenRest(false); // a smaller order: no code due, the form opens
   }
   function otpReset() { // the number changed: verify again
     otpToken = ''; otpPhoneDone = ''; otpSkipped = false;
@@ -1397,12 +1422,13 @@ ${poColors ? `  /* post-order colour overrides */
     var bad = phoneProblem(phone);
     if (bad) { markField('ccf-phone', ''); otpMsg(bad, true); return; }
     otpEls.send.disabled = true; otpEls.resend.hidden = true;
-    otpMsg('Sending the code…');
+    otpEls.send.textContent = 'Sending…';
+    otpMsg('');
+    function sendDone() { otpEls.send.disabled = false; otpEls.send.textContent = otpGetLabel; }
     otpPost('send', { phone: phone }).then(function (r) {
-      otpEls.send.disabled = false;
+      sendDone();
       if (r && r.ok) {
         otpEls.ask.hidden = true; otpEls.enter.hidden = false;
-        otpMsg('We sent a 6-digit code by SMS.');
         try { otpEls.code.focus(); } catch (e) {}
         if (otpSkipTimer) clearTimeout(otpSkipTimer);
         otpSkipTimer = setTimeout(function () { otpEls.resend.hidden = false; otpShowSkip(); }, (Number(r.resendIn) || 30) * 1000);
@@ -1412,7 +1438,7 @@ ${poColors ? `  /* post-order colour overrides */
       if (!r || r.code !== 'PHONE') otpShowSkip();
       if (r && r.code === 'TOO_SOON') otpEls.resend.hidden = false;
     }).catch(function () {
-      otpEls.send.disabled = false;
+      sendDone();
       otpMsg('We could not send the code. You can order without it.', true);
       otpShowSkip();
     });
@@ -1429,7 +1455,7 @@ ${poColors ? `  /* post-order colour overrides */
   }
   function otpCheck() {
     var code = String(otpEls.code.value || '').split(' ').join('');
-    if (!/^[0-9]{6}$/.test(code)) { otpMsg('Enter the 6-digit code from the SMS.', true); return; }
+    if (!/^[0-9]{6}$/.test(code)) { otpMsg('Enter the 6-digit code from ' + OTP_WHERE + '.', true); return; }
     otpEls.check.disabled = true;
     var phone = (otpEls.phone.value || '').trim();
     otpPost('verify', { phone: phone, code: code }).then(function (r) {
@@ -1438,7 +1464,9 @@ ${poColors ? `  /* post-order colour overrides */
         otpToken = r.token; otpPhoneDone = phone;
         if (otpSkipTimer) { clearTimeout(otpSkipTimer); otpSkipTimer = null; }
         otpEls.enter.hidden = true; otpEls.resend.hidden = true; otpEls.skip.hidden = true; otpEls.done.hidden = false;
-        otpMsg(otpFill(r.saved) ? 'We filled in your saved address. Please check it.' : '');
+        otpMsg('');
+        otpFill(r.saved); // the saved address shows in the fields themselves
+        otpOpenRest(true);
         return;
       }
       otpMsg((r && r.error) || 'Could not check the code.', true);
@@ -1457,7 +1485,13 @@ ${poColors ? `  /* post-order colour overrides */
     otpEls.skip.addEventListener('click', function () {
       otpSkipped = true; otpEls.ask.hidden = true; otpEls.enter.hidden = true;
       otpEls.resend.hidden = true; otpEls.skip.hidden = true;
-      otpMsg('OK, you can place your order without the OTP.');
+      if (otpSkipTimer) { clearTimeout(otpSkipTimer); otpSkipTimer = null; }
+      otpMsg('');
+      otpOpenRest(true);
+    });
+    // Phase W6b: Enter in the phone field asks for the code while the rest is closed.
+    otpEls.phone.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && otpGated && !otpEls.ask.hidden) { e.preventDefault(); otpSend(); }
     });
     otpEls.phone.addEventListener('input', function () {
       if (otpToken || otpSkipped || !otpEls.enter.hidden) {
@@ -1466,11 +1500,19 @@ ${poColors ? `  /* post-order colour overrides */
     });
     if (qtyInputEl) { qtyInputEl.addEventListener('input', updateOtp); qtyInputEl.addEventListener('change', updateOtp); }
   }
+  if (otpBox && OTP && restEl && otpNeeded()) { otpGated = true; restEl.hidden = true; } // phone step first
+  else if (otpBox) otpBox.classList.add('ccf-otp-inline');
   updateOtp();
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     errBox.style.display = 'none';
+    // Phase W6b: the rest is still closed -> this was Enter on the phone step: send or check the code.
+    if (otpGated) {
+      if (!otpEls.ask.hidden) otpSend();
+      else if (!otpEls.enter.hidden) otpCheck();
+      return;
+    }
 
     var data = new FormData(form);
     var name = (data.get('name') || '').trim();
@@ -1487,7 +1529,7 @@ ${poColors ? `  /* post-order colour overrides */
     if (pinErr) { markField('ccf-pincode', pinErr); return; }
     // Phase 113: OTP due -> verify first, unless the shopper chose to skip (Skip shows when it can't be done).
     if (otpNeeded() && !otpToken && !otpSkipped) {
-      showError('Please verify your phone number: tap Send OTP and enter the code.');
+      showError('Verify your number first: tap ' + otpGetLabel + '.');
       try { (otpEls.enter.hidden ? otpEls.send : otpEls.code).focus(); } catch (err2) {}
       return;
     }
