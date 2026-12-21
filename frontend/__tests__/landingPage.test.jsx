@@ -63,6 +63,15 @@ const EVIDENCE = {
   'Shopper timeline': ['frontend/app/admin/screens/CustomerDetail.jsx', 'backend/utils/firstTouch.js', 'backend/services/moneySummary.js'],
 };
 
+describe('no store address', () => {
+  // Shopify forbids asking a merchant to type their myshopify.com address to install (was InstallModal's test)
+  it('no section has a text field or a form, or mentions a myshopify.com address', () => {
+    const box = renderAll();
+    expect(box.querySelector('input, textarea, form')).toBeNull();
+    expect(box.textContent).not.toMatch(/myshopify\.com/i);
+  });
+});
+
 describe('hero tagline', () => {
   it('reads: N apps, one subscription, others charge X, you pay Meta’s Y for the same message', () => {
     const h1 = render(<HeroSection />).container.querySelector('h1');
