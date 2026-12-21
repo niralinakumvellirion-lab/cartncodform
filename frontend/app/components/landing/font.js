@@ -1,6 +1,6 @@
-import { Instrument_Sans, Instrument_Serif } from 'next/font/google';
+import { Instrument_Sans, Inter_Tight } from 'next/font/google';
 
-// Marketing site type: Instrument Sans for text, Instrument Serif for big headlines only.
+// Marketing site type: Instrument Sans for text, Inter Tight for headlines and big numbers.
 // The admin keeps Polaris fonts.
 export const landingFont = Instrument_Sans({
   subsets: ['latin'],
@@ -8,9 +8,9 @@ export const landingFont = Instrument_Sans({
   display: 'swap',
 });
 
-export const displayFont = Instrument_Serif({
+export const displayFont = Inter_Tight({
   subsets: ['latin'],
-  weight: ['400'],
+  weight: ['500', '600'],
   display: 'swap',
   variable: '--font-display',
 });

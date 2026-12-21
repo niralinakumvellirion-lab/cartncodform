@@ -71,10 +71,11 @@ describe('link preview image', () => {
     const res = OpengraphImage();
     expect(res.options).toMatchObject({ width: 1200, height: 630 });
     const text = textOf(res.element);
-    expect(text).toContain('Every visitor is a chance.');
-    expect(text).toContain('Stop letting them leave quietly.');
+    expect(text).toMatch(/\d+ Shopify apps\./);
+    expect(text).toContain('One subscription.');
+    expect(text).toContain('WhatsApp at Meta’s price.');
     expect(text).toContain('For Indian D2C stores on Shopify');
-    ['Play and win', 'Size finder', 'Quantity offers', 'COD form', 'WhatsApp, push, email'].forEach((f) =>
+    ['COD form', 'Partial COD', 'WhatsApp', 'Quantity offers', 'Size finder', 'Reviews'].forEach((f) =>
       expect(text).toContain(f),
     );
   });

@@ -1,15 +1,17 @@
 import { ImageResponse } from 'next/og';
+import { LIVE_APPS } from './components/landing/content';
 
 // Link preview image (WhatsApp, Google, X, LinkedIn) for shopireachboost.com.
 // Next.js turns this into a 1200x630 PNG at build time and adds the og:image tags for every page.
 // The logo is drawn inline (same shapes as public/logo.png) so nothing is read from disk.
 
-export const alt = 'ShopiReachBoost AI: games, offers, a COD form and follow-ups for Indian Shopify stores';
+export const alt = `ShopiReachBoost AI: ${LIVE_APPS.length} Shopify apps, one subscription, WhatsApp at Meta’s price, for Indian D2C stores`;
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
-const HEADLINE = ['Every visitor is a chance.', 'Stop letting them leave quietly.'];
-const FEATURES = ['COD form', 'WhatsApp, push, email', 'Quantity offers', 'Size finder', 'Play and win'];
+// No ₹ here: the image font has no rupee glyph.
+const HEADLINE = [`${LIVE_APPS.length} Shopify apps.`, 'One subscription.', 'WhatsApp at Meta’s price.'];
+const FEATURES = ['COD form', 'Partial COD', 'WhatsApp', 'Quantity offers', 'Size finder', 'Reviews'];
 
 function Logo() {
   return (
@@ -40,20 +42,21 @@ export default function OpengraphImage() {
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          background: '#FBFAF8',
+          background: '#0B0B12',
           padding: '60px 72px',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center' }}>
           <Logo />
-          <div style={{ marginLeft: 22, fontSize: 40, color: '#1C1917' }}>ShopiReachBoost</div>
+          <div style={{ marginLeft: 22, fontSize: 40, color: '#FFFFFF' }}>ShopiReachBoost</div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-          <div style={{ fontSize: 28, color: '#57534E' }}>For Indian D2C stores on Shopify</div>
-          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 14, fontSize: 64, lineHeight: 1.08 }}>
-            <div style={{ color: '#1C1917' }}>{HEADLINE[0]}</div>
-            <div style={{ color: '#4F46E5' }}>{HEADLINE[1]}</div>
+          <div style={{ fontSize: 28, color: 'rgba(255,255,255,0.6)' }}>For Indian D2C stores on Shopify</div>
+          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 14, fontSize: 72, lineHeight: 1.05, letterSpacing: -2 }}>
+            <div style={{ color: '#FFFFFF' }}>{HEADLINE[0]}</div>
+            <div style={{ color: '#FFFFFF' }}>{HEADLINE[1]}</div>
+            <div style={{ color: '#4ADE80' }}>{HEADLINE[2]}</div>
           </div>
         </div>
 
@@ -66,9 +69,9 @@ export default function OpengraphImage() {
                 marginRight: 12,
                 padding: '10px 18px',
                 fontSize: 22,
-                color: '#44403C',
-                background: '#FFFFFF',
-                border: '2px solid #E7E5E4',
+                color: 'rgba(255,255,255,0.85)',
+                background: 'rgba(255,255,255,0.06)',
+                border: '2px solid rgba(255,255,255,0.14)',
                 borderRadius: 999,
               }}
             >

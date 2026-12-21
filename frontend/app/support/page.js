@@ -1,4 +1,5 @@
 import LegalLayout from '../components/landing/LegalLayout';
+import { PHONE_HREF, PHONE_DISPLAY } from '../components/landing/contact';
 
 export const metadata = {
   title: 'Support — ShopiReachBoost AI',
@@ -33,6 +34,12 @@ export default function SupportPage() {
             niralinakum.vellirion@gmail.com
           </a>
           <p className="text-sm text-gray-600 mt-4">
+            Phone:{' '}
+            <a href={PHONE_HREF} className="font-medium text-brand hover:underline">
+              {PHONE_DISPLAY}
+            </a>
+          </p>
+          <p className="text-sm text-gray-600 mt-2">
             ShopiReachBoost, 253, Abhishek Arcade, Yogi Chowk, Punagam, Surat, Gujarat 395010, India
           </p>
         </section>
