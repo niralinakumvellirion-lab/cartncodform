@@ -182,10 +182,18 @@ async function openForm({ desk = false, storage = null, nocrypto = false, html: 
     $('ccf-phone').dispatchEvent(new win.Event('input', { bubbles: true }));
     await flush();
   };
-  const tap = async (id) => {
+  // A tap: the click handlers run, then (as in a browser) the link is followed and zero-delay timers run.
+  // ev.atEnd is the screen when the handlers are done, i.e. when the browser follows the link. hold: those timers
+  // are held up (a browser busy opening WhatsApp).
+  const tap = async (id, { hold = false } = {}) => {
     const ev = new win.MouseEvent('click', { bubbles: true, cancelable: true });
     $(id).dispatchEvent(ev);
-    await flush();
+    const send = $('ccf-otp-send');
+    ev.atEnd = {
+      linkShown: !send.closest('[hidden]'), href: send.getAttribute('href'),
+      waiting: !$('ccf-otp-enter').hidden, saved: JSON.parse(win.sessionStorage.getItem(KEY) || 'null'),
+    };
+    if (hold) await flush(); else await run(0);
     return ev;
   };
   const sent = (part) => calls.filter((c) => c.url.includes(part));
@@ -341,6 +349,64 @@ describe('phone: the button is the WhatsApp link', () => {
     f.$('cod-form').dispatchEvent(new f.win.Event('submit', { bubbles: true, cancelable: true }));
     await flush();
     expect(f.sent('/cod-order')[0].body.otpToken).toBe('b'.repeat(48));
+  });
+
+  test('W6g: the tapped link is still on screen with its WhatsApp address when the tap handler ends; "Waiting…" right after', async () => {
+    const f = await openForm();
+    await f.type(PHONE);
+    const ev = await f.tap('ccf-otp-send');
+    expect(ev.defaultPrevented).toBe(false);
+    expect(ev.atEnd.linkShown).toBe(true); // what the browser follows is still there
+    expect(ev.atEnd.href).toBe(LINK);
+    expect(ev.atEnd.waiting).toBe(false);
+    expect(ev.atEnd.saved).toEqual(expect.objectContaining({ phone: PHONE, ref: REF, waLink: LINK })); // saved in the tap
+    expect(f.sent('/otp/start')).toHaveLength(1); // and the number sent in the tap
+    expect(f.sent('/otp/start')[0].body).toEqual({ phone: PHONE, code: '482913', ref: REF });
+    expect(f.$('ccf-otp-ask').hidden).toBe(true); // then the step changes
+    expect(f.$('ccf-otp-enter').hidden).toBe(false);
+    expect(f.sent('/otp/start')).toHaveLength(1);
+
+    // The repeat tap (same number, after a slip) too.
+    await f.type('98250 31848');
+    await f.type(PHONE);
+    const again = await f.tap('ccf-otp-send');
+    expect(again.defaultPrevented).toBe(false);
+    expect(again.atEnd.linkShown).toBe(true);
+    expect(again.atEnd.href).toBe(LINK);
+    expect(f.$('ccf-otp-enter').hidden).toBe(false);
+    expect(f.sent('/otp/start')).toHaveLength(1);
+  });
+
+  test('W6g: the waiting step still shows when the shopper is back, even if the timer after the tap was held up', async () => {
+    for (const back of ['visibilitychange', 'focus']) {
+      const f = await openForm();
+      await f.type(PHONE);
+      const ev = await f.tap('ccf-otp-send', { hold: true });
+      expect(ev.atEnd.linkShown).toBe(true);
+      expect(f.$('ccf-otp-enter').hidden).toBe(true); // the timer has not run
+      if (back === 'focus') f.win.dispatchEvent(new f.win.Event('focus'));
+      else f.doc.dispatchEvent(new f.win.Event('visibilitychange'));
+      await flush();
+      expect(f.$('ccf-otp-ask').hidden).toBe(true);
+      expect(f.$('ccf-otp-enter').hidden).toBe(false);
+      expect(f.polling()).toBe(true);
+      expect(f.sent('/otp/start')).toHaveLength(1); // not sent twice
+      await f.run(0); // the held timer finally runs: nothing more
+      expect(f.$('ccf-otp-enter').hidden).toBe(false);
+      expect(f.sent('/otp/start')).toHaveLength(1);
+    }
+  });
+
+  test('W6g: refused before the timer ran: back to the button, the waiting step never shows', async () => {
+    const f = await openForm();
+    f.srv.start = { ok: false, code: 'TOO_MANY', error: 'Too many tries. You can place your order without the OTP.' };
+    await f.type(PHONE);
+    await f.tap('ccf-otp-send', { hold: true }); // the refusal lands first
+    expect(f.$('ccf-otp-msg').textContent).toBe('Too many tries. You can place your order without the OTP.');
+    await f.run(0);
+    expect(f.$('ccf-otp-ask').hidden).toBe(false);
+    expect(f.$('ccf-otp-enter').hidden).toBe(true);
+    expect(f.polling()).toBe(false);
   });
 
   test('W6g: a tap straight after autofill (+91, no typing event at all) opens WhatsApp from the tap', async () => {

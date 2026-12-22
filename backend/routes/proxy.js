@@ -1440,6 +1440,7 @@ ${otpBoot ? nameField : ''}
   }
   var inNext = inMint(); // the code for the next number tapped (a new one after each)
   var inBeginning = null; // { ref, at } of the start on its way
+  var inShowSoon = null; // the step to show once the tap that opened WhatsApp is done
   if (otpEls.open) otpEls.open.textContent = inDesk ? 'Use WhatsApp on this computer' : 'Open WhatsApp';
   var otpToken = '';
   var otpPhoneDone = '';
@@ -1631,7 +1632,7 @@ ${otpBoot ? nameField : ''}
     if (inFresh(phone)) { // the same message again: no new code, no wait
       var s = inCache[phone];
       if (inDesk) { if (e) e.preventDefault(); }
-      else if (e) otpEls.send.setAttribute('href', s.waLink); // the tap follows this link (W6g: never held back)
+      else if (e) { otpEls.send.setAttribute('href', s.waLink); inTapped(s); return; } // the tap follows this link
       else inOpen(s); // Enter: no link was tapped
       inWait(s);
       return;
@@ -1642,8 +1643,8 @@ ${otpBoot ? nameField : ''}
       inNext = inMint();
       inCache[phone] = n;
       inSaveCache();
-      if (e) otpEls.send.setAttribute('href', n.waLink);
-      else inOpen(n);
+      if (e) { otpEls.send.setAttribute('href', n.waLink); inTapped(n); return; }
+      inOpen(n); // Enter: no link was tapped
       inWait(n); // saved for a reload; its first check sends the number
       return;
     }
@@ -1659,6 +1660,19 @@ ${otpBoot ? nameField : ''}
       otpMsg((r && r.error) || 'Could not start the check. You can order without it.', true);
       if (!r || r.code !== 'PHONE') otpShowSkip();
     });
+  }
+  // W6g: a tap on the link: the step is saved and the number sent in the tap itself, but the tapped link stays on
+  // screen until the tap is done (the browser follows it after this handler); "Waiting…" shows right after.
+  function inTapped(s) {
+    inState = s; inSave(); inLink(s);
+    if (s.started === false) inBegin(s);
+    inShowSoon = s;
+    setTimeout(inShowNow, 0);
+  }
+  function inShowNow() { // also when the shopper is back from WhatsApp, in case that timer was held up
+    var s = inShowSoon;
+    inShowSoon = null;
+    if (s && inState === s && !otpToken) inWait(s);
   }
   function inWait(s) {
     inState = s; inSave(); inLink(s);
@@ -1770,8 +1784,8 @@ ${otpBoot ? nameField : ''}
   if (otpBox && OTP) {
     if (OTP_IN) {
       otpEls.send.addEventListener('click', inVerify);
-      document.addEventListener('visibilitychange', function () { if (!document.hidden && inTimer) inPollNow(); });
-      window.addEventListener('focus', function () { if (inTimer) inPollNow(); });
+      document.addEventListener('visibilitychange', function () { if (document.hidden) return; inShowNow(); if (inTimer) inPollNow(); });
+      window.addEventListener('focus', function () { inShowNow(); if (inTimer) inPollNow(); });
     } else {
       otpEls.send.addEventListener('click', otpSend);
       otpEls.resend.addEventListener('click', function () { otpEls.ask.hidden = true; otpSend(); });
