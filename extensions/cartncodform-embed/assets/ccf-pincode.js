@@ -49,7 +49,7 @@
       '.ccf-pin-field:focus-within{border-color:#1A1A1A}',
       '.ccf-pin-field svg{color:#555}',
       // !important: themes style every input; this one sits inside our own field
-      '.ccf-pin-box .ccf-pin-input{flex:1;min-width:0;width:auto;height:100%;min-height:0;margin:0;padding:0;border:0!important;outline:0;background:none!important;box-shadow:none!important;font:inherit;font-size:16px;letter-spacing:.02em;color:#1A1A1A;-webkit-appearance:none;appearance:none}',
+      '.ccf-pin-box .ccf-pin-input{flex:1;min-width:0;width:auto;height:100%;min-height:0;margin:0;padding:0;border:0!important;outline:0;background:none!important;box-shadow:none!important;font:inherit;font-size:16px!important;letter-spacing:.02em;color:#1A1A1A;-webkit-appearance:none;appearance:none}',
       '.ccf-pin-box .ccf-pin-input::placeholder{color:#767676;letter-spacing:0;opacity:1}',
       '.ccf-pin-city{max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#555}',
       '.ccf-pin-out{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:12px}',

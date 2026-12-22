@@ -284,31 +284,104 @@ describe('routes', () => {
     expect(await ask('395010')).toEqual({ found: true, pincode: '395010', city: 'Surat', state: 'Gujarat' });
   });
 
-  test('COD form page: shows the refusal under the pincode and marks the field', async () => {
-    await turnOn();
-    const { JSDOM } = require('jsdom');
-    const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Kurta', price: '1499', quantity: '1' });
-    const html = await (await fetch(`${base}/apps/cartncodform/cod-form?${q}`)).text();
-    const dom = new JSDOM(html, {
-      runScripts: 'dangerously',
-      url: `https://${SHOP}/`,
-      beforeParse(w) { w.fetch = (url, o) => store(String(url).split('/').pop(), JSON.parse(o.body)); },
-    });
-    const d = dom.window.document;
-    const pin = d.getElementById('ccf-pincode');
-    const type = async (v) => {
-      pin.value = v;
-      pin.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 150));
-    };
-    await type('744101');
-    expect(d.getElementById('ccf-pin-hint').textContent).toBe('We don’t deliver to 744101 yet.');
-    expect(d.getElementById('ccf-pin-hint').className).toContain('bad');
-    expect(pin.getAttribute('aria-invalid')).toBe('true');
-    await type('395010');
-    expect(d.getElementById('ccf-pin-hint').textContent).toBe('Surat, Gujarat');
-    expect(pin.hasAttribute('aria-invalid')).toBe(false);
-    dom.window.close();
+  describe('COD form page: a refusal is said once', () => {
+    let dom;
+    afterEach(() => { if (dom) dom.window.close(); dom = null; });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    async function openForm({ holdLookup } = {}) {
+      const { JSDOM, VirtualConsole } = require('jsdom');
+      const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Kurta', price: '1499', quantity: '1', variantId: '44' });
+      const html = await (await fetch(`${base}/apps/cartncodform/cod-form?${q}`)).text();
+      const open = { pincode: 0, 'cod-order': 0 }; // calls still waiting for their answer
+      dom = new JSDOM(html, {
+        runScripts: 'dangerously',
+        url: `https://${SHOP}/`,
+        virtualConsole: new VirtualConsole(),
+        beforeParse(w) {
+          w.fetch = async (url, o) => {
+            const path = String(url).split('/').pop();
+            open[path] += 1;
+            try {
+              const res = await store(path, JSON.parse(o.body));
+              const body = await res.json();
+              if (path === 'pincode') await holdLookup;
+              return { ok: res.ok, status: res.status, json: async () => body };
+            } finally { open[path] -= 1; }
+          };
+        },
+      });
+      const settle = async (path) => { while (open[path]) await wait(5); await wait(20); }; // answered, and shown
+      const $ = (id) => dom.window.document.getElementById(id);
+      const type = async (id, v) => {
+        $(id).value = v;
+        $(id).dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+        if (!holdLookup) await settle('pincode');
+      };
+      const tapOrder = async () => {
+        $('cod-form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+        await settle('cod-order');
+      };
+      const see = () => {
+        const text = (el) => (el.style.display === 'block' ? el.textContent : '');
+        return { under: text($('ccf-pin-hint')), box: text($('err')), red: $('ccf-pincode').getAttribute('aria-invalid') === 'true' };
+      };
+      await type('ccf-name', 'Asha');
+      await type('ccf-phone', '9825031847');
+      await type('ccf-address', '12 MG Road');
+      return { $, type, tapOrder, see, settle };
+    }
+    const NO_781 = P.NO_COD_TEXT;
+    const NO_744 = 'We don’t deliver to 744101 yet.';
+
+    test('no Cash on Delivery there: under the pincode while typing, only in the Pay online box after the order tap', async () => {
+      await turnOn();
+      const f = await openForm();
+      await f.type('ccf-pincode', '781001');
+      expect(f.see()).toEqual({ under: NO_781, box: '', red: true });
+      await f.tapOrder();
+      expect(f.see()).toEqual({ under: '', box: `${NO_781}Pay online`, red: true });
+
+      await f.type('ccf-pincode', '744101'); // another refused one: the old box goes, never both
+      expect(f.see()).toEqual({ under: NO_744, box: '', red: true });
+    }, 20000);
+
+    test('not delivered: once as well, and a good pincode clears it', async () => {
+      await turnOn();
+      const f = await openForm();
+      await f.type('ccf-pincode', '744101');
+      expect(f.see()).toEqual({ under: NO_744, box: '', red: true });
+      await f.tapOrder();
+      expect(f.see()).toEqual({ under: '', box: NO_744, red: true });
+      expect(dom.window.document.querySelector('.ccf-payonline')).toBeNull();
+
+      await f.type('ccf-pincode', '395010');
+      expect(f.see()).toEqual({ under: 'Surat, Gujarat', box: '', red: false });
+      await f.tapOrder();
+      expect(await CodOrder.countDocuments()).toBe(1);
+    }, 20000);
+
+    test('ordered before the lookup answered: the late answer does not repeat it', async () => {
+      await turnOn();
+      let answer;
+      const f = await openForm({ holdLookup: new Promise((r) => { answer = r; }) });
+      await f.type('ccf-pincode', '744101');
+      await f.tapOrder();
+      expect(f.see()).toEqual({ under: '', box: NO_744, red: true });
+      answer();
+      await f.settle('pincode');
+      expect(f.see()).toEqual({ under: '', box: NO_744, red: true });
+    }, 20000);
+
+    test('a box about something else leaves the city under the pincode', async () => {
+      await turnOn();
+      const f = await openForm();
+      await f.type('ccf-pincode', '395010');
+      isAtLimit.mockResolvedValue(true); // the plan's COD orders are used up
+      await f.tapOrder();
+      expect(f.see()).toMatchObject({ under: 'Surat, Gujarat', red: false });
+      expect(f.see().box).not.toBe('');
+    }, 20000);
   });
 
   // With the phone code on (the shopper sends it on WhatsApp), the phone step comes first and the pincode

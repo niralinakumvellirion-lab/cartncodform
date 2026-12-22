@@ -1004,9 +1004,14 @@ ${otpBoot ? nameField : ''}
   var priceLine = document.getElementById('ccf-price-line');
   var QT = BOOT.quantityTiers || {};
 
-  function showError(text) {
+  // Phase 130: the box about a pincode is the only place that says it (the text under the field is cleared),
+  // and it goes as soon as the pincode changes (lookupPin).
+  var errPin = false;
+  function showError(text, field) {
     errBox.textContent = text;
     errBox.style.display = 'block';
+    errPin = field === 'pincode';
+    if (errPin) setPinHint('');
   }
 
   // Same rules as backend/utils/codChecks.js: the server decides, this only shows the message
@@ -1061,6 +1066,7 @@ ${otpBoot ? nameField : ''}
   function lookupPin() {
     var pin = pinValue();
     if (pin === pinAsked) return;
+    if (errPin) { errPin = false; errBox.style.display = 'none'; }
     if (pincodeProblem(pin)) { pinAsked = ''; setPinHint(''); clearAutoCity(); return; }
     pinAsked = pin;
     fetch('/apps/cartncodform/pincode', {
@@ -1071,7 +1077,7 @@ ${otpBoot ? nameField : ''}
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (body) {
         if (!body) { pinAsked = ''; return; } // refused or down: say nothing, the order route checks again
-        if (pin !== pinValue()) return; // the shopper has typed on
+        if (pin !== pinValue() || errPin) return; // the shopper has typed on, or the box says it already
         if (body.found) {
           if (body.city && cityEl && (!cityEl.value.trim() || cityEl.value === cityAuto)) {
             cityEl.value = body.city;
@@ -1823,7 +1829,7 @@ ${otpBoot ? nameField : ''}
           if (result.body && (result.body.code === 'PAY_ONLINE' || result.body.code === 'COD_BLOCKED')) {
             btn.disabled = false;
             pcButtonText();
-            showError(result.body.error);
+            showError(result.body.error, result.body.field);
             if (BOOT.variantId) {
               var payLink = document.createElement('a');
               payLink.className = 'ccf-payonline';
@@ -1835,7 +1841,9 @@ ${otpBoot ? nameField : ''}
             }
             return;
           }
-          throw new Error((result.body && result.body.error) || 'Order failed. Please try again.');
+          var failed = new Error((result.body && result.body.error) || 'Order failed. Please try again.');
+          failed.field = result.body && result.body.field;
+          throw failed;
         }
         if (result.body.checkoutUrl) {
           btn.textContent = 'Opening secure checkout\u2026';
@@ -1954,7 +1962,7 @@ ${otpBoot ? nameField : ''}
       .catch(function (err) {
         btn.disabled = false;
         pcButtonText();
-        showError(err.message || 'Something went wrong. Please try again.');
+        showError(err.message || 'Something went wrong. Please try again.', err.field);
       });
   }
 })();

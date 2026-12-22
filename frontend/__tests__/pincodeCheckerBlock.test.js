@@ -126,6 +126,14 @@ it('a theme that stretches every svg does not stretch the icons', async () => {
   icons.forEach((s) => expect(getComputedStyle(s)).toMatchObject({ width: '20px', height: '20px' }));
 });
 
+// Under 16px, an iPhone zooms the page in as soon as the shopper taps the field.
+// (jsdom ignores !important, so the rule itself is checked too: a stronger theme rule must not win.)
+it('the pincode field stays 16px whatever the theme says', async () => {
+  await mount({ theme: 'input{font-size:13px}' });
+  expect(getComputedStyle(input()).fontSize).toBe('16px');
+  expect(document.getElementById('ccf-pin-styles').textContent).toMatch(/\.ccf-pin-input\{[^}]*font-size:16px!important/);
+});
+
 it('the block: product pages only, editor flag, valid schema', () => {
   const schema = JSON.parse(LIQUID.match(/\{% schema %\}([\s\S]*)\{% endschema %\}/)[1]);
   expect(schema).toMatchObject({ name: 'Pincode checker', target: 'section', enabled_on: { templates: ['product'] } });
