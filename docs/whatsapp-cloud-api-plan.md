@@ -40,17 +40,18 @@ Meta app: ShopiReachBoost (app ID 2205743563355364), business portfolio "Shopi R
   webhook settings.
 - `APP_CREDENTIALS_KEY`: 32-byte key (64 hex chars) already used for early-access app secrets.
 - `WHATSAPP_GRAPH_VERSION` (optional): defaults to `v25.0`.
-- `WHATSAPP_BETA_SHOPS`: comma-separated shop domains that see Settings > WhatsApp (W2). Empty = hidden
-  for everyone. Remove once Embedded Signup (W4) passes App Review (W5).
+- `WHATSAPP_BETA_SHOPS`: comma-separated test stores that can also connect by pasting an access token.
+  Until W9 it was the list of stores that saw WhatsApp at all.
 - `META_APP_ID`: the Meta app ID (2205743563355364). Public; W4.
 - `WHATSAPP_ES_CONFIG_ID`: the Embedded Signup configuration ID (29556832653958576). Public; W4. The
   Connect WhatsApp button shows only when META_APP_ID, WHATSAPP_ES_CONFIG_ID and META_APP_SECRET are set.
+  With all three set every store can use WhatsApp (W9); without one, only the test stores.
 
 Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook`
 
 ## W2: seller settings (done)
-- Admin: Settings > WhatsApp (`frontend/app/admin/screens/WhatsAppSettings.jsx`), shown only for
-  `WHATSAPP_BETA_SHOPS`.
+- Admin: Settings > WhatsApp (`frontend/app/admin/screens/WhatsAppSettings.jsx`), shown to
+  every store since W9 (before: `WHATSAPP_BETA_SHOPS` only).
 - Routes `routes/whatsappCloud.js` at `/api/whatsapp-cloud/:shopDomain` (requireAuth + requireStoreOwner):
   `GET` status, `PUT /messages` switches (orderConfirmation, abandonedCart, backInStock; stored on
   `WhatsAppAccount.messages`, default off, read by W3), `POST /test` (Meta's `hello_world`, en_US,

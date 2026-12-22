@@ -5,15 +5,15 @@
  * Settings > WhatsApp in the admin uses these. Every route: requireAuth + requireStoreOwner,
  * scoped by shopDomain.
  *
- * Until Embedded Signup ships (W4) this is a beta: only shops listed in WHATSAPP_BETA_SHOPS see it.
- * For everyone else GET answers { available: false } and every write route is 404.
+ * Phase W9: every store, once Embedded Signup is set up (utils/whatsappBeta.js). Until then only the test
+ * stores in WHATSAPP_BETA_SHOPS: for everyone else GET answers { available: false } and writes are 404.
  *
  *   GET  /:shopDomain                 status, message toggles, template approval, 30-day counts, STOP count
  *   PUT  /:shopDomain/messages        { orderConfirmation?, abandonedCart?, backInStock? } booleans;
  *                                     switching a message on creates its template in the seller's
  *                                     WABA (phase W3). backInStock can only be off until it ships.
  *   POST /:shopDomain/test            { phone }  one of our approved templates with sample values, 5 per hour
- *   POST /:shopDomain/connect-token   { wabaId, phoneNumberId, accessToken }  beta connect
+ *   POST /:shopDomain/connect-token   { wabaId, phoneNumberId, accessToken }  test stores only
  *   POST /:shopDomain/connect-embedded { code, wabaId?, phoneNumberId?, flow }  Connect WhatsApp button
  *                                     (Meta Embedded Signup, phase W4)
  *   POST /:shopDomain/disconnect      deletes the access token
@@ -52,7 +52,7 @@ const {
   completeRegistration, registerError, trySubscribe, followTemplates, newPin, WEBHOOK_WARNING,
 } = require('../services/whatsappRegistration');
 const { TEMPLATES } = require('../utils/whatsappTemplates');
-const { betaShops, isAvailable } = require('../utils/whatsappBeta');
+const { betaShops, isAvailable, isTestShop, signupIds } = require('../utils/whatsappBeta');
 
 const router = express.Router();
 const guard = [requireAuth, requireStoreOwner];
@@ -127,8 +127,14 @@ function shopOf(req) {
   return String(req.params.shopDomain || '').trim().toLowerCase();
 }
 
-function requireBeta(req, res, next) {
+function requireAvailable(req, res, next) {
   if (!isAvailable(shopOf(req))) return res.status(404).json({ error: 'Not found' });
+  next();
+}
+
+// Pasting a token is for our test stores; a seller connects with the button.
+function requireTestShop(req, res, next) {
+  if (!isTestShop(shopOf(req))) return res.status(404).json({ error: 'Not found' });
   next();
 }
 
@@ -138,11 +144,8 @@ function requireBeta(req, res, next) {
 const ES_REDIRECT_URI = 'https://app.shopireachboost.com/whatsapp-connected';
 
 function embeddedSignupConfig() {
-  const appId = String(process.env.META_APP_ID || '').trim();
-  const configId = String(process.env.WHATSAPP_ES_CONFIG_ID || '').trim();
-  const secret = String(process.env.META_APP_SECRET || '').trim();
-  if (!ID_RE.test(appId) || !ID_RE.test(configId) || !secret) return null;
-  return { appId, configId, graphVersion: graphVersion(), redirectUri: ES_REDIRECT_URI };
+  const ids = signupIds();
+  return ids && { ...ids, graphVersion: graphVersion(), redirectUri: ES_REDIRECT_URI };
 }
 
 function messagesOf(account) {
@@ -402,7 +405,7 @@ router.get('/:shopDomain', ...guard, async (req, res) => {
     };
     return res.json({
       available: true,
-      connectWithToken: true,
+      connectWithToken: isTestShop(shop),
       embeddedSignup: embeddedSignupConfig(),
       account: publicAccount(account),
       messages: messagesOf(account),
@@ -416,7 +419,7 @@ router.get('/:shopDomain', ...guard, async (req, res) => {
   }
 });
 
-router.put('/:shopDomain/messages', ...guard, requireBeta, async (req, res) => {
+router.put('/:shopDomain/messages', ...guard, requireAvailable, async (req, res) => {
   const shop = shopOf(req);
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
   const keys = Object.keys(body);
@@ -452,7 +455,7 @@ router.put('/:shopDomain/messages', ...guard, requireBeta, async (req, res) => {
 });
 
 // Phase W8: the seller's own version of a message. Meta reviews it; the current message keeps sending meanwhile.
-router.put('/:shopDomain/messages/:message/custom', ...guard, requireBeta, async (req, res) => {
+router.put('/:shopDomain/messages/:message/custom', ...guard, requireAvailable, async (req, res) => {
   const shop = shopOf(req);
   try {
     const out = await custom.submitCustom(shop, req.params.message, req.body);
@@ -463,7 +466,7 @@ router.put('/:shopDomain/messages/:message/custom', ...guard, requireBeta, async
   }
 });
 
-router.delete('/:shopDomain/messages/:message/custom', ...guard, requireBeta, async (req, res) => {
+router.delete('/:shopDomain/messages/:message/custom', ...guard, requireAvailable, async (req, res) => {
   try {
     const out = await custom.removeCustom(shopOf(req), req.params.message);
     if (out.status !== 200) return res.status(out.status).json({ error: out.error });
@@ -484,7 +487,7 @@ const offerImageLimiter = rateLimit({
 });
 
 // Phase W8: the seller's offer image for a message header, kept on our Cloudinary (no Shopify file scope).
-router.post('/:shopDomain/offer-image', ...guard, requireBeta, offerImageLimiter, express.json({ limit: '8mb' }), async (req, res) => {
+router.post('/:shopDomain/offer-image', ...guard, requireAvailable, offerImageLimiter, express.json({ limit: '8mb' }), async (req, res) => {
   try {
     if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_UPLOAD_PRESET) {
       return res.status(503).json({ error: 'Image upload is not set up yet.' });
@@ -505,7 +508,7 @@ router.post('/:shopDomain/offer-image', ...guard, requireBeta, offerImageLimiter
   }
 });
 
-router.post('/:shopDomain/test', ...guard, requireBeta, async (req, res) => {
+router.post('/:shopDomain/test', ...guard, requireAvailable, async (req, res) => {
   const shop = shopOf(req);
   const phone = req.body && req.body.phone;
   if (typeof phone !== 'string' || !phone.trim() || phone.length > 32) {
@@ -535,7 +538,7 @@ router.post('/:shopDomain/test', ...guard, requireBeta, async (req, res) => {
   }
 });
 
-router.post('/:shopDomain/connect-token', ...guard, requireBeta, async (req, res) => {
+router.post('/:shopDomain/connect-token', ...guard, requireTestShop, async (req, res) => {
   const shop = shopOf(req);
   const body = req.body || {};
   const wabaId = typeof body.wabaId === 'string' ? body.wabaId.trim() : '';
@@ -632,7 +635,7 @@ async function isOnBusinessApp(shop, phoneNumberId, accessToken) {
   }
 }
 
-router.post('/:shopDomain/connect-embedded', ...guard, requireBeta, async (req, res) => {
+router.post('/:shopDomain/connect-embedded', ...guard, requireAvailable, async (req, res) => {
   const shop = shopOf(req);
   const config = embeddedSignupConfig();
   if (!config) return res.status(503).json({ error: 'Connect WhatsApp is not set up yet. Use an access token for now.' });
@@ -767,7 +770,7 @@ router.post('/:shopDomain/connect-embedded', ...guard, requireBeta, async (req, 
   }
 });
 
-router.post('/:shopDomain/disconnect', ...guard, requireBeta, async (req, res) => {
+router.post('/:shopDomain/disconnect', ...guard, requireAvailable, async (req, res) => {
   const shop = shopOf(req);
   try {
     await disconnectAccount({ shopDomain: shop }, null);
@@ -780,7 +783,7 @@ router.post('/:shopDomain/disconnect', ...guard, requireBeta, async (req, res) =
 
 // Phase W4c: text a (new) code to the number waiting for one. Already verified: registers at once (or
 // waits for Meta's review, W4d). Rate limited per store.
-router.post('/:shopDomain/resend-code', ...guard, requireBeta, async (req, res) => {
+router.post('/:shopDomain/resend-code', ...guard, requireAvailable, async (req, res) => {
   const shop = shopOf(req);
   try {
     const account = await WhatsAppAccount.findOne({ shopDomain: shop }).select(CODE_FIELDS).lean();
@@ -803,7 +806,7 @@ router.post('/:shopDomain/resend-code', ...guard, requireBeta, async (req, res) 
 });
 
 // Phase W4c: the seller typed the SMS code. Meta checks it, then we register the number with our PIN.
-router.post('/:shopDomain/verify-code', ...guard, requireBeta, async (req, res) => {
+router.post('/:shopDomain/verify-code', ...guard, requireAvailable, async (req, res) => {
   const shop = shopOf(req);
   const raw = req.body && req.body.code;
   const code = typeof raw === 'string' ? raw.replace(/[\s-]/g, '') : '';

@@ -128,8 +128,51 @@ beforeEach(async () => {
   delete process.env.META_APP_SECRET;
 });
 
-describe('beta gate', () => {
-  test('a shop not in WHATSAPP_BETA_SHOPS sees available:false and every write is 404', async () => {
+describe('every store (W9)', () => {
+  const KEYS = { META_APP_ID: APP_ID, WHATSAPP_ES_CONFIG_ID: CONFIG_ID, META_APP_SECRET: 's3cret' };
+  let saved;
+  beforeEach(() => {
+    saved = Object.fromEntries(Object.keys(KEYS).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, KEYS);
+    process.env.WHATSAPP_BETA_SHOPS = 'our-test-store.myshopify.com';
+  });
+  afterEach(() => {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  });
+
+  test('a store that is not a test store gets the Connect WhatsApp button, not the token form', async () => {
+    const { status, json } = await call('GET', SHOP);
+    expect(status).toBe(200);
+    expect(json).toMatchObject({
+      available: true, connectWithToken: false, account: { status: 'disconnected' },
+      embeddedSignup: { appId: APP_ID, configId: CONFIG_ID },
+    });
+    expect((await call('PUT', `${SHOP}/messages`, { orderConfirmation: true })).status).toBe(409); // connect first
+    expect((await call('POST', `${SHOP}/connect-token`, { wabaId: WABA, phoneNumberId: PNID, accessToken: TOKEN })).status).toBe(404);
+    expect(getWabaPhoneNumber).not.toHaveBeenCalled();
+  });
+
+  test('and connects with the button', async () => {
+    const out = await call('POST', `${SHOP}/connect-embedded`, { code: CODE, wabaId: WABA, phoneNumberId: PNID });
+    expect(out.status).not.toBe(404);
+    expect(exchangeCode).toHaveBeenCalled();
+    expect(await WhatsAppAccount.countDocuments({ shopDomain: SHOP, connectedVia: 'embedded_signup' })).toBe(1);
+  });
+
+  test('a test store can still paste a token', async () => {
+    process.env.WHATSAPP_BETA_SHOPS = SHOP;
+    expect((await call('GET', SHOP)).json).toMatchObject({ available: true, connectWithToken: true });
+  });
+
+  test.each(Object.keys(KEYS))('closed again without %s', async (key) => {
+    delete process.env[key];
+    expect((await call('GET', SHOP)).json).toEqual({ available: false });
+    expect((await call('POST', `${SHOP}/connect-embedded`, { code: CODE })).status).toBe(404);
+  });
+});
+
+describe('before the button is set up', () => {
+  test('a store that is not a test store sees available:false and every write is 404', async () => {
     process.env.WHATSAPP_BETA_SHOPS = '';
     expect((await call('GET', SHOP)).json).toEqual({ available: false });
     expect((await call('PUT', `${SHOP}/messages`, { orderConfirmation: true })).status).toBe(404);
