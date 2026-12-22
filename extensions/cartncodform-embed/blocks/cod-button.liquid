@@ -7,6 +7,12 @@
 {%- comment -%} Phase 140: the seller's Off switch in the app (app-data metafield) hides the button. {%- endcomment -%}
 {%- unless app.metafields.cartncodform.cod_off.value == true -%}
 {%- liquid
+  # Phase 141: text and colours set in the app (COD form design page) win over the block settings.
+  assign ccf_btn = app.metafields.cartncodform.cod_button.value
+  assign ccf_label = ccf_btn.label | default: block.settings.label
+  assign ccf_sold = ccf_btn.soldOutLabel | default: block.settings.sold_out_label
+  assign ccf_bg = ccf_btn.color | default: block.settings.button_color | default: '#111827'
+  assign ccf_fg = ccf_btn.textColor | default: block.settings.text_color | default: '#ffffff'
   assign current = product.selected_or_first_available_variant
   assign cod_price = current.price | divided_by: 100.0
 -%}
@@ -16,9 +22,9 @@
   data-ccf-cod
   data-product-id="{{ product.id }}"
   data-product-title="{{ product.title | escape }}"
-  data-label="{{ block.settings.label | escape }}"
-  data-sold-out-label="{{ block.settings.sold_out_label | escape }}"
-  style="--ccf-cod-bg: {{ block.settings.button_color | default: '#111827' }}; --ccf-cod-fg: {{ block.settings.text_color | default: '#ffffff' }};"
+  data-label="{{ ccf_label | escape }}"
+  data-sold-out-label="{{ ccf_sold | escape }}"
+  style="--ccf-cod-bg: {{ ccf_bg }}; --ccf-cod-fg: {{ ccf_fg }};"
   {{ block.shopify_attributes }}
 >
   <a
@@ -26,7 +32,7 @@
     data-ccf-cod-link
     href="/apps/cartncodform/cod-form?productName={{ product.title | url_param_escape }}&price={{ cod_price }}&productId={{ product.id }}&variantId={{ current.id }}&quantity=1"
     {% unless current.available %}aria-disabled="true"{% endunless %}
-  >{% if current.available %}{{ block.settings.label | escape }}{% else %}{{ block.settings.sold_out_label | escape }}{% endif %}</a>
+  >{% if current.available %}{{ ccf_label | escape }}{% else %}{{ ccf_sold | escape }}{% endif %}</a>
   <script type="application/json" data-ccf-cod-variants>
     [{%- for v in product.variants -%}{%- capture ccf_lbl -%}{%- unless product.has_only_default_variant -%}{%- for o in product.options -%}{{ o }}: {{ v.options[forloop.index0] }}{%- unless forloop.last %} · {% endunless -%}{%- endfor -%}{%- endunless -%}{%- endcapture -%}{"id":{{ v.id | json }},"price":{{ v.price | json }},"available":{{ v.available | json }},"label":{{ ccf_lbl | strip | json }}}{%- unless forloop.last -%},{%- endunless -%}{%- endfor -%}]
   </script>

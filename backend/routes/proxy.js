@@ -13,6 +13,7 @@ const { verifyProxySignature, refreshAccessTokenIfNeeded } = require('../utils/s
 const { refreshStoreCurrency } = require('../utils/storeCurrency');
 const { isAtLimit, newSubscriberBlocked, SUBSCRIBER_LIMIT_BODY } = require('../utils/planUsage');
 const { isCodOff } = require('../utils/codSwitch');
+const { loadDesign, joinLandmark, missingField } = require('../utils/codFormDesign');
 const { getSettings: getPrepaidSettings, offerAllowed: prepaidAllowed, createPrepaidCheckout, resolveProduct } = require('../utils/prepaidOffer');
 const { codOrderMoney } = require('../services/codPricing');
 const { markCodFormSeen } = require('../utils/codFormSeen');
@@ -574,6 +575,11 @@ router.get('/cod-form', async (req, res) => {
     return res.send(codUnavailablePage());
   }
 
+  // Phase 141: the seller's COD form design (words, colours, extra fields).
+  const { design: fd } = await loadDesign(shop);
+  const fdField = (k) => fd.fields[k];
+  const fdLabel = (k, text, optional) => `${text} ${fdField(k).required ? '<span class="req">*</span>' : `<span class="opt">${optional}</span>`}`;
+
   // Load discount config — birthday flags + quantity tiers. Single query, both features.
   const PO_DEFAULT_CONSENT = "We'll use your birthday only to send you a birthday offer.";
   const HEX_RE_PO = /^#[0-9a-fA-F]{6}$/;
@@ -688,6 +694,7 @@ router.get('/cod-form', async (req, res) => {
     postOrderEnabled, birthdayPct, consentText,
     postOrderCopy,
     quantityTiers: qtBoot,
+    design: { buttonText: fd.texts.buttonText, thankYouTitle: fd.texts.thankYouTitle, thankYouText: fd.texts.thankYouText, fields: fd.fields },
   }).replace(/</g, '\\u003c').replace(new RegExp('\u2028', 'g'), '\\u2028').replace(new RegExp('\u2029', 'g'), '\\u2029');
 
   const html = `<!doctype html>
@@ -893,6 +900,8 @@ ${poColors ? `  /* post-order colour overrides */
   @media (max-width: 479px), (pointer: coarse) {
     input, textarea, select, .bday-row select { font-size: 16px; }
   }
+  /* Phase 141: the seller's button colours */
+  #submit-btn { background: ${fd.colors.button}; color: ${fd.colors.buttonText}; }
 </style>
 </head>
 <body>
@@ -901,8 +910,8 @@ ${poColors ? `  /* post-order colour overrides */
     <div class="cod-head">
       <span class="cod-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg></span>
       <div>
-        <h1>Cash on Delivery</h1>
-        <p class="cod-sub">Pay in cash when your order arrives.</p>
+        <h1>${escapeHtml(fd.texts.title)}</h1>
+        <p class="cod-sub">${escapeHtml(fd.texts.subtitle)}</p>
       </div>
     </div>
 
@@ -963,22 +972,24 @@ ${otpIn ? '          <a class="ccf-otp-link" id="ccf-otp-open" href="#" target="
       <div class="ccf-rest" id="ccf-rest">
       <label class="ccf-wa" id="ccf-wa" hidden><input type="checkbox" id="ccf-wa-ok" name="whatsappConsent" value="1" /><span>Message me on WhatsApp about offers and order updates. Reply STOP anytime.</span></label>
 ${otpBoot ? nameField : ''}
-      <label for="ccf-email">Email <span class="opt">(optional, for order updates)</span></label>
+${fdField('email').show ? `      <label for="ccf-email">${fdLabel('email', 'Email', '(optional, for order updates)')}</label>
       <input type="email" id="ccf-email" name="email" placeholder="you@example.com" autocomplete="email" />
-
+` : ''}
       <label for="ccf-address">Full address <span class="req">*</span></label>
-      <textarea id="ccf-address" name="address" rows="3" autocomplete="street-address" placeholder="House no., street, area, landmark"></textarea>
-
+      <textarea id="ccf-address" name="address" rows="3" autocomplete="street-address" placeholder="House no., street, area${fdField('landmark').show ? '' : ', landmark'}"></textarea>
+${fdField('landmark').show ? `      <label for="ccf-landmark">${fdLabel('landmark', 'Landmark', '(optional)')}</label>
+      <input type="text" id="ccf-landmark" name="landmark" maxlength="120" placeholder="Near temple, school, shop…" />
+` : ''}
       <div class="row">
         <div>
           <label for="ccf-pincode">Pincode <span class="req">*</span></label>
           <input type="text" id="ccf-pincode" name="pincode" autocomplete="postal-code" inputmode="numeric" maxlength="7" placeholder="6 digits" />
         </div>
-        <div>
-          <label for="ccf-city">City</label>
+${fdField('city').show ? `        <div>
+          <label for="ccf-city">City${fdField('city').required ? ' <span class="req">*</span>' : ''}</label>
           <input type="text" id="ccf-city" name="city" autocomplete="address-level2" />
         </div>
-      </div>
+` : ''}      </div>
       <div class="pin-hint" id="ccf-pin-hint" aria-live="polite"></div>
 
       <div class="ccf-pc" id="ccf-pc" role="radiogroup" aria-labelledby="ccf-pc-sec" hidden>
@@ -992,7 +1003,7 @@ ${otpBoot ? nameField : ''}
 
       <div class="msg err" id="err" role="alert" style="display:none"></div>
 
-      <button type="submit" id="submit-btn">Place order · Pay on delivery</button>
+      <button type="submit" id="submit-btn">${escapeHtml(fd.texts.buttonText)}</button>
       <ul class="trust">
         <li id="ccf-trust-noadv"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>No advance payment</li>
         <li><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Pay when it arrives</li>
@@ -1347,7 +1358,7 @@ ${otpBoot ? nameField : ''}
   }
   function pcButtonText() {
     if (pcChosen()) btn.textContent = 'Pay ' + ccfMoney(pcAdvance(pcTotal()), true) + ' & place order';
-    else btn.textContent = 'Place order \\u00b7 Pay on delivery';
+    else btn.textContent = (BOOT.design && BOOT.design.buttonText) || 'Place order \\u00b7 Pay on delivery';
     var noAdv = document.getElementById('ccf-trust-noadv');
     if (noAdv) noAdv.hidden = pcChosen();
   }
@@ -1859,6 +1870,12 @@ ${otpBoot ? nameField : ''}
     if (phoneErr) { markField('ccf-phone', phoneErr); return; }
     var pinErr = pincodeProblem(data.get('pincode'));
     if (pinErr) { markField('ccf-pincode', pinErr); return; }
+    // Phase 141: extra fields the seller made a must.
+    var need = [['email', 'ccf-email', 'Please enter your email.'], ['city', 'ccf-city', 'Please enter your city.'], ['landmark', 'ccf-landmark', 'Please enter a landmark.']];
+    for (var ni = 0; ni < need.length; ni++) {
+      var nf = BOOT.design && BOOT.design.fields && BOOT.design.fields[need[ni][0]];
+      if (nf && nf.show && nf.required && !String(data.get(need[ni][0]) || '').trim()) { markField(need[ni][1], need[ni][2]); return; }
+    }
     // Phase 113: OTP due -> verify first, unless the shopper chose to skip (Skip shows when it can't be done).
     if (otpNeeded() && !otpToken && !otpSkipped) {
       showError('Verify your number first: tap ' + otpGetLabel + '.');
@@ -1873,6 +1890,7 @@ ${otpBoot ? nameField : ''}
       address: address,
       email: (data.get('email') || '').trim(),
       city: (data.get('city') || '').trim(),
+      landmark: (data.get('landmark') || '').trim(),
       pincode: (data.get('pincode') || '').trim(),
       quantity: Math.max(1, parseInt(qtyInputEl ? qtyInputEl.value : data.get('quantity'), 10) || 1),
       productName: BOOT.productName,
@@ -1939,9 +1957,9 @@ ${otpBoot ? nameField : ''}
         tick.className = 'tick';
         tick.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
         var h2 = document.createElement('h2');
-        h2.textContent = 'Order placed!';
+        h2.textContent = (BOOT.design && BOOT.design.thankYouTitle) || 'Order placed!';
         var p = document.createElement('p');
-        p.textContent = 'Thank you! We will call or WhatsApp you soon to confirm. Pay in cash when it arrives.';
+        p.textContent = (BOOT.design && BOOT.design.thankYouText) || 'Thank you! We will call or WhatsApp you soon to confirm. Pay in cash when it arrives.';
         ok.appendChild(tick);
         ok.appendChild(h2);
         ok.appendChild(p);
@@ -2172,11 +2190,12 @@ router.post('/cod-order', async (req, res) => {
 
   try {
     const shop = String(req.query.shop || req.body.shopDomain || '').trim().toLowerCase();
+    // Phase 141: the landmark (when the form asks for it) is part of the address the seller sees.
+    const address = req.body.address == null ? req.body.address : joinLandmark(req.body.address, req.body.landmark);
     const {
       name,
       phone,
       email,
-      address,
       city,
       pincode,
       quantity,
@@ -2196,6 +2215,9 @@ router.post('/cod-order', async (req, res) => {
     if (!contact.ok) {
       return res.status(400).json({ success: false, field: contact.field, error: contact.error });
     }
+    // Phase 141: extra fields the seller made a must.
+    const missing = missingField((await loadDesign(shop)).design, req.body);
+    if (missing) return res.status(400).json({ success: false, field: missing.field, error: missing.error });
 
     // Phase 130 — the seller doesn't deliver to this pincode, or takes no cash there (utils/pincodeChecker.js).
     // PAY_ONLINE makes the form offer a Pay online button.

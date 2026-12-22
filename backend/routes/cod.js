@@ -2,6 +2,7 @@ const express = require('express');
 const CodOrder = require('../models/CodOrder');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
 const { isCodOff, setCodOn } = require('../utils/codSwitch');
+const { loadDesign, saveDesign } = require('../utils/codFormDesign');
 
 const router = express.Router();
 
@@ -29,6 +30,29 @@ router.put('/:shopDomain/switch', requireAuth, requireStoreOwner, async (req, re
     return res.json(out);
   } catch (err) {
     console.error('[cod] switch save failed:', err.message);
+    return res.status(500).json({ error: 'Could not save. Please try again.' });
+  }
+});
+
+/**
+ * Phase 141 — GET/PUT /api/cod/:shopDomain/design
+ * The COD form's words, colours and extra fields, and the COD button's text and colours.
+ */
+router.get('/:shopDomain/design', requireAuth, requireStoreOwner, async (req, res) => {
+  const shop = req.params.shopDomain.trim().toLowerCase();
+  return res.json(await loadDesign(shop));
+});
+
+router.put('/:shopDomain/design', requireAuth, requireStoreOwner, async (req, res) => {
+  const shop = req.params.shopDomain.trim().toLowerCase();
+  if (!req.body || typeof req.body.design !== 'object' || !req.body.design) {
+    return res.status(400).json({ error: 'design is required' });
+  }
+  try {
+    const out = await saveDesign(shop, req.body.design);
+    return res.json({ ...out, saved: true });
+  } catch (err) {
+    console.error('[cod] design save failed:', err.message);
     return res.status(500).json({ error: 'Could not save. Please try again.' });
   }
 });
