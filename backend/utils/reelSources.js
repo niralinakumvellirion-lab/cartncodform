@@ -1,7 +1,8 @@
 'use strict';
 
 /**
- * Reel sources (phase 127): a pasted link (Instagram reel or a direct video file) and Instagram Login.
+ * Reel sources (phase 127): a pasted link (Instagram reel or a direct video file) and Connect Instagram
+ * (Instagram API with Unified Login since phase 132).
  * Pure helpers: no database or network.
  */
 
@@ -11,7 +12,6 @@ const { validationError } = require('./reels');
 const IG_HOSTS = ['instagram.com', 'www.instagram.com', 'm.instagram.com'];
 const SHORTCODE_RE = /^[A-Za-z0-9_-]{5,40}$/;
 const VIDEO_EXT_RE = /\.(mp4|mov|webm|m4v)$/i;
-const IG_SCOPE = 'instagram_business_basic';
 const STATE_TTL_MS = 15 * 60 * 1000;
 
 function parseUrl(raw) {
@@ -84,7 +84,7 @@ function classifyLink(raw) {
   throw validationError('Paste an Instagram reel link, or a direct link to a video file (.mp4).', 'url');
 }
 
-// ── Instagram Login ───────────────────────────────────────────────────────
+// ── Connect Instagram ─────────────────────────────────────────────────────
 
 function b64url(buf) {
   return Buffer.from(buf).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
@@ -115,15 +115,28 @@ function verifyState(state, secret, now = Date.now()) {
   }
 }
 
-function instagramAuthUrl({ appId, redirectUri, state }) {
+/**
+ * Meta's Unified Login window. The permissions live in the configuration (configId), not here.
+ * Meta passes `state` back unchanged. prompt=login always offers both Instagram and Facebook.
+ */
+function instagramAuthUrl({ appId, configId, redirectUri, state }) {
   const q = new URLSearchParams({
     client_id: appId,
+    config_id: configId,
     redirect_uri: redirectUri,
     response_type: 'code',
-    scope: IG_SCOPE,
+    display: 'popup',
+    prompt: 'login',
     state,
   });
-  return `https://www.instagram.com/oauth/authorize?${q.toString()}`;
+  return `https://www.facebook.com/dialog/oauth?${q.toString()}`;
+}
+
+/** /me/assigned_instagram_accounts rows -> [{ id, username }]. */
+function sharedAccounts(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .filter((r) => r && /^\d{1,30}$/.test(String(r.id)))
+    .map((r) => ({ id: String(r.id), username: String(r.username || '') }));
 }
 
 /** Instagram media item -> what the admin picker shows. Only videos/reels. */
@@ -141,5 +154,5 @@ function pickerItem(m, importedIds) {
 
 module.exports = {
   parseInstagramReel, isInstagramProfile, directVideoUrl, classifyLink,
-  signState, verifyState, instagramAuthUrl, pickerItem, IG_SCOPE, STATE_TTL_MS,
+  signState, verifyState, instagramAuthUrl, sharedAccounts, pickerItem, STATE_TTL_MS,
 };

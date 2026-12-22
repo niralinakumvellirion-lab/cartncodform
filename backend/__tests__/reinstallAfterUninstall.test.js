@@ -20,6 +20,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const Store = require('../models/Store');
+const InstagramAccount = require('../models/InstagramAccount');
 const shopify = require('../utils/shopify');
 const { recordSubscriptionEvent } = require('../utils/subscriptionEvents');
 const webhooks = require('../routes/webhooks');
@@ -126,4 +127,14 @@ test('an installed store still follows its subscription, and is not set up again
   const res = await fetch(`${base}/api/x/${SHOP}`, { headers: { Authorization: 'Bearer session-token' } });
   expect(await res.json()).toEqual({ token: 'shpat_old', status: 'ACTIVE' });
   expect(shopify.exchangeSessionToken).not.toHaveBeenCalled();
+});
+
+test('uninstall deletes this store’s Instagram account at once (phase 132)', async () => {
+  await InstagramAccount.create([
+    { shopDomain: SHOP, igUserId: '1', accessToken: 'a' },
+    { shopDomain: 'other-shop.myshopify.com', igUserId: '2', accessToken: 'b' },
+  ]);
+  expect((await hook('app-uninstalled', 'app/uninstalled', { shop_domain: SHOP })).status).toBe(200);
+  expect((await InstagramAccount.find().lean()).map((a) => a.shopDomain)).toEqual(['other-shop.myshopify.com']);
+  expect(webhooks.SHOP_REDACT_MODELS).toContain(InstagramAccount);
 });

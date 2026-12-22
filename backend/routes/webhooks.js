@@ -620,6 +620,13 @@ async function handleAppUninstalled(req, res) {
       }
     );
 
+    // The Instagram token may never expire, so it goes now, not with shop/redact 48h later (phase 132).
+    try {
+      await InstagramAccount.deleteOne({ shopDomain });
+    } catch (e) {
+      console.error('[billing] app/uninstalled: Instagram account not deleted:', e.message);
+    }
+
     await recordSubscriptionEvent({
       shopDomain,
       eventType:     'uninstalled',

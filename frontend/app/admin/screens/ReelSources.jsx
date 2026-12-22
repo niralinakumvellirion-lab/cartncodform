@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Badge, Banner, BlockStack, Box, Button, Checkbox, InlineStack, Modal, Spinner, Text, TextField, Thumbnail,
+  Badge, Banner, BlockStack, Box, Button, Checkbox, InlineStack, Modal, Select, Spinner, Text, TextField, Thumbnail,
 } from '@shopify/polaris';
 import { apiGet, apiSend } from '../../../lib/api';
 
@@ -176,7 +176,8 @@ export function LinkReelModal({ open, shop, maxProducts, onClose, onAdded, onPer
 /** Connect Instagram, then pick reels to copy into Shopify Files. */
 export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose, onAdded, onPermission, onPasteLink }) {
   const base = `/api/reels/${encodeURIComponent(shop)}/instagram`;
-  const [status, setStatus] = useState(null); // { configured, connected, username }
+  const [status, setStatus] = useState(null); // { configured, connected, username, accounts }
+  const [account, setAccount] = useState(''); // '' = the first shared account
   const [items, setItems] = useState([]);
   const [after, setAfter] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -186,22 +187,34 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
   const [saving, setSaving] = useState(false);
   const d = useDetails(open);
   const pollRef = useRef(null);
+  const loadRef = useRef(0); // the newest list request; an older answer is dropped
 
   const stopPoll = () => { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; } setWaiting(false); };
 
-  const loadMedia = useCallback(async (cursor) => {
+  // An error that asks to connect Instagram brings the button back ("Check your connection" does not).
+  const showError = useCallback((err) => {
+    setError(err.message);
+    if (/connect (it again|your instagram)/i.test(err.message)) setStatus((s) => (s ? { ...s, connected: false } : s));
+  }, []);
+
+  const loadMedia = useCallback(async (cursor, accountId) => {
+    loadRef.current += 1;
+    const mine = loadRef.current;
+    const q = new URLSearchParams();
+    if (cursor) q.set('after', cursor);
+    if (accountId) q.set('account', accountId);
     setLoading(true);
     try {
-      const data = await apiGet(`${base}/media${cursor ? `?after=${encodeURIComponent(cursor)}` : ''}`);
+      const data = await apiGet(`${base}/media${q.toString() ? `?${q.toString()}` : ''}`);
+      if (mine !== loadRef.current) return;
       setItems((cur) => (cursor ? [...cur, ...(data.items || [])] : (data.items || [])));
       setAfter(data.after || null);
     } catch (err) {
-      setError(err.message);
-      if (/connect/i.test(err.message)) setStatus((s) => (s ? { ...s, connected: false } : s));
+      if (mine === loadRef.current) showError(err);
     } finally {
-      setLoading(false);
+      if (mine === loadRef.current) setLoading(false);
     }
-  }, [base]);
+  }, [base, showError]);
 
   const loadStatus = useCallback(async () => {
     const s = await apiGet(base);
@@ -211,14 +224,14 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
 
   useEffect(() => {
     if (!open) { stopPoll(); return undefined; }
-    setItems([]); setAfter(null); setPicked([]); setError(''); setStatus(null);
+    setItems([]); setAfter(null); setPicked([]); setError(''); setStatus(null); setAccount('');
     loadStatus().then((s) => { if (s.connected) loadMedia(); }).catch((err) => setError(err.message));
     return stopPoll;
   }, [open, loadStatus, loadMedia]);
 
   async function connect() {
     setError('');
-    // Open the window first (inside the click), then point it at Instagram: pop-up blockers allow that.
+    // Open the window first (inside the click), then point it at Meta's login: pop-up blockers allow that.
     const win = typeof window !== 'undefined' ? window.open('', 'ccf-instagram', 'width=520,height=720') : null;
     try {
       const { url } = await apiGet(`${base}/connect-url`);
@@ -228,7 +241,7 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
       setError(err.message);
       return;
     }
-    // Instagram's page cuts the link back to this window, so check every few seconds instead.
+    // Meta's page cuts the link back to this window, so check every few seconds instead.
     stopPoll();
     setWaiting(true);
     let tries = 0;
@@ -236,7 +249,7 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
       tries += 1;
       try {
         const s = await loadStatus();
-        if (s.connected) { stopPoll(); loadMedia(); }
+        if (s.connected) { stopPoll(); setError(''); setAccount(''); loadMedia(); }
       } catch { /* keep waiting */ }
       if (tries >= 60) stopPoll();
     }, 3000);
@@ -252,6 +265,12 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
     }
   }
 
+  function changeAccount(id) {
+    setAccount(id);
+    setItems([]); setAfter(null); setPicked([]); setError('');
+    loadMedia(null, id);
+  }
+
   function toggle(id, on) {
     setPicked((cur) => (on ? [...cur, id].slice(0, MAX_PICK) : cur.filter((x) => x !== id)));
   }
@@ -265,7 +284,7 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
       if (data.reels && data.reels.length) onAdded(data.reels);
       else setError(data.error || 'No reels were added.');
     } catch (err) {
-      setError(err.message);
+      showError(err);
     } finally {
       setSaving(false);
     }
@@ -273,6 +292,17 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
 
   const overRoom = roomLeft !== null && roomLeft !== undefined && picked.length > roomLeft;
   const connected = status && status.connected;
+  const accounts = (status && status.accounts) || [];
+
+  let primaryAction;
+  if (connected) {
+    primaryAction = {
+      content: picked.length ? `Add ${picked.length} reel${picked.length === 1 ? '' : 's'}` : 'Add reels',
+      onAction: importPicked, loading: saving, disabled: !picked.length || overRoom || saving,
+    };
+  } else if (status && status.configured) {
+    primaryAction = { content: 'Connect Instagram', onAction: connect, loading: waiting };
+  }
 
   return (
     <Modal
@@ -280,10 +310,7 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
       onClose={onClose}
       title="Add reels from Instagram"
       large
-      primaryAction={connected ? {
-        content: picked.length ? `Add ${picked.length} reel${picked.length === 1 ? '' : 's'}` : 'Add reels',
-        onAction: importPicked, loading: saving, disabled: !picked.length || overRoom || saving,
-      } : undefined}
+      primaryAction={primaryAction}
       secondaryActions={[{ content: 'Cancel', onAction: onClose }]}
     >
       <Modal.Section>
@@ -300,20 +327,23 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
 
           {status && status.configured && !connected ? (
             <BlockStack gap="300">
-              <Text as="p">Connect your Instagram account to pick your reels. We copy the ones you choose into your Shopify Files, so they play in your store’s own player.</Text>
-              <Text as="p" tone="subdued">Your account must be a Business or Creator account (Instagram app → Settings → Account type). We only read your posts; we never post or change anything.</Text>
               {status.expired ? <Banner tone="warning"><p>Your Instagram connection expired. Connect it again.</p></Banner> : null}
-              <InlineStack gap="300" blockAlign="center">
-                <Button variant="primary" onClick={connect} loading={waiting}>Connect Instagram</Button>
-                {waiting ? <Text as="span" tone="subdued">Finish in the Instagram window…</Text> : null}
-              </InlineStack>
+              <Text as="p">{waiting ? 'Finish in the login window…' : 'Connect your Instagram Business or Creator account.'}</Text>
             </BlockStack>
           ) : null}
 
           {connected ? (
             <BlockStack gap="300">
               <InlineStack align="space-between" blockAlign="center">
-                <Text as="p">Connected as <b>@{status.username || 'instagram'}</b>. Pick up to {MAX_PICK} reels.</Text>
+                {accounts.length > 1 ? (
+                  <Select
+                    label="Instagram account"
+                    labelHidden
+                    options={accounts.map((a) => ({ label: `@${a.username || a.id}`, value: a.id }))}
+                    value={account || accounts[0].id}
+                    onChange={changeAccount}
+                  />
+                ) : <Text as="p">Connected as <b>@{status.username || 'instagram'}</b>. Pick up to {MAX_PICK} reels.</Text>}
                 <Button variant="plain" onClick={disconnect}>Disconnect</Button>
               </InlineStack>
               {overRoom ? <Banner tone="warning"><p>Your plan has room for {roomLeft} more reel{roomLeft === 1 ? '' : 's'}.</p></Banner> : null}
@@ -332,7 +362,7 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
                 ))}
               </div>
               {loading ? <InlineStack align="center"><Spinner size="small" /></InlineStack> : null}
-              {after && !loading ? <Box><Button onClick={() => loadMedia(after)}>Load more</Button></Box> : null}
+              {after && !loading ? <Box><Button onClick={() => loadMedia(after, account)}>Load more</Button></Box> : null}
               {picked.length ? (
                 <ReelDetails {...d} maxProducts={maxProducts} onError={setError} captionHelp="Leave empty to use each reel’s Instagram caption." />
               ) : null}

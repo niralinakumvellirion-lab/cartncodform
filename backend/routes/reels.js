@@ -22,7 +22,6 @@ const Reel = require('../models/Reel');
 const ReelConfig = require('../models/ReelConfig');
 const reelFiles = require('../services/reelFiles');
 const instagram = require('../services/instagram');
-const InstagramAccount = require('../models/InstagramAccount');
 const { classifyLink, pickerItem } = require('../utils/reelSources');
 const {
   reelLimit, canAddReel, checkUpload, sanitizeReelPatch, sanitizeConfig, configWithDefaults, reorderIds,
@@ -205,7 +204,7 @@ router.post('/:shopDomain/from-link', auth, async (req, res) => {
   }
 });
 
-// ── Instagram account (Instagram Login) ────────────────────────────────────
+// ── Instagram account (Connect Instagram, services/instagram.js) ────────────
 router.get('/:shopDomain/instagram', auth, async (req, res) => {
   try {
     return res.json(await instagram.status(req.store.shopDomain));
@@ -229,18 +228,26 @@ router.delete('/:shopDomain/instagram', auth, async (req, res) => {
   }
 });
 
+/** Meta refuses the saved token: forget it, so the screen offers Connect again. The log keeps Meta's code. */
+async function connectionLost(req, res, err) {
+  console.warn('[reels] Instagram connection lost:', err.message);
+  await instagram.disconnect(req.store.shopDomain).catch(() => {});
+  const error = err.expired
+    ? 'Your Instagram connection expired. Connect it again.'
+    : 'Instagram did not let us read this account. Connect it again.';
+  return res.status(409).json({ error, field: 'instagram' });
+}
+
+/** GET /api/reels/:shopDomain/instagram/media?after=&account= (account: one of the shared accounts) */
 router.get('/:shopDomain/instagram/media', auth, async (req, res) => {
   try {
     const shop = req.store.shopDomain;
-    const page = await instagram.listMedia(shop, req.query.after);
+    const page = await instagram.listMedia(shop, { after: req.query.after, account: req.query.account });
     const imported = new Set((await Reel.find({ shopDomain: shop, igMediaId: { $ne: '' } }).select('igMediaId').lean())
       .map((r) => r.igMediaId));
     return res.json({ items: page.items.map((m) => pickerItem(m, imported)).filter(Boolean), after: page.after });
   } catch (err) {
-    if (err && err.expired) {
-      await InstagramAccount.deleteOne({ shopDomain: req.store.shopDomain }).catch(() => {});
-      return res.status(409).json({ error: 'Your Instagram connection expired. Connect it again.', field: 'instagram' });
-    }
+    if (err && (err.expired || err.lostAccess)) return connectionLost(req, res, err);
     return sendError(res, err, 'load your Instagram reels');
   }
 });
@@ -270,6 +277,7 @@ router.post('/:shopDomain/instagram/import', auth, async (req, res) => {
         }));
       } catch (err) {
         if (err && (err.needsPermission || err.notConnected)) throw err;
+        if (err && err.expired && !added.length) throw err;
         console.warn('[reels] Instagram import failed:', err && err.message);
         failed.push({ id, error: 'Could not copy this reel' });
       }
@@ -280,6 +288,7 @@ router.post('/:shopDomain/instagram/import', auth, async (req, res) => {
       ...(added.length ? {} : { error: 'No reels were added.' }),
     });
   } catch (err) {
+    if (err && err.expired) return connectionLost(req, res, err);
     return sendError(res, err, 'import the reels');
   }
 });
