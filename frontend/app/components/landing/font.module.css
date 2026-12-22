@@ -1,0 +1,24 @@
+/* Arial, sized to match each font, so nothing moves while the font files load. The numbers are the ones
+   next/font/google used; next/font/local works out slightly different ones, which would change the width
+   of every text ₹ and → (Instrument Sans has neither, so they are always drawn with this fallback). */
+@font-face {
+  font-family: 'Instrument Sans Fallback';
+  src: local('Arial');
+  ascent-override: 94.42%;
+  descent-override: 24.33%;
+  line-gap-override: 0%;
+  size-adjust: 102.74%;
+}
+
+@font-face {
+  font-family: 'Inter Tight Fallback';
+  src: local('Arial');
+  ascent-override: 100.51%;
+  descent-override: 25.03%;
+  line-gap-override: 0%;
+  size-adjust: 96.39%;
+}
+
+.display {
+  --font-display: var(--font-inter-tight), var(--font-inter-tight-ext);
+}
