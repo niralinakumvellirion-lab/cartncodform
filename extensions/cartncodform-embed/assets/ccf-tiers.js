@@ -1193,14 +1193,41 @@
     // makes one unit of it free while the tier is reached (and never counts it toward a tier).
     // "Buy it now" skips the cart, so it gets no gift.
 
-    function addGiftIfNeeded(qty) {
+    /** Phase 140: Dawn with the cart type "Page": no cart notice or drawer, so its form leaves for /cart after the add. */
+    function leavesForCart(form) {
+      return !!(form && form.closest && form.closest('product-form')) && !document.querySelector('cart-notification, cart-drawer');
+    }
+
+    /**
+     * The theme sends its add inside this same submit event. Its answer is held until `work` is done (4 s at most), so
+     * the page does not leave before the gift is in. `seen` runs when the add goes out, `failed` when it is refused.
+     */
+    function holdThemeAdd(work, seen, failed) {
+      var before = window.fetch;
+      function putBack() { if (window.fetch === held) window.fetch = before; }
+      function held(input) {
+        var answer = before.apply(window, arguments);
+        var url = typeof input === 'string' ? input : (input && (input.url || input.href)) || '';
+        if (!/\/cart\/add(\.js)?(\?|#|$)/.test(url)) return answer;
+        putBack();
+        seen();
+        return answer.then(function (r) {
+          if (!r || !r.ok) { failed(); return r; }
+          var limit = new Promise(function (done) { setTimeout(done, 4000); });
+          return Promise.race([work(), limit]).then(function () { return r; });
+        }, function (err) { failed(); throw err; });
+      }
+      window.fetch = held;
+      setTimeout(putBack, 0);
+    }
+
+    function addGiftIfNeeded(qty, form) {
       var gift = perksFor(qty).gift;
       if (!gift || !/^\d+$/.test(String(gift.variantId || '')) || window.__ccfQtGiftAdding || isSample) return;
       window.__ccfQtGiftAdding = true;
       var giftId = Number(gift.variantId);
-      // Let the theme's own add-to-cart finish first, then check the cart.
-      setTimeout(function () {
-        fetch('/cart.js', { headers: { Accept: 'application/json' } })
+      function addGift() {
+        return fetch('/cart.js', { headers: { Accept: 'application/json' } })
           .then(function (r) { return r.json(); })
           .then(function (cart) {
             var items = (cart && cart.items) || [];
@@ -1221,7 +1248,12 @@
           })
           .catch(function () {})
           .then(function () { window.__ccfQtGiftAdding = false; });
-      }, 1200);
+      }
+      // Let the theme's own add-to-cart finish first, then check the cart.
+      var timer = setTimeout(addGift, 1200);
+      if (leavesForCart(form)) {
+        holdThemeAdd(addGift, function () { clearTimeout(timer); }, function () { window.__ccfQtGiftAdding = false; });
+      }
     }
 
     // One page-wide submit listener, always calling the newest widget (the theme editor re-runs
@@ -1237,7 +1269,7 @@
         submitPicks(qty);
         return;
       }
-      addGiftIfNeeded(qty);
+      addGiftIfNeeded(qty, form);
     };
     if (!window.__ccfQtSubmitBound) {
       window.__ccfQtSubmitBound = true;
