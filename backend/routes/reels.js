@@ -22,7 +22,7 @@ const Reel = require('../models/Reel');
 const ReelConfig = require('../models/ReelConfig');
 const reelFiles = require('../services/reelFiles');
 const instagram = require('../services/instagram');
-const { classifyLink, pickerItem } = require('../utils/reelSources');
+const { classifyLink, parseInstagramReel, pickerItem } = require('../utils/reelSources');
 const {
   reelLimit, canAddReel, checkUpload, sanitizeReelPatch, sanitizeConfig, configWithDefaults, reorderIds,
   cleanProductIds, MAX_PRODUCTS, PAGES,
@@ -62,6 +62,10 @@ function sendError(res, err, what) {
   if (err && err.notConnected) return res.status(409).json({ error: err.message, field: 'instagram' });
   if (err && err.needsPermission) return res.json({ needsPermission: true, error: err.message });
   if (err && err.isValidation) return res.status(400).json({ error: err.message, field: err.field });
+  if (err && err.copyReason) {
+    console.warn('[reels] video copy failed:', err.copyReason, err.detail); // never the link
+    return res.status(400).json({ error: err.message, field: 'url' });
+  }
   console.error(`[reels] ${what} error:`, err && err.message);
   return res.status(500).json({ error: `Could not ${what}. Please try again.` });
 }
@@ -179,7 +183,7 @@ router.post('/:shopDomain', auth, async (req, res) => {
 /**
  * POST /api/reels/:shopDomain/from-link  { url, productIds, pages, caption }
  * An Instagram reel link is shown in Instagram's embedded player (ready at once). A direct video file
- * link (.mp4, Dropbox, Google Drive) is copied into Shopify Files like an upload.
+ * link (.mp4, Dropbox, Google Drive) is copied into Shopify Files (reelFiles.importVideo).
  */
 router.post('/:shopDomain/from-link', auth, async (req, res) => {
   try {
@@ -196,7 +200,7 @@ router.post('/:shopDomain/from-link', auth, async (req, res) => {
       });
       return res.status(201).json({ reel: adminReel(reel) });
     }
-    const { fileId } = await reelFiles.createVideoFile(shop, link.url, patch.caption);
+    const { fileId } = await reelFiles.importVideo(shop, link.url, patch.caption);
     const reel = await addReel(shop, { source: 'link', fileId, status: 'processing', ...patch });
     return res.status(201).json({ reel: adminReel(reel) });
   } catch (err) {
@@ -252,44 +256,50 @@ router.get('/:shopDomain/instagram/media', auth, async (req, res) => {
   }
 });
 
-/** POST /api/reels/:shopDomain/instagram/import { mediaIds: [..], pages, productIds } — copies into Shopify Files. */
+// What the seller reads when a picked reel could not be copied. "Check the link" makes no sense here.
+const IMPORT_FAILED = 'Could not copy this reel. Please try again.';
+
+/**
+ * POST /api/reels/:shopDomain/instagram/import { mediaId, asLink, pages, productIds, caption }
+ * Copies ONE reel into Shopify Files; the admin sends the picked reels one after another, so no request runs long.
+ * Instagram sends no file for some reels (mostly those with its music): the answer is then { noFile, error }, and
+ * the same call with asLink: true adds the reel by its link, played in Instagram's own player.
+ */
 router.post('/:shopDomain/instagram/import', auth, async (req, res) => {
   try {
     const shop = req.store.shopDomain;
     const b = req.body || {};
-    const ids = [...new Set((Array.isArray(b.mediaIds) ? b.mediaIds : []).map(String))].filter((id) => /^\d{1,30}$/.test(id)).slice(0, 10);
-    if (!ids.length) return res.status(400).json({ error: 'Pick at least one reel.', field: 'mediaIds' });
-    if (!(await roomFor(req.store, ids.length))) return res.status(409).json({ error: LIMIT_ERROR(req.store), field: 'limit' });
+    const id = String(b.mediaId || '');
+    if (!/^\d{1,30}$/.test(id)) return res.status(400).json({ error: 'Pick a reel.', field: 'mediaId' });
+    if (!(await roomFor(req.store))) return res.status(409).json({ error: LIMIT_ERROR(req.store), field: 'limit' });
     const patch = sellerFields(b);
-    const added = [];
-    const failed = [];
-    for (const id of ids) {
-      const dup = await Reel.findOne({ shopDomain: shop, igMediaId: id }).select('_id').lean();
-      if (dup) { failed.push({ id, error: 'Already in your list' }); continue; }
-      try {
-        const m = await instagram.getMedia(shop, id);
-        if (!m || m.media_type !== 'VIDEO' || !m.media_url) { failed.push({ id, error: 'Not a video' }); continue; }
-        const caption = patch.caption || String(m.caption || '').split('\n')[0].slice(0, 120);
-        const { fileId } = await reelFiles.createVideoFile(shop, m.media_url, caption);
-        added.push(await addReel(shop, {
-          source: 'instagram', fileId, status: 'processing', igMediaId: id, permalink: m.permalink || '',
-          posterUrl: m.thumbnail_url || '', ...patch, caption,
-        }));
-      } catch (err) {
-        if (err && (err.needsPermission || err.notConnected)) throw err;
-        if (err && err.expired && !added.length) throw err;
-        console.warn('[reels] Instagram import failed:', err && err.message);
-        failed.push({ id, error: 'Could not copy this reel' });
-      }
+    const m = await instagram.getMedia(shop, id);
+    const link = parseInstagramReel(m.permalink);
+    const same = [{ igMediaId: id }, ...(b.asLink === true && link ? [{ embedUrl: link.embedUrl }] : [])];
+    if (await Reel.exists({ shopDomain: shop, $or: same })) {
+      return res.status(409).json({ error: 'This reel is already in your list.', field: 'mediaId' });
     }
-    return res.status(added.length ? 201 : 400).json({
-      reels: added.map((r) => adminReel(r)),
-      failed,
-      ...(added.length ? {} : { error: 'No reels were added.' }),
+    if (m.media_type !== 'VIDEO') return res.status(400).json({ error: 'This post is not a video.', field: 'mediaId' });
+    const fields = { igMediaId: id, ...patch, caption: patch.caption || String(m.caption || '').split('\n')[0].slice(0, 120) };
+    if (b.asLink === true && link) {
+      const reel = await addReel(shop, {
+        source: 'embed', status: 'ready', embedUrl: link.embedUrl, permalink: link.permalink, ...fields,
+      });
+      return res.status(201).json({ reel: adminReel(reel) });
+    }
+    if (!m.media_url) {
+      const error = 'Instagram gave no video file, often due to its music.';
+      return link ? res.json({ noFile: true, error }) : res.status(400).json({ error, field: 'mediaId' });
+    }
+    const { fileId } = await reelFiles.importVideo(shop, m.media_url, fields.caption);
+    const reel = await addReel(shop, {
+      source: 'instagram', fileId, status: 'processing', permalink: m.permalink || '', posterUrl: m.thumbnail_url || '', ...fields,
     });
+    return res.status(201).json({ reel: adminReel(reel) });
   } catch (err) {
     if (err && err.expired) return connectionLost(req, res, err);
-    return sendError(res, err, 'import the reels');
+    if (err && ['link', 'unreachable'].includes(err.copyReason)) err.message = IMPORT_FAILED;
+    return sendError(res, err, 'copy this reel');
   }
 });
 

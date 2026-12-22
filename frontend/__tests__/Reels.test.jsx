@@ -7,6 +7,7 @@ import { AppProvider } from '@shopify/polaris';
 import en from '@shopify/polaris/locales/en.json';
 import { apiGet, apiSend } from '../../../lib/api';
 import ReelsScreen, { fileProblem } from '../app/admin/screens/Reels';
+import { failText } from '../app/admin/screens/ReelSources';
 
 const SHOP = 's.myshopify.com';
 const REEL = {
@@ -150,7 +151,7 @@ describe('phase 127: link and Instagram', () => {
     await within(dialog).findByText('Silk saree');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add reel' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/reels/${SHOP}/from-link`, 'POST',
-      { url: 'https://www.instagram.com/reel/ABCDE12/', productIds: ['7'], pages: ['home', 'product'], caption: '' }));
+      { url: 'https://www.instagram.com/reel/ABCDE12/', productIds: ['7'], pages: ['home', 'product'], caption: '' }, 120000));
     expect(await screen.findByText('Instagram link')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View on Instagram' })).toBeInTheDocument();
   });
@@ -175,7 +176,7 @@ describe('phase 127: link and Instagram', () => {
       ], after: null });
       return Promise.resolve(LIST);
     });
-    apiSend.mockResolvedValue({ reels: [{ ...REEL, id: 'r11', source: 'instagram', status: 'processing', caption: 'Diwali drop' }], failed: [] });
+    apiSend.mockResolvedValue({ reel: { ...REEL, id: 'r11', source: 'instagram', status: 'processing', caption: 'Diwali drop' } });
     show();
     await screen.findByText('Linen kurta');
     fireEvent.click(screen.getAllByRole('button', { name: 'Add reel' })[0]);
@@ -186,8 +187,9 @@ describe('phase 127: link and Instagram', () => {
     fireEvent.click(within(dialog).getByLabelText('Add'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add 1 reel' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/reels/${SHOP}/instagram/import`, 'POST',
-      { mediaIds: ['11'], productIds: [], pages: ['home', 'product'], caption: '' }));
+      { mediaId: '11', productIds: [], pages: ['home', 'product'], caption: '' }, 120000));
     expect(await screen.findByText('From Instagram')).toBeInTheDocument();
+    expect(screen.getByText('1 reel added from Instagram.')).toBeInTheDocument();
   });
 
   test('Instagram not connected shows Connect; not set up offers paste a link', async () => {
@@ -267,6 +269,81 @@ describe('phase 132: Connect Instagram', () => {
     const dialog = await openInstagram();
     expect(await within(dialog).findByRole('button', { name: 'Connect Instagram' })).toBeInTheDocument();
     expect(within(dialog).getByText(/connection expired/)).toBeInTheDocument();
+  });
+
+  describe('phase 134: reels are copied one by one', () => {
+    const IMPORT = `/api/reels/${SHOP}/instagram/import`;
+    const NO_FILE = 'Instagram gave no video file, often due to its music.';
+    const added = (id) => ({ reel: { ...REEL, id: `r${id}`, source: 'instagram', status: 'processing', caption: `Reel ${id}` } });
+    async function pickThree() {
+      apiGet.mockImplementation((path) => {
+        if (path.endsWith('/instagram')) return Promise.resolve({ configured: true, connected: true, username: 'mystore', accounts: [{ id: '99', username: 'mystore' }] });
+        if (path.includes('/instagram/media')) return Promise.resolve({ items: [media('11', 'One'), media('12', 'Two'), media('13', 'Three')], after: null });
+        return Promise.resolve({ ...LIST, limit: 25 });
+      });
+      const dialog = await openInstagram();
+      (await within(dialog).findAllByLabelText('Add')).forEach((box) => fireEvent.click(box));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Add 3 reels' }));
+      return dialog;
+    }
+    const sentIds = () => apiSend.mock.calls.filter((c) => c[0] === IMPORT).map((c) => c[2].mediaId);
+
+    test('one request at a time, with its place in the row on the button', async () => {
+      const finish = [];
+      apiSend.mockImplementation((_p, _m, b) => new Promise((r) => { finish.push(() => r(added(b.mediaId))); }));
+      const dialog = await pickThree();
+      expect(await within(dialog).findByRole('button', { name: 'Adding 1 of 3…' })).toHaveAttribute('aria-disabled', 'true');
+      expect(sentIds()).toEqual(['11']);
+      finish[0]();
+      await within(dialog).findByRole('button', { name: 'Adding 2 of 3…' });
+      expect(within(dialog).getByText('Added')).toBeInTheDocument();
+      finish[1]();
+      await within(dialog).findByRole('button', { name: 'Adding 3 of 3…' });
+      finish[2]();
+      expect(await screen.findByText('3 reels added from Instagram.')).toBeInTheDocument();
+      expect(sentIds()).toEqual(['11', '12', '13']);
+    });
+
+    test('shows why some were not added and offers their links', async () => {
+      apiSend.mockImplementation((_p, _m, b) => {
+        if (b.asLink) return Promise.resolve({ reel: { ...REEL, id: 'r12', source: 'embed', permalink: 'https://www.instagram.com/reel/ABCDE12/' } });
+        if (b.mediaId === '12') return Promise.resolve({ noFile: true, error: NO_FILE });
+        if (b.mediaId === '13') return Promise.reject(new Error('The video is over 100 MB. Use a shorter or smaller video.'));
+        return Promise.resolve(added(b.mediaId));
+      });
+      const dialog = await pickThree();
+      expect(await within(dialog).findByText(`2 of 3 not added. ${NO_FILE} The video is over 100 MB. Use a shorter or smaller video.`)).toBeInTheDocument();
+      expect(within(dialog).getByRole('button', { name: 'Add 2 reels' })).toBeInTheDocument(); // both stay picked
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Add it by link' }));
+      await waitFor(() => expect(apiSend).toHaveBeenLastCalledWith(IMPORT, 'POST',
+        { mediaId: '12', asLink: true, productIds: [], pages: ['home', 'product'], caption: '' }, 120000));
+      expect(await screen.findByText('1 reel added from Instagram.')).toBeInTheDocument();
+      expect(screen.getByText('Instagram link')).toBeInTheDocument();
+    });
+
+    test('one reel: just the reason', () => {
+      expect(failText([{ error: NO_FILE }], 1)).toBe(NO_FILE);
+      expect(failText([{ error: 'A.' }, { error: 'A.' }], 4)).toBe('2 of 4 not added. A.');
+    });
+
+    test('a lost connection or a full plan stops the rest', async () => {
+      apiSend.mockRejectedValue(Object.assign(new Error('Your Instagram connection expired. Connect it again.'), { field: 'instagram' }));
+      const dialog = await pickThree();
+      expect(await within(dialog).findByRole('button', { name: 'Connect Instagram' })).toBeInTheDocument();
+      expect(sentIds()).toEqual(['11']);
+    });
+
+    test('closing the window stops after the reel being copied, which is still listed', async () => {
+      let finish;
+      apiSend.mockImplementation((_p, _m, b) => new Promise((r) => { finish = () => r(added(b.mediaId)); }));
+      const dialog = await pickThree();
+      await within(dialog).findByRole('button', { name: 'Adding 1 of 3…' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      finish();
+      expect(await screen.findByText('From Instagram')).toBeInTheDocument();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(sentIds()).toEqual(['11']);
+    });
   });
 });
 

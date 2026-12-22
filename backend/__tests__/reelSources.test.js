@@ -9,7 +9,7 @@ jest.mock('../middleware/requireOwner', () => {
   return { ...actual, requireAuth: (req, _res, next) => { req.shopDomain = req.get('X-Test-Token-Shop'); next(); } };
 });
 jest.mock('../services/reelFiles', () => ({
-  createUploadTarget: jest.fn(), createVideoFile: jest.fn(), videoStatus: jest.fn(), deleteFile: jest.fn(),
+  createUploadTarget: jest.fn(), createVideoFile: jest.fn(), importVideo: jest.fn(), videoStatus: jest.fn(), deleteFile: jest.fn(),
   productsForReels: jest.fn(() => Promise.resolve(new Map())),
 }));
 
@@ -24,6 +24,7 @@ const InstagramAccount = require('../models/InstagramAccount');
 const reelFiles = require('../services/reelFiles');
 const src = require('../utils/reelSources');
 const { safeText } = require('../services/instagram');
+const { copyError } = require('../utils/safeDownload');
 const { redactUrl } = require('../utils/redactUrl');
 const { publicReel } = require('../utils/reels');
 
@@ -186,17 +187,18 @@ describe('routes', () => {
     const r = await call('POST', `/api/reels/${SHOP}/from-link`, { body: { url: 'https://www.instagram.com/reel/ABCDE12/?igsh=1', productIds: ['5'] } });
     expect(r.status).toBe(201);
     expect(r.body.reel).toMatchObject({ source: 'embed', status: 'ready', embedUrl: 'https://www.instagram.com/reel/ABCDE12/embed/', productIds: ['5'], pages: ['home', 'product'] });
-    expect(reelFiles.createVideoFile).not.toHaveBeenCalled();
+    expect(reelFiles.importVideo).not.toHaveBeenCalled();
     const again = await call('POST', `/api/reels/${SHOP}/from-link`, { body: { url: 'instagram.com/p/ABCDE12' } });
     expect(again.status).toBe(409);
   });
 
   test('paste a video file link: copied into Shopify Files', async () => {
-    reelFiles.createVideoFile.mockResolvedValue({ fileId: 'gid://shopify/Video/3' });
+    reelFiles.importVideo.mockResolvedValue({ fileId: 'gid://shopify/Video/3' });
     const r = await call('POST', `/api/reels/${SHOP}/from-link`, { body: { url: 'https://www.dropbox.com/s/a/r.mp4?dl=0', caption: 'Hi' } });
     expect(r.status).toBe(201);
     expect(r.body.reel).toMatchObject({ source: 'link', status: 'processing' });
-    expect(reelFiles.createVideoFile).toHaveBeenCalledWith(SHOP, 'https://www.dropbox.com/s/a/r.mp4?raw=1', 'Hi');
+    expect(reelFiles.importVideo).toHaveBeenCalledWith(SHOP, 'https://www.dropbox.com/s/a/r.mp4?raw=1', 'Hi');
+    expect(reelFiles.createVideoFile).not.toHaveBeenCalled();
   });
 
   test('bad links and the plan limit are refused', async () => {
@@ -422,33 +424,81 @@ describe('routes', () => {
   test('import with a revoked token asks to connect again', async () => {
     await InstagramAccount.create({ shopDomain: SHOP, igUserId: '99', accessToken: 'tok' });
     fakeInstagram(() => ({ status: 400, json: { error: { code: 190 } } }));
-    const r = await call('POST', `/api/reels/${SHOP}/instagram/import`, { body: { mediaIds: ['3', '4'] } });
+    const r = await call('POST', `/api/reels/${SHOP}/instagram/import`, { body: { mediaId: '3' } });
     expect(r.status).toBe(409);
     expect(r.body.error).toMatch(/Connect it again/);
     expect(igCalls).toHaveLength(1);
     expect(await InstagramAccount.countDocuments()).toBe(0);
   });
 
-  test('import copies picked reels into Shopify Files and skips repeats', async () => {
-    await InstagramAccount.create({ shopDomain: SHOP, igUserId: '99', username: 'mystore', accessToken: 'tok', expiresAt: new Date(Date.now() + 30 * 864e5) });
-    await Reel.create({ shopDomain: SHOP, source: 'instagram', fileId: 'f', igMediaId: '2' });
-    fakeInstagram((u) => (u.includes('/3?')
-      ? { json: { id: '3', media_type: 'VIDEO', media_url: 'https://scontent.cdninstagram.com/v.mp4', caption: 'Festive drop\n#saree', permalink: 'p3', thumbnail_url: 't3' } }
-      : { json: { id: '4', media_type: 'IMAGE', media_url: 'https://x.jpg' } }));
-    reelFiles.createVideoFile.mockResolvedValue({ fileId: 'gid://shopify/Video/8' });
-    const r = await call('POST', `/api/reels/${SHOP}/instagram/import`, { body: { mediaIds: ['2', '3', '4', 'x'], productIds: ['9'] } });
-    expect(r.status).toBe(201);
-    expect(r.body.reels).toHaveLength(1);
-    expect(r.body.reels[0]).toMatchObject({ source: 'instagram', status: 'processing', caption: 'Festive drop', productIds: ['9'], posterUrl: 't3' });
-    expect(r.body.failed.map((f) => f.id)).toEqual(['2', '4']);
-    expect(reelFiles.createVideoFile).toHaveBeenCalledWith(SHOP, 'https://scontent.cdninstagram.com/v.mp4', 'Festive drop');
-  });
+  describe('import one reel', () => {
+    const VIDEO = { id: '3', media_type: 'VIDEO', media_url: 'https://scontent.cdninstagram.com/v.mp4?sig=secret', caption: 'Festive drop\n#saree', permalink: 'https://www.instagram.com/reel/ABCDE12/', thumbnail_url: 't3' };
+    const add = (body) => call('POST', `/api/reels/${SHOP}/instagram/import`, { body });
+    let warn;
+    beforeEach(async () => {
+      warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      await InstagramAccount.create({ shopDomain: SHOP, igUserId: '99', username: 'mystore', accessToken: 'tok' });
+    });
+    afterEach(() => warn.mockRestore());
 
-  test('import respects the plan limit for the whole batch', async () => {
-    await InstagramAccount.create({ shopDomain: SHOP, igUserId: '99', accessToken: 'tok' });
-    for (let i = 0; i < 4; i++) await Reel.create({ shopDomain: SHOP, source: 'embed', status: 'ready', embedUrl: `e${i}` });
-    const r = await call('POST', `/api/reels/${SHOP}/instagram/import`, { body: { mediaIds: ['1', '2'] } });
-    expect(r.status).toBe(409);
+    test('copies it into Shopify Files with Instagram’s caption', async () => {
+      fakeInstagram(() => ({ json: VIDEO }));
+      reelFiles.importVideo.mockResolvedValue({ fileId: 'gid://shopify/Video/8' });
+      const r = await add({ mediaId: '3', productIds: ['9'] });
+      expect(r.status).toBe(201);
+      expect(r.body.reel).toMatchObject({ source: 'instagram', status: 'processing', caption: 'Festive drop', productIds: ['9'], posterUrl: 't3' });
+      expect(reelFiles.importVideo).toHaveBeenCalledWith(SHOP, VIDEO.media_url, 'Festive drop');
+      expect(reelFiles.createVideoFile).not.toHaveBeenCalled();
+      expect((await add({ mediaId: '3' })).body.error).toBe('This reel is already in your list.');
+      expect(await Reel.countDocuments()).toBe(1);
+    });
+
+    test('no video file (Instagram music): says so, then adds it by its link', async () => {
+      const { media_url: _gone, ...noUrl } = VIDEO;
+      fakeInstagram(() => ({ json: noUrl }));
+      const r = await add({ mediaId: '3' });
+      expect(r.status).toBe(200);
+      expect(r.body).toEqual({ noFile: true, error: 'Instagram gave no video file, often due to its music.' });
+      expect(await Reel.countDocuments()).toBe(0);
+      const l = await add({ mediaId: '3', asLink: true, productIds: ['9'] });
+      expect(l.status).toBe(201);
+      expect(l.body.reel).toMatchObject({ source: 'embed', status: 'ready', embedUrl: 'https://www.instagram.com/reel/ABCDE12/embed/', caption: 'Festive drop', productIds: ['9'] });
+      expect((await add({ mediaId: '3', asLink: true })).status).toBe(409);
+      expect(reelFiles.importVideo).not.toHaveBeenCalled();
+    });
+
+    test('by link: a reel already pasted as a link is not added twice', async () => {
+      await Reel.create({ shopDomain: SHOP, source: 'embed', status: 'ready', embedUrl: 'https://www.instagram.com/reel/ABCDE12/embed/' });
+      fakeInstagram(() => ({ json: { ...VIDEO, media_url: undefined } }));
+      expect((await add({ mediaId: '3', asLink: true })).status).toBe(409);
+    });
+
+    test.each([
+      ['tooBig', 'The video is over 100 MB. Use a shorter or smaller video.'],
+      ['timeout', 'The video took too long to copy. Try again, or use a smaller video.'],
+      ['link', 'Could not copy this reel. Please try again.'], // never "check that it is public"
+    ])('the real reason is shown, and the link is never logged: %s', async (reason, text) => {
+      fakeInstagram(() => ({ json: VIDEO }));
+      reelFiles.importVideo.mockRejectedValue(copyError(reason, 'HTTP 403'));
+      const r = await add({ mediaId: '3' });
+      expect(r.status).toBe(400);
+      expect(r.body.error).toBe(text);
+      expect(JSON.stringify(warn.mock.calls)).toContain(reason);
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/cdninstagram|secret/);
+      expect(await Reel.countDocuments()).toBe(0);
+    });
+
+    test('a photo, a bad id and a full plan are refused', async () => {
+      fakeInstagram(() => ({ json: { id: '4', media_type: 'IMAGE', media_url: 'https://x.jpg', permalink: 'p' } }));
+      expect((await add({ mediaId: '4' })).body.error).toBe('This post is not a video.');
+      expect((await add({ mediaId: 'x' })).status).toBe(400);
+      expect((await add({ mediaIds: ['4'] })).status).toBe(400);
+      for (let i = 0; i < 5; i++) await Reel.create({ shopDomain: SHOP, source: 'embed', status: 'ready', embedUrl: `e${i}` });
+      const r = await add({ mediaId: '4' });
+      expect(r.status).toBe(409);
+      expect(r.body.field).toBe('limit');
+      expect(reelFiles.importVideo).not.toHaveBeenCalled();
+    });
   });
 
   test('disconnect removes only this store’s account', async () => {

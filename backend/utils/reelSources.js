@@ -51,7 +51,7 @@ function isInstagramProfile(raw) {
 }
 
 /**
- * A direct video file link Shopify can download, or null. Dropbox share links are switched to the raw
+ * A direct video file link we can copy, or null. Dropbox share links are switched to the raw
  * file; Google Drive "file/d/<id>" links to the download link.
  */
 function directVideoUrl(raw) {

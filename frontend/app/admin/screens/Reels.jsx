@@ -449,7 +449,8 @@ export default function ReelsScreen({ shop }) {
         onClose={() => setAddMode('')}
         onPermission={() => { setAddMode(''); setNeedsPermission(true); }}
         onPasteLink={() => setAddMode('link')}
-        onAdded={(list) => reelsAdded(list, `${list.length} reel${list.length === 1 ? '' : 's'} added from Instagram. Shopify is getting ${list.length === 1 ? 'it' : 'them'} ready.`)}
+        onAdded={(reel) => setReels((cur) => [...cur, reel])}
+        onDone={(n) => reelsAdded([], `${n} reel${n === 1 ? '' : 's'} added from Instagram.`)}
       />
 
       <input ref={fileRef} type="file" accept="video/mp4,video/quicktime,video/webm" style={{ display: 'none' }}
