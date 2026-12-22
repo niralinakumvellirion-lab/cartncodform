@@ -47,6 +47,8 @@ const ComplianceRequest = require('../models/ComplianceRequest');
 const SizeFinderConfig = require('../models/SizeFinderConfig');
 const StickyCartConfig = require('../models/StickyCartConfig');
 const PincodeCheckerConfig = require('../models/PincodeCheckerConfig');
+const OrderTrackingConfig = require('../models/OrderTrackingConfig');
+const OrderTrackingLimit = require('../models/OrderTrackingLimit');
 const Reel = require('../models/Reel');
 const ReelConfig = require('../models/ReelConfig');
 const InstagramAccount = require('../models/InstagramAccount');
@@ -87,6 +89,8 @@ const SHOP_REDACT_MODELS = [
   PrepaidOffer,
   PartialCod,
   PincodeCheckerConfig,
+  OrderTrackingConfig,
+  OrderTrackingLimit,
   AdvanceCheckout,
   CodOtp,
   CodOtpInbox,

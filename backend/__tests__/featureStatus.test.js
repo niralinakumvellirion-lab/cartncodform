@@ -14,11 +14,11 @@ describe('featureStatus.statusFromDocs', () => {
       otp: { enabled: true }, prepaid: { enabled: true }, partial: { enabled: false }, fake: { enabled: false },
       discount: { emailDiscount: { enabled: true }, birthdayDiscount: { enabled: true } },
       whatsapp: { status: 'connected' }, automation: { enabled: false }, game: { enabled: true },
-      sticky: { enabled: true }, size: { enabled: false }, restock: { enabled: true }, priceDrop: { enabled: true }, reviews: { enabled: false }, pincode: { enabled: true },
+      sticky: { enabled: true }, size: { enabled: false }, restock: { enabled: true }, priceDrop: { enabled: true }, reviews: { enabled: false }, pincode: { enabled: true }, tracking: { enabled: true },
     });
     expect(s).toMatchObject({ cod: true, popup: false, otp: true, prepaid: true, partial: false, fake: false,
       popupoffer: true, birthday: true, upsell: false, whatsapp: true, automation: false, playwin: true,
-      sticky: true, size: false, bis: true, pricedrop: true, reviews: false, pincode: true });
+      sticky: true, size: false, bis: true, pricedrop: true, reviews: false, pincode: true, tracking: true });
   });
 
   test('upsell is on with an active offer or the quantity tiers', () => {
