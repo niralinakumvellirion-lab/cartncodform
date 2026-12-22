@@ -5,9 +5,12 @@ import AppIcon from './AppIcon';
 import Icon from './icons';
 import { GROUPS, ALL_APPS } from './content';
 
-// The 18 apps, short enough to fit one stacked card: each tile is the app's name and the separate app it
-// replaces. What each one does opens in a sheet: from the button under the apps, or from any app itself,
-// which opens the sheet at that app.
+// Every app, short enough to fit one stacked card: each tile is the app's name and the separate app it
+// replaces. What each one does opens in a sheet: from the "See what each app does" button, or from any app
+// itself, which opens the sheet at that app.
+
+// Five tiles in a row on desktop. When one cell is left over, the button fills it; otherwise it sits under the grid.
+const BUTTON_IN_GRID = ALL_APPS.length % 5 === 4;
 
 const slug = (name) => `app-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
@@ -41,7 +44,7 @@ export default function AppsDirectory() {
   return (
     <>
       {/* Desktop and tablet: one tile per app */}
-      <ul data-apps-grid="" className="mt-10 hidden overflow-hidden rounded-2xl border border-stone-200 bg-stone-200 sm:grid sm:grid-cols-3 sm:gap-px lg:mt-12 lg:grid-cols-6">
+      <ul data-apps-grid="" className="mt-10 hidden overflow-hidden rounded-2xl border border-stone-200 bg-stone-200 sm:grid sm:grid-cols-3 sm:gap-px lg:mt-12 lg:grid-cols-5">
         {ALL_APPS.map((a) => (
           <li key={a.name} className="bg-white">
             <button
@@ -59,6 +62,18 @@ export default function AppsDirectory() {
             </button>
           </li>
         ))}
+        {BUTTON_IN_GRID && (
+          <li data-apps-more="" className="bg-white sm:col-span-2 lg:col-span-1">
+            <button
+              type="button"
+              onClick={() => open(null)}
+              className="flex h-full w-full items-center justify-between gap-3 p-5 text-left text-[15px] font-semibold leading-snug text-[#0B0B12] transition-colors hover:bg-stone-50"
+            >
+              See what each app does
+              <Icon name="arrow" className="h-5 w-5 shrink-0" />
+            </button>
+          </li>
+        )}
       </ul>
 
       {/* Phone: one line per app, by group */}
@@ -86,7 +101,7 @@ export default function AppsDirectory() {
       <button
         type="button"
         onClick={() => open(null)}
-        className="mt-6 inline-flex h-11 items-center gap-2 rounded-full border border-stone-300 px-5 text-[14px] font-medium text-[#0B0B12] transition-colors hover:bg-stone-50 lg:mt-8"
+        className={`mt-6 inline-flex h-11 items-center gap-2 rounded-full border border-stone-300 px-5 text-[14px] font-medium text-[#0B0B12] transition-colors hover:bg-stone-50 lg:mt-8 ${BUTTON_IN_GRID ? 'sm:hidden' : ''}`}
       >
         See what each app does
         <Icon name="arrow" className="h-4 w-4" />

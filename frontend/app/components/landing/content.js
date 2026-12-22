@@ -74,9 +74,11 @@ export const GROUPS = [
   },
   {
     key: 'store',
-    name: 'Product page',
+    name: 'Store pages',
     color: '#C2410C',
     apps: [
+      // backend/routes/reels.js, reelsProxy.js, blocks/reels.liquid, assets/ccf-reels.js (home and product pages)
+      { icon: 'reels', name: 'Shoppable reels', line: 'Product videos with an add to cart button', replaces: 'a shoppable video app' },
       // utils/sizeFinder.js
       { icon: 'size', name: 'Size finder', line: 'Height, weight and build, with try-on photos', replaces: 'a size chart app' },
       // routes/reviews.js
