@@ -173,6 +173,7 @@ app.use('/api/cod-otp', require('./routes/codOtp')); // Phase 113: phone OTP + s
 app.use('/api/fake-order-check', require('./routes/fakeOrderCheck')); // Phase 117: refused / fake COD orders
 app.use('/api/feature-status', require('./routes/featureStatus')); // Phase 123: Features page On/Off
 app.use('/api/play-win', require('./routes/playWin'));
+app.use('/api/reels', require('./routes/reels')); // Phase 126: shoppable reels
 // requireAuth-protected admin endpoint (Phase 2 attribution activity) — no
 // rate limiter, matching /api/profiles and /api/discounts above: those
 // limiters are reserved for the public, unauthenticated storefront routes.
@@ -208,6 +209,7 @@ app.use('/apps/cartncodform/restock', require('./routes/restockProxy'));
 app.use('/apps/cartncodform/price-drop', require('./routes/priceDropProxy'));
 app.use('/apps/cartncodform/game', require('./routes/playWinProxy'));
 app.use('/apps/cartncodform/sticky-cart', require('./routes/stickyCartProxy'));
+app.use('/apps/cartncodform/reels', require('./routes/reelsProxy'));
 app.use('/apps/cartncodform', proxyRouter);
 app.use('/api/size-finder', require('./routes/sizeFinder'));
 app.use('/api/restock', require('./routes/restock'));

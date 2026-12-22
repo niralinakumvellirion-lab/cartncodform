@@ -33,3 +33,11 @@ export function activateEmbedUrl(shop, handle = 'push-notifications', apiKey = s
   if (!apiKey || !handle) return `${base}?context=apps`;
   return `${base}?context=apps&activateAppId=${encodeURIComponent(`${apiKey}/${handle}`)}`;
 }
+
+/** Theme editor on the home page with the app block added as a new section (or just the home page). */
+export function addHomeBlockUrl(shop, handle, apiKey = shopifyApiKey()) {
+  const base = editorBase(shop);
+  if (!base) return '';
+  if (!apiKey || !handle) return `${base}?template=index`;
+  return `${base}?template=index&addAppBlockId=${encodeURIComponent(`${apiKey}/${handle}`)}&target=newAppsSection`;
+}

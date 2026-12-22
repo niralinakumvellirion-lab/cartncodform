@@ -1,0 +1,429 @@
+/* ccf-reels.js — Shoppable reels (phase 126), ShopiReachBoost AI.
+   Reads ready reels from GET /apps/cartncodform/reels?page=home|product&productId=… and shows them as
+   Stories (round bubbles) or a Carousel (tall cards that play muted when on screen). A tap opens a
+   full-screen player: swipe or arrow keys for the next reel, the tagged products with a size picker and
+   Add to cart (/cart/add.js). Counters: POST /apps/cartncodform/reels/event { reelId, type: view|tap|cart }.
+   No libraries; videos load only when needed. All text goes in with textContent. */
+(function () {
+  'use strict';
+
+  var PROXY = '/apps/cartncodform/reels';
+  var seen = {};
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function money(amount, currency, locale) {
+    var n = Number(amount);
+    if (!isFinite(n)) return '';
+    try {
+      return new Intl.NumberFormat(locale || undefined, { style: 'currency', currency: currency || 'INR', maximumFractionDigits: n % 1 ? 2 : 0 }).format(n);
+    } catch (e) {
+      return (currency || '') + ' ' + n.toFixed(2);
+    }
+  }
+
+  function sendEvent(reelId, type) {
+    if (type === 'view') {
+      if (seen[reelId]) return;
+      seen[reelId] = true;
+    }
+    try {
+      fetch(PROXY + '/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reelId: reelId, type: type }),
+        keepalive: true,
+      }).catch(function () {});
+    } catch (e) { /* ignore */ }
+  }
+
+  function injectStyles() {
+    if (document.getElementById('ccf-reels-styles')) return;
+    var s = document.createElement('style');
+    s.id = 'ccf-reels-styles';
+    s.textContent = [
+      '.ccf-rl,.ccf-rl *,.ccf-rp,.ccf-rp *{box-sizing:border-box}',
+      '.ccf-rl{font-family:inherit;color:inherit}',
+      '.ccf-rl-title{font-size:1.15em;font-weight:600;margin:0 0 12px}',
+      '.ccf-rl-row{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none}',
+      '.ccf-rl-row::-webkit-scrollbar{display:none}',
+      '.ccf-rl-item{flex:0 0 auto;scroll-snap-align:start;background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit;text-align:center}',
+      '.ccf-rl-ring{width:76px;height:76px;border-radius:50%;padding:3px;background:linear-gradient(135deg,#F59E0B,#DB2777 55%,#7C3AED)}',
+      '.ccf-rl-ring img,.ccf-rl-ring span{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;border:3px solid #fff;background:#E5E7EB}',
+      '.ccf-rl-name{display:block;max-width:80px;margin-top:6px;font-size:12px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.ccf-rl-card{position:relative;width:170px;aspect-ratio:9/16;border-radius:14px;overflow:hidden;background:#111}',
+      '.ccf-rl-card video,.ccf-rl-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}',
+      '.ccf-rl-card .ccf-rl-cap{position:absolute;left:0;right:0;bottom:0;padding:24px 10px 10px;color:#fff;font-size:13px;text-align:left;background:linear-gradient(transparent,rgba(0,0,0,.65))}',
+      '.ccf-rl-empty{padding:16px;border:1px dashed #9CA3AF;border-radius:10px;font-size:14px;color:#6B7280;text-align:center}',
+      '.ccf-rp{position:fixed;inset:0;z-index:2147483000;background:#000;display:flex;align-items:center;justify-content:center;touch-action:none}',
+      '.ccf-rp-stage{position:relative;height:100%;width:100%;max-width:min(100vw,calc(100vh * 9 / 16));background:#000}',
+      '.ccf-rp-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}',
+      '.ccf-rp-btn{position:absolute;z-index:3;width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:20px;line-height:40px;text-align:center;cursor:pointer;padding:0}',
+      '.ccf-rp-close{top:14px;right:14px}',
+      '.ccf-rp-mute{top:14px;left:14px;font-size:15px}',
+      '.ccf-rp-nav{right:14px}',
+      '.ccf-rp-prev{top:calc(50% - 46px)}',
+      '.ccf-rp-next{top:calc(50% + 6px)}',
+      '.ccf-rp-bar{position:absolute;top:6px;left:10px;right:10px;height:3px;border-radius:2px;background:rgba(255,255,255,.3);z-index:3;overflow:hidden}',
+      '.ccf-rp-bar i{display:block;height:100%;width:0;background:#fff}',
+      '.ccf-rp-foot{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:40px 12px 14px;background:linear-gradient(transparent,rgba(0,0,0,.7))}',
+      '.ccf-rp-cap{color:#fff;font-size:14px;margin:0 0 10px}',
+      '.ccf-rp-prods{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}',
+      '.ccf-rp-prod{flex:0 0 auto;width:min(290px,86%);display:flex;gap:10px;align-items:center;background:#fff;color:#111;border-radius:12px;padding:8px}',
+      '.ccf-rp-prod img{width:54px;height:54px;border-radius:8px;object-fit:cover;background:#F3F4F6;flex:0 0 auto}',
+      '.ccf-rp-info{flex:1;min-width:0}',
+      '.ccf-rp-info a{display:block;color:#111;font-size:13px;font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.ccf-rp-price{font-size:13px;margin-top:2px}',
+      '.ccf-rp-price s{color:#6B7280;margin-left:6px;font-size:12px}',
+      '.ccf-rp-info select{margin-top:4px;max-width:100%;font-size:12px;padding:3px 4px;border:1px solid #D1D5DB;border-radius:6px;background:#fff;color:#111}',
+      '.ccf-rp-add{flex:0 0 auto;border:0;border-radius:8px;background:#111;color:#fff;font-size:13px;font-weight:600;padding:10px 12px;cursor:pointer}',
+      '.ccf-rp-add[disabled]{opacity:.5;cursor:default}',
+      '.ccf-rp-toast{position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:4;background:#fff;color:#111;border-radius:999px;padding:8px 14px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.25);white-space:nowrap}',
+      '.ccf-rp-toast a{color:#111;font-weight:600;margin-left:8px}',
+      '@media (min-width:750px){.ccf-rl-card{width:200px}}',
+    ].join('');
+    document.head.appendChild(s);
+  }
+
+  function lockScroll(on) {
+    var d = document.documentElement;
+    if (on) {
+      d.setAttribute('data-ccf-rp-overflow', d.style.overflow || '');
+      d.style.overflow = 'hidden';
+    } else if (d.hasAttribute('data-ccf-rp-overflow')) {
+      d.style.overflow = d.getAttribute('data-ccf-rp-overflow');
+      d.removeAttribute('data-ccf-rp-overflow');
+    }
+  }
+
+  function refreshCartIcon() {
+    try {
+      document.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true }));
+      document.dispatchEvent(new CustomEvent('ccf:cart-added', { bubbles: true }));
+    } catch (e) { /* ignore */ }
+    var bubble = document.getElementById('cart-icon-bubble');
+    if (!bubble || !window.fetch) return;
+    fetch('/?sections=cart-icon-bubble').then(function (r) { return r.ok ? r.json() : null; }).then(function (data) {
+      var html = data && data['cart-icon-bubble'];
+      if (!html) return;
+      var tmp = document.createElement('div');
+      tmp.innerHTML = html;
+      var fresh = tmp.querySelector('#cart-icon-bubble') || tmp.firstElementChild;
+      if (fresh) bubble.innerHTML = fresh.innerHTML;
+    }).catch(function () {});
+  }
+
+  /* ── Full-screen player ───────────────────────────────────────────── */
+  function openPlayer(reels, start, opts) {
+    injectStyles();
+    var index = start;
+    var muted = true;
+    var root = el('div', 'ccf-rp');
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', 'Reels');
+    var stage = el('div', 'ccf-rp-stage');
+    var bar = el('div', 'ccf-rp-bar');
+    var barFill = el('i');
+    bar.appendChild(barFill);
+    var video = document.createElement('video');
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
+    video.loop = true;
+    video.muted = true;
+    video.preload = 'auto';
+    var close = el('button', 'ccf-rp-btn ccf-rp-close', '✕');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close');
+    var mute = el('button', 'ccf-rp-btn ccf-rp-mute', '🔇');
+    mute.type = 'button';
+    mute.setAttribute('aria-label', 'Sound on');
+    var prev = el('button', 'ccf-rp-btn ccf-rp-nav ccf-rp-prev', '↑');
+    prev.type = 'button';
+    prev.setAttribute('aria-label', 'Previous reel');
+    var next = el('button', 'ccf-rp-btn ccf-rp-nav ccf-rp-next', '↓');
+    next.type = 'button';
+    next.setAttribute('aria-label', 'Next reel');
+    var foot = el('div', 'ccf-rp-foot');
+    stage.appendChild(video);
+    stage.appendChild(bar);
+    stage.appendChild(close);
+    stage.appendChild(mute);
+    stage.appendChild(prev);
+    stage.appendChild(next);
+    stage.appendChild(foot);
+    root.appendChild(stage);
+    document.body.appendChild(root);
+    lockScroll(true);
+    var lastFocus = document.activeElement;
+
+    function toast(text, withLink) {
+      var old = stage.querySelector('.ccf-rp-toast');
+      if (old) old.remove();
+      var t = el('div', 'ccf-rp-toast', text);
+      if (withLink) {
+        var a = el('a', null, 'View cart');
+        a.href = '/cart';
+        t.appendChild(a);
+      }
+      stage.appendChild(t);
+      setTimeout(function () { if (t.parentNode) t.remove(); }, 3500);
+    }
+
+    function productCard(reel, p) {
+      var card = el('div', 'ccf-rp-prod');
+      if (p.image) {
+        var img = document.createElement('img');
+        img.src = p.image + (p.image.indexOf('?') === -1 ? '?width=120' : '&width=120');
+        img.alt = '';
+        img.loading = 'lazy';
+        card.appendChild(img);
+      }
+      var info = el('div', 'ccf-rp-info');
+      var link = el('a', null, p.title);
+      link.href = '/products/' + encodeURIComponent(p.handle || '');
+      link.addEventListener('click', function () { sendEvent(reel.id, 'tap'); });
+      info.appendChild(link);
+      var price = el('div', 'ccf-rp-price');
+      info.appendChild(price);
+      var variants = (p.variants || []);
+      var available = variants.filter(function (v) { return v.available; });
+      var current = available[0] || variants[0] || null;
+      function showPrice() {
+        price.textContent = current ? money(current.price, opts.currency, opts.locale) : '';
+        if (current && current.compareAtPrice && Number(current.compareAtPrice) > Number(current.price)) {
+          price.appendChild(el('s', null, money(current.compareAtPrice, opts.currency, opts.locale)));
+        }
+      }
+      showPrice();
+      if (available.length > 1 || (available.length === 1 && available[0].title !== 'Default Title' && variants.length > 1)) {
+        var sel = document.createElement('select');
+        sel.setAttribute('aria-label', 'Choose an option for ' + p.title);
+        available.forEach(function (v) {
+          var o = document.createElement('option');
+          o.value = v.id;
+          o.textContent = v.title;
+          sel.appendChild(o);
+        });
+        sel.addEventListener('change', function () {
+          current = available.filter(function (v) { return String(v.id) === sel.value; })[0] || current;
+          showPrice();
+        });
+        info.appendChild(sel);
+      }
+      card.appendChild(info);
+      var add = el('button', 'ccf-rp-add', available.length ? 'Add to cart' : 'Sold out');
+      add.type = 'button';
+      if (!available.length) add.disabled = true;
+      add.addEventListener('click', function () {
+        if (!current || add.disabled) return;
+        add.disabled = true;
+        add.textContent = 'Adding…';
+        fetch('/cart/add.js', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ items: [{ id: Number(current.id), quantity: 1 }] }),
+        }).then(function (r) {
+          if (!r.ok) throw new Error('add');
+          sendEvent(reel.id, 'cart');
+          toast('Added to cart', true);
+          refreshCartIcon();
+        }).catch(function () {
+          toast('Could not add. Try again.', false);
+        }).then(function () {
+          add.disabled = false;
+          add.textContent = 'Add to cart';
+        });
+      });
+      card.appendChild(add);
+      return card;
+    }
+
+    function show(i) {
+      index = (i + reels.length) % reels.length;
+      var reel = reels[index];
+      video.pause();
+      video.poster = reel.posterUrl || '';
+      video.src = reel.videoUrl;
+      video.muted = muted;
+      var p = video.play();
+      if (p && p.catch) p.catch(function () {});
+      sendEvent(reel.id, 'view');
+      while (foot.firstChild) foot.removeChild(foot.firstChild);
+      if (reel.caption) foot.appendChild(el('p', 'ccf-rp-cap', reel.caption));
+      if (reel.products && reel.products.length) {
+        var row = el('div', 'ccf-rp-prods');
+        reel.products.forEach(function (p) { row.appendChild(productCard(reel, p)); });
+        foot.appendChild(row);
+      }
+      prev.style.display = next.style.display = reels.length > 1 ? '' : 'none';
+      barFill.style.width = '0';
+    }
+
+    function closePlayer() {
+      video.pause();
+      video.removeAttribute('src');
+      try { video.load(); } catch (e) { /* jsdom */ }
+      document.removeEventListener('keydown', onKey);
+      root.remove();
+      lockScroll(false);
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+    }
+
+    function onKey(e) {
+      if (e.key === 'Escape') closePlayer();
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') show(index + 1);
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') show(index - 1);
+    }
+
+    video.addEventListener('timeupdate', function () {
+      if (video.duration) barFill.style.width = Math.min(100, (video.currentTime / video.duration) * 100) + '%';
+    });
+    video.addEventListener('click', function () {
+      if (video.paused) { var p = video.play(); if (p && p.catch) p.catch(function () {}); } else video.pause();
+    });
+    close.addEventListener('click', closePlayer);
+    prev.addEventListener('click', function () { show(index - 1); });
+    next.addEventListener('click', function () { show(index + 1); });
+    mute.addEventListener('click', function () {
+      muted = !muted;
+      video.muted = muted;
+      mute.textContent = muted ? '🔇' : '🔊';
+      mute.setAttribute('aria-label', muted ? 'Sound on' : 'Sound off');
+    });
+    document.addEventListener('keydown', onKey);
+    var startY = null;
+    stage.addEventListener('touchstart', function (e) {
+      if (e.target.closest && e.target.closest('.ccf-rp-foot')) { startY = null; return; }
+      startY = e.touches[0].clientY;
+    }, { passive: true });
+    stage.addEventListener('touchend', function (e) {
+      if (startY == null) return;
+      var dy = e.changedTouches[0].clientY - startY;
+      startY = null;
+      if (dy < -50) show(index + 1);
+      else if (dy > 50) show(index - 1);
+    });
+    var wheelAt = 0;
+    stage.addEventListener('wheel', function (e) {
+      var now = Date.now();
+      if (now - wheelAt < 600 || Math.abs(e.deltaY) < 30) return;
+      wheelAt = now;
+      show(index + (e.deltaY > 0 ? 1 : -1));
+    }, { passive: true });
+
+    show(start);
+    close.focus();
+    return { close: closePlayer, show: show };
+  }
+
+  /* ── Row on the page ──────────────────────────────────────────────── */
+  function renderRow(root, data, opts) {
+    var reels = data.reels;
+    var wrap = el('div', 'ccf-rl');
+    if (data.config && data.config.title) wrap.appendChild(el('h2', 'ccf-rl-title', data.config.title));
+    var row = el('div', 'ccf-rl-row');
+    var carousel = data.config && data.config.layout === 'carousel';
+    var cardVideos = [];
+    reels.forEach(function (reel, i) {
+      var b = el('button', 'ccf-rl-item');
+      b.type = 'button';
+      var label = reel.caption || (reel.products[0] && reel.products[0].title) || 'Watch reel';
+      b.setAttribute('aria-label', 'Watch: ' + label);
+      if (carousel) {
+        var card = el('div', 'ccf-rl-card');
+        var v = document.createElement('video');
+        v.muted = true;
+        v.loop = true;
+        v.setAttribute('playsinline', '');
+        v.setAttribute('muted', '');
+        v.preload = 'none';
+        if (reel.posterUrl) v.poster = reel.posterUrl;
+        v.setAttribute('data-src', reel.videoUrl);
+        card.appendChild(v);
+        if (reel.caption || reel.products[0]) card.appendChild(el('div', 'ccf-rl-cap', label));
+        b.appendChild(card);
+        cardVideos.push(v);
+      } else {
+        var ring = el('span', 'ccf-rl-ring');
+        if (reel.posterUrl) {
+          var img = document.createElement('img');
+          img.src = reel.posterUrl + (reel.posterUrl.indexOf('?') === -1 ? '?width=160' : '&width=160');
+          img.alt = '';
+          img.loading = 'lazy';
+          ring.appendChild(img);
+        } else {
+          ring.appendChild(el('span'));
+        }
+        b.appendChild(ring);
+        b.appendChild(el('span', 'ccf-rl-name', label));
+      }
+      b.addEventListener('click', function () { openPlayer(reels, i, opts); });
+      row.appendChild(b);
+    });
+    wrap.appendChild(row);
+    root.appendChild(wrap);
+
+    // Carousel cards play muted only while on screen.
+    if (cardVideos.length && 'IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          var v = en.target;
+          if (en.isIntersecting) {
+            if (!v.src && v.getAttribute('data-src')) v.src = v.getAttribute('data-src');
+            var p = v.play();
+            if (p && p.catch) p.catch(function () {});
+          } else {
+            v.pause();
+          }
+        });
+      }, { threshold: 0.6 });
+      cardVideos.forEach(function (v) { io.observe(v); });
+    }
+  }
+
+  function init(root) {
+    if (root.getAttribute('data-ccf-ready')) return;
+    root.setAttribute('data-ccf-ready', '1');
+    var opts = {
+      currency: root.getAttribute('data-currency') || 'INR',
+      locale: root.getAttribute('data-locale') || undefined,
+    };
+    var design = root.getAttribute('data-design-mode') === 'true';
+    var page = root.getAttribute('data-page') === 'product' ? 'product' : 'home';
+    var url = PROXY + '?page=' + page;
+    var pid = root.getAttribute('data-product-id');
+    if (pid) url += '&productId=' + encodeURIComponent(pid);
+    fetch(url, { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || !data.ok || !data.reels || !data.reels.length) {
+          if (design) {
+            injectStyles();
+            root.appendChild(el('div', 'ccf-rl-empty', 'Your reels show here. Upload them in the ShopiReachBoost app under Reels.'));
+          } else {
+            root.style.display = 'none';
+          }
+          return;
+        }
+        injectStyles();
+        renderRow(root, data, opts);
+      })
+      .catch(function () { if (!design) root.style.display = 'none'; });
+  }
+
+  function start() {
+    var roots = document.querySelectorAll('.ccf-reels-root');
+    for (var i = 0; i < roots.length; i++) init(roots[i]);
+  }
+
+  window.__ccfReels = { openPlayer: openPlayer, money: money };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+  document.addEventListener('shopify:section:load', start);
+})();

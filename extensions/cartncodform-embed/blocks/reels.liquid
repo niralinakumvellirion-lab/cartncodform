@@ -1,0 +1,36 @@
+{% comment %}
+  Shoppable reels (phase 126). Videos and products come from the app at runtime (ccf-reels.js, App Proxy
+  /apps/cartncodform/reels). The seller uploads reels and picks Stories or Carousel in the app.
+{% endcomment %}
+<div
+  class="ccf-reels-root"
+  data-page="{% if template.name == 'product' %}product{% else %}home{% endif %}"
+  {%- if product %} data-product-id="{{ product.id }}"{% endif %}
+  data-currency="{{ cart.currency.iso_code | default: shop.currency }}"
+  data-locale="{{ request.locale.iso_code }}"
+  data-design-mode="{{ request.design_mode }}"
+  style="margin: {{ block.settings.margin }}px 0"
+></div>
+<script src="{{ 'ccf-reels.js' | asset_url }}" defer></script>
+
+{% schema %}
+{
+  "name": "Reels",
+  "target": "section",
+  "enabled_on": {
+    "templates": ["index", "product", "collection", "page"]
+  },
+  "settings": [
+    {
+      "type": "range",
+      "id": "margin",
+      "label": "Space above and below",
+      "min": 0,
+      "max": 60,
+      "step": 4,
+      "unit": "px",
+      "default": 16
+    }
+  ]
+}
+{% endschema %}

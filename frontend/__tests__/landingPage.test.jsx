@@ -514,10 +514,10 @@ describe('Shopify fit claims', () => {
     expect(renderAll().textContent).not.toMatch(/agentic|Sidekick (app|extension|integration)|design mode/i);
   });
 
-  it('theme editor claim matches the extension: one app embed and eight app blocks', () => {
+  it('theme editor claim matches the extension: one app embed and nine app blocks', () => {
     const blocks = fs.readdirSync(path.join(ROOT, 'extensions/cartncodform-embed/blocks')).filter((f) => f.endsWith('.liquid'));
-    expect(blocks).toHaveLength(9);
-    expect(render(<ShopifySection />).container.textContent).toContain('One app embed and eight app blocks');
+    expect(blocks).toHaveLength(10);
+    expect(render(<ShopifySection />).container.textContent).toContain('One app embed and nine app blocks');
   });
 });
 

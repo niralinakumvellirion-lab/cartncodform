@@ -11,7 +11,7 @@ export const NAV_GROUPS = [
     ['/admin/whatsapp', 'WhatsApp'], ['/admin/email-templates', 'Email templates'], ['/admin/activity', 'Activity'],
   ] },
   { id: 'widgets', label: 'Store widgets', tabs: [
-    ['/admin/popup', 'Popup'], ['/admin/play-win', 'Play & win'], ['/admin/sticky-cart', 'Sticky add to cart'],
+    ['/admin/popup', 'Popup'], ['/admin/reels', 'Reels'], ['/admin/play-win', 'Play & win'], ['/admin/sticky-cart', 'Sticky add to cart'],
     ['/admin/size-finder', 'Find my size'], ['/admin/back-in-stock', 'Back in stock'],
     ['/admin/price-drop', 'Price drop'], ['/admin/reviews', 'Reviews'],
   ] },
