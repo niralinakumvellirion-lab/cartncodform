@@ -23,6 +23,7 @@ const PrepaidOffer = require('../models/PrepaidOffer');
 const PartialCod = require('../models/PartialCod');
 const AdvanceCheckout = require('../models/AdvanceCheckout');
 const CodOtp = require('../models/CodOtp');
+const CodOtpInbox = require('../models/CodOtpInbox'); // W6g
 const CodOtpSettings = require('../models/CodOtpSettings');
 const FakeOrderSettings = require('../models/FakeOrderSettings');
 const SavedAddress = require('../models/SavedAddress');
@@ -88,6 +89,7 @@ const SHOP_REDACT_MODELS = [
   PincodeCheckerConfig,
   AdvanceCheckout,
   CodOtp,
+  CodOtpInbox,
   CodOtpSettings,
   FakeOrderSettings,
   SavedAddress,
@@ -931,6 +933,7 @@ async function runCustomersRedact(cr) {
       if (phoneRule) {
         await SavedAddress.deleteMany({ shopDomain, phone: phoneRule.phone });
         await CodOtp.deleteMany({ shopDomain, phone: phoneRule.phone });
+        await CodOtpInbox.deleteMany({ shopDomain, from: phoneRule.phone }); // W6g: held WhatsApp code messages
       }
       await PriceDropRequest.deleteMany({ shopDomain, $or: restockOr });
     }

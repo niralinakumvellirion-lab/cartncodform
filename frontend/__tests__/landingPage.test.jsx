@@ -540,7 +540,7 @@ describe('copy', () => {
     expect(read('backend/utils/codOtp.js')).toMatch(/async function sendOtpWhatsApp/);
     expect(read('backend/utils/whatsappTemplates.js')).toMatch(/COD_OTP/);
     const faq = render(<FaqSection />).container.textContent;
-    expect(faq).toContain('The COD form can also send a code on WhatsApp, from your own number, to check the phone.');
+    expect(faq).toContain('The COD form can also check the shopper’s phone on WhatsApp, with your own number.');
     expect(faq).not.toMatch(/coming soon/i);
   });
 });

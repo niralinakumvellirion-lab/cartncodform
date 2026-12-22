@@ -26,6 +26,7 @@ const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const Store = require('../models/Store');
 const CodOtp = require('../models/CodOtp');
+const CodOtpInbox = require('../models/CodOtpInbox');
 const CodOtpSettings = require('../models/CodOtpSettings');
 const SavedAddress = require('../models/SavedAddress');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
@@ -52,7 +53,7 @@ let msgSeq = 0;
 beforeAll(async () => {
   mongod = await MongoMemoryServer.create({ instance: { launchTimeout: 60000 } });
   await mongoose.connect(mongod.getUri());
-  await Promise.all([Store, CodOtp, CodOtpSettings, SavedAddress, WhatsAppAccount, WhatsAppOptOut].map((m) => m.init()));
+  await Promise.all([Store, CodOtp, CodOtpInbox, CodOtpSettings, SavedAddress, WhatsAppAccount, WhatsAppOptOut].map((m) => m.init()));
   const app = express();
   app.use(express.json());
   app.use('/apps/cartncodform', require('../routes/proxy'));
@@ -288,5 +289,118 @@ describe('the shopper sends it (Meta webhook) and the form collects the token (P
     await inbound(start.text);
     await CodOtp.updateOne({ shopDomain: SHOP }, { $set: { verifiedAt: new Date(Date.now() - 61 * 60 * 1000) } });
     expect((await status(start.ref)).body).toEqual({ ok: true, state: 'expired' });
+  });
+});
+
+describe('W6g: the form makes the code, the tap ties it to the number', () => {
+  const REF_A = 'c'.repeat(48);
+  const REF_B = 'd'.repeat(48);
+  const begin = (over = {}) => post('/otp/start', { phone: PHONE, code: '482913', ref: REF_A, ...over });
+
+  test("the form's code and ref are used; the message verifies it", async () => {
+    await readyStore();
+    const r = await begin();
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual(expect.objectContaining({
+      ok: true, ref: REF_A, code: '482913', text: 'Verify my number: 482913',
+      waLink: 'https://wa.me/919825031800?text=Verify%20my%20number%3A%20482913',
+    }));
+    await inbound('Verify my number: 482913');
+    expect((await status(REF_A)).body.state).toBe('verified');
+  });
+
+  test('the same start again (its answer was lost): the same row, counted once; another number or code with that ref is refused', async () => {
+    await readyStore();
+    const one = (await begin()).body;
+    const two = (await begin()).body;
+    expect(two).toEqual(expect.objectContaining({ ok: true, ref: REF_A, code: '482913', waLink: one.waLink }));
+    expect(await CodOtp.countDocuments({ shopDomain: SHOP })).toBe(1); // the hourly limit counts rows: once
+    const other = await begin({ phone: '9825031848' });
+    expect(other.status).toBe(429);
+    expect(other.body).toEqual(expect.objectContaining({ ok: false, code: 'REF' }));
+    expect((await begin({ code: '111111' })).body.code).toBe('REF');
+    await inbound('Verify my number: 482913');
+    expect((await status(REF_A)).body.state).toBe('verified');
+    expect((await begin()).body.ok).toBe(true); // asked again after the check: still the same row, no error
+  });
+
+  test('two starts with one ref at the same moment leave one row', async () => {
+    await readyStore();
+    const [a, b] = await Promise.all([begin(), begin()]);
+    expect(a.body.ok && b.body.ok).toBe(true);
+    expect(a.body.code).toBe('482913');
+    expect(b.body.code).toBe('482913');
+    expect(await CodOtp.countDocuments({ shopDomain: SHOP })).toBe(1);
+  });
+
+  test('a code already open for another number: the server picks another and returns its link', async () => {
+    await readyStore();
+    await begin({ phone: '9825031848', ref: REF_B });
+    const r = (await begin()).body;
+    expect(r.ok).toBe(true);
+    expect(r.code).toMatch(/^[0-9]{6}$/);
+    expect(r.code).not.toBe('482913');
+    expect(r.waLink).toContain(encodeURIComponent(`Verify my number: ${r.code}`));
+  });
+
+  test('a message that comes before the start is held, and counts once the start lands', async () => {
+    await readyStore();
+    await inbound('Verify my number: 482913'); // WhatsApp was faster than the form's request
+    expect(await CodOtpInbox.countDocuments({ shopDomain: SHOP })).toBe(1);
+    expect(await CodOtp.countDocuments({ shopDomain: SHOP })).toBe(0);
+    await begin();
+    const s = (await status(REF_A)).body;
+    expect(s.state).toBe('verified');
+    expect(await otp.phoneVerifiedFor({ shopDomain: SHOP, phone: PHONE, token: s.token })).toBe(true);
+    expect(await CodOtpInbox.countDocuments({ shopDomain: SHOP })).toBe(0);
+    expect(allLogs()).not.toContain(WA_ID);
+  });
+
+  test("a held message from another number never verifies it; a held one without a number says no_phone", async () => {
+    await readyStore();
+    await inbound('Verify my number: 482913', { from: '919825031848' });
+    await begin();
+    expect((await status(REF_A)).body.state).toBe('waiting'); // only the typed number counts
+    expect(await CodOtpInbox.countDocuments({ shopDomain: SHOP })).toBe(0);
+
+    await inbound('Verify my number: 111111', { from: null });
+    await begin({ code: '111111', ref: REF_B, phone: '9825031849' });
+    expect((await status(REF_B)).body.state).toBe('no_phone');
+  });
+
+  test('held: once per message, not past 15 minutes, and at most IN_HOLD_LIMIT per store', async () => {
+    await readyStore();
+    const old = Math.floor(Date.now() / 1000) - 20 * 60;
+    await inbound('Verify my number: 482913', { ts: old }); // sent 20 min ago
+    await begin();
+    expect((await status(REF_A)).body.state).toBe('waiting');
+
+    await inbound('Verify my number: 111111', { id: 'wamid.SAME' });
+    await inbound('Verify my number: 111111', { id: 'wamid.SAME' }); // Meta delivers it twice
+    expect(await CodOtpInbox.countDocuments({ shopDomain: SHOP })).toBe(1);
+
+    await CodOtpInbox.deleteMany({});
+    await CodOtpInbox.insertMany(Array.from({ length: otp.IN_HOLD_LIMIT }, (_, i) => ({
+      shopDomain: SHOP, inKey: `k${i}`, from: null, msgId: `wamid.FILL${i}`, at: new Date(),
+    })));
+    await inbound('Verify my number: 222222');
+    expect(await CodOtpInbox.countDocuments({ shopDomain: SHOP })).toBe(otp.IN_HOLD_LIMIT);
+  });
+
+  test('a message Meta delivers late (sent up to 15 min before the start) still counts', async () => {
+    await readyStore();
+    await begin();
+    await inbound('Verify my number: 482913', { ts: Math.floor(Date.now() / 1000) - 10 * 60 });
+    expect((await status(REF_A)).body.state).toBe('verified');
+  });
+
+  test("the limits count taps, not form opens: the hourly limit still applies to the form's codes", async () => {
+    await readyStore();
+    for (let i = 0; i < 5; i += 1) {
+      const r = await post('/otp/start', { phone: PHONE, code: String(100000 + i), ref: String(i).repeat(48) });
+      expect(r.body.ok).toBe(true);
+    }
+    const sixth = await post('/otp/start', { phone: PHONE, code: '200000', ref: 'e'.repeat(48) });
+    expect(sixth.body.code).toBe('TOO_MANY');
   });
 });

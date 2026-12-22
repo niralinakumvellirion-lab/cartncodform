@@ -6,6 +6,8 @@
  * wa.me link; desktop: QR), polling, repeat taps, other number / no number / expired, Continue without code at
  * 30 s, and coming back to a reloaded page (sessionStorage). Real in-memory MongoDB + the proxy route for the page;
  * the form's fetch, window.open and timers are faked.
+ * Phase W6g: on a phone the form makes the code itself (crypto, faked here: first 482913 / ref "a"x48, then
+ * 111111 / "b"x48, …), so the button is a real wa.me link before any tap; the tap sends the number to /otp/start.
  */
 
 process.env.APP_CREDENTIALS_KEY = 'e'.repeat(64);
@@ -99,15 +101,28 @@ async function proxyPost(path, body) {
  * The form in jsdom. `server.status` is what /otp/status answers (change it during a test); timers only run when
  * the test calls run(ms), so 2 s polls and the 30 s Continue are explicit.
  */
-async function openForm({ desk = false, storage = null } = {}) {
-  const html = await page();
+const MINTS = [['a', '482913'], ['b', '111111'], ['c', '222222'], ['d', '333333']];
+const linkFor = (code) => `https://wa.me/919825031800?text=Verify%20my%20number%3A%20${code}`;
+
+async function openForm({ desk = false, storage = null, nocrypto = false, html: given = null } = {}) {
+  const html = given || await page();
   const calls = [];
   const opened = [];
   const timers = new Map();
   let tid = 0;
+  let mint = 0;
+  let release = null;
   const srv = {
+    // 'hang': no answer until srv.release(); 'fail': the request fails (offline)
     start: { ok: true, channel: 'whatsapp_in', ref: REF, code: '482913', text: 'Verify my number: 482913', waLink: LINK, expiresIn: 600 },
     status: { ok: true, state: 'waiting' },
+    release: () => release && release(),
+  };
+  const startReply = (body) => {
+    if (srv.start && srv.start.ok && body && body.code) { // the server takes the form's code
+      return { ...srv.start, ref: body.ref, code: body.code, text: `Verify my number: ${body.code}`, waLink: linkFor(body.code) };
+    }
+    return { ...srv.start, ...(body && body.qr ? { qr: QR } : {}) };
   };
   const dom = new JSDOM(html, {
     runScripts: 'dangerously',
@@ -117,10 +132,17 @@ async function openForm({ desk = false, storage = null } = {}) {
     beforeParse(win) {
       win.fetch = (url, opts) => {
         const body = opts && opts.body ? JSON.parse(opts.body) : null;
-        calls.push({ url: String(url), body });
+        calls.push({ url: String(url), body, keepalive: !!(opts && opts.keepalive) });
         let r = {};
-        if (String(url).includes('/otp/start')) r = { ...srv.start, ...(body && body.qr ? { qr: QR } : {}) };
-        else if (String(url).includes('/otp/status')) r = srv.status;
+        if (String(url).includes('/otp/start')) {
+          if (srv.start === 'fail') return Promise.reject(new TypeError('Failed to fetch'));
+          if (srv.start === 'hang') {
+            return new Promise((resolve) => {
+              release = () => { srv.start = { ok: true }; resolve({ ok: true, json: () => Promise.resolve(startReply(body)) }); };
+            });
+          }
+          r = startReply(body);
+        } else if (String(url).includes('/otp/status')) r = srv.status;
         else if (String(url).includes('/cod-order')) r = { success: true, orderId: 'o1' };
         return Promise.resolve({ ok: true, json: () => Promise.resolve(r) });
       };
@@ -131,6 +153,19 @@ async function openForm({ desk = false, storage = null } = {}) {
       win.setInterval = (fn, ms) => { tid += 1; timers.set(tid, { fn, ms: Number(ms) || 0, every: true }); return tid; };
       win.clearInterval = (id) => { timers.delete(id); };
       if (storage) Object.entries(storage).forEach(([k, v]) => win.sessionStorage.setItem(k, v));
+      Object.defineProperty(win, 'crypto', {
+        configurable: true,
+        value: nocrypto ? undefined : {
+          getRandomValues(arr) {
+            const [hex, code] = MINTS[Math.min(mint, MINTS.length - 1)];
+            mint += 1;
+            const n = Number(code);
+            arr.fill(parseInt(hex + hex, 16));
+            arr[24] = 0; arr[25] = (n >> 16) & 255; arr[26] = (n >> 8) & 255; arr[27] = n & 255;
+            return arr;
+          },
+        },
+      });
     },
   });
   const win = dom.window;
@@ -147,10 +182,18 @@ async function openForm({ desk = false, storage = null } = {}) {
     $('ccf-phone').dispatchEvent(new win.Event('input', { bubbles: true }));
     await flush();
   };
-  const tap = async (id) => {
+  // A tap: the click handlers run, then (as in a browser) the link is followed and zero-delay timers run.
+  // ev.atEnd is the screen when the handlers are done, i.e. when the browser follows the link. hold: those timers
+  // are held up (a browser busy opening WhatsApp).
+  const tap = async (id, { hold = false } = {}) => {
     const ev = new win.MouseEvent('click', { bubbles: true, cancelable: true });
     $(id).dispatchEvent(ev);
-    await flush();
+    const send = $('ccf-otp-send');
+    ev.atEnd = {
+      linkShown: !send.closest('[hidden]'), href: send.getAttribute('href'),
+      waiting: !$('ccf-otp-enter').hidden, saved: JSON.parse(win.sessionStorage.getItem(KEY) || 'null'),
+    };
+    if (hold) await flush(); else await run(0);
     return ev;
   };
   const sent = (part) => calls.filter((c) => c.url.includes(part));
@@ -226,6 +269,17 @@ describe('the app picks the way (no seller setting)', () => {
   });
 });
 
+describe('W6g: no zoom on phone fields', () => {
+  test('every field is 16px on phones (iPhones zoom into smaller ones); pinch zoom stays allowed', async () => {
+    const h = await page();
+    expect(h).toContain('@media (max-width: 479px), (pointer: coarse) {\n    input, textarea, select, .bday-row select { font-size: 16px; }');
+    expect(h.indexOf('input, textarea, select, .bday-row select { font-size: 16px; }')).toBeGreaterThan(h.indexOf('.bday-row select { flex: 1'));
+    expect(h.indexOf('input, textarea, select, .bday-row select { font-size: 16px; }')).toBeGreaterThan(h.indexOf('font-size: 15px'));
+    const viewport = h.match(/<meta name="viewport" content="([^"]*)"/)[1];
+    expect(viewport).toBe('width=device-width, initial-scale=1');
+  });
+});
+
 describe('the order', () => {
   beforeEach(() => connect());
   const order = (over = {}) => proxyPost('/cod-order', {
@@ -251,21 +305,20 @@ describe('the order', () => {
 describe('phone: the button is the WhatsApp link', () => {
   beforeEach(() => connect());
 
-  test('a valid number starts the code, so one tap opens WhatsApp; then it waits and moves on by itself', async () => {
+  test('W6g: a real WhatsApp link before any tap; one tap opens it and sends the number; then it waits and moves on', async () => {
     const f = await openForm();
-    expect(f.$('ccf-otp-send').getAttribute('href')).toBe('#');
+    expect(f.$('ccf-otp-send').getAttribute('href')).toBe(LINK); // ready before anything is typed
     await f.type('98250');
-    await f.run(500);
-    expect(f.sent('/otp/start')).toHaveLength(0); // not a full number yet
     await f.type(PHONE);
-    await f.run(500);
-    expect(f.sent('/otp/start')).toHaveLength(1);
-    expect(f.sent('/otp/start')[0].body).toEqual({ phone: PHONE, qr: 0 });
+    expect(f.sent('/otp/start')).toHaveLength(0); // nothing before the tap: opening the form uses no limit
     expect(f.$('ccf-otp-send').getAttribute('href')).toBe(LINK);
 
     const ev = await f.tap('ccf-otp-send');
     expect(ev.defaultPrevented).toBe(false); // the browser follows the link: WhatsApp opens from the tap itself
     expect(f.opened).toHaveLength(0);
+    expect(f.sent('/otp/start')).toHaveLength(1);
+    expect(f.sent('/otp/start')[0].body).toEqual({ phone: PHONE, code: '482913', ref: REF });
+    expect(f.sent('/otp/start')[0].keepalive).toBe(true); // still sent while WhatsApp takes the screen
     expect(f.$('ccf-otp-ask').hidden).toBe(true);
     expect(f.$('ccf-otp-enter').hidden).toBe(false);
     expect(f.$('ccf-otp-waittext').textContent).toBe('Waiting for your WhatsApp message…');
@@ -274,12 +327,14 @@ describe('phone: the button is the WhatsApp link', () => {
     expect(f.$('ccf-otp-open').textContent).toBe('Open WhatsApp');
     expect(f.$('ccf-otp-open').getAttribute('href')).toBe(LINK);
     expect(f.$('ccf-otp-skip').hidden).toBe(true);
-    expect(f.sent('/otp/status')).toHaveLength(1); // asks at once
+    expect(f.$('ccf-otp-msg').textContent).toBe('');
+    expect(f.sent('/otp/status')).toHaveLength(1); // asks once the number is with the server
     expect(f.sent('/otp/status')[0].body).toEqual({ ref: REF });
     expect(f.$('ccf-rest').hidden).toBe(true);
 
     await f.run(2000);
     expect(f.sent('/otp/status')).toHaveLength(2); // every 2 s
+    expect(f.sent('/otp/start')).toHaveLength(1);
 
     f.srv.status = { ok: true, state: 'verified', token: 'b'.repeat(48), saved: { name: 'Asha', address: '12 Ring Road', pincode: '395007' } };
     await f.run(2000);
@@ -296,10 +351,142 @@ describe('phone: the button is the WhatsApp link', () => {
     expect(f.sent('/cod-order')[0].body.otpToken).toBe('b'.repeat(48));
   });
 
+  test('W6g: the tapped link is still on screen with its WhatsApp address when the tap handler ends; "Waiting…" right after', async () => {
+    const f = await openForm();
+    await f.type(PHONE);
+    const ev = await f.tap('ccf-otp-send');
+    expect(ev.defaultPrevented).toBe(false);
+    expect(ev.atEnd.linkShown).toBe(true); // what the browser follows is still there
+    expect(ev.atEnd.href).toBe(LINK);
+    expect(ev.atEnd.waiting).toBe(false);
+    expect(ev.atEnd.saved).toEqual(expect.objectContaining({ phone: PHONE, ref: REF, waLink: LINK })); // saved in the tap
+    expect(f.sent('/otp/start')).toHaveLength(1); // and the number sent in the tap
+    expect(f.sent('/otp/start')[0].body).toEqual({ phone: PHONE, code: '482913', ref: REF });
+    expect(f.$('ccf-otp-ask').hidden).toBe(true); // then the step changes
+    expect(f.$('ccf-otp-enter').hidden).toBe(false);
+    expect(f.sent('/otp/start')).toHaveLength(1);
+
+    // The repeat tap (same number, after a slip) too.
+    await f.type('98250 31848');
+    await f.type(PHONE);
+    const again = await f.tap('ccf-otp-send');
+    expect(again.defaultPrevented).toBe(false);
+    expect(again.atEnd.linkShown).toBe(true);
+    expect(again.atEnd.href).toBe(LINK);
+    expect(f.$('ccf-otp-enter').hidden).toBe(false);
+    expect(f.sent('/otp/start')).toHaveLength(1);
+  });
+
+  test('W6g: the waiting step still shows when the shopper is back, even if the timer after the tap was held up', async () => {
+    for (const back of ['visibilitychange', 'focus']) {
+      const f = await openForm();
+      await f.type(PHONE);
+      const ev = await f.tap('ccf-otp-send', { hold: true });
+      expect(ev.atEnd.linkShown).toBe(true);
+      expect(f.$('ccf-otp-enter').hidden).toBe(true); // the timer has not run
+      if (back === 'focus') f.win.dispatchEvent(new f.win.Event('focus'));
+      else f.doc.dispatchEvent(new f.win.Event('visibilitychange'));
+      await flush();
+      expect(f.$('ccf-otp-ask').hidden).toBe(true);
+      expect(f.$('ccf-otp-enter').hidden).toBe(false);
+      expect(f.polling()).toBe(true);
+      expect(f.sent('/otp/start')).toHaveLength(1); // not sent twice
+      await f.run(0); // the held timer finally runs: nothing more
+      expect(f.$('ccf-otp-enter').hidden).toBe(false);
+      expect(f.sent('/otp/start')).toHaveLength(1);
+    }
+  });
+
+  test('W6g: refused before the timer ran: back to the button, the waiting step never shows', async () => {
+    const f = await openForm();
+    f.srv.start = { ok: false, code: 'TOO_MANY', error: 'Too many tries. You can place your order without the OTP.' };
+    await f.type(PHONE);
+    await f.tap('ccf-otp-send', { hold: true }); // the refusal lands first
+    expect(f.$('ccf-otp-msg').textContent).toBe('Too many tries. You can place your order without the OTP.');
+    await f.run(0);
+    expect(f.$('ccf-otp-ask').hidden).toBe(false);
+    expect(f.$('ccf-otp-enter').hidden).toBe(true);
+    expect(f.polling()).toBe(false);
+  });
+
+  test('W6g: a tap straight after autofill (+91, no typing event at all) opens WhatsApp from the tap', async () => {
+    const f = await openForm();
+    f.$('ccf-phone').value = '+91 98250 31847'; // filled in by the phone, no input event
+    const ev = await f.tap('ccf-otp-send');
+    expect(ev.defaultPrevented).toBe(false);
+    expect(f.$('ccf-otp-send').getAttribute('href')).toBe(LINK);
+    expect(f.opened).toHaveLength(0);
+    expect(f.sent('/otp/start')[0].body).toEqual({ phone: '+91 98250 31847', code: '482913', ref: REF });
+    expect(f.$('ccf-otp-enter').hidden).toBe(false);
+    expect(f.$('ccf-otp-msg').textContent).toBe('');
+
+    const g = await openForm(); // autofill that does send an input event, tapped in the same moment
+    await g.type('+91 98250 31847');
+    expect((await g.tap('ccf-otp-send')).defaultPrevented).toBe(false);
+    expect(g.sent('/otp/start')).toHaveLength(1);
+  });
+
+  test('W6g: a tap while the start is still on its way: WhatsApp opens anyway; the number is sent again until it answers', async () => {
+    const f = await openForm();
+    f.srv.start = 'hang';
+    await f.type(PHONE);
+    const ev = await f.tap('ccf-otp-send');
+    expect(ev.defaultPrevented).toBe(false);
+    expect(f.$('ccf-otp-enter').hidden).toBe(false);
+    expect(f.sent('/otp/status')).toHaveLength(0); // no point asking before the number is there
+    await f.run(2000);
+    expect(f.sent('/otp/start')).toHaveLength(1); // still on its way: not sent twice at once
+    const later = Date.now() + 9000;
+    f.win.Date.now = () => later;
+    await f.run(2000);
+    expect(f.sent('/otp/start')).toHaveLength(2); // given up after 8 s: again, the same code and ref
+    expect(f.sent('/otp/start')[1].body).toEqual({ phone: PHONE, code: '482913', ref: REF });
+    f.srv.release();
+    await flush();
+    expect(f.sent('/otp/status')).toHaveLength(1);
+    expect(f.stored()).toEqual(expect.objectContaining({ started: true, ref: REF }));
+  });
+
+  test('W6g: the start fails (offline, or WhatsApp took over): WhatsApp opened anyway; sent again when the shopper is back', async () => {
+    const f = await openForm();
+    f.srv.start = 'fail';
+    await f.type(PHONE);
+    expect((await f.tap('ccf-otp-send')).defaultPrevented).toBe(false);
+    expect(f.$('ccf-otp-enter').hidden).toBe(false);
+    expect(f.$('ccf-otp-msg').textContent).toBe(''); // no error: it is tried again
+    expect(f.stored()).toEqual(expect.objectContaining({ phone: PHONE, ref: REF, started: false }));
+    Object.defineProperty(f.doc, 'hidden', { configurable: true, get: () => true }); // in WhatsApp
+    await f.run(2000);
+    expect(f.sent('/otp/start')).toHaveLength(1);
+    f.srv.start = { ok: true };
+    Object.defineProperty(f.doc, 'hidden', { configurable: true, get: () => false }); // back
+    f.doc.dispatchEvent(new f.win.Event('visibilitychange'));
+    await flush();
+    expect(f.sent('/otp/start')).toHaveLength(2);
+    expect(f.sent('/otp/start')[1].body).toEqual({ phone: PHONE, code: '482913', ref: REF });
+    expect(f.sent('/otp/status')).toHaveLength(1);
+    f.srv.status = { ok: true, state: 'verified', token: 'e'.repeat(48), saved: null }; // the held message counted
+    await f.run(2000);
+    expect(f.$('ccf-otp-done').hidden).toBe(false);
+  });
+
+  test('W6g: the page reloaded before the server answered: the step comes back and sends the number', async () => {
+    const f = await openForm();
+    f.srv.start = 'fail';
+    await f.type(PHONE);
+    await f.tap('ccf-otp-send');
+    const back = await openForm({ storage: { [KEY]: JSON.stringify(f.stored()) } });
+    expect(back.$('ccf-phone').value).toBe(PHONE);
+    expect(back.$('ccf-otp-enter').hidden).toBe(false);
+    expect(back.sent('/otp/start')).toHaveLength(1);
+    expect(back.sent('/otp/start')[0].body).toEqual({ phone: PHONE, code: '482913', ref: REF });
+    await flush(); // its answer, then the first check
+    expect(back.sent('/otp/status')).toHaveLength(1);
+  });
+
   test('Continue without code after 30 s; the order then goes without a token', async () => {
     const f = await openForm();
     await f.type(PHONE);
-    await f.run(500);
     await f.tap('ccf-otp-send');
     await f.run(29000);
     expect(f.$('ccf-otp-skip').hidden).toBe(true);
@@ -317,23 +504,13 @@ describe('phone: the button is the WhatsApp link', () => {
     expect(f.sent('/cod-order')[0].body.otpToken).toBeNull();
   });
 
-  test('tapped before the link was ready: starts, then opens WhatsApp itself', async () => {
-    const f = await openForm();
-    await f.type(PHONE); // no run(500): the link isn't there yet
-    const ev = await f.tap('ccf-otp-send');
-    expect(ev.defaultPrevented).toBe(true);
-    expect(f.sent('/otp/start')).toHaveLength(1);
-    expect(f.opened).toEqual([LINK]);
-    expect(f.$('ccf-otp-enter').hidden).toBe(false);
-  });
-
-  test('a repeat tap within the code\'s life reopens the same message: no new code, no error', async () => {
+  test('a repeat tap within the code\'s life reopens the same message: no new code, no error; another number gets its own', async () => {
     const f = await openForm();
     await f.type(PHONE);
-    await f.run(500);
     await f.tap('ccf-otp-send');
-    await f.type('98250 31848'); // a slip: back to the button
+    await f.type('98250 31848'); // a slip: back to the button, with the next code
     expect(f.$('ccf-otp-ask').hidden).toBe(false);
+    expect(f.$('ccf-otp-send').getAttribute('href')).toBe(linkFor('111111'));
     await f.type(PHONE); // and back
     expect(f.$('ccf-otp-send').getAttribute('href')).toBe(LINK);
     const ev = await f.tap('ccf-otp-send');
@@ -347,63 +524,60 @@ describe('phone: the button is the WhatsApp link', () => {
     expect(f.sent('/otp/start').filter((c) => c.body.phone === PHONE)).toHaveLength(1);
     expect(f.$('ccf-otp-msg').textContent).toBe('');
     expect(f.$('ccf-otp-enter').hidden).toBe(false);
+    await f.type('98250 31848'); // the other number, tapped: its own code
+    await f.tap('ccf-otp-send');
+    expect(f.sent('/otp/start').pop().body).toEqual({ phone: '98250 31848', code: '111111', ref: 'b'.repeat(48) });
   });
 
-  test('W6f: a reload between the start and the tap reuses the same message (no "Please wait")', async () => {
+  test('W6f: after a reload the same number gets the same message (no new code)', async () => {
     const f = await openForm();
     await f.type(PHONE);
-    await f.run(500); // the code started, the shopper hasn't tapped yet
-    expect(f.sent('/otp/start')).toHaveLength(1);
+    await f.tap('ccf-otp-send');
+    await f.type('98250 31848'); // left the step, then the page reloaded
     const pre = f.win.sessionStorage.getItem(`ccf-otp-in-pre:${SHOP}`);
-    expect(JSON.parse(pre)[PHONE]).toEqual(expect.objectContaining({ ref: REF, waLink: LINK }));
-
-    const back = await openForm({ storage: { [`ccf-otp-in-pre:${SHOP}`]: pre } }); // reloaded
-    back.srv.start = { ok: false, code: 'TOO_SOON', wait: 25, error: 'Please wait 25 seconds to try again.' };
-    expect(back.$('ccf-otp-ask').hidden).toBe(false); // not tapped: still the button
+    expect(JSON.parse(pre)[PHONE]).toEqual(expect.objectContaining({ ref: REF, waLink: LINK, started: true }));
+    const back = await openForm({ storage: { [`ccf-otp-in-pre:${SHOP}`]: pre } });
+    expect(back.$('ccf-otp-ask').hidden).toBe(false);
     await back.type(PHONE);
-    expect(back.$('ccf-otp-send').getAttribute('href')).toBe(LINK); // at once, no new start
-    const ev = await back.tap('ccf-otp-send');
-    expect(ev.defaultPrevented).toBe(false);
+    expect(back.$('ccf-otp-send').getAttribute('href')).toBe(LINK);
+    expect((await back.tap('ccf-otp-send')).defaultPrevented).toBe(false);
     expect(back.sent('/otp/start')).toHaveLength(0);
-    expect(back.$('ccf-otp-msg').textContent).toBe('');
     expect(back.$('ccf-otp-enter').hidden).toBe(false);
   });
 
-  test('W6f: a number the browser kept after the reload gets its link without typing', async () => {
-    const f = await openForm();
-    await f.type(PHONE);
-    await f.run(500);
-    const pre = f.win.sessionStorage.getItem(`ccf-otp-in-pre:${SHOP}`);
-    const html = await page();
-    const kept = html.replace('id="ccf-phone" name="phone"', `id="ccf-phone" value="${PHONE}" name="phone"`);
-    const dom = new JSDOM(kept, {
-      runScripts: 'dangerously', pretendToBeVisual: true, url: `https://${SHOP}/apps/cartncodform/cod-form`,
-      virtualConsole: new VirtualConsole(),
-      beforeParse(win) {
-        win.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-        win.setTimeout = () => 0; win.setInterval = () => 0;
-        win.sessionStorage.setItem(`ccf-otp-in-pre:${SHOP}`, pre);
-      },
-    });
-    expect(dom.window.document.getElementById('ccf-otp-send').getAttribute('href')).toBe(LINK);
+  test('W6f: a number the browser kept after the reload has a real link without typing', async () => {
+    const html = (await page()).replace('id="ccf-phone" name="phone"', `id="ccf-phone" value="${PHONE}" name="phone"`);
+    const f = await openForm({ html });
+    expect(f.$('ccf-otp-send').getAttribute('href')).toBe(LINK);
+    expect((await f.tap('ccf-otp-send')).defaultPrevented).toBe(false);
   });
 
   test('W6f: an expired or broken saved code is not reused', async () => {
-    const old = { phone: PHONE, ref: REF, waLink: LINK, qr: '', at: Date.now() - 700000, until: Date.now() - 100000, keep: Date.now() + 3000000 };
+    const old = { phone: PHONE, ref: 'f'.repeat(48), waLink: linkFor('999999'), qr: '', at: Date.now() - 700000, until: Date.now() - 100000, keep: Date.now() + 3000000 };
     const bad = { ...old, until: Date.now() + 300000, waLink: 'javascript:alert(1)' };
     for (const s of [old, bad]) {
       const f = await openForm({ storage: { [`ccf-otp-in-pre:${SHOP}`]: JSON.stringify({ [PHONE]: s }) } });
       await f.type(PHONE);
-      expect(f.$('ccf-otp-send').getAttribute('href')).toBe('#');
-      await f.run(500);
-      expect(f.sent('/otp/start')).toHaveLength(1); // a new code instead
+      expect(f.$('ccf-otp-send').getAttribute('href')).toBe(LINK); // the form's new code
+      await f.tap('ccf-otp-send');
+      expect(f.sent('/otp/start')[0].body.ref).toBe(REF);
     }
+  });
+
+  test('no crypto in the browser: the old way (start once the number is valid, then the link)', async () => {
+    const f = await openForm({ nocrypto: true });
+    expect(f.$('ccf-otp-send').getAttribute('href')).toBe('#');
+    await f.type(PHONE);
+    await f.run(500);
+    expect(f.sent('/otp/start')[0].body).toEqual({ phone: PHONE, qr: 0 });
+    expect(f.$('ccf-otp-send').getAttribute('href')).toBe(LINK);
+    expect((await f.tap('ccf-otp-send')).defaultPrevented).toBe(false);
+    expect(f.$('ccf-otp-enter').hidden).toBe(false);
   });
 
   test('sent from another number: says so and keeps waiting', async () => {
     const f = await openForm();
     await f.type(PHONE);
-    await f.run(500);
     f.srv.status = { ok: true, state: 'other_number' };
     await f.tap('ccf-otp-send');
     expect(f.$('ccf-otp-msg').textContent).toBe(`This message came from a different number. Send it from WhatsApp on ${PHONE}.`);
@@ -414,7 +588,6 @@ describe('phone: the button is the WhatsApp link', () => {
   test('WhatsApp left the number out: says so, Continue at once, stops asking', async () => {
     const f = await openForm();
     await f.type(PHONE);
-    await f.run(500);
     f.srv.status = { ok: true, state: 'no_phone' };
     await f.tap('ccf-otp-send');
     expect(f.$('ccf-otp-msg').textContent).toBe("We couldn't see your number on WhatsApp. You can place your order without the code.");
@@ -426,7 +599,6 @@ describe('phone: the button is the WhatsApp link', () => {
   test('expired: back to the button with a fresh link, Continue shown', async () => {
     const f = await openForm();
     await f.type(PHONE);
-    await f.run(500);
     f.srv.status = { ok: true, state: 'expired' };
     await f.tap('ccf-otp-send');
     expect(f.$('ccf-otp-ask').hidden).toBe(false);
@@ -434,26 +606,39 @@ describe('phone: the button is the WhatsApp link', () => {
     expect(f.$('ccf-otp-skip').hidden).toBe(false);
     expect(f.polling()).toBe(false);
     expect(f.stored()).toBeNull();
-    await f.run(500);
-    expect(f.sent('/otp/start')).toHaveLength(2);
+    expect(f.$('ccf-otp-send').getAttribute('href')).toBe(linkFor('111111')); // a new code, ready for the next tap
+    expect(f.sent('/otp/start')).toHaveLength(1);
   });
 
-  test('no start possible (limits): the message, and Continue at once', async () => {
+  test('W6g: refused (limits): back to the button, the message, and Continue at once', async () => {
     const f = await openForm();
     f.srv.start = { ok: false, code: 'TOO_MANY', error: 'Too many tries. You can place your order without the OTP.' };
     await f.type(PHONE);
-    await f.run(500);
-    const ev = await f.tap('ccf-otp-send');
-    expect(ev.defaultPrevented).toBe(true);
+    await f.tap('ccf-otp-send');
+    expect(f.$('ccf-otp-ask').hidden).toBe(false);
+    expect(f.$('ccf-otp-enter').hidden).toBe(true);
     expect(f.$('ccf-otp-msg').textContent).toBe('Too many tries. You can place your order without the OTP.');
     expect(f.$('ccf-otp-skip').hidden).toBe(false);
-    expect(f.opened).toHaveLength(0);
+    expect(f.polling()).toBe(false);
+    expect(f.stored()).toBeNull();
+  });
+
+  test('W6g: the code was taken meanwhile (very rare): Open WhatsApp has the new message, and says so', async () => {
+    const f = await openForm();
+    await f.type(PHONE);
+    f.srv.start = { ok: true, channel: 'whatsapp_in', ref: REF, code: '765432', waLink: linkFor('765432'), expiresIn: 600 };
+    const real = f.win.fetch;
+    f.win.fetch = (url, opts) => (String(url).includes('/otp/start')
+      ? Promise.resolve({ ok: true, json: () => Promise.resolve(f.srv.start) }) : real(url, opts));
+    await f.tap('ccf-otp-send');
+    expect(f.$('ccf-otp-open').getAttribute('href')).toBe(linkFor('765432'));
+    expect(f.$('ccf-otp-msg').textContent).toBe('Tap Open WhatsApp and send this new message.');
+    expect(f.$('ccf-otp-enter').hidden).toBe(false);
   });
 
   test('a bad number: no start, the phone error', async () => {
     const f = await openForm();
     await f.type('12345');
-    await f.run(500);
     const ev = await f.tap('ccf-otp-send');
     expect(ev.defaultPrevented).toBe(true);
     expect(f.sent('/otp/start')).toHaveLength(0);
@@ -463,7 +648,6 @@ describe('phone: the button is the WhatsApp link', () => {
   test('asks only while the page is visible, and at once when the shopper comes back', async () => {
     const f = await openForm();
     await f.type(PHONE);
-    await f.run(500);
     await f.tap('ccf-otp-send');
     const before = f.sent('/otp/status').length;
     Object.defineProperty(f.doc, 'hidden', { configurable: true, get: () => true }); // in WhatsApp
@@ -479,7 +663,6 @@ describe('phone: the button is the WhatsApp link', () => {
   test('a status call that never answers does not stop the checking', async () => {
     const f = await openForm();
     await f.type(PHONE);
-    await f.run(500);
     const realFetch = f.win.fetch;
     f.win.fetch = (url, opts) => (String(url).includes('/otp/status') ? new Promise(() => {}) : realFetch(url, opts));
     await f.tap('ccf-otp-send');
@@ -521,11 +704,10 @@ describe('coming back to a reloaded page', () => {
   test('the waiting step comes back with the number, asks at once, and keeps the 30 s count', async () => {
     const f = await openForm();
     await f.type(PHONE);
-    await f.run(500);
     await f.tap('ccf-otp-send');
     const saved = f.stored();
-    expect(saved).toEqual(expect.objectContaining({ phone: PHONE, ref: REF, waLink: LINK }));
-    expect(Object.keys(saved).sort()).toEqual(['at', 'keep', 'phone', 'qr', 'ref', 'until', 'waLink']); // no code field
+    expect(saved).toEqual(expect.objectContaining({ phone: PHONE, ref: REF, waLink: LINK, started: true }));
+    expect(Object.keys(saved).sort()).toEqual(['at', 'code', 'keep', 'phone', 'qr', 'ref', 'started', 'until', 'waLink']);
 
     const back = await openForm({ storage: { [KEY]: JSON.stringify({ ...saved, at: Date.now() - 31000 }) } });
     expect(back.$('ccf-phone').value).toBe(PHONE);
