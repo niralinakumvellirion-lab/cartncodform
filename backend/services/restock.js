@@ -32,8 +32,14 @@ const WAVE = 25;
 const STUCK_MS = 15 * 60 * 1000;
 const MAX_VARIANTS = 250;
 
+// What the sender needs from the store. The token fields must all be here: the saved token lasts about an
+// hour, and refreshAccessTokenIfNeeded() can only renew it with the refresh pair (phase 129).
+const STORE_FIELDS = 'shopDomain timezone quietHours suspended plan planTier isInternal subscriptionStatus '
+  + 'accessToken accessTokenExpiresAt refreshToken refreshTokenExpiresAt onlineAccessToken onlineTokenExpiresAt';
+
 function defaultDeps() {
   return {
+    getToken: (...a) => require('../utils/shopify').refreshAccessTokenIfNeeded(...a),
     graphQL: (...a) => require('../utils/shopifyGraphQL').shopifyGraphQL(...a),
     sendPush: (...a) => require('../utils/pushNotification').sendPushToTokens(...a),
     sendEmail: (...a) => require('../utils/email').sendMarketingEmail(...a),
@@ -198,7 +204,7 @@ async function processShop(shop, deps, now) {
   const settings = withDefaults(claimed);
 
   const store = await Store.findOne({ shopDomain: shop })
-    .select('shopDomain accessToken timezone quietHours suspended plan planTier isInternal subscriptionStatus').lean();
+    .select(STORE_FIELDS).lean();
   if (!store || store.suspended || !deps.hasActivePlan(store) || !store.accessToken) {
     summary.reason = 'store_inactive';
     return summary;
@@ -217,7 +223,7 @@ async function processShop(shop, deps, now) {
 
   let available;
   try {
-    available = await availableVariants(shop, store.accessToken, variantIds, deps);
+    available = await availableVariants(shop, await deps.getToken(store), variantIds, deps);
   } catch (err) {
     console.error('[restock] stock check failed for', shop, '-', err.message);
     summary.reason = 'stock_check_failed';
@@ -338,4 +344,4 @@ async function processRestock(options = {}) {
   return results;
 }
 
-module.exports = { processRestock, processShop, availableVariants, sendOne, defaultDeps, CHECK_EVERY_MS, WAVE };
+module.exports = { processRestock, processShop, availableVariants, sendOne, defaultDeps, STORE_FIELDS, CHECK_EVERY_MS, WAVE };

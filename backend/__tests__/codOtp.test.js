@@ -134,6 +134,26 @@ describe('settings', () => {
     expect(r.body).toMatchObject({ settings: { enabled: true, mode: 'above', above: 700 }, used: 0, quota: 300, allowed: true, smsReady: true });
   });
 
+  it('available: only for a store that can send a code, or already turned it on (phase 129)', async () => {
+    const saved = { key: process.env.MSG91_AUTH_KEY, beta: process.env.WHATSAPP_BETA_SHOPS };
+    const available = async () => (await req('GET', `/api/cod-otp/${SHOP}`)).body.available;
+    try {
+      await store();
+      expect(await available()).toBe(true); // SMS is set up
+      delete process.env.MSG91_AUTH_KEY;
+      delete process.env.WHATSAPP_BETA_SHOPS;
+      expect(await available()).toBe(false);
+      process.env.WHATSAPP_BETA_SHOPS = `other.myshopify.com, ${SHOP.toUpperCase()}`;
+      expect(await available()).toBe(true);
+      delete process.env.WHATSAPP_BETA_SHOPS;
+      await turnOn();
+      expect(await available()).toBe(true); // the switch stays reachable
+    } finally {
+      process.env.MSG91_AUTH_KEY = saved.key;
+      if (saved.beta === undefined) delete process.env.WHATSAPP_BETA_SHOPS; else process.env.WHATSAPP_BETA_SHOPS = saved.beta;
+    }
+  });
+
   it('smsReady is false without the MSG91 keys, and the form gets no OTP', async () => {
     delete process.env.MSG91_AUTH_KEY;
     await store();

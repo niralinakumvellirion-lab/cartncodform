@@ -151,6 +151,7 @@ describe('sender', () => {
   beforeEach(() => {
     price = 1499;
     deps = {
+      getToken: jest.fn(async (s) => s.accessToken),
       graphQL: jest.fn(async () => node()),
       sendPush: jest.fn().mockResolvedValue({ success: true, sent: 1 }),
       sendEmail: jest.fn().mockResolvedValue({ success: true }),
@@ -243,6 +244,15 @@ describe('sender', () => {
     deps.isQuietNow.mockReturnValue(false);
     await processPriceDrops({ now: later(2), deps });
     expect(deps.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  test('prices are read with a renewed token, not the saved one (phase 129)', async () => {
+    await setup();
+    await Store.updateOne({ shopDomain: SHOP }, { $set: { refreshToken: 'shprt_y', accessTokenExpiresAt: new Date(NOW.getTime() - 3600e3) } });
+    deps.getToken.mockResolvedValue('shpat_new');
+    await processPriceDrops({ now: NOW, deps });
+    expect(deps.getToken.mock.calls[0][0]).toMatchObject({ shopDomain: SHOP, refreshToken: 'shprt_y', accessTokenExpiresAt: expect.any(Date) });
+    expect(deps.graphQL.mock.calls[0][1]).toBe('shpat_new');
   });
 
   test('price check error is caught', async () => {

@@ -96,7 +96,8 @@ export default function CodHome({ shop }) {
     );
   }
 
-  if (view === 'otp') {
+  // Phase 129: a store that can't send a code (available: false) doesn't get the OTP page or its row.
+  if (view === 'otp' && !(otpInfo && otpInfo.available === false)) {
     return <CodOtp shop={shop} onBack={() => { setView('home'); loadOtp(); }} />;
   }
 
@@ -242,7 +243,7 @@ export default function CodHome({ shop }) {
             <span className="cod-rowaction">{partialLocked ? 'View' : 'Edit'}</span>
           </button>
         </div>
-        <div className="cod-row">
+        {otpInfo && otpInfo.available !== false && <div className="cod-row">
           <button type="button" className="cod-rowhead" aria-label="Phone OTP and saved address" onClick={() => setView('otp')}>
             <span className="cod-icon" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M10.5 18h3" /><path d="M9.5 10.5l1.8 1.8 3.4-3.6" /></svg>
@@ -257,7 +258,7 @@ export default function CodHome({ shop }) {
             </span>
             <span className="cod-rowaction">{otpLocked ? 'View' : 'Edit'}</span>
           </button>
-        </div>
+        </div>}
         <div className="cod-row">
           <button type="button" className="cod-rowhead" aria-label="Fake order check" onClick={() => setView('fake')}>
             <span className="cod-icon" aria-hidden="true">
