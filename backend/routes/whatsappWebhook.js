@@ -2,7 +2,8 @@
 // GET  = Meta's one-time subscription check (WHATSAPP_WEBHOOK_VERIFY_TOKEN).
 // POST = signed events (META_APP_SECRET): delivery statuses, shopper replies, account changes.
 // Not a seller /api route: Meta calls it, so it is authenticated by Meta's signature instead of
-// requireAuth. Inbound message text is never stored or logged; only STOP/START is acted on.
+// requireAuth. Inbound message text is never stored or logged; only STOP/START and the COD form's
+// "Verify my number: 123456" (phase W6d) are acted on.
 const crypto = require('crypto');
 const express = require('express');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
@@ -98,9 +99,20 @@ function replyText(m) {
 
 async function applyInbound(shopDomain, m) {
   if (!m) return;
-  const phone = waIdToE164(m.from);
-  if (!phone) return;
+  const phone = waIdToE164(m.from); // null when Meta leaves the number out (WhatsApp usernames)
   const text = replyText(m);
+  // Phase W6d: the shopper sent the COD form's code. Checked first: a code message is nothing else.
+  if (m.type === 'text') {
+    try {
+      const r = await require('../utils/codOtp').matchInbound({
+        shopDomain, from: phone, text, msgId: m.id, msgTime: m.timestamp ? toDate(m.timestamp) : null,
+      });
+      if (r.handled) return;
+    } catch (err) {
+      console.warn(`[whatsapp-webhook] COD code check failed for ${shopDomain}: ${err.message}`);
+    }
+  }
+  if (!phone) return;
   if (isStopReply(text)) await recordOptOut(shopDomain, phone, 'reply_stop');
   else if (isStartReply(text)) await clearOptOut(shopDomain, phone);
 }

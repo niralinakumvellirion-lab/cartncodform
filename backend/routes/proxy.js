@@ -653,7 +653,9 @@ router.get('/cod-form', async (req, res) => {
   const otpBoot = await codOtp.formBoot(shop);
   // Phase W6b: with OTP on, the phone comes first and the rest opens after the code (or Continue without code).
   const otpWa = !!(otpBoot && otpBoot.channel === 'whatsapp');
-  const otpGetLabel = otpWa ? 'Get code on WhatsApp' : 'Get code by SMS';
+  // Phase W6e: or the shopper sends the code to the store's WhatsApp (no code to type).
+  const otpIn = !!(otpBoot && otpBoot.channel === 'whatsapp_in');
+  const otpGetLabel = otpIn ? 'Verify on WhatsApp' : (otpWa ? 'Get code on WhatsApp' : 'Get code by SMS');
   const otpCodeLabel = otpWa ? 'Code from WhatsApp' : 'Code from the SMS';
   const nameField = `      <label for="ccf-name">Full name <span class="req">*</span></label>
       <input type="text" id="ccf-name" name="name" autocomplete="name" placeholder="Your full name" />
@@ -848,6 +850,23 @@ ${poColors ? `  /* post-order colour overrides */
   .ccf-otp .ccf-otp-link { background: none; border: 0; padding: 0; width: auto; min-height: 0; margin: 0; font-size: 13px; font-weight: 600; color: #18181b; text-decoration: underline; cursor: pointer; }
   .ccf-otp .ccf-otp-link:hover:not(:disabled) { background: none; color: #52525b; }
   .ccf-otp-done { margin: 0; font-size: 14px; font-weight: 600; color: #15803d; }
+  /* Phase W6e: the shopper sends the code on WhatsApp: the button is the wa.me link; desktop shows a QR. */
+  .ccf-otp a.ccf-otp-go { display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; width: 100%; min-height: 52px; padding: 12px 16px; border-radius: 12px; background: #18181b; color: #fff; font-size: 15px; font-weight: 700; text-decoration: none; cursor: pointer; }
+  .ccf-otp a.ccf-otp-go:hover { background: #27272a; }
+  .ccf-otp a.ccf-otp-go:focus-visible { outline: 2px solid #18181b; outline-offset: 2px; }
+  .ccf-otp a.ccf-otp-go[aria-busy="true"] { opacity: .6; }
+  .ccf-otp a.ccf-otp-go svg { flex: none; }
+  .ccf-otp.ccf-otp-inline a.ccf-otp-go { min-height: 46px; border-radius: 10px; background: #fff; color: #18181b; border: 1px solid #18181b; font-size: 14.5px; }
+  .ccf-otp.ccf-otp-inline a.ccf-otp-go:hover { background: #f4f4f5; }
+  .ccf-otp-wait { display: flex; align-items: center; gap: 16px; }
+  .ccf-otp-qr { flex: none; display: block; width: 116px; height: 116px; padding: 6px; border: 1px solid #e4e4e7; border-radius: 10px; background: #fff; }
+  .ccf-otp-qr img { display: block; width: 100%; height: 100%; }
+  .ccf-otp-side { min-width: 0; }
+  .ccf-otp-scan { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: #18181b; }
+  .ccf-otp-waiting { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 14px; color: #3f3f46; }
+  .ccf-otp-spin { flex: none; width: 16px; height: 16px; box-sizing: border-box; border: 2px solid #d4d4d8; border-top-color: #18181b; border-radius: 50%; animation: ccf-otp-spin .8s linear infinite; }
+  @keyframes ccf-otp-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .ccf-otp-spin { animation: none; } }
   /* Phase 111 — Partial COD: pay a small advance now, the rest on delivery. */
   .ccf-pc[hidden], .ccf-pc .ccf-pc-opt[hidden], .ccf-pc .ccf-pc-sub[hidden], .trust li[hidden] { display: none; }
   .ccf-pc { margin-top: 18px; }
@@ -913,15 +932,22 @@ ${otpBoot ? '' : nameField}
       <label for="ccf-phone">Phone number <span class="req">*</span></label>
       <input type="tel" id="ccf-phone" name="phone" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="${otpBoot ? '10-digit mobile number' : 'We call to confirm your order'}" />
       <div class="ccf-otp" id="ccf-otp" hidden>
-        <div id="ccf-otp-ask"><button type="button" class="ccf-otp-send" id="ccf-otp-send">${otpGetLabel}</button></div>
+${otpIn ? `        <div id="ccf-otp-ask"><a class="ccf-otp-send ccf-otp-go" id="ccf-otp-send" href="#" target="_blank" rel="noopener" role="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z"/></svg><span>${otpGetLabel}</span></a></div>
+        <div class="ccf-otp-wait" id="ccf-otp-enter" hidden>
+          <span class="ccf-otp-qr" id="ccf-otp-qr" hidden><img id="ccf-otp-qrimg" alt="QR code to open WhatsApp" width="116" height="116" /></span>
+          <div class="ccf-otp-side">
+            <p class="ccf-otp-scan" id="ccf-otp-scan" hidden>Scan with your phone</p>
+            <p class="ccf-otp-waiting"><span class="ccf-otp-spin" aria-hidden="true"></span><span id="ccf-otp-waittext">Waiting for your WhatsApp message…</span></p>
+          </div>
+        </div>` : `        <div id="ccf-otp-ask"><button type="button" class="ccf-otp-send" id="ccf-otp-send">${otpGetLabel}</button></div>
         <div class="ccf-otp-row" id="ccf-otp-enter" hidden>
           <input type="text" id="ccf-otp-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="${otpCodeLabel}" aria-label="${otpCodeLabel}" />
           <button type="button" class="ccf-otp-btn" id="ccf-otp-check">Verify</button>
-        </div>
+        </div>`}
         <p class="ccf-otp-done" id="ccf-otp-done" hidden>&#10003; Number verified</p>
         <p class="ccf-otp-msg" id="ccf-otp-msg" aria-live="polite"></p>
         <p class="ccf-otp-links">
-          <button type="button" class="ccf-otp-link" id="ccf-otp-resend" hidden>Resend code</button>
+${otpIn ? '          <a class="ccf-otp-link" id="ccf-otp-open" href="#" target="_blank" rel="noopener" hidden>Open WhatsApp</a>\n' : ''}          <button type="button" class="ccf-otp-link" id="ccf-otp-resend" hidden>Resend code</button>
           <button type="button" class="ccf-otp-link" id="ccf-otp-skip" hidden>Continue without code</button>
         </p>
       </div>
@@ -1371,8 +1397,25 @@ ${otpBoot ? nameField : ''}
     send: document.getElementById('ccf-otp-send'), check: document.getElementById('ccf-otp-check'),
     code: document.getElementById('ccf-otp-code'), done: document.getElementById('ccf-otp-done'),
     msg: document.getElementById('ccf-otp-msg'), resend: document.getElementById('ccf-otp-resend'),
-    skip: document.getElementById('ccf-otp-skip'), phone: document.getElementById('ccf-phone')
+    skip: document.getElementById('ccf-otp-skip'), phone: document.getElementById('ccf-phone'),
+    open: document.getElementById('ccf-otp-open'), qr: document.getElementById('ccf-otp-qr'),
+    qrimg: document.getElementById('ccf-otp-qrimg'), scan: document.getElementById('ccf-otp-scan'),
+    waittext: document.getElementById('ccf-otp-waittext')
   };
+  // Phase W6e: the shopper sends the code to the store's WhatsApp (channel whatsapp_in). Phone: the button is the
+  // wa.me link itself (the code starts once the number is valid), so the tap opens WhatsApp; desktop: a QR to scan.
+  var OTP_IN = !!(OTP && OTP.channel === 'whatsapp_in');
+  var IN_KEY = 'ccf-otp-in:' + BOOT.shop;
+  var IN_PRE = 'ccf-otp-in-pre:' + BOOT.shop; // W6f: codes started before the tap, so a reload reuses them
+  var inState = null; // { phone, ref, waLink, qr, at, until, keep } of the code on screen
+  var inCache = {}; // phone -> its open code: a repeat tap reopens the same message
+  var inBusy = null;
+  var inPre = null;
+  var inTimer = null;
+  var inAsking = 0; // when the last status call went out (a stuck one is given up after 8 s)
+  var inDesk = false;
+  try { inDesk = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches); } catch (e) {}
+  if (otpEls.open) otpEls.open.textContent = inDesk ? 'Use WhatsApp on this computer' : 'Open WhatsApp';
   var otpToken = '';
   var otpPhoneDone = '';
   var otpSkipped = false;
@@ -1408,6 +1451,7 @@ ${otpBoot ? nameField : ''}
   }
   function otpReset() { // the number changed: verify again
     otpToken = ''; otpPhoneDone = ''; otpSkipped = false;
+    if (OTP_IN) { inStop(); if (otpEls.open) otpEls.open.hidden = true; }
     otpEls.ask.hidden = false; otpEls.enter.hidden = true; otpEls.done.hidden = true;
     otpEls.resend.hidden = true; otpEls.skip.hidden = true; otpMsg('');
     if (otpSkipTimer) { clearTimeout(otpSkipTimer); otpSkipTimer = null; }
@@ -1477,39 +1521,237 @@ ${otpBoot ? nameField : ''}
       otpShowSkip();
     });
   }
+  // ---- Phase W6e: the shopper sends the code (POST /otp/start, then /otp/status until the webhook saw it).
+  // sessionStorage keeps the step across a reload or a trip to WhatsApp (70 min: the token is good for 60 min after
+  // the check). The form asks every 2 s while it is visible, and at once when the shopper comes back.
+  function inSave() {
+    try {
+      if (inState) sessionStorage.setItem(IN_KEY, JSON.stringify(inState));
+      else sessionStorage.removeItem(IN_KEY);
+    } catch (e) {}
+  }
+  function inValid(s) {
+    return !!(s && /^[0-9a-f]{48}$/.test(String(s.ref)) && Number(s.keep) > Date.now() &&
+      /^https:[/][/]wa[.]me[/]/.test(String(s.waLink)) && typeof s.phone === 'string');
+  }
+  function inLoad() {
+    try {
+      var s = JSON.parse(sessionStorage.getItem(IN_KEY) || 'null');
+      if (inValid(s)) return s;
+    } catch (e) {}
+    try { sessionStorage.removeItem(IN_KEY); } catch (e2) {}
+    return null;
+  }
+  function inSaveCache() { // W6f: open codes by phone, not only the one on screen
+    try {
+      var keep = {};
+      Object.keys(inCache).forEach(function (p) { if (inCache[p].until > Date.now()) keep[p] = inCache[p]; });
+      sessionStorage.setItem(IN_PRE, JSON.stringify(keep));
+    } catch (e) {}
+  }
+  function inLoadCache() {
+    try {
+      var all = JSON.parse(sessionStorage.getItem(IN_PRE) || '{}') || {};
+      Object.keys(all).forEach(function (p) {
+        var c = all[p];
+        if (inValid(c) && c.phone === p && c.until > Date.now()) inCache[p] = c;
+      });
+    } catch (e) {}
+  }
+  function inFresh(phone) {
+    var s = inCache[phone];
+    return !!(s && s.until > Date.now() + 5000 && (!inDesk || s.qr));
+  }
+  function inLink(s) {
+    otpEls.send.setAttribute('href', s && !inDesk ? s.waLink : '#');
+    if (otpEls.open) otpEls.open.setAttribute('href', s ? s.waLink : '#');
+  }
+  function inStart(phone) { // -> the open code for this phone (a new one when needed)
+    if (inFresh(phone)) return Promise.resolve(inCache[phone]);
+    if (inBusy && inBusy.phone === phone) return inBusy.p;
+    var p = otpPost('start', { phone: phone, qr: inDesk ? 1 : 0 }).then(function (r) {
+      if (inBusy && inBusy.p === p) inBusy = null;
+      if (!r || !r.ok) throw (r || {});
+      var now = Date.now();
+      var qr = /^data:image[/]svg[+]xml;base64,/.test(String(r.qr || '')) ? r.qr : '';
+      var s = { phone: phone, ref: r.ref, waLink: r.waLink, qr: qr, at: now, until: now + (Number(r.expiresIn) || 600) * 1000, keep: now + 70 * 60 * 1000 };
+      inCache[phone] = s;
+      inSaveCache();
+      return s;
+    }, function () { if (inBusy && inBusy.p === p) inBusy = null; throw {}; });
+    inBusy = { phone: phone, p: p };
+    return p;
+  }
+  function inPhoneInput() { // phone: start the code once the number is valid, so the tap itself opens WhatsApp
+    if (inPre) { clearTimeout(inPre); inPre = null; }
+    var phone = (otpEls.phone.value || '').trim();
+    inLink(inFresh(phone) ? inCache[phone] : null);
+    if (inDesk || otpBox.hidden || otpEls.ask.hidden || otpToken || otpSkipped || phoneProblem(phone) || inFresh(phone)) return;
+    inPre = setTimeout(function () {
+      inPre = null;
+      inStart(phone).then(function (s) {
+        if ((otpEls.phone.value || '').trim() === s.phone && !otpEls.ask.hidden) inLink(s);
+      }, function () {});
+    }, 500);
+  }
+  function inOpen(s) { try { window.open(s.waLink, '_blank', 'noopener'); } catch (e) {} }
+  function inVerify(e) {
+    var phone = (otpEls.phone.value || '').trim();
+    var bad = phoneProblem(phone);
+    if (bad) { if (e) e.preventDefault(); markField('ccf-phone', ''); otpMsg(bad, true); return; }
+    otpMsg('');
+    if (inFresh(phone)) { // the same message again: no new code, no wait
+      var s = inCache[phone];
+      if (inDesk) { if (e) e.preventDefault(); }
+      else if (!e || otpEls.send.getAttribute('href') !== s.waLink) { if (e) e.preventDefault(); inOpen(s); }
+      inWait(s);
+      return;
+    }
+    if (e) e.preventDefault();
+    otpEls.send.setAttribute('aria-busy', 'true');
+    inStart(phone).then(function (s2) {
+      otpEls.send.removeAttribute('aria-busy');
+      if ((otpEls.phone.value || '').trim() !== s2.phone) return;
+      if (!inDesk) inOpen(s2); // can be blocked after the wait: Open WhatsApp is right there
+      inWait(s2);
+    }, function (r) {
+      otpEls.send.removeAttribute('aria-busy');
+      otpMsg((r && r.error) || 'Could not start the check. You can order without it.', true);
+      if (!r || r.code !== 'PHONE') otpShowSkip();
+    });
+  }
+  function inWait(s) {
+    inState = s; inSave(); inLink(s);
+    otpEls.ask.hidden = true; otpEls.enter.hidden = false; otpEls.done.hidden = true;
+    if (otpEls.open) otpEls.open.hidden = false;
+    var qr = !!(inDesk && /^data:image[/]svg[+]xml;base64,/.test(String(s.qr || ''))); // also when read back from storage
+    if (otpEls.qr) otpEls.qr.hidden = !qr;
+    if (otpEls.scan) otpEls.scan.hidden = !qr;
+    if (qr && otpEls.qrimg) otpEls.qrimg.setAttribute('src', s.qr);
+    if (otpEls.waittext) otpEls.waittext.textContent = inDesk ? 'Waiting for your message…' : 'Waiting for your WhatsApp message…';
+    if (otpSkipTimer) clearTimeout(otpSkipTimer);
+    otpSkipTimer = setTimeout(otpShowSkip, Math.max(0, s.at + 30000 - Date.now())); // 30 s from the start, as before
+    inStop();
+    inTimer = setInterval(function () {
+      if (document.hidden) return;
+      inPollNow();
+      if (inState && Date.now() > inState.until + 10000) inStop(); // that last answer says expired
+    }, 2000);
+    inPollNow();
+  }
+  function inStop() { if (inTimer) { clearInterval(inTimer); inTimer = null; } }
+  function inForget(s) {
+    if (inCache[s.phone] === s) { delete inCache[s.phone]; inSaveCache(); }
+    if (inState === s) { inState = null; inSave(); }
+    inLink(null);
+  }
+  function inPollNow() {
+    var s = inState;
+    if (!s || (inAsking && Date.now() - inAsking < 8000)) return;
+    inAsking = Date.now();
+    otpPost('status', { ref: s.ref }).then(function (r) {
+      inAsking = 0;
+      if (inState === s) inGot(s, r || {});
+    }, function () { inAsking = 0; });
+  }
+  function inGot(s, r) {
+    if (r.state === 'verified' && r.token) {
+      inStop();
+      otpToken = r.token; otpPhoneDone = s.phone;
+      if (otpSkipTimer) { clearTimeout(otpSkipTimer); otpSkipTimer = null; }
+      otpEls.ask.hidden = true; otpEls.enter.hidden = true; otpEls.resend.hidden = true; otpEls.skip.hidden = true;
+      if (otpEls.open) otpEls.open.hidden = true;
+      otpEls.done.hidden = false;
+      otpMsg('');
+      otpFill(r.saved); // the saved address shows in the fields themselves
+      otpOpenRest(true);
+      return;
+    }
+    if (r.state === 'other_number') {
+      otpMsg('This message came from a different number. Send it from WhatsApp on ' + s.phone + '.', true);
+      return;
+    }
+    if (r.state === 'no_phone') { // WhatsApp left the number out (username): no proof possible
+      inStop();
+      otpEls.enter.hidden = true;
+      if (otpEls.open) otpEls.open.hidden = true;
+      otpMsg("We couldn't see your number on WhatsApp. You can place your order without the code.", true);
+      otpShowSkip();
+      return;
+    }
+    if (r.state === 'expired') {
+      inStop(); inForget(s);
+      otpEls.enter.hidden = true; otpEls.ask.hidden = false;
+      if (otpEls.open) otpEls.open.hidden = true;
+      otpMsg('This code has expired. Tap Verify on WhatsApp again.', true);
+      otpShowSkip();
+      inPhoneInput(); // phone: a fresh link for the next tap
+    }
+  }
+  function inResume() { // back from WhatsApp to a reloaded page: the same step
+    var s = inLoad();
+    if (!s) return;
+    if (!String(otpEls.phone.value || '').trim()) otpEls.phone.value = s.phone;
+    if ((otpEls.phone.value || '').trim() !== s.phone) return;
+    inCache[s.phone] = s;
+    if (s.until > Date.now()) { inWait(s); return; }
+    inState = s; // its time is over: only a check that already went through comes back
+    otpPost('status', { ref: s.ref }).then(function (r) {
+      if (r && r.state === 'verified' && r.token) inGot(s, r); else inForget(s);
+    }, function () {});
+  }
+
   if (otpBox && OTP) {
-    otpEls.send.addEventListener('click', otpSend);
-    otpEls.resend.addEventListener('click', function () { otpEls.ask.hidden = true; otpSend(); });
-    otpEls.check.addEventListener('click', otpCheck);
-    otpEls.code.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); otpCheck(); } });
+    if (OTP_IN) {
+      otpEls.send.addEventListener('click', inVerify);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden && inTimer) inPollNow(); });
+      window.addEventListener('focus', function () { if (inTimer) inPollNow(); });
+    } else {
+      otpEls.send.addEventListener('click', otpSend);
+      otpEls.resend.addEventListener('click', function () { otpEls.ask.hidden = true; otpSend(); });
+      otpEls.check.addEventListener('click', otpCheck);
+      otpEls.code.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); otpCheck(); } });
+    }
     otpEls.skip.addEventListener('click', function () {
       otpSkipped = true; otpEls.ask.hidden = true; otpEls.enter.hidden = true;
       otpEls.resend.hidden = true; otpEls.skip.hidden = true;
+      if (OTP_IN) {
+        inStop();
+        if (otpEls.open) otpEls.open.hidden = true;
+        if (inState) { inState = null; inSave(); }
+      }
       if (otpSkipTimer) { clearTimeout(otpSkipTimer); otpSkipTimer = null; }
       otpMsg('');
       otpOpenRest(true);
     });
     // Phase W6b: Enter in the phone field asks for the code while the rest is closed.
     otpEls.phone.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' && otpGated && !otpEls.ask.hidden) { e.preventDefault(); otpSend(); }
+      if (e.key === 'Enter' && otpGated && !otpEls.ask.hidden) { e.preventDefault(); if (OTP_IN) inVerify(null); else otpSend(); }
     });
     otpEls.phone.addEventListener('input', function () {
       if (otpToken || otpSkipped || !otpEls.enter.hidden) {
         if ((otpEls.phone.value || '').trim() !== otpPhoneDone) otpReset();
       }
+      if (OTP_IN) inPhoneInput();
     });
     if (qtyInputEl) { qtyInputEl.addEventListener('input', updateOtp); qtyInputEl.addEventListener('change', updateOtp); }
   }
   if (otpBox && OTP && restEl && otpNeeded()) { otpGated = true; restEl.hidden = true; } // phone step first
   else if (otpBox) otpBox.classList.add('ccf-otp-inline');
   updateOtp();
+  if (OTP_IN && otpBox && !otpBox.hidden) {
+    inLoadCache(); // W6f: a code started before a reload is reused, not asked again
+    inResume(); // Phase W6e
+    if (!inState) inPhoneInput(); // a number the browser kept after the reload gets its link
+  }
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     errBox.style.display = 'none';
     // Phase W6b: the rest is still closed -> this was Enter on the phone step: send or check the code.
     if (otpGated) {
-      if (!otpEls.ask.hidden) otpSend();
+      if (OTP_IN) { if (!otpEls.ask.hidden) inVerify(null); else if (!otpEls.enter.hidden) inPollNow(); }
+      else if (!otpEls.ask.hidden) otpSend();
       else if (!otpEls.enter.hidden) otpCheck();
       return;
     }
@@ -1530,7 +1772,7 @@ ${otpBoot ? nameField : ''}
     // Phase 113: OTP due -> verify first, unless the shopper chose to skip (Skip shows when it can't be done).
     if (otpNeeded() && !otpToken && !otpSkipped) {
       showError('Verify your number first: tap ' + otpGetLabel + '.');
-      try { (otpEls.enter.hidden ? otpEls.send : otpEls.code).focus(); } catch (err2) {}
+      try { (otpEls.enter.hidden || !otpEls.code ? otpEls.send : otpEls.code).focus(); } catch (err2) {}
       return;
     }
 
@@ -1779,6 +2021,34 @@ router.post('/otp/verify', async (req, res) => {
   } catch (err) {
     console.error('[otp] verify error:', err.message);
     return res.status(500).json({ ok: false, code: 'ERROR', error: 'Could not check the code. You can place your order without it.' });
+  }
+});
+
+// Phase W6d — the shopper sends the code to the store's WhatsApp (utils/codOtp.js startInbound / inboundStatus).
+// start gives the form a wa.me link and a secret ref; status (ref in the body, out of URLs and logs) reports
+// when the Meta webhook saw the code come from the typed number, with the order token.
+router.post('/otp/start', async (req, res) => {
+  if (!verifyProxySignature(req.query)) return res.status(403).json({ ok: false, error: 'Invalid signature' });
+  try {
+    const visitor = String(req.get('x-forwarded-for') || req.ip || '').split(',')[0].trim();
+    const r = await codOtp.startInbound({ shopDomain: String(req.query.shop || '').toLowerCase(), phone: (req.body || {}).phone, ip: visitor });
+    // W6e: desktop asks for a QR of the link (scan with the phone).
+    if (r.ok && (req.body || {}).qr) r.qr = await codOtp.inboundQr(r.waLink).catch(() => null);
+    return res.status(r.ok ? 200 : (r.code === 'PHONE' ? 400 : 429)).json(r);
+  } catch (err) {
+    console.error('[otp] start error:', err.message);
+    return res.status(500).json({ ok: false, code: 'ERROR', error: 'Could not start the check. You can place your order without it.' });
+  }
+});
+
+router.post('/otp/status', async (req, res) => {
+  if (!verifyProxySignature(req.query)) return res.status(403).json({ ok: false, error: 'Invalid signature' });
+  try {
+    const r = await codOtp.inboundStatus({ shopDomain: String(req.query.shop || '').toLowerCase(), ref: (req.body || {}).ref });
+    return res.json(r);
+  } catch (err) {
+    console.error('[otp] status error:', err.message);
+    return res.status(500).json({ ok: false, code: 'ERROR' });
   }
 });
 

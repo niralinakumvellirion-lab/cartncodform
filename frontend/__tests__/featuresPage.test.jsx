@@ -88,6 +88,8 @@ describe('catalog', () => {
 
   test('search matches name, steps or group; no Most popular while searching', () => {
     expect(matchesQuery(FEATURES.find((f) => f.id === 'otp'), 'whatsapp code')).toBe(true);
+    // W6f: true whether the shopper gets the code or sends it
+    expect(FEATURES.find((f) => f.id === 'otp').steps.slice(1, 3)).toEqual(['They verify it on WhatsApp, with your own number.', 'Verified: their saved address fills in.']);
     const secs = featureSections({ q: 'whatsapp', whatsappAvailable: true });
     expect(secs.map((s) => s.key)).not.toContain('popular');
     expect(secs.flatMap(ids)).toContain('whatsapp');

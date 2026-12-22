@@ -8,6 +8,8 @@ import { apiGet, apiSend } from '../../../lib/api';
  * every COD order, or orders of ₹X and above. SMS are included in the plan (no cost per SMS for the seller).
  * Phase W6c — the code goes on WhatsApp from the seller's own number when WhatsApp is connected (Meta bills the
  * seller, about ₹0.12 a code); the screen shows the number, Meta's review of the code message and the cost.
+ * Phase W6f — until Meta approves that message, the shopper sends the code to the seller's number instead
+ * (channel whatsapp_in): the screen shows that, the number and that it's free.
  * Renders only; rules live in backend/utils/codOtp.js.
  */
 
@@ -105,6 +107,9 @@ export default function CodOtp({ shop, onBack = null }) {
   // An older backend has no `channel`: fall back to the SMS rule.
   const on = enabledNow && (data.channel === undefined ? !!data.smsReady : !!data.channel);
   const waiting = enabledNow && !on && wa.connected && ['PENDING', 'IN_APPEAL', 'NOT_CREATED'].includes(wa.template);
+  // W6f: the shopper sends the code to the seller's number. No Meta template is needed, so its review isn't shown.
+  // `way` is the way it would use with the switch on (an older backend only has `channel`).
+  const inbound = (data.way === undefined ? data.channel : data.way) === 'whatsapp_in';
   const header = (
     <div style={ui.header}>
       {title}
@@ -189,7 +194,16 @@ export default function CodOtp({ shop, onBack = null }) {
           </section>
         ) : null}
 
-        {wa.connected ? (
+        {wa.connected && inbound ? (
+          <section style={ui.section}>
+            <h2 style={ui.h2}>WhatsApp</h2>
+            <dl style={ui.list} data-testid="otp-whatsapp">
+              <div style={ui.listRow}><dt style={ui.dt}>Code</dt><dd style={ui.dd}>Sent by the shopper on WhatsApp</dd></div>
+              <div style={ui.listRow}><dt style={ui.dt}>Sent to</dt><dd style={ui.dd}>{wa.number || 'Your WhatsApp number'}</dd></div>
+              <div style={ui.listRow}><dt style={ui.dt}>Cost</dt><dd style={ui.dd}>Free</dd></div>
+            </dl>
+          </section>
+        ) : wa.connected ? (
           <section style={ui.section}>
             <h2 style={ui.h2}>WhatsApp</h2>
             <dl style={ui.list} data-testid="otp-whatsapp">
