@@ -40,6 +40,7 @@ export const FEATURES = [
   { id: 'prepaid', g: 'orders', name: 'Prepaid offer', ic: 'card', to: '/admin/cod?view=prepaid', steps: ['Choose the discount for paying online.', 'Set a maximum and a minimum.', 'Shoppers see Pay online and save on the COD form.', 'See the results.'] },
   { id: 'partial', g: 'orders', name: 'Partial COD', ic: 'partial', to: '/admin/cod?view=partial', steps: ['Set the advance.', 'Shoppers pay it at your Shopify checkout.', 'They pay the rest in cash on delivery.'] },
   { id: 'fake', g: 'orders', name: 'Fake order check', ic: 'shield', to: '/admin/cod?view=fake', steps: ['Tap Parcel refused or Fake order on a COD order.', 'A later order from that phone or address is flagged.', 'Choose what happens: warn you, ask to pay online, or block COD.'] },
+  { id: 'tracking', g: 'orders', name: 'Order tracking', ic: 'truck', to: '/admin/order-tracking', isNew: true, steps: ['Turn it on and add the link to your store’s menu.', 'Shoppers type their order number and phone.', 'They see where the order is and the cash to keep ready.'] },
   { id: 'upsell', g: 'orders', name: 'Upsell offers', ic: 'stack', to: '/admin/discounts?tab=tiers', steps: ['Start from a template, like Volume discount or Buy X, get Y free.', 'Shoppers see the savings on the product page.', 'The discount applies at checkout.'] },
   { id: 'popupoffer', g: 'orders', name: 'Popup offer', ic: 'ticket', to: '/admin/discounts?tab=popup', steps: ['Set a discount for subscribing in your popup.', 'Each shopper gets their own code, so it can’t be shared.'] },
   { id: 'birthday', g: 'orders', name: 'Birthday gift', ic: 'gift', to: '/admin/discounts?tab=birthday', steps: ['Ask shoppers for their birthday.', 'A gift code goes out before the day.'] },
@@ -68,6 +69,7 @@ export const DESC = {
   prepaid: 'A discount for paying online instead of cash.',
   partial: 'Take a small advance online, the rest in cash.',
   fake: 'Flag orders from phones or addresses that refused before.',
+  tracking: 'Shoppers see where their order is and the cash to keep ready.',
   upsell: 'Buy more, save more on the product page.',
   popupoffer: 'A one-time code for shoppers who subscribe.',
   birthday: 'A gift code goes out before each birthday.',
@@ -98,7 +100,7 @@ export const DESC = {
 };
 
 export const LIST_GROUPS = [
-  { key: 'cod', label: 'Cash on delivery', sub: 'Take COD orders and stop fake ones', ids: ['cod', 'otp', 'prepaid', 'partial', 'fake'] },
+  { key: 'cod', label: 'Cash on delivery', sub: 'Take COD orders and stop fake ones', ids: ['cod', 'otp', 'prepaid', 'partial', 'fake', 'tracking'] },
   { key: 'offers', label: 'Offers & discounts', sub: 'Help shoppers buy more', ids: ['upsell', 'popupoffer', 'birthday', 'priceeditor'] },
   { key: 'messages', label: 'Messages', sub: 'Bring shoppers back with push, email and WhatsApp', subNoWhatsApp: 'Bring shoppers back with push and email', ids: ['whatsapp', 'automation', 'festival', 'email', 'sent', 'queue', 'activity'] },
   { key: 'widgets', label: 'Store widgets', sub: 'Boxes and buttons on your store', ids: ['popup', 'reels', 'playwin', 'sticky', 'size', 'pincode', 'bis', 'pricedrop', 'reviews'] },
@@ -108,7 +110,7 @@ export const LIST_GROUPS = [
 
 // Features with an on/off switch (the same list as backend/utils/featureStatus.js). The rest are pages.
 export const SWITCH_IDS = ['cod', 'otp', 'prepaid', 'partial', 'fake', 'upsell', 'popupoffer', 'birthday',
-  'whatsapp', 'automation', 'popup', 'playwin', 'sticky', 'size', 'pincode', 'bis', 'pricedrop', 'reviews'];
+  'whatsapp', 'automation', 'popup', 'playwin', 'sticky', 'size', 'pincode', 'tracking', 'bis', 'pricedrop', 'reviews'];
 
 /** The list's groups with what matches the search. WhatsApp only when sending is available for the store. */
 export function listGroups({ q = '', whatsappAvailable = false } = {}) {

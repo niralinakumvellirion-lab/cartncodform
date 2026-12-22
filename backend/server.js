@@ -212,12 +212,14 @@ app.use('/apps/cartncodform/game', require('./routes/playWinProxy'));
 app.use('/apps/cartncodform/sticky-cart', require('./routes/stickyCartProxy'));
 app.use('/apps/cartncodform/reels', require('./routes/reelsProxy'));
 app.use('/apps/cartncodform/pincode-checker', require('./routes/pincodeCheckerProxy'));
+app.use('/apps/cartncodform/track', require('./routes/orderTrackingProxy'));
 app.use('/apps/cartncodform', proxyRouter);
 app.use('/api/size-finder', require('./routes/sizeFinder'));
 app.use('/api/restock', require('./routes/restock'));
 app.use('/api/price-drop', require('./routes/priceDrop'));
 app.use('/api/sticky-cart', require('./routes/stickyCart'));
 app.use('/api/pincode-checker', require('./routes/pincodeChecker')); // Phase 130: pincode + delivery date checker
+app.use('/api/order-tracking', require('./routes/orderTracking')); // Phase 144: order tracking page
 app.use('/api/money', require('./routes/money'));
 // Public unsubscribe endpoint — no requireAuth, has its own rate limiter.
 const unsubscribeRouter = require('./routes/unsubscribe');

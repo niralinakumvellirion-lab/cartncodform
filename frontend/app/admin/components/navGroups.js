@@ -15,7 +15,7 @@ export const NAV_GROUPS = [
     ['/admin/size-finder', 'Find my size'], ['/admin/pincode-checker', 'Pincode checker'], ['/admin/back-in-stock', 'Back in stock'],
     ['/admin/price-drop', 'Price drop'], ['/admin/reviews', 'Reviews'],
   ] },
-  { id: 'orders', label: 'Orders & offers', tabs: [['/admin/cod', 'Cash on delivery'], ['/admin/discounts', 'Discounts']] },
+  { id: 'orders', label: 'Orders & offers', tabs: [['/admin/cod', 'Cash on delivery'], ['/admin/discounts', 'Discounts'], ['/admin/order-tracking', 'Order tracking']] },
   { id: 'settings', label: 'Settings', tabs: [['/admin/settings-page', 'Settings'], ['/admin/plans', 'Plans']] },
 ];
 

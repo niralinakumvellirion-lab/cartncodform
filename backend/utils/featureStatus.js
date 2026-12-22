@@ -16,9 +16,10 @@ const RestockConfig = require('../models/RestockConfig');
 const PriceDropConfig = require('../models/PriceDropConfig');
 const ReviewSettings = require('../models/ReviewSettings');
 const PincodeCheckerConfig = require('../models/PincodeCheckerConfig');
+const OrderTrackingConfig = require('../models/OrderTrackingConfig');
 
 const SWITCH_IDS = ['cod', 'otp', 'prepaid', 'partial', 'fake', 'upsell', 'popupoffer', 'birthday',
-  'whatsapp', 'automation', 'popup', 'playwin', 'sticky', 'size', 'bis', 'pricedrop', 'pincode', 'reviews'];
+  'whatsapp', 'automation', 'popup', 'playwin', 'sticky', 'size', 'bis', 'pricedrop', 'pincode', 'tracking', 'reviews'];
 
 // A missing settings document means the model's default: these three start switched on.
 const on = (doc, dflt) => (doc && typeof doc.enabled === 'boolean' ? doc.enabled : dflt);
@@ -45,6 +46,7 @@ function statusFromDocs(d) {
     bis: on(d.restock, false),
     pricedrop: on(d.priceDrop, false),
     pincode: on(d.pincode, false),
+    tracking: on(d.tracking, false),
     reviews: on(d.reviews, true),
   };
 }
@@ -52,7 +54,7 @@ function statusFromDocs(d) {
 async function getFeatureStatus(shopDomain) {
   const q = { shopDomain };
   const one = (M, fields) => M.findOne(q).select(fields).lean();
-  const [store, otp, prepaid, partial, fake, hasOffer, discount, whatsapp, automation, game, sticky, size, restock, priceDrop, reviews, pincode] = await Promise.all([
+  const [store, otp, prepaid, partial, fake, hasOffer, discount, whatsapp, automation, game, sticky, size, restock, priceDrop, reviews, pincode, tracking] = await Promise.all([
     one(Store, 'codFormSeenAt codFormOff popup.enabled'),
     one(CodOtpSettings, 'enabled'), one(PrepaidOffer, 'enabled'), one(PartialCod, 'enabled'), one(FakeOrderSettings, 'enabled'),
     Offer.exists({ shopDomain, enabled: true }),
@@ -60,8 +62,9 @@ async function getFeatureStatus(shopDomain) {
     one(WhatsAppAccount, 'status'), one(AutomationConfig, 'enabled'), one(GameConfig, 'enabled'),
     one(StickyCartConfig, 'enabled'), one(SizeFinderConfig, 'enabled'), one(RestockConfig, 'enabled'),
     one(PriceDropConfig, 'enabled'), one(ReviewSettings, 'enabled'), one(PincodeCheckerConfig, 'enabled'),
+    one(OrderTrackingConfig, 'enabled'),
   ]);
-  return statusFromDocs({ store, otp, prepaid, partial, fake, hasOffer, discount, whatsapp, automation, game, sticky, size, restock, priceDrop, reviews, pincode });
+  return statusFromDocs({ store, otp, prepaid, partial, fake, hasOffer, discount, whatsapp, automation, game, sticky, size, restock, priceDrop, reviews, pincode, tracking });
 }
 
 module.exports = { SWITCH_IDS, statusFromDocs, getFeatureStatus };

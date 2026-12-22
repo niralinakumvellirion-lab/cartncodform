@@ -23,6 +23,7 @@ const IC = {
   bell:'<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   tag:'<path d="M3.5 12.5V4h8.5l9 9-8.5 8.5z"/><circle cx="8" cy="8.5" r="1.3"/>',
   pin:'<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  truck:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
   star:'<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
   cod:'<rect x="3" y="8" width="18" height="8" rx="4"/><path d="M8 12h8"/>',
   otp:'<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18h3"/><path d="M9.5 10.5l1.8 1.8 3.4-3.6"/>',
@@ -285,6 +286,13 @@ const PINBOX = (pos, rows) => `<div class="w" style="${pos};padding:12px 14px">
   <div class="row g6" style="margin-top:7px;height:30px;border:1px solid #D4D4D4;border-radius:7px;padding:0 9px"><span style="width:14px;height:14px;color:#555">${svg('pin', 1.9)}</span><span class="t11">395010</span><span class="m t10 q d1" style="margin-left:auto">Surat, Gujarat</span></div>
   ${rows}</div>`;
 V.pincode = () => PINBOX('left:55px;top:42px;width:250px', PINROWS('Thu, 24 Dec', 'Cash on Delivery available'));
+
+// Order tracking: the shopper's page, one step lighting up after the other.
+const TRKSTEPS = `${[['Order placed', '18 Dec', 1], ['Shipped', '19 Dec', 1], ['Out for delivery', 'Today', 1], ['Delivered', '', 0]].map(([t, d, on], i) => `<div class="row g8 q d${i}" style="height:23px"><span style="width:12px;height:12px;border-radius:50%;flex-shrink:0;${on ? 'background:#303030' : 'border:1.5px solid #B5B5B5'}"></span><span class="t10${on ? ' b' : ' m'}">${t}</span><span class="t10 m" style="margin-left:auto">${d}</span></div>`).join('')}`;
+const TRKCASH = `<div class="row g8 q d4" style="margin-top:6px;border:1px solid #E3E3E3;border-radius:7px;padding:7px 9px"><span style="width:14px;height:14px">${svg('money', 1.9)}</span><span class="t10">Keep ready in cash</span><b class="t11" style="margin-left:auto">₹1,299</b></div>`;
+V.tracking = () => `<div class="w" style="left:55px;top:18px;width:250px;padding:12px 14px">
+  <div class="row" style="justify-content:space-between;margin-bottom:5px"><b class="t11">Out for delivery</b><span class="m t10">Order #1042</span></div>
+  ${TRKSTEPS}${TRKCASH}</div>`;
 
 V.reels = () => `
 <div class="row g8" style="position:absolute;left:22px;top:22px">
@@ -818,6 +826,17 @@ S.pincode = [
     <div class="wr"><span>Cash on Delivery</span><i class="tg"></i></div>
   </div>`,
   () => V.pincode()
+];
+
+S.tracking = [
+  () => `<div class="w" style="left:50px;top:44px;width:260px;padding:12px 14px">
+    <div class="wr"><b class="t11">Show tracking page</b><i class="tg on"></i></div>
+    <div class="wr q d1"><b class="t11">Page link</b><span class="mbtn l" style="margin:0;padding:0 10px">Add to menu</span></div>
+  </div>`,
+  () => `<div class="w" style="left:70px;top:24px;width:220px;padding:13px 15px"><b class="t11">Track your order</b>
+    ${cfField('Order number', '#1042')}${cfField('Phone number', '98765 43210')}
+    <div class="mbtn qs d2" style="margin-top:9px">Track order</div></div>`,
+  () => V.tracking()
 ];
 
 S.pricedrop = [
