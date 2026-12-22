@@ -308,9 +308,9 @@ describe('the admin screen data (W6c)', () => {
     await WhatsAppAccount.updateOne({ shopDomain: SHOP }, { displayPhoneNumber: '+91 98250 31847' });
     cloud.createTemplate.mockRejectedValue(new cloud.WhatsAppApiError(200, 'Permissions error'));
     const on = await req('GET', `/api/cod-otp/${SHOP}`);
-    expect(on.body).toMatchObject({ channel: 'whatsapp_in', way: 'whatsapp_in', whatsapp: { template: 'CREATE_FAILED', number: '+91 98250 31847' } });
+    expect(on.body).toMatchObject({ available: true, channel: 'whatsapp_in', way: 'whatsapp_in', whatsapp: { template: 'CREATE_FAILED', number: '+91 98250 31847' } });
     const off = await req('PUT', `/api/cod-otp/${SHOP}`, { enabled: false, mode: 'all' });
-    expect(off.body).toMatchObject({ channel: null, way: 'whatsapp_in', settings: { enabled: false } });
+    expect(off.body).toMatchObject({ available: true, channel: null, way: 'whatsapp_in', settings: { enabled: false } }); // still connected
     await WhatsAppTemplate.updateOne({ shopDomain: SHOP, key: 'cod_otp' }, { status: 'APPROVED' }); // Meta approves it later
     const later = await req('GET', `/api/cod-otp/${SHOP}`);
     expect(later.body).toMatchObject({ channel: null, way: 'whatsapp' });
