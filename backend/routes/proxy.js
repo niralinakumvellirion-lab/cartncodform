@@ -1782,6 +1782,32 @@ router.post('/otp/verify', async (req, res) => {
   }
 });
 
+// Phase W6d — the shopper sends the code to the store's WhatsApp (utils/codOtp.js startInbound / inboundStatus).
+// start gives the form a wa.me link and a secret ref; status (ref in the body, out of URLs and logs) reports
+// when the Meta webhook saw the code come from the typed number, with the order token.
+router.post('/otp/start', async (req, res) => {
+  if (!verifyProxySignature(req.query)) return res.status(403).json({ ok: false, error: 'Invalid signature' });
+  try {
+    const visitor = String(req.get('x-forwarded-for') || req.ip || '').split(',')[0].trim();
+    const r = await codOtp.startInbound({ shopDomain: String(req.query.shop || '').toLowerCase(), phone: (req.body || {}).phone, ip: visitor });
+    return res.status(r.ok ? 200 : (r.code === 'PHONE' ? 400 : 429)).json(r);
+  } catch (err) {
+    console.error('[otp] start error:', err.message);
+    return res.status(500).json({ ok: false, code: 'ERROR', error: 'Could not start the check. You can place your order without it.' });
+  }
+});
+
+router.post('/otp/status', async (req, res) => {
+  if (!verifyProxySignature(req.query)) return res.status(403).json({ ok: false, error: 'Invalid signature' });
+  try {
+    const r = await codOtp.inboundStatus({ shopDomain: String(req.query.shop || '').toLowerCase(), ref: (req.body || {}).ref });
+    return res.json(r);
+  } catch (err) {
+    console.error('[otp] status error:', err.message);
+    return res.status(500).json({ ok: false, code: 'ERROR' });
+  }
+});
+
 // ---------------------------------------------------------------------------
 // COD form: the shopper typed a 6-digit pincode -> is it on India Post's list, and which
 // city / state (utils/pincodes.js). The form fills City with it. POST so the pincode stays

@@ -11,6 +11,10 @@
  *   and its OTP template (AUTHENTICATION, copy-code button) is approved. Meta bills the seller per OTP, so it
  *   does not use the plan's SMS quota; a per-store daily cap protects the seller's bill. Otherwise SMS when
  *   MSG91 is set up, else no OTP.
+ * Phase W6d — or the shopper sends the code: the form opens WhatsApp (wa.me) to the store's connected number with
+ *   "Verify my number: 123456" typed in; the Meta webhook (matchInbound) verifies the row when the message comes
+ *   from the typed number, and the form collects the token by polling. We send nothing, so no template, no
+ *   messaging limit and no Meta charge. Meta may leave out the sender's number (WhatsApp usernames): no proof then.
  * Never logs phones, codes or addresses.
  */
 const crypto = require('crypto');
@@ -33,6 +37,11 @@ const MAX_TRIES = 5;
 const TOKEN_MINUTES = 60;
 const IP_LIMIT = 10; // sends per shop + browser IP per hour (stops one visitor using up the plan's SMS)
 const WA_DAY_LIMIT = 500; // W6a: WhatsApp OTPs per store per 24 h (Meta bills the seller for each)
+// W6d: the shopper sends the code. Receiving is free; these only bound the rows a bot could make.
+const IN_OPEN_LIMIT = 200; // open codes per store at once
+const IN_DAY_LIMIT = 2000; // codes per store per 24 h
+const IN_MAX_MISMATCH = 3; // messages from another number before the code closes
+const IN_TEXT = 'Verify my number:';
 
 const DEFAULTS = Object.freeze({ enabled: false, mode: 'above', above: 500 });
 
@@ -252,7 +261,7 @@ async function sendCode({ shopDomain, phone: rawPhone, ip, now = new Date() }) {
 async function verifyCode({ shopDomain, phone: rawPhone, code, now = new Date() }) {
   const phone = otpPhone(rawPhone);
   if (!phone) return { ok: false, code: 'PHONE', error: 'Enter a valid 10-digit Indian mobile number.' };
-  const row = await CodOtp.findOne({ shopDomain, phone, verifiedAt: null }).sort({ createdAt: -1 });
+  const row = await CodOtp.findOne({ shopDomain, phone, verifiedAt: null, channel: { $ne: 'whatsapp_in' } }).sort({ createdAt: -1 });
   if (!row || row.expiresAt < now) return { ok: false, code: 'EXPIRED', error: 'This code has expired. Tap Resend code.' };
   if (row.attempts >= MAX_TRIES) return { ok: false, code: 'TOO_MANY', error: 'Too many wrong codes. Tap Resend code, or place your order without it.' };
 
@@ -301,8 +310,143 @@ async function saveAddress({ shopDomain, phone: rawPhone, name, email, address, 
   ).catch((err) => console.warn('[otp] address not saved:', err.message));
 }
 
+// ---------------------------------------------------------------- W6d: the shopper sends the code
+
+function inKeyOf(shopDomain, code) {
+  const secret = process.env.SHOPIFY_API_SECRET || process.env.APP_CREDENTIALS_KEY || 'ccf-otp';
+  return crypto.createHmac('sha256', secret).update(`in|${shopDomain}|${code}`).digest('hex');
+}
+const refHashOf = (ref) => crypto.createHash('sha256').update(String(ref)).digest('hex');
+
+/** W6d: the store's connected WhatsApp number as wa.me digits ("919825031847"), or null. */
+async function inboundNumber(shopDomain) {
+  const account = await WhatsAppAccount.findOne({ shopDomain, status: 'connected' }).select('displayPhoneNumber').lean();
+  const digits = String((account && account.displayPhoneNumber) || '').replace(/\D/g, '');
+  return /^\d{8,15}$/.test(digits) ? digits : null;
+}
+
+/**
+ * W6d: start a code the shopper sends to the store's WhatsApp.
+ * -> { ok: true, channel: 'whatsapp_in', ref, code, text, waLink, expiresIn }
+ *  | { ok: false, code: PHONE | OFF | TOO_SOON | TOO_MANY, error, wait? }
+ * The code alone proves nothing (the message must come from the typed number); `ref` is the form's secret for
+ * collecting the token.
+ */
+async function startInbound({ shopDomain, phone: rawPhone, ip, now = new Date() }) {
+  const phone = otpPhone(rawPhone);
+  if (!phone) return { ok: false, code: 'PHONE', error: 'Enter a valid 10-digit Indian mobile number.' };
+  const off = { ok: false, code: 'OFF', error: 'OTP is not available right now. You can place your order without it.' };
+  const s = await getSettings(shopDomain);
+  if (!s.enabled) return off;
+  const store = await Store.findOne({ shopDomain }).lean();
+  if (!quotaOf(store)) return off; // OTP is a paid-plan feature
+  const number = await inboundNumber(shopDomain);
+  if (!number) return off;
+
+  const last = await CodOtp.findOne({ shopDomain, phone }).sort({ createdAt: -1 }).lean();
+  if (last) {
+    const wait = Math.ceil((last.createdAt.getTime() + RESEND_SECONDS * 1000 - now.getTime()) / 1000);
+    if (wait > 0) return { ok: false, code: 'TOO_SOON', wait, error: `Please wait ${wait} seconds to try again.` };
+  }
+  const tooMany = { ok: false, code: 'TOO_MANY', error: 'Too many tries. You can place your order without the OTP.' };
+  const lastHour = await CodOtp.countDocuments({ shopDomain, phone, createdAt: { $gt: new Date(now.getTime() - 60 * 60 * 1000) } });
+  if (lastHour >= MAX_PER_PHONE_HOUR || !ipAllowed(shopDomain, ip, now.getTime())) return tooMany;
+  const [open, today] = await Promise.all([
+    CodOtp.countDocuments({ shopDomain, channel: 'whatsapp_in', verifiedAt: null, expiresAt: { $gt: now } }),
+    CodOtp.countDocuments({ shopDomain, channel: 'whatsapp_in', createdAt: { $gt: new Date(now.getTime() - 24 * 60 * 60 * 1000) } }),
+  ]);
+  if (open >= IN_OPEN_LIMIT || today >= IN_DAY_LIMIT) return tooMany;
+
+  // Unique among the store's open codes, so a message finds one row.
+  let code = null;
+  let inKey = null;
+  for (let i = 0; i < 5 && !code; i += 1) {
+    const c = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    const k = inKeyOf(shopDomain, c);
+    if (!(await CodOtp.exists({ shopDomain, inKey: k, verifiedAt: null, expiresAt: { $gt: now } }))) { code = c; inKey = k; }
+  }
+  if (!code) return tooMany;
+  const ref = crypto.randomBytes(24).toString('hex');
+  await CodOtp.create({
+    shopDomain, phone, channel: 'whatsapp_in', codeHash: hashCode(shopDomain, phone, code), inKey, refHash: refHashOf(ref),
+    expiresAt: new Date(now.getTime() + CODE_MINUTES * 60 * 1000), createdAt: now,
+  });
+  const text = `${IN_TEXT} ${code}`;
+  return {
+    ok: true, channel: 'whatsapp_in', ref, code, text, expiresIn: CODE_MINUTES * 60,
+    waLink: `https://wa.me/${number}?text=${encodeURIComponent(text)}`,
+  };
+}
+
+/**
+ * W6d: the form asks where its code is. -> { ok: true, state, token?, saved? }
+ * state: waiting | verified (with token and the saved address) | other_number | no_phone | expired
+ */
+async function inboundStatus({ shopDomain, ref, now = new Date() }) {
+  if (typeof ref !== 'string' || !/^[0-9a-f]{48}$/.test(ref)) return { ok: true, state: 'expired' };
+  const row = await CodOtp.findOne({ shopDomain, channel: 'whatsapp_in', refHash: refHashOf(ref) }).lean();
+  if (!row) return { ok: true, state: 'expired' };
+  if (row.verifiedAt) {
+    if (row.verifiedAt.getTime() < now.getTime() - TOKEN_MINUTES * 60 * 1000) return { ok: true, state: 'expired' };
+    const a = await SavedAddress.findOne({ shopDomain, phone: row.phone }).lean();
+    const saved = a ? { name: a.name, email: a.email, address: a.address, city: a.city, pincode: a.pincode } : null;
+    return { ok: true, state: 'verified', token: row.token, saved };
+  }
+  if (row.expiresAt <= now) return { ok: true, state: 'expired' };
+  if (row.noPhoneAt) return { ok: true, state: 'no_phone' };
+  if (row.mismatches > 0) return { ok: true, state: 'other_number' };
+  return { ok: true, state: 'waiting' };
+}
+
+/** The 6-digit code in a message that reads like ours ("Verify my number: 123456"), or null. */
+function inboundCode(text) {
+  if (typeof text !== 'string' || text.length > 200 || !/verify/i.test(text)) return null;
+  const m = text.match(/(?:^|\D)(\d{6})(?!\d)/);
+  return m ? m[1] : null;
+}
+
+/**
+ * W6d, Meta webhook: a text message reached the store's number. -> { handled, result? }
+ * handled is true when the message carried an open code of this store (then it is nothing else, e.g. not STOP).
+ * `from` is the sender as E.164, or null when Meta left it out (usernames). Nothing is logged or kept but the
+ * outcome on the code's row.
+ */
+async function matchInbound({ shopDomain, from, text, msgId, msgTime, now = new Date() }) {
+  const code = inboundCode(text);
+  if (!code) return { handled: false };
+  const at = msgTime instanceof Date && !Number.isNaN(msgTime.getTime()) ? msgTime : now;
+  const row = await CodOtp.findOne({
+    shopDomain, channel: 'whatsapp_in', inKey: inKeyOf(shopDomain, code), verifiedAt: null, expiresAt: { $gt: at },
+  }).lean();
+  // Sent before the code existed: an old message that happens to hold the same digits.
+  if (!row || at.getTime() < row.createdAt.getTime() - 60 * 1000) return { handled: false };
+
+  // Atomic on the row: Meta may deliver the same message twice at once; it counts once.
+  const msg = msgId ? String(msgId).slice(0, 200) : null;
+  const open = { _id: row._id, verifiedAt: null, ...(msg ? { lastMsgId: { $ne: msg } } : {}) };
+  const seen = msg ? { lastMsgId: msg } : {};
+  let result;
+  let changed;
+  if (!from) {
+    result = 'no_phone';
+    changed = await CodOtp.updateOne(open, { $set: { noPhoneAt: now, ...seen } });
+  } else if (from !== row.phone) {
+    result = 'other_number';
+    changed = await CodOtp.findOneAndUpdate(open, { $inc: { mismatches: 1 }, $set: seen }, { new: true }).lean();
+    // Closed for good: no message time (Meta's are whole seconds, so can look earlier) can be before this.
+    if (changed && changed.mismatches >= IN_MAX_MISMATCH) await CodOtp.updateOne({ _id: row._id }, { $set: { expiresAt: new Date(0) } });
+  } else {
+    result = 'verified';
+    changed = await CodOtp.updateOne(open, { $set: { verifiedAt: now, token: crypto.randomBytes(24).toString('hex'), ...seen } });
+  }
+  const applied = changed && (changed.modifiedCount === undefined || changed.modifiedCount === 1);
+  return { handled: true, result: applied ? result : 'duplicate' };
+}
+
 module.exports = {
   sanitizeSettings, getSettings, saveSettings, formBoot, sendCode, verifyCode, phoneVerifiedFor, otpDue, saveAddress,
   quotaOf, monthKey, otpPhone, DEFAULTS, _ipHits: ipHits,
   whatsappOtpReady, ensureOtpTemplate, whatsappStatus, WA_DAY_LIMIT,
+  // W6d
+  startInbound, inboundStatus, matchInbound, inboundCode, inboundNumber, IN_OPEN_LIMIT, IN_DAY_LIMIT, IN_MAX_MISMATCH,
 };
