@@ -30,6 +30,7 @@ const SavedAddress = require('../models/SavedAddress');
 const AttributedEvent = require('../models/AttributedEvent');
 const AutomationConfig = require('../models/AutomationConfig');
 const CodOrder = require('../models/CodOrder');
+const CodFormDesign = require('../models/CodFormDesign');
 const DiscountConfig = require('../models/DiscountConfig');
 const EmailTemplate = require('../models/EmailTemplate');
 const Offer = require('../models/Offer');
@@ -74,6 +75,7 @@ const SHOP_REDACT_MODELS = [
   AttributedEvent,
   AutomationConfig,
   CodOrder,
+  CodFormDesign,
   CustomerPushSubscription,
   DiscountConfig,
   EmailTemplate,
