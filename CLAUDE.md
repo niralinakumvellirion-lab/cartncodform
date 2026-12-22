@@ -3,7 +3,7 @@
 Claude Code reads this automatically. Keep it short and current.
 
 ## What this is
-Embedded Shopify app. Retention engine for small Indian D2C stores: web push + email, per-visitor decision engine, AI-written copy, COD order form. Single store per install. WhatsApp Cloud API sending (from the seller's own number, we are a Meta Tech Provider) is being built in phases: `docs/whatsapp-cloud-api-plan.md`. Order confirmation and abandoned cart send automatically since W3 (beta shops); Back in stock WhatsApp alerts are still sent by the seller by hand (wa.me link) until W3b. SMS only for the phone OTP on the COD form (MSG91, phase 113): no other SMS.
+Embedded Shopify app. Retention engine for small Indian D2C stores: web push + email, per-visitor decision engine, AI-written copy, COD order form. Single store per install. WhatsApp Cloud API sending (from the seller's own number, we are a Meta Tech Provider) is being built in phases: `docs/whatsapp-cloud-api-plan.md`. Order confirmation and abandoned cart send automatically since W3 (every store since W9); Back in stock WhatsApp alerts are still sent by the seller by hand (wa.me link) until W3b. SMS only for the phone OTP on the COD form (MSG91, phase 113): no other SMS.
 
 Product plan: `docs/cartncodform-v2-product-plan.md`. Target UI: `docs/cartncodform-v2-prototype.jsx`. Handover for chat: `CHAT_HANDOVER_V2.md`.
 
@@ -42,7 +42,7 @@ Flow builder · campaigns · email editor · segments UI · multi-store · SMS (
 - `backend/server.js` — app setup + job poller
 - `backend/services/whatsappSender.js` — the only WhatsApp Cloud API send path (opt-out + connection gates)
 - `backend/routes/whatsappWebhook.js` — Meta webhook: delivery status, STOP/START, disconnect
-- `backend/routes/whatsappCloud.js` — seller WhatsApp settings API (beta: `WHATSAPP_BETA_SHOPS`); UI in `frontend/app/admin/screens/WhatsAppSettings.jsx`
+- `backend/routes/whatsappCloud.js` — seller WhatsApp settings API (every store since W9; pasting a token: `WHATSAPP_BETA_SHOPS` only); UI in `frontend/app/admin/screens/WhatsAppSettings.jsx`
 - `backend/services/whatsappAutomation.js` — automatic WhatsApp messages: templates in the seller's WABA, `WhatsAppOutbox` queue, poller sender
 - `backend/services/whatsappCustom.js` — the seller's own wording/image per automatic WhatsApp message (Meta review, switch-over on approval; phase W8)
 - `backend/services/codShopifyOrder.js` — COD form orders become real Shopify orders (draft order completed as payment pending, poller; phase AR8); Partial COD advance orders are edited there (phase AR9)

@@ -146,6 +146,9 @@ describe('settings', () => {
       process.env.WHATSAPP_BETA_SHOPS = `other.myshopify.com, ${SHOP.toUpperCase()}`;
       expect(await available()).toBe(true);
       delete process.env.WHATSAPP_BETA_SHOPS;
+      Object.assign(process.env, { META_APP_ID: '2205743563355364', WHATSAPP_ES_CONFIG_ID: '29556832653958576', META_APP_SECRET: 's' });
+      expect(await available()).toBe(true); // W9: any store can connect WhatsApp
+      for (const k of ['META_APP_ID', 'WHATSAPP_ES_CONFIG_ID', 'META_APP_SECRET']) delete process.env[k];
       await turnOn();
       expect(await available()).toBe(true); // the switch stays reachable
     } finally {
