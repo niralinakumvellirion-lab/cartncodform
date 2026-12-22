@@ -8,9 +8,9 @@ import { GROUPS, ALL_APPS } from './content';
 // Every app, short enough to fit one stacked card: each tile is the app's name and the separate app it
 // replaces. What each one does opens in a sheet: from the "See what each app does" button, or from any app
 // itself, which opens the sheet at that app.
-
-// Five tiles in a row on desktop. When one cell is left over, the button fills it; otherwise it sits under the grid.
-const BUTTON_IN_GRID = ALL_APPS.length % 5 === 4;
+//
+// 20 apps fill the grid five across, so on desktop the button sits in the header, where it adds no height.
+// Three across (tablet) leaves one cell, which the button fills. On a phone it is under the list.
 
 const slug = (name) => `app-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
@@ -23,7 +23,7 @@ function Replaces({ app }) {
   );
 }
 
-export default function AppsDirectory() {
+export default function AppsDirectory({ title }) {
   const sheet = useRef(null);
   const list = useRef(null);
 
@@ -43,6 +43,28 @@ export default function AppsDirectory() {
 
   return (
     <>
+      <div className="lg:flex lg:items-end lg:justify-between lg:gap-12">
+        {title}
+        <div className="hidden lg:block lg:max-w-[420px]">
+          <ul className="flex flex-wrap justify-end gap-x-5 gap-y-2 text-[13px] text-stone-600">
+            {GROUPS.map((g) => (
+              <li key={g.key} className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full" style={{ background: g.color }} />
+                {g.name}
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => open(null)}
+            className="ml-auto mt-4 flex items-center gap-2 text-[15px] font-semibold text-[#0B0B12] underline-offset-4 hover:underline"
+          >
+            See what each app does
+            <Icon name="arrow" className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
       {/* Desktop and tablet: one tile per app */}
       <ul data-apps-grid="" className="mt-10 hidden overflow-hidden rounded-2xl border border-stone-200 bg-stone-200 sm:grid sm:grid-cols-3 sm:gap-px lg:mt-12 lg:grid-cols-5">
         {ALL_APPS.map((a) => (
@@ -62,18 +84,16 @@ export default function AppsDirectory() {
             </button>
           </li>
         ))}
-        {BUTTON_IN_GRID && (
-          <li data-apps-more="" className="bg-white sm:col-span-2 lg:col-span-1">
-            <button
-              type="button"
-              onClick={() => open(null)}
-              className="flex h-full w-full items-center justify-between gap-3 p-5 text-left text-[15px] font-semibold leading-snug text-[#0B0B12] transition-colors hover:bg-stone-50"
-            >
-              See what each app does
-              <Icon name="arrow" className="h-5 w-5 shrink-0" />
-            </button>
-          </li>
-        )}
+        <li data-apps-more="" className="bg-white lg:hidden">
+          <button
+            type="button"
+            onClick={() => open(null)}
+            className="flex h-full w-full items-center justify-between gap-3 p-5 text-left text-[15px] font-semibold leading-snug text-[#0B0B12] transition-colors hover:bg-stone-50"
+          >
+            See what each app does
+            <Icon name="arrow" className="h-5 w-5 shrink-0" />
+          </button>
+        </li>
       </ul>
 
       {/* Phone: one line per app, by group */}
@@ -101,7 +121,7 @@ export default function AppsDirectory() {
       <button
         type="button"
         onClick={() => open(null)}
-        className={`mt-6 inline-flex h-11 items-center gap-2 rounded-full border border-stone-300 px-5 text-[14px] font-medium text-[#0B0B12] transition-colors hover:bg-stone-50 lg:mt-8 ${BUTTON_IN_GRID ? 'sm:hidden' : ''}`}
+        className="mt-6 inline-flex h-11 items-center gap-2 rounded-full border border-stone-300 px-5 text-[14px] font-medium text-[#0B0B12] transition-colors hover:bg-stone-50 sm:hidden"
       >
         See what each app does
         <Icon name="arrow" className="h-4 w-4" />

@@ -79,6 +79,8 @@ export const GROUPS = [
     apps: [
       // backend/routes/reels.js, reelsProxy.js, blocks/reels.liquid, assets/ccf-reels.js (home and product pages)
       { icon: 'reels', name: 'Shoppable reels', line: 'Product videos with an add to cart button', replaces: 'a shoppable video app' },
+      // backend/utils/pincodeChecker.js, blocks/pincode-checker.liquid, assets/ccf-pincode.js (phase 130)
+      { icon: 'pin', name: 'Pincode checker', line: 'Estimated delivery date and COD check', replaces: 'a pincode checker app' },
       // utils/sizeFinder.js
       { icon: 'size', name: 'Size finder', line: 'Height, weight and build, with try-on photos', replaces: 'a size chart app' },
       // routes/reviews.js

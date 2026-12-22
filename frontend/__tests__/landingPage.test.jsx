@@ -62,6 +62,7 @@ const EVIDENCE = {
   'Play and win': ['backend/utils/playWin.js'],
   'Size finder': ['backend/utils/sizeFinder.js'],
   'Photo reviews': ['backend/routes/reviews.js'],
+  'Pincode checker': ['backend/utils/pincodeChecker.js', 'backend/routes/pincodeCheckerProxy.js', 'extensions/cartncodform-embed/blocks/pincode-checker.liquid', 'extensions/cartncodform-embed/assets/ccf-pincode.js'],
   'Shoppable reels': ['backend/routes/reels.js', 'backend/routes/reelsProxy.js', 'extensions/cartncodform-embed/blocks/reels.liquid', 'extensions/cartncodform-embed/assets/ccf-reels.js'],
   'Back in stock and price drop': ['extensions/cartncodform-embed/blocks/back-in-stock.liquid', 'extensions/cartncodform-embed/blocks/price-drop.liquid'],
   'Shopper timeline': ['frontend/app/admin/screens/CustomerDetail.jsx', 'backend/utils/firstTouch.js', 'backend/services/moneySummary.js'],
@@ -438,8 +439,9 @@ describe('apps in one', () => {
     const grid = render(<AppsSection />).container;
     const tiles = [...grid.querySelectorAll('[data-apps-grid] > li:not([data-apps-more])')];
     expect(tiles).toHaveLength(ALL_APPS.length);
-    // five in a row on desktop, no empty cell (phase LP3)
-    expect(grid.querySelectorAll('[data-apps-grid] > li').length % 5).toBe(0);
+    // no empty cell: five across on desktop, three across with the button on tablet (phase LP3)
+    expect(tiles.length % 5).toBe(0);
+    expect(grid.querySelectorAll('[data-apps-grid] > li').length % 3).toBe(0);
     tiles.forEach((t, i) => {
       expect(t.textContent).toContain(ALL_APPS[i].name);
       expect(t.textContent).toContain('Replaces');
