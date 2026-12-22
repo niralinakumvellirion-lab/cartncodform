@@ -82,7 +82,8 @@ describe('utils/reelSources', () => {
     const u = new URL(src.instagramAuthUrl({ appId: '123', configId: '77', redirectUri: 'https://api.x/cb', state: 'st' }));
     expect(u.origin + u.pathname).toBe('https://www.facebook.com/dialog/oauth');
     expect(Object.fromEntries(u.searchParams)).toEqual({
-      client_id: '123', config_id: '77', redirect_uri: 'https://api.x/cb', response_type: 'code', display: 'popup', prompt: 'login', state: 'st',
+      client_id: '123', config_id: '77', redirect_uri: 'https://api.x/cb', response_type: 'code',
+      override_default_response_type: 'true', display: 'popup', prompt: 'login', state: 'st',
     });
   });
 
