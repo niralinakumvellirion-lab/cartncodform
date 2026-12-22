@@ -26,6 +26,7 @@ export const FEATURES = [
   { id: 'activity', g: 'messages', name: 'Activity', ic: 'pulse', to: '/admin/activity', steps: ['Added to cart, started checkout, purchased, revisited.', 'Pick today, yesterday or any range.'] },
 
   { id: 'popup', g: 'widgets', name: 'Popup', ic: 'popup', to: '/admin/popup', steps: ['Pick a style, or match your store.', 'Shoppers allow push, or leave an email or WhatsApp number.', 'Choose when it shows.', 'Give phones a different look if you like.'] },
+  { id: 'reels', g: 'widgets', name: 'Shoppable reels', ic: 'play', to: '/admin/reels', isNew: true, steps: ['Upload a short product video.', 'Tag the products in it.', 'Shoppers watch and tap Add to cart.'] },
   { id: 'playwin', g: 'widgets', name: 'Play & win', ic: 'game', to: '/admin/play-win', steps: ['Choose one of 10 games, like Spin the wheel or Scratch card.', 'Set the prizes.', 'It shows on product pages, under the price.', 'Winners get a code that works for the days you set.'] },
   { id: 'sticky', g: 'widgets', name: 'Sticky add to cart', ic: 'sticky', to: '/admin/sticky-cart', steps: ['Pick a ready-made look.', 'Add to cart stays on screen while shoppers scroll.', 'Choose phones, computers or both.'] },
   { id: 'size', g: 'widgets', name: 'Find my size', ic: 'ruler', to: '/admin/size-finder', steps: ['Add your size chart.', 'Shoppers enter their measurements and get their size.', 'Add try-on pictures: Slim, Average and Curvy.'] },
@@ -83,6 +84,7 @@ export const DESC = {
   size: 'Shoppers enter measurements and get their size.',
   bis: 'A Notify me box on sold-out sizes.',
   pricedrop: 'Shoppers hear when a price goes down.',
+  reels: 'Short videos shoppers can watch and buy from.',
   reviews: 'Reviews with photos and a Verified owner badge.',
   money: 'Orders our messages brought back, by feature.',
   ads: 'Shoppers who came from an ad, and how many you can reach.',
@@ -97,7 +99,7 @@ export const LIST_GROUPS = [
   { key: 'cod', label: 'Cash on delivery', sub: 'Take COD orders and stop fake ones', ids: ['cod', 'otp', 'prepaid', 'partial', 'fake'] },
   { key: 'offers', label: 'Offers & discounts', sub: 'Help shoppers buy more', ids: ['upsell', 'popupoffer', 'birthday', 'priceeditor'] },
   { key: 'messages', label: 'Messages', sub: 'Bring shoppers back with push, email and WhatsApp', ids: ['whatsapp', 'automation', 'festival', 'email', 'sent', 'queue', 'activity'] },
-  { key: 'widgets', label: 'Store widgets', sub: 'Boxes and buttons on your store', ids: ['popup', 'playwin', 'sticky', 'size', 'bis', 'pricedrop', 'reviews'] },
+  { key: 'widgets', label: 'Store widgets', sub: 'Boxes and buttons on your store', ids: ['popup', 'reels', 'playwin', 'sticky', 'size', 'bis', 'pricedrop', 'reviews'] },
   { key: 'reports', label: 'Customers & reports', sub: 'Who your shoppers are and what the app earned', ids: ['money', 'ads', 'customers', 'profile'] },
   { key: 'settings', label: 'Settings', sub: 'How the app writes and how often it sends', ids: ['voice', 'often', 'plans'] },
 ];

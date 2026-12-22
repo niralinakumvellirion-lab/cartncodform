@@ -253,6 +253,19 @@ V.pricedrop = () => `
 </div>
 <div class="toastv qs d4" style="left:186px;top:120px;width:150px"><span class="ai2">A</span><div><b>Price dropped</b><div class="m">Linen kurta is now ₹1,199</div></div></div>`;
 
+V.reels = () => `
+<div class="row g8" style="position:absolute;left:22px;top:22px">
+  ${['#C26A4A', '#4A7BC2', '#7A4AC2', '#2E8B6A'].map((c, i) => `<span class="q d${i}" style="width:34px;height:34px;border-radius:50%;padding:2px;background:linear-gradient(135deg,#F59E0B,#DB2777)"><span style="display:block;width:100%;height:100%;border-radius:50%;border:2px solid #fff;background:${c}"></span></span>`).join('')}
+</div>
+<div class="w qs d3" style="left:196px;top:14px;width:126px;height:192px;padding:0;overflow:hidden;background:#1F2937">
+  <div style="position:absolute;inset:0;background:linear-gradient(180deg,#4B5563,#111827)"></div>
+  <div style="position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);color:#fff;opacity:.9">${'<svg width="34" height="34" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="rgba(255,255,255,.25)"/><path d="M10 8v8l6-4z" fill="#fff"/></svg>'}</div>
+  <div style="position:absolute;left:8px;right:8px;bottom:8px;background:#fff;border-radius:8px;padding:6px;display:flex;gap:6px;align-items:center">
+    ${KURTA(28, 28, 5)}<div style="flex:1;min-width:0"><div class="t10 b">Linen kurta</div><div class="t10">₹1,499</div></div>
+  </div>
+</div>
+<div class="toastv qs d5" style="left:28px;top:150px;width:150px"><span class="ai2">A</span><div><b>Added to cart</b><div class="m">From a reel</div></div></div>`;
+
 V.reviews = () => `
 <div class="w" style="left:22px;top:20px;width:316px;padding:12px 14px">
   <div class="row g8"><span style="font-size:22px;font-weight:700;letter-spacing:-.02em">4.8</span><div><div class="stars">★★★★★</div><div class="m t10">126 reviews</div></div></div>
