@@ -66,12 +66,18 @@ function joinLandmark(address, landmark) {
   return l ? `${a}${a ? ', ' : ''}Landmark: ${l}` : a;
 }
 
-/** Which required extra field is empty -> { field, error } or null. */
+/**
+ * Which required extra field is empty -> { field, error } or null.
+ * Phase 145: `askedFields` = the extra fields that were on the shopper's form. One that was not there (the design
+ * could not be read when the page opened, or the seller changed it since) never blocks the order.
+ */
 function missingField(design, body) {
   const b = body || {};
   const need = [['email', 'ccf-email', 'Please enter your email.'], ['city', 'ccf-city', 'Please enter your city.'],
     ['landmark', 'ccf-landmark', 'Please enter a landmark.']];
+  const asked = Array.isArray(b.askedFields) ? b.askedFields : null;
   for (const [k, id, error] of need) {
+    if (asked && !asked.includes(k)) continue;
     if (design.fields[k].required && !String(b[k] || '').trim()) return { field: id, error };
   }
   return null;

@@ -29,6 +29,7 @@ const ScheduledJob = require('../models/ScheduledJob');
 const CodOrder = require('../models/CodOrder');
 const Store = require('../models/Store');
 const AutomationConfig = require('../models/AutomationConfig');
+const CodFormDesign = require('../models/CodFormDesign');
 
 let mongod;
 
@@ -337,6 +338,15 @@ describe('runShopRedact', () => {
       Store.countDocuments({ shopDomain: shop }),
     ]);
     expect(counts).toEqual([0, 0, 0, 0, 0, 0, 0]);
+  });
+
+  test('deletes the COD form design of that shop only (phase 145)', async () => {
+    const shop = 'sr5.myshopify.com';
+    const other = 'other5.myshopify.com';
+    await CodFormDesign.create({ shopDomain: shop, texts: { title: 'Mine' } });
+    await CodFormDesign.create({ shopDomain: other, texts: { title: 'Theirs' } });
+    await webhooks.runShopRedact(await makeCr(shop));
+    expect((await CodFormDesign.find().lean()).map((d) => d.shopDomain)).toEqual([other]);
   });
 
   test('does not touch other shops data', async () => {
