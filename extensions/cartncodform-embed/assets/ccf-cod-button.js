@@ -232,6 +232,32 @@
     });
   }
 
+  // ── Phase 138: any link to the COD form on the page opens the popup too: a theme's own hand-made button
+  // (e.g. <cod-order-button>), a Canvas link, a menu link. This script also loads from the app embed, so it runs
+  // without our block. Only links to this store's own address (the popup reads the form's height).
+  function isCodFormLink(a) {
+    if (!a || !a.getAttribute) return false;
+    var href = a.getAttribute('href');
+    if (!href || href.indexOf(COD_PATH) === -1) return false;
+    var t = (a.getAttribute('target') || '').toLowerCase();
+    if (t && t !== '_self') return false;
+    try {
+      var u = new URL(href, window.location.href);
+      return u.origin === window.location.origin && u.pathname === COD_PATH;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function onAnyCodLink(e) {
+    if (e.defaultPrevented) return; // our block's own button (or another copy of this script) already opened it
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!isCodFormLink(a) || a.getAttribute('aria-disabled') === 'true') return;
+    if (openPopup(a)) e.preventDefault();
+  }
+  document.addEventListener('click', onAnyCodLink);
+
   // Phase 112c: tell the app the button is on the store, so the admin shows "Live on your store" right after
   // the seller adds it. Always in the theme editor; on the storefront at most once a day per browser.
   var DAY_MS = 24 * 60 * 60 * 1000;
@@ -260,5 +286,5 @@
   // Theme editor re-renders sections without a page load.
   document.addEventListener('shopify:section:load', initAll);
   // Test hooks.
-  window.__ccfCodButton = { openPopup: openPopup, closePopup: closePopup, embedUrl: embedUrl };
+  window.__ccfCodButton = { openPopup: openPopup, closePopup: closePopup, embedUrl: embedUrl, isCodFormLink: isCodFormLink };
 })();
