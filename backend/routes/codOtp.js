@@ -25,8 +25,10 @@ async function payload(store) {
     otp.getSettings(store.shopDomain), otp.formBoot(store.shopDomain), otp.whatsappStatus(store.shopDomain),
   ]);
   const quota = otp.quotaOf(store);
+  const way = quota > 0 ? await otp.otpWay(store.shopDomain, s, quota).catch(() => null) : null;
   return {
     channel: (boot && boot.channel) || null, // what the COD form uses now (null: no code asked)
+    way, // W6f: what it would use when switched on, so the screen doesn't change with the switch
     whatsapp,
     settings: { enabled: s.enabled, mode: s.mode, above: s.above },
     used: s.used,

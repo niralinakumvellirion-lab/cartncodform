@@ -349,6 +349,57 @@ describe('phone: the button is the WhatsApp link', () => {
     expect(f.$('ccf-otp-enter').hidden).toBe(false);
   });
 
+  test('W6f: a reload between the start and the tap reuses the same message (no "Please wait")', async () => {
+    const f = await openForm();
+    await f.type(PHONE);
+    await f.run(500); // the code started, the shopper hasn't tapped yet
+    expect(f.sent('/otp/start')).toHaveLength(1);
+    const pre = f.win.sessionStorage.getItem(`ccf-otp-in-pre:${SHOP}`);
+    expect(JSON.parse(pre)[PHONE]).toEqual(expect.objectContaining({ ref: REF, waLink: LINK }));
+
+    const back = await openForm({ storage: { [`ccf-otp-in-pre:${SHOP}`]: pre } }); // reloaded
+    back.srv.start = { ok: false, code: 'TOO_SOON', wait: 25, error: 'Please wait 25 seconds to try again.' };
+    expect(back.$('ccf-otp-ask').hidden).toBe(false); // not tapped: still the button
+    await back.type(PHONE);
+    expect(back.$('ccf-otp-send').getAttribute('href')).toBe(LINK); // at once, no new start
+    const ev = await back.tap('ccf-otp-send');
+    expect(ev.defaultPrevented).toBe(false);
+    expect(back.sent('/otp/start')).toHaveLength(0);
+    expect(back.$('ccf-otp-msg').textContent).toBe('');
+    expect(back.$('ccf-otp-enter').hidden).toBe(false);
+  });
+
+  test('W6f: a number the browser kept after the reload gets its link without typing', async () => {
+    const f = await openForm();
+    await f.type(PHONE);
+    await f.run(500);
+    const pre = f.win.sessionStorage.getItem(`ccf-otp-in-pre:${SHOP}`);
+    const html = await page();
+    const kept = html.replace('id="ccf-phone" name="phone"', `id="ccf-phone" value="${PHONE}" name="phone"`);
+    const dom = new JSDOM(kept, {
+      runScripts: 'dangerously', pretendToBeVisual: true, url: `https://${SHOP}/apps/cartncodform/cod-form`,
+      virtualConsole: new VirtualConsole(),
+      beforeParse(win) {
+        win.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+        win.setTimeout = () => 0; win.setInterval = () => 0;
+        win.sessionStorage.setItem(`ccf-otp-in-pre:${SHOP}`, pre);
+      },
+    });
+    expect(dom.window.document.getElementById('ccf-otp-send').getAttribute('href')).toBe(LINK);
+  });
+
+  test('W6f: an expired or broken saved code is not reused', async () => {
+    const old = { phone: PHONE, ref: REF, waLink: LINK, qr: '', at: Date.now() - 700000, until: Date.now() - 100000, keep: Date.now() + 3000000 };
+    const bad = { ...old, until: Date.now() + 300000, waLink: 'javascript:alert(1)' };
+    for (const s of [old, bad]) {
+      const f = await openForm({ storage: { [`ccf-otp-in-pre:${SHOP}`]: JSON.stringify({ [PHONE]: s }) } });
+      await f.type(PHONE);
+      expect(f.$('ccf-otp-send').getAttribute('href')).toBe('#');
+      await f.run(500);
+      expect(f.sent('/otp/start')).toHaveLength(1); // a new code instead
+    }
+  });
+
   test('sent from another number: says so and keeps waiting', async () => {
     const f = await openForm();
     await f.type(PHONE);

@@ -152,17 +152,23 @@ describe('starting a code (POST /otp/start)', () => {
     expect(r.status).toBe(403);
   });
 
-  test('same limits as the sent code: 30 s apart, 5 an hour per phone', async () => {
+  test('no 30 s wait (W6f: nothing is sent, a reloaded form gets a new code); 5 an hour per phone', async () => {
     await readyStore();
     const t0 = Date.now();
-    expect((await otp.startInbound({ shopDomain: SHOP, phone: PHONE, ip: '1.1.1.1', now: new Date(t0) })).ok).toBe(true);
+    const first = await otp.startInbound({ shopDomain: SHOP, phone: PHONE, ip: '1.1.1.1', now: new Date(t0) });
     const soon = await otp.startInbound({ shopDomain: SHOP, phone: PHONE, ip: '1.1.1.1', now: new Date(t0 + 5000) });
-    expect(soon).toEqual(expect.objectContaining({ ok: false, code: 'TOO_SOON' }));
-    for (let i = 1; i < 5; i += 1) {
-      expect((await otp.startInbound({ shopDomain: SHOP, phone: PHONE, ip: `2.2.2.${i}`, now: new Date(t0 + i * 31000) })).ok).toBe(true);
+    expect(first.ok && soon.ok).toBe(true);
+    expect(soon.ref).not.toBe(first.ref);
+    expect(soon.code).not.toBe(first.code);
+    for (let i = 2; i < 5; i += 1) {
+      expect((await otp.startInbound({ shopDomain: SHOP, phone: PHONE, ip: `2.2.2.${i}`, now: new Date(t0 + i * 1000) })).ok).toBe(true);
     }
-    const sixth = await otp.startInbound({ shopDomain: SHOP, phone: PHONE, ip: '3.3.3.3', now: new Date(t0 + 6 * 31000) });
+    const sixth = await otp.startInbound({ shopDomain: SHOP, phone: PHONE, ip: '3.3.3.3', now: new Date(t0 + 6000) });
     expect(sixth.code).toBe('TOO_MANY');
+    // Both open codes still work for their own form.
+    await otp.matchInbound({ shopDomain: SHOP, from: E164, text: first.text, msgId: 'wamid.FIRST', now: new Date(t0 + 7000) });
+    expect((await otp.inboundStatus({ shopDomain: SHOP, ref: first.ref, now: new Date(t0 + 8000) })).state).toBe('verified');
+    expect((await otp.inboundStatus({ shopDomain: SHOP, ref: soon.ref, now: new Date(t0 + 8000) })).state).toBe('waiting');
   });
 
   test(`at most ${otp.IN_OPEN_LIMIT} open codes per store`, async () => {

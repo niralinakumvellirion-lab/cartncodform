@@ -93,6 +93,14 @@ async function whatsappOtpReady(shopDomain) {
   return !!(account && template);
 }
 
+/** The way the code would go, switch aside (W6f: the admin shows it while off too). -> channel | null */
+async function otpWay(shopDomain, s, quota) {
+  if (await whatsappOtpReady(shopDomain)) return 'whatsapp';
+  if (await inboundNumber(shopDomain)) return 'whatsapp_in';
+  if (smsReady() && s.used < quota) return 'sms';
+  return null;
+}
+
 /**
  * For the COD form: { mode, above, channel: 'whatsapp' | 'whatsapp_in' | 'sms' } when OTP is on and can be done,
  * else null. The seller's switch and a plan that includes OTP are needed either way; the month quota counts SMS
@@ -106,10 +114,7 @@ async function formBoot(shopDomain) {
     const store = await Store.findOne({ shopDomain }).lean();
     const quota = quotaOf(store);
     if (!quota) return null;
-    let channel = null;
-    if (await whatsappOtpReady(shopDomain)) channel = 'whatsapp';
-    else if (await inboundNumber(shopDomain)) channel = 'whatsapp_in';
-    else if (smsReady() && s.used < quota) channel = 'sms';
+    const channel = await otpWay(shopDomain, s, quota);
     if (!channel) return null;
     return { mode: s.mode, above: s.mode === 'above' ? s.above : 0, channel };
   } catch (err) {
@@ -334,7 +339,7 @@ async function inboundNumber(shopDomain) {
 /**
  * W6d: start a code the shopper sends to the store's WhatsApp.
  * -> { ok: true, channel: 'whatsapp_in', ref, code, text, waLink, expiresIn }
- *  | { ok: false, code: PHONE | OFF | TOO_SOON | TOO_MANY, error, wait? }
+ *  | { ok: false, code: PHONE | OFF | TOO_MANY, error }
  * The code alone proves nothing (the message must come from the typed number); `ref` is the form's secret for
  * collecting the token.
  */
@@ -347,11 +352,8 @@ async function startInbound({ shopDomain, phone: rawPhone, ip, now = new Date() 
   const number = await inboundNumber(shopDomain);
   if (!number) return off;
 
-  const last = await CodOtp.findOne({ shopDomain, phone }).sort({ createdAt: -1 }).lean();
-  if (last) {
-    const wait = Math.ceil((last.createdAt.getTime() + RESEND_SECONDS * 1000 - now.getTime()) / 1000);
-    if (wait > 0) return { ok: false, code: 'TOO_SOON', wait, error: `Please wait ${wait} seconds to try again.` };
-  }
+  // W6f: no 30 s wait here (nothing is sent to the shopper): a form that lost its open code (reload, new tab)
+  // gets a new one instead of "Please wait". The hourly, IP and store limits below still apply.
   const tooMany = { ok: false, code: 'TOO_MANY', error: 'Too many tries. You can place your order without the OTP.' };
   const lastHour = await CodOtp.countDocuments({ shopDomain, phone, createdAt: { $gt: new Date(now.getTime() - 60 * 60 * 1000) } });
   if (lastHour >= MAX_PER_PHONE_HOUR || !ipAllowed(shopDomain, ip, now.getTime())) return tooMany;
@@ -456,7 +458,7 @@ async function matchInbound({ shopDomain, from, text, msgId, msgTime, now = new 
 module.exports = {
   sanitizeSettings, getSettings, saveSettings, formBoot, sendCode, verifyCode, phoneVerifiedFor, otpDue, saveAddress,
   quotaOf, monthKey, otpPhone, DEFAULTS, _ipHits: ipHits,
-  whatsappOtpReady, ensureOtpTemplate, whatsappStatus, WA_DAY_LIMIT,
+  whatsappOtpReady, otpWay, ensureOtpTemplate, whatsappStatus, WA_DAY_LIMIT,
   // W6d
   startInbound, inboundStatus, matchInbound, inboundCode, inboundNumber, inboundQr, IN_OPEN_LIMIT, IN_DAY_LIMIT, IN_MAX_MISMATCH,
 };

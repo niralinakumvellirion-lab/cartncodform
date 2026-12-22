@@ -300,6 +300,32 @@ describe('the admin screen data (W6c)', () => {
     const again = await req('PUT', `/api/cod-otp/${SHOP}`, { enabled: true, mode: 'all' });
     expect(again.body).toMatchObject({ channel: 'whatsapp', whatsapp: { template: 'APPROVED' } });
   });
+
+  it('W6f: Meta refused the code message but the number is known: the shopper sends it, switched on or off', async () => {
+    await store();
+    await turnOn();
+    await connect();
+    await WhatsAppAccount.updateOne({ shopDomain: SHOP }, { displayPhoneNumber: '+91 98250 31847' });
+    cloud.createTemplate.mockRejectedValue(new cloud.WhatsAppApiError(200, 'Permissions error'));
+    const on = await req('GET', `/api/cod-otp/${SHOP}`);
+    expect(on.body).toMatchObject({ channel: 'whatsapp_in', way: 'whatsapp_in', whatsapp: { template: 'CREATE_FAILED', number: '+91 98250 31847' } });
+    const off = await req('PUT', `/api/cod-otp/${SHOP}`, { enabled: false, mode: 'all' });
+    expect(off.body).toMatchObject({ channel: null, way: 'whatsapp_in', settings: { enabled: false } });
+    await WhatsAppTemplate.updateOne({ shopDomain: SHOP, key: 'cod_otp' }, { status: 'APPROVED' }); // Meta approves it later
+    const later = await req('GET', `/api/cod-otp/${SHOP}`);
+    expect(later.body).toMatchObject({ channel: null, way: 'whatsapp' });
+  });
+
+  it('W6f: no way to send a code: way is null; no plan quota: null too', async () => {
+    await store();
+    await turnOn();
+    expect((await req('GET', `/api/cod-otp/${SHOP}`)).body.way).toBeNull();
+    await connect();
+    await WhatsAppAccount.updateOne({ shopDomain: SHOP }, { displayPhoneNumber: '+91 98250 31847' });
+    await Store.updateOne({ shopDomain: SHOP }, { plan: 'free', planTier: 'free' });
+    const free = await req('GET', `/api/cod-otp/${SHOP}`);
+    expect(free.body).toMatchObject({ allowed: false, way: null, channel: null });
+  });
 });
 
 describe('which channel the form uses', () => {

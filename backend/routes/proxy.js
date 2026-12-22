@@ -1406,6 +1406,7 @@ ${otpBoot ? nameField : ''}
   // wa.me link itself (the code starts once the number is valid), so the tap opens WhatsApp; desktop: a QR to scan.
   var OTP_IN = !!(OTP && OTP.channel === 'whatsapp_in');
   var IN_KEY = 'ccf-otp-in:' + BOOT.shop;
+  var IN_PRE = 'ccf-otp-in-pre:' + BOOT.shop; // W6f: codes started before the tap, so a reload reuses them
   var inState = null; // { phone, ref, waLink, qr, at, until, keep } of the code on screen
   var inCache = {}; // phone -> its open code: a repeat tap reopens the same message
   var inBusy = null;
@@ -1529,14 +1530,33 @@ ${otpBoot ? nameField : ''}
       else sessionStorage.removeItem(IN_KEY);
     } catch (e) {}
   }
+  function inValid(s) {
+    return !!(s && /^[0-9a-f]{48}$/.test(String(s.ref)) && Number(s.keep) > Date.now() &&
+      /^https:[/][/]wa[.]me[/]/.test(String(s.waLink)) && typeof s.phone === 'string');
+  }
   function inLoad() {
     try {
       var s = JSON.parse(sessionStorage.getItem(IN_KEY) || 'null');
-      if (s && /^[0-9a-f]{48}$/.test(String(s.ref)) && Number(s.keep) > Date.now() &&
-          /^https:[/][/]wa[.]me[/]/.test(String(s.waLink)) && typeof s.phone === 'string') return s;
+      if (inValid(s)) return s;
     } catch (e) {}
     try { sessionStorage.removeItem(IN_KEY); } catch (e2) {}
     return null;
+  }
+  function inSaveCache() { // W6f: open codes by phone, not only the one on screen
+    try {
+      var keep = {};
+      Object.keys(inCache).forEach(function (p) { if (inCache[p].until > Date.now()) keep[p] = inCache[p]; });
+      sessionStorage.setItem(IN_PRE, JSON.stringify(keep));
+    } catch (e) {}
+  }
+  function inLoadCache() {
+    try {
+      var all = JSON.parse(sessionStorage.getItem(IN_PRE) || '{}') || {};
+      Object.keys(all).forEach(function (p) {
+        var c = all[p];
+        if (inValid(c) && c.phone === p && c.until > Date.now()) inCache[p] = c;
+      });
+    } catch (e) {}
   }
   function inFresh(phone) {
     var s = inCache[phone];
@@ -1556,6 +1576,7 @@ ${otpBoot ? nameField : ''}
       var qr = /^data:image[/]svg[+]xml;base64,/.test(String(r.qr || '')) ? r.qr : '';
       var s = { phone: phone, ref: r.ref, waLink: r.waLink, qr: qr, at: now, until: now + (Number(r.expiresIn) || 600) * 1000, keep: now + 70 * 60 * 1000 };
       inCache[phone] = s;
+      inSaveCache();
       return s;
     }, function () { if (inBusy && inBusy.p === p) inBusy = null; throw {}; });
     inBusy = { phone: phone, p: p };
@@ -1620,7 +1641,7 @@ ${otpBoot ? nameField : ''}
   }
   function inStop() { if (inTimer) { clearInterval(inTimer); inTimer = null; } }
   function inForget(s) {
-    if (inCache[s.phone] === s) delete inCache[s.phone];
+    if (inCache[s.phone] === s) { delete inCache[s.phone]; inSaveCache(); }
     if (inState === s) { inState = null; inSave(); }
     inLink(null);
   }
@@ -1718,7 +1739,11 @@ ${otpBoot ? nameField : ''}
   if (otpBox && OTP && restEl && otpNeeded()) { otpGated = true; restEl.hidden = true; } // phone step first
   else if (otpBox) otpBox.classList.add('ccf-otp-inline');
   updateOtp();
-  if (OTP_IN && otpBox && !otpBox.hidden) inResume(); // Phase W6e
+  if (OTP_IN && otpBox && !otpBox.hidden) {
+    inLoadCache(); // W6f: a code started before a reload is reused, not asked again
+    inResume(); // Phase W6e
+    if (!inState) inPhoneInput(); // a number the browser kept after the reload gets its link
+  }
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();

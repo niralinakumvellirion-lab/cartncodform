@@ -138,14 +138,19 @@ export default function CodHome({ shop }) {
         : `On · ${ps.advanceType === 'percent' ? `${ps.value}% of the order` : fmt(Number(ps.value) || 0)} paid at checkout${ps.mustAbove > 0 ? ` · a must above ${fmt(ps.mustAbove)}` : ''}`;
   const os = otpInfo && otpInfo.settings;
   // Phase W6c: the code goes on WhatsApp (no SMS count); an older backend has no `channel` (SMS).
+  // Phase W6f: or the shopper sends it (free). "On" only when the form really asks: switched on but nothing to
+  // send it with reads "Not live yet".
   const otpVia = (d) => (d.channel === 'whatsapp' ? 'on WhatsApp'
-    : d.channel === null ? 'not live yet' : `${d.used} of ${d.quota} SMS used this month`);
+    : d.channel === 'whatsapp_in' ? 'shopper sends a WhatsApp code · free' : `${d.used} of ${d.quota} SMS used this month`);
   const otpLocked = !!(otpInfo && otpInfo.allowed === false);
+  const otpLive = !!(os && os.enabled && otpInfo.channel !== null);
+  const otpWhen = os ? (os.mode === 'all' ? 'all COD orders' : `orders of ${fmt(Number(os.above) || 0)} and above`) : '';
   const otpSummary = otpLocked
     ? `Included in the ${otpInfo.upgradePlanName || 'paid'} plan and above`
     : !os ? 'Loading…'
       : !os.enabled ? 'Off · shoppers verify their phone, and their address fills in next time'
-        : `On · ${os.mode === 'all' ? 'all COD orders' : `orders of ${fmt(Number(os.above) || 0)} and above`} · ${otpVia(otpInfo)}`;
+        : !otpLive ? `Not live yet · ${otpWhen}`
+          : `On · ${otpWhen} · ${otpVia(otpInfo)}`;
 
   return (
     <div className="cod-page">
@@ -246,7 +251,7 @@ export default function CodHome({ shop }) {
               <span className="cod-rowtitle">
                 Phone OTP &amp; saved address
                 {otpLocked ? <span className="cod-lock">{otpInfo.upgradePlanName || 'Paid'} plan</span>
-                  : os && os.enabled ? <span className="cod-badge">On</span> : null}
+                  : otpLive ? <span className="cod-badge">On</span> : null}
               </span>
               <span className="cod-rowsummary">{otpSummary}</span>
             </span>
