@@ -522,7 +522,9 @@
     '.ccfbx-tot{display:flex;justify-content:space-between;font-size:15px;font-weight:700;margin-bottom:10px}' +
     '.ccfbx-go{display:block;width:100%;text-align:center;background:#111;color:#fff;border:0;border-radius:8px;padding:13px;font-size:15px;font-weight:700;cursor:pointer;text-decoration:none}' +
     '.ccfbx-view{display:block;text-align:center;margin-top:8px;font-size:13px;color:#374151}' +
-    '.ccfbx-busy{opacity:.6;pointer-events:none}' +
+    // Only what is inside fades: a see-through panel shows the page behind it. A press lands on the panel, not on the
+    // backdrop, which would close it.
+    '.ccfbx-body{transition:opacity .15s}.ccfbx-busy .ccfbx-body{opacity:.6}.ccfbx-busy>*{pointer-events:none}' +
     // Phase 99: savings banner.
     '.ccfbx-save{display:flex!important;align-items:center;gap:6px;margin:8px 0 0;padding:6px 10px;border-radius:4px;background:var(--sb-bg,#16A34A);color:var(--sb-t,#fff);font-size:14px;font-weight:600;line-height:1.3;animation:ccfbxSaveIn .3s ease}' +
     '.ccfbx-save b{font-weight:700}' +
@@ -1035,6 +1037,25 @@
     return html;
   }
 
+  /**
+   * Phase 141: makes `el` look like `want`, touching only what differs. The panel used to be built again on every
+   * change, so it slid in each time, its photos blinked and it jumped back to the top.
+   */
+  function patch(el, want) {
+    [].slice.call(el.attributes).forEach(function (a) { if (!want.hasAttribute(a.name)) el.removeAttribute(a.name); });
+    [].slice.call(want.attributes).forEach(function (a) { if (el.getAttribute(a.name) !== a.value) el.setAttribute(a.name, a.value); });
+    var old = [].slice.call(el.childNodes);
+    var next = [].slice.call(want.childNodes);
+    next.forEach(function (n, i) {
+      var o = old[i];
+      if (!o) el.appendChild(n);
+      else if (o.nodeName !== n.nodeName) el.replaceChild(n, o);
+      else if (n.nodeType === 1) patch(o, n);
+      else if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue;
+    });
+    old.slice(next.length).forEach(function (o) { el.removeChild(o); });
+  }
+
   function render() {
     if (renderInline()) { arrangeThemeRows(); return; }
     if (!root || !state.open) return;
@@ -1046,7 +1067,9 @@
 
     html += '</div><div class="ccfbx-foot"><div class="ccfbx-tot"><span>Total</span><span>' + money((cart && cart.total_price) || 0) + '</span></div>' +
       '<a class="ccfbx-go" href="/checkout">Checkout</a><a class="ccfbx-view" href="/cart">View cart</a></div></aside>';
-    root.innerHTML = html;
+    var want = document.createElement('template');
+    want.innerHTML = '<div data-ccf-bxgy>' + html + '</div>';
+    patch(root, want.content.firstChild);
   }
 
   function onClick(e) {

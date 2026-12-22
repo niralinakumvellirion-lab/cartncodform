@@ -161,6 +161,64 @@ test('the cart photo stays small in a theme that makes every image full width', 
   expect(photo.flexShrink).toBe('0');
 });
 
+// Phase 141: the panel was built again on every change, so it slid in each time, blinked and jumped to the top.
+describe('the panel stays where it is while the cart changes', () => {
+  const plain = (page) => { page.innerHTML = '<p></p>'; };
+  const get = (sel) => document.querySelector(`[data-ccf-bxgy] ${sel}`);
+
+  test('same panel, photo, scroll position and focus after + and −, with the new numbers', async () => {
+    await start(plain, [{ ...line('k1', 11, 1, 1), image: '/p.png' }, { ...line('k2', 31, 3, 1), image: '/q.png' }]);
+    const built = new Set();
+    const seen = new MutationObserver(() => { if (get('aside.ccfbx')) built.add(get('aside.ccfbx')); });
+    seen.observe(document.body, { childList: true, subtree: true });
+    await addOne();
+    const photo = get('.ccfbx-item img');
+    get('.ccfbx-body').scrollTop = 40;
+    get('[aria-label="More"]').focus();
+    await tap('More');
+    expect(get('.ccfbx-qty span').textContent).toBe('3');
+    expect(get('.ccfbx-tot').textContent).toMatch(/2,000/);
+    expect(document.activeElement).toBe(get('[aria-label="More"]'));
+    await tap('Less');
+    await tap('Less');
+    await tap('Less'); // the first line is gone: the second one takes its place
+    seen.disconnect();
+    expect(document.querySelectorAll('[data-ccf-bxgy] .ccfbx-item')).toHaveLength(1);
+    expect(get('.ccfbx-item b').textContent).toBe('P3');
+    expect(get('.ccfbx-item img').getAttribute('src')).toBe('/q.png');
+    expect(get('.ccfbx-item img')).toBe(photo);
+    expect(get('.ccfbx-body').scrollTop).toBe(40);
+    expect(built.size).toBe(1);
+  });
+
+  test('while the cart is changing the panel is not see-through, and a press cannot reach the backdrop', async () => {
+    await start(plain, [line('k1', 11, 1, 1)]);
+    await addOne();
+    get('[aria-label="More"]').click();
+    const style = (sel) => window.getComputedStyle(get(sel));
+    expect(get('aside.ccfbx').classList.contains('ccfbx-busy')).toBe(true);
+    expect([style('aside.ccfbx').opacity, style('.ccfbx-body').opacity]).toEqual([expect.not.stringMatching(/^0?\.\d/), expect.stringMatching(/^0?\.6$/)]);
+    expect(style('aside.ccfbx').pointerEvents).not.toBe('none');
+    expect([style('.ccfbx-head').pointerEvents, style('.ccfbx-body').pointerEvents, style('.ccfbx-foot').pointerEvents]).toEqual(['none', 'none', 'none']);
+    get('aside.ccfbx').click();
+    await wait(50);
+    expect(panels()).toBe(1);
+    expect(get('aside.ccfbx').classList.contains('ccfbx-busy')).toBe(false);
+  });
+
+  test('closed and opened again: one fresh panel with the cart as it is now', async () => {
+    await start(plain, [line('k1', 11, 1, 1)]);
+    await addOne();
+    const first = get('aside.ccfbx');
+    await closePanel();
+    expect(panels()).toBe(0);
+    await addOne();
+    expect(panels()).toBe(1);
+    expect(get('aside.ccfbx')).not.toBe(first);
+    expect(get('.ccfbx-qty span').textContent).toBe('3');
+  });
+});
+
 test('Horizon 4 gets the new cart in Shopify’s documented shape', async () => {
   await start((page) => horizon(4, page), [line('k1', 11, 1, 1)]);
   await addOne();
