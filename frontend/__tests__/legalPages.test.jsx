@@ -38,7 +38,7 @@ describe('Privacy page', () => {
   });
 
   it('includes the effective date', () => {
-    expect(privacySrc).toContain('December 14, 2026');
+    expect(privacySrc).toContain('December 22, 2026');
   });
 
   it('includes the business name', () => {
@@ -216,7 +216,7 @@ describe('Privacy page: WhatsApp Business Platform', () => {
   });
 
   it('lists Meta among the third parties', () => {
-    expect(privacySrc).toContain('Meta Platforms (WhatsApp Business Platform)');
+    expect(privacySrc).toContain('Meta Platforms (WhatsApp Business Platform and Instagram)');
   });
 
   it('explains how to disconnect and delete Meta data', () => {
@@ -225,8 +225,43 @@ describe('Privacy page: WhatsApp Business Platform', () => {
     expect(privacySrc).toContain('within 30 days');
   });
 
-  it('numbers its sections 1 to 10 in order', () => {
+  it('numbers its sections 1 to 11 in order', () => {
     const nums = [...privacySrc.matchAll(/<Section title="(\d+)\./g)].map((m) => Number(m[1]));
-    expect(nums).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(nums).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  });
+
+  it('points to the right section numbers', () => {
+    const text = privacySrc.replace(/\s+/g, ' ');
+    expect(text).toContain('service providers listed in section 4');
+    expect(text).toContain('See sections 5 and 6.');
+    expect(text).toContain('deletion rules in section 8');
+    expect(text).toContain('at the address in section 11');
+    expect(text).toContain('title="8. Data Deletion and Shopper Rights"');
+    expect(text).toContain('title="11. Contact"');
+  });
+});
+
+// Meta App Review for instagram_basic (phase 133). Each line matches services/instagram.js, routes/reels.js
+// and routes/webhooks.js in the backend.
+describe('Privacy page: Instagram', () => {
+  const text = privacySrc.replace(/\s+/g, ' ');
+
+  it('has an Instagram (Meta) section', () => {
+    expect(privacySrc).toContain('title="6. Instagram (Meta)"');
+  });
+
+  it('says what is received, that the token is encrypted, and that we only read', () => {
+    expect(text).toContain('account ID and username of each Instagram account they share, and an access token');
+    expect(text).toContain('caption, video, thumbnail, link, and date');
+    expect(text).toContain('the access token, which is encrypted');
+    expect(text).toContain('We never post, send messages, or change anything on the account');
+  });
+
+  it('covers Instagram under the Meta data deletion heading and links to it', () => {
+    const part = text.slice(text.indexOf('id="meta-data-deletion"'), text.indexOf('title="6. Instagram (Meta)"'));
+    expect(part).toContain('disconnect Instagram at any time in the app');
+    expect(part).toContain('token at once');
+    expect(part).toContain('Connected apps');
+    expect(text).toContain('href="#meta-data-deletion"');
   });
 });

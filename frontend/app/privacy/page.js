@@ -14,7 +14,7 @@ export default function PrivacyPage() {
           Privacy Policy
         </h1>
         <p className="text-sm text-gray-500 mb-8">
-          Effective: December 14, 2026 &nbsp;·&nbsp; ShopiReachBoost AI (operated by ShopiReachBoost), Surat, Gujarat, India
+          Effective: December 22, 2026 &nbsp;·&nbsp; ShopiReachBoost AI (operated by ShopiReachBoost), Surat, Gujarat, India
         </p>
 
         <Section title="1. About This Policy">
@@ -171,9 +171,11 @@ export default function PrivacyPage() {
               is stored by Vercel.
             </li>
             <li>
-              <strong>Meta Platforms (WhatsApp Business Platform)</strong> — used only when a
-              merchant connects their WhatsApp Business Account. The shopper&apos;s WhatsApp number
-              and the message content are sent to Meta to deliver WhatsApp messages. See section 5.
+              <strong>Meta Platforms (WhatsApp Business Platform and Instagram)</strong> — used only
+              when a merchant connects their WhatsApp Business Account or Instagram account. For
+              WhatsApp, the shopper&apos;s WhatsApp number and the message content are sent to Meta to
+              deliver WhatsApp messages. For Instagram, we only read the merchant&apos;s own posts. See
+              sections 5 and 6.
             </li>
             <li>
               <strong>Shopify</strong> — the platform through which merchants install the app and
@@ -248,17 +250,62 @@ export default function PrivacyPage() {
             .
           </p>
 
-          <h3 id="meta-data-deletion" className="text-base font-semibold text-gray-800 mt-4 mb-1">Disconnecting and deleting Meta data</h3>
+          <h3 id="meta-data-deletion" className="scroll-mt-24 text-base font-semibold text-gray-800 mt-4 mb-1">Disconnecting and deleting Meta data</h3>
           <p>
             A merchant can disconnect WhatsApp at any time by removing ShopiReachBoost under
             Business integrations in their Facebook settings, or by emailing us at the address in
-            section 10. When a merchant disconnects, uninstalls the app, or asks us by email, we
-            delete their access token and WhatsApp account details within 30 days. Shopper data,
-            including WhatsApp numbers and message records, follows the deletion rules in section 7.
+            section 11. When a merchant disconnects, uninstalls the app, or asks us by email, we
+            delete their WhatsApp access token and account details within 30 days. Shopper data,
+            including WhatsApp numbers and message records, follows the deletion rules in section 8.
+          </p>
+          <p>
+            A merchant can disconnect Instagram at any time in the app, under Reels. Disconnecting
+            there, or uninstalling the app, deletes the saved Instagram account details and access
+            token at once. A merchant can also remove our app in their Meta Business settings, under
+            Integrations, then Connected apps. That ends our access, and we delete the saved details
+            the next time the app tries to use them. If a merchant asks us by email, we delete them
+            within 30 days. Reels already copied to the merchant&apos;s Shopify Files stay there until
+            the merchant deletes them.
           </p>
         </Section>
 
-        <Section title="6. Data Retention">
+        <Section title="6. Instagram (Meta)">
+          <p>
+            A merchant can choose to connect their own Instagram Business or Creator account to
+            ShopiReachBoost AI through Meta&apos;s login, so they can show their reels in their store.
+            This section applies only to merchants who do so.
+          </p>
+
+          <h3 className="text-base font-semibold text-gray-800 mt-4 mb-1">What we receive from Instagram</h3>
+          <p>
+            When a merchant connects, Meta gives us the account ID and username of each Instagram
+            account they share, and an access token. When the merchant opens the reel picker, we read
+            the details of their posts: caption, video, thumbnail, link, and date. We never receive
+            the merchant&apos;s Instagram or Facebook password.
+          </p>
+
+          <h3 className="text-base font-semibold text-gray-800 mt-4 mb-1">What we store</h3>
+          <p>
+            We store the account ID, the username, and the access token, which is encrypted. The
+            reels the merchant picks are copied into the merchant&apos;s own Shopify Files, and we save
+            each picked reel&apos;s Instagram ID, caption, thumbnail, and link. We do not store the
+            merchant&apos;s other posts.
+          </p>
+
+          <h3 className="text-base font-semibold text-gray-800 mt-4 mb-1">How we use Instagram data</h3>
+          <p>
+            We use it only to show the merchant their own reels and to add the ones they pick to their
+            store. We only read from Instagram. We never post, send messages, or change anything on
+            the account. We do not sell this data, use it for advertising, or share it with anyone
+            other than the service providers listed in section 4. To disconnect or delete it, see{' '}
+            <a href="#meta-data-deletion" className="text-brand hover:underline">
+              Disconnecting and deleting Meta data
+            </a>
+            .
+          </p>
+        </Section>
+
+        <Section title="7. Data Retention">
           <p>
             Storefront event records are automatically deleted 90 days after they are created.
             Message attribution records are automatically deleted 90 days after they are created.
@@ -269,7 +316,7 @@ export default function PrivacyPage() {
           </p>
         </Section>
 
-        <Section title="7. Data Deletion and Shopper Rights">
+        <Section title="8. Data Deletion and Shopper Rights">
           <p>
             ShopiReachBoost AI processes shopper data on behalf of the merchant. Shoppers who wish
             to have their data deleted, or to receive a copy of their data, should contact the
@@ -306,14 +353,14 @@ export default function PrivacyPage() {
           </p>
         </Section>
 
-        <Section title="8. Children">
+        <Section title="9. Children">
           <p>
             The app is not directed at children under 13. We do not knowingly collect personal data
             from children under 13.
           </p>
         </Section>
 
-        <Section title="9. Changes to This Policy">
+        <Section title="10. Changes to This Policy">
           <p>
             We may update this policy from time to time. Updated versions will be posted at this
             URL with a new effective date. Continued use of the app after an update constitutes
@@ -321,7 +368,7 @@ export default function PrivacyPage() {
           </p>
         </Section>
 
-        <Section title="10. Contact">
+        <Section title="11. Contact">
           <p>
             ShopiReachBoost AI (operated by ShopiReachBoost)<br />
             253, Abhishek Arcade, Yogi Chowk, Punagam<br />
