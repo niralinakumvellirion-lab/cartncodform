@@ -77,7 +77,7 @@ async function processShop(shop, deps, now) {
   const settings = withDefaults(claimed);
 
   const store = await Store.findOne({ shopDomain: shop })
-    .select('shopDomain accessToken timezone quietHours suspended plan planTier isInternal subscriptionStatus').lean();
+    .select(restock.STORE_FIELDS).lean();
   if (!store || store.suspended || !deps.hasActivePlan(store) || !store.accessToken) {
     summary.reason = 'store_inactive';
     return summary;
@@ -94,7 +94,7 @@ async function processShop(shop, deps, now) {
   let prices;
   let currencyCode;
   try {
-    ({ prices, currencyCode } = await currentPrices(shop, store.accessToken, variantIds, deps));
+    ({ prices, currencyCode } = await currentPrices(shop, await deps.getToken(store), variantIds, deps));
   } catch (err) {
     console.error('[price-drop] price check failed for', shop, '-', err.message);
     summary.reason = 'price_check_failed';

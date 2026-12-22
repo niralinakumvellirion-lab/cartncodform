@@ -52,6 +52,7 @@ const {
   completeRegistration, registerError, trySubscribe, followTemplates, newPin, WEBHOOK_WARNING,
 } = require('../services/whatsappRegistration');
 const { TEMPLATES } = require('../utils/whatsappTemplates');
+const { betaShops, isAvailable } = require('../utils/whatsappBeta');
 
 const router = express.Router();
 const guard = [requireAuth, requireStoreOwner];
@@ -124,19 +125,6 @@ function registerWithin(shop, account, accessToken, opts) {
 
 function shopOf(req) {
   return String(req.params.shopDomain || '').trim().toLowerCase();
-}
-
-function betaShops() {
-  return new Set(
-    String(process.env.WHATSAPP_BETA_SHOPS || '')
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean)
-  );
-}
-
-function isAvailable(shop) {
-  return betaShops().has(shop);
 }
 
 function requireBeta(req, res, next) {

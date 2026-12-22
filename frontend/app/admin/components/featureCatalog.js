@@ -35,7 +35,7 @@ export const FEATURES = [
   { id: 'pricedrop', g: 'widgets', name: 'Price drop', ic: 'tag', to: '/admin/price-drop', steps: ['Shoppers tap Notify me on a product.', 'When the price drops, they get a message.'] },
   { id: 'reviews', g: 'widgets', name: 'Product reviews', ic: 'star', to: '/admin/reviews', steps: ['Choose who can review: verified buyers, signed-in shoppers or anyone.', 'Allow photos and show a Verified owner badge.', 'Approve reviews first, or show them right away.'] },
 
-  { id: 'otp', g: 'orders', name: 'Phone OTP & saved address', ic: 'otp', to: '/admin/cod?view=otp', isNew: true, steps: ['The shopper types their phone on the COD form.', 'A code arrives on WhatsApp, from your own number.', 'Right code: their saved address fills in.', 'Ask on all COD orders, or only above an amount.'] },
+  { id: 'otp', g: 'orders', name: 'Phone OTP & saved address', ic: 'otp', to: '/admin/cod?view=otp', isNew: true, needsWhatsApp: true, steps: ['The shopper types their phone on the COD form.', 'They verify it on WhatsApp, with your own number.', 'Verified: their saved address fills in.', 'Ask on all COD orders, or only above an amount.'] },
   { id: 'cod', g: 'orders', name: 'Cash on delivery', ic: 'cod', to: '/admin/cod', steps: ['Add the COD button to your product page.', 'Shoppers fill a short form and pay when it arrives.', 'Each one becomes a Shopify order.', 'See every COD order in one list.'] },
   { id: 'prepaid', g: 'orders', name: 'Prepaid offer', ic: 'card', to: '/admin/cod?view=prepaid', steps: ['Choose the discount for paying online.', 'Set a maximum and a minimum.', 'Shoppers see Pay online and save on the COD form.', 'See the results.'] },
   { id: 'partial', g: 'orders', name: 'Partial COD', ic: 'partial', to: '/admin/cod?view=partial', steps: ['Set the advance.', 'Shoppers pay it at your Shopify checkout.', 'They pay the rest in cash on delivery.'] },
@@ -100,7 +100,7 @@ export const DESC = {
 export const LIST_GROUPS = [
   { key: 'cod', label: 'Cash on delivery', sub: 'Take COD orders and stop fake ones', ids: ['cod', 'otp', 'prepaid', 'partial', 'fake'] },
   { key: 'offers', label: 'Offers & discounts', sub: 'Help shoppers buy more', ids: ['upsell', 'popupoffer', 'birthday', 'priceeditor'] },
-  { key: 'messages', label: 'Messages', sub: 'Bring shoppers back with push, email and WhatsApp', ids: ['whatsapp', 'automation', 'festival', 'email', 'sent', 'queue', 'activity'] },
+  { key: 'messages', label: 'Messages', sub: 'Bring shoppers back with push, email and WhatsApp', subNoWhatsApp: 'Bring shoppers back with push and email', ids: ['whatsapp', 'automation', 'festival', 'email', 'sent', 'queue', 'activity'] },
   { key: 'widgets', label: 'Store widgets', sub: 'Boxes and buttons on your store', ids: ['popup', 'reels', 'playwin', 'sticky', 'size', 'pincode', 'bis', 'pricedrop', 'reviews'] },
   { key: 'reports', label: 'Customers & reports', sub: 'Who your shoppers are and what the app earned', ids: ['money', 'ads', 'customers', 'profile'] },
   { key: 'settings', label: 'Settings', sub: 'How the app writes and how often it sends', ids: ['voice', 'often', 'plans'] },
@@ -114,6 +114,7 @@ export const SWITCH_IDS = ['cod', 'otp', 'prepaid', 'partial', 'fake', 'upsell',
 export function listGroups({ q = '', whatsappAvailable = false } = {}) {
   return LIST_GROUPS.map((g) => ({
     ...g,
+    sub: (!whatsappAvailable && g.subNoWhatsApp) || g.sub,
     items: g.ids.map((id) => featureById[id])
       .filter((f) => f && (!f.needsWhatsApp || whatsappAvailable) && matchesQuery(f, q)),
   })).filter((g) => g.items.length);

@@ -339,6 +339,7 @@ describe('sender (poller)', () => {
 
   beforeEach(() => {
     deps = {
+      getToken: jest.fn(async (s) => s.accessToken),
       graphQL: jest.fn().mockResolvedValue({ nodes: [{ id: 'gid://shopify/ProductVariant/222', availableForSale: true }] }),
       sendPush: jest.fn().mockResolvedValue({ success: true, sent: 1 }),
       sendEmail: jest.fn().mockResolvedValue({ success: true }),
@@ -346,6 +347,30 @@ describe('sender (poller)', () => {
       isQuietNow: jest.fn().mockReturnValue(false),
       sendOwnerPush: jest.fn().mockResolvedValue({ success: true, sent: 1 }),
     };
+  });
+
+  test('the token is renewed before asking Shopify: every field a renewal needs is loaded (phase 129)', async () => {
+    const past = new Date(NOW.getTime() - 3600e3);
+    const future = new Date(NOW.getTime() + 30 * 24 * 3600e3);
+    await setup({ store: {
+      accessTokenExpiresAt: past, refreshToken: 'shprt_y', refreshTokenExpiresAt: future, onlineAccessToken: 'on_z', onlineTokenExpiresAt: past,
+    } });
+    deps.getToken.mockResolvedValue('shpat_new');
+    const [sum] = await processRestock({ now: NOW, deps });
+    expect(sum.sent).toBe(1);
+    expect(deps.getToken).toHaveBeenCalledTimes(1);
+    expect(deps.getToken.mock.calls[0][0]).toMatchObject({
+      shopDomain: SHOP, accessToken: 'shpat_x', accessTokenExpiresAt: past, refreshToken: 'shprt_y',
+      refreshTokenExpiresAt: future, onlineAccessToken: 'on_z', onlineTokenExpiresAt: past,
+    });
+    expect(deps.graphQL.mock.calls[0][1]).toBe('shpat_new');
+  });
+
+  test('a failed renewal is caught and nothing is sent', async () => {
+    await setup();
+    deps.getToken.mockRejectedValue(new Error('no token'));
+    expect((await processRestock({ now: NOW, deps }))[0].reason).toBe('stock_check_failed');
+    expect(deps.sendPush).not.toHaveBeenCalled();
   });
 
   test('variant back → push sent, logged as a back_in_stock job with attribution link', async () => {

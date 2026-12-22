@@ -8,7 +8,7 @@ import path from 'path';
 import { render, screen, waitFor, fireEvent, within, act } from '@testing-library/react';
 import { apiGet } from '../../../lib/api';
 import Features from '../app/admin/screens/Features';
-import { FEATURES, POPULAR, featureSections, matchesQuery, FEATURE_GROUPS, DESC, LIST_GROUPS, SWITCH_IDS } from '../app/admin/components/featureCatalog';
+import { FEATURES, POPULAR, featureSections, listGroups, matchesQuery, FEATURE_GROUPS, DESC, LIST_GROUPS, SWITCH_IDS } from '../app/admin/components/featureCatalog';
 import { V, S, VISUAL_CSS } from '../app/admin/components/featureVisuals';
 import { initialView } from '../app/admin/screens/CodHome';
 import { NAV_GROUPS } from '../app/admin/components/navGroups';
@@ -79,11 +79,17 @@ describe('catalog', () => {
   test('WhatsApp only when sending is on for the store', () => {
     const off = featureSections({ whatsappAvailable: false });
     expect(off.flatMap(ids)).not.toContain('whatsapp');
+    expect(off.flatMap(ids)).not.toContain('otp'); // its code goes on WhatsApp (phase 129)
+    const sub = (whatsappAvailable) => listGroups({ whatsappAvailable }).find((g) => g.key === 'messages').sub;
+    expect(sub(true)).toBe('Bring shoppers back with push, email and WhatsApp');
+    expect(sub(false)).toBe('Bring shoppers back with push and email');
     expect(ids(off[0])).toEqual(['cod', 'automation', 'prepaid', 'fake', 'upsell']);
   });
 
   test('search matches name, steps or group; no Most popular while searching', () => {
     expect(matchesQuery(FEATURES.find((f) => f.id === 'otp'), 'whatsapp code')).toBe(true);
+    // W6f: true whether the shopper gets the code or sends it
+    expect(FEATURES.find((f) => f.id === 'otp').steps.slice(1, 3)).toEqual(['They verify it on WhatsApp, with your own number.', 'Verified: their saved address fills in.']);
     const secs = featureSections({ q: 'whatsapp', whatsappAvailable: true });
     expect(secs.map((s) => s.key)).not.toContain('popular');
     expect(secs.flatMap(ids)).toContain('whatsapp');
