@@ -12,6 +12,7 @@ const { sendPushToStore } = require('../utils/pushNotification');
 const { verifyProxySignature, refreshAccessTokenIfNeeded } = require('../utils/shopify');
 const { refreshStoreCurrency } = require('../utils/storeCurrency');
 const { isAtLimit, newSubscriberBlocked, SUBSCRIBER_LIMIT_BODY } = require('../utils/planUsage');
+const { isCodOff } = require('../utils/codSwitch');
 const { getSettings: getPrepaidSettings, offerAllowed: prepaidAllowed, createPrepaidCheckout, resolveProduct } = require('../utils/prepaidOffer');
 const { codOrderMoney } = require('../services/codPricing');
 const { markCodFormSeen } = require('../utils/codFormSeen');
@@ -566,8 +567,8 @@ router.get('/cod-form', async (req, res) => {
   // Phase 112: the button is live on the store (theme block or a Canvas link). Not awaited.
   markCodFormSeen(shop);
 
-  // The store's plan allows a set number of COD orders a month (utils/plans.js).
-  if (await isAtLimit(shop, 'codOrders')) {
+  // Phase 140: the seller switched the COD form off; the plan allows a set number of COD orders a month.
+  if ((await isCodOff(shop)) || (await isAtLimit(shop, 'codOrders'))) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     return res.send(codUnavailablePage());
@@ -2203,6 +2204,9 @@ router.post('/cod-order', async (req, res) => {
       return res.status(403).json({ success: false, code: refusal.code, field: 'pincode', error: refusal.error });
     }
 
+    if (await isCodOff(shop)) {
+      return res.status(403).json({ success: false, code: 'COD_OFF', error: COD_UNAVAILABLE_TEXT });
+    }
     if (await isAtLimit(shop, 'codOrders')) {
       return res.status(402).json({ success: false, code: 'PLAN_LIMIT', error: COD_UNAVAILABLE_TEXT });
     }
