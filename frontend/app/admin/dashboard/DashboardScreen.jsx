@@ -12,6 +12,7 @@ import MultiDateScheduler from '../components/MultiDateScheduler';
 import DateRangeFilter, { DATE_FILTERS, getDateRange } from '../components/DateRangeFilter';
 import { ChannelCard, ChannelDrawer } from './ChannelCards';
 import SetupGuideCard from '../components/SetupGuideCard';
+import { useWhatsAppAvailable } from '../components/AdminNav';
 import MoneyCard from './MoneyCard';
 import AdVisitorsCard from './AdVisitorsCard';
 
@@ -718,6 +719,9 @@ export default function DashboardScreen({ shop }) {
     }
   }, []);
   const [channelStats, setChannelStats] = useState(null);
+  // Phase 129: the WhatsApp card shows when the store can send, or already has WhatsApp numbers or messages.
+  const whatsappAvailable = useWhatsAppAvailable(shop);
+  const showWhatsApp = whatsappAvailable || !!(channelStats?.whatsapp?.sent || channelStats?.whatsapp?.pending);
   const [channelLoading, setChannelLoading] = useState(true);
   const [openChannel, setOpenChannel] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -1331,7 +1335,7 @@ export default function DashboardScreen({ shop }) {
           {/* CHANNEL CARDS — Push / Email / WhatsApp */}
           <div style={{
             display: 'grid',
-            gridTemplateColumns: isNarrow ? '1fr' : 'repeat(3, 1fr)',
+            gridTemplateColumns: isNarrow ? '1fr' : `repeat(${showWhatsApp ? 3 : 2}, 1fr)`,
             gap: 12,
           }}>
             <ChannelCard
@@ -1354,19 +1358,21 @@ export default function DashboardScreen({ shop }) {
               loading={channelLoading}
               onDetails={() => setOpenChannel({ channel: 'email', status: 'sent' })}
             />
-            <ChannelCard
-              channel="whatsapp"
-              label="WhatsApp · you send"
-              sent={channelStats?.whatsapp?.sent ?? 0}
-              pending={channelStats?.whatsapp?.pending ?? 0}
-              types={[
-                ...(channelStats?.whatsapp?.sentFollowup ? [{ type: 'followup', label: 'Follow-up', sent: channelStats.whatsapp.sentFollowup, pending: 0 }] : []),
-                ...(channelStats?.whatsapp?.sentOrder ? [{ type: 'order', label: 'Order msg', sent: channelStats.whatsapp.sentOrder, pending: 0 }] : []),
-              ]}
-              sentByOrigin={channelStats?.whatsapp?.sentByOrigin}
-              loading={channelLoading}
-              onDetails={() => setOpenChannel({ channel: 'whatsapp', status: 'pending' })}
-            />
+            {showWhatsApp && (
+              <ChannelCard
+                channel="whatsapp"
+                label="WhatsApp · you send"
+                sent={channelStats?.whatsapp?.sent ?? 0}
+                pending={channelStats?.whatsapp?.pending ?? 0}
+                types={[
+                  ...(channelStats?.whatsapp?.sentFollowup ? [{ type: 'followup', label: 'Follow-up', sent: channelStats.whatsapp.sentFollowup, pending: 0 }] : []),
+                  ...(channelStats?.whatsapp?.sentOrder ? [{ type: 'order', label: 'Order msg', sent: channelStats.whatsapp.sentOrder, pending: 0 }] : []),
+                ]}
+                sentByOrigin={channelStats?.whatsapp?.sentByOrigin}
+                loading={channelLoading}
+                onDetails={() => setOpenChannel({ channel: 'whatsapp', status: 'pending' })}
+              />
+            )}
           </div>
 
           {/* Two-col: Do This Next | Recent Sends */}

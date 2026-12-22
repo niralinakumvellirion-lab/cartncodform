@@ -3,6 +3,7 @@ const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner')
 const { PLANS, TIER_ORDER, tierOf } = require('../utils/plans');
 const { managedPricingUrl } = require('../utils/billing');
 const { smsReady } = require('../utils/sms');
+const { isAvailable } = require('../utils/whatsappBeta');
 const otp = require('../utils/codOtp');
 
 // Phase 113 — phone OTP + saved address settings (COD form). Paid plans; SMS paid by the app.
@@ -26,6 +27,9 @@ async function payload(store) {
   ]);
   const quota = otp.quotaOf(store);
   return {
+    // Phase 129: false = this store has no way to send a code, so the admin hides the feature. A store that
+    // already turned it on keeps it, so the switch stays reachable.
+    available: smsReady() || !!whatsapp.connected || !!s.enabled || isAvailable(store.shopDomain),
     channel: (boot && boot.channel) || null, // what the COD form uses now (null: no code asked)
     whatsapp,
     settings: { enabled: s.enabled, mode: s.mode, above: s.above },
@@ -40,7 +44,7 @@ async function payload(store) {
 }
 
 /**
- * GET /api/cod-otp/:shopDomain -> { channel, whatsapp: { connected, number, template, reason }, settings, used,
+ * GET /api/cod-otp/:shopDomain -> { available, channel, whatsapp: { connected, number, template, reason }, settings, used,
  * quota, allowed, smsReady, planName, upgradePlanName, upgradeUrl }
  */
 router.get('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
