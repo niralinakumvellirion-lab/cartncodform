@@ -66,6 +66,7 @@
           try { document.dispatchEvent(new CustomEvent('ccf:gift-removed')); } catch (e) {}
           // The cart page shows the old lines until it is drawn again.
           if (onCartPage()) { window.location.reload(); return; }
+          if (window.CCFThemeCart) window.CCFThemeCart.refresh(); // Phase 138: cart count and drawer
         }
         if (again) { again = false; check(); }
       });
@@ -77,7 +78,10 @@
     var p = origFetch.apply(window, arguments);
     try {
       var url = typeof input === 'string' ? input : (input && input.url) || '';
-      if (CART_WRITE_RE.test(url)) p.then(later, function () {});
+      if (CART_WRITE_RE.test(url)) {
+        p.then(later, function () {});
+        if (window.CCFThemeCart) window.CCFThemeCart.watch(p);
+      }
     } catch (e) {}
     return p;
   };

@@ -15,6 +15,8 @@
   data-variant-id="{{ product.selected_or_first_available_variant.id | escape }}"
   data-design-mode="{{ request.design_mode }}"
 ></div>
+{%- comment -%} Refreshes the theme's cart count and drawer after a free gift is added (Phase 138). {%- endcomment -%}
+<script src="{{ 'ccf-theme-cart.js' | asset_url }}" defer></script>
 <script src="{{ 'ccf-tiers.js' | asset_url }}" defer></script>
 
 {% schema %}
