@@ -22,6 +22,7 @@ Meta app: ShopiReachBoost (app ID 2205743563355364), business portfolio "Shopi R
 | W6d | COD form OTP, the shopper sends the code (backend): `POST /otp/start` gives a wa.me link to the store's number with "Verify my number: 123456"; the Meta webhook verifies it when it comes from the typed number; `POST /otp/status` hands the form the token. No template, no messaging limit, no Meta charge | W6a, WhatsApp connected |
 | W6e | COD form: the shopper-sends step (phone: open WhatsApp; desktop: QR + link), polling, "Continue without code"; the app picks it when the OTP template is not approved | W6d |
 | W6f | Admin COD OTP screen: shows "Sent by the shopper on WhatsApp", the number and "Free" (no Meta template status); the COD row badge reads On only when a code is really asked; a code started before a reload is reused | W6e |
+| W6g | Phone: the form makes the code itself, so "Verify on WhatsApp" is always a plain WhatsApp link (the first tap opens it in Safari, Chrome and in-app browsers); the tap sends the number, a message that arrives first is held 15 min and counts once the number lands (same number only); every COD form field 16px on phones (no iPhone zoom) | W6f |
 | W7 | Cart reminder with the cart product's photo: template `srb_abandoned_cart_v2` (IMAGE header, same words), v1 stays the fallback | W3, `META_APP_ID` on Render |
 | W8 | Seller's own wording and image per message (Meta review, current one keeps sending); Template Library support for the order confirmation, off until an entry is confirmed | W7, Cloudinary env |
 

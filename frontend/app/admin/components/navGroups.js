@@ -12,7 +12,7 @@ export const NAV_GROUPS = [
   ] },
   { id: 'widgets', label: 'Store widgets', tabs: [
     ['/admin/popup', 'Popup'], ['/admin/reels', 'Reels'], ['/admin/play-win', 'Play & win'], ['/admin/sticky-cart', 'Sticky add to cart'],
-    ['/admin/size-finder', 'Find my size'], ['/admin/back-in-stock', 'Back in stock'],
+    ['/admin/size-finder', 'Find my size'], ['/admin/pincode-checker', 'Pincode checker'], ['/admin/back-in-stock', 'Back in stock'],
     ['/admin/price-drop', 'Price drop'], ['/admin/reviews', 'Reviews'],
   ] },
   { id: 'orders', label: 'Orders & offers', tabs: [['/admin/cod', 'Cash on delivery'], ['/admin/discounts', 'Discounts']] },

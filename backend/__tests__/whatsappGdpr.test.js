@@ -18,6 +18,7 @@ const WhatsAppAccount = require('../models/WhatsAppAccount');
 const WhatsAppMessage = require('../models/WhatsAppMessage');
 const WhatsAppOptOut = require('../models/WhatsAppOptOut');
 const WhatsAppOutbox = require('../models/WhatsAppOutbox');
+const CodOtpInbox = require('../models/CodOtpInbox');
 
 const SHOP = 'gdpr-wa.myshopify.com';
 const A = '+919876543210';
@@ -71,6 +72,16 @@ test("customers/redact by phone deletes that shopper's WhatsApp log and opt-out 
   expect(left).toEqual([B, OTHER].sort());
   expect(await WhatsAppOptOut.exists({ shopDomain: SHOP, phone: A })).toBeNull();
   expect(await WhatsAppOptOut.countDocuments({ shopDomain: SHOP })).toBe(2);
+});
+
+test("customers/redact deletes that shopper's held WhatsApp code messages; shop/redact all of them (phase W6g)", async () => {
+  for (const [i, from] of [A, B, null].entries()) {
+    await CodOtpInbox.create({ shopDomain: SHOP, inKey: `k${i}`, from, msgId: `wamid.H${i}`, at: new Date() });
+  }
+  await redact({ customerPhone: '98765 43210' });
+  expect(await CodOtpInbox.exists({ shopDomain: SHOP, from: A })).toBeNull();
+  expect(await CodOtpInbox.countDocuments({ shopDomain: SHOP })).toBe(2);
+  expect(webhooks.SHOP_REDACT_MODELS.map((M) => M.modelName)).toContain('CodOtpInbox');
 });
 
 test("customers/redact by customer id finds the profile's WhatsApp number", async () => {

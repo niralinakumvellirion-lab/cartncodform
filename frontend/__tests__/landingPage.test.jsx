@@ -519,10 +519,10 @@ describe('Shopify fit claims', () => {
     expect(renderAll().textContent).not.toMatch(/agentic|Sidekick (app|extension|integration)|design mode/i);
   });
 
-  it('theme editor claim matches the extension: one app embed and nine app blocks', () => {
+  it('theme editor claim matches the extension: one app embed and ten app blocks', () => {
     const blocks = fs.readdirSync(path.join(ROOT, 'extensions/cartncodform-embed/blocks')).filter((f) => f.endsWith('.liquid'));
-    expect(blocks).toHaveLength(10);
-    expect(render(<ShopifySection />).container.textContent).toContain('One app embed and nine app blocks');
+    expect(blocks).toHaveLength(11);
+    expect(render(<ShopifySection />).container.textContent).toContain('One app embed and ten app blocks');
   });
 });
 
@@ -545,7 +545,7 @@ describe('copy', () => {
     expect(read('backend/utils/codOtp.js')).toMatch(/async function sendOtpWhatsApp/);
     expect(read('backend/utils/whatsappTemplates.js')).toMatch(/COD_OTP/);
     const faq = render(<FaqSection />).container.textContent;
-    expect(faq).toContain('The COD form can also send a code on WhatsApp, from your own number, to check the phone.');
+    expect(faq).toContain('The COD form can also check the shopper’s phone on WhatsApp, with your own number.');
     expect(faq).not.toMatch(/coming soon/i);
   });
 });

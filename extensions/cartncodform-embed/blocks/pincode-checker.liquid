@@ -1,0 +1,28 @@
+{% comment %}
+  "Pincode checker": the shopper types a pincode and sees the city, an estimated delivery date and whether
+  Cash on Delivery is available there. Rules come from the app at runtime (ccf-pincode.js, App Proxy
+  /apps/cartncodform/pincode-checker). Shows on the store once the seller turns it on in the app.
+{% endcomment %}
+{%- if product -%}
+<div
+  class="ccf-pin"
+  data-ccf-pin
+  data-label="{{ block.settings.label | escape }}"
+  data-design-mode="{{ request.design_mode }}"
+  {{ block.shopify_attributes }}
+></div>
+<script src="{{ 'ccf-pincode.js' | asset_url }}" defer></script>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Pincode checker",
+  "target": "section",
+  "enabled_on": {
+    "templates": ["product"]
+  },
+  "settings": [
+    { "type": "text", "id": "label", "label": "Text above the box", "default": "Check delivery date" }
+  ]
+}
+{% endschema %}
