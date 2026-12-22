@@ -18,6 +18,7 @@
  * Never logs phones, codes or addresses.
  */
 const crypto = require('crypto');
+const QRCode = require('qrcode');
 const Store = require('../models/Store');
 const CodOtp = require('../models/CodOtp');
 const CodOtpSettings = require('../models/CodOtpSettings');
@@ -93,8 +94,10 @@ async function whatsappOtpReady(shopDomain) {
 }
 
 /**
- * For the COD form: { mode, above, channel: 'whatsapp' | 'sms' } when OTP is on and can be sent, else null.
- * The seller's switch and a plan that includes OTP are needed either way; the month quota counts SMS only.
+ * For the COD form: { mode, above, channel: 'whatsapp' | 'whatsapp_in' | 'sms' } when OTP is on and can be done,
+ * else null. The seller's switch and a plan that includes OTP are needed either way; the month quota counts SMS
+ * only. Phase W6e: the app picks the way, in this order: the code on WhatsApp (OTP template approved), the shopper
+ * sends the code to the store's WhatsApp (connected, number known), SMS (MSG91 set up), none.
  */
 async function formBoot(shopDomain) {
   try {
@@ -105,6 +108,7 @@ async function formBoot(shopDomain) {
     if (!quota) return null;
     let channel = null;
     if (await whatsappOtpReady(shopDomain)) channel = 'whatsapp';
+    else if (await inboundNumber(shopDomain)) channel = 'whatsapp_in';
     else if (smsReady() && s.used < quota) channel = 'sms';
     if (!channel) return null;
     return { mode: s.mode, above: s.mode === 'above' ? s.above : 0, channel };
@@ -218,6 +222,8 @@ async function sendCode({ shopDomain, phone: rawPhone, ip, now = new Date() }) {
   const boot = await formBoot(shopDomain);
   if (!boot) return { ok: false, code: 'OFF', error: 'OTP is not available right now. You can place your order without it.' };
   const { channel } = boot;
+  // W6e: here the shopper sends the code (startInbound); nothing is sent, and never an SMS.
+  if (channel === 'whatsapp_in') return { ok: false, code: 'OFF', channel, error: 'OTP is not available right now. You can place your order without it.' };
 
   const last = await CodOtp.findOne({ shopDomain, phone }).sort({ createdAt: -1 }).lean();
   if (last) {
@@ -336,10 +342,8 @@ async function startInbound({ shopDomain, phone: rawPhone, ip, now = new Date() 
   const phone = otpPhone(rawPhone);
   if (!phone) return { ok: false, code: 'PHONE', error: 'Enter a valid 10-digit Indian mobile number.' };
   const off = { ok: false, code: 'OFF', error: 'OTP is not available right now. You can place your order without it.' };
-  const s = await getSettings(shopDomain);
-  if (!s.enabled) return off;
-  const store = await Store.findOne({ shopDomain }).lean();
-  if (!quotaOf(store)) return off; // OTP is a paid-plan feature
+  const boot = await formBoot(shopDomain); // W6e: the same pick as the form (switch, plan, way)
+  if (!boot || boot.channel !== 'whatsapp_in') return off;
   const number = await inboundNumber(shopDomain);
   if (!number) return off;
 
@@ -398,6 +402,12 @@ async function inboundStatus({ shopDomain, ref, now = new Date() }) {
   return { ok: true, state: 'waiting' };
 }
 
+/** W6e: the wa.me link as a QR for desktop (scan with the phone): an SVG data URI, made here (qrcode, pinned). */
+async function inboundQr(waLink) {
+  const svg = await QRCode.toString(String(waLink), { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#18181b', light: '#ffffff' } });
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
+}
+
 /** The 6-digit code in a message that reads like ours ("Verify my number: 123456"), or null. */
 function inboundCode(text) {
   if (typeof text !== 'string' || text.length > 200 || !/verify/i.test(text)) return null;
@@ -448,5 +458,5 @@ module.exports = {
   quotaOf, monthKey, otpPhone, DEFAULTS, _ipHits: ipHits,
   whatsappOtpReady, ensureOtpTemplate, whatsappStatus, WA_DAY_LIMIT,
   // W6d
-  startInbound, inboundStatus, matchInbound, inboundCode, inboundNumber, IN_OPEN_LIMIT, IN_DAY_LIMIT, IN_MAX_MISMATCH,
+  startInbound, inboundStatus, matchInbound, inboundCode, inboundNumber, inboundQr, IN_OPEN_LIMIT, IN_DAY_LIMIT, IN_MAX_MISMATCH,
 };
