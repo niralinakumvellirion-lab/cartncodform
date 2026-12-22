@@ -333,13 +333,15 @@ describe('COD form page', () => {
   };
   const boot = (html) => JSON.parse(/var BOOT = (\{.*?\});\n/s.exec(html)[1]);
 
-  // Phase 77: the chosen option shows under the product name; City says it is optional.
+  // Phase 77: the chosen option shows under the product name.
+  // Phase 136: Pincode comes before City, which it fills in, so City no longer says "(optional)".
   // Pincode is required since the COD checks (utils/codChecks.js).
-  it('shows the chosen size (escaped), City optional and Pincode required', async () => {
+  it('shows the chosen size (escaped), and a required Pincode before City', async () => {
     await starter();
     const html = await formPage({ variantId: VID, variantLabel: 'Size: S <b>x</b>' });
     expect(html).toContain('<div class="p-var" data-testid="cod-variant">Size: S &lt;b&gt;x&lt;/b&gt;</div>');
-    expect(html).toContain('City <span class="opt">(optional)</span>');
+    expect(html).toContain('<label for="ccf-city">City</label>');
+    expect(html.indexOf('id="ccf-pincode"')).toBeLessThan(html.indexOf('id="ccf-city"'));
     expect(html).toContain('Pincode <span class="req">*</span>');
     expect(await formPage({ variantId: VID })).not.toContain('data-testid="cod-variant"');
   });

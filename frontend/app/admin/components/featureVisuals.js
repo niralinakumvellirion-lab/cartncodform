@@ -966,7 +966,7 @@ S.otp = [
     <div class="cf-ok q d0" style="height:20px;margin-top:4px">✓ Number verified</div>
     <div class="cf-l">Full name <i>*</i></div><div class="cf-f">${typeIn('Priya Sharma', 12, 0.6)}</div>
     <div class="cf-l">Full address <i>*</i></div><div class="cf-f">${typeIn('12 MG Road, Koregaon Park', 18, 0.9)}</div>
-    <div class="cf-row"><div><div class="cf-l">City</div><div class="cf-f">${typeIn('Pune', 4, 1.2)}</div></div><div><div class="cf-l">Pincode <i>*</i></div><div class="cf-f">${typeIn('411001', 6, 1.4)}</div></div></div>
+    <div class="cf-row"><div><div class="cf-l">Pincode <i>*</i></div><div class="cf-f">${typeIn('411001', 6, 1.2)}</div></div><div><div class="cf-l">City</div><div class="cf-f">${typeIn('Pune', 4, 1.4)}</div></div></div>
     <div class="cf-b q d6">Place order · Pay on delivery</div>
   </div>`,
   () => `<div class="w" style="left:44px;top:40px;width:272px;padding:14px 16px">
@@ -987,7 +987,7 @@ S.cod = [
   () => `<div class="w cf" style="left:88px;top:6px;width:184px;height:208px;padding:0;overflow:hidden">
       <div class="cf-scroll" style="padding:9px 10px">${codReal(CF_NAME_PHONE
         + '<div class="cf-l">Full address <i>*</i></div><div class="cf-f" style="height:28px;align-items:flex-start;padding-top:4px;white-space:normal">12 MG Road, Koregaon Park</div>'
-        + '<div class="cf-row"><div><div class="cf-l">City <span class="m" style="font-weight:400">(optional)</span></div><div class="cf-f">Pune</div></div><div><div class="cf-l">Pincode <i>*</i></div><div class="cf-f">411001</div></div></div>')}</div>
+        + '<div class="cf-row"><div><div class="cf-l">Pincode <i>*</i></div><div class="cf-f">411001</div></div><div><div class="cf-l">City</div><div class="cf-f">Pune</div></div></div>')}</div>
     </div>`,
   () => `<div class="w" style="left:44px;top:32px;width:272px;padding:14px 16px">
       <div class="row g8"><b class="t12">#1043</b><span class="pill p-amber">Payment pending</span><span class="pill p-grey">Unfulfilled</span></div>

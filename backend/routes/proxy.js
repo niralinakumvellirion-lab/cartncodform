@@ -970,12 +970,12 @@ ${otpBoot ? nameField : ''}
 
       <div class="row">
         <div>
-          <label for="ccf-city">City <span class="opt">(optional)</span></label>
-          <input type="text" id="ccf-city" name="city" autocomplete="address-level2" />
-        </div>
-        <div>
           <label for="ccf-pincode">Pincode <span class="req">*</span></label>
           <input type="text" id="ccf-pincode" name="pincode" autocomplete="postal-code" inputmode="numeric" maxlength="7" placeholder="6 digits" />
+        </div>
+        <div>
+          <label for="ccf-city">City</label>
+          <input type="text" id="ccf-city" name="city" autocomplete="address-level2" />
         </div>
       </div>
       <div class="pin-hint" id="ccf-pin-hint" aria-live="polite"></div>
