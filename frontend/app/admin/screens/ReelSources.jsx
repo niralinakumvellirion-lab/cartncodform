@@ -1,0 +1,345 @@
+'use client';
+
+/**
+ * Ways to add a reel besides uploading (phase 127): paste a link (an Instagram reel, or a video file link)
+ * and pick reels from the seller's connected Instagram account. Rules live in backend/utils/reelSources.js.
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Badge, Banner, BlockStack, Box, Button, Checkbox, InlineStack, Modal, Spinner, Text, TextField, Thumbnail,
+} from '@shopify/polaris';
+import { apiGet, apiSend } from '../../../lib/api';
+
+const PAGE_LABELS = { home: 'Home page', product: 'Product pages' };
+const MAX_PICK = 10;
+
+/** Shopify's product picker; returns [{ id, title, image }] or null when closed. */
+export async function openProductPicker(selectedIds, max) {
+  if (typeof window === 'undefined' || !window.shopify || !window.shopify.resourcePicker) {
+    throw new Error('The product picker opens inside Shopify admin only.');
+  }
+  const picked = await window.shopify.resourcePicker({
+    type: 'product',
+    action: 'select',
+    multiple: max,
+    selectionIds: selectedIds.map((id) => ({ id: `gid://shopify/Product/${id}` })),
+  });
+  if (!picked) return null;
+  return picked.slice(0, max).map((p) => ({
+    id: String(p.id).split('/').pop(),
+    title: p.title,
+    image: (p.images && p.images[0] && (p.images[0].originalSrc || p.images[0].url)) || '',
+  }));
+}
+
+/** What a pasted link looks like, for the hint under the box. Mirrors backend classifyLink loosely. */
+export function linkKind(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return '';
+  if (/instagram\.com\/([^/]+\/)?(reel|reels|p|tv)\/[a-z0-9_-]+/.test(s)) return 'instagram';
+  if (/instagram\.com\/[a-z0-9._]+\/?(\?.*)?$/.test(s)) return 'profile';
+  if (/dropbox\.com|drive\.google\.com|\.(mp4|mov|webm|m4v)(\?|$)/.test(s)) return 'video';
+  return 'unknown';
+}
+
+/** Products + pages + caption, shared by both modals. */
+function ReelDetails({ products, setProducts, pages, setPages, caption, setCaption, maxProducts, captionHelp, onError }) {
+  async function pick() {
+    try {
+      const picked = await openProductPicker(products.map((p) => p.id), maxProducts);
+      if (picked) setProducts(picked);
+    } catch (err) {
+      onError(err.message);
+    }
+  }
+  function togglePage(p, on) {
+    setPages((cur) => (on ? [...new Set([...cur, p])] : cur.filter((x) => x !== p)));
+  }
+  return (
+    <BlockStack gap="300">
+      <BlockStack gap="100">
+        <Text as="h3" variant="headingSm">Products in the video</Text>
+        <Text as="p" tone="subdued">Up to {maxProducts}. Shoppers see them with an Add to cart button.</Text>
+        {products.length ? (
+          <InlineStack gap="200" wrap>
+            {products.map((p) => <Badge key={p.id}>{p.title}</Badge>)}
+          </InlineStack>
+        ) : null}
+        <Box><Button onClick={pick}>{products.length ? 'Change products' : 'Pick products'}</Button></Box>
+      </BlockStack>
+      <BlockStack gap="100">
+        <Text as="h3" variant="headingSm">Show on</Text>
+        <InlineStack gap="400">
+          {Object.keys(PAGE_LABELS).map((p) => (
+            <Checkbox key={p} label={PAGE_LABELS[p]} checked={pages.includes(p)} onChange={(on) => togglePage(p, on)} />
+          ))}
+        </InlineStack>
+      </BlockStack>
+      <TextField label="Caption (optional)" value={caption} onChange={setCaption} maxLength={120} autoComplete="off" helpText={captionHelp} />
+    </BlockStack>
+  );
+}
+
+function useDetails(open) {
+  const [products, setProducts] = useState([]);
+  const [pages, setPages] = useState(['home', 'product']);
+  const [caption, setCaption] = useState('');
+  useEffect(() => {
+    if (open) { setProducts([]); setPages(['home', 'product']); setCaption(''); }
+  }, [open]);
+  return {
+    products, setProducts, pages, setPages, caption, setCaption,
+    body: { productIds: products.map((p) => p.id), pages, caption },
+  };
+}
+
+/** First step of Add reel: where the video comes from. */
+export function AddReelChooser({ open, onClose, onChoose, uploadBlocked }) {
+  const ways = [
+    { id: 'instagram', title: 'From my Instagram', text: 'Connect your Instagram account and pick your reels.' },
+    { id: 'link', title: 'Paste a link', text: 'An Instagram reel link, or a link to a video file (.mp4, Dropbox, Google Drive).' },
+    { id: 'upload', title: 'Upload a video', text: 'A video from your computer or phone, up to 60 seconds.', blocked: uploadBlocked },
+  ];
+  return (
+    <Modal open={open} onClose={onClose} title="Add a reel">
+      <Modal.Section>
+        <BlockStack gap="300">
+          {ways.map((w) => (
+            <Box key={w.id} padding="300" borderWidth="025" borderColor="border" borderRadius="200">
+              <InlineStack align="space-between" blockAlign="center" gap="300" wrap={false}>
+                <BlockStack gap="050">
+                  <Text as="h3" variant="headingSm">{w.title}</Text>
+                  <Text as="p" tone="subdued">{w.blocked ? 'Approve the new permission first (see the banner).' : w.text}</Text>
+                </BlockStack>
+                <Button onClick={() => onChoose(w.id)} disabled={!!w.blocked} accessibilityLabel={w.title}>Choose</Button>
+              </InlineStack>
+            </Box>
+          ))}
+        </BlockStack>
+      </Modal.Section>
+    </Modal>
+  );
+}
+
+/** Paste an Instagram reel link or a video file link. */
+export function LinkReelModal({ open, shop, maxProducts, onClose, onAdded, onPermission }) {
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const d = useDetails(open);
+  useEffect(() => {
+    if (open) { setUrl(''); setError(''); setSaving(false); }
+  }, [open]);
+
+  const kind = linkKind(url);
+  const hint = {
+    instagram: 'Instagram reel: it plays in Instagram’s own player on your store, with your products under it. The reel must be public.',
+    video: 'Video file: we copy it into your Shopify Files, so it plays in our full-screen player.',
+    profile: 'That is an account link. Use “From my Instagram” to pick reels from an account, or paste one reel link.',
+    unknown: 'Paste an Instagram reel link, or a direct link to a video file.',
+  }[kind] || 'Example: https://www.instagram.com/reel/C9xYz12ab/';
+
+  async function save() {
+    setSaving(true);
+    setError('');
+    try {
+      const data = await apiSend(`/api/reels/${encodeURIComponent(shop)}/from-link`, 'POST', { url, ...d.body });
+      if (data.needsPermission) { onPermission(); return; }
+      onAdded(data.reel);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Paste a reel link"
+      primaryAction={{ content: 'Add reel', onAction: save, loading: saving, disabled: !url.trim() || kind === 'profile' || saving }}
+      secondaryActions={[{ content: 'Cancel', onAction: onClose }]}
+    >
+      <Modal.Section>
+        <BlockStack gap="400">
+          {error ? <Banner tone="critical" onDismiss={() => setError('')}><p>{error}</p></Banner> : null}
+          <TextField label="Link" value={url} onChange={setUrl} autoComplete="off" placeholder="https://www.instagram.com/reel/…" helpText={hint} />
+          <ReelDetails {...d} maxProducts={maxProducts} onError={setError} captionHelp="Shown under the video." />
+        </BlockStack>
+      </Modal.Section>
+    </Modal>
+  );
+}
+
+/** Connect Instagram, then pick reels to copy into Shopify Files. */
+export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose, onAdded, onPermission, onPasteLink }) {
+  const base = `/api/reels/${encodeURIComponent(shop)}/instagram`;
+  const [status, setStatus] = useState(null); // { configured, connected, username }
+  const [items, setItems] = useState([]);
+  const [after, setAfter] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [picked, setPicked] = useState([]);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const d = useDetails(open);
+  const pollRef = useRef(null);
+
+  const stopPoll = () => { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; } setWaiting(false); };
+
+  const loadMedia = useCallback(async (cursor) => {
+    setLoading(true);
+    try {
+      const data = await apiGet(`${base}/media${cursor ? `?after=${encodeURIComponent(cursor)}` : ''}`);
+      setItems((cur) => (cursor ? [...cur, ...(data.items || [])] : (data.items || [])));
+      setAfter(data.after || null);
+    } catch (err) {
+      setError(err.message);
+      if (/connect/i.test(err.message)) setStatus((s) => (s ? { ...s, connected: false } : s));
+    } finally {
+      setLoading(false);
+    }
+  }, [base]);
+
+  const loadStatus = useCallback(async () => {
+    const s = await apiGet(base);
+    setStatus(s);
+    return s;
+  }, [base]);
+
+  useEffect(() => {
+    if (!open) { stopPoll(); return undefined; }
+    setItems([]); setAfter(null); setPicked([]); setError(''); setStatus(null);
+    loadStatus().then((s) => { if (s.connected) loadMedia(); }).catch((err) => setError(err.message));
+    return stopPoll;
+  }, [open, loadStatus, loadMedia]);
+
+  async function connect() {
+    setError('');
+    // Open the window first (inside the click), then point it at Instagram: pop-up blockers allow that.
+    const win = typeof window !== 'undefined' ? window.open('', 'ccf-instagram', 'width=520,height=720') : null;
+    try {
+      const { url } = await apiGet(`${base}/connect-url`);
+      if (win) win.location.href = url; else window.open(url, '_blank');
+    } catch (err) {
+      if (win) win.close();
+      setError(err.message);
+      return;
+    }
+    // Instagram's page cuts the link back to this window, so check every few seconds instead.
+    stopPoll();
+    setWaiting(true);
+    let tries = 0;
+    pollRef.current = setInterval(async () => {
+      tries += 1;
+      try {
+        const s = await loadStatus();
+        if (s.connected) { stopPoll(); loadMedia(); }
+      } catch { /* keep waiting */ }
+      if (tries >= 60) stopPoll();
+    }, 3000);
+  }
+
+  async function disconnect() {
+    try {
+      await apiSend(base, 'DELETE');
+      setItems([]); setPicked([]);
+      await loadStatus();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function toggle(id, on) {
+    setPicked((cur) => (on ? [...cur, id].slice(0, MAX_PICK) : cur.filter((x) => x !== id)));
+  }
+
+  async function importPicked() {
+    setSaving(true);
+    setError('');
+    try {
+      const data = await apiSend(`${base}/import`, 'POST', { mediaIds: picked, ...d.body });
+      if (data.needsPermission) { onPermission(); return; }
+      if (data.reels && data.reels.length) onAdded(data.reels);
+      else setError(data.error || 'No reels were added.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const overRoom = roomLeft !== null && roomLeft !== undefined && picked.length > roomLeft;
+  const connected = status && status.connected;
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Add reels from Instagram"
+      large
+      primaryAction={connected ? {
+        content: picked.length ? `Add ${picked.length} reel${picked.length === 1 ? '' : 's'}` : 'Add reels',
+        onAction: importPicked, loading: saving, disabled: !picked.length || overRoom || saving,
+      } : undefined}
+      secondaryActions={[{ content: 'Cancel', onAction: onClose }]}
+    >
+      <Modal.Section>
+        <BlockStack gap="400">
+          {error ? <Banner tone="critical" onDismiss={() => setError('')}><p>{error}</p></Banner> : null}
+          {!status ? <InlineStack align="center"><Spinner size="small" /></InlineStack> : null}
+
+          {status && !status.configured ? (
+            <Banner tone="info">
+              <p>Connecting Instagram is coming soon. For now, paste a reel link instead.</p>
+              <Box paddingBlockStart="200"><Button onClick={onPasteLink}>Paste a link</Button></Box>
+            </Banner>
+          ) : null}
+
+          {status && status.configured && !connected ? (
+            <BlockStack gap="300">
+              <Text as="p">Connect your Instagram account to pick your reels. We copy the ones you choose into your Shopify Files, so they play in your store’s own player.</Text>
+              <Text as="p" tone="subdued">Your account must be a Business or Creator account (Instagram app → Settings → Account type). We only read your posts; we never post or change anything.</Text>
+              {status.expired ? <Banner tone="warning"><p>Your Instagram connection expired. Connect it again.</p></Banner> : null}
+              <InlineStack gap="300" blockAlign="center">
+                <Button variant="primary" onClick={connect} loading={waiting}>Connect Instagram</Button>
+                {waiting ? <Text as="span" tone="subdued">Finish in the Instagram window…</Text> : null}
+              </InlineStack>
+            </BlockStack>
+          ) : null}
+
+          {connected ? (
+            <BlockStack gap="300">
+              <InlineStack align="space-between" blockAlign="center">
+                <Text as="p">Connected as <b>@{status.username || 'instagram'}</b>. Pick up to {MAX_PICK} reels.</Text>
+                <Button variant="plain" onClick={disconnect}>Disconnect</Button>
+              </InlineStack>
+              {overRoom ? <Banner tone="warning"><p>Your plan has room for {roomLeft} more reel{roomLeft === 1 ? '' : 's'}.</p></Banner> : null}
+              {!loading && !items.length ? <Text as="p" tone="subdued">No videos found on this account.</Text> : null}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 12 }}>
+                {items.map((m) => (
+                  <Box key={m.id} padding="200" borderWidth="025" borderColor={picked.includes(m.id) ? 'border-emphasis' : 'border'} borderRadius="200">
+                    <BlockStack gap="100">
+                      {m.thumbnail ? <img src={m.thumbnail} alt="" style={{ width: '100%', aspectRatio: '9 / 16', objectFit: 'cover', borderRadius: 6 }} /> : <Thumbnail source="" alt="" size="large" />}
+                      <Text as="p" variant="bodySm" truncate>{m.caption || 'No caption'}</Text>
+                      {m.imported
+                        ? <Badge tone="success">Added</Badge>
+                        : <Checkbox label="Add" checked={picked.includes(m.id)} onChange={(on) => toggle(m.id, on)} disabled={!picked.includes(m.id) && picked.length >= MAX_PICK} />}
+                    </BlockStack>
+                  </Box>
+                ))}
+              </div>
+              {loading ? <InlineStack align="center"><Spinner size="small" /></InlineStack> : null}
+              {after && !loading ? <Box><Button onClick={() => loadMedia(after)}>Load more</Button></Box> : null}
+              {picked.length ? (
+                <ReelDetails {...d} maxProducts={maxProducts} onError={setError} captionHelp="Leave empty to use each reel’s Instagram caption." />
+              ) : null}
+            </BlockStack>
+          ) : null}
+        </BlockStack>
+      </Modal.Section>
+    </Modal>
+  );
+}

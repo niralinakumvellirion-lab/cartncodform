@@ -47,6 +47,7 @@ const SizeFinderConfig = require('../models/SizeFinderConfig');
 const StickyCartConfig = require('../models/StickyCartConfig');
 const Reel = require('../models/Reel');
 const ReelConfig = require('../models/ReelConfig');
+const InstagramAccount = require('../models/InstagramAccount');
 const RestockConfig = require('../models/RestockConfig');
 const RestockRequest = require('../models/RestockRequest');
 const PriceDropConfig = require('../models/PriceDropConfig');
@@ -97,6 +98,7 @@ const SHOP_REDACT_MODELS = [
   RestockRequest,
   ReviewVote,
   ScheduledJob,
+  InstagramAccount,
   Reel,
   ReelConfig,
   ShopWeights,

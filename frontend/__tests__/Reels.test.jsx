@@ -16,6 +16,11 @@ const REEL = {
 };
 const LIST = { reels: [REEL], config: { enabled: true, layout: 'stories', title: 'Watch & shop' }, limit: 5, maxProducts: 3 };
 
+function chooseUpload() {
+  fireEvent.click(screen.getAllByRole('button', { name: 'Add reel' })[0]);
+  fireEvent.click(screen.getByRole('button', { name: 'Upload a video' }));
+}
+
 const show = () => render(<AppProvider i18n={en}><ReelsScreen shop={SHOP} /></AppProvider>);
 
 let xhrs;
@@ -59,7 +64,7 @@ test('upload: target from backend, file to Shopify, then the reel is saved', asy
   });
   show();
   await screen.findByText('Linen kurta');
-  fireEvent.click(screen.getAllByRole('button', { name: 'Upload reel' })[0]);
+  chooseUpload();
   const file = new File(['x'], 'reel.mp4', { type: 'video/mp4' });
   fireEvent.change(screen.getByTestId('reel-file'), { target: { files: [file] } });
 
@@ -86,7 +91,7 @@ test('missing permission shows the approve banner', async () => {
   apiSend.mockResolvedValue({ needsPermission: true, error: 'x' });
   show();
   await screen.findByText('Linen kurta');
-  fireEvent.click(screen.getAllByRole('button', { name: 'Upload reel' })[0]);
+  chooseUpload();
   fireEvent.change(screen.getByTestId('reel-file'), { target: { files: [new File(['x'], 'a.mp4', { type: 'video/mp4' })] } });
   expect(await screen.findByText('Approve permission to save videos')).toBeInTheDocument();
   expect(xhrs).toHaveLength(0);
@@ -128,4 +133,73 @@ test('at the plan limit, upload is off', async () => {
   apiGet.mockResolvedValue({ ...LIST, limit: 1 });
   show();
   expect(await screen.findByText('Your plan allows 1 reels')).toBeInTheDocument();
+});
+
+
+describe('phase 127: link and Instagram', () => {
+  test('paste an Instagram reel link: hint, then saved with products', async () => {
+    apiSend.mockResolvedValue({ reel: { ...REEL, id: 'r9', source: 'embed', permalink: 'https://www.instagram.com/reel/ABCDE12/', caption: '' } });
+    show();
+    await screen.findByText('Linen kurta');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add reel' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Paste a link' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Paste a reel link' });
+    fireEvent.change(within(dialog).getByLabelText('Link'), { target: { value: 'https://www.instagram.com/reel/ABCDE12/' } });
+    expect(within(dialog).getByText(/plays in Instagram’s own player/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Pick products' }));
+    await within(dialog).findByText('Silk saree');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add reel' }));
+    await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/reels/${SHOP}/from-link`, 'POST',
+      { url: 'https://www.instagram.com/reel/ABCDE12/', productIds: ['7'], pages: ['home', 'product'], caption: '' }));
+    expect(await screen.findByText('Instagram link')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View on Instagram' })).toBeInTheDocument();
+  });
+
+  test('an account link is explained and cannot be saved', async () => {
+    show();
+    await screen.findByText('Linen kurta');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add reel' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Paste a link' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Paste a reel link' });
+    fireEvent.change(within(dialog).getByLabelText('Link'), { target: { value: 'https://www.instagram.com/mystore/' } });
+    expect(within(dialog).getByText(/That is an account link/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Add reel' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('Instagram connected: pick reels and add them', async () => {
+    apiGet.mockImplementation((path) => {
+      if (path.endsWith('/instagram')) return Promise.resolve({ configured: true, connected: true, username: 'mystore' });
+      if (path.includes('/instagram/media')) return Promise.resolve({ items: [
+        { id: '11', caption: 'Diwali drop', thumbnail: 'https://t/1.jpg', imported: false },
+        { id: '12', caption: 'Old one', thumbnail: '', imported: true },
+      ], after: null });
+      return Promise.resolve(LIST);
+    });
+    apiSend.mockResolvedValue({ reels: [{ ...REEL, id: 'r11', source: 'instagram', status: 'processing', caption: 'Diwali drop' }], failed: [] });
+    show();
+    await screen.findByText('Linen kurta');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add reel' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'From my Instagram' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add reels from Instagram' });
+    expect(await within(dialog).findByText('Diwali drop')).toBeInTheDocument();
+    expect(within(dialog).getByText('Added')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByLabelText('Add'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add 1 reel' }));
+    await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/reels/${SHOP}/instagram/import`, 'POST',
+      { mediaIds: ['11'], productIds: [], pages: ['home', 'product'], caption: '' }));
+    expect(await screen.findByText('From Instagram')).toBeInTheDocument();
+  });
+
+  test('Instagram not connected shows Connect; not set up offers paste a link', async () => {
+    apiGet.mockImplementation((path) => (path.endsWith('/instagram')
+      ? Promise.resolve({ configured: false, connected: false, username: '' }) : Promise.resolve(LIST)));
+    show();
+    await screen.findByText('Linen kurta');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add reel' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'From my Instagram' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add reels from Instagram' });
+    expect(await within(dialog).findByText(/coming soon/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Paste a link' }));
+    expect(await screen.findByRole('dialog', { name: 'Paste a reel link' })).toBeInTheDocument();
+  });
 });
