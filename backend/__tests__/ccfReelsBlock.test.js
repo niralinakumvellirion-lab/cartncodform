@@ -152,3 +152,40 @@ test('failed add shows an error and counts nothing', async () => {
 test('script stays small', () => {
   expect(Buffer.byteLength(SCRIPT)).toBeLessThan(25 * 1024);
 });
+
+describe('phase 127: pasted Instagram reels', () => {
+  const IG = { id: 'c3', videoUrl: '', embedUrl: 'https://www.instagram.com/reel/ABCDE12/embed/', posterUrl: '', caption: 'From Insta',
+    products: [{ id: '1', title: 'Linen kurta', handle: 'linen-kurta', image: 'https://cdn.shopify.com/k.jpg', variants: [{ id: '12', title: 'M', available: true, price: '1199.00' }] }] };
+
+  test('plays in Instagram’s embed with the product card; video reels switch back', async () => {
+    setup({ reels: [IG, REELS[1]] });
+    await flush();
+    const bubble = document.querySelector('.ccf-rl-item img');
+    expect(bubble.src).toBe('https://cdn.shopify.com/k.jpg?width=160'); // product photo as the picture
+    document.querySelector('.ccf-rl-item').click();
+    const player = document.querySelector('.ccf-rp');
+    expect(player.classList.contains('is-embed')).toBe(true);
+    expect(document.querySelector('.ccf-rp-ig').getAttribute('src')).toBe(IG.embedUrl);
+    expect(document.querySelector('.ccf-rp-prod a').textContent).toBe('Linen kurta');
+    document.querySelector('.ccf-rp-next').click();
+    expect(player.classList.contains('is-embed')).toBe(false);
+    expect(document.querySelector('.ccf-rp-ig').getAttribute('src')).toBe('about:blank');
+    expect(document.querySelector('.ccf-rp video').getAttribute('src')).toBe('https://cdn.shopify.com/b.mp4');
+  });
+
+  test('carousel: a picture card tagged Instagram, no video', async () => {
+    setup({ reels: [IG], layout: 'carousel' });
+    await flush();
+    const card = document.querySelector('.ccf-rl-card');
+    expect(card.querySelector('video')).toBeNull();
+    expect(card.querySelector('.ccf-rl-ig').textContent).toBe('Instagram');
+  });
+
+  test('only real Instagram embed addresses are framed', async () => {
+    setup({ reels: [{ ...IG, embedUrl: 'https://evil.example/embed/' }] });
+    await flush();
+    document.querySelector('.ccf-rl-item').click();
+    expect(document.querySelector('.ccf-rp').classList.contains('is-embed')).toBe(false);
+    expect(document.querySelector('.ccf-rp-ig').getAttribute('src')).toBeNull();
+  });
+});
