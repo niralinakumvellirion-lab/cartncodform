@@ -9,6 +9,7 @@ import PrepaidOffer from './PrepaidOffer';
 import PartialCod from './PartialCod';
 import FakeOrderCheck, { actionLabel } from './FakeOrderCheck';
 import CodOtp from './CodOtp';
+import CodFormDesign from './CodFormDesign';
 import { useMoney } from '../components/money';
 
 /**
@@ -19,7 +20,7 @@ import { useMoney } from '../components/money';
 export function initialView() {
   if (typeof window === 'undefined') return 'home';
   const v = new URLSearchParams(window.location.search).get('view');
-  return ['prepaid', 'partial', 'otp', 'fake'].includes(v) ? v : 'home';
+  return ['prepaid', 'partial', 'otp', 'fake', 'design'].includes(v) ? v : 'home';
 }
 
 export default function CodHome({ shop }) {
@@ -123,6 +124,10 @@ export default function CodHome({ shop }) {
   // Phase 129: a store that can't send a code (available: false) doesn't get the OTP page or its row.
   if (view === 'otp' && !(otpInfo && otpInfo.available === false)) {
     return <CodOtp shop={shop} onBack={() => { setView('home'); loadOtp(); }} />;
+  }
+
+  if (view === 'design') {
+    return <CodFormDesign shop={shop} onBack={() => setView('home')} />;
   }
 
   if (view === 'fake') {
@@ -248,6 +253,18 @@ export default function CodHome({ shop }) {
               <CodButtonSetup shop={shop} seenAt={liveSeen} />
             </div>
           )}
+        </div>
+        <div className="cod-row">
+          <button type="button" className="cod-rowhead" aria-label="COD form design" onClick={() => setView('design')}>
+            <span className="cod-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>
+            </span>
+            <span className="cod-rowcopy">
+              <span className="cod-rowtitle">COD form design</span>
+              <span className="cod-rowsummary">Words, colours and fields of the form, and the COD button&apos;s text and colour</span>
+            </span>
+            <span className="cod-rowaction">Edit</span>
+          </button>
         </div>
         <div className="cod-row">
           <button type="button" className="cod-rowhead" aria-label="Prepaid offer" onClick={() => setView('prepaid')}>

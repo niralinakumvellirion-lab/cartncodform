@@ -85,8 +85,9 @@ export default function CodButtonSetup({ shop, seenAt = null }) {
         <div role="tabpanel" aria-label="Theme editor">
           {live ? (
             <p style={ui.liveText}>
-              Your COD button is on your store. To change its text or colour, open the theme editor, click the
-              <strong> COD order button</strong> block, then <strong>Save</strong> and close that tab.
+              Your COD button is on your store. To change its text or colour, use <strong>COD form design</strong> on
+              this page. To move it, open the theme editor, drag the <strong>COD order button</strong> block, then
+              <strong> Save</strong> and close that tab.
             </p>
           ) : (
             <ol style={ui.steps}>
