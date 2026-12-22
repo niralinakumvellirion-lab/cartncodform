@@ -2,6 +2,8 @@
 <script src="{{ 'ccf-theme-cart.js' | asset_url }}" defer></script>
 <script src="{{ 'ccf-gift-guard.js' | asset_url }}" defer></script>
 <script src="{{ 'ccf-bxgy-cart.js' | asset_url }}" defer></script>
+{%- comment -%} Phase 138: every link to the COD form (also a theme's own button, not our block) opens it in the popup. {%- endcomment -%}
+<script src="{{ 'ccf-cod-button.js' | asset_url }}" defer></script>
 {%- comment -%} Sticky add to cart (Phase 95): product pages only; it fetches the seller's settings and stays hidden when off. {%- endcomment -%}
 {%- if template.name == 'product' and product -%}
 <div id="ccf-sticky-root" data-shop="{{ shop.permanent_domain }}" data-handle="{{ product.handle | escape }}" hidden></div>
