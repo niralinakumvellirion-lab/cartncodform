@@ -120,21 +120,69 @@
     }
   }
 
-  function refreshCartIcon() {
+  /* ── The theme's cart after an add (phase 135) ── */
+  var cartTurn = 0; // after two quick adds, draw only the newest answer
+
+  /** Horizon 4+ hears Shopify's standard event, 2.x and 3.x the theme's own 'cart:update'. */
+  function tellHorizon(cart, variantId) {
+    var items = cart.items || [];
+    var detail = { itemCount: cart.item_count, items: items };
+    if ([].some.call(document.querySelectorAll('script[type=importmap]'), function (m) { return /\/standard-events\.js/.test(m.textContent); })) {
+      var cost = function (cents) { return { totalAmount: { amount: (cents / 100).toFixed(2), currencyCode: cart.currency } }; };
+      var lines = items.map(function (it) { return { id: it.key, quantity: it.quantity, cost: cost(it.final_line_price) }; });
+      var added = lines.filter(function (l, i) { return items[i].variant_id === variantId; });
+      var ev = new Event('shopify:cart:lines-update', { bubbles: true, cancelable: true });
+      ev.action = 'update'; // 'add' would open the cart drawer over the reel
+      ev.context = 'dialog';
+      ev.lines = added.length ? added : lines;
+      ev.promise = Promise.resolve({
+        cart: { id: 'gid://shopify/Cart/' + cart.token, totalQuantity: cart.item_count, cost: cost(cart.total_price), lines: lines, discountCodes: cart.discount_codes || [] },
+        detail: detail,
+      });
+      document.dispatchEvent(ev);
+      return;
+    }
+    // Every cart:update opens a drawer set to auto-open: switch that off while the event runs.
+    var drawers = document.querySelectorAll('cart-drawer-component[auto-open]');
+    drawers.forEach(function (d) { d.removeAttribute('auto-open'); });
+    document.dispatchEvent(new CustomEvent('cart:update', { bubbles: true, detail: { resource: cart, data: detail } }));
+    drawers.forEach(function (d) { d.setAttribute('auto-open', ''); });
+  }
+
+  /** Dawn and its relatives: new count and drawer contents, without opening the drawer. */
+  function redrawDawn(turn) {
+    var bubble = document.getElementById('cart-icon-bubble');
+    var drawer = document.querySelector('cart-drawer');
+    var box = drawer && drawer.renderContents && drawer.querySelector('#CartDrawer');
+    var ids = (bubble ? ['cart-icon-bubble'] : []).concat(box ? ['cart-drawer'] : []);
+    if (!ids.length) return;
+    var root = ((window.Shopify || {}).routes || {}).root || '/';
+    fetch(root + '?sections=' + ids.join(',')).then(function (r) { return r.json(); }).then(function (data) {
+      if (turn !== cartTurn) return;
+      var parse = function (id) { return new DOMParser().parseFromString(data[id] || '', 'text/html').body; };
+      var doc = parse('cart-icon-bubble');
+      var count = doc.querySelector('#cart-icon-bubble') || doc.firstElementChild;
+      if (bubble && count) bubble.innerHTML = count.innerHTML;
+      var fresh = box && parse('cart-drawer').querySelector('#CartDrawer');
+      if (!fresh) return;
+      box.innerHTML = fresh.innerHTML;
+      drawer.classList.toggle('is-empty', !!fresh.closest('.is-empty'));
+      var shade = box.querySelector('#CartDrawer-Overlay');
+      if (shade) shade.addEventListener('click', function () { drawer.close(); });
+    }).catch(function () {});
+  }
+
+  function refreshCart(variantId) {
+    var turn = ++cartTurn;
     try {
       document.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true }));
       document.dispatchEvent(new CustomEvent('ccf:cart-added', { bubbles: true }));
-    } catch (e) { /* ignore */ }
-    var bubble = document.getElementById('cart-icon-bubble');
-    if (!bubble || !window.fetch) return;
-    fetch('/?sections=cart-icon-bubble').then(function (r) { return r.ok ? r.json() : null; }).then(function (data) {
-      var html = data && data['cart-icon-bubble'];
-      if (!html) return;
-      var tmp = document.createElement('div');
-      tmp.innerHTML = html;
-      var fresh = tmp.querySelector('#cart-icon-bubble') || tmp.firstElementChild;
-      if (fresh) bubble.innerHTML = fresh.innerHTML;
-    }).catch(function () {});
+      var icon = document.querySelector('cart-icon');
+      if (!icon || !icon.renderCartBubble) { redrawDawn(turn); return; } // not Horizon
+      fetch('/cart.js').then(function (r) { return r.json(); }).then(function (cart) {
+        if (turn === cartTurn && cart.item_count >= 0) tellHorizon(cart, variantId);
+      }).catch(function () {});
+    } catch (e) { /* the item is in the cart: no error */ }
   }
 
   /* ── Full-screen player ───────────────────────────────────────────── */
@@ -248,17 +296,18 @@
       if (!available.length) add.disabled = true;
       add.addEventListener('click', function () {
         if (!current || add.disabled) return;
+        var id = Number(current.id);
         add.disabled = true;
         add.textContent = 'Adding…';
         fetch('/cart/add.js', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ items: [{ id: Number(current.id), quantity: 1 }] }),
+          body: JSON.stringify({ items: [{ id: id, quantity: 1 }] }),
         }).then(function (r) {
           if (!r.ok) throw new Error('add');
           sendEvent(reel.id, 'cart');
           toast('Added to cart', true);
-          refreshCartIcon();
+          refreshCart(id);
         }).catch(function () {
           toast('Could not add. Try again.', false);
         }).then(function () {
