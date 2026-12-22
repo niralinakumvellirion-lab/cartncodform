@@ -45,6 +45,7 @@ const SignalConfig = require('../models/SignalConfig');
 const ComplianceRequest = require('../models/ComplianceRequest');
 const SizeFinderConfig = require('../models/SizeFinderConfig');
 const StickyCartConfig = require('../models/StickyCartConfig');
+const PincodeCheckerConfig = require('../models/PincodeCheckerConfig');
 const Reel = require('../models/Reel');
 const ReelConfig = require('../models/ReelConfig');
 const InstagramAccount = require('../models/InstagramAccount');
@@ -84,6 +85,7 @@ const SHOP_REDACT_MODELS = [
   PrepaidCode,
   PrepaidOffer,
   PartialCod,
+  PincodeCheckerConfig,
   AdvanceCheckout,
   CodOtp,
   CodOtpSettings,

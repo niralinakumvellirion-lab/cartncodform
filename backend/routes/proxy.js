@@ -41,6 +41,7 @@ const { borderOfferWords, pickBorderOffer } = require('../utils/borderOffer');
 const { resolveProductBoxColors } = require('../utils/productBoxColors');
 const { checkCodContact, checkPincode } = require('../utils/codChecks');
 const fakeOrderCheck = require('../utils/fakeOrderCheck');
+const { codRefusal } = require('../utils/pincodeChecker');
 
 // Phase AR9b: the COD form waits at most this long for Shopify's answer about the store currency.
 const FORM_CURRENCY_TIMEOUT_MS = 2500;
@@ -1050,8 +1051,9 @@ ${otpBoot ? nameField : ''}
             cityEl.value = body.city;
             cityAuto = body.city;
           }
-          setPinHint([body.city, body.state].filter(Boolean).join(', '), false);
-          pinEl.removeAttribute('aria-invalid');
+          setPinHint(body.refused || [body.city, body.state].filter(Boolean).join(', '), !!body.refused);
+          if (body.refused) pinEl.setAttribute('aria-invalid', 'true');
+          else pinEl.removeAttribute('aria-invalid');
         } else if (body.error) {
           setPinHint(body.error, true);
           pinEl.setAttribute('aria-invalid', 'true');
@@ -1786,14 +1788,18 @@ router.post('/otp/verify', async (req, res) => {
 // COD form: the shopper typed a 6-digit pincode -> is it on India Post's list, and which
 // city / state (utils/pincodes.js). The form fills City with it. POST so the pincode stays
 // out of URLs and access logs; nothing is logged or saved. The order route checks it again.
+// Phase 130: `refused` = the store's pincode checker has no cash on delivery there; the form says so early.
 // ---------------------------------------------------------------------------
-router.post('/pincode', (req, res) => {
+router.post('/pincode', async (req, res) => {
   if (!verifyProxySignature(req.query)) {
     return res.status(403).json({ found: false, error: 'Invalid signature' });
   }
   const r = checkPincode(req.body && req.body.pincode);
   if (!r.ok) return res.json({ found: false, error: r.error });
-  return res.json({ found: true, pincode: r.pincode, city: r.city, state: r.state });
+  const refusal = await codRefusal(String(req.query.shop || '').trim().toLowerCase(), r);
+  return res.json({
+    found: true, pincode: r.pincode, city: r.city, state: r.state, ...(refusal ? { refused: refusal.error } : {}),
+  });
 });
 
 router.post('/cod-order', async (req, res) => {
@@ -1827,6 +1833,13 @@ router.post('/cod-order', async (req, res) => {
     const contact = checkCodContact({ phone, pincode });
     if (!contact.ok) {
       return res.status(400).json({ success: false, field: contact.field, error: contact.error });
+    }
+
+    // Phase 130 — the seller doesn't deliver to this pincode, or takes no cash there (utils/pincodeChecker.js).
+    // PAY_ONLINE makes the form offer a Pay online button.
+    const refusal = await codRefusal(shop, contact);
+    if (refusal) {
+      return res.status(403).json({ success: false, code: refusal.code, field: 'pincode', error: refusal.error });
     }
 
     if (await isAtLimit(shop, 'codOrders')) {

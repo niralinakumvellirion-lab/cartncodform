@@ -22,6 +22,7 @@ const IC = {
   ruler:'<path d="M3.5 16.5L16.5 3.5l4 4L7.5 20.5z"/><path d="M7.5 12.5l2 2M10.5 9.5l2 2M13.5 6.5l2 2"/>',
   bell:'<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   tag:'<path d="M3.5 12.5V4h8.5l9 9-8.5 8.5z"/><circle cx="8" cy="8.5" r="1.3"/>',
+  pin:'<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   star:'<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
   cod:'<rect x="3" y="8" width="18" height="8" rx="4"/><path d="M8 12h8"/>',
   otp:'<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18h3"/><path d="M9.5 10.5l1.8 1.8 3.4-3.6"/>',
@@ -252,6 +253,14 @@ V.pricedrop = () => `
   <div class="mbtn l">Notify me if the price drops</div>
 </div>
 <div class="toastv qs d4" style="left:186px;top:120px;width:150px"><span class="ai2">A</span><div><b>Price dropped</b><div class="m">Linen kurta is now ₹1,199</div></div></div>`;
+
+const PINROWS = (date, cod) => `<div class="row g6 q d2" style="margin-top:9px"><span style="width:14px;height:14px;color:#15803D">${TRUCK}</span><span class="t10">Estimated delivery by <b>${date}</b></span></div>
+  <div class="row g6 q d3" style="margin-top:6px"><span style="width:14px;height:14px;color:#15803D">${svg('money', 1.9)}</span><span class="t10">${cod}</span></div>`;
+const PINBOX = (pos, rows) => `<div class="w" style="${pos};padding:12px 14px">
+  <b class="t11">Check delivery date</b>
+  <div class="row g6" style="margin-top:7px;height:30px;border:1px solid #D4D4D4;border-radius:7px;padding:0 9px"><span style="width:14px;height:14px;color:#555">${svg('pin', 1.9)}</span><span class="t11">395010</span><span class="m t10 q d1" style="margin-left:auto">Surat, Gujarat</span></div>
+  ${rows}</div>`;
+V.pincode = () => PINBOX('left:55px;top:42px;width:250px', PINROWS('Thu, 24 Dec', 'Cash on Delivery available'));
 
 V.reels = () => `
 <div class="row g8" style="position:absolute;left:22px;top:22px">
@@ -767,6 +776,18 @@ S.bis = [
     <b class="t11">Size L is back · who hears first</b>
     ${[['1', 'WhatsApp', 'Right away'], ['2', 'Push', '10 minutes later'], ['3', 'Email', '30 minutes later']].map(([n, c, t], i) => `<div class="opt q d${i}"><span class="nb">${n}</span><b>${c}</b><span class="r m" style="font-weight:500">${t}</span></div>`).join('')}
   </div>`
+];
+
+S.pincode = [
+  () => `<div class="w" style="left:50px;top:36px;width:260px;padding:12px 14px"><b class="t11">Delivery area</b>
+    ${[['All India', '5 days'], ['Gujarat', '2 days'], ['Assam, Manipur', '8 days']].map(([a, d], i) => `<div class="opt q d${i}"><b>${a}</b><span class="r m" style="font-weight:500">${d}</span></div>`).join('')}
+  </div>`,
+  () => `<div class="w" style="left:50px;top:44px;width:260px;padding:12px 14px"><b class="t11">744101</b>
+    <div class="wr"><span>Deliver here</span><i class="tg"></i></div>
+    <b class="t11" style="display:block;margin-top:10px">Assam, Manipur</b>
+    <div class="wr"><span>Cash on Delivery</span><i class="tg"></i></div>
+  </div>`,
+  () => V.pincode()
 ];
 
 S.pricedrop = [

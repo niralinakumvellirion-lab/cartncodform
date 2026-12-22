@@ -1,0 +1,320 @@
+'use strict';
+
+/**
+ * Phase 130 — Pincode checker: rules and dates (utils/pincodeChecker.js), admin and storefront routes, and the
+ * COD form refusing the pincodes the seller blocked. Real in-memory MongoDB; Shopify, email, push replaced.
+ */
+
+jest.mock('../utils/shopifyGraphQL', () => ({ shopifyGraphQL: jest.fn() }));
+jest.mock('../utils/shopify', () => ({
+  ...jest.requireActual('../utils/shopify'),
+  verifyProxySignature: (q) => q && q.signature === 'valid',
+  refreshAccessTokenIfNeeded: jest.fn(async () => 'offline-tok'),
+  fetchShopInfo: jest.fn(async () => ({ currencyCode: null })),
+}));
+jest.mock('../middleware/requireOwner', () => ({
+  requireAuth: (req, res, next) => (req.get('authorization') ? next() : res.status(401).json({ error: 'auth' })),
+  // The store comes from the token, never from the address.
+  requireStoreOwner: (req, _res, next) => { req.store = { shopDomain: 'pin-shop.myshopify.com' }; next(); },
+}));
+jest.mock('../services/profileService', () => ({ upsertProfile: jest.fn(async () => null) }));
+jest.mock('../utils/email', () => ({ ...jest.requireActual('../utils/email'), sendNewCodOrderEmail: jest.fn() }));
+jest.mock('../utils/pushNotification', () => ({ ...jest.requireActual('../utils/pushNotification'), sendPushToStore: jest.fn(async () => null) }));
+jest.mock('../utils/planUsage', () => ({ ...jest.requireActual('../utils/planUsage'), isAtLimit: jest.fn(async () => false) }));
+
+const express = require('express');
+const mongoose = require('mongoose');
+const { MongoMemoryServer } = require('mongodb-memory-server');
+const Store = require('../models/Store');
+const CodOrder = require('../models/CodOrder');
+const PincodeCheckerConfig = require('../models/PincodeCheckerConfig');
+const { isAtLimit } = require('../utils/planUsage');
+const P = require('../utils/pincodeChecker');
+
+const SHOP = 'pin-shop.myshopify.com';
+const SETTINGS = {
+  enabled: true,
+  everywhere: { days: 5, cod: true, deliver: true },
+  areas: [
+    { places: ['Gujarat'], days: 2, cod: true, deliver: true },
+    { places: ['Assam', '110001'], days: 8, cod: false, deliver: true },
+    { places: ['744101', '395007'], days: 5, cod: true, deliver: false },
+  ],
+  daysOff: [0],
+  cutoffHour: 14,
+};
+const make = (over = {}) => P.sanitizeSettings({ ...SETTINGS, ...over });
+// Tuesday 22 December 2026, 1:00 PM and 2:00 PM in India.
+const TUE_1PM = new Date('2026-12-22T07:30:00Z');
+const TUE_2PM = new Date('2026-12-22T08:30:00Z');
+
+describe('sanitizeSettings', () => {
+  test('defaults: off, 5 days everywhere, Sunday off, 2 PM', () => {
+    expect(P.withDefaults(null)).toEqual({
+      enabled: false, everywhere: { days: 5, cod: true, deliver: true }, areas: [], daysOff: [0], cutoffHour: 14,
+    });
+  });
+
+  test('keeps good settings, trims places and sorts days off', () => {
+    const s = make({ areas: [{ places: [' Gujarat ', '110001', '110001', ''], days: 3, cod: false, deliver: true }], daysOff: [6, 0, 6] });
+    expect(s.areas).toEqual([{ places: ['Gujarat', '110001'], days: 3, cod: false, deliver: true }]);
+    expect(s.daysOff).toEqual([0, 6]);
+  });
+
+  test.each([
+    ['no settings', null, 'settings'],
+    ['0 days', { ...SETTINGS, everywhere: { days: 0 } }, 'everywhere'],
+    ['31 days', { ...SETTINGS, areas: [{ places: ['Goa'], days: 31 }] }, 'areas'],
+    ['half a day', { ...SETTINGS, everywhere: { days: 2.5 } }, 'everywhere'],
+    ['an area with no place', { ...SETTINGS, areas: [{ places: [], days: 3 }] }, 'areas'],
+    ['every day off', { ...SETTINGS, daysOff: [0, 1, 2, 3, 4, 5, 6] }, 'daysOff'],
+    ['a day that is not a day', { ...SETTINGS, daysOff: [7] }, 'daysOff'],
+    ['a cut-off outside the list', { ...SETTINGS, cutoffHour: 3 }, 'cutoffHour'],
+    ['too many areas', { ...SETTINGS, areas: Array.from({ length: 51 }, () => ({ places: ['Goa'], days: 3 })) }, 'areas'],
+  ])('refuses %s', (_n, input, field) => {
+    expect(() => P.sanitizeSettings(input)).toThrow(expect.objectContaining({ isValidation: true, field }));
+  });
+
+  test('says which places it does not know, and which one is in two areas', () => {
+    expect(() => make({ areas: [{ places: ['Gujrat', '999999', 'Goa'], days: 3 }] })).toThrow('Not found: Gujrat, 999999.');
+    expect(() => make({ areas: [{ places: ['Goa'], days: 3 }, { places: ['Goa'], days: 4 }] })).toThrow('Goa is in two delivery areas.');
+  });
+
+  test('reading saved settings: a place no longer on the list is dropped, the rest stays on', () => {
+    const { enabled, ...settings } = SETTINGS;
+    const s = P.withDefaults({ enabled, settings: { ...settings, areas: [{ places: ['999999'], days: 1, cod: true, deliver: true }, ...settings.areas] } });
+    expect(s.enabled).toBe(true);
+    expect(s.areas).toEqual(settings.areas);
+  });
+
+  test('unreadable saved settings: off, never a made-up date', () => {
+    expect(P.withDefaults({ enabled: true, settings: { everywhere: { days: 'soon' } } }).enabled).toBe(false);
+  });
+});
+
+describe('estimateDate (India time)', () => {
+  const s = make();
+  test('before the cut-off it leaves today; Sunday is not counted', () => {
+    expect(P.estimateDate(s, 2, TUE_1PM)).toEqual({ iso: '2026-12-24', text: 'Thu, 24 Dec' });
+    expect(P.estimateDate(s, 5, TUE_1PM)).toEqual({ iso: '2026-12-28', text: 'Mon, 28 Dec' });
+  });
+  test('from the cut-off hour on it leaves the next day', () => {
+    expect(P.estimateDate(s, 2, TUE_2PM).text).toBe('Fri, 25 Dec');
+  });
+  test('Saturday after the cut-off, and any time on Sunday, leave on Monday', () => {
+    expect(P.estimateDate(s, 1, new Date('2026-12-26T10:00:00Z')).text).toBe('Tue, 29 Dec');
+    expect(P.estimateDate(s, 1, new Date('2026-12-27T03:00:00Z')).text).toBe('Tue, 29 Dec');
+  });
+  test('the day is India’s, not the server’s: 8 PM UTC on Tuesday is already Wednesday', () => {
+    expect(P.estimateDate(s, 1, new Date('2026-12-22T20:00:00Z')).iso).toBe('2026-12-24');
+  });
+  test('crosses into the new year', () => {
+    expect(P.estimateDate(make({ daysOff: [] }), 3, new Date('2026-12-30T04:00:00Z')).text).toBe('Sat, 2 Jan');
+  });
+});
+
+describe('checkDelivery', () => {
+  const s = make();
+  const at = (pin, opts) => P.checkDelivery(s, pin, { now: TUE_1PM, ...opts });
+  test('the state’s rule', () => {
+    expect(at('395 010')).toEqual({
+      found: true, pincode: '395010', city: 'Surat', state: 'Gujarat', deliver: true, date: '2026-12-24', dateText: 'Thu, 24 Dec', cod: true,
+    });
+    expect(at('781001')).toMatchObject({ state: 'Assam', cod: false, date: '2026-12-31' });
+  });
+  test('a pincode beats its state, everything else is All India', () => {
+    expect(at('395007')).toMatchObject({ found: true, deliver: false, message: 'We don’t deliver to 395007 yet.' });
+    expect(at('395007').date).toBeUndefined();
+    expect(at('110001').cod).toBe(false);
+    expect(at('110002')).toMatchObject({ cod: true, date: '2026-12-28' });
+  });
+  test('only some areas served: All India off, one state on', () => {
+    const only = make({ everywhere: { days: 5, cod: true, deliver: false }, areas: [{ places: ['Gujarat'], days: 2, cod: true, deliver: true }] });
+    expect(P.checkDelivery(only, '395010').deliver).toBe(true);
+    expect(P.checkDelivery(only, '400001').deliver).toBe(false);
+  });
+  test('not a pincode, or not on the list', () => {
+    expect(at('39501')).toEqual({ found: false, error: 'Enter your 6-digit pincode.' });
+    expect(at('999999').error).toMatch(/couldn't find this pincode/);
+  });
+  test('no COD form on the store: nothing is said about COD', () => {
+    expect(at('395010', { codLive: false }).cod).toBeNull();
+  });
+});
+
+describe('routes', () => {
+  let mongod;
+  let server;
+  let base;
+  let logged;
+
+  beforeAll(async () => {
+    mongod = await MongoMemoryServer.create();
+    await mongoose.connect(mongod.getUri());
+    await Promise.all([Store.init(), CodOrder.init(), PincodeCheckerConfig.init()]);
+    const app = express();
+    app.use(express.json());
+    app.use('/apps/cartncodform/pincode-checker', require('../routes/pincodeCheckerProxy'));
+    app.use('/apps/cartncodform', require('../routes/proxy'));
+    app.use('/api/pincode-checker', require('../routes/pincodeChecker'));
+    await new Promise((resolve) => { server = app.listen(0, resolve); });
+    base = `http://127.0.0.1:${server.address().port}`;
+  }, 60000);
+  afterAll(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await mongoose.disconnect();
+    await mongod.stop();
+  });
+  beforeEach(async () => {
+    logged = [];
+    ['log', 'warn', 'error'].forEach((k) => jest.spyOn(console, k).mockImplementation((...a) => { logged.push(a.join(' ')); }));
+    isAtLimit.mockResolvedValue(false);
+    await Promise.all([Store.deleteMany({}), CodOrder.deleteMany({}), PincodeCheckerConfig.deleteMany({})]);
+    await Store.create({ shopDomain: SHOP, accessToken: 't', currencyCode: 'INR', codFormSeenAt: new Date() });
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  const api = (path, method = 'GET', body, auth = 'Bearer x') => fetch(`${base}/api/pincode-checker/other.myshopify.com/${path}`, {
+    method, headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: auth } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const store = (path, body, signature = 'valid') => fetch(`${base}/apps/cartncodform/${path}?${new URLSearchParams({ shop: SHOP, signature })}`, body
+    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const turnOn = (over = {}) => {
+    const { enabled, ...settings } = make(over);
+    return PincodeCheckerConfig.create({ shopDomain: SHOP, enabled, settings });
+  };
+  const order = (over = {}) => ({
+    name: 'Asha', phone: '9825031847', address: '12 MG Road', city: '', pincode: '395010', productName: 'Kurta', productPrice: 1499, quantity: 1, ...over,
+  });
+
+  test('admin: needs a session on every route', async () => {
+    expect((await api('config', 'GET', null, '')).status).toBe(401);
+    expect((await api('config', 'PUT', { settings: SETTINGS }, '')).status).toBe(401);
+    expect((await api('preview', 'POST', { settings: SETTINGS, pincode: '395010' }, '')).status).toBe(401);
+  });
+
+  test('admin: defaults first, then saves for the store in the token only', async () => {
+    const first = await (await api('config')).json();
+    expect(first.settings).toMatchObject({ enabled: false, areas: [] });
+    expect(first.states).toContain('Gujarat');
+    expect(first.states).toHaveLength(36);
+    const put = await api('config', 'PUT', { settings: SETTINGS });
+    expect(put.status).toBe(200);
+    expect((await put.json()).settings).toEqual(SETTINGS);
+    expect((await PincodeCheckerConfig.find().lean()).map((d) => d.shopDomain)).toEqual([SHOP]);
+    expect((await (await api('config')).json()).settings).toEqual(SETTINGS);
+  });
+
+  test('admin: a bad value is a 400 with the reason, nothing is saved', async () => {
+    const r = await api('config', 'PUT', { settings: { ...SETTINGS, areas: [{ places: ['999999'], days: 3 }] } });
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ error: 'Not found: 999999.', field: 'areas' });
+    expect(await PincodeCheckerConfig.countDocuments()).toBe(0);
+  });
+
+  test('admin preview: unsaved settings, nothing saved', async () => {
+    const r = await (await api('preview', 'POST', { settings: SETTINGS, pincode: '781001' })).json();
+    expect(r).toMatchObject({ found: true, state: 'Assam', deliver: true, cod: false });
+    expect(await PincodeCheckerConfig.countDocuments()).toBe(0);
+  });
+
+  test('storefront: signed only; off says off and answers no pincode', async () => {
+    expect((await store('pincode-checker/config', null, 'bad')).status).toBe(403);
+    expect((await store('pincode-checker/check', { pincode: '395010' }, 'bad')).status).toBe(403);
+    expect(await (await store('pincode-checker/config')).json()).toEqual({ ok: true, enabled: false });
+    expect((await store('pincode-checker/check', { pincode: '395010' })).status).toBe(404);
+    // the theme editor asks for a sample
+    expect(await (await store('pincode-checker/check', { pincode: '395010', sample: true })).json()).toMatchObject({ ok: true, city: 'Surat', deliver: true });
+  });
+
+  test('storefront: on, answers each kind of pincode and never logs it', async () => {
+    await turnOn();
+    const cfg = await store('pincode-checker/config');
+    expect(cfg.headers.get('cache-control')).toBe('public, max-age=60');
+    expect(await cfg.json()).toEqual({ ok: true, enabled: true });
+    const ask = async (pincode) => (await store('pincode-checker/check', { pincode })).json();
+    expect(await ask('395010')).toMatchObject({ ok: true, found: true, city: 'Surat', deliver: true, cod: true });
+    expect(await ask('744101')).toMatchObject({ ok: true, deliver: false, message: 'We don’t deliver to 744101 yet.' });
+    expect(await ask('999999')).toMatchObject({ ok: true, found: false });
+    expect(await ask({ $gt: '' })).toMatchObject({ ok: true, found: false });
+    expect(logged.join('\n')).not.toMatch(/395010|744101|999999/);
+  });
+
+  test('storefront: COD follows the store — no COD form, or the plan’s orders used up', async () => {
+    await turnOn();
+    const ask = async () => (await store('pincode-checker/check', { pincode: '395010' })).json();
+    isAtLimit.mockResolvedValue(true);
+    expect((await ask()).cod).toBe(false);
+    isAtLimit.mockResolvedValue(false);
+    await Store.updateOne({ shopDomain: SHOP }, { $unset: { codFormSeenAt: 1 } });
+    expect((await ask()).cod).toBeNull();
+  });
+
+  test('COD order: refused where the store does not deliver or takes no cash, saved elsewhere', async () => {
+    await turnOn();
+    let r = await store('cod-order', order({ pincode: '744101' }));
+    expect(r.status).toBe(403);
+    expect(await r.json()).toEqual({ success: false, code: 'NOT_DELIVERED', field: 'pincode', error: 'We don’t deliver to 744101 yet.' });
+    r = await store('cod-order', order({ pincode: '781001' }));
+    expect(r.status).toBe(403);
+    expect(await r.json()).toMatchObject({ code: 'PAY_ONLINE', field: 'pincode', error: P.NO_COD_TEXT });
+    r = await store('cod-order', order({ pincode: '781001', payAdvance: true })); // part of a Partial COD order is still cash
+    expect(r.status).toBe(403);
+    expect(await CodOrder.countDocuments()).toBe(0);
+    r = await store('cod-order', order());
+    expect(r.status).toBe(201);
+    expect(await CodOrder.countDocuments()).toBe(1);
+  });
+
+  test('COD order: the checker being off, or unreadable, never stops an order', async () => {
+    await turnOn({ enabled: false });
+    expect((await store('cod-order', order({ pincode: '744101' }))).status).toBe(201);
+    jest.spyOn(PincodeCheckerConfig, 'findOne').mockImplementation(() => { throw new Error('db down'); });
+    expect((await store('cod-order', order({ pincode: '744101', phone: '9825031848' }))).status).toBe(201);
+  });
+
+  test('COD form: /pincode says so as soon as the pincode is typed', async () => {
+    await turnOn();
+    const ask = async (pincode) => (await store('pincode', { pincode })).json();
+    expect(await ask('744101')).toMatchObject({ found: true, refused: 'We don’t deliver to 744101 yet.' });
+    expect(await ask('781001')).toMatchObject({ found: true, refused: P.NO_COD_TEXT });
+    expect(await ask('395010')).toEqual({ found: true, pincode: '395010', city: 'Surat', state: 'Gujarat' });
+  });
+
+  test('COD form page: shows the refusal under the pincode and marks the field', async () => {
+    await turnOn();
+    const { JSDOM } = require('jsdom');
+    const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Kurta', price: '1499', quantity: '1' });
+    const html = await (await fetch(`${base}/apps/cartncodform/cod-form?${q}`)).text();
+    const dom = new JSDOM(html, {
+      runScripts: 'dangerously',
+      url: `https://${SHOP}/`,
+      beforeParse(w) { w.fetch = (url, o) => store(String(url).split('/').pop(), JSON.parse(o.body)); },
+    });
+    const d = dom.window.document;
+    const pin = d.getElementById('ccf-pincode');
+    const type = async (v) => {
+      pin.value = v;
+      pin.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 150));
+    };
+    await type('744101');
+    expect(d.getElementById('ccf-pin-hint').textContent).toBe('We don’t deliver to 744101 yet.');
+    expect(d.getElementById('ccf-pin-hint').className).toContain('bad');
+    expect(pin.getAttribute('aria-invalid')).toBe('true');
+    await type('395010');
+    expect(d.getElementById('ccf-pin-hint').textContent).toBe('Surat, Gujarat');
+    expect(pin.hasAttribute('aria-invalid')).toBe(false);
+    dom.window.close();
+  });
+});
+
+test('wired up: server mounts, store deletion, no pincode in any log line', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+  const server = read('server.js');
+  expect(server).toContain("app.use('/api/pincode-checker', require('./routes/pincodeChecker'))");
+  expect(server.indexOf("'/apps/cartncodform/pincode-checker'")).toBeLessThan(server.indexOf("app.use('/apps/cartncodform', proxyRouter)"));
+  expect(read('routes/webhooks.js').match(/SHOP_REDACT_MODELS = \[([^\]]*)\]/)[1]).toContain('PincodeCheckerConfig');
+});

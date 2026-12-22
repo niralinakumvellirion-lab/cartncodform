@@ -26,4 +26,9 @@ function lookupPincode(pin) {
   return place ? { city: place[0], state: place[1] } : { city: '', state: '' };
 }
 
-module.exports = { lookupPincode };
+/** Every state and union territory on the list, A to Z. */
+function listStates() {
+  return [...new Set(load().places.map((p) => p[1]))].filter(Boolean).sort();
+}
+
+module.exports = { lookupPincode, listStates };

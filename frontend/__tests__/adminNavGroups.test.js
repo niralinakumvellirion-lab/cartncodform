@@ -11,7 +11,7 @@ test('groups in the agreed order (Features added first in phase F1)', () => {
 });
 
 test('every screen that was in the old menu has a tab', () => {
-  ['dashboard', 'activity', 'queue', 'automation', 'customers', 'messages', 'cod', 'discounts', 'popup', 'size-finder',
+  ['dashboard', 'activity', 'queue', 'automation', 'customers', 'messages', 'cod', 'discounts', 'popup', 'size-finder', 'pincode-checker',
     'sticky-cart', 'back-in-stock', 'price-drop', 'play-win', 'reviews', 'settings-page', 'plans', 'email-templates', 'features']
     .forEach((p) => expect(tabFor(`/admin/${p}`)).not.toBeNull());
 });
