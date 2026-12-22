@@ -100,9 +100,9 @@ export async function apiGet(path) {
 // showing "Saving..." indefinitely — fetch() has no built-in timeout.
 const REQUEST_TIMEOUT_MS = 30000;
 
-async function fetchWithTimeout(url, options, method) {
+async function fetchWithTimeout(url, options, method, timeoutMs = REQUEST_TIMEOUT_MS) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, { ...options, signal: controller.signal });
   } catch (err) {
@@ -123,7 +123,8 @@ export function buildShopifyAdminAppUrl(shop, path) {
   return `https://admin.shopify.com/store/${storeHandle}/apps/${appHandle}${path}`;
 }
 
-export async function apiSend(path, method, body) {
+// timeoutMs: only for a call that is slow by nature, such as copying a video.
+export async function apiSend(path, method, body, timeoutMs) {
   const url = `${BACKEND_URL}${path}`;
   const token = await getAuthToken();
   const headers = {
@@ -135,7 +136,7 @@ export async function apiSend(path, method, body) {
     method,
     headers,
     body: JSON.stringify(body),
-  }, method);
+  }, method, timeoutMs);
 
   // App Bridge session tokens live ~1 minute. On a 401, wait briefly then
   // retry ONCE with a fresh token.
@@ -149,7 +150,7 @@ export async function apiSend(path, method, body) {
         Authorization: `Bearer ${freshToken}`,
       },
       body: JSON.stringify(body),
-    }, method);
+    }, method, timeoutMs);
     if (!retryRes.ok) {
       const err = await retryRes.json().catch(() => ({}));
       checkSuspended(retryRes.status, err);

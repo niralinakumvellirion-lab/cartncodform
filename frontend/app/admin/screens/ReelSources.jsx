@@ -13,6 +13,7 @@ import { apiGet, apiSend } from '../../../lib/api';
 
 const PAGE_LABELS = { home: 'Home page', product: 'Product pages' };
 const MAX_PICK = 10;
+const COPY_WAIT_MS = 120 * 1000; // the server copies one video in at most 80 s
 
 /** Shopify's product picker; returns [{ id, title, image }] or null when closed. */
 export async function openProductPicker(selectedIds, max) {
@@ -144,7 +145,7 @@ export function LinkReelModal({ open, shop, maxProducts, onClose, onAdded, onPer
     setSaving(true);
     setError('');
     try {
-      const data = await apiSend(`/api/reels/${encodeURIComponent(shop)}/from-link`, 'POST', { url, ...d.body });
+      const data = await apiSend(`/api/reels/${encodeURIComponent(shop)}/from-link`, 'POST', { url, ...d.body }, COPY_WAIT_MS);
       if (data.needsPermission) { onPermission(); return; }
       onAdded(data.reel);
     } catch (err) {
@@ -173,8 +174,14 @@ export function LinkReelModal({ open, shop, maxProducts, onClose, onAdded, onPer
   );
 }
 
-/** Connect Instagram, then pick reels to copy into Shopify Files. */
-export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose, onAdded, onPermission, onPasteLink }) {
+/** "2 of 5 not added." and why; just the reason when there was only one reel. */
+export function failText(failed, total) {
+  const why = [...new Set(failed.map((f) => f.error))].join(' ');
+  return total === 1 ? why : `${failed.length} of ${total} not added. ${why}`;
+}
+
+/** Connect Instagram, then pick reels to copy into Shopify Files. onAdded: one reel is in; onDone: all are. */
+export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose, onAdded, onDone, onPermission, onPasteLink }) {
   const base = `/api/reels/${encodeURIComponent(shop)}/instagram`;
   const [status, setStatus] = useState(null); // { configured, connected, username, accounts }
   const [account, setAccount] = useState(''); // '' = the first shared account
@@ -184,10 +191,18 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
   const [waiting, setWaiting] = useState(false);
   const [picked, setPicked] = useState([]);
   const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [adding, setAdding] = useState(null); // { n, total } while reels are being copied
+  const [noFile, setNoFile] = useState([]); // reels Instagram sent no file for: they can be added by link
   const d = useDetails(open);
+  const runRef = useRef(0); // goes up when the window opens or closes, which ends a run of copies
   const pollRef = useRef(null);
+  const errorRef = useRef(null);
   const loadRef = useRef(0); // the newest list request; an older answer is dropped
+
+  // The seller may have scrolled down to the products: bring the reason into view.
+  useEffect(() => {
+    if (error && errorRef.current && errorRef.current.scrollIntoView) errorRef.current.scrollIntoView({ block: 'nearest' });
+  }, [error]);
 
   const stopPoll = () => { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; } setWaiting(false); };
 
@@ -223,8 +238,10 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
   }, [base]);
 
   useEffect(() => {
+    runRef.current += 1;
+    setAdding(null);
     if (!open) { stopPoll(); return undefined; }
-    setItems([]); setAfter(null); setPicked([]); setError(''); setStatus(null); setAccount('');
+    setItems([]); setAfter(null); setPicked([]); setError(''); setNoFile([]); setStatus(null); setAccount('');
     loadStatus().then((s) => { if (s.connected) loadMedia(); }).catch((err) => setError(err.message));
     return stopPoll;
   }, [open, loadStatus, loadMedia]);
@@ -267,7 +284,7 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
 
   function changeAccount(id) {
     setAccount(id);
-    setItems([]); setAfter(null); setPicked([]); setError('');
+    setItems([]); setAfter(null); setPicked([]); setError(''); setNoFile([]);
     loadMedia(null, id);
   }
 
@@ -275,30 +292,48 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
     setPicked((cur) => (on ? [...cur, id].slice(0, MAX_PICK) : cur.filter((x) => x !== id)));
   }
 
-  async function importPicked() {
-    setSaving(true);
+  /** One request per reel, so none runs long. Closing the window stops after the reel being copied. */
+  async function addReels(ids, asLink) {
     setError('');
-    try {
-      const data = await apiSend(`${base}/import`, 'POST', { mediaIds: picked, ...d.body });
-      if (data.needsPermission) { onPermission(); return; }
-      if (data.reels && data.reels.length) onAdded(data.reels);
-      else setError(data.error || 'No reels were added.');
-    } catch (err) {
-      showError(err);
-    } finally {
-      setSaving(false);
+    setNoFile([]);
+    const run = runRef.current;
+    const failed = [];
+    let stop = null;
+    for (let i = 0; i < ids.length && run === runRef.current && !stop; i += 1) {
+      setAdding({ n: i + 1, total: ids.length });
+      try {
+        const data = await apiSend(`${base}/import`, 'POST', { mediaId: ids[i], ...(asLink ? { asLink: true } : {}), ...d.body }, COPY_WAIT_MS);
+        if (data.reel) onAdded(data.reel);
+        if (run !== runRef.current) return;
+        if (data.needsPermission) { onPermission(); return; }
+        if (data.reel) {
+          setPicked((cur) => cur.filter((x) => x !== ids[i]));
+          setItems((cur) => cur.map((m) => (m.id === ids[i] ? { ...m, imported: true } : m)));
+        } else failed.push({ id: ids[i], error: data.error, noFile: data.noFile });
+      } catch (err) {
+        if (['instagram', 'limit'].includes(err.field)) stop = err;
+        else failed.push({ id: ids[i], error: err.message });
+      }
     }
+    if (run !== runRef.current) return;
+    setAdding(null);
+    if (stop) { showError(stop); return; }
+    if (!failed.length) { onDone(ids.length); return; }
+    setError(failText(failed, ids.length));
+    setNoFile(failed.filter((f) => f.noFile).map((f) => f.id));
   }
 
   const overRoom = roomLeft !== null && roomLeft !== undefined && picked.length > roomLeft;
   const connected = status && status.connected;
   const accounts = (status && status.accounts) || [];
 
+  let addLabel = picked.length ? `Add ${picked.length} reel${picked.length === 1 ? '' : 's'}` : 'Add reels';
+  if (adding) addLabel = `Adding ${adding.n} of ${adding.total}…`;
+
   let primaryAction;
   if (connected) {
     primaryAction = {
-      content: picked.length ? `Add ${picked.length} reel${picked.length === 1 ? '' : 's'}` : 'Add reels',
-      onAction: importPicked, loading: saving, disabled: !picked.length || overRoom || saving,
+      content: addLabel, onAction: () => addReels(picked, false), disabled: !picked.length || overRoom || !!adding,
     };
   } else if (status && status.configured) {
     primaryAction = { content: 'Connect Instagram', onAction: connect, loading: waiting };
@@ -315,7 +350,15 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
     >
       <Modal.Section>
         <BlockStack gap="400">
-          {error ? <Banner tone="critical" onDismiss={() => setError('')}><p>{error}</p></Banner> : null}
+          {error ? (
+            <div ref={errorRef}><Banner
+              tone={noFile.length ? 'warning' : 'critical'}
+              onDismiss={() => { setError(''); setNoFile([]); }}
+              action={noFile.length ? { content: noFile.length === 1 ? 'Add it by link' : `Add ${noFile.length} by link`, onAction: () => addReels(noFile, true) } : undefined}
+            >
+              <p>{error}</p>
+            </Banner></div>
+          ) : null}
           {!status ? <InlineStack align="center"><Spinner size="small" /></InlineStack> : null}
 
           {status && !status.configured ? (
@@ -356,7 +399,7 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
                       <Text as="p" variant="bodySm" truncate>{m.caption || 'No caption'}</Text>
                       {m.imported
                         ? <Badge tone="success">Added</Badge>
-                        : <Checkbox label="Add" checked={picked.includes(m.id)} onChange={(on) => toggle(m.id, on)} disabled={!picked.includes(m.id) && picked.length >= MAX_PICK} />}
+                        : <Checkbox label="Add" checked={picked.includes(m.id)} onChange={(on) => toggle(m.id, on)} disabled={!!adding || (!picked.includes(m.id) && picked.length >= MAX_PICK)} />}
                     </BlockStack>
                   </Box>
                 ))}
