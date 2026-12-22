@@ -424,6 +424,7 @@
           render();
           celebrateSaving(offer);
           if (state.changed && inlineHosts().length) { state.changed = false; refreshTheme(); }
+          else if (state.changed && !state.open && isHorizon()) { state.changed = false; tellTheme(); }
           return null;
         });
       });
@@ -623,6 +624,57 @@
     }).observe(document.body, { childList: true, subtree: true });
   }
 
+  // ── Phase 137: Horizon ──
+  /** Horizon's own cart icon: every version draws its count with renderCartBubble. */
+  function isHorizon() {
+    var icon = document.querySelector('cart-icon');
+    return !!icon && typeof icon.renderCartBubble === 'function';
+  }
+
+  /**
+   * The event Horizon redraws its cart count and cart drawer on (the same as in ccf-reels.js):
+   * Shopify's standard event in 4.0 and newer, the theme's own 'cart:update' in 2.x and 3.x.
+   * Neither may open the theme's cart drawer.
+   */
+  function tellHorizon(cart) {
+    var items = cart.items || [];
+    var detail = { itemCount: cart.item_count, items: items };
+    var standard = [].some.call(document.querySelectorAll('script[type=importmap]'), function (m) {
+      return /\/standard-events\.js/.test(m.textContent);
+    });
+    if (standard) {
+      var cost = function (cents) { return { totalAmount: { amount: (cents / 100).toFixed(2), currencyCode: cart.currency } }; };
+      var lines = items.map(function (it) { return { id: it.key, quantity: it.quantity, cost: cost(it.final_line_price) }; });
+      var ev = new Event('shopify:cart:lines-update', { bubbles: true, cancelable: true });
+      ev.action = 'update'; // 'add' would open the theme's cart drawer
+      ev.context = 'dialog';
+      ev.lines = lines;
+      ev.promise = Promise.resolve({
+        cart: { id: 'gid://shopify/Cart/' + cart.token, totalQuantity: cart.item_count, cost: cost(cart.total_price), lines: lines, discountCodes: cart.discount_codes || [] },
+        detail: detail,
+      });
+      document.dispatchEvent(ev);
+      return;
+    }
+    // Every cart:update opens a drawer set to auto-open: switch that off while the event runs.
+    var drawers = document.querySelectorAll('cart-drawer-component[auto-open]');
+    drawers.forEach(function (d) { d.removeAttribute('auto-open'); });
+    document.dispatchEvent(new CustomEvent('cart:update', { bubbles: true, detail: { resource: cart, data: detail } }));
+    drawers.forEach(function (d) { d.setAttribute('auto-open', ''); });
+  }
+
+  var tellTurn = 0; // only the newest answer is used
+
+  /** The cart changed: themes that listen for cart:refresh hear it, and Horizon gets its own event. */
+  function tellTheme() {
+    document.documentElement.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true }));
+    if (!isHorizon()) return;
+    var turn = ++tellTurn;
+    getJSON('/cart.js').then(function (cart) {
+      if (turn === tellTurn && cart.item_count >= 0) tellHorizon(cart);
+    }).catch(function () {});
+  }
+
   /** After this script changed the cart, let the theme redraw its cart and the cart count. */
   function refreshTheme() {
     var onCartPage = /\/cart\/?$/.test(window.location.pathname || '');
@@ -636,7 +688,7 @@
       }).catch(function () {});
       return;
     }
-    document.documentElement.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true }));
+    tellTheme();
   }
 
   function open() {
@@ -656,10 +708,7 @@
     state.open = false;
     if (root) root.innerHTML = '';
     if (state.changed && /\/cart\/?$/.test(window.location.pathname || '')) window.location.reload();
-    else if (state.changed) {
-      // Let the theme update its cart count / drawer if it listens.
-      document.documentElement.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true }));
-    }
+    else if (state.changed) tellTheme();
     state.changed = false;
   }
 
