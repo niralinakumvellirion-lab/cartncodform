@@ -154,6 +154,17 @@ describe('mapProductNodes — shape equals old REST shape', () => {
     expect(first.status).toBe('active');
   });
 
+  test('B5: price, currency and a higher compare-at price (phase 139)', () => {
+    const [p] = mapProductNodes([{ ...GQL_NODES[0],
+      priceRangeV2: { minVariantPrice: { amount: '999.0', currencyCode: 'INR' } },
+      compareAtPriceRange: { maxVariantCompareAtPrice: { amount: '1499.0' } } }]);
+    expect(p).toMatchObject({ price: 999, currency: 'INR', compareAtPrice: 1499 });
+    const [q] = mapProductNodes([{ ...GQL_NODES[0],
+      priceRangeV2: { minVariantPrice: { amount: '999.0', currencyCode: 'INR' } },
+      compareAtPriceRange: { maxVariantCompareAtPrice: { amount: '0.0' } } }]);
+    expect(q.compareAtPrice).toBeUndefined();
+  });
+
   test('B4: null featuredImage → imageUrl: null', () => {
     const [, second] = mapProductNodes(GQL_NODES);
     expect(second.imageUrl).toBeNull();

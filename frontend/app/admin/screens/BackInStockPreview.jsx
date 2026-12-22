@@ -43,6 +43,7 @@ export function delayLabel(minutes) {
   return m === 60 ? '1 hour' : `${m / 60} hours`;
 }
 export const SAMPLE = { product: 'Cotton Kurta', size: 'M', price: '₹1,299' };
+const BASE_SAMPLE = SAMPLE;
 // Price drop: mirrors backend/utils/priceDrop.js TEXT_DEFAULTS / TEXT_MAX.
 export const PRICE_TEXT_DEFAULTS = {
   triggerText: 'Notify me if the price drops',
@@ -136,7 +137,12 @@ function Bell() {
  * email. `show` = 'box' | 'messages' | 'both' (follows the section being edited); `highlight.key`
  * outlines the part the field being edited changes.
  */
-export default function BackInStockPreview({ kind = 'restock', settings, show = 'both', onShowBoth, highlight = null, boxView: boxViewProp, onBoxViewChange, simple = false, toolbar = null }) {
+export default function BackInStockPreview({ product = null, kind = 'restock', settings, show = 'both', onShowBoth, highlight = null, boxView: boxViewProp, onBoxViewChange, simple = false, toolbar = null }) {
+  // Phase 139: the store's own product name and photo (sizes and prices stay the sample's).
+  const SAMPLE = product ? { ...BASE_SAMPLE, product: product.title } : BASE_SAMPLE;
+  const thumb = product
+    ? <img className="bp-thumb" src={`${product.image}${product.image.indexOf('?') === -1 ? '?' : '&'}width=120`} alt="" />
+    : <span className="bp-thumb" />;
   const [ownView, setOwnView] = useState('form');
   const boxView = boxViewProp || ownView;
   const setBoxView = onBoxViewChange || setOwnView;
@@ -205,7 +211,7 @@ export default function BackInStockPreview({ kind = 'restock', settings, show = 
       {isOpen && (
         <div className="bp-panel">
           <div className="bp-top">
-            <span className="bp-thumb" />
+            {thumb}
             <span className="bp-topcopy">
               <span className={`bp-sold${isPrice ? ' is-price' : ''}${hl('boxTitle')}`}>{t('boxTitle')}</span>
               <span className={`bp-chance${hl('chanceLabel')}`}>{t('chanceLabel')}</span>
@@ -268,7 +274,7 @@ export default function BackInStockPreview({ kind = 'restock', settings, show = 
             </div>
             <div className="bp-page bp-static" data-testid="preview-box" {...{ inert: '' }}>
               <div className="bp-prod">
-                <span className="bp-thumb" />
+                {thumb}
                 <span><b>{SAMPLE.product}</b><small>{isPrice ? PRICE_SAMPLE.before : SAMPLE.price}</small></span>
               </div>
               <div className={`bp-sizes${isPrice ? ' is-price' : ''}`} aria-hidden="true">
@@ -366,7 +372,7 @@ const CSS = `
 .bp-static{pointer-events:none;user-select:none}
 .bp-page{background:#fff;border-radius:10px;padding:14px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
 .bp-prod{display:flex;gap:10px;align-items:center;margin-bottom:10px}
-.bp-thumb{width:40px;height:40px;border-radius:8px;background:linear-gradient(135deg,#E9E4DA,#D8D0C2)}
+.bp-thumb{width:40px;height:40px;border-radius:8px;background:linear-gradient(135deg,#E9E4DA,#D8D0C2);object-fit:cover;flex:none;display:block}
 .bp-prod b{display:block;font-size:13px}
 .bp-prod small{font-size:12px;color:#6B6B6B}
 .bp-sizes{display:flex;gap:6px;margin-bottom:8px}

@@ -3,6 +3,7 @@
 import InlineStyle from '../../components/InlineStyle';
 import { useEffect, useState } from 'react';
 import { apiSend } from '../../../lib/api';
+import { useStoreProduct, formatMoney } from '../../../lib/storeProduct';
 
 const CM_PER_IN = 2.54;
 const KG_PER_LB = 0.45359237;
@@ -391,6 +392,10 @@ export function MeasureArt({ type, h = 78 }) {
 }
 
 export default function SizeFinderPreview({ shop, settings, gender: editorGender, view: viewProp, onViewChange, show = 'both', onShowBoth, highlight = null, storeType = 'clothing', measure: measureProp = null, measureChart = [], baby = null, babyChart = [], subject = '', simple = false, toolbar = null }) {
+  // Phase 139: the store's own product (photo, name, price) in the small product row.
+  const real = useStoreProduct(shop);
+  const realPrice = real && real.price != null ? formatMoney(real.price, real.currency) : '';
+  const realThumb = real ? <img className="sfp-thumb" src={`${real.image}${real.image.indexOf('?') === -1 ? '?' : '&'}width=96`} alt="" /> : null;
   // Baby & kids clothes use the same 2-screen layout as shoes / rings / bangles, with two sliders (or age).
   const measure = measureProp || (baby ? { ...baby, value: 'Length', unit: 'cm', start: baby.length.start, min: baby.length.min, max: baby.length.max } : null);
   const isMeasure = !!measure;
@@ -643,7 +648,7 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
                     <span className="sfp-me">{baby ? `${measureLabel(baby.length.start, 'cm')} · ${measureLabel(baby.weight.start, 'kg')}` : `${measure.value.split(' ')[0]} ${measureLabel(measure.start, measure.unit)}`}</span>
                   </div>
                   <div>
-                    <div className="sfp-prod"><span className="sfp-thumb" /><span><b>{SAMPLE_PRODUCT[storeType]}</b><small>₹1,499</small></span></div>
+                    <div className="sfp-prod">{realThumb || <span className="sfp-thumb" />}<span><b>{real ? real.title : SAMPLE_PRODUCT[storeType]}</b><small>{realPrice || '₹1,499'}</small></span></div>
                     <div className="sfp-hero">
                       <p className={`sfp-rtitle${hl('resultTitle')}`}>{t('resultTitle')}</p>
                       <div className="sfp-big"><b>{result.size}</b><span className="sfp-pill">✓ Best match</span></div>
@@ -771,7 +776,7 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
                 <div className="sfp-result">
                   <div className="sfp-avatar"><span className="sfp-floor" /><Mannequin gender={gender} heightCm={sample.heightCm} weightKg={sample.weightKg} h={150} dressed /><span className="sfp-wearing"><i />Wearing {result.size}</span><span className="sfp-me">{heightLabel(sample.heightCm, 'cm')} · {weightLabel(sample.weightKg, 'kg')}</span></div>
                   <div>
-                    <div className="sfp-prod"><span className="sfp-thumb" style={{ background: SAMPLE_OUTFIT[gender === 'men' ? 'men' : 'women'].thumb }} /><span><b>{SAMPLE_OUTFIT[gender === 'men' ? 'men' : 'women'].name}</b><small>{SAMPLE_OUTFIT[gender === 'men' ? 'men' : 'women'].price}</small></span></div>
+                    <div className="sfp-prod">{realThumb || <span className="sfp-thumb" style={{ background: SAMPLE_OUTFIT[gender === 'men' ? 'men' : 'women'].thumb }} />}<span><b>{real ? real.title : SAMPLE_OUTFIT[gender === 'men' ? 'men' : 'women'].name}</b><small>{realPrice || SAMPLE_OUTFIT[gender === 'men' ? 'men' : 'women'].price}</small></span></div>
                     <div className="sfp-hero">
                       <p className={`sfp-rtitle${hl('resultTitle')}`}>{t('resultTitle')}</p>
                       <div className="sfp-big"><b>{result.size}</b><span className="sfp-pill">✓ Best match</span></div>
@@ -1063,7 +1068,7 @@ const CSS = `
 .sfp-avatar svg{filter:drop-shadow(0 4px 8px rgba(0,0,0,.08))}
 .sfp-me{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.92);box-shadow:0 1px 3px rgba(0,0,0,.08);font-size:9px;font-weight:600;color:#374151;white-space:nowrap}
 .sfp-prod{display:flex;gap:7px;align-items:center;padding-bottom:8px;border-bottom:1px solid #F0F0F0}
-.sfp-thumb{width:32px;height:32px;border-radius:7px;background:linear-gradient(135deg,#E9E4DA,#D8D0C2);flex-shrink:0}
+.sfp-thumb{width:32px;height:32px;border-radius:7px;background:linear-gradient(135deg,#E9E4DA,#D8D0C2);flex-shrink:0;object-fit:cover;display:block}
 .sfp-prod b{display:block;font-size:11.5px}
 .sfp-prod small{font-size:10.5px;color:#6B7280}
 .sfp-hero{margin-top:8px;padding:8px 10px;border-radius:11px;background:#FAFAF9;border:1px solid #EFEEEC}
