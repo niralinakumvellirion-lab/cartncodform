@@ -30,7 +30,7 @@ const platformCSP = [
 // /admin: https://app.shopireachboost.com/plans answered 404 in App Review. Those land on the real page.
 const ADMIN_PAGES = [
   'activity', 'automation', 'cod', 'customers', 'dashboard', 'discounts', 'email-templates', 'messages',
-  'plans', 'queue', 'reviews', 'settings-page', 'size-finder', 'sticky-cart',
+  'pincode-checker', 'plans', 'queue', 'reviews', 'settings-page', 'size-finder', 'sticky-cart',
 ];
 // The platform host rewrites every path to /platform (lib/hostRouting.js): no admin redirects there.
 const PLATFORM_HOST = [{ type: 'host', value: 'admin.shopireachboost.com' }];

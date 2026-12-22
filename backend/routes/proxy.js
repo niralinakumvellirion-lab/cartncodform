@@ -41,6 +41,7 @@ const { borderOfferWords, pickBorderOffer } = require('../utils/borderOffer');
 const { resolveProductBoxColors } = require('../utils/productBoxColors');
 const { checkCodContact, checkPincode } = require('../utils/codChecks');
 const fakeOrderCheck = require('../utils/fakeOrderCheck');
+const { codRefusal } = require('../utils/pincodeChecker');
 
 // Phase AR9b: the COD form waits at most this long for Shopify's answer about the store currency.
 const FORM_CURRENCY_TIMEOUT_MS = 2500;
@@ -1010,9 +1011,14 @@ ${otpBoot ? nameField : ''}
   var priceLine = document.getElementById('ccf-price-line');
   var QT = BOOT.quantityTiers || {};
 
-  function showError(text) {
+  // Phase 130: the box about a pincode is the only place that says it (the text under the field is cleared),
+  // and it goes as soon as the pincode changes (lookupPin).
+  var errPin = false;
+  function showError(text, field) {
     errBox.textContent = text;
     errBox.style.display = 'block';
+    errPin = field === 'pincode';
+    if (errPin) setPinHint('');
   }
 
   // Same rules as backend/utils/codChecks.js: the server decides, this only shows the message
@@ -1067,6 +1073,7 @@ ${otpBoot ? nameField : ''}
   function lookupPin() {
     var pin = pinValue();
     if (pin === pinAsked) return;
+    if (errPin) { errPin = false; errBox.style.display = 'none'; }
     if (pincodeProblem(pin)) { pinAsked = ''; setPinHint(''); clearAutoCity(); return; }
     pinAsked = pin;
     fetch('/apps/cartncodform/pincode', {
@@ -1077,14 +1084,15 @@ ${otpBoot ? nameField : ''}
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (body) {
         if (!body) { pinAsked = ''; return; } // refused or down: say nothing, the order route checks again
-        if (pin !== pinValue()) return; // the shopper has typed on
+        if (pin !== pinValue() || errPin) return; // the shopper has typed on, or the box says it already
         if (body.found) {
           if (body.city && cityEl && (!cityEl.value.trim() || cityEl.value === cityAuto)) {
             cityEl.value = body.city;
             cityAuto = body.city;
           }
-          setPinHint([body.city, body.state].filter(Boolean).join(', '), false);
-          pinEl.removeAttribute('aria-invalid');
+          setPinHint(body.refused || [body.city, body.state].filter(Boolean).join(', '), !!body.refused);
+          if (body.refused) pinEl.setAttribute('aria-invalid', 'true');
+          else pinEl.removeAttribute('aria-invalid');
         } else if (body.error) {
           setPinHint(body.error, true);
           pinEl.setAttribute('aria-invalid', 'true');
@@ -1902,7 +1910,7 @@ ${otpBoot ? nameField : ''}
           if (result.body && (result.body.code === 'PAY_ONLINE' || result.body.code === 'COD_BLOCKED')) {
             btn.disabled = false;
             pcButtonText();
-            showError(result.body.error);
+            showError(result.body.error, result.body.field);
             if (BOOT.variantId) {
               var payLink = document.createElement('a');
               payLink.className = 'ccf-payonline';
@@ -1914,7 +1922,9 @@ ${otpBoot ? nameField : ''}
             }
             return;
           }
-          throw new Error((result.body && result.body.error) || 'Order failed. Please try again.');
+          var failed = new Error((result.body && result.body.error) || 'Order failed. Please try again.');
+          failed.field = result.body && result.body.field;
+          throw failed;
         }
         if (result.body.checkoutUrl) {
           btn.textContent = 'Opening secure checkout\u2026';
@@ -2033,7 +2043,7 @@ ${otpBoot ? nameField : ''}
       .catch(function (err) {
         btn.disabled = false;
         pcButtonText();
-        showError(err.message || 'Something went wrong. Please try again.');
+        showError(err.message || 'Something went wrong. Please try again.', err.field);
       });
   }
 })();
@@ -2139,14 +2149,18 @@ router.post('/otp/status', async (req, res) => {
 // COD form: the shopper typed a 6-digit pincode -> is it on India Post's list, and which
 // city / state (utils/pincodes.js). The form fills City with it. POST so the pincode stays
 // out of URLs and access logs; nothing is logged or saved. The order route checks it again.
+// Phase 130: `refused` = the store's pincode checker has no cash on delivery there; the form says so early.
 // ---------------------------------------------------------------------------
-router.post('/pincode', (req, res) => {
+router.post('/pincode', async (req, res) => {
   if (!verifyProxySignature(req.query)) {
     return res.status(403).json({ found: false, error: 'Invalid signature' });
   }
   const r = checkPincode(req.body && req.body.pincode);
   if (!r.ok) return res.json({ found: false, error: r.error });
-  return res.json({ found: true, pincode: r.pincode, city: r.city, state: r.state });
+  const refusal = await codRefusal(String(req.query.shop || '').trim().toLowerCase(), r);
+  return res.json({
+    found: true, pincode: r.pincode, city: r.city, state: r.state, ...(refusal ? { refused: refusal.error } : {}),
+  });
 });
 
 router.post('/cod-order', async (req, res) => {
@@ -2180,6 +2194,13 @@ router.post('/cod-order', async (req, res) => {
     const contact = checkCodContact({ phone, pincode });
     if (!contact.ok) {
       return res.status(400).json({ success: false, field: contact.field, error: contact.error });
+    }
+
+    // Phase 130 — the seller doesn't deliver to this pincode, or takes no cash there (utils/pincodeChecker.js).
+    // PAY_ONLINE makes the form offer a Pay online button.
+    const refusal = await codRefusal(shop, contact);
+    if (refusal) {
+      return res.status(403).json({ success: false, code: refusal.code, field: 'pincode', error: refusal.error });
     }
 
     if (await isAtLimit(shop, 'codOrders')) {

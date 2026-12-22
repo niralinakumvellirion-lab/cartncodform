@@ -35,9 +35,9 @@ describe('catalog', () => {
     expect([...SWITCH_IDS].sort()).toEqual(list.sort());
   });
 
-  test('31 features, unique ids, each in a menu group with 2–4 steps', () => {
-    expect(FEATURES).toHaveLength(31);
-    expect(new Set(FEATURES.map((f) => f.id)).size).toBe(31);
+  test('32 features, unique ids, each in a menu group with 2–4 steps', () => {
+    expect(FEATURES).toHaveLength(32);
+    expect(new Set(FEATURES.map((f) => f.id)).size).toBe(32);
     const groups = FEATURE_GROUPS.map((g) => g[0]);
     FEATURES.forEach((f) => {
       expect(groups).toContain(f.g);
@@ -70,8 +70,8 @@ describe('catalog', () => {
     expect(ids(secs[0])).toEqual(POPULAR);
     expect(secs.slice(1).map((s) => s.label)).toEqual(FEATURE_GROUPS.map((g) => g[1]));
     const all = secs.flatMap(ids);
-    expect(all).toHaveLength(31);
-    expect(new Set(all).size).toBe(31);
+    expect(all).toHaveLength(32);
+    expect(new Set(all).size).toBe(32);
     // New first inside a group.
     expect(ids(secs.find((s) => s.key === 'orders'))[0]).toBe('otp');
   });
@@ -124,8 +124,8 @@ describe('page', () => {
     render(<Features shop={SHOP} search="" />);
     const stats = screen.getByRole('region', { name: 'Quick stats' });
     await waitFor(() => expect(within(stats).getByText('Turned on').nextSibling).toHaveTextContent('8'));
-    expect(within(stats).getByText('Can be turned on').nextSibling).toHaveTextContent('17');
-    expect(within(stats).getByText('All features').nextSibling).toHaveTextContent('31');
+    expect(within(stats).getByText('Can be turned on').nextSibling).toHaveTextContent('18');
+    expect(within(stats).getByText('All features').nextSibling).toHaveTextContent('32');
     const pop = screen.getByRole('region', { name: 'Most popular' });
     fireEvent.click(within(pop).getByRole('button', { name: /WhatsApp/ }));
     expect(screen.getByRole('dialog', { name: 'WhatsApp' })).toBeInTheDocument();

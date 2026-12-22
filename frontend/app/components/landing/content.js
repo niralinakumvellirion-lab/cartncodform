@@ -128,8 +128,8 @@ export const SHOPIFY_FIT = [
   { icon: 'prepaid', title: 'Advance paid at Shopify checkout', text: 'Your own payment gateway. COD is hidden on that checkout.' },
   // extensions/quantity-tier-discount
   { icon: 'offer', title: 'Discounts run on Shopify Functions', text: 'Offers apply in the cart and checkout, not by script.' },
-  // extensions/cartncodform-embed: 1 app embed + 8 app blocks
-  { icon: 'popup', title: 'Added in the theme editor', text: 'One app embed and nine app blocks. No theme code.' },
+  // extensions/cartncodform-embed: 1 app embed + 10 app blocks
+  { icon: 'popup', title: 'Added in the theme editor', text: 'One app embed and ten app blocks. No theme code.' },
   // admin/components/CodButtonSetup.jsx (CANVAS_PROMPT)
   { icon: 'spark', title: 'Works with Sidekick and Canvas', text: 'Paste the app’s ready prompt and Sidekick adds your COD button.' },
   // AdminHead.js: App Bridge, Polaris

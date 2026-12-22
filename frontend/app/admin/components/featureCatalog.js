@@ -30,6 +30,7 @@ export const FEATURES = [
   { id: 'playwin', g: 'widgets', name: 'Play & win', ic: 'game', to: '/admin/play-win', steps: ['Choose one of 10 games, like Spin the wheel or Scratch card.', 'Set the prizes.', 'It shows on product pages, under the price.', 'Winners get a code that works for the days you set.'] },
   { id: 'sticky', g: 'widgets', name: 'Sticky add to cart', ic: 'sticky', to: '/admin/sticky-cart', steps: ['Pick a ready-made look.', 'Add to cart stays on screen while shoppers scroll.', 'Choose phones, computers or both.'] },
   { id: 'size', g: 'widgets', name: 'Find my size', ic: 'ruler', to: '/admin/size-finder', steps: ['Add your size chart.', 'Shoppers enter their measurements and get their size.', 'Add try-on pictures: Slim, Average and Curvy.'] },
+  { id: 'pincode', g: 'widgets', name: 'Pincode checker', ic: 'pin', to: '/admin/pincode-checker', isNew: true, steps: ['Set the days to deliver, for all of India or by state and pincode.', 'Turn off areas you don’t deliver to or take cash in.', 'Shoppers type a pincode and see an estimated delivery date.'] },
   { id: 'bis', g: 'widgets', name: 'Back in stock', ic: 'bell', to: '/admin/back-in-stock', steps: ['Sold-out sizes show a Notify me box.', 'See who is waiting.', 'When it’s back, WhatsApp shoppers hear first, then push, then email.'] },
   { id: 'pricedrop', g: 'widgets', name: 'Price drop', ic: 'tag', to: '/admin/price-drop', steps: ['Shoppers tap Notify me on a product.', 'When the price drops, they get a message.'] },
   { id: 'reviews', g: 'widgets', name: 'Product reviews', ic: 'star', to: '/admin/reviews', steps: ['Choose who can review: verified buyers, signed-in shoppers or anyone.', 'Allow photos and show a Verified owner badge.', 'Approve reviews first, or show them right away.'] },
@@ -82,6 +83,7 @@ export const DESC = {
   playwin: 'A quick game on product pages that wins a discount.',
   sticky: 'Add to cart stays on screen while shoppers scroll.',
   size: 'Shoppers enter measurements and get their size.',
+  pincode: 'An estimated delivery date for the shopper’s pincode.',
   bis: 'A Notify me box on sold-out sizes.',
   pricedrop: 'Shoppers hear when a price goes down.',
   reels: 'Short videos shoppers can watch and buy from.',
@@ -99,14 +101,14 @@ export const LIST_GROUPS = [
   { key: 'cod', label: 'Cash on delivery', sub: 'Take COD orders and stop fake ones', ids: ['cod', 'otp', 'prepaid', 'partial', 'fake'] },
   { key: 'offers', label: 'Offers & discounts', sub: 'Help shoppers buy more', ids: ['upsell', 'popupoffer', 'birthday', 'priceeditor'] },
   { key: 'messages', label: 'Messages', sub: 'Bring shoppers back with push, email and WhatsApp', subNoWhatsApp: 'Bring shoppers back with push and email', ids: ['whatsapp', 'automation', 'festival', 'email', 'sent', 'queue', 'activity'] },
-  { key: 'widgets', label: 'Store widgets', sub: 'Boxes and buttons on your store', ids: ['popup', 'reels', 'playwin', 'sticky', 'size', 'bis', 'pricedrop', 'reviews'] },
+  { key: 'widgets', label: 'Store widgets', sub: 'Boxes and buttons on your store', ids: ['popup', 'reels', 'playwin', 'sticky', 'size', 'pincode', 'bis', 'pricedrop', 'reviews'] },
   { key: 'reports', label: 'Customers & reports', sub: 'Who your shoppers are and what the app earned', ids: ['money', 'ads', 'customers', 'profile'] },
   { key: 'settings', label: 'Settings', sub: 'How the app writes and how often it sends', ids: ['voice', 'often', 'plans'] },
 ];
 
 // Features with an on/off switch (the same list as backend/utils/featureStatus.js). The rest are pages.
 export const SWITCH_IDS = ['cod', 'otp', 'prepaid', 'partial', 'fake', 'upsell', 'popupoffer', 'birthday',
-  'whatsapp', 'automation', 'popup', 'playwin', 'sticky', 'size', 'bis', 'pricedrop', 'reviews'];
+  'whatsapp', 'automation', 'popup', 'playwin', 'sticky', 'size', 'pincode', 'bis', 'pricedrop', 'reviews'];
 
 /** The list's groups with what matches the search. WhatsApp only when sending is available for the store. */
 export function listGroups({ q = '', whatsappAvailable = false } = {}) {
