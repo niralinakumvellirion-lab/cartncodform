@@ -7,6 +7,7 @@
 import InlineStyle from '../../components/InlineStyle';
 import { useEffect, useRef, useState } from 'react';
 import CORE from '../../../lib/stickyCartCore';
+import { formatMoney } from '../../../lib/storeProduct';
 
 const SAMPLE_IMAGE =
   'data:image/svg+xml;utf8,' +
@@ -30,6 +31,22 @@ export const SAMPLE_PRODUCT = {
   variantId: 1,
   qty: 1,
 };
+
+/** Phase 139: the store's own product (lib/storeProduct) on the sample page; sizes stay the sample's. */
+export function previewProduct(real) {
+  if (!real) return SAMPLE_PRODUCT;
+  const cur = real.currency || 'INR';
+  const price = real.price != null ? formatMoney(real.price, cur) : SAMPLE_PRODUCT.price;
+  const off = real.price != null && real.compareAtPrice != null ? CORE.saving(real.price, real.compareAtPrice) : null;
+  return {
+    ...SAMPLE_PRODUCT,
+    title: real.title,
+    image: `${real.image}${real.image.indexOf('?') === -1 ? '?' : '&'}width=160`,
+    price,
+    compare: off ? formatMoney(real.compareAtPrice, cur) : '',
+    saving: off ? { percent: off.percent, amount: formatMoney(off.amountMinor, cur) } : null,
+  };
+}
 
 // The bar sits inside the sample page here, not fixed to the admin window.
 const FRAME_CSS =
@@ -57,7 +74,7 @@ function PageSkeleton({ mobile }) {
 }
 
 /** device: 'desktop' | 'mobile'. soldOut shows the sold-out state. */
-export default function StickyCartPreview({ settings, themeColor = '', device = 'mobile', soldOut = false }) {
+export default function StickyCartPreview({ settings, themeColor = '', device = 'mobile', soldOut = false, product: real = null }) {
   const boxRef = useRef(null);
   const [boxW, setBoxW] = useState(360);
   useEffect(() => {
@@ -72,7 +89,8 @@ export default function StickyCartPreview({ settings, themeColor = '', device = 
   }, []);
 
   const mobile = device === 'mobile';
-  const product = soldOut ? { ...SAMPLE_PRODUCT, available: false } : SAMPLE_PRODUCT;
+  const base = previewProduct(real);
+  const product = soldOut ? { ...base, available: false } : base;
   const css = CORE.css(settings, themeColor);
   const bar = CORE.html(settings, product, { mobile, on: true });
 

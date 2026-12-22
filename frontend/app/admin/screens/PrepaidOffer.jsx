@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
+import { useStoreProduct } from '../../../lib/storeProduct';
 import PrepaidLocked from './PrepaidLocked';
 import { useCurrency, currencySymbol, money as shopMoney } from '../components/money';
 
@@ -82,7 +83,7 @@ const LockIcon = () => (
 );
 
 /** The offer exactly as customers see it above the COD form (same layout as the storefront page). */
-function Preview({ s, price, color, currency }) {
+function Preview({ s, price, color, currency, productName = 'Cotton Kurta' }) {
   const money = (n) => moneyIn(n, currency);
   const amount = previewAmount(s, price);
   return (
@@ -97,7 +98,7 @@ function Preview({ s, price, color, currency }) {
         </span>
       </div>
       <div style={ui.pvSummary}>
-        <div style={{ fontWeight: 600 }}>Cotton Kurta</div>
+        <div style={{ fontWeight: 600 }}>{productName}</div>
         <div style={{ color: '#3F3F46' }}>Price: <strong>{money(price)}</strong></div>
       </div>
       {amount ? (
@@ -171,6 +172,7 @@ function AffixInput({ label, prefix, suffix, ...props }) {
 
 /** Settings for the "Pay online and save" offer on the COD form. */
 export default function PrepaidOffer({ shop, initialData = null, onBack = null }) {
+  const storeProduct = useStoreProduct(shop); // phase 139: the store's own product name in the preview
   const currency = useCurrency(); // the store's currency (₹ until known)
   const sym = currencySymbol(currency);
   const [data, setData] = useState(null);
@@ -394,7 +396,7 @@ export default function PrepaidOffer({ shop, initialData = null, onBack = null }
                 </span>
               </label>
             </div>
-            <Preview s={form} price={price} color={color} currency={currency} />
+            <Preview s={form} price={price} color={color} currency={currency} productName={storeProduct ? storeProduct.title : undefined} />
             <p style={ui.explain} data-testid="preview-explain">{explainSaving(form, price, currency)}</p>
           </div>
         </aside>

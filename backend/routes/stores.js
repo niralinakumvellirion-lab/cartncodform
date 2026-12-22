@@ -12,6 +12,19 @@ const router = express.Router();
  * Map Shopify Admin GraphQL product nodes to the shape the frontend expects.
  * Exported for unit testing.
  */
+function priceFields(p) {
+  const min = p.priceRangeV2 && p.priceRangeV2.minVariantPrice;
+  const price = min ? Number(min.amount) : NaN;
+  if (!Number.isFinite(price)) return {};
+  const cmpNode = p.compareAtPriceRange && p.compareAtPriceRange.maxVariantCompareAtPrice;
+  const compare = cmpNode ? Number(cmpNode.amount) : NaN;
+  return {
+    price,
+    currency: String(min.currencyCode || ''),
+    ...(Number.isFinite(compare) && compare > price ? { compareAtPrice: compare } : {}),
+  };
+}
+
 function mapProductNodes(nodes) {
   return nodes.map((p) => ({
     id: parseInt(p.id.replace('gid://shopify/Product/', ''), 10),
@@ -19,6 +32,8 @@ function mapProductNodes(nodes) {
     handle: p.handle,
     imageUrl: p.featuredImage?.url || null,
     status: p.status.toLowerCase(),
+    // Phase 139: lowest price (and a higher compare-at price), for the admin previews' real product.
+    ...priceFields(p),
   }));
 }
 
@@ -149,7 +164,7 @@ router.get('/:shopDomain/products', requireAuth, requireStoreOwner, async (req, 
       // server-side; no client-side status filter needed).
       const gqlQuery = `{
         products(first: 250, query: "status:active") {
-          nodes { id title handle featuredImage { url } status }
+          nodes { id title handle featuredImage { url } status priceRangeV2 { minVariantPrice { amount currencyCode } } compareAtPriceRange { maxVariantCompareAtPrice { amount } } }
         }
       }`;
 

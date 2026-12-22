@@ -11,6 +11,7 @@ import {
   ChoiceList, Checkbox, Select, TextField, RangeSlider, Box, Divider, SkeletonBodyText,
 } from '@shopify/polaris';
 import { SaveBar } from '@shopify/app-bridge-react';
+import { useStoreProduct } from '../../../lib/storeProduct';
 import { apiGet, apiSend } from '../../../lib/api';
 import { activateEmbedUrl } from '../../../lib/themeEditor';
 import CORE from '../../../lib/stickyCartCore';
@@ -87,6 +88,7 @@ function ColorField({ label, value, onChange, error, helpText }) {
 }
 
 export default function StickyCart({ shop }) {
+  const storeProduct = useStoreProduct(shop);
   const [saved, setSaved] = useState(null);
   const [s, setS] = useState(null);
   const [themeColor, setThemeColor] = useState('');
@@ -178,10 +180,10 @@ export default function StickyCart({ shop }) {
                       <Button pressed={device === 'desktop'} onClick={() => setDevice('desktop')}>Desktop</Button>
                     </ButtonGroup>
                   </InlineStack>
-                  <StickyCartPreview settings={s} themeColor={themeColor} device={device} soldOut={soldOut} />
+                  <StickyCartPreview settings={s} themeColor={themeColor} device={device} soldOut={soldOut} product={storeProduct} />
                   <Checkbox label="Show it sold out" checked={soldOut} onChange={setSoldOut} />
                   <Text as="p" variant="bodySm" tone="subdued">
-                    Sample product. On your store the bar uses each product&apos;s own photo, price and sizes.
+                    {storeProduct ? 'One of your products. On your store the bar uses each product\u2019s own photo, price and sizes.' : 'Sample product. On your store the bar uses each product\u2019s own photo, price and sizes.'}
                     {s.devices === 'mobile' && device === 'desktop' ? ' This bar is set to show on phones only.' : ''}
                     {s.devices === 'desktop' && device === 'mobile' ? ' This bar is set to show on computers only.' : ''}
                   </Text>

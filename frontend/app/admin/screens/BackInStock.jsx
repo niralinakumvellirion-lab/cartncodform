@@ -5,6 +5,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { ShimmerCard } from '../components/Shimmer';
 import { useRouter } from 'next/navigation';
 import { apiGet, apiSend } from '../../../lib/api';
+import { useStoreProduct } from '../../../lib/storeProduct';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
 import BackInStockPreview, { RESTOCK_TEXT_DEFAULTS, RESTOCK_TEXT_MAX, PRICE_TEXT_DEFAULTS, PRICE_TEXT_MAX, EMAIL_DELAYS, whatsappPercent } from './BackInStockPreview';
@@ -95,6 +96,7 @@ export function notifyCornerName(v) {
  * texts, a live preview, the waiting list and last-30-day results.
  */
 export default function BackInStockScreen({ shop, kind = 'restock' }) {
+  const storeProduct = useStoreProduct(shop);
   const currency = useCurrency(); // the store's currency
   const K = KINDS[kind] || KINDS.restock;
   const isPrice = kind === 'price';
@@ -647,6 +649,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
           <aside className="bis-side" style={fit.height ? { height: Math.ceil(fit.height * fit.scale) } : undefined}>
             <div ref={fitRef} className="bis-fit" style={{ transform: `scale(${fit.scale})`, width: `${100 / fit.scale}%` }}>
               <BackInStockPreview
+                product={storeProduct}
                 kind={kind}
                 settings={settings}
                 show={pmode}

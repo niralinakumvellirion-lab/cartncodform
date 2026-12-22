@@ -51,7 +51,26 @@ const IC = {
 const svg = (k, sw) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw || 1.7}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
 
 /* ── Visual helpers (360×220 canvas) ───────────────────────────────────── */
-const KURTA = (w, h, r) => `<svg class="img" width="${w}" height="${h}" viewBox="0 0 60 60" preserveAspectRatio="xMidYMid slice" style="border-radius:${r == null ? 8 : r}px;display:block"><rect width="60" height="60" fill="#EFE6DA"/><path d="M23 13.5l7-3 7 3 8 6-4 6-4-3v26H23V22.5l-4 3-4-6z" fill="#CDB89A"/><path d="M30 10.5v11" stroke="#B59C7C" stroke-width="1"/></svg>`;
+// Phase 139: the store's own product (setStoreProduct) replaces the drawn kurta and its name in every picture.
+let PROD = null;
+const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** p: { title, image } from lib/storeProduct (https image) or null for the sample. */
+export function setStoreProduct(p) {
+  PROD = p && p.title && /^https:\/\//.test(p.image || '') ? { title: String(p.title), image: String(p.image) } : null;
+}
+/** Short product name for the small boxes in the pictures. */
+export function storeProductName(max = 22) {
+  if (!PROD) return 'Linen kurta';
+  const t = PROD.title.trim();
+  return t.length > max ? `${t.slice(0, max - 1).trim()}…` : t;
+}
+/** The picture's markup with the sample name swapped for the store's product (escaped). */
+export function withStoreProduct(html) {
+  return PROD ? html.split('Linen kurta').join(escHtml(storeProductName())) : html;
+}
+const KURTA = (w, h, r) => PROD
+  ? `<img class="img" src="${escHtml(PROD.image + (PROD.image.indexOf('?') === -1 ? '?' : '&') + 'width=240')}" alt="" width="${w}" height="${h}" style="border-radius:${r == null ? 8 : r}px;display:block;object-fit:cover;width:${typeof w === 'number' ? w + 'px' : w};height:${h}px;background:#EFE6DA" />`
+  : `<svg class="img" width="${w}" height="${h}" viewBox="0 0 60 60" preserveAspectRatio="xMidYMid slice" style="border-radius:${r == null ? 8 : r}px;display:block"><rect width="60" height="60" fill="#EFE6DA"/><path d="M23 13.5l7-3 7 3 8 6-4 6-4-3v26H23V22.5l-4 3-4-6z" fill="#CDB89A"/><path d="M30 10.5v11" stroke="#B59C7C" stroke-width="1"/></svg>`;
 const PH = (inner, style) => `<div class="ph" style="${style}"><div class="scr">${inner}</div></div>`;
 const WAH = `<div class="wah"><span class="wav">A</span><span>Aarna Studio</span></div>`;
 const CUR = (x, y, fx, fy, d) => `<i class="cur" style="left:${x}px;top:${y}px;--fx:${fx}px;--fy:${fy}px;animation-delay:${d || 0}s"></i>`;
