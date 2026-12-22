@@ -118,6 +118,7 @@ function verifyState(state, secret, now = Date.now()) {
 /**
  * Meta's Unified Login window. The permissions live in the configuration (configId), not here.
  * Meta passes `state` back unchanged. prompt=login always offers both Instagram and Facebook.
+ * Same parameters as the link Meta generates for the configuration.
  */
 function instagramAuthUrl({ appId, configId, redirectUri, state }) {
   const q = new URLSearchParams({
@@ -125,6 +126,7 @@ function instagramAuthUrl({ appId, configId, redirectUri, state }) {
     config_id: configId,
     redirect_uri: redirectUri,
     response_type: 'code',
+    override_default_response_type: 'true',
     display: 'popup',
     prompt: 'login',
     state,
