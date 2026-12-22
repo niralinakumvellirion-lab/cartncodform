@@ -8,11 +8,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Badge, Banner, BlockStack, Box, Button, ButtonGroup, Card, Checkbox, ChoiceList, InlineStack, Modal, Page,
+  Badge, Banner, BlockStack, Box, Button, ButtonGroup, Card, Checkbox, ChoiceList, InlineGrid, InlineStack, Modal, Page,
   ProgressBar, Text, TextField, Thumbnail,
 } from '@shopify/polaris';
 import { apiGet, apiSend } from '../../../lib/api';
 import { addHomeBlockUrl, addProductBlockUrl } from '../../../lib/themeEditor';
+import { ReelPlayerModal, SectionPreview, thumbOf } from './ReelPreview';
 import { AddReelChooser, LinkReelModal, InstagramReelsModal, openProductPicker } from './ReelSources';
 
 const MAX_MB = 100;
@@ -96,6 +97,7 @@ export default function ReelsScreen({ shop }) {
   const [busyId, setBusyId] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [upload, setUpload] = useState(EMPTY_UPLOAD);
+  const [previewId, setPreviewId] = useState(null); // reel open in the preview player
   const [addMode, setAddMode] = useState(''); // '' | choose | link | instagram
   const fileRef = useRef(null);
 
@@ -382,6 +384,7 @@ export default function ReelsScreen({ shop }) {
                     onPage={(p) => togglePage(reel, p)}
                     onProducts={() => editProducts(reel)}
                     onDelete={() => setConfirmDelete(reel)}
+                    onPreview={() => setPreviewId(reel.id)}
                   />
                 ))}
               </BlockStack>
@@ -390,6 +393,7 @@ export default function ReelsScreen({ shop }) {
         </Card>
 
         <Card>
+          <InlineGrid columns={{ xs: 1, md: 2 }} gap="400">
           <BlockStack gap="300">
             <Text as="h2" variant="headingMd">How reels look</Text>
             <Checkbox label="Show reels on my store" checked={config.enabled} onChange={(v) => setConfig((c) => ({ ...c, enabled: v }))} />
@@ -408,6 +412,8 @@ export default function ReelsScreen({ shop }) {
               <Button variant="primary" onClick={saveConfig} loading={savingConfig} disabled={!configChanged}>Save</Button>
             </InlineStack>
           </BlockStack>
+          <SectionPreview reels={reels} config={config} onOpen={setPreviewId} />
+          </InlineGrid>
         </Card>
 
         <Card>
@@ -423,6 +429,7 @@ export default function ReelsScreen({ shop }) {
         </Card>
       </BlockStack>
 
+      <ReelPlayerModal reels={reels} startId={previewId} onClose={() => setPreviewId(null)} />
       <AddReelChooser open={addMode === 'choose'} onClose={() => setAddMode('')} onChoose={chooseAdd} uploadBlocked={needsPermission} />
       <LinkReelModal
         open={addMode === 'link'}
@@ -518,12 +525,15 @@ export default function ReelsScreen({ shop }) {
   );
 }
 
-function ReelRow({ reel, first, last, busy, onUp, onDown, onToggle, onPage, onProducts, onDelete }) {
+function ReelRow({ reel, first, last, busy, onUp, onDown, onToggle, onPage, onProducts, onDelete, onPreview }) {
   const names = (reel.products || []).map((p) => p.title).join(', ');
   return (
     <Box padding="300" borderWidth="025" borderColor="border" borderRadius="200">
       <InlineStack gap="300" wrap={false} blockAlign="start">
-        <Thumbnail source={reel.posterUrl || 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs='} alt={reel.caption || 'Reel'} size="large" />
+        <button type="button" onClick={onPreview} aria-label="Watch this reel" style={{ position: 'relative', border: 0, padding: 0, background: 'none', cursor: 'pointer' }}>
+          <Thumbnail source={thumbOf(reel) || 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs='} alt={reel.caption || 'Reel'} size="large" />
+          <span aria-hidden="true" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 22, textShadow: '0 1px 4px rgba(0,0,0,.6)' }}>▶</span>
+        </button>
         <BlockStack gap="150">
           <InlineStack gap="200" blockAlign="center">
             {statusBadge(reel)}
@@ -539,6 +549,7 @@ function ReelRow({ reel, first, last, busy, onUp, onDown, onToggle, onPage, onPr
             ))}
           </InlineStack>
           <InlineStack gap="200">
+            <Button size="slim" onClick={onPreview}>Watch</Button>
             <Button size="slim" onClick={onToggle} disabled={busy || reel.status !== 'ready'}>{reel.enabled ? 'Hide' : 'Show'}</Button>
             <Button size="slim" onClick={onProducts} disabled={busy}>Products</Button>
             <Button size="slim" onClick={onUp} disabled={busy || first} accessibilityLabel="Move up">↑</Button>

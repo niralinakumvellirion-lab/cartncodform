@@ -203,3 +203,52 @@ describe('phase 127: link and Instagram', () => {
     expect(await screen.findByRole('dialog', { name: 'Paste a reel link' })).toBeInTheDocument();
   });
 });
+
+describe('phase 128: previews', () => {
+  test('Watch opens the player with the video and tagged products', async () => {
+    show();
+    await screen.findByText('Linen kurta');
+    fireEvent.click(screen.getByRole('button', { name: 'Watch' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Preview' });
+    const video = within(dialog).getByTestId('reel-preview-stage').querySelector('video');
+    expect(video.getAttribute('src')).toBe('https://cdn/v.mp4');
+    expect(within(dialog).getAllByText('Linen kurta').length).toBeGreaterThan(0);
+    expect(within(dialog).getByRole('button', { name: 'Add to cart' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('an Instagram link reel plays in Instagram’s player', async () => {
+    apiGet.mockResolvedValue({ ...LIST, reels: [{ ...REEL, source: 'embed', videoUrl: '', embedUrl: 'https://www.instagram.com/reel/ABCDE12/embed/' }] });
+    show();
+    await screen.findByText('Linen kurta');
+    fireEvent.click(screen.getByRole('button', { name: 'Watch this reel' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Preview' });
+    expect(within(dialog).getByTitle('Instagram reel').getAttribute('src')).toBe('https://www.instagram.com/reel/ABCDE12/embed/');
+  });
+
+  test('phone preview follows layout, title and on/off before saving', async () => {
+    show();
+    await screen.findByText('Linen kurta');
+    const phone = screen.getByTestId('section-preview');
+    expect(within(phone).getByText('Watch & shop')).toBeInTheDocument();
+    expect(within(phone).getByRole('button', { name: 'Preview: New drop' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Title above the reels'), { target: { value: 'Shop the look' } });
+    expect(within(phone).getByText('Shop the look')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Carousel'));
+    expect(within(phone).getByRole('button', { name: 'Preview: New drop' }).style.width).toBe('96px');
+    fireEvent.click(screen.getByLabelText('Show reels on my store'));
+    expect(within(phone).getByText(/Reels are switched off/)).toBeInTheDocument();
+    expect(apiSend).not.toHaveBeenCalled();
+    fireEvent.click(within(phone).getByRole('button', { name: 'Preview: New drop' }));
+    expect(await screen.findByRole('dialog', { name: 'Preview' })).toBeInTheDocument();
+  });
+
+  test('hidden or processing reels are left out; samples shown when none', async () => {
+    apiGet.mockResolvedValue({ ...LIST, reels: [{ ...REEL, enabled: false }, { ...REEL, id: 'r3', status: 'processing', caption: 'Wait' }] });
+    show();
+    await screen.findAllByText('Linen kurta');
+    const phone = screen.getByTestId('section-preview');
+    expect(within(phone).queryByRole('button', { name: 'Preview: New drop' })).toBeNull();
+    expect(within(phone).getByText('Reel 1')).toBeInTheDocument();
+    expect(screen.getByText(/Sample reels/)).toBeInTheDocument();
+  });
+});
