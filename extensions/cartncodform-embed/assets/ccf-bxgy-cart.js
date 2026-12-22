@@ -1108,6 +1108,9 @@
     } catch (e) {}
     // Free items added by this panel do not reopen it.
     if (res && res.properties && res.properties._ccf_free) return;
+    // Phase 138: a tier's free gift goes in 1.2 s after the shopper's own add. It shows in the list; it never opens the panel.
+    var added = res ? res.items || [res] : [];
+    if (added.length && added.every(isGiftLine)) { if (state.offer) refresh(); return; }
     setTimeout(function () { start(pid, true); }, 150);
   }
 

@@ -1215,6 +1215,7 @@
             }).then(function (r) {
               if (r && r.ok) {
                 try { document.dispatchEvent(new CustomEvent('ccf:gift-added', { detail: { variantId: giftId } })); } catch (e) {}
+                if (window.CCFThemeCart) window.CCFThemeCart.refresh(); // Phase 138: cart count and drawer
               }
             });
           })
