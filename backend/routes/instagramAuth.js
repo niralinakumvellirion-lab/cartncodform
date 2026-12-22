@@ -1,8 +1,10 @@
 'use strict';
 
 /**
- * Instagram Login callback (phase 127): GET /api/instagram/callback?code=..&state=..
- * Opened in a pop-up window from the admin. The signed state names the shop (utils/reelSources.verifyState).
+ * Connect Instagram callback (phase 127; Meta's Unified Login since phase 132):
+ * GET /api/instagram/callback?code=..&state=..  or  ?error=access_denied when the seller cancels.
+ * Opened in a pop-up window from the admin. The shop comes only from the signed state
+ * (utils/reelSources.verifyState): no valid state, nothing is saved.
  * Shows a small page that tells the admin window and closes itself.
  */
 
@@ -24,17 +26,23 @@ function page(res, ok, text) {
 }
 
 router.get('/callback', async (req, res) => {
+  // Cancelled: Meta may leave the state out, so this comes first.
+  if (req.query.error) return page(res, false, 'Instagram was not connected. Close this window and try again.');
   const shop = verifyState(req.query.state, instagram.stateSecret());
   if (!shop) return page(res, false, 'This link has expired. Close this window and click Connect Instagram again.');
-  if (req.query.error || !req.query.code) {
+  if (typeof req.query.code !== 'string' || !req.query.code) {
     return page(res, false, 'Instagram was not connected. Close this window and try again.');
   }
   if (!instagram.config().configured) return page(res, false, 'Instagram is not set up yet.');
   try {
-    const data = await instagram.exchangeCode(String(req.query.code).replace(/#_$/, ''));
+    const data = await instagram.exchangeCode(req.query.code);
     await instagram.saveAccount(shop, data);
-    return page(res, true, `Connected${data.username ? ` as @${data.username}` : ''}. You can close this window.`);
+    const names = data.accounts.map((a) => a.username && `@${a.username}`).filter(Boolean).join(', ');
+    return page(res, true, `Connected${names ? ` as ${names}` : ''}. You can close this window.`);
   } catch (err) {
+    if (err && err.noAccount) {
+      return page(res, false, 'No Instagram account was shared. Click Connect Instagram again and choose your account.');
+    }
     console.error('[instagram] connect failed:', err && err.message);
     return page(res, false, 'Could not connect Instagram. Make sure it is a Business or Creator account, then try again.');
   }

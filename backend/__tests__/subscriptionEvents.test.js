@@ -44,6 +44,7 @@ jest.mock('../models/ShopWeights');
 jest.mock('../models/Signal');
 jest.mock('../models/SignalConfig');
 jest.mock('../models/ComplianceRequest');
+jest.mock('../models/InstagramAccount');
 
 jest.mock('../utils/billing', () => ({
   PLAN_PRICE: 9.99,
@@ -567,6 +568,19 @@ describe('webhooks: app/uninstalled → "uninstalled" event', () => {
     expect(res.status).toBe(200);
     expect((await res.json()).received).toBe(true);
     expect(Store.findOneAndUpdate).toHaveBeenCalled();
+  });
+});
+
+describe('webhooks: app/uninstalled → Instagram account (phase 132)', () => {
+  beforeEach(setupWebhookMocks);
+
+  test('is deleted for this shop; a failed delete still records the uninstall', async () => {
+    const InstagramAccount = require('../models/InstagramAccount');
+    InstagramAccount.deleteOne.mockRejectedValue(new Error('DB down'));
+    const res = await postWebhook('app-uninstalled', 'app/uninstalled', { shop: SHOP });
+    expect(res.status).toBe(200);
+    expect(InstagramAccount.deleteOne).toHaveBeenCalledWith({ shopDomain: SHOP });
+    expect(SubscriptionEvent.create.mock.calls[0][0].eventType).toBe('uninstalled');
   });
 });
 

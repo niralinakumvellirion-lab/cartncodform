@@ -204,6 +204,72 @@ describe('phase 127: link and Instagram', () => {
   });
 });
 
+describe('phase 132: Connect Instagram', () => {
+  const media = (id, caption) => ({ id, caption, thumbnail: '', imported: false });
+  async function openInstagram() {
+    show();
+    await screen.findByText('Linen kurta');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add reel' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'From my Instagram' }));
+    return screen.findByRole('dialog', { name: 'Add reels from Instagram' });
+  }
+
+  test('one shared account: its name, no account list', async () => {
+    apiGet.mockImplementation((path) => {
+      if (path.endsWith('/instagram')) return Promise.resolve({ configured: true, connected: true, username: 'mystore', accounts: [{ id: '99', username: 'mystore' }] });
+      if (path.includes('/instagram/media')) return Promise.resolve({ items: [media('11', 'Diwali drop')], after: null });
+      return Promise.resolve(LIST);
+    });
+    const dialog = await openInstagram();
+    expect(await within(dialog).findByText('@mystore')).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Instagram account')).toBeNull();
+  });
+
+  test('several shared accounts: choosing one lists its reels, and Load more stays on it', async () => {
+    apiGet.mockImplementation((path) => {
+      if (path.endsWith('/instagram')) return Promise.resolve({ configured: true, connected: true, username: 'mystore', accounts: [{ id: '99', username: 'mystore' }, { id: '100', username: 'mystore.kids' }] });
+      if (path.endsWith('/media?after=CUR&account=100')) return Promise.resolve({ items: [media('22', 'Kids two')], after: null });
+      if (path.endsWith('/media?account=100')) return Promise.resolve({ items: [media('21', 'Kids one')], after: 'CUR' });
+      if (path.endsWith('/media')) return Promise.resolve({ items: [media('11', 'Diwali drop')], after: null });
+      return Promise.resolve(LIST);
+    });
+    const dialog = await openInstagram();
+    expect(await within(dialog).findByText('Diwali drop')).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText('Instagram account'), { target: { value: '100' } });
+    expect(await within(dialog).findByText('Kids one')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Diwali drop')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Load more' }));
+    expect(await within(dialog).findByText('Kids two')).toBeInTheDocument();
+    expect(within(dialog).getByText('Kids one')).toBeInTheDocument();
+  });
+
+  test('a network error while adding keeps the picked reels on screen', async () => {
+    apiGet.mockImplementation((path) => {
+      if (path.endsWith('/instagram')) return Promise.resolve({ configured: true, connected: true, username: 'mystore', accounts: [{ id: '99', username: 'mystore' }] });
+      if (path.includes('/instagram/media')) return Promise.resolve({ items: [media('11', 'Diwali drop')], after: null });
+      return Promise.resolve(LIST);
+    });
+    apiSend.mockRejectedValue(new Error('We could not reach ShopiReachBoost. Check your connection and try again.'));
+    const dialog = await openInstagram();
+    fireEvent.click(await within(dialog).findByLabelText('Add'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add 1 reel' }));
+    expect(await within(dialog).findByText(/Check your connection/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Add 1 reel' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Connect Instagram' })).toBeNull();
+  });
+
+  test('a lost connection brings Connect Instagram back', async () => {
+    apiGet.mockImplementation((path) => {
+      if (path.endsWith('/instagram')) return Promise.resolve({ configured: true, connected: true, username: 'mystore', accounts: [{ id: '99', username: 'mystore' }] });
+      if (path.includes('/instagram/media')) return Promise.reject(new Error('Your Instagram connection expired. Connect it again.'));
+      return Promise.resolve(LIST);
+    });
+    const dialog = await openInstagram();
+    expect(await within(dialog).findByRole('button', { name: 'Connect Instagram' })).toBeInTheDocument();
+    expect(within(dialog).getByText(/connection expired/)).toBeInTheDocument();
+  });
+});
+
 describe('phase 128: previews', () => {
   test('Watch opens the player with the video and tagged products', async () => {
     show();

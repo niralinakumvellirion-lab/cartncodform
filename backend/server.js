@@ -174,7 +174,7 @@ app.use('/api/fake-order-check', require('./routes/fakeOrderCheck')); // Phase 1
 app.use('/api/feature-status', require('./routes/featureStatus')); // Phase 123: Features page On/Off
 app.use('/api/play-win', require('./routes/playWin'));
 app.use('/api/reels', require('./routes/reels')); // Phase 126: shoppable reels
-app.use('/api/instagram', require('./routes/instagramAuth')); // Phase 127: Instagram Login callback
+app.use('/api/instagram', require('./routes/instagramAuth')); // Phase 127: Connect Instagram callback
 // requireAuth-protected admin endpoint (Phase 2 attribution activity) — no
 // rate limiter, matching /api/profiles and /api/discounts above: those
 // limiters are reserved for the public, unauthenticated storefront routes.
