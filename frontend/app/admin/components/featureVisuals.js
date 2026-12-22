@@ -1058,11 +1058,12 @@ S.reels = [
     </div>`,
 
   // 3. Shoppers watch and buy: the store row, the full-screen reel, Add to cart.
-  () => `<div class="ph" style="left:105px;top:-44px;transform:scale(.88);transform-origin:top center">
+  () => `<div class="ph" style="left:105px;top:4px;transform:scale(.72);transform-origin:top center">
       <div class="scr" style="background:#000">
         ${REELTILE('left:0;top:0;right:0;bottom:0;border-radius:0;box-shadow:none', 2, '')}
-        <span style="position:absolute;left:10px;right:10px;top:12px;height:2px;border-radius:2px;background:rgba(255,255,255,.4)"><i style="display:block;width:62%;height:100%;background:#fff;border-radius:2px"></i></span>
-        <span style="position:absolute;right:9px;top:22px;color:#fff;font-size:11px">✕</span>
+        <span style="position:absolute;left:10px;right:10px;top:24px;height:2px;border-radius:2px;background:rgba(255,255,255,.4)"><i style="display:block;width:62%;height:100%;background:#fff;border-radius:2px"></i></span>
+        <span style="position:absolute;left:50%;top:5px;width:44px;height:12px;margin-left:-22px;border-radius:8px;background:#141414"></span>
+        <span style="position:absolute;right:10px;top:32px;color:#fff;font-size:11px">✕</span>
         <div style="position:absolute;left:10px;top:150px;color:#fff;font-size:9px;font-weight:650;text-shadow:0 1px 3px rgba(0,0,0,.5)">Festive edit ✨</div>
         <div class="qu" style="position:absolute;left:7px;right:7px;bottom:10px;background:#fff;border-radius:10px;padding:7px;box-shadow:0 8px 20px rgba(0,0,0,.3)">
           <div class="row g6">${KURTA(30, 30, 6)}<div style="flex:1;min-width:0"><b class="t10">Linen kurta</b><div class="t10">₹1,499 <s class="m t9">₹1,999</s></div></div></div>
@@ -1071,7 +1072,7 @@ S.reels = [
         </div>
       </div>
     </div>
-    ${CUR(171, 181, 50, 30, 0.6)}
+    ${CUR(171, 187, 50, 30, 0.6)}
     <div class="w qs d1" style="left:12px;top:22px;width:96px;padding:8px 9px"><div class="m t9">Reel views</div><div class="num">1,284</div><div class="t9 ok">▲ 18% this week</div></div>
     <div class="w qs d3" style="left:12px;top:104px;width:96px;padding:8px 9px"><div class="m t9">Added to cart</div><div class="num">86</div><div class="t9 m">from reels</div></div>
     <div class="toastv qs d5" style="left:240px;top:28px;width:112px;white-space:nowrap"><span class="ai2" style="background:#29845A">✓</span><div><b>Added to cart</b><div class="m">Size M</div></div></div>
