@@ -9,19 +9,26 @@ import { GROUPS, ALL_APPS } from './content';
 // replaces. What each one does opens in a sheet: from the "See what each app does" button, or from any app
 // itself, which opens the sheet at that app.
 //
-// 20 apps fill the grid five across, so on desktop the button sits in the header, where it adds no height.
-// Three across (tablet) leaves one cell, which the button fills. On a phone it is under the list.
+// 21 apps fill the grid seven across on desktop and three across on tablet, so no row ends short. The button
+// sits beside the heading, where it adds no height. Under 800 px both do not fit on two lines, so there it is
+// under the list.
 
 const slug = (name) => `app-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
-function Replaces({ app }) {
+function Replaces({ app, tile }) {
   const [article, ...rest] = app.replaces.split(' ');
   return (
     <>
-      Replaces {article} <span className="text-stone-600 line-through decoration-stone-300">{rest.join(' ')}</span>
+      Replaces {article}{' '}
+      {/* the narrow desktop tile gives the app its own line, so "app" is never left alone on one */}
+      <span className={`text-stone-600 line-through decoration-stone-300 ${tile ? 'lg:block lg:text-balance' : ''}`}>{rest.join(' ')}</span>
     </>
   );
 }
+
+// A name that never breaks inside a word with a hyphen ("win-back").
+const wholeWords = (name) =>
+  name.split(/(\S+-\S+)/).map((part, i) => (i % 2 ? <span key={part} className="whitespace-nowrap">{part}</span> : part));
 
 export default function AppsDirectory({ title }) {
   const sheet = useRef(null);
@@ -43,10 +50,10 @@ export default function AppsDirectory({ title }) {
 
   return (
     <>
-      <div className="lg:flex lg:items-end lg:justify-between lg:gap-12">
+      <div className="min-[800px]:flex min-[800px]:items-end min-[800px]:justify-between min-[800px]:gap-6 lg:gap-12">
         {title}
-        <div className="hidden lg:block lg:max-w-[420px]">
-          <ul className="flex flex-wrap justify-end gap-x-5 gap-y-2 text-[13px] text-stone-600">
+        <div className="hidden shrink-0 min-[800px]:block lg:max-w-[420px] lg:shrink">
+          <ul className="hidden flex-wrap justify-end gap-x-5 gap-y-2 text-[13px] text-stone-600 lg:flex">
             {GROUPS.map((g) => (
               <li key={g.key} className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full" style={{ background: g.color }} />
@@ -57,7 +64,7 @@ export default function AppsDirectory({ title }) {
           <button
             type="button"
             onClick={() => open(null)}
-            className="ml-auto mt-4 flex items-center gap-2 text-[15px] font-semibold text-[#0B0B12] underline-offset-4 hover:underline"
+            className="ml-auto flex items-center gap-2 whitespace-nowrap text-[15px] font-semibold text-[#0B0B12] underline-offset-4 hover:underline lg:mt-4"
           >
             See what each app does
             <Icon name="arrow" className="h-4 w-4" />
@@ -66,34 +73,24 @@ export default function AppsDirectory({ title }) {
       </div>
 
       {/* Desktop and tablet: one tile per app */}
-      <ul data-apps-grid="" className="mt-10 hidden overflow-hidden rounded-2xl border border-stone-200 bg-stone-200 sm:grid sm:grid-cols-3 sm:gap-px lg:mt-12 lg:grid-cols-5">
+      <ul data-apps-grid="" className="mt-10 hidden overflow-hidden rounded-2xl border border-stone-200 bg-stone-200 sm:grid sm:grid-cols-3 sm:gap-px lg:grid-cols-7">
         {ALL_APPS.map((a) => (
           <li key={a.name} className="bg-white">
             <button
               type="button"
               onClick={() => open(a.name)}
-              className="flex h-full w-full flex-col p-5 text-left transition-colors hover:bg-stone-50"
+              className="flex h-full w-full flex-col p-5 text-left transition-colors hover:bg-stone-50 lg:px-3.5 lg:py-4 xl:px-5"
             >
-              <span className="flex items-center gap-3">
+              <span className="flex items-center gap-3 lg:flex-col lg:items-start lg:gap-2.5">
                 <AppIcon app={a} size={34} />
-                <span className="text-[15px] font-semibold leading-snug text-[#0B0B12]">{a.name}</span>
+                <span className="text-balance text-[15px] font-semibold leading-snug text-[#0B0B12]">{wholeWords(a.name)}</span>
               </span>
-              <span className="mt-auto block pt-4 text-[12px] text-stone-400">
-                <Replaces app={a} />
+              <span className="mt-auto block pt-4 text-[12px] text-stone-400 lg:pt-3 lg:leading-[1.35]">
+                <Replaces app={a} tile />
               </span>
             </button>
           </li>
         ))}
-        <li data-apps-more="" className="bg-white lg:hidden">
-          <button
-            type="button"
-            onClick={() => open(null)}
-            className="flex h-full w-full items-center justify-between gap-3 p-5 text-left text-[15px] font-semibold leading-snug text-[#0B0B12] transition-colors hover:bg-stone-50"
-          >
-            See what each app does
-            <Icon name="arrow" className="h-5 w-5 shrink-0" />
-          </button>
-        </li>
       </ul>
 
       {/* Phone: one line per app, by group */}
@@ -121,7 +118,7 @@ export default function AppsDirectory({ title }) {
       <button
         type="button"
         onClick={() => open(null)}
-        className="mt-6 inline-flex h-11 items-center gap-2 rounded-full border border-stone-300 px-5 text-[14px] font-medium text-[#0B0B12] transition-colors hover:bg-stone-50 sm:hidden"
+        className="mt-6 inline-flex h-11 items-center gap-2 rounded-full border border-stone-300 px-5 text-[14px] font-medium text-[#0B0B12] transition-colors hover:bg-stone-50 min-[800px]:hidden"
       >
         See what each app does
         <Icon name="arrow" className="h-4 w-4" />
