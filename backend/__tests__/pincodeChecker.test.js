@@ -408,7 +408,7 @@ describe('routes', () => {
       await turnOn();
     });
 
-    async function openForm() {
+    async function openForm({ makesCode = true } = {}) {
       const { JSDOM, VirtualConsole } = require('jsdom');
       const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Kurta', price: '1499', quantity: '1', variantId: '44' });
       const html = await (await fetch(`${base}/apps/cartncodform/cod-form?${q}`)).text();
@@ -419,6 +419,9 @@ describe('routes', () => {
         url: `https://${SHOP}/`,
         virtualConsole: new VirtualConsole(),
         beforeParse(w) {
+          // W6g: a phone makes the code itself; a browser without crypto still gets it from the server.
+          const crypto = makesCode ? { getRandomValues: (b) => require('crypto').webcrypto.getRandomValues(b) } : undefined;
+          Object.defineProperty(w, 'crypto', { configurable: true, value: crypto });
           w.fetch = async (url, o) => {
             const path = String(url).replace('/apps/cartncodform/', '');
             const res = await store(path, JSON.parse(o.body));
@@ -443,16 +446,22 @@ describe('routes', () => {
     }
     const shown = (f) => ({ rest: !f.$('ccf-rest').hidden, verified: !f.$('ccf-otp-done').hidden });
 
-    test('verified number, then a refused pincode: still verified, and the order goes through with another one', async () => {
+    test.each([
+      ['the phone makes the code', true],
+      ['the server makes the code', false],
+    ])('verified number, then a refused pincode: still verified, and the order goes through with another one (%s)', async (_, makesCode) => {
       await SavedAddress.create({ shopDomain: SHOP, phone: otp.otpPhone(PHONE), name: 'Asha', address: '12 MG Road', city: 'Guwahati', pincode: '781001' });
-      const f = await openForm();
+      const f = await openForm({ makesCode });
       expect(shown(f)).toEqual({ rest: false, verified: false });
       expect(f.$('ccf-rest').contains(f.$('ccf-pincode'))).toBe(true); // the pincode waits behind the phone step
 
       f.type('ccf-phone', PHONE);
-      await f.until(() => f.of('otp/start').length === 1);
+      if (!makesCode) await f.until(() => f.of('otp/start').length === 1 && f.$('ccf-otp-send').href.startsWith('https://wa.me/'));
+      expect(f.of('otp/start')).toHaveLength(makesCode ? 0 : 1); // the phone's own code goes to the server only at the tap
+      const text = new URL(f.$('ccf-otp-send').href).searchParams.get('text'); // what the shopper sends
       f.$('ccf-otp-send').click();
-      await otp.matchInbound({ shopDomain: SHOP, from: '+919825031847', text: f.of('otp/start')[0].answer.text, msgId: 'wamid.PIN1' });
+      await f.until(() => f.of('otp/start').length === 1);
+      await otp.matchInbound({ shopDomain: SHOP, from: '+919825031847', text, msgId: 'wamid.PIN1' });
       await f.until(() => shown(f).verified);
       expect(shown(f)).toEqual({ rest: true, verified: true });
 
