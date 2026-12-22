@@ -119,10 +119,10 @@ function AppFolder() {
         <span className="text-[13px] font-medium text-white/80">ShopiReachBoost</span>
         <span className="ml-auto text-[12px] text-white/45">{LIVE_APPS.length} apps</span>
       </div>
-      <ul className="mt-4 grid grid-cols-6 gap-2.5">
+      <ul className="mt-4 grid grid-cols-7 gap-2.5">
         {ALL_APPS.map((a) => (
           <li key={a.name} className={a.soon ? 'opacity-35' : ''} title={a.name}>
-            <AppIcon app={a} size={42} solid />
+            <AppIcon app={a} size={34} solid />
             <span className="sr-only">{a.name}</span>
           </li>
         ))}

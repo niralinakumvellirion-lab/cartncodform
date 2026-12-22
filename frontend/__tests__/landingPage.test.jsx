@@ -62,6 +62,8 @@ const EVIDENCE = {
   'Play and win': ['backend/utils/playWin.js'],
   'Size finder': ['backend/utils/sizeFinder.js'],
   'Photo reviews': ['backend/routes/reviews.js'],
+  'Pincode checker': ['backend/utils/pincodeChecker.js', 'backend/routes/pincodeCheckerProxy.js', 'extensions/cartncodform-embed/blocks/pincode-checker.liquid', 'extensions/cartncodform-embed/assets/ccf-pincode.js'],
+  'Shoppable reels': ['backend/routes/reels.js', 'backend/routes/reelsProxy.js', 'extensions/cartncodform-embed/blocks/reels.liquid', 'extensions/cartncodform-embed/assets/ccf-reels.js'],
   'Back in stock and price drop': ['extensions/cartncodform-embed/blocks/back-in-stock.liquid', 'extensions/cartncodform-embed/blocks/price-drop.liquid'],
   'Shopper timeline': ['frontend/app/admin/screens/CustomerDetail.jsx', 'backend/utils/firstTouch.js', 'backend/services/moneySummary.js'],
 };
@@ -435,8 +437,11 @@ describe('apps in one', () => {
   it('each app says which separate app it replaces', () => {
     ALL_APPS.forEach((a) => expect(a.replaces).toMatch(/^an? .+ app$/));
     const grid = render(<AppsSection />).container;
-    const tiles = [...grid.querySelectorAll('[data-apps-grid] > li')];
+    const tiles = [...grid.querySelectorAll('[data-apps-grid] > li:not([data-apps-more])')];
     expect(tiles).toHaveLength(ALL_APPS.length);
+    // no empty cell: five across on desktop, three across with the button on tablet (phase LP3)
+    expect(tiles.length % 5).toBe(0);
+    expect(grid.querySelectorAll('[data-apps-grid] > li').length % 3).toBe(0);
     tiles.forEach((t, i) => {
       expect(t.textContent).toContain(ALL_APPS[i].name);
       expect(t.textContent).toContain('Replaces');
@@ -446,7 +451,7 @@ describe('apps in one', () => {
   });
 
   it('the tiles leave out what each app does, so the card fits one screen; the sheet has it', () => {
-    const { container, getByText } = render(<AppsSection />);
+    const { container, getAllByText } = render(<AppsSection />);
     const tiles = container.querySelector('[data-apps-grid]');
     const sheet = container.querySelector('dialog');
     ALL_APPS.forEach((a) => {
@@ -456,7 +461,7 @@ describe('apps in one', () => {
     // the sheet scrolls itself: Lenis leaves it alone
     expect(sheet.hasAttribute('data-lenis-prevent')).toBe(true);
     expect(sheet.hasAttribute('open')).toBe(false);
-    act(() => getByText('See what each app does').click());
+    act(() => getAllByText('See what each app does')[0].click());
     expect(sheet.hasAttribute('open')).toBe(true);
     act(() => sheet.querySelector('[aria-label="Close"]').click());
     expect(sheet.hasAttribute('open')).toBe(false);
