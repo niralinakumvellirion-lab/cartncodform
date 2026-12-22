@@ -412,7 +412,7 @@ export default function ReelsScreen({ shop }) {
               <Button variant="primary" onClick={saveConfig} loading={savingConfig} disabled={!configChanged}>Save</Button>
             </InlineStack>
           </BlockStack>
-          <SectionPreview reels={reels} config={config} onOpen={setPreviewId} />
+          <SectionPreview reels={reels} config={config} onOpen={setPreviewId} shop={shop} />
           </InlineGrid>
         </Card>
 
