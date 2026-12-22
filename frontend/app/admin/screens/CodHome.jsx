@@ -52,6 +52,25 @@ export default function CodHome({ shop }) {
       })
       .catch(() => { setCodOn(!next); setCodSwitchMsg('Could not save. Please try again.'); });
   }
+  // Phase 142: every feature row has its switch next to Edit. A switch saves the feature's own settings with
+  // only On/Off changed (same route as its page), then reloads the row.
+  const [rowMsg, setRowMsg] = useState(null); // { row, ok, text }
+  const [busyRow, setBusyRow] = useState('');
+  function toggleFeature(row, name, url, body, reload) {
+    setBusyRow(row);
+    setRowMsg(null);
+    Promise.resolve()
+      .then(() => apiSend(url, 'PUT', body))
+      .then(() => {
+        setBusyRow('');
+        setRowMsg({ row, ok: true, text: `${name} is ${body.enabled ? 'on' : 'off'}.` });
+        reload();
+      })
+      .catch((err) => {
+        setBusyRow('');
+        setRowMsg({ row, ok: false, text: (err && err.message) || 'Could not save. Please try again.' });
+      });
+  }
   // Loaded once: tells the row whether the offer is locked (Free plan), and is handed to the offer page itself.
   const [offer, setOffer] = useState(null);
 
@@ -233,7 +252,6 @@ export default function CodHome({ shop }) {
               </span>
               <span className="cod-rowsummary">{codOn === false ? 'Off · customers don\u2019t see the COD button' : liveSeen ? `Live · seen ${seenLabel(liveSeen)} · theme editor or Canvas` : 'Not live yet · add it with your theme editor or Canvas (Sidekick)'}</span>
             </span>
-            <span className="cod-rowaction">{open === 'button' ? 'Close' : 'Edit'}</span>
           </button>
           {codOn === null ? null : (
             <button
@@ -246,6 +264,7 @@ export default function CodHome({ shop }) {
               onClick={toggleCod}
             ><span /></button>
           )}
+          <button type="button" className="cod-rowaction" aria-label="Edit COD button on your store" onClick={() => setOpen(open === 'button' ? '' : 'button')}>{open === 'button' ? 'Close' : 'Edit'}</button>
           </div>
           {codSwitchMsg ? <p className="cod-switchmsg" role="status">{codSwitchMsg}</p> : null}
           {open === 'button' && (
@@ -255,6 +274,7 @@ export default function CodHome({ shop }) {
           )}
         </div>
         <div className="cod-row">
+          <div className="cod-rowline">
           <button type="button" className="cod-rowhead" aria-label="COD form design" onClick={() => setView('design')}>
             <span className="cod-icon" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>
@@ -263,10 +283,14 @@ export default function CodHome({ shop }) {
               <span className="cod-rowtitle">COD form design</span>
               <span className="cod-rowsummary">Words, colours and fields of the form, and the COD button&apos;s text and colour</span>
             </span>
-            <span className="cod-rowaction">Edit</span>
           </button>
+          <span className="cod-switch-gap" aria-hidden="true" />
+          <button type="button" className="cod-rowaction" aria-label="Edit COD form design" onClick={() => setView('design')}>Edit</button>
+          </div>
+          {rowMsg && rowMsg.row === 'design' ? <p className={`cod-switchmsg${rowMsg.ok ? '' : ' is-bad'}`} role={rowMsg.ok ? 'status' : 'alert'}>{rowMsg.text}</p> : null}
         </div>
         <div className="cod-row">
+          <div className="cod-rowline">
           <button type="button" className="cod-rowhead" aria-label="Prepaid offer" onClick={() => setView('prepaid')}>
             <span className="cod-icon" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" /><path d="M6 15h4" /></svg>
@@ -279,10 +303,15 @@ export default function CodHome({ shop }) {
               </span>
               <span className="cod-rowsummary">{offerSummary}</span>
             </span>
-            <span className="cod-rowaction">{locked ? 'View' : 'Edit'}</span>
           </button>
+          <button type="button" role="switch" aria-checked={!!(s && s.enabled && !locked)} aria-label="Prepaid offer on or off"
+            className={`cod-switch${(!!(s && s.enabled && !locked)) ? ' is-on' : ''}`} disabled={!s || !!locked || busyRow === 'prepaid'} onClick={() => toggleFeature('prepaid', 'Prepaid offer', `/api/prepaid-offer/${encodeURIComponent(shop)}`, { ...s, enabled: !s.enabled, value: Number(s.value), maxDiscount: Number(s.maxDiscount), minOrder: Number(s.minOrder) }, loadOffer)}><span /></button>
+          <button type="button" className="cod-rowaction" aria-label="Edit Prepaid offer" onClick={() => setView('prepaid')}>{locked ? 'View' : 'Edit'}</button>
+          </div>
+          {rowMsg && rowMsg.row === 'prepaid' ? <p className={`cod-switchmsg${rowMsg.ok ? '' : ' is-bad'}`} role={rowMsg.ok ? 'status' : 'alert'}>{rowMsg.text}</p> : null}
         </div>
         <div className="cod-row">
+          <div className="cod-rowline">
           <button type="button" className="cod-rowhead" aria-label="Partial COD" onClick={() => setView('partial')}>
             <span className="cod-icon" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 3v9l6.4 6.4" /></svg>
@@ -295,10 +324,15 @@ export default function CodHome({ shop }) {
               </span>
               <span className="cod-rowsummary">{partialSummary}</span>
             </span>
-            <span className="cod-rowaction">{partialLocked ? 'View' : 'Edit'}</span>
           </button>
+          <button type="button" role="switch" aria-checked={!!(ps && ps.enabled && !partialLocked)} aria-label="Partial COD on or off"
+            className={`cod-switch${(!!(ps && ps.enabled && !partialLocked)) ? ' is-on' : ''}`} disabled={!ps || partialLocked || busyRow === 'partial'} onClick={() => toggleFeature('partial', 'Partial COD', `/api/partial-cod/${encodeURIComponent(shop)}`, { enabled: !ps.enabled, advanceType: ps.advanceType, value: Number(ps.value), maxAdvance: Number(ps.maxAdvance) || 0, mustAbove: Number(ps.mustAbove) || 0 }, loadPartial)}><span /></button>
+          <button type="button" className="cod-rowaction" aria-label="Edit Partial COD" onClick={() => setView('partial')}>{partialLocked ? 'View' : 'Edit'}</button>
+          </div>
+          {rowMsg && rowMsg.row === 'partial' ? <p className={`cod-switchmsg${rowMsg.ok ? '' : ' is-bad'}`} role={rowMsg.ok ? 'status' : 'alert'}>{rowMsg.text}</p> : null}
         </div>
         {otpInfo && otpInfo.available !== false && <div className="cod-row">
+          <div className="cod-rowline">
           <button type="button" className="cod-rowhead" aria-label="Phone OTP and saved address" onClick={() => setView('otp')}>
             <span className="cod-icon" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M10.5 18h3" /><path d="M9.5 10.5l1.8 1.8 3.4-3.6" /></svg>
@@ -311,10 +345,15 @@ export default function CodHome({ shop }) {
               </span>
               <span className="cod-rowsummary">{otpSummary}</span>
             </span>
-            <span className="cod-rowaction">{otpLocked ? 'View' : 'Edit'}</span>
           </button>
+          <button type="button" role="switch" aria-checked={!!(os && os.enabled && !otpLocked)} aria-label="Phone OTP on or off"
+            className={`cod-switch${(!!(os && os.enabled && !otpLocked)) ? ' is-on' : ''}`} disabled={!os || otpLocked || busyRow === 'otp'} onClick={() => toggleFeature('otp', 'Phone OTP', `/api/cod-otp/${encodeURIComponent(shop)}`, { enabled: !os.enabled, mode: os.mode, above: Number(os.above) }, loadOtp)}><span /></button>
+          <button type="button" className="cod-rowaction" aria-label="Edit Phone OTP and saved address" onClick={() => setView('otp')}>{otpLocked ? 'View' : 'Edit'}</button>
+          </div>
+          {rowMsg && rowMsg.row === 'otp' ? <p className={`cod-switchmsg${rowMsg.ok ? '' : ' is-bad'}`} role={rowMsg.ok ? 'status' : 'alert'}>{rowMsg.text}</p> : null}
         </div>}
         <div className="cod-row">
+          <div className="cod-rowline">
           <button type="button" className="cod-rowhead" aria-label="Fake order check" onClick={() => setView('fake')}>
             <span className="cod-icon" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z" /><path d="M12 8v5" /><path d="M12 16.5v.01" /></svg>
@@ -326,8 +365,12 @@ export default function CodHome({ shop }) {
               </span>
               <span className="cod-rowsummary">{fakeSummary}</span>
             </span>
-            <span className="cod-rowaction">Edit</span>
           </button>
+          <button type="button" role="switch" aria-checked={!!(fs && fs.enabled)} aria-label="Fake order check on or off"
+            className={`cod-switch${(!!(fs && fs.enabled)) ? ' is-on' : ''}`} disabled={!fs || busyRow === 'fake'} onClick={() => toggleFeature('fake', 'Fake order check', `/api/fake-order-check/${encodeURIComponent(shop)}`, { enabled: !fs.enabled, action: fs.action }, loadFake)}><span /></button>
+          <button type="button" className="cod-rowaction" aria-label="Edit Fake order check" onClick={() => setView('fake')}>Edit</button>
+          </div>
+          {rowMsg && rowMsg.row === 'fake' ? <p className={`cod-switchmsg${rowMsg.ok ? '' : ' is-bad'}`} role={rowMsg.ok ? 'status' : 'alert'}>{rowMsg.text}</p> : null}
         </div>
       </section>
 
@@ -381,6 +424,11 @@ const CSS = `
 .cod-switch:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
 .cod-switchmsg{margin:-6px 16px 10px 64px;font-size:12px;color:#616161}
 .cod-badge.is-off{background:#E3E3E3;color:#4A4A4A}
+.cod-rowline .cod-rowaction{border:0;cursor:pointer;font-family:inherit;margin-left:8px}
+.cod-rowline .cod-rowaction:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
+.cod-switch:disabled{opacity:.45;cursor:default}
+.cod-switch-gap{width:36px;flex-shrink:0}
+.cod-switchmsg.is-bad{color:#8E1F0B}
 .cod-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:8px;background:#CDFEE1;color:#0C5132;font-size:12px;font-weight:550}
 .cod-lock{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:8px;background:#EBEBEB;color:#4A4A4A;font-size:12px;font-weight:550}
 @media (max-width:640px){
