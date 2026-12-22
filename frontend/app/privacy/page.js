@@ -172,10 +172,11 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong>Meta Platforms (WhatsApp Business Platform and Instagram)</strong> — used only
-              when a merchant connects their WhatsApp Business Account or Instagram account. For
-              WhatsApp, the shopper&apos;s WhatsApp number and the message content are sent to Meta to
-              deliver WhatsApp messages. For Instagram, we only read the merchant&apos;s own posts. See
-              sections 5 and 6.
+              when a merchant connects their WhatsApp Business Account or Instagram account, or pastes
+              an Instagram reel link. For WhatsApp, the shopper&apos;s WhatsApp number and the message
+              content are sent to Meta to deliver WhatsApp messages. For a connected Instagram account,
+              we only read the merchant&apos;s own posts. A pasted reel link plays in Instagram&apos;s own
+              player in the shopper&apos;s browser. See sections 5 and 6.
             </li>
             <li>
               <strong>Shopify</strong> — the platform through which merchants install the app and
@@ -229,7 +230,7 @@ export default function PrivacyPage() {
             We use data received from Meta only to provide the app&apos;s WhatsApp features to the
             merchant who connected it. We do not sell it, use it for advertising, or share it with
             anyone other than the service providers listed in section 4. Meta handles WhatsApp
-            messages under its own 
+            messages under its own{' '}
             <a
               href="https://www.facebook.com/privacy/policy/"
               className="text-brand hover:underline"
@@ -237,8 +238,8 @@ export default function PrivacyPage() {
               rel="noopener noreferrer"
             >
               Privacy Policy
-            </a> 
-            and the 
+            </a>{' '}
+            and the{' '}
             <a
               href="https://www.whatsapp.com/legal/business-policy/"
               className="text-brand hover:underline"
@@ -271,9 +272,10 @@ export default function PrivacyPage() {
 
         <Section title="6. Instagram (Meta)">
           <p>
-            A merchant can choose to connect their own Instagram Business or Creator account to
-            ShopiReachBoost AI through Meta&apos;s login, so they can show their reels in their store.
-            This section applies only to merchants who do so.
+            A merchant can show Instagram reels in their store in two ways: by connecting their own
+            Instagram Business or Creator account to ShopiReachBoost AI through Meta&apos;s login, or by
+            pasting a reel link. This section applies only to merchants who do so, and to their
+            shoppers.
           </p>
 
           <h3 className="text-base font-semibold text-gray-800 mt-4 mb-1">What we receive from Instagram</h3>
@@ -300,6 +302,24 @@ export default function PrivacyPage() {
             other than the service providers listed in section 4. To disconnect or delete it, see{' '}
             <a href="#meta-data-deletion" className="text-brand hover:underline">
               Disconnecting and deleting Meta data
+            </a>
+            .
+          </p>
+
+          <h3 className="text-base font-semibold text-gray-800 mt-4 mb-1">Pasted reel links</h3>
+          <p>
+            When a merchant pastes an Instagram reel link, we save the link and do not read anything
+            from Instagram. When a shopper opens that reel in the store, it plays in Instagram&apos;s own
+            player. The shopper&apos;s browser then connects to Instagram directly, so Instagram can
+            receive details such as their IP address and may set cookies. Instagram handles this data
+            under Meta&apos;s{' '}
+            <a
+              href="https://www.facebook.com/privacy/policy/"
+              className="text-brand hover:underline"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Privacy Policy
             </a>
             .
           </p>

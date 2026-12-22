@@ -3,8 +3,9 @@
  * Verifies metadata exports, required text content, and mailto link.
  */
 
+import { render } from '@testing-library/react';
 // Metadata is a plain export — no React rendering needed.
-import { metadata as privacyMeta } from '../app/privacy/page';
+import PrivacyPage, { metadata as privacyMeta } from '../app/privacy/page';
 import { metadata as termsMeta } from '../app/terms/page';
 import { metadata as supportMeta } from '../app/support/page';
 
@@ -263,5 +264,24 @@ describe('Privacy page: Instagram', () => {
     expect(part).toContain('token at once');
     expect(part).toContain('Connected apps');
     expect(text).toContain('href="#meta-data-deletion"');
+  });
+
+  // Backend routes/reels.js from-link saves the link only; ccf-reels.js opens it in an instagram.com iframe.
+  it('says pasted reel links play in Instagram\'s own player', () => {
+    const shown = render(<PrivacyPage />).container.textContent;
+    expect(shown).toContain('or pastes an Instagram reel link');
+    expect(shown).toContain('merchants who do so, and to their shoppers.');
+    expect(shown).toContain('we save the link and do not read anything from Instagram');
+    expect(shown).toContain('it plays in Instagram\'s own player');
+    expect(shown).toContain('their IP address and may set cookies');
+    const player = fs.readFileSync(path.join(__dirname, '../../extensions/cartncodform-embed/assets/ccf-reels.js'), 'utf8');
+    expect(player).toContain("ig.setAttribute('src', embed)");
+  });
+
+  it('keeps the spaces around links', () => {
+    const shown = render(<PrivacyPage />).container.textContent;
+    expect(shown).toContain('under its own Privacy Policy and the WhatsApp Business Policy.');
+    expect(shown).toContain('see Disconnecting and deleting Meta data.');
+    expect(shown).toContain('under Meta\'s Privacy Policy.');
   });
 });
