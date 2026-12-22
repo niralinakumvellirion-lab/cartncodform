@@ -473,6 +473,8 @@
     '.ccfbx-items{margin-top:14px}' +
     '.ccfbx-item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #f1f1f1}' +
     '.ccfbx-item img,.ccfbx-card img{object-fit:cover;border-radius:8px;background:#f5f5f5}' +
+    // Horizon makes every img full width, over the width attribute: the size has to be set here.
+    '.ccfbx-item img{width:56px;height:56px;flex:none}' +
     '.ccfbx-t{flex:1;min-width:0;font-size:13px}' +
     '.ccfbx-t b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '.ccfbx-v{color:#6B7280;font-size:12px}' +

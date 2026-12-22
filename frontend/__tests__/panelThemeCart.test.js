@@ -148,6 +148,19 @@ describe.each([[4, NEW_EVENT], [3, OLD_EVENT]])('Horizon %i', (version, eventNam
   });
 });
 
+// Horizon's base.css: img { width: 100%; height: auto; }. It beats the width attribute.
+test('the cart photo stays small in a theme that makes every image full width', async () => {
+  await start((page) => {
+    document.head.insertAdjacentHTML('beforeend', '<style>img { width: 100%; height: auto; }</style>');
+    page.innerHTML = '<img id="own" src="/a.png" width="56" height="56">';
+  }, [{ ...line('k1', 11, 1, 1), image: '/p.png' }]);
+  await addOne();
+  expect(window.getComputedStyle(document.getElementById('own')).width).toBe('100%'); // the theme's rule is on
+  const photo = window.getComputedStyle(document.querySelector('[data-ccf-bxgy] .ccfbx-item img'));
+  expect([photo.width, photo.height]).toEqual(['56px', '56px']);
+  expect(photo.flexShrink).toBe('0');
+});
+
 test('Horizon 4 gets the new cart in Shopify’s documented shape', async () => {
   await start((page) => horizon(4, page), [line('k1', 11, 1, 1)]);
   await addOne();
