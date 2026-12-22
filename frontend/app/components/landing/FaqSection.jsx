@@ -16,7 +16,7 @@ export const FAQS = [
   },
   {
     q: 'Can it stop fake COD orders?',
-    a: 'It stops the easy ones. The COD form takes only real Indian mobile numbers and pincodes on India Post’s list. When you mark an order as refused, later orders from the same phone or address are flagged. A prepaid offer and Partial COD get money paid online before the parcel ships. The COD form can also send a code on WhatsApp, from your own number, to check the phone.',
+    a: 'It stops the easy ones. The COD form takes only real Indian mobile numbers and pincodes on India Post’s list. When you mark an order as refused, later orders from the same phone or address are flagged. A prepaid offer and Partial COD get money paid online before the parcel ships. The COD form can also check the shopper’s phone on WhatsApp, with your own number.',
   },
   {
     q: 'Do I need to edit my theme code?',
