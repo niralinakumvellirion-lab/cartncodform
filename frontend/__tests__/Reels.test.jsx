@@ -247,8 +247,8 @@ describe('phase 128: previews', () => {
     show();
     await screen.findAllByText('Linen kurta');
     const phone = screen.getByTestId('section-preview');
-    expect(within(phone).queryByRole('button', { name: 'Preview: New drop' })).toBeNull();
-    expect(within(phone).getByText('Reel 1')).toBeInTheDocument();
+    expect(within(phone).queryByRole('button', { name: 'Preview: Wait' })).toBeNull();
+    expect(within(phone).getByText('Festive')).toBeInTheDocument();
     expect(screen.getByText(/Sample reels/)).toBeInTheDocument();
   });
 });
