@@ -26,6 +26,8 @@ const storeSchema = new mongoose.Schema({
   // Phase 112 — last time a shopper opened the COD form on the store (signed App Proxy). Shows the seller
   // "Live on your store" whether the button came from the theme block or a Canvas (Sidekick) link.
   codFormSeenAt: { type: Date, default: null },
+  // Phase 140: the seller switched the COD form off (button hidden, form and orders refused).
+  codFormOff: { type: Boolean, default: false },
   // Phase AR9 — Shopify Plus (shop.plan.shopifyPlus): Plus stores take the Partial COD advance as a Shopify
   // deposit. Asked again when older than a day (services/advanceCheckout.isPlus).
   shopifyPlus: { type: Boolean, default: null },

@@ -2,7 +2,7 @@
 
 import InlineStyle from '../../components/InlineStyle';
 import React, { useEffect, useState } from 'react';
-import { apiGet } from '../../../lib/api';
+import { apiGet, apiSend } from '../../../lib/api';
 import CodButtonSetup, { seenLabel } from '../components/CodButtonSetup';
 import CodOrders from './CodOrders';
 import PrepaidOffer from './PrepaidOffer';
@@ -27,6 +27,30 @@ export default function CodHome({ shop }) {
   const [view, setView] = useState(initialView); // home · prepaid · partial · otp · fake
   const [open, setOpen] = useState(''); // the settings row open ('' = none): button
   const [orderCount, setOrderCount] = useState(null);
+  // Phase 140: the seller's On/Off switch for the COD form (null until loaded).
+  const [codOn, setCodOn] = useState(null);
+  const [codSwitchMsg, setCodSwitchMsg] = useState('');
+  useEffect(() => {
+    if (!shop) return undefined;
+    let live = true;
+    Promise.resolve()
+      .then(() => apiGet(`/api/cod/${encodeURIComponent(shop)}/switch`))
+      .then((d) => { if (live && d && typeof d.on === 'boolean') setCodOn(d.on); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [shop]);
+  function toggleCod() {
+    const next = !codOn;
+    setCodOn(next);
+    setCodSwitchMsg('');
+    Promise.resolve()
+      .then(() => apiSend(`/api/cod/${encodeURIComponent(shop)}/switch`, 'PUT', { on: next }))
+      .then((d) => {
+        setCodOn(d && typeof d.on === 'boolean' ? d.on : next);
+        setCodSwitchMsg(next ? 'COD form is on. Customers see the COD button again.' : 'COD form is off. Customers no longer see the COD button.');
+      })
+      .catch(() => { setCodOn(!next); setCodSwitchMsg('Could not save. Please try again.'); });
+  }
   // Loaded once: tells the row whether the offer is locked (Free plan), and is handed to the offer page itself.
   const [offer, setOffer] = useState(null);
 
@@ -192,6 +216,7 @@ export default function CodHome({ shop }) {
 
       <section className="cod-card cod-flush" aria-label="Settings">
         <div className={`cod-row${open === 'button' ? ' is-open' : ''}`}>
+          <div className="cod-rowline">
           <button type="button" className="cod-rowhead" aria-expanded={open === 'button'} aria-label="COD button on your store" onClick={() => setOpen(open === 'button' ? '' : 'button')}>
             <span className="cod-icon" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="8" width="18" height="8" rx="4" /><path d="M8 12h8" /></svg>
@@ -199,12 +224,25 @@ export default function CodHome({ shop }) {
             <span className="cod-rowcopy">
               <span className="cod-rowtitle">
                 COD button on your store
-                {liveSeen ? <span className="cod-badge">Live</span> : null}
+                {codOn === false ? <span className="cod-badge is-off">Off</span> : liveSeen ? <span className="cod-badge">Live</span> : null}
               </span>
-              <span className="cod-rowsummary">{liveSeen ? `Live · seen ${seenLabel(liveSeen)} · theme editor or Canvas` : 'Not live yet · add it with your theme editor or Canvas (Sidekick)'}</span>
+              <span className="cod-rowsummary">{codOn === false ? 'Off · customers don\u2019t see the COD button' : liveSeen ? `Live · seen ${seenLabel(liveSeen)} · theme editor or Canvas` : 'Not live yet · add it with your theme editor or Canvas (Sidekick)'}</span>
             </span>
             <span className="cod-rowaction">{open === 'button' ? 'Close' : 'Edit'}</span>
           </button>
+          {codOn === null ? null : (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={codOn}
+              aria-label="COD form on your store"
+              title={codOn ? 'On: click to turn the COD form off' : 'Off: click to turn the COD form on'}
+              className={`cod-switch${codOn ? ' is-on' : ''}`}
+              onClick={toggleCod}
+            ><span /></button>
+          )}
+          </div>
+          {codSwitchMsg ? <p className="cod-switchmsg" role="status">{codSwitchMsg}</p> : null}
           {open === 'button' && (
             <div className="cod-rowbody">
               <CodButtonSetup shop={shop} seenAt={liveSeen} />
@@ -317,6 +355,15 @@ const CSS = `
 .cod-row.is-open .cod-rowaction{box-shadow:none;background:transparent;color:#616161}
 .cod-rowbody{padding:0 16px 4px 60px}
 .cod-rowbody section{margin-top:0!important}
+.cod-rowline{display:flex;align-items:center;gap:4px;padding-right:16px}
+.cod-rowline .cod-rowhead{flex:1;min-width:0}
+.cod-switch{flex-shrink:0;width:36px;height:22px;border-radius:11px;border:0;padding:0;background:#B5B5B5;position:relative;cursor:pointer;transition:background .15s}
+.cod-switch span{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.cod-switch.is-on{background:#29845A}
+.cod-switch.is-on span{transform:translateX(14px)}
+.cod-switch:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
+.cod-switchmsg{margin:-6px 16px 10px 64px;font-size:12px;color:#616161}
+.cod-badge.is-off{background:#E3E3E3;color:#4A4A4A}
 .cod-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:8px;background:#CDFEE1;color:#0C5132;font-size:12px;font-weight:550}
 .cod-lock{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:8px;background:#EBEBEB;color:#4A4A4A;font-size:12px;font-weight:550}
 @media (max-width:640px){

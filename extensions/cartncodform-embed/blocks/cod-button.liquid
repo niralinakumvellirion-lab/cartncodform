@@ -4,6 +4,8 @@
   quantity filled in. ccf-cod-button.js keeps the link in step when the shopper changes option or
   quantity. Works the same in the theme editor.
 {% endcomment %}
+{%- comment -%} Phase 140: the seller's Off switch in the app (app-data metafield) hides the button. {%- endcomment -%}
+{%- unless app.metafields.cartncodform.cod_off.value == true -%}
 {%- liquid
   assign current = product.selected_or_first_available_variant
   assign cod_price = current.price | divided_by: 100.0
@@ -40,6 +42,8 @@
   .ccf-cod__btn[aria-disabled="true"]{opacity:.5;cursor:not-allowed;pointer-events:none}
 </style>
 <script src="{{ 'ccf-cod-button.js' | asset_url }}" defer></script>
+
+{%- endunless -%}
 
 {% schema %}
 {
