@@ -8,7 +8,14 @@ const mongoose = require('mongoose');
  */
 const reelSchema = new mongoose.Schema({
   shopDomain: { type: String, required: true, lowercase: true, trim: true },
-  fileId: { type: String, required: true }, // gid://shopify/Video/123
+  // Where the reel came from (phase 127): upload / link (a video file link) / instagram (imported from the
+  // connected account) — all three are videos in Shopify Files — or embed (a pasted Instagram reel link,
+  // played in Instagram's own embedded player; no Shopify file).
+  source: { type: String, enum: ['upload', 'link', 'instagram', 'embed'], default: 'upload' },
+  fileId: { type: String, default: '' }, // gid://shopify/Video/123 (not for embed)
+  embedUrl: { type: String, default: '' }, // https://www.instagram.com/reel/CODE/embed/
+  permalink: { type: String, default: '' },
+  igMediaId: { type: String, default: '' },
   status: { type: String, enum: ['processing', 'ready', 'failed'], default: 'processing' },
   videoUrl: { type: String, default: '' },
   posterUrl: { type: String, default: '' },

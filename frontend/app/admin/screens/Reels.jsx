@@ -13,6 +13,7 @@ import {
 } from '@shopify/polaris';
 import { apiGet, apiSend } from '../../../lib/api';
 import { addHomeBlockUrl, addProductBlockUrl } from '../../../lib/themeEditor';
+import { AddReelChooser, LinkReelModal, InstagramReelsModal, openProductPicker } from './ReelSources';
 
 const MAX_MB = 100;
 const MAX_SECONDS = 60;
@@ -68,27 +69,8 @@ export function sendToShopify(target, file, onProgress) {
   });
 }
 
-function pickedIds(picked) {
-  return (picked || []).map((p) => String(p.id).split('/').pop());
-}
 
-async function openProductPicker(selectedIds, max) {
-  if (typeof window === 'undefined' || !window.shopify || !window.shopify.resourcePicker) {
-    throw new Error('The product picker opens inside Shopify admin only.');
-  }
-  const picked = await window.shopify.resourcePicker({
-    type: 'product',
-    action: 'select',
-    multiple: max,
-    selectionIds: selectedIds.map((id) => ({ id: `gid://shopify/Product/${id}` })),
-  });
-  if (!picked) return null;
-  return picked.slice(0, max).map((p) => ({
-    id: String(p.id).split('/').pop(),
-    title: p.title,
-    image: (p.images && p.images[0] && (p.images[0].originalSrc || p.images[0].url)) || '',
-  }));
-}
+const SOURCE_LABELS = { embed: 'Instagram link', instagram: 'From Instagram', link: 'Video link' };
 
 function statusBadge(reel) {
   if (reel.status === 'processing') return <Badge tone="attention">Processing</Badge>;
@@ -114,6 +96,7 @@ export default function ReelsScreen({ shop }) {
   const [busyId, setBusyId] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [upload, setUpload] = useState(EMPTY_UPLOAD);
+  const [addMode, setAddMode] = useState(''); // '' | choose | link | instagram
   const fileRef = useRef(null);
 
   const base = `/api/reels/${shop}`;
@@ -158,6 +141,23 @@ export default function ReelsScreen({ shop }) {
   function flash(msg) {
     setNotice(msg);
     setError('');
+  }
+
+  function openAdd() {
+    setError('');
+    setAddMode('choose');
+  }
+
+  function chooseAdd(mode) {
+    setAddMode(mode === 'upload' ? '' : mode);
+    if (mode === 'upload') openUpload();
+  }
+
+  /** New reels from a link or Instagram import. */
+  function reelsAdded(list, msg) {
+    setReels((cur) => [...cur, ...list]);
+    setAddMode('');
+    flash(msg);
   }
 
   // ── Upload ──────────────────────────────────────────────────────────────
@@ -329,7 +329,7 @@ export default function ReelsScreen({ shop }) {
     <Page
       title="Reels"
       subtitle="Short product videos shoppers can watch and buy from."
-      primaryAction={{ content: 'Upload reel', onAction: openUpload, disabled: atLimit || needsPermission }}
+      primaryAction={{ content: 'Add reel', onAction: openAdd, disabled: atLimit }}
     >
       <BlockStack gap="400">
         {loadError && (
@@ -363,8 +363,8 @@ export default function ReelsScreen({ shop }) {
               <Box paddingBlock="600">
                 <BlockStack gap="300" inlineAlign="center">
                   <Text as="p" variant="headingSm">No reels yet</Text>
-                  <Text as="p" tone="subdued" alignment="center">Upload a short video (up to 60 seconds), tag the products in it, and shoppers can buy straight from the video.</Text>
-                  <Button variant="primary" onClick={openUpload} disabled={needsPermission}>Upload reel</Button>
+                  <Text as="p" tone="subdued" alignment="center">Add reels from your Instagram, paste a reel link, or upload a video. Tag the products in it, and shoppers can buy straight from the video.</Text>
+                  <Button variant="primary" onClick={openAdd}>Add reel</Button>
                 </BlockStack>
               </Box>
             ) : (
@@ -422,6 +422,28 @@ export default function ReelsScreen({ shop }) {
           </BlockStack>
         </Card>
       </BlockStack>
+
+      <AddReelChooser open={addMode === 'choose'} onClose={() => setAddMode('')} onChoose={chooseAdd} uploadBlocked={needsPermission} />
+      <LinkReelModal
+        open={addMode === 'link'}
+        shop={shop}
+        maxProducts={maxProducts}
+        onClose={() => setAddMode('')}
+        onPermission={() => { setAddMode(''); setNeedsPermission(true); }}
+        onAdded={(reel) => reelsAdded([reel], reel.source === 'embed'
+          ? 'Reel added. It plays in Instagram’s player on your store.'
+          : 'Reel added. Shopify is getting the video ready; it shows on your store in a minute or two.')}
+      />
+      <InstagramReelsModal
+        open={addMode === 'instagram'}
+        shop={shop}
+        maxProducts={maxProducts}
+        roomLeft={limit === null ? null : Math.max(0, limit - reels.length)}
+        onClose={() => setAddMode('')}
+        onPermission={() => { setAddMode(''); setNeedsPermission(true); }}
+        onPasteLink={() => setAddMode('link')}
+        onAdded={(list) => reelsAdded(list, `${list.length} reel${list.length === 1 ? '' : 's'} added from Instagram. Shopify is getting ${list.length === 1 ? 'it' : 'them'} ready.`)}
+      />
 
       <input ref={fileRef} type="file" accept="video/mp4,video/quicktime,video/webm" style={{ display: 'none' }}
         onChange={onFilePicked} data-testid="reel-file" />
@@ -505,7 +527,9 @@ function ReelRow({ reel, first, last, busy, onUp, onDown, onToggle, onPage, onPr
         <BlockStack gap="150">
           <InlineStack gap="200" blockAlign="center">
             {statusBadge(reel)}
+            {SOURCE_LABELS[reel.source] ? <Badge>{SOURCE_LABELS[reel.source]}</Badge> : null}
             {reel.caption ? <Text as="span" fontWeight="semibold">{reel.caption}</Text> : null}
+            {reel.permalink ? <Button variant="plain" url={reel.permalink} target="_blank">View on Instagram</Button> : null}
           </InlineStack>
           <Text as="p" tone={names ? undefined : 'subdued'}>{names || 'No products tagged'}</Text>
           <Text as="p" tone="subdued">{`${reel.views} views · ${reel.productTaps} product taps · ${reel.addToCarts} added to cart`}</Text>

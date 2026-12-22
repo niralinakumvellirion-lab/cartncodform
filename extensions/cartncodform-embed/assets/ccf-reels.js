@@ -17,6 +17,18 @@
     return e;
   }
 
+  // Pasted Instagram reel links (phase 127) play in Instagram's own embedded player.
+  var EMBED_RE = /^https:\/\/www\.instagram\.com\/reel\/[A-Za-z0-9_-]{5,40}\/embed\/$/;
+  function embedOf(reel) {
+    return reel && typeof reel.embedUrl === 'string' && EMBED_RE.test(reel.embedUrl) ? reel.embedUrl : '';
+  }
+  /** A picture for the bubble/card: the reel's poster, or the first product's photo. */
+  function thumbOf(reel) {
+    if (reel.posterUrl) return reel.posterUrl;
+    var p = reel.products && reel.products[0];
+    return (p && p.image) || '';
+  }
+
   function money(amount, currency, locale) {
     var n = Number(amount);
     if (!isFinite(n)) return '';
@@ -63,6 +75,13 @@
       '.ccf-rp{position:fixed;inset:0;z-index:2147483000;background:#000;display:flex;align-items:center;justify-content:center;touch-action:none}',
       '.ccf-rp-stage{position:relative;height:100%;width:100%;max-width:min(100vw,calc(100vh * 9 / 16));background:#000}',
       '.ccf-rp-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}',
+      '.ccf-rp-ig{position:absolute;left:0;right:0;top:0;bottom:var(--ccf-foot,0px);width:100%;height:calc(100% - var(--ccf-foot,0px));border:0;background:#fff;display:none}',
+      '.ccf-rp.is-embed .ccf-rp-ig{display:block}',
+      '.ccf-rp.is-embed video,.ccf-rp.is-embed .ccf-rp-mute,.ccf-rp.is-embed .ccf-rp-bar{display:none}',
+      '.ccf-rp.is-embed .ccf-rp-foot{background:#111;padding-top:12px}',
+      '.ccf-rp.is-embed .ccf-rp-close{top:auto;bottom:calc(var(--ccf-foot,0px) + 10px)}',
+      '.ccf-rl-ig{position:absolute;top:8px;right:8px;z-index:1;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:2px 7px;border-radius:999px}',
+      '.ccf-rl-ph{position:absolute;inset:0;background:linear-gradient(135deg,#F59E0B,#DB2777 55%,#7C3AED)}',
       '.ccf-rp-btn{position:absolute;z-index:3;width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:20px;line-height:40px;text-align:center;cursor:pointer;padding:0}',
       '.ccf-rp-close{top:14px;right:14px}',
       '.ccf-rp-mute{top:14px;left:14px;font-size:15px}',
@@ -150,7 +169,14 @@
     next.type = 'button';
     next.setAttribute('aria-label', 'Next reel');
     var foot = el('div', 'ccf-rp-foot');
+    var ig = document.createElement('iframe');
+    ig.className = 'ccf-rp-ig';
+    ig.title = 'Instagram reel';
+    ig.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
+    ig.setAttribute('scrolling', 'no');
+    ig.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
     stage.appendChild(video);
+    stage.appendChild(ig);
     stage.appendChild(bar);
     stage.appendChild(close);
     stage.appendChild(mute);
@@ -247,12 +273,21 @@
     function show(i) {
       index = (i + reels.length) % reels.length;
       var reel = reels[index];
+      var embed = embedOf(reel);
       video.pause();
-      video.poster = reel.posterUrl || '';
-      video.src = reel.videoUrl;
-      video.muted = muted;
-      var p = video.play();
-      if (p && p.catch) p.catch(function () {});
+      root.classList.toggle('is-embed', !!embed);
+      if (embed) {
+        video.removeAttribute('src');
+        video.removeAttribute('poster');
+        if (ig.getAttribute('src') !== embed) ig.setAttribute('src', embed);
+      } else {
+        if (ig.getAttribute('src')) ig.setAttribute('src', 'about:blank');
+        video.poster = reel.posterUrl || '';
+        video.src = reel.videoUrl;
+        video.muted = muted;
+        var p = video.play();
+        if (p && p.catch) p.catch(function () {});
+      }
       sendEvent(reel.id, 'view');
       while (foot.firstChild) foot.removeChild(foot.firstChild);
       if (reel.caption) foot.appendChild(el('p', 'ccf-rp-cap', reel.caption));
@@ -263,12 +298,15 @@
       }
       prev.style.display = next.style.display = reels.length > 1 ? '' : 'none';
       barFill.style.width = '0';
+      // Instagram's player sits above the product cards instead of under them.
+      root.style.setProperty('--ccf-foot', embed ? (foot.offsetHeight || 0) + 'px' : '0px');
     }
 
     function closePlayer() {
       video.pause();
       video.removeAttribute('src');
       try { video.load(); } catch (e) { /* jsdom */ }
+      ig.removeAttribute('src');
       document.removeEventListener('keydown', onKey);
       root.remove();
       lockScroll(false);
@@ -335,7 +373,23 @@
       b.type = 'button';
       var label = reel.caption || (reel.products[0] && reel.products[0].title) || 'Watch reel';
       b.setAttribute('aria-label', 'Watch: ' + label);
-      if (carousel) {
+      var thumb = thumbOf(reel);
+      if (carousel && embedOf(reel)) {
+        // No video file to preview: a picture (or colours) with an Instagram tag.
+        var igCard = el('div', 'ccf-rl-card');
+        if (thumb) {
+          var pic = document.createElement('img');
+          pic.src = thumb + (thumb.indexOf('?') === -1 ? '?width=400' : '&width=400');
+          pic.alt = '';
+          pic.loading = 'lazy';
+          igCard.appendChild(pic);
+        } else {
+          igCard.appendChild(el('span', 'ccf-rl-ph'));
+        }
+        igCard.appendChild(el('span', 'ccf-rl-ig', 'Instagram'));
+        igCard.appendChild(el('div', 'ccf-rl-cap', label));
+        b.appendChild(igCard);
+      } else if (carousel) {
         var card = el('div', 'ccf-rl-card');
         var v = document.createElement('video');
         v.muted = true;
@@ -351,9 +405,9 @@
         cardVideos.push(v);
       } else {
         var ring = el('span', 'ccf-rl-ring');
-        if (reel.posterUrl) {
+        if (thumb) {
           var img = document.createElement('img');
-          img.src = reel.posterUrl + (reel.posterUrl.indexOf('?') === -1 ? '?width=160' : '&width=160');
+          img.src = thumb + (thumb.indexOf('?') === -1 ? '?width=160' : '&width=160');
           img.alt = '';
           img.loading = 'lazy';
           ring.appendChild(img);

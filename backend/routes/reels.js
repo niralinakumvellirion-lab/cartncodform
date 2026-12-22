@@ -21,6 +21,9 @@ const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner')
 const Reel = require('../models/Reel');
 const ReelConfig = require('../models/ReelConfig');
 const reelFiles = require('../services/reelFiles');
+const instagram = require('../services/instagram');
+const InstagramAccount = require('../models/InstagramAccount');
+const { classifyLink, pickerItem } = require('../utils/reelSources');
 const {
   reelLimit, canAddReel, checkUpload, sanitizeReelPatch, sanitizeConfig, configWithDefaults, reorderIds,
   cleanProductIds, MAX_PRODUCTS, PAGES,
@@ -34,6 +37,9 @@ function adminReel(r, products) {
   const ids = r.productIds || [];
   return {
     id: String(r._id),
+    source: r.source || 'upload',
+    permalink: r.permalink || '',
+    embedUrl: r.embedUrl || '',
     status: r.status,
     videoUrl: r.videoUrl || '',
     posterUrl: r.posterUrl || '',
@@ -54,6 +60,7 @@ function adminReel(r, products) {
 }
 
 function sendError(res, err, what) {
+  if (err && err.notConnected) return res.status(409).json({ error: err.message, field: 'instagram' });
   if (err && err.needsPermission) return res.json({ needsPermission: true, error: err.message });
   if (err && err.isValidation) return res.status(400).json({ error: err.message, field: err.field });
   console.error(`[reels] ${what} error:`, err && err.message);
@@ -106,10 +113,7 @@ router.get('/:shopDomain', auth, async (req, res) => {
 router.post('/:shopDomain/upload-target', auth, async (req, res) => {
   try {
     const shop = req.store.shopDomain;
-    const count = await Reel.countDocuments({ shopDomain: shop });
-    if (!canAddReel(req.store, count)) {
-      return res.status(409).json({ error: `Your plan allows ${reelLimit(req.store)} reels. Delete one or upgrade to add more.`, field: 'limit' });
-    }
+    if (!(await roomFor(req.store))) return res.status(409).json({ error: LIMIT_ERROR(req.store), field: 'limit' });
     const file = checkUpload(req.body);
     const target = await reelFiles.createUploadTarget(shop, file);
     return res.json({ target });
@@ -117,6 +121,36 @@ router.post('/:shopDomain/upload-target', auth, async (req, res) => {
     return sendError(res, err, 'start the upload');
   }
 });
+
+const LIMIT_ERROR = (store) => `Your plan allows ${reelLimit(store)} reels. Delete one or upgrade to add more.`;
+
+/** Fields the seller set (products, pages, caption), with defaults. */
+function sellerFields(b) {
+  return sanitizeReelPatch({
+    productIds: (b && b.productIds) || [],
+    pages: b && Array.isArray(b.pages) && b.pages.length ? b.pages : PAGES.slice(),
+    caption: (b && b.caption) || '',
+  });
+}
+
+/** Saves a new reel at the end of the list. */
+async function addReel(shop, fields) {
+  const last = await Reel.findOne({ shopDomain: shop }).sort({ position: -1 }).select('position').lean();
+  const doc = await Reel.create({
+    shopDomain: shop,
+    enabled: true,
+    position: last ? (last.position || 0) + 1 : 0,
+    ...fields,
+  });
+  return doc.toObject();
+}
+
+async function roomFor(store, extra = 1) {
+  const limit = reelLimit(store);
+  if (limit === null) return true;
+  const count = await Reel.countDocuments({ shopDomain: store.shopDomain });
+  return count + extra <= limit;
+}
 
 router.post('/:shopDomain', auth, async (req, res) => {
   try {
@@ -126,30 +160,127 @@ router.post('/:shopDomain', auth, async (req, res) => {
     if (!/^https:\/\/[^\s]+$/.test(resourceUrl) || resourceUrl.length > 2000) {
       return res.status(400).json({ error: 'The upload did not finish. Try again.', field: 'file' });
     }
-    const count = await Reel.countDocuments({ shopDomain: shop });
-    if (!canAddReel(req.store, count)) {
-      return res.status(409).json({ error: `Your plan allows ${reelLimit(req.store)} reels. Delete one or upgrade to add more.`, field: 'limit' });
-    }
-    const patch = sanitizeReelPatch({
-      productIds: b.productIds || [],
-      pages: b.pages && b.pages.length ? b.pages : PAGES.slice(),
-      caption: b.caption || '',
-    });
+    if (!(await roomFor(req.store))) return res.status(409).json({ error: LIMIT_ERROR(req.store), field: 'limit' });
+    const patch = sellerFields(b);
     const { fileId } = await reelFiles.createVideoFile(shop, resourceUrl, patch.caption);
-    const last = await Reel.findOne({ shopDomain: shop }).sort({ position: -1 }).select('position').lean();
     const duration = Number(b.durationSec);
-    const doc = await Reel.create({
-      shopDomain: shop,
+    const reel = await addReel(shop, {
+      source: 'upload',
       fileId,
       status: 'processing',
       durationSec: Number.isFinite(duration) && duration > 0 ? Math.round(duration) : null,
       ...patch,
-      enabled: true,
-      position: last ? (last.position || 0) + 1 : 0,
     });
-    return res.status(201).json({ reel: adminReel(doc.toObject()) });
+    return res.status(201).json({ reel: adminReel(reel) });
   } catch (err) {
     return sendError(res, err, 'save the reel');
+  }
+});
+
+/**
+ * POST /api/reels/:shopDomain/from-link  { url, productIds, pages, caption }
+ * An Instagram reel link is shown in Instagram's embedded player (ready at once). A direct video file
+ * link (.mp4, Dropbox, Google Drive) is copied into Shopify Files like an upload.
+ */
+router.post('/:shopDomain/from-link', auth, async (req, res) => {
+  try {
+    const shop = req.store.shopDomain;
+    const b = req.body || {};
+    const link = classifyLink(b.url);
+    if (!(await roomFor(req.store))) return res.status(409).json({ error: LIMIT_ERROR(req.store), field: 'limit' });
+    const patch = sellerFields(b);
+    if (link.kind === 'instagram') {
+      const dup = await Reel.findOne({ shopDomain: shop, embedUrl: link.embedUrl }).select('_id').lean();
+      if (dup) return res.status(409).json({ error: 'This reel is already in your list.', field: 'url' });
+      const reel = await addReel(shop, {
+        source: 'embed', status: 'ready', embedUrl: link.embedUrl, permalink: link.permalink, ...patch,
+      });
+      return res.status(201).json({ reel: adminReel(reel) });
+    }
+    const { fileId } = await reelFiles.createVideoFile(shop, link.url, patch.caption);
+    const reel = await addReel(shop, { source: 'link', fileId, status: 'processing', ...patch });
+    return res.status(201).json({ reel: adminReel(reel) });
+  } catch (err) {
+    return sendError(res, err, 'add the reel');
+  }
+});
+
+// ── Instagram account (Instagram Login) ────────────────────────────────────
+router.get('/:shopDomain/instagram', auth, async (req, res) => {
+  try {
+    return res.json(await instagram.status(req.store.shopDomain));
+  } catch (err) {
+    return sendError(res, err, 'check Instagram');
+  }
+});
+
+router.get('/:shopDomain/instagram/connect-url', auth, (req, res) => {
+  const url = instagram.connectUrl(req.store.shopDomain);
+  if (!url) return res.status(503).json({ error: 'Connect Instagram is not set up yet.' });
+  return res.json({ url });
+});
+
+router.delete('/:shopDomain/instagram', auth, async (req, res) => {
+  try {
+    await instagram.disconnect(req.store.shopDomain);
+    return res.json({ ok: true });
+  } catch (err) {
+    return sendError(res, err, 'disconnect Instagram');
+  }
+});
+
+router.get('/:shopDomain/instagram/media', auth, async (req, res) => {
+  try {
+    const shop = req.store.shopDomain;
+    const page = await instagram.listMedia(shop, req.query.after);
+    const imported = new Set((await Reel.find({ shopDomain: shop, igMediaId: { $ne: '' } }).select('igMediaId').lean())
+      .map((r) => r.igMediaId));
+    return res.json({ items: page.items.map((m) => pickerItem(m, imported)).filter(Boolean), after: page.after });
+  } catch (err) {
+    if (err && err.expired) {
+      await InstagramAccount.deleteOne({ shopDomain: req.store.shopDomain }).catch(() => {});
+      return res.status(409).json({ error: 'Your Instagram connection expired. Connect it again.', field: 'instagram' });
+    }
+    return sendError(res, err, 'load your Instagram reels');
+  }
+});
+
+/** POST /api/reels/:shopDomain/instagram/import { mediaIds: [..], pages, productIds } — copies into Shopify Files. */
+router.post('/:shopDomain/instagram/import', auth, async (req, res) => {
+  try {
+    const shop = req.store.shopDomain;
+    const b = req.body || {};
+    const ids = [...new Set((Array.isArray(b.mediaIds) ? b.mediaIds : []).map(String))].filter((id) => /^\d{1,30}$/.test(id)).slice(0, 10);
+    if (!ids.length) return res.status(400).json({ error: 'Pick at least one reel.', field: 'mediaIds' });
+    if (!(await roomFor(req.store, ids.length))) return res.status(409).json({ error: LIMIT_ERROR(req.store), field: 'limit' });
+    const patch = sellerFields(b);
+    const added = [];
+    const failed = [];
+    for (const id of ids) {
+      const dup = await Reel.findOne({ shopDomain: shop, igMediaId: id }).select('_id').lean();
+      if (dup) { failed.push({ id, error: 'Already in your list' }); continue; }
+      try {
+        const m = await instagram.getMedia(shop, id);
+        if (!m || m.media_type !== 'VIDEO' || !m.media_url) { failed.push({ id, error: 'Not a video' }); continue; }
+        const caption = patch.caption || String(m.caption || '').split('\n')[0].slice(0, 120);
+        const { fileId } = await reelFiles.createVideoFile(shop, m.media_url, caption);
+        added.push(await addReel(shop, {
+          source: 'instagram', fileId, status: 'processing', igMediaId: id, permalink: m.permalink || '',
+          posterUrl: m.thumbnail_url || '', ...patch, caption,
+        }));
+      } catch (err) {
+        if (err && (err.needsPermission || err.notConnected)) throw err;
+        console.warn('[reels] Instagram import failed:', err && err.message);
+        failed.push({ id, error: 'Could not copy this reel' });
+      }
+    }
+    return res.status(added.length ? 201 : 400).json({
+      reels: added.map((r) => adminReel(r)),
+      failed,
+      ...(added.length ? {} : { error: 'No reels were added.' }),
+    });
+  } catch (err) {
+    return sendError(res, err, 'import the reels');
   }
 });
 
@@ -219,7 +350,7 @@ router.delete('/:shopDomain/:id', auth, async (req, res) => {
     const reel = await Reel.findOne({ _id: req.params.id, shopDomain: shop }).lean();
     if (!reel) return res.status(404).json({ error: 'Reel not found' });
     try {
-      await reelFiles.deleteFile(shop, reel.fileId);
+      if (reel.fileId) await reelFiles.deleteFile(shop, reel.fileId);
     } catch (err) {
       // The reel still goes: a file left in Shopify Files is harmless and the seller can delete it there.
       console.warn('[reels] Shopify file delete failed:', err && err.message);

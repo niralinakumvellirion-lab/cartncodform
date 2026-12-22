@@ -144,7 +144,9 @@ function publicReel(reel, products) {
   const items = (reel.productIds || []).map((id) => products.get(String(id))).filter(Boolean);
   return {
     id: String(reel._id),
-    videoUrl: reel.videoUrl,
+    videoUrl: reel.videoUrl || '',
+    // Pasted Instagram reel link (phase 127): played in Instagram's embedded player.
+    embedUrl: reel.source === 'embed' ? (reel.embedUrl || '') : '',
     posterUrl: reel.posterUrl || '',
     caption: reel.caption || '',
     products: items,
