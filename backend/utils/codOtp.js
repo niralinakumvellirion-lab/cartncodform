@@ -21,6 +21,7 @@ const crypto = require('crypto');
 const QRCode = require('qrcode');
 const Store = require('../models/Store');
 const CodOtp = require('../models/CodOtp');
+const CodOtpInbox = require('../models/CodOtpInbox');
 const CodOtpSettings = require('../models/CodOtpSettings');
 const SavedAddress = require('../models/SavedAddress');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
@@ -43,6 +44,10 @@ const IN_OPEN_LIMIT = 200; // open codes per store at once
 const IN_DAY_LIMIT = 2000; // codes per store per 24 h
 const IN_MAX_MISMATCH = 3; // messages from another number before the code closes
 const IN_TEXT = 'Verify my number:';
+// W6g: a code message that comes before the form tied its code to a number is held this long, at most this many per
+// store (only real WhatsApp messages write it). It also counts when sent up to this long before the row.
+const IN_HOLD_MINUTES = 15;
+const IN_HOLD_LIMIT = 300;
 
 const DEFAULTS = Object.freeze({ enabled: false, mode: 'above', above: 500 });
 
@@ -343,7 +348,7 @@ async function inboundNumber(shopDomain) {
  * The code alone proves nothing (the message must come from the typed number); `ref` is the form's secret for
  * collecting the token.
  */
-async function startInbound({ shopDomain, phone: rawPhone, ip, now = new Date() }) {
+async function startInbound({ shopDomain, phone: rawPhone, ip, code: formCode, ref: formRef, now = new Date() }) {
   const phone = otpPhone(rawPhone);
   if (!phone) return { ok: false, code: 'PHONE', error: 'Enter a valid 10-digit Indian mobile number.' };
   const off = { ok: false, code: 'OFF', error: 'OTP is not available right now. You can place your order without it.' };
@@ -351,6 +356,25 @@ async function startInbound({ shopDomain, phone: rawPhone, ip, now = new Date() 
   if (!boot || boot.channel !== 'whatsapp_in') return off;
   const number = await inboundNumber(shopDomain);
   if (!number) return off;
+  const answer = (c, r, expiresAt) => {
+    const text = `${IN_TEXT} ${c}`;
+    return {
+      ok: true, channel: 'whatsapp_in', ref: r, code: c, text, expiresIn: Math.max(0, Math.round((expiresAt.getTime() - now.getTime()) / 1000)),
+      waLink: `https://wa.me/${number}?text=${encodeURIComponent(text)}`,
+    };
+  };
+
+  // W6g: on a phone the form makes the code and ref itself, so the tap opens WhatsApp at once and this call only ties
+  // them to the number (it may land after the message, or come again when the shopper is back).
+  const preRef = typeof formRef === 'string' && /^[0-9a-f]{48}$/.test(formRef) ? formRef : null;
+  const preCode = preRef && typeof formCode === 'string' && /^[0-9]{6}$/.test(formCode) ? formCode : null;
+  if (preRef) {
+    const had = await CodOtp.findOne({ shopDomain, channel: 'whatsapp_in', refHash: refHashOf(preRef) }).lean();
+    if (had) { // the same start again (its first answer was lost): the same row, no limit counted twice
+      if (had.phone === phone && preCode && had.inKey === inKeyOf(shopDomain, preCode)) return answer(preCode, preRef, had.expiresAt);
+      return { ok: false, code: 'REF', error: 'Please tap Verify on WhatsApp again.' };
+    }
+  }
 
   // W6f: no 30 s wait here (nothing is sent to the shopper): a form that lost its open code (reload, new tab)
   // gets a new one instead of "Please wait". The hourly, IP and store limits below still apply.
@@ -363,25 +387,63 @@ async function startInbound({ shopDomain, phone: rawPhone, ip, now = new Date() 
   ]);
   if (open >= IN_OPEN_LIMIT || today >= IN_DAY_LIMIT) return tooMany;
 
-  // Unique among the store's open codes, so a message finds one row.
+  // Unique among the store's open codes, so a message finds one row. W6g: the form's own code when it is free.
+  const openWith = (k) => ({ shopDomain, inKey: k, verifiedAt: null, expiresAt: { $gt: now }, ...(preRef ? { refHash: { $ne: refHashOf(preRef) } } : {}) });
   let code = null;
   let inKey = null;
+  if (preCode && !(await CodOtp.exists(openWith(inKeyOf(shopDomain, preCode))))) { code = preCode; inKey = inKeyOf(shopDomain, preCode); }
   for (let i = 0; i < 5 && !code; i += 1) {
     const c = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
     const k = inKeyOf(shopDomain, c);
-    if (!(await CodOtp.exists({ shopDomain, inKey: k, verifiedAt: null, expiresAt: { $gt: now } }))) { code = c; inKey = k; }
+    if (!(await CodOtp.exists(openWith(k)))) { code = c; inKey = k; }
   }
   if (!code) return tooMany;
-  const ref = crypto.randomBytes(24).toString('hex');
-  await CodOtp.create({
+  const ref = preRef || crypto.randomBytes(24).toString('hex');
+  const expiresAt = new Date(now.getTime() + CODE_MINUTES * 60 * 1000);
+  const row = await CodOtp.create({
     shopDomain, phone, channel: 'whatsapp_in', codeHash: hashCode(shopDomain, phone, code), inKey, refHash: refHashOf(ref),
-    expiresAt: new Date(now.getTime() + CODE_MINUTES * 60 * 1000), createdAt: now,
+    expiresAt, createdAt: now,
   });
-  const text = `${IN_TEXT} ${code}`;
-  return {
-    ok: true, channel: 'whatsapp_in', ref, code, text, expiresIn: CODE_MINUTES * 60,
-    waLink: `https://wa.me/${number}?text=${encodeURIComponent(text)}`,
-  };
+  if (preRef) { // two starts with one ref at once (a retry while the first was on its way): the first row stays
+    const twins = await CodOtp.find({ shopDomain, refHash: refHashOf(ref) }).sort({ _id: 1 }).lean();
+    if (twins.length > 1 && String(twins[0]._id) !== String(row._id)) {
+      await CodOtp.deleteOne({ _id: row._id });
+      return twins[0].inKey === inKey ? answer(code, ref, twins[0].expiresAt) : { ok: false, code: 'REF', error: 'Please tap Verify on WhatsApp again.' };
+    }
+  }
+  await applyHeld({ shopDomain, inKey, rowId: row._id, phone, now });
+  return answer(code, ref, expiresAt);
+}
+
+/** W6g: a code message the webhook held because no form had tied that code to a number yet. -> held? */
+async function holdInbound({ shopDomain, inKey, from, msgId, at, now }) {
+  const since = new Date(now.getTime() - IN_HOLD_MINUTES * 60 * 1000);
+  if (await CodOtpInbox.countDocuments({ shopDomain, createdAt: { $gt: since } }) >= IN_HOLD_LIMIT) return false;
+  try {
+    await CodOtpInbox.create({ shopDomain, inKey, from: from || null, msgId, at, createdAt: now });
+  } catch (err) {
+    if (err.code !== 11000) throw err; // the same message delivered twice: held once
+  }
+  return true;
+}
+
+/** W6g: when the start lands, a held message from the typed number verifies it; others' messages are dropped. */
+async function applyHeld({ shopDomain, inKey, rowId, phone, now }) {
+  const since = now.getTime() - IN_HOLD_MINUTES * 60 * 1000;
+  const all = await CodOtpInbox.find({ shopDomain, inKey }).sort({ at: -1 }).lean();
+  if (!all.length) return null;
+  const held = all.filter((h) => h.at.getTime() > since); // older ones are cleared, never counted
+  const mine = held.find((h) => h.from === phone);
+  let result = null;
+  if (mine) {
+    const r = await CodOtp.updateOne({ _id: rowId, verifiedAt: null }, { $set: { verifiedAt: now, token: crypto.randomBytes(24).toString('hex'), lastMsgId: mine.msgId } });
+    if (r.modifiedCount === 1) result = 'verified';
+  } else if (held.some((h) => !h.from)) {
+    await CodOtp.updateOne({ _id: rowId, verifiedAt: null }, { $set: { noPhoneAt: now } });
+    result = 'no_phone';
+  }
+  await CodOtpInbox.deleteMany({ shopDomain, inKey });
+  return result;
 }
 
 /**
@@ -420,21 +482,30 @@ function inboundCode(text) {
 /**
  * W6d, Meta webhook: a text message reached the store's number. -> { handled, result? }
  * handled is true when the message carried an open code of this store (then it is nothing else, e.g. not STOP).
- * `from` is the sender as E.164, or null when Meta left it out (usernames). Nothing is logged or kept but the
- * outcome on the code's row.
+ * `from` is the sender as E.164, or null when Meta left it out (usernames). Nothing is logged; what is kept is the
+ * outcome on the code's row, or (W6g) a held message's code key, sender and id for at most IN_HOLD_MINUTES.
  */
 async function matchInbound({ shopDomain, from, text, msgId, msgTime, now = new Date() }) {
   const code = inboundCode(text);
   if (!code) return { handled: false };
   const at = msgTime instanceof Date && !Number.isNaN(msgTime.getTime()) ? msgTime : now;
-  const row = await CodOtp.findOne({
-    shopDomain, channel: 'whatsapp_in', inKey: inKeyOf(shopDomain, code), verifiedAt: null, expiresAt: { $gt: at },
-  }).lean();
-  // Sent before the code existed: an old message that happens to hold the same digits.
-  if (!row || at.getTime() < row.createdAt.getTime() - 60 * 1000) return { handled: false };
+  const inKey = inKeyOf(shopDomain, code);
+  const msg = msgId ? String(msgId).slice(0, 200) : null;
+  const find = () => CodOtp.findOne({ shopDomain, channel: 'whatsapp_in', inKey, verifiedAt: null, expiresAt: { $gt: at } }).lean();
+  let row = await find();
+  if (!row) {
+    // W6g: no form has tied this code to a number yet (the tap opened WhatsApp first): hold it, then look again in
+    // case the start landed meanwhile. The start applies what is held.
+    if (!msg || !(await holdInbound({ shopDomain, inKey, from, msgId: msg, at, now }))) return { handled: false };
+    row = await find();
+    if (!row) return { handled: true, result: 'held' };
+    await CodOtpInbox.deleteOne({ shopDomain, msgId: msg });
+  }
+  // Sent long before the code existed: an old message that happens to hold the same digits. W6g: up to the hold
+  // time is fine (the form's code exists from the tap, the row only once the start lands).
+  if (at.getTime() < row.createdAt.getTime() - IN_HOLD_MINUTES * 60 * 1000) return { handled: false };
 
   // Atomic on the row: Meta may deliver the same message twice at once; it counts once.
-  const msg = msgId ? String(msgId).slice(0, 200) : null;
   const open = { _id: row._id, verifiedAt: null, ...(msg ? { lastMsgId: { $ne: msg } } : {}) };
   const seen = msg ? { lastMsgId: msg } : {};
   let result;
@@ -461,4 +532,5 @@ module.exports = {
   whatsappOtpReady, otpWay, ensureOtpTemplate, whatsappStatus, WA_DAY_LIMIT,
   // W6d
   startInbound, inboundStatus, matchInbound, inboundCode, inboundNumber, inboundQr, IN_OPEN_LIMIT, IN_DAY_LIMIT, IN_MAX_MISMATCH,
+  IN_TEXT, IN_HOLD_MINUTES, IN_HOLD_LIMIT, // W6g
 };
