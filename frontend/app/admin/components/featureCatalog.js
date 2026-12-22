@@ -26,7 +26,7 @@ export const FEATURES = [
   { id: 'activity', g: 'messages', name: 'Activity', ic: 'pulse', to: '/admin/activity', steps: ['Added to cart, started checkout, purchased, revisited.', 'Pick today, yesterday or any range.'] },
 
   { id: 'popup', g: 'widgets', name: 'Popup', ic: 'popup', to: '/admin/popup', steps: ['Pick a style, or match your store.', 'Shoppers allow push, or leave an email or WhatsApp number.', 'Choose when it shows.', 'Give phones a different look if you like.'] },
-  { id: 'reels', g: 'widgets', name: 'Shoppable reels', ic: 'play', to: '/admin/reels', isNew: true, steps: ['Upload a short product video.', 'Tag the products in it.', 'Shoppers watch and tap Add to cart.'] },
+  { id: 'reels', g: 'widgets', name: 'Shoppable reels', ic: 'play', to: '/admin/reels', isNew: true, steps: ['Add a video: from Instagram, a link or an upload.', 'Tag the products in it.', 'Shoppers watch and tap Add to cart.'] },
   { id: 'playwin', g: 'widgets', name: 'Play & win', ic: 'game', to: '/admin/play-win', steps: ['Choose one of 10 games, like Spin the wheel or Scratch card.', 'Set the prizes.', 'It shows on product pages, under the price.', 'Winners get a code that works for the days you set.'] },
   { id: 'sticky', g: 'widgets', name: 'Sticky add to cart', ic: 'sticky', to: '/admin/sticky-cart', steps: ['Pick a ready-made look.', 'Add to cart stays on screen while shoppers scroll.', 'Choose phones, computers or both.'] },
   { id: 'size', g: 'widgets', name: 'Find my size', ic: 'ruler', to: '/admin/size-finder', steps: ['Add your size chart.', 'Shoppers enter their measurements and get their size.', 'Add try-on pictures: Slim, Average and Curvy.'] },
