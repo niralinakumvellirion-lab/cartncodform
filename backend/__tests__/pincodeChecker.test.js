@@ -5,6 +5,9 @@
  * COD form refusing the pincodes the seller blocked. Real in-memory MongoDB; Shopify, email, push replaced.
  */
 
+process.env.APP_CREDENTIALS_KEY = 'e'.repeat(64);
+process.env.SHOPIFY_API_SECRET = 'pin-secret';
+
 jest.mock('../utils/shopifyGraphQL', () => ({ shopifyGraphQL: jest.fn() }));
 jest.mock('../utils/shopify', () => ({
   ...jest.requireActual('../utils/shopify'),
@@ -306,6 +309,112 @@ describe('routes', () => {
     expect(d.getElementById('ccf-pin-hint').textContent).toBe('Surat, Gujarat');
     expect(pin.hasAttribute('aria-invalid')).toBe(false);
     dom.window.close();
+  });
+
+  // With the phone code on (the shopper sends it on WhatsApp), the phone step comes first and the pincode
+  // field opens after it. A refused pincode must not cost the shopper the verified number.
+  describe('together with the phone code', () => {
+    const CodOtpSettings = require('../models/CodOtpSettings');
+    const SavedAddress = require('../models/SavedAddress');
+    const WhatsAppAccount = require('../models/WhatsAppAccount');
+    const { encryptSecret } = require('../utils/appCredentials');
+    const otp = require('../utils/codOtp');
+    const PHONE = '9825031847';
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    let dom;
+    afterEach(() => { if (dom) dom.window.close(); dom = null; }); // also after a failure: the form polls until closed
+
+    beforeEach(async () => {
+      otp._ipHits.clear();
+      await Promise.all(['codotps', 'codotpsettings', 'savedaddresses', 'whatsappaccounts'].map((c) => mongoose.connection.collection(c).deleteMany({})));
+      await Store.updateOne({ shopDomain: SHOP }, { $set: { plan: 'pro', planTier: 'starter' } }); // plans with phone codes
+      await CodOtpSettings.create({ shopDomain: SHOP, enabled: true, mode: 'all', above: 500 });
+      await WhatsAppAccount.create({
+        shopDomain: SHOP, wabaId: '1', phoneNumberId: '2', displayPhoneNumber: '+91 98250 31800', accessTokenEnc: encryptSecret('EAAG-test-token'), status: 'connected',
+      });
+      await turnOn();
+    });
+
+    async function openForm() {
+      const { JSDOM, VirtualConsole } = require('jsdom');
+      const q = new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Kurta', price: '1499', quantity: '1', variantId: '44' });
+      const html = await (await fetch(`${base}/apps/cartncodform/cod-form?${q}`)).text();
+      const calls = [];
+      dom = new JSDOM(html, {
+        runScripts: 'dangerously',
+        pretendToBeVisual: true, // the form checks for the message only while the page is visible
+        url: `https://${SHOP}/`,
+        virtualConsole: new VirtualConsole(),
+        beforeParse(w) {
+          w.fetch = async (url, o) => {
+            const path = String(url).replace('/apps/cartncodform/', '');
+            const res = await store(path, JSON.parse(o.body));
+            const answer = await res.clone().json();
+            calls.push({ path, body: JSON.parse(o.body), status: res.status, answer });
+            return res;
+          };
+        },
+      });
+      const $ = (id) => dom.window.document.getElementById(id);
+      const until = async (fn) => { for (let i = 0; i < 250 && !fn(); i += 1) await wait(20); expect(fn()).toBeTruthy(); };
+      const type = (id, v) => { $(id).value = v; $(id).dispatchEvent(new dom.window.Event('input', { bubbles: true })); };
+      const of = (path) => calls.filter((c) => c.path === path);
+      const order1 = async () => {
+        const n = of('cod-order').length;
+        $('cod-form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+        await until(() => of('cod-order').length > n);
+        await wait(30);
+        return of('cod-order')[n];
+      };
+      return { win: dom.window, $, until, type, of, order: order1 };
+    }
+    const shown = (f) => ({ rest: !f.$('ccf-rest').hidden, verified: !f.$('ccf-otp-done').hidden });
+
+    test('verified number, then a refused pincode: still verified, and the order goes through with another one', async () => {
+      await SavedAddress.create({ shopDomain: SHOP, phone: otp.otpPhone(PHONE), name: 'Asha', address: '12 MG Road', city: 'Guwahati', pincode: '781001' });
+      const f = await openForm();
+      expect(shown(f)).toEqual({ rest: false, verified: false });
+      expect(f.$('ccf-rest').contains(f.$('ccf-pincode'))).toBe(true); // the pincode waits behind the phone step
+
+      f.type('ccf-phone', PHONE);
+      await f.until(() => f.of('otp/start').length === 1);
+      f.$('ccf-otp-send').click();
+      await otp.matchInbound({ shopDomain: SHOP, from: '+919825031847', text: f.of('otp/start')[0].answer.text, msgId: 'wamid.PIN1' });
+      await f.until(() => shown(f).verified);
+      expect(shown(f)).toEqual({ rest: true, verified: true });
+
+      // the saved address brought a pincode without COD: said at once, before the shopper sends anything
+      await f.until(() => f.$('ccf-pin-hint').textContent === P.NO_COD_TEXT);
+      const refused = await f.order();
+      expect(refused).toMatchObject({ status: 403, answer: { code: 'PAY_ONLINE', field: 'pincode' } });
+      expect(f.win.document.querySelector('.ccf-payonline').textContent).toBe('Pay online');
+      expect(shown(f)).toEqual({ rest: true, verified: true });
+
+      f.type('ccf-pincode', '744101');
+      expect(await f.order()).toMatchObject({ status: 403, answer: { code: 'NOT_DELIVERED' } });
+      expect(shown(f)).toEqual({ rest: true, verified: true });
+
+      f.type('ccf-pincode', '395010');
+      const done = await f.order();
+      expect(done.status).toBe(201);
+      expect(done.body.otpToken).toBe(refused.body.otpToken);
+      expect(await CodOrder.find().lean()).toMatchObject([{ phoneVerified: true, pincode: '395010' }]);
+      expect(f.of('otp/start')).toHaveLength(1); // one code for all of it
+    }, 20000);
+
+    test('number skipped, then a refused pincode: not asked again', async () => {
+      const f = await openForm();
+      f.type('ccf-phone', PHONE);
+      f.$('ccf-otp-skip').click(); // Continue without code
+      expect(shown(f)).toEqual({ rest: true, verified: false });
+      f.type('ccf-name', 'Asha');
+      f.type('ccf-address', '12 MG Road');
+      f.type('ccf-pincode', '744101');
+      expect((await f.order()).answer.code).toBe('NOT_DELIVERED');
+      f.type('ccf-pincode', '395010');
+      expect((await f.order()).status).toBe(201);
+      expect(await CodOrder.find().lean()).toMatchObject([{ phoneVerified: false, pincode: '395010' }]);
+    }, 20000);
   });
 });
 
