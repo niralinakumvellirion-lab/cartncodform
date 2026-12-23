@@ -176,7 +176,8 @@ const DOCS = ORDER.map((id) => {
   (ALIASES[id] || []).forEach((a) => add(a, WEIGHT.alias));
   add(DESC[id], WEIGHT.desc);
   f.steps.forEach((s) => add(s, WEIGHT.step));
-  return { id, f, words, phrases: [f.name, ...(ALIASES[id] || [])].map(clean) };
+  return { id, f, words, phrases: [f.name, ...(ALIASES[id] || [])].map(clean),
+    lines: [DESC[id], ...f.steps].map((t) => ({ text: ` ${clean(t)} `, roots: new Set(roots(t)) })) };
 });
 const DF = new Map();
 DOCS.forEach((d) => d.words.forEach((_, r) => DF.set(r, (DF.get(r) || 0) + 1)));
@@ -238,6 +239,36 @@ function understand(q) {
   return { words: out, corrected: fixed ? seen.join(' ') : '' };
 }
 
+/** How well the typed words are the feature's own subtitle (or a step): as written, half typed, or with a word missing. */
+function lineScore(d, says, count) {
+  if (count < 2) return 0;
+  let best = 0;
+  d.lines.forEach(({ text, roots: own }, i) => {
+    const step = i > 0;
+    if (step && count < 3) return;
+    says.forEach((say) => {
+      if (text.startsWith(` ${say}`)) best = Math.max(best, step ? 70 : 100);
+      else if (text.includes(` ${say}`)) best = Math.max(best, count < 3 ? 25 : step ? 60 : 90);
+      else if (count >= 4) {
+        const rs = roots(say);
+        const share = rs.filter((r) => own.has(r)).length / rs.length;
+        if (share >= 0.75) best = Math.max(best, share * (step ? 45 : 65));
+      }
+    });
+  });
+  return best;
+}
+
+/** A group's title or subtitle on the page ("Offers & discounts", "Help shoppers buy more") -> its features. */
+function wholeGroup(typed, docs) {
+  const g = LIST_GROUPS.find((x) => {
+    const label = clean(x.label);
+    if (typed === label && !docs.some((d) => d.phrases[0] === label)) return true;
+    return typed.split(' ').length >= 3 && [x.sub, x.subNoWhatsApp].some((t) => t && clean(t).startsWith(typed));
+  });
+  return g ? g.ids.map((id) => docs.find((d) => d.id === id)).filter(Boolean) : [];
+}
+
 const byPrefix = (docs, q) => {
   const names = docs.map((d) => { const ws = tokens(d.f.name).filter((w) => !['in', 'to', 'and', 'my'].includes(w)); return { d, at: ws.findIndex((w) => w.startsWith(q)) }; }).filter((x) => x.at >= 0);
   if (names.length) return names.sort((a, b) => (a.at > 0) - (b.at > 0)).map((x) => x.d);
@@ -260,11 +291,16 @@ export function searchFeatures(q, { whatsappAvailable = false, max = 8 } = {}) {
   }
 
   const { words, corrected } = understand(typed);
+  const group = wholeGroup(typed, docs);
+  if (group.length) return { ...none, items: group.map((d) => ({ f: d.f, helps: '' })), kind: 'match' };
+  const says = [...new Set([typed, clean(corrected)].filter(Boolean))];
+  const count = typed.split(' ').length;
+
   let useful = words.filter((w) => !STOP.has(w) && !STOP_ROOTS.has(root(w)));
   if (!useful.length) useful = words;
   const rs = [...new Set(useful.map(root))];
   const meaning = useful.filter((w) => root(w) !== 'not');
-  if (!meaning.length && words.length > 1) return none; // "not working" alone names nothing
+  if (!meaning.length && words.length > 1 && !docs.some((d) => lineScore(d, says, count))) return none; // "not working" alone names nothing
   const lastTyped = meaning[meaning.length - 1] || useful[useful.length - 1];
   const score = new Map(); const helps = new Map();
   const give = (id, n) => score.set(id, (score.get(id) || 0) + n);
@@ -304,6 +340,8 @@ export function searchFeatures(q, { whatsappAvailable = false, max = 8 } = {}) {
   });
 
   helps.forEach((h, id) => give(id, h.worth)); // the best-fitting problem only, so two weak ones don't add up
+  let line = 0;
+  docs.forEach((d) => { const n = lineScore(d, says, count); if (n) give(d.id, n); line = Math.max(line, n); });
   const ranked = docs.filter((d) => score.get(d.id) > 0).sort((a, b) => score.get(b.id) - score.get(a.id));
   if (!ranked.length) return { ...none, corrected: '' };
   const floor = Math.max(1.2, score.get(ranked[0].id) * 0.3);
@@ -311,7 +349,7 @@ export function searchFeatures(q, { whatsappAvailable = false, max = 8 } = {}) {
     .map((d) => ({ f: d.f, helps: helps.has(d.id) ? helps.get(d.id).t : '' }));
   // A name typed in full is a match, even when its words also describe a problem.
   const named = docs.some((d) => d.phrases[0] === typed || d.phrases[0] === clean(corrected));
-  const asProblem = problem && !named && items[0].helps;
+  const asProblem = problem && !named && line < 40 && items[0].helps;
   return { items: asProblem ? items : items.map((x) => ({ ...x, helps: '' })), kind: asProblem ? 'problem' : 'match', corrected, problem: asProblem ? problem.t : '' };
 }
 

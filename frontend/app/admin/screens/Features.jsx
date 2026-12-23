@@ -57,7 +57,7 @@ function Mark({ f, state }) {
   return <span className="ft-mark is-page"><Icon name={f.ic} /></span>;
 }
 
-/** The name with the typed letters marked, at the start of a word. */
+/** The name or subtitle with the typed letters marked, at the start of a word. */
 function Name({ text, mark }) {
   const m = mark.trim().toLowerCase();
   if (!m) return text;
@@ -82,7 +82,7 @@ function Row({ f, state, href, onPreview, mark = '', helps = '' }) {
         <Mark f={f} state={state} />
         <span className="ft-txt">
           <span className="ft-name"><Name text={f.name} mark={mark} />{f.isNew ? <span className="ft-badge">New</span> : null}</span>
-          <span className="ft-desc">{DESC[f.id]}</span>
+          <span className="ft-desc"><Name text={DESC[f.id]} mark={mark.trim().length > 1 ? mark : ''} /></span>
           {helps ? <span className="ft-helps">Helps with: {helps}</span> : null}
         </span>
       </button>
@@ -293,7 +293,7 @@ const CSS = `
 .ccf-ft .ft-txt{min-width:0;display:flex;flex-direction:column}
 .ccf-ft .ft-name{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;line-height:20px}
 .ccf-ft .ft-desc{font-size:13px;color:#616161;line-height:18px}
-.ccf-ft .ft-name mark{background:#FFEF9D;color:inherit;border-radius:3px;padding:0 1px;margin:0 -1px}
+.ccf-ft .ft-name mark,.ccf-ft .ft-desc mark{background:#FFEF9D;color:inherit;border-radius:3px;padding:0 1px;margin:0 -1px}
 .ccf-ft .ft-helps{font-size:12px;line-height:18px;color:#0C5132}
 .ccf-ft .ft-chs b{color:#303030;font-weight:600}
 .ccf-ft .ft-tries{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
