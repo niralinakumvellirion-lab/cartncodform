@@ -18,6 +18,7 @@ const EmailTemplate = require('../models/EmailTemplate');
 const Profile = require('../models/Profile');
 const Store = require('../models/Store');
 const { sendFromStore } = require('./emailSender');
+const { emailsLeft, campaignTooBigText } = require('./planUsage');
 const { buildUnsubscribeHeaders, buildUnsubscribeUrl } = require('./unsubscribeToken');
 const { logBroadcastSend } = require('../services/sendLogService');
 const { renderEmailDocument } = require('./emailEngine');
@@ -55,6 +56,8 @@ async function sendEmailBroadcast({
     if (total > BROADCAST_CAP) {
       return { sent: 0, failed: 0, total, error: `Segment too large (${total} > ${BROADCAST_CAP})` };
     }
+    const left = await emailsLeft(shopDomain);
+    if (total > left) return { sent: 0, failed: 0, total, error: campaignTooBigText(total, left) };
 
     const profiles = await Profile.find(query).select('identifiers channels').lean();
 

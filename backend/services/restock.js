@@ -26,6 +26,7 @@ const Profile = require('../models/Profile');
 const AutomationConfig = require('../models/AutomationConfig');
 const PurchaseRecord = require('../models/PurchaseRecord');
 const { withDefaults, buildMessage, sizeLabel } = require('../utils/restock');
+const { PLAN_FIELDS } = require('../utils/plans');
 
 const CHECK_EVERY_MS = 5 * 60 * 1000;
 const WAVE = 25;
@@ -34,7 +35,7 @@ const MAX_VARIANTS = 250;
 
 // What the sender needs from the store. The token fields must all be here: the saved token lasts about an
 // hour, and refreshAccessTokenIfNeeded() can only renew it with the refresh pair (phase 129).
-const STORE_FIELDS = 'shopDomain timezone quietHours suspended plan planTier isInternal subscriptionStatus '
+const STORE_FIELDS = `shopDomain timezone quietHours suspended ${PLAN_FIELDS} subscriptionStatus `
   + 'accessToken accessTokenExpiresAt refreshToken refreshTokenExpiresAt onlineAccessToken onlineTokenExpiresAt';
 
 function defaultDeps() {
@@ -287,6 +288,8 @@ async function processShop(shop, deps, now) {
 
   for (const r of due) {
     if (await deps.isAtLimit(store, 'messages')) { summary.reason = 'plan_limit'; break; }
+    // The month's emails are used up: this shopper keeps waiting, the push alerts still go.
+    if (r.channel === 'email' && await deps.isAtLimit(store, 'emails')) { summary.reason = 'email_limit'; continue; }
     const mine = await RestockRequest.findOneAndUpdate(
       { _id: r._id, status: 'waiting' },
       { $set: { status: 'sending', claimedAt: now } },

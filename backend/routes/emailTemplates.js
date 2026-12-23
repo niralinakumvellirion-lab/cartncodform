@@ -8,7 +8,8 @@ const EmailTemplate = require('../models/EmailTemplate');
 const Profile = require('../models/Profile');
 const Store = require('../models/Store');
 const { requireAuth, requireNotSuspended } = require('../middleware/requireOwner');
-const { sendFromStore } = require('../utils/emailSender');
+const { sendFromStore, EMAIL_LIMIT } = require('../utils/emailSender');
+const { emailsLeft, emailLimitText, campaignTooBigText } = require('../utils/planUsage');
 const { buildUnsubscribeHeaders, buildUnsubscribeUrl } = require('../utils/unsubscribeToken');
 const { generateTemplateCopy } = require('../services/aiService');
 const { logBroadcastSend } = require('../services/sendLogService');
@@ -529,8 +530,9 @@ router.post('/:id/send', requireAuth, requireNotSuspended, async (req, res) => {
       subject: template.subject,
       html,
       headers: buildUnsubscribeHeaders(req.shopDomain, String(profile._id)),
-    }, storeName);
+    }, storeName, req.shopDomain);
 
+    if (error && error.name === EMAIL_LIMIT) return res.status(402).json({ error: error.message, code: 'PLAN_LIMIT' });
     if (error) {
       console.error('[email-templates] Resend error:', error.message);
       return res.status(500).json({ error: error.message });
@@ -596,6 +598,10 @@ router.post('/:id/broadcast', requireAuth, requireNotSuspended, async (req, res)
         error: `Segment has ${total} recipients; Resend free tier allows ~${BROADCAST_CAP}/day. Narrow your segment or upgrade Resend.`,
         recipientCount: total,
       });
+    }
+    const left = await emailsLeft(req.shopDomain);
+    if (total > left) {
+      return res.status(402).json({ error: left ? campaignTooBigText(total, left) : emailLimitText(), code: 'PLAN_LIMIT', recipientCount: total });
     }
 
     const profiles = await Profile.find(query).select('identifiers channels').lean();

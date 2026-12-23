@@ -17,6 +17,7 @@ const PAUSED = {
   codOrders: 'the COD form is paused',
   subscribers: 'new push sign-ups are paused',
   messages: 'automated messages are paused',
+  emails: 'emails to your customers are paused',
 };
 
 export function limitMessage(planName, reached) {

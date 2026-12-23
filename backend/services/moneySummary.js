@@ -12,7 +12,7 @@
 const AttributedEvent = require('../models/AttributedEvent');
 const ScheduledJob = require('../models/ScheduledJob');
 const Store = require('../models/Store');
-const { PLANS, tierOf } = require('../utils/plans');
+const { PLANS, PLAN_FIELDS, EARLY_ACCESS, tierOf, isEarlyAccess } = require('../utils/plans');
 
 const FEATURES = [
   { key: 'cart', label: 'Cart reminders', types: ['cart_abandon', 'checkout_abandon'] },
@@ -62,7 +62,7 @@ async function moneySummary(shop, { month, now = new Date() } = {}) {
     purchasesIn(shop, r.start, r.end),
     purchasesIn(shop, r.prevStart, r.start),
     ScheduledJob.countDocuments({ shopDomain: shop, status: 'sent', sentAt: { $gte: r.start, $lt: r.end } }),
-    Store.findOne({ shopDomain: shop }).select('shopDomain plan planTier isInternal currencyCode').lean(),
+    Store.findOne({ shopDomain: shop }).select(`shopDomain currencyCode ${PLAN_FIELDS}`).lean(),
   ]);
 
   const jobIds = [...new Set(purchases.map((p) => p.jobId).filter(Boolean).map(String))];
@@ -100,6 +100,7 @@ async function moneySummary(shop, { month, now = new Date() } = {}) {
   const tier = tierOf(store);
   const plan = PLANS[tier] || PLANS.free;
   const planPrice = Number(plan.price) || 0;
+  const early = isEarlyAccess(store); // paid outside Shopify: no App Store price to show
 
   return {
     month: r.key,
@@ -112,9 +113,9 @@ async function moneySummary(shop, { month, now = new Date() } = {}) {
     byFeature: [...byKey.values()]
       .map((f) => ({ ...f, revenue: round2(f.revenue) }))
       .sort((a, b) => b.revenue - a.revenue),
-    plan: { id: plan.id, name: plan.name, price: planPrice, currency: 'USD' },
+    plan: { id: plan.id, name: early ? EARLY_ACCESS.name : plan.name, price: early ? null : planPrice, currency: 'USD' },
     // Plans are priced in USD: a return multiple only makes sense when the store also sells in USD.
-    returnMultiple: currency === 'USD' && planPrice > 0 && total > 0 ? Math.round(total / planPrice) : null,
+    returnMultiple: !early && currency === 'USD' && planPrice > 0 && total > 0 ? Math.round(total / planPrice) : null,
   };
 }
 

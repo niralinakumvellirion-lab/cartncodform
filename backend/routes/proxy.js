@@ -12,6 +12,7 @@ const { sendPushToStore } = require('../utils/pushNotification');
 const { verifyProxySignature, refreshAccessTokenIfNeeded } = require('../utils/shopify');
 const { refreshStoreCurrency } = require('../utils/storeCurrency');
 const { isAtLimit, newSubscriberBlocked, SUBSCRIBER_LIMIT_BODY } = require('../utils/planUsage');
+const { PLAN_FIELDS } = require('../utils/plans');
 const { isCodOff } = require('../utils/codSwitch');
 const { loadDesign, joinLandmark, missingField } = require('../utils/codFormDesign');
 const { getSettings: getPrepaidSettings, offerAllowed: prepaidAllowed, createPrepaidCheckout, resolveProduct } = require('../utils/prepaidOffer');
@@ -643,7 +644,7 @@ router.get('/cod-form', async (req, res) => {
   // "Pay online and save" offer (Starter plan and above, when the merchant turned it on).
   let prepaidBoot = null;
   try {
-    const ppStore = await Store.findOne({ shopDomain: shop }).select('plan planTier isInternal').lean();
+    const ppStore = await Store.findOne({ shopDomain: shop }).select(PLAN_FIELDS).lean();
     if (ppStore && prepaidAllowed(ppStore)) {
       const ps = await getPrepaidSettings(shop);
       if (ps.enabled) {

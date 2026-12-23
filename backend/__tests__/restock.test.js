@@ -454,6 +454,22 @@ describe('sender (poller)', () => {
     expect(await RestockRequest.countDocuments({ status: 'waiting' })).toBe(3);
   });
 
+  test('phase 160: the month\'s emails are used up → email shoppers keep waiting', async () => {
+    await setup({ channel: 'email', requests: 2, config: { emailDelayMinutes: 0 } });
+    deps.isAtLimit.mockImplementation(async (_store, key) => key === 'emails');
+    const [sum] = await processRestock({ now: NOW, deps });
+    expect(sum).toMatchObject({ reason: 'email_limit', sent: 0, failed: 0 });
+    expect(deps.sendEmail).not.toHaveBeenCalled();
+    expect(await RestockRequest.countDocuments({ status: 'waiting' })).toBe(2);
+  });
+
+  test('phase 160: the email limit does not stop push alerts', async () => {
+    await setup({ requests: 1 });
+    deps.isAtLimit.mockImplementation(async (_store, key) => key === 'emails');
+    await processRestock({ now: NOW, deps });
+    expect(deps.sendPush).toHaveBeenCalledTimes(1);
+  });
+
   test('email: sent with an unsubscribe-able profile; unsubscribed profile is skipped', async () => {
     await setup({ channel: 'email', requests: 2, config: { emailDelayMinutes: 0 } });
     const ok = await Profile.create({ shopDomain: SHOP });

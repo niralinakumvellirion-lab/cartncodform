@@ -3,13 +3,13 @@ const PushSubscription = require('../models/PushSubscription');
 const CustomerPushSubscription = require('../models/CustomerPushSubscription');
 const { sendPushToStore, sendPushToCustomers, buildClickUrl } = require('../utils/pushNotification');
 const { sendAbandonedCartEmail, buildEmailHtml } = require('../utils/email');
-const { sendFromStore } = require('../utils/emailSender');
+const { sendFromStore, EMAIL_LIMIT } = require('../utils/emailSender');
 const { buildUnsubscribeHeaders, buildUnsubscribeUrl } = require('../utils/unsubscribeToken');
 const { logBroadcastSend } = require('../services/sendLogService');
 const { fetchProductImage } = require('./webhooks');
 const { requireAuth, requireNotSuspended } = require('../middleware/requireOwner');
 const { upsertProfile } = require('../services/profileService');
-const { newSubscriberBlocked, SUBSCRIBER_LIMIT_BODY } = require('../utils/planUsage');
+const { newSubscriberBlocked, SUBSCRIBER_LIMIT_BODY, emailsLeft, emailLimitText } = require('../utils/planUsage');
 const { Resend } = require('resend');
 const { uploadToCloudinary } = require('../utils/cloudinary');
 const FestivalQueue = require('../models/FestivalQueue');
@@ -343,6 +343,9 @@ router.post('/send-email-test', requireAuth, requireNotSuspended, async (req, re
     if (!customer || !customer.email) {
       return res.status(404).json({ error: 'No customer email found for this cart' });
     }
+    if (await emailsLeft(shop) <= 0) {
+      return res.status(402).json({ success: false, error: emailLimitText(), code: 'PLAN_LIMIT' });
+    }
 
     const result = await sendAbandonedCartEmail(customer, {
       subject,
@@ -585,8 +588,9 @@ async function sendJourneyEmail(shopDomain, { profileId, subject, body, imageUrl
     subject,
     html,
     headers: buildUnsubscribeHeaders(shop, String(profile._id)),
-  }, storeName);
+  }, storeName, shop);
 
+  if (error && error.name === EMAIL_LIMIT) return { status: 402, payload: { error: error.message, code: 'PLAN_LIMIT' } };
   const sendOk = !error;
 
   // Log ScheduledJob row for dashboard visibility — must not break the send.

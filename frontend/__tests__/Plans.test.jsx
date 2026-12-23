@@ -187,4 +187,32 @@ describe('plan card text', () => {
   it('prices', () => {
     expect([priceLabel(0), priceLabel(9.99), priceLabel(49)]).toEqual(['$0', '$9.99', '$49']);
   });
+
+  it('phase 160: an early access store sees its email count, and no Shopify plans, prices or plan button', async () => {
+    apiGet.mockResolvedValue(reply({
+      tier: 'pro', earlyAccess: true, plan: { ...PLANS[3], name: 'Early access', price: null }, plans: [], upgradeUrl: null,
+      usage: {
+        codOrders: { used: 1240, limit: null }, subscribers: { used: 900, limit: null },
+        messages: { used: 2100, limit: null }, emails: { used: 1860, limit: 10000 },
+      },
+    }));
+    render(<Plans shop={SHOP} />);
+    expect(await screen.findByRole('heading', { name: 'Early access' })).toBeInTheDocument();
+    expect(screen.getByText('1,860 of 10,000')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Emails this month' })).toHaveAttribute('aria-valuenow', '1860');
+    expect(screen.queryByRole('button', { name: 'Change plan' })).toBeNull();
+    expect(screen.queryByText(/Shopify|\$|Every plan includes|No limit on your plan/)).toBeNull();
+  });
+
+  it('phase 160: emails used up: says when they start again, not "Upgrade"', async () => {
+    apiGet.mockResolvedValue(reply({
+      tier: 'pro', earlyAccess: true, plan: { ...PLANS[3], name: 'Early access', price: null }, plans: [], upgradeUrl: null,
+      usage: { codOrders: { used: 1, limit: null }, subscribers: { used: 1, limit: null }, messages: { used: 1, limit: null }, emails: { used: 10000, limit: 10000 } },
+      reached: ['emails'],
+    }));
+    render(<Plans shop={SHOP} />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Emails to your customers are paused. Usage resets on December 1.');
+    expect(alert).not.toHaveTextContent('Upgrade');
+  });
 });

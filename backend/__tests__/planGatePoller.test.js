@@ -141,6 +141,25 @@ describe('processScheduledJobs — plan gate', () => {
     expect(sendPushToCustomers).not.toHaveBeenCalled();
   });
 
+  test('phase 160: the month\'s emails are used up → an email is skipped (email_limit), a push is not', async () => {
+    const skips = () => ScheduledJob.findOneAndUpdate.mock.calls.filter(([, upd]) => upd && upd.error === 'email_limit');
+    Store.findOne.mockReturnValue(storeWith({ plan: 'free', betaTier: 'pro' }));
+    isAtLimit.mockImplementation(async (_store, key) => key === 'emails');
+    await _processScheduledJobs();
+    expect(skips()).toHaveLength(0);
+    ScheduledJob.find.mockReturnValue({ limit: () => Promise.resolve([{ ...pendingJob(), channel: 'email' }]) });
+    await _processScheduledJobs();
+    expect(skips()).toEqual([[{ _id: JOB_ID, status: 'pending' }, { status: 'skipped', error: 'email_limit' }]]);
+  });
+
+  test('phase 160: the store is loaded with betaTier, so an early access store is not taken for Free', async () => {
+    const chain = storeWith({ plan: 'free', betaTier: 'pro' });
+    const select = jest.spyOn(chain, 'select');
+    Store.findOne.mockReturnValue(chain);
+    await _processScheduledJobs();
+    expect(select.mock.calls.flat().join(' ')).toMatch(/\bbetaTier\b/);
+  });
+
   test('pro store → job is NOT skipped for plan reasons', async () => {
     Store.findOne.mockReturnValue(storeWith({ plan: 'pro' }));
     await _processScheduledJobs();
