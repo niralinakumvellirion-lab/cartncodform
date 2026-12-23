@@ -2770,6 +2770,7 @@
     // touching .permission, since it throws on browsers without support.
     // Phase 101: seller switched the popup off -> no popup, no popup discount.
     if (!ccfPopupOn()) return;
+    if (!ccfForceShow && ccfOnTrackingPage()) return; // Phase 155: a shopper's own tap (ccfForceShow) still opens it
     // Phase 105b: once per shopper — and never after they already gave their
     // details (unlocked a price, signed in with Google, or left an email).
     if (!ccfForceShow && (promptAlreadyShown() || ccfGetClaim() || ccfHasGivenEmail())) return;
@@ -5431,9 +5432,15 @@
   function ccfCodFormActive() {
     return ccfCodFormOpened || !!document.querySelector('[data-ccf-cod-popup]');
   }
+  // Phase 155: the app's order tracking page (backend/utils/trackingPage.js). The shopper came to look up a
+  // parcel, so nothing opens by itself there; the popup's own moments start on the next page they visit.
+  function ccfOnTrackingPage() {
+    return !!document.getElementById('ccf-track');
+  }
   // May an automatic moment open the popup right now? (per visit = per tab session)
   function ccfMomentAllowed(s) {
     if (!ccfPopupOn() || ccfProductDone()) return false;
+    if (ccfOnTrackingPage()) return false;
     if (document.getElementById('ccf-push-prompt')) return false;
     if (document.querySelector('#ccf-unlock-sheet, #ccf-bday-overlay')) return false;
     if (ccfCartDrawerOpen()) return false; // never over a cart drawer: its Checkout button would be hidden
@@ -5511,7 +5518,7 @@
   }
   var ccfMomentsStarted = false;
   function ccfStartMoments() {
-    if (ccfMomentsStarted || !ccfPopupOn()) return;
+    if (ccfMomentsStarted || !ccfPopupOn() || ccfOnTrackingPage()) return; // Phase 155: not a landing
     ccfMomentsStarted = true;
     var s = ccfMomentsSettings();
     var isProduct = getPageType() === 'product';

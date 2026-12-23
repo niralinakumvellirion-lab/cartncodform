@@ -188,3 +188,42 @@ describe('storefront moments', () => {
     expect(open()).toBe(true);
   });
 });
+
+// Phase 155: the popup covered the order tracking page (seen on the demo store, 23 December 2026).
+describe('order tracking page', () => {
+  const { trackingLiquid } = require('../utils/trackingPage');
+  const { withDefaults } = require('../utils/orderTracking');
+  const ALL_ON = { land: true, landDelay: 0, scroll: true, cart: true, exit: true, repeat: '30s', maxPerVisit: 5 };
+
+  /** The page as the app really sends it, so a renamed id fails here. */
+  function bootTracking(behaviour = ALL_ON) {
+    const t = boot(behaviour, null);
+    document.body.insertAdjacentHTML('beforeend', trackingLiquid({ base: '/apps/cartncodform', settings: withDefaults(null) }));
+    return t;
+  }
+
+  test('nothing opens by itself: not on landing, add to cart, leaving, or for a push subscriber', () => {
+    const t = bootTracking();
+    t.startMoments();
+    jest.advanceTimersByTime(60000);
+    ['land', 'scroll', 'cart', 'exit', 'again'].forEach((name) => expect(t.moment(name)).toBe(false));
+    t.showSoftPrompt('page_load', null);
+    document.dispatchEvent(new MouseEvent('mouseout', { clientY: 0, relatedTarget: null }));
+    expect(open()).toBe(false);
+  });
+
+  test('a tap that asks for the popup still opens it', () => {
+    bootTracking();
+    document.dispatchEvent(new CustomEvent('ccf:open-offer'));
+    expect(open()).toBe(true);
+  });
+
+  test('it does not use up the visit: the next page opens the popup as usual', () => {
+    bootTracking().startMoments();
+    jest.advanceTimersByTime(10000);
+    const t = boot({ landDelay: 3 });
+    t.startMoments();
+    jest.advanceTimersByTime(3500);
+    expect(open()).toBe(true);
+  });
+});
