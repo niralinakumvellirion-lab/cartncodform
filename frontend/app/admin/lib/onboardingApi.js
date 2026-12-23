@@ -13,7 +13,3 @@ export function getOnboarding(shop) {
 export function saveOnboardingStep(shop, stepId, done) {
   return apiSend(`${path(shop)}/steps/${encodeURIComponent(stepId)}`, 'PUT', { done: !!done });
 }
-
-export function completeOnboarding(shop) {
-  return apiSend(`${path(shop)}/complete`, 'POST', {});
-}

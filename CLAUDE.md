@@ -54,5 +54,6 @@ Flow builder · campaigns · email editor · segments UI · multi-store · SMS (
 - `backend/services/orderTracking.js` + `backend/utils/orderTracking.js` — order tracking page at `/apps/cartncodform/track`: public lookup by order number and phone with its limits (every miss answers the same), and the seller's shipped orders; the page itself is `backend/utils/trackingPage.js` (phase 144)
 - `backend/models/` — one file per model
 - `frontend/app/admin/page.js` — current admin (being split per screen in Phase G)
+- `backend/services/dashboardHome.js` + `frontend/app/admin/dashboard/DashboardHome.jsx` — the Dashboard in one call (`GET /api/dashboard/:shop/home`); a store with nothing sent or sold sees `FirstVisit.jsx` (welcome + setup). Channels, ads and custom dates: "More details" (`DashboardScreen.jsx` at `/admin/dashboard/details`) (phase 157)
 - `frontend/lib/api.js` — session-token fetch helper; use it for every admin call
 - `extensions/cartncodform-embed/blocks/push-notifications.liquid` — storefront tracking + prompt

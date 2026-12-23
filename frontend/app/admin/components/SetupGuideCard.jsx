@@ -1,66 +1,14 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { activateEmbedUrl } from '../../../lib/themeEditor';
-import { getOnboarding, saveOnboardingStep } from '../lib/onboardingApi';
-import { readEmbedActive } from '../lib/embedStatus';
+import useEmbedSetup from './useEmbedSetup';
 
 /**
- * Dashboard "Finish setup" card. Shown until the storefront block (app embed) step is done, so the
- * instructions stay one click away even when the first-open checklist was skipped. Hidden while loading,
- * on an error, and once the step is done.
+ * Dashboard setup card for a store that already has results but whose theme switch (app embed) is off. Hidden
+ * while loading, on an error, and once the step is done. (A new store sees the same step in FirstVisit.jsx.)
  */
 export default function SetupGuideCard({ shop }) {
-  const [embedDone, setEmbedDone] = useState(null); // null = not known yet
-  const [opened, setOpened] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!shop) return undefined;
-    let cancelled = false;
-    getOnboarding(shop)
-      .then((s) => { if (!cancelled && s && s.steps) setEmbedDone(!!s.steps.embed); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [shop]);
-
-  // Phase 78: check the theme ourselves (App Bridge app.extensions()) on load and whenever the merchant comes
-  // back to this tab from the theme editor. On → record the step and hide the card. Unknown → keep the button.
-  useEffect(() => {
-    if (!shop || embedDone !== false) return undefined;
-    let cancelled = false;
-    const check = () => {
-      readEmbedActive().then((on) => {
-        if (cancelled || on !== true) return;
-        setEmbedDone(true);
-        saveOnboardingStep(shop, 'embed', true).catch(() => {});
-      });
-    };
-    check();
-    window.addEventListener('focus', check);
-    return () => { cancelled = true; window.removeEventListener('focus', check); };
-  }, [shop, embedDone]);
-
-  if (!shop || embedDone !== false) return null;
-
-  function openEditor() {
-    window.open(activateEmbedUrl(shop), '_blank');
-    setOpened(true);
-  }
-
-  async function markDone() {
-    setSaving(true);
-    setError('');
-    try {
-      await saveOnboardingStep(shop, 'embed', true);
-      setEmbedDone(true);
-    } catch {
-      setError('Could not save. Please try again.');
-    } finally {
-      setSaving(false);
-    }
-  }
+  const { done, opened, saving, error, openEditor, markDone } = useEmbedSetup(shop);
+  if (!shop || done !== false) return null;
 
   return (
     <section style={ui.card} aria-labelledby="ccf-setup-guide">

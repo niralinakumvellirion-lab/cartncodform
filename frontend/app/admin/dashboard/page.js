@@ -2,7 +2,7 @@
 import { Suspense } from 'react';
 import { AppProvider } from '@shopify/polaris';
 import { useSearchParams } from 'next/navigation';
-import DashboardScreen from './DashboardScreen';
+import DashboardHome from './DashboardHome';
 import '@shopify/polaris/build/esm/styles.css';
 
 function DashboardContent() {
@@ -10,7 +10,7 @@ function DashboardContent() {
   const shop = searchParams.get('shop') || '';
   return (
     <AppProvider i18n={{}}>
-      <DashboardScreen shop={shop} />
+      <DashboardHome shop={shop} />
     </AppProvider>
   );
 }

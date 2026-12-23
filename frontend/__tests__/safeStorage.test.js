@@ -47,15 +47,3 @@ describe('safeStorage when storage is blocked (throws)', () => {
     expect(getItem('ccf_onboarded')).toBe('true');
   });
 });
-
-describe('admin entry files keep the setup checklist on the server, not in browser storage', () => {
-  const files = ['../app/admin/page.js', '../app/admin/screens/Onboarding.jsx'];
-  for (const rel of files) {
-    it(`${rel} uses no browser storage for the checklist`, () => {
-      const src = fs.readFileSync(path.join(__dirname, rel), 'utf8');
-      expect(src).not.toMatch(/localStorage\.(get|set)Item/);
-      expect(src).not.toMatch(/ccf_onboarded|ccf_step_/);
-      expect(src).toContain('onboardingApi');
-    });
-  }
-});

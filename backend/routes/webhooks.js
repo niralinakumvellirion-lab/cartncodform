@@ -455,6 +455,8 @@ async function handleOrderWebhook(req, res) {
                         orderId: String(order.id),
                         orderTotal: revenueAmount != null ? Number(revenueAmount) : null,
                         currency: revenueCurrency,
+                        orderName: order.name || null,
+                        product: (order.line_items && order.line_items[0] && order.line_items[0].title) || null,
                       },
                     },
                   },
