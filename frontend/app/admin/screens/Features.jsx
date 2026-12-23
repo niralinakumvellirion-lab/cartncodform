@@ -159,7 +159,10 @@ export default function Features({ shop, search = '' }) {
           <label className="ft-search">
             <Icon name="search" />
             <input type="search" placeholder="Search features" aria-label="Search features" value={q}
-              onChange={(e) => setQ(e.target.value)} />
+              onChange={(e) => {
+                setQ(e.target.value);
+                if (window.scrollY > 0) window.scrollTo(0, 0); // matches start at the top of the list
+              }} />
           </label>
         </div>
 
@@ -217,18 +220,19 @@ const CARD_SHADOW = '0 1px 0 0 rgba(26,26,26,.07),inset 0 -1px 0 0 rgba(0,0,0,.0
 
 const CSS = `
 .ccf-ft{font-family:Inter,-apple-system,BlinkMacSystemFont,'San Francisco','Segoe UI',Roboto,'Helvetica Neue',sans-serif;-webkit-font-smoothing:antialiased;color:#303030}
-.ccf-ft .ft-page{max-width:1120px;margin:0 auto;padding:20px 20px 48px}
-.ccf-ft .ft-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.ccf-ft .ft-page{max-width:1120px;margin:0 auto;padding:8px 20px 48px}
+/* Title left, search in the middle; the whole strip stays at the top while the list scrolls. */
+.ccf-ft .ft-head{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:1fr minmax(0,420px) 1fr;align-items:center;gap:16px;margin:0 -20px;padding:12px 20px;background:#F1F1F1}
 .ccf-ft .ft-h1{font-size:20px;line-height:28px;font-weight:650;margin:0;letter-spacing:-.01em}
 .ccf-ft .ft-sub{margin:2px 0 0;font-size:13px;color:#616161}
-.ccf-ft .ft-search{margin-left:auto;width:280px;height:32px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px #8A8A8A33,0 1px 0 #E3E3E3;display:flex;align-items:center;gap:6px;padding:0 10px;color:#8A8A8A;box-sizing:border-box}
+.ccf-ft .ft-search{width:100%;height:36px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px #8A8A8A33,0 1px 0 #E3E3E3;display:flex;align-items:center;gap:6px;padding:0 10px;color:#8A8A8A;box-sizing:border-box}
 .ccf-ft .ft-search input{border:0;outline:0;background:transparent;font:inherit;font-size:13px;color:#303030;flex:1;min-width:0;padding:0}
 .ccf-ft .ft-search:focus-within{box-shadow:inset 0 0 0 2px #005BD3}
 .ccf-ft .ft-i{display:inline-flex}
 .ccf-ft .ft-i svg{width:16px;height:16px}
-.ccf-ft .ft-cols{display:flex;flex-wrap:wrap;gap:20px;margin-top:20px;align-items:flex-start}
+.ccf-ft .ft-cols{display:flex;flex-wrap:wrap;gap:20px;margin-top:8px;align-items:flex-start}
 .ccf-ft .ft-main-col{flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:16px}
-.ccf-ft .ft-aside{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:16px;position:sticky;top:16px}
+.ccf-ft .ft-aside{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:16px;position:sticky;top:84px}
 .ccf-ft .ft-card{background:#fff;border-radius:12px;box-shadow:${CARD_SHADOW};overflow:hidden}
 .ccf-ft .ft-pad{padding:16px}
 .ccf-ft .ft-ch{padding:16px 16px 10px}
@@ -291,8 +295,9 @@ const CSS = `
 @keyframes ccfft-ovin{from{opacity:0}to{opacity:1}}
 
 @media (max-width:719px){
-  .ccf-ft .ft-page{padding:12px 12px 32px}
-  .ccf-ft .ft-search{margin-left:0;width:100%;height:36px}
+  .ccf-ft .ft-page{padding:0 12px 32px}
+  /* Phones: the title scrolls away and only the search stays. */
+  .ccf-ft .ft-head{top:-60px;grid-template-columns:minmax(0,1fr);gap:12px;margin:0 -12px;padding:12px}
   .ccf-ft .ft-aside{position:static}
   .ccf-ft .ft-row{flex-wrap:wrap;gap:8px 12px}
   .ccf-ft .ft-main{flex-basis:100%}
