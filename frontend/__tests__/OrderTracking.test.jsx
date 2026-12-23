@@ -155,6 +155,44 @@ test('phone: three columns, and the preview opens over the screen', async () => 
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
+test('Mobile and Desktop previews: the same page, laid out at a real desktop width, and still live', async () => {
+  await open();
+  const frame = screen.getByTitle('Tracking page preview');
+  expect(screen.getByRole('button', { name: 'Mobile' })).toHaveAttribute('aria-pressed', 'true');
+  expect(frame.parentNode).toHaveClass('is-mobile');
+  fireEvent.click(screen.getByRole('button', { name: 'Desktop' }));
+  expect(screen.getByTitle('Tracking page preview')).toBe(frame); // not reloaded
+  expect(frame.parentNode).toHaveClass('is-desktop');
+  expect(document.querySelector('.otx style').textContent).toMatch(/is-desktop iframe\{width:1200px/);
+  const post = jest.spyOn(frame.contentWindow, 'postMessage');
+  fireEvent.click(screen.getByLabelText('My own colours'));
+  expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'ccft', look: 'own' }), '*');
+});
+
+test('phone: the Preview sheet has both sizes too', async () => {
+  await open({ wide: false });
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+  const sheet = within(screen.getByRole('dialog'));
+  fireEvent.click(sheet.getByRole('button', { name: 'Desktop' }));
+  expect(sheet.getByTitle('Tracking page preview').parentNode).toHaveClass('is-desktop');
+  fireEvent.click(sheet.getByRole('button', { name: 'Mobile' }));
+  expect(sheet.getByTitle('Tracking page preview').parentNode).toBe(screen.getByRole('dialog'));
+});
+
+test('the Save bar is always there, sticks to the top of the whole page and says what is unsaved', async () => {
+  await open();
+  const bar = screen.getByRole('region', { name: 'Save changes' });
+  expect(bar.parentNode).toHaveClass('otx'); // sticks for the full page, not just the settings card
+  expect(document.querySelector('.otx style').textContent).toMatch(/\.otx-bar\{position:sticky;top:8px/);
+  expect(bar).toHaveTextContent('All changes saved');
+  expect(within(bar).queryByRole('button', { name: 'Discard' })).toBeNull();
+  fireEvent.click(screen.getByRole('switch', { name: 'Show tracking page' }));
+  expect(bar).toHaveTextContent('Unsaved changes');
+  fireEvent.click(within(bar).getByRole('button', { name: 'Save' }));
+  await within(bar).findByRole('button', { name: 'Saved' });
+  expect(bar).toHaveTextContent('All changes saved');
+});
+
 test('settings that do not load: says so, with Try again', async () => {
   setWidth(true);
   apiGet.mockRejectedValue(new Error('Could not load order tracking.'));

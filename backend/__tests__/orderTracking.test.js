@@ -218,6 +218,11 @@ describe('the page', () => {
     expect(doc).not.toContain('<script>x');
     expect(doc).not.toContain('</script><b>');
   });
+  test('only the admin preview hides its scroll bar, never the store\'s own page', () => {
+    const settings = { enabled: true, look: 'store', button: '#0F766E', buttonText: '#FFFFFF', corners: 10 };
+    expect(P.previewDocument({ storeName: 'Demo', order: {} })).toMatch(/html\{scrollbar-width:none\}::-webkit-scrollbar\{display:none\}/);
+    expect(P.trackingLiquid({ base: '/apps/cartncodform', settings })).not.toMatch(/scrollbar/);
+  });
 });
 
 /* ---------- the proxy check ---------- */
