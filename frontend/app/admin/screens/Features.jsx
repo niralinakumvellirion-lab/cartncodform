@@ -13,7 +13,8 @@ import { useStoreProducts } from '../../../lib/storeProduct';
 
 /**
  * Phase 123 — Features: every feature as a list in groups (approved design). Each row shows whether the feature
- * is on, a short line, Preview and Manage. Preview opens a window with the moving picture and the steps.
+ * is on, a short line, Preview and Manage. Preview opens right under the feature with the moving picture and the
+ * steps, and the other features are lightly shaded (phase 154).
  * Right side: Quick stats and Most popular. The only things fetched: the On/Off of each switch, and whether
  * WhatsApp sending is on for the store.
  */
@@ -75,65 +76,74 @@ function resultTitle(found, q) {
   return 'Search results';
 }
 
-function Row({ f, state, href, onPreview, mark = '', helps = '' }) {
+function Row({ f, state, href, onPreview, isOpen = false, dim = false, panel = null, mark = '', helps = '' }) {
   return (
-    <div className="ft-row" data-id={f.id}>
-      <button type="button" className="ft-main" onClick={onPreview} aria-label={`Preview ${f.name}`}>
-        <Mark f={f} state={state} />
-        <span className="ft-txt">
-          <span className="ft-name"><Name text={f.name} mark={mark} />{f.isNew ? <span className="ft-badge">New</span> : null}</span>
-          <span className="ft-desc"><Name text={DESC[f.id]} mark={mark.trim().length > 1 ? mark : ''} /></span>
-          {helps ? <span className="ft-helps">Helps with: {helps}</span> : null}
-        </span>
-      </button>
-      {state === true ? <span className="ft-pill is-on"><i />On</span> : null}
-      {state === false ? <span className="ft-pill is-off"><i />Off</span> : null}
-      <button type="button" className="ft-link" onClick={onPreview} tabIndex={-1} aria-hidden="true">Preview</button>
-      <Link className="ft-btn ft-2" href={href} aria-label={`Manage ${f.name}`}>Manage</Link>
+    <div className={`ft-item${isOpen ? ' is-open' : ''}${dim ? ' is-dim' : ''}`} data-id={f.id}>
+      <div className="ft-row">
+        <button type="button" className="ft-main" onClick={onPreview} aria-expanded={isOpen}
+          aria-controls={isOpen ? `ft-prev-${f.id}` : undefined} aria-label={`Preview ${f.name}`}>
+          <Mark f={f} state={state} />
+          <span className="ft-txt">
+            <span className="ft-name"><Name text={f.name} mark={mark} />{f.isNew ? <span className="ft-badge">New</span> : null}</span>
+            <span className="ft-desc"><Name text={DESC[f.id]} mark={mark.trim().length > 1 ? mark : ''} /></span>
+            {helps ? <span className="ft-helps">Helps with: {helps}</span> : null}
+          </span>
+        </button>
+        {state === true ? <span className="ft-pill is-on"><i />On</span> : null}
+        {state === false ? <span className="ft-pill is-off"><i />Off</span> : null}
+        <button type="button" className="ft-link" onClick={onPreview} tabIndex={-1} aria-hidden="true">{isOpen ? 'Close' : 'Preview'}</button>
+        <Link className="ft-btn ft-2" href={href} aria-label={`Manage ${f.name}`}>Manage</Link>
+      </div>
+      {panel}
     </div>
   );
 }
 
-function PreviewDialog({ f, step, href, setStep, onClose }) {
+/** Brings a just-opened preview into view, below the search strip that stays at the top. */
+function showPanel(panel) {
+  const item = panel.closest('.ft-item');
+  const page = panel.closest('.ft-page');
+  const head = page && page.querySelector('.ft-head');
+  if (!item || !head || !head.offsetHeight) return;
+  const line = head.offsetHeight + (parseFloat(window.getComputedStyle(head).top) || 0) + 8;
+  const top = item.getBoundingClientRect().top;
+  if (top >= line && panel.getBoundingClientRect().bottom <= window.innerHeight) return;
+  const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (Math.abs(top - line) > 1) window.scrollTo({ top: window.scrollY + top - line, behavior: calm ? 'auto' : 'smooth' });
+}
+
+function PreviewPanel({ f, step, setStep, onClose }) {
   const box = useRef(null);
   const last = step >= f.steps.length - 1;
   useEffect(() => {
-    const back = typeof document !== 'undefined' ? document.activeElement : null;
-    if (box.current) box.current.focus();
+    if (box.current) showPanel(box.current);
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      if (back && back.focus) back.focus();
-    };
+    return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="ft-ov" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={box} className="ft-dlg" role="dialog" aria-modal="true" aria-labelledby="ft-dlg-h" tabIndex={-1} data-xp={f.id}>
-        <Stage key={`${f.id}-${step}`} html={picture(f, step)} />
-        <div className="ft-side">
-          <div className="ft-xhead">
-            <h2 className="ft-h3" id="ft-dlg-h">{f.name}</h2>
-            {f.isNew ? <span className="ft-badge">New</span> : null}
-            <button type="button" className="ft-x" onClick={onClose} aria-label="Close">{CLOSE}</button>
-          </div>
-          <p className="ft-lead">{DESC[f.id]}</p>
-          <ol className="ft-steps">
-            {f.steps.map((t, i) => (
-              <li key={t}>
-                <button type="button" className={`ft-step${i < step ? ' is-done' : i === step ? ' is-on' : ''}`}
-                  aria-current={i === step ? 'step' : undefined} onClick={() => setStep(i)}>
-                  <span className="ft-mk">{i < step ? '✓' : i + 1}</span><span>{t}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-          <div className="ft-foot">
-            <Link className="ft-btn ft-2" href={href}>Manage</Link>
-            {last
-              ? <button type="button" className="ft-btn ft-1" onClick={onClose}>Done</button>
-              : <button type="button" className="ft-btn ft-1" onClick={() => setStep(step + 1)}>Next</button>}
-          </div>
+    <div ref={box} className="ft-panel" id={`ft-prev-${f.id}`} role="group" aria-label={`${f.name} preview`} data-xp={f.id}>
+      <Stage key={`${f.id}-${step}`} html={picture(f, step)} />
+      <div className="ft-side">
+        <div className="ft-xhead">
+          <h3 className="ft-h3">How it works</h3>
+          <button type="button" className="ft-x" onClick={onClose} aria-label="Close preview">{CLOSE}</button>
+        </div>
+        <ol className="ft-steps">
+          {f.steps.map((t, i) => (
+            <li key={t}>
+              <button type="button" className={`ft-step${i < step ? ' is-done' : i === step ? ' is-on' : ''}`}
+                aria-current={i === step ? 'step' : undefined} onClick={() => setStep(i)}>
+                <span className="ft-mk">{i < step ? '✓' : i + 1}</span><span>{t}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        <div className="ft-foot">
+          {step > 0 ? <button type="button" className="ft-btn ft-2" onClick={() => setStep(step - 1)}>Back</button> : null}
+          {last
+            ? <button type="button" className="ft-btn ft-1" onClick={onClose}>Done</button>
+            : <button type="button" className="ft-btn ft-1" onClick={() => setStep(step + 1)}>Next</button>}
         </div>
       </div>
     </div>
@@ -167,12 +177,40 @@ export default function Features({ shop, search = '' }) {
   const stateOf = (f) => (status && SWITCH_IDS.includes(f.id) && typeof status[f.id] === 'boolean' ? status[f.id] : null);
   const switches = shown.filter((f) => SWITCH_IDS.includes(f.id));
   const onCount = switches.filter((f) => stateOf(f) === true).length;
-  const preview = (id) => setOpen({ id, step: 0 });
-  const close = React.useCallback(() => setOpen(null), []);
-  const current = open && featureById[open.id];
+  // Clicking the open feature closes it; another one moves the preview there.
+  const preview = (id) => setOpen((o) => (o && o.id === id ? null : { id, step: 0 }));
+  const root = useRef(null);
+  const openId = open ? open.id : null;
+  const close = React.useCallback(() => {
+    // Closed from inside the preview: the keyboard goes back to the feature's row.
+    const panel = openId && document.getElementById(`ft-prev-${openId}`);
+    if (panel && panel.contains(document.activeElement)) {
+      const btn = root.current && root.current.querySelector(`[data-id="${openId}"] .ft-main`);
+      if (btn) btn.focus({ preventScroll: true });
+    }
+    setOpen(null);
+  }, [openId]);
+  const listed = searching ? found.items.map((x) => x.f.id) : shown.map((f) => f.id);
+  const current = openId && listed.includes(openId) ? featureById[openId] : null;
+  // From Most popular: a search that hides the feature is cleared first.
+  const previewPopular = (id) => {
+    if (!listed.includes(id)) setQ('');
+    setOpen({ id, step: 0 });
+  };
+  const rowProps = (f) => ({
+    f,
+    state: stateOf(f),
+    href: hrefOf(f),
+    onPreview: () => preview(f.id),
+    isOpen: !!current && current.id === f.id,
+    dim: !!current && current.id !== f.id,
+    panel: current && current.id === f.id ? (
+      <PreviewPanel f={f} step={open.step} onClose={close} setStep={(i) => setOpen((o) => (o ? { ...o, step: i } : o))} />
+    ) : null,
+  });
 
   return (
-    <div className="ccf-ft">
+    <div className="ccf-ft" ref={root}>
       <InlineStyle css={CSS + VISUAL_CSS} />
       <div className="ft-page">
         <div className="ft-head">
@@ -199,7 +237,7 @@ export default function Features({ shop, search = '' }) {
                   <p className="ft-chs">{g.sub}</p>
                 </div>
                 {g.items.map((f) => (
-                  <Row key={f.id} f={f} state={stateOf(f)} href={hrefOf(f)} onPreview={() => preview(f.id)} />
+                  <Row key={f.id} {...rowProps(f)} />
                 ))}
               </section>
             )) : found.items.length ? (
@@ -213,7 +251,7 @@ export default function Features({ shop, search = '' }) {
                   </p>
                 </div>
                 {found.items.map(({ f, helps }) => (
-                  <Row key={f.id} f={f} state={stateOf(f)} href={hrefOf(f)} onPreview={() => preview(f.id)}
+                  <Row key={f.id} {...rowProps(f)}
                     mark={found.corrected || q} helps={helps && helps !== found.problem ? helps : ''} />
                 ))}
               </section>
@@ -243,7 +281,7 @@ export default function Features({ shop, search = '' }) {
               <ul className="ft-pop">
                 {POPULAR.map((id) => shown.find((f) => f.id === id)).filter(Boolean).map((f) => (
                   <li key={f.id}>
-                    <button type="button" onClick={() => preview(f.id)}><span>{f.name}</span><Icon name="chevR" sw={2} /></button>
+                    <button type="button" onClick={() => previewPopular(f.id)}><span>{f.name}</span><Icon name="chevR" sw={2} /></button>
                   </li>
                 ))}
               </ul>
@@ -251,10 +289,6 @@ export default function Features({ shop, search = '' }) {
           </aside>
         </div>
       </div>
-      {current ? (
-        <PreviewDialog f={current} step={open.step} href={hrefOf(current)}
-          setStep={(i) => setOpen((o) => (o ? { ...o, step: i } : o))} onClose={close} />
-      ) : null}
     </div>
   );
 }
@@ -281,8 +315,13 @@ const CSS = `
 .ccf-ft .ft-ch{padding:16px 16px 10px}
 .ccf-ft .ft-h2{font-size:14px;line-height:20px;font-weight:650;margin:0}
 .ccf-ft .ft-chs{margin:2px 0 0;font-size:13px;color:#616161}
-.ccf-ft .ft-row{display:flex;align-items:center;gap:12px;padding:10px 16px;border-top:1px solid #EBEBEB}
+.ccf-ft .ft-item{border-top:1px solid #EBEBEB;transition:opacity .2s ease}
+.ccf-ft .ft-row{display:flex;align-items:center;gap:12px;padding:10px 16px}
 .ccf-ft .ft-row:hover{background:#FAFAFA}
+/* One preview is open: the others stay readable and usable, just lighter. */
+.ccf-ft .ft-item.is-dim{opacity:.55}
+.ccf-ft .ft-item.is-dim:hover,.ccf-ft .ft-item.is-dim:focus-within{opacity:1}
+.ccf-ft .ft-item.is-open .ft-row{background:#F7F7F7}
 .ccf-ft .ft-main{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:40px;padding:0;border:0;background:none;text-align:left;cursor:pointer;font:inherit;color:inherit}
 .ccf-ft .ft-mark{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .ccf-ft .ft-mark svg{width:13px;height:13px}
@@ -324,25 +363,23 @@ const CSS = `
 .ccf-ft .ft-pop button:hover span:first-child{text-decoration:underline}
 .ccf-ft .ft-empty{padding:40px 16px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
 
-.ccf-ft .ft-ov{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:56px 20px 20px;overflow-y:auto;animation:ccfft-ovin .15s ease}
-.ccf-ft .ft-dlg{background:#fff;border-radius:14px;width:100%;max-width:900px;display:flex;overflow:hidden;box-shadow:0 24px 60px -12px rgba(0,0,0,.45);outline:0}
-.ccf-ft .ft-dlg .ft-stg{position:relative;overflow:hidden;flex:0 0 54%;min-height:400px;background:linear-gradient(180deg,#F7F7F7 0%,#F0F0F0 100%)}
-.ccf-ft .ft-side{flex:1;display:flex;flex-direction:column;padding:20px;min-width:0}
+.ccf-ft .ft-panel{display:flex;border-top:1px solid #EBEBEB;background:#fff;animation:ccfft-open .22s ease}
+.ccf-ft .ft-panel .ft-stg{position:relative;overflow:hidden;flex:0 0 54%;min-height:320px;background:linear-gradient(180deg,#F7F7F7 0%,#F0F0F0 100%)}
+.ccf-ft .ft-side{flex:1;display:flex;flex-direction:column;padding:16px;min-width:0}
 .ccf-ft .ft-xhead{display:flex;align-items:center;gap:8px}
-.ccf-ft .ft-h3{font-size:17px;line-height:24px;font-weight:650;margin:0}
+.ccf-ft .ft-h3{font-size:14px;line-height:20px;font-weight:650;margin:0}
 .ccf-ft .ft-x{margin-left:auto;width:32px;height:32px;border:0;border-radius:8px;background:none;color:#616161;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .ccf-ft .ft-x:hover{background:#F1F1F1}
 .ccf-ft .ft-x svg{width:16px;height:16px}
-.ccf-ft .ft-lead{margin:4px 0 0;font-size:13px;color:#616161}
-.ccf-ft .ft-steps{list-style:none;margin:14px 0 0;padding:0;flex:1}
-.ccf-ft .ft-step{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border:0;border-top:1px solid #F1F1F1;cursor:pointer;color:#8A8A8A;font-family:inherit;font-size:14px;line-height:20px;width:100%;background:none;text-align:left;font-weight:450}
+.ccf-ft .ft-steps{list-style:none;margin:6px 0 0;padding:0;flex:1}
+.ccf-ft .ft-step{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border:0;border-top:1px solid #F1F1F1;cursor:pointer;color:#8A8A8A;font-family:inherit;font-size:13px;line-height:20px;width:100%;background:none;text-align:left;font-weight:450}
 .ccf-ft .ft-mk{width:24px;height:24px;border-radius:50%;border:1.5px solid #CCCCCC;color:#8A8A8A;font-size:12px;font-weight:650;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:-2px;box-sizing:border-box}
 .ccf-ft .ft-step.is-done{color:#616161}
 .ccf-ft .ft-step.is-done .ft-mk{border-color:#0C5132;background:#CDFEE1;color:#0C5132}
 .ccf-ft .ft-step.is-on{color:#303030;font-weight:600}
 .ccf-ft .ft-step.is-on .ft-mk{border-color:#303030;background:#303030;color:#fff}
 .ccf-ft .ft-foot{display:flex;justify-content:flex-end;gap:8px;padding-top:16px;margin-top:12px;border-top:1px solid #EBEBEB}
-@keyframes ccfft-ovin{from{opacity:0}to{opacity:1}}
+@keyframes ccfft-open{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 
 @media (max-width:719px){
   .ccf-ft .ft-page{padding:0 12px 32px}
@@ -354,12 +391,12 @@ const CSS = `
   .ccf-ft .ft-row .ft-pill{margin-left:36px}
   .ccf-ft .ft-link{display:none}
   .ccf-ft .ft-row .ft-btn{margin-left:auto}
-  .ccf-ft .ft-ov{padding:12px}
-  .ccf-ft .ft-dlg{flex-direction:column}
-  .ccf-ft .ft-dlg .ft-stg{flex-basis:auto;min-height:220px;height:220px}
+  .ccf-ft .ft-panel{flex-direction:column}
+  .ccf-ft .ft-panel .ft-stg{flex-basis:auto;min-height:220px;height:220px}
 }
 @media (prefers-reduced-motion:reduce){
-  .ccf-ft .ft-ov{animation:none}
+  .ccf-ft .ft-panel{animation:none}
+  .ccf-ft .ft-item{transition:none}
   .ccf-ft .ft-meter i{transition:none}
 }
 `;
