@@ -44,6 +44,7 @@ const { computeWeights } = require('./services/weightsService');
 const { isQuietNow } = require('./utils/timezone');
 const { hasActivePlan } = require('./utils/planAccess');
 const { isAtLimit } = require('./utils/planUsage');
+const { PLAN_FIELDS } = require('./utils/plans');
 const { recheckPaidPlans } = require('./utils/subscriptionSync');
 const { isPartnerApiConfigured } = require('./utils/partnerApi');
 const { cleanupExpiredPrepaidCodes } = require('./utils/prepaidOffer');
@@ -317,7 +318,7 @@ async function processScheduledJobs() {
     try {
       const shopsToCheck = await Store.find(
         {},
-        'shopDomain lastSignalRunAt timezone suspended plan planTier isInternal subscriptionStatus'
+        `shopDomain lastSignalRunAt timezone suspended ${PLAN_FIELDS} subscriptionStatus`
       ).lean();
       for (const s of shopsToCheck) {
         const tz = s.timezone || 'Asia/Kolkata';
@@ -415,7 +416,7 @@ async function processScheduledJobs() {
       // (quiet hours) or skip it permanently (frequency cap).
       const Store = require('./models/Store');
       const store = await Store.findOne({ shopDomain: job.shopDomain })
-        .select('shopDomain timezone quietHours suspended plan planTier isInternal subscriptionStatus').lean();
+        .select(`shopDomain timezone quietHours suspended ${PLAN_FIELDS} subscriptionStatus`).lean();
 
       // Platform suspension: mark this job skipped immediately so it never
       // fires as a burst when the store is unsuspended. Unsuspend cleanup
@@ -449,6 +450,14 @@ async function processScheduledJobs() {
           { status: 'skipped', error: 'plan_limit' }
         );
         console.log(`[automation] Job ${job._id} skipped — monthly message limit of the plan reached`);
+        continue;
+      }
+      if (store && job.channel === 'email' && await isAtLimit(store, 'emails')) {
+        await ScheduledJob.findOneAndUpdate(
+          { _id: job._id, status: 'pending' },
+          { status: 'skipped', error: 'email_limit' }
+        );
+        console.log(`[automation] Job ${job._id} skipped — monthly email limit reached`);
         continue;
       }
 
@@ -678,7 +687,7 @@ async function processScheduledJobs() {
               const emailAddr = profile?.channels?.email?.address ||
                 profile?.identifiers?.emails?.[0];
 
-              if (emailAddr) {
+              if (emailAddr && !(store && await isAtLimit(store, 'emails'))) {
                 const recentEmail = profile?.messages?.find((m) =>
                   m.channel === 'email' &&
                   m.sentAt && m.sentAt > new Date(Date.now() - 24 * 60 * 60 * 1000)

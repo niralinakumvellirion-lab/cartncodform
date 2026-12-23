@@ -97,7 +97,7 @@ export default function MoneyCard({ shop }) {
           <div style={ui.foot}>
             <span>
               Your plan: <b>{data.plan.name}</b>
-              {data.plan.price > 0 ? ` · ${money(data.plan.price, data.plan.currency)}/month` : ' · free'}
+              {data.plan.price > 0 ? ` · ${money(data.plan.price, data.plan.currency)}/month` : data.plan.price === 0 ? ' · free' : ''}
             </span>
             {data.returnMultiple != null && (
               <span style={ui.roi} data-testid="money-roi">≈ {data.returnMultiple}× what you pay</span>

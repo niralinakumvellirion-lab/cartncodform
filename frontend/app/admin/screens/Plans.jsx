@@ -9,6 +9,7 @@ export const LIMIT_LABELS = {
   codOrders: 'COD orders this month',
   subscribers: 'Push subscribers',
   messages: 'Automated messages this month',
+  emails: 'Emails this month',
 };
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -88,7 +89,7 @@ const Shield = () => (
   </svg>
 );
 
-function UsageRow({ id, used, limit }) {
+function UsageRow({ id, used, limit, plain }) {
   const unlimited = limit === null || limit === undefined;
   const pct = unlimited ? 0 : Math.min(100, Math.round(((used || 0) / Math.max(1, limit)) * 100));
   const reached = !unlimited && used >= limit;
@@ -100,7 +101,7 @@ function UsageRow({ id, used, limit }) {
         {unlimited ? `${fmt(used || 0)} · Unlimited` : `${fmt(used || 0)} of ${fmt(limit)}`}
       </div>
       {unlimited ? (
-        <div style={ui.usageFoot}>No limit on your plan</div>
+        plain ? null : <div style={ui.usageFoot}>No limit on your plan</div>
       ) : (
         <>
           <div
@@ -154,15 +155,20 @@ export default function Plans({ shop }) {
     if (data && data.upgradeUrl) window.open(data.upgradeUrl, '_top');
   }
 
+  // Early access: the store pays us directly, so no Shopify plans, prices or plan button here (phase 160).
+  const early = !!(data && data.earlyAccess);
+
   const header = (
     <div style={ui.header}>
       <div>
         <h1 style={ui.title}>Plans and usage</h1>
-        <p style={ui.subtitle}>
-          Every plan includes web push, cart emails, the COD form, birthday gifts, quantity discounts and reviews.
-        </p>
+        {early ? null : (
+          <p style={ui.subtitle}>
+            Every plan includes web push, cart emails, the COD form, birthday gifts, quantity discounts and reviews.
+          </p>
+        )}
       </div>
-      <span style={ui.chip}><Shield />Billed securely by Shopify</span>
+      {early ? null : <span style={ui.chip}><Shield />Billed securely by Shopify</span>}
     </div>
   );
 
@@ -218,78 +224,85 @@ export default function Plans({ shop }) {
           {reached.includes('codOrders') ? 'The COD form is paused. ' : ''}
           {reached.includes('subscribers') ? 'New push sign-ups are paused. ' : ''}
           {reached.includes('messages') ? 'Automated messages are paused. ' : ''}
-          Upgrade to continue{reached.some((k) => k !== 'subscribers') ? `, or wait for the reset on ${resetDate(data.resetsAt)}` : ''}.
+          {reached.includes('emails') ? 'Emails to your customers are paused. ' : ''}
+          {early
+            ? `Usage resets on ${resetDate(data.resetsAt)}.`
+            : `Upgrade to continue${reached.some((k) => k !== 'subscribers') ? `, or wait for the reset on ${resetDate(data.resetsAt)}` : ''}.`}
         </div>
       ) : null}
 
       <section style={ui.current} aria-labelledby="ccf-current-plan">
         <div style={ui.currentHead}>
           <div>
-            <div style={ui.eyebrow}>Current plan</div>
+            {early ? null : <div style={ui.eyebrow}>Current plan</div>}
             <h2 id="ccf-current-plan" style={ui.currentName}>
               {current.name}
-              <span style={ui.currentPrice}>{priceLabel(current.price)}/month</span>
+              {early ? null : <span style={ui.currentPrice}>{priceLabel(current.price)}/month</span>}
             </h2>
             <div style={ui.resets}>Monthly usage resets on {resetDate(data.resetsAt)}</div>
           </div>
-          <button type="button" onClick={openPlans} style={ui.changeBtn}>Change plan</button>
+          {early ? null : <button type="button" onClick={openPlans} style={ui.changeBtn}>Change plan</button>}
         </div>
         <div style={ui.usageGrid}>
-          {['codOrders', 'subscribers', 'messages'].map((k) => (
-            <UsageRow key={k} id={k} used={data.usage?.[k]?.used} limit={data.usage?.[k]?.limit} />
+          {['codOrders', 'subscribers', 'messages', ...(early ? ['emails'] : [])].map((k) => (
+            <UsageRow key={k} id={k} used={data.usage?.[k]?.used} limit={data.usage?.[k]?.limit} plain={early} />
           ))}
         </div>
       </section>
 
-      <h2 style={ui.sectionTitle}>Choose the plan that fits your store</h2>
-      <div style={ui.grid}>
-        {plans.map((p, i) => {
-          const isCurrent = p.id === data.tier;
-          const popular = p.id === 'growth';
-          const label = isCurrent ? 'Current plan' : i > currentIndex ? `Upgrade to ${p.name}` : `Switch to ${p.name}`;
-          let btnStyle = ui.btnSecondary;
-          if (isCurrent) btnStyle = ui.btnCurrent;
-          else if (i > currentIndex) btnStyle = popular ? null : ui.btnDark;
-          return (
-            <section
-              key={p.id}
-              data-plan={p.id}
-              aria-label={`${p.name} plan`}
-              style={{ ...ui.plan, ...(isCurrent ? ui.planCurrent : popular ? ui.planPopular : null) }}
-            >
-              {popular && !isCurrent ? <div style={ui.badge}>Most popular</div> : null}
-              {isCurrent ? <div style={{ ...ui.badge, background: '#303030' }}>Your plan</div> : null}
-              <h3 style={ui.planName}>{p.name}</h3>
-              <p style={ui.tagline}>{TAGLINES[p.id] || ''}</p>
-              <div style={ui.planPrice}>
-                {priceLabel(p.price)}<span style={ui.per}>/month</span>
-              </div>
-              <div style={ui.trialRow}>
-                {p.price && onFree && Number(data.trialDays) > 0 ? (
-                  <span style={ui.trial}>{data.trialDays}-day free trial</span>
-                ) : null}
-              </div>
-              <button type="button" disabled={isCurrent} onClick={openPlans} style={{ ...ui.btn, ...btnStyle }}>
-                {label}
-              </button>
-              <div style={ui.divider} />
-              <ul style={ui.list}>
-                {planFeatures(p).map((f) => (
-                  <li key={f} style={ui.li}><Check />{f}</li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
+      {early ? null : (
+        <>
+          <h2 style={ui.sectionTitle}>Choose the plan that fits your store</h2>
+          <div style={ui.grid}>
+            {plans.map((p, i) => {
+              const isCurrent = p.id === data.tier;
+              const popular = p.id === 'growth';
+              const label = isCurrent ? 'Current plan' : i > currentIndex ? `Upgrade to ${p.name}` : `Switch to ${p.name}`;
+              let btnStyle = ui.btnSecondary;
+              if (isCurrent) btnStyle = ui.btnCurrent;
+              else if (i > currentIndex) btnStyle = popular ? null : ui.btnDark;
+              return (
+                <section
+                  key={p.id}
+                  data-plan={p.id}
+                  aria-label={`${p.name} plan`}
+                  style={{ ...ui.plan, ...(isCurrent ? ui.planCurrent : popular ? ui.planPopular : null) }}
+                >
+                  {popular && !isCurrent ? <div style={ui.badge}>Most popular</div> : null}
+                  {isCurrent ? <div style={{ ...ui.badge, background: '#303030' }}>Your plan</div> : null}
+                  <h3 style={ui.planName}>{p.name}</h3>
+                  <p style={ui.tagline}>{TAGLINES[p.id] || ''}</p>
+                  <div style={ui.planPrice}>
+                    {priceLabel(p.price)}<span style={ui.per}>/month</span>
+                  </div>
+                  <div style={ui.trialRow}>
+                    {p.price && onFree && Number(data.trialDays) > 0 ? (
+                      <span style={ui.trial}>{data.trialDays}-day free trial</span>
+                    ) : null}
+                  </div>
+                  <button type="button" disabled={isCurrent} onClick={openPlans} style={{ ...ui.btn, ...btnStyle }}>
+                    {label}
+                  </button>
+                  <div style={ui.divider} />
+                  <ul style={ui.list}>
+                    {planFeatures(p).map((f) => (
+                      <li key={f} style={ui.li}><Check />{f}</li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
 
-      <p style={ui.note}>
-        <Shield />
-        <span>
-          Plans are billed by Shopify and appear on your Shopify bill. You choose or change your plan on
-          Shopify&apos;s plan page; this page updates when you come back.
-        </span>
-      </p>
+          <p style={ui.note}>
+            <Shield />
+            <span>
+              Plans are billed by Shopify and appear on your Shopify bill. You choose or change your plan on
+              Shopify&apos;s plan page; this page updates when you come back.
+            </span>
+          </p>
+        </>
+      )}
     </div>
   );
 }

@@ -5,14 +5,21 @@ const Store = require('../models/Store');
 const CodOrder = require('../models/CodOrder');
 const CustomerPushSubscription = require('../models/CustomerPushSubscription');
 const ScheduledJob = require('../models/ScheduledJob');
-const { PLANS, LIMIT_KEYS, tierOf, monthStart, nextMonthStart } = require('./plans');
+const {
+  PLANS, LIMIT_KEYS, PLAN_FIELDS, EARLY_ACCESS, tierOf, isEarlyAccess, limitOf, monthStart, nextMonthStart,
+} = require('./plans');
 
-const STORE_FIELDS = 'shopDomain plan planTier isInternal';
+const STORE_FIELDS = `shopDomain ${PLAN_FIELDS}`;
 
 const COUNTERS = {
   codOrders: (shop, now) => CodOrder.countDocuments({ shopDomain: shop, createdAt: { $gte: monthStart(now) } }),
   subscribers: (shop) => CustomerPushSubscription.countDocuments({ shopDomain: shop }),
   messages: (shop, now) => ScheduledJob.countDocuments({ shopDomain: shop, status: 'sent', sentAt: { $gte: monthStart(now) } }),
+  // Every email to a shopper has its own ScheduledJob row: automatic, campaign and sent by hand. A campaign row is
+  // 'sent' with outcome 'failed' when that one email was refused.
+  emails: (shop, now) => ScheduledJob.countDocuments({
+    shopDomain: shop, channel: 'email', status: 'sent', sentAt: { $gte: monthStart(now) }, outcome: { $ne: 'failed' },
+  }),
 };
 
 async function loadStore(storeOrShop) {
@@ -24,8 +31,8 @@ async function loadStore(storeOrShop) {
 
 /** How much of one limit is used: { used, limit }. limit null = unlimited (no count query is made). */
 async function usageOf(store, key, now = new Date()) {
-  const limit = PLANS[tierOf(store)].limits[key];
-  if (limit === null || limit === undefined) return { used: null, limit: null };
+  const limit = limitOf(store, key);
+  if (limit === null) return { used: null, limit: null };
   const used = await COUNTERS[key](store.shopDomain, now);
   return { used, limit };
 }
@@ -46,6 +53,31 @@ async function isAtLimit(storeOrShop, key, now = new Date()) {
     console.warn(`[plans] ${key} limit check skipped:`, err.message);
     return false;
   }
+}
+
+/** Emails to shoppers the store may still send this month. Infinity = no email limit, or it can't be read now. */
+async function emailsLeft(storeOrShop, now = new Date()) {
+  try {
+    if (mongoose.connection.readyState !== 1) return Infinity;
+    const store = await loadStore(storeOrShop);
+    if (!store) return Infinity;
+    const { used, limit } = await usageOf(store, 'emails', now);
+    return limit === null ? Infinity : Math.max(0, limit - used);
+  } catch (err) {
+    console.warn('[plans] email limit check skipped:', err.message);
+    return Infinity;
+  }
+}
+
+/** What the seller reads when the month's emails are used up. */
+function emailLimitText(now = new Date()) {
+  const day = nextMonthStart(now).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return `You have sent your ${EARLY_ACCESS.emailsPerMonth.toLocaleString('en-IN')} emails for this month. Emails start again on ${day}.`;
+}
+
+/** What the seller reads when a campaign is bigger than the emails left this month. */
+function campaignTooBigText(total, left) {
+  return `This campaign goes to ${total.toLocaleString('en-IN')} customers, and you have ${left.toLocaleString('en-IN')} emails left this month.`;
 }
 
 /**
@@ -69,17 +101,21 @@ const SUBSCRIBER_LIMIT_BODY = Object.freeze({ success: false, code: 'PLAN_LIMIT'
 /** Plan, limits and usage for the admin Plans page. */
 async function usageReport(store, now = new Date()) {
   const tier = tierOf(store);
+  const early = isEarlyAccess(store);
+  const keys = early ? [...LIMIT_KEYS, 'emails'] : LIMIT_KEYS;
   const usage = {};
-  for (const key of LIMIT_KEYS) {
+  for (const key of keys) {
     usage[key] = await usageOf(store, key, now);
     if (usage[key].limit === null) {
       usage[key].used = await COUNTERS[key](store.shopDomain, now);
     }
   }
-  const reached = LIMIT_KEYS.filter((k) => usage[k].limit !== null && usage[k].used >= usage[k].limit);
+  const reached = keys.filter((k) => usage[k].limit !== null && usage[k].used >= usage[k].limit);
   return {
     tier,
-    plan: PLANS[tier],
+    earlyAccess: early,
+    // Paid outside Shopify, so none of the App Store prices is this store's price.
+    plan: early ? { ...PLANS[tier], name: EARLY_ACCESS.name, price: null } : PLANS[tier],
     usage,
     reached,
     resetsAt: nextMonthStart(now).toISOString(),
@@ -102,4 +138,4 @@ async function aiCopyAllowed(shopDomain) {
   }
 }
 
-module.exports = { usageOf, isAtLimit, usageReport, aiCopyAllowed, newSubscriberBlocked, SUBSCRIBER_LIMIT_BODY };
+module.exports = { usageOf, isAtLimit, emailsLeft, emailLimitText, campaignTooBigText, usageReport, aiCopyAllowed, newSubscriberBlocked, SUBSCRIBER_LIMIT_BODY };

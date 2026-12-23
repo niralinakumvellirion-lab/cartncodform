@@ -86,8 +86,9 @@ router.get('/:shopDomain/usage', requireAuth, requireStoreOwnerAnyPlan, async (r
     return res.json({
       ...report,
       currency,
-      plans: planCards(),
-      upgradeUrl: managedPricingUrl(req.store.shopDomain),
+      // An early access store pays us directly: Shopify's plan page is not for it.
+      plans: report.earlyAccess ? [] : planCards(),
+      upgradeUrl: report.earlyAccess ? null : managedPricingUrl(req.store.shopDomain),
       planCheckedAt: req.store.planCheckedAt || null,
       needsPlanChoice: needsPlanChoice(req.store),
       trialDays: TRIAL_DAYS,

@@ -2,6 +2,7 @@
 // Every app below is built and live on main, except the ones marked `soon`. Evidence is next to each line.
 
 export const PRICE_MONTHLY = 2000; // early access, ₹ per month (founder, 2026-12-21)
+export const EMAILS_PER_MONTH = 10000; // early access limit, same as EARLY_ACCESS in backend/utils/plans.js (founder, 2026-12-23)
 
 // Meta's India rates per delivered message, before 18% GST (docs/whatsapp-competitor-pricing.md, checked 2026-12-21).
 export const META_RATE = { utility: 0.115, marketing: 0.8631 };
@@ -173,7 +174,7 @@ export const RTO_FACTS = [
 
 export const PLAN_POINTS = [
   `All ${LIVE_APPS.length} apps, nothing locked`,
-  'Meta bills your WhatsApp directly',
-  'No markup on any message',
+  'Meta bills WhatsApp, no markup',
+  `${EMAILS_PER_MONTH.toLocaleString('en-IN')} emails a month`,
   'Set up with you on a call',
 ];

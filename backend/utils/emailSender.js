@@ -8,6 +8,7 @@ const mongoose = require('mongoose');
 const FROM = process.env.FROM_EMAIL || 'notifications@shopireachboost.com';
 
 const MAX_NAME = 60;
+const EMAIL_LIMIT = 'email_limit';
 
 /** The bare address in "Name <address>" or "address". */
 function addressOf(from) {
@@ -55,8 +56,15 @@ function fromFor(name, from = FROM) {
  * Send one email to a shopper, from the store. Same answer as resend.emails.send. If the email service
  * refuses the sender because of the name, the email goes out once more from plain FROM: an unusual store
  * name must never cost the store a message. Nothing was sent the first time, so this can't send twice.
+ * With shopDomain (an email the seller sends by hand) the store's monthly email limit is checked first: over it, the
+ * answer is { error: { name: 'email_limit' } } and nothing goes out. Campaigns and automatic emails check it before
+ * they start, because an automatic email is already counted when it gets here (phase 160).
  */
-async function sendFromStore(resend, message, storeName) {
+async function sendFromStore(resend, message, storeName, shopDomain) {
+  if (shopDomain) {
+    const { emailsLeft, emailLimitText } = require('./planUsage');
+    if (await emailsLeft(shopDomain) <= 0) return { data: null, error: { name: EMAIL_LIMIT, message: emailLimitText() } };
+  }
   const from = fromFor(storeName);
   const result = await resend.emails.send({ ...message, from });
   if (result && result.error && from !== FROM && /\bfrom\b[`'"]?\s+field|invalid_from/i.test(`${result.error.name} ${result.error.message}`)) {
@@ -66,4 +74,4 @@ async function sendFromStore(resend, message, storeName) {
   return result;
 }
 
-module.exports = { FROM, addressOf, cleanName, storeDisplayName, fromFor, sendFromStore };
+module.exports = { FROM, EMAIL_LIMIT, addressOf, cleanName, storeDisplayName, fromFor, sendFromStore };

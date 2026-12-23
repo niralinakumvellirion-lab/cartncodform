@@ -32,6 +32,14 @@ const PLANS = Object.freeze({
   }),
 });
 
+// Early access (beta) stores: one price, every app, paid outside Shopify (utils/betaAccess.js). They get their
+// betaTier's plan, plus a monthly limit on emails to shoppers: email is the one cost that grows with a store (phase 160).
+const EARLY_ACCESS = Object.freeze({ name: 'Early access', emailsPerMonth: 10000 });
+
+// Every Store field tierOf() and limitOf() read. A query that names its fields must include all of them: without
+// betaTier an early access store looks like Free, and its COD form stopped after 50 orders (phase 160).
+const PLAN_FIELDS = 'plan planTier isInternal betaTier';
+
 const TIER_ORDER = Object.freeze(['free', 'starter', 'growth', 'pro']);
 const LIMIT_KEYS = Object.freeze(['codOrders', 'subscribers', 'messages']);
 
@@ -91,6 +99,17 @@ function needsPlanChoice(store) {
   return !!store.installedAt && new Date(store.planChosenAt) < new Date(store.installedAt);
 }
 
+function isEarlyAccess(store) {
+  return !!store && store.isInternal !== true && !!PLANS[store.betaTier];
+}
+
+/** The store's limit for codOrders, subscribers, messages or emails. null = unlimited. */
+function limitOf(store, key) {
+  if (key === 'emails') return isEarlyAccess(store) ? EARLY_ACCESS.emailsPerMonth : null;
+  const limit = PLANS[tierOf(store)].limits[key];
+  return limit === undefined ? null : limit;
+}
+
 function planOf(store) {
   return PLANS[tierOf(store)];
 }
@@ -104,6 +123,7 @@ function nextMonthStart(now = new Date()) {
 }
 
 module.exports = {
-  PLANS, TIER_ORDER, LIMIT_KEYS,
-  tierFromSubscriptionName, tierFromSubscription, tierOf, needsPlanChoice, planOf, monthStart, nextMonthStart,
+  PLANS, TIER_ORDER, LIMIT_KEYS, EARLY_ACCESS, PLAN_FIELDS,
+  tierFromSubscriptionName, tierFromSubscription, tierOf, isEarlyAccess, limitOf, needsPlanChoice, planOf,
+  monthStart, nextMonthStart,
 };

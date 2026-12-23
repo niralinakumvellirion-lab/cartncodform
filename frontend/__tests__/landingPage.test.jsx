@@ -508,6 +508,14 @@ describe('early access, not the App Store', () => {
     expect(text).toContain('not made or endorsed by Shopify');
   });
 
+  it('phase 160: the price card names the email limit the app really has', () => {
+    const { EARLY_ACCESS } = require('../../backend/utils/plans');
+    const text = render(<PricingSection />).container.textContent;
+    expect(text).toContain(`${EARLY_ACCESS.emailsPerMonth.toLocaleString('en-IN')} emails a month`);
+    expect(text).toContain('Meta bills WhatsApp, no markup');
+    expect(renderAll().textContent).toContain('for one store, with 10,000 emails a month.');
+  });
+
   it('names no competitor app', () => {
     const text = renderAll().textContent;
     const names = ['COD King', 'Interakt', 'AiSensy', 'Wati', 'Gallabox', 'QuickReply', 'Gupshup', 'Zoko', 'DelightChat',

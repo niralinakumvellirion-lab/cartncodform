@@ -1,5 +1,5 @@
 import { PHONE_DISPLAY } from './contact';
-import { PRICE_MONTHLY, LIVE_APPS, inr } from './content';
+import { PRICE_MONTHLY, EMAILS_PER_MONTH, LIVE_APPS, inr } from './content';
 
 export const FAQS = [
   {
@@ -8,7 +8,7 @@ export const FAQS = [
   },
   {
     q: `What does ${inr(PRICE_MONTHLY)} a month include?`,
-    a: `All ${LIVE_APPS.length} apps on this page, for one store. WhatsApp messages are the only other cost, and Meta bills those to your own WhatsApp Business account at its own rate.`,
+    a: `All ${LIVE_APPS.length} apps on this page, for one store, with ${EMAILS_PER_MONTH.toLocaleString('en-IN')} emails a month. WhatsApp messages are the only other cost, and Meta bills those to your own WhatsApp Business account at its own rate.`,
   },
   {
     q: 'How does WhatsApp work and who bills it?',
