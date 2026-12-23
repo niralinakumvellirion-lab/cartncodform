@@ -38,7 +38,7 @@ jest.mock('../models/ScheduledJob');
 jest.mock('../models/FestivalQueue');
 jest.mock('../models/Store');
 jest.mock('../models/Profile');
-jest.mock('../models/AbandonedCustomer');
+jest.mock('../services/jobEmail', () => ({ resolveJobEmail: jest.fn() }));
 jest.mock('../models/CustomerPushSubscription');
 jest.mock('../models/AutomationConfig');
 
@@ -191,12 +191,12 @@ describe('push branch — payload persistence', () => {
 // ── email branch ─────────────────────────────────────────────────────────────
 
 describe('email branch — payload persistence', () => {
-  const AbandonedCustomer = require('../models/AbandonedCustomer');
+  const { resolveJobEmail } = require('../services/jobEmail');
 
   test('persists resolved subject+body via $set BEFORE sendAbandonedCartEmail', async () => {
     const emailJob = brainPushJob({ channel: 'email' });
     ScheduledJob.find.mockReturnValue({ limit: () => Promise.resolve([emailJob]) });
-    AbandonedCustomer.findOne.mockResolvedValue({ email: 'buyer@example.com', name: 'Test' });
+    resolveJobEmail.mockResolvedValue({ customer: { email: 'buyer@example.com' }, hasCart: true });
     generateCopy.mockResolvedValue({ subject: 'Your cart is waiting', body: 'Come back!' });
 
     const callOrder = [];
@@ -229,7 +229,7 @@ describe('email branch — payload persistence', () => {
     const job = { ...brainPushJob({ channel: 'email' }), signalType: 'post_purchase_d3' };
     ScheduledJob.find.mockReturnValue({ limit: () => Promise.resolve([job]) });
     ScheduledJob.findOneAndUpdate.mockResolvedValue(job);
-    AbandonedCustomer.findOne.mockResolvedValue({ email: 'buyer@example.com', name: 'Test' });
+    resolveJobEmail.mockResolvedValue({ customer: { email: 'buyer@example.com' }, hasCart: true });
     generateCopy.mockRejectedValue(new Error('down'));
     sendAbandonedCartEmail.mockClear();
     sendMarketingEmail.mockResolvedValue({ success: true });
@@ -249,5 +249,32 @@ describe('email branch — payload persistence', () => {
     await _processScheduledJobs();
     const statuses = ScheduledJob.findByIdAndUpdate.mock.calls.map(([, u]) => u.status).filter(Boolean);
     expect(statuses).toEqual(['skipped']);
+  });
+
+  test('phase 159: a cart message with no cart items is a plain email with a cart link', async () => {
+    const { sendMarketingEmail } = require('../utils/email');
+    ScheduledJob.find.mockReturnValue({ limit: () => Promise.resolve([brainPushJob({ channel: 'email' })]) });
+    resolveJobEmail.mockResolvedValue({ customer: { email: 'buyer@example.com' }, hasCart: false });
+    generateCopy.mockResolvedValue({ subject: 'Your cart', body: 'Still here' });
+    sendAbandonedCartEmail.mockClear();
+    sendMarketingEmail.mockClear();
+    sendMarketingEmail.mockResolvedValue({ success: true });
+    await _processScheduledJobs();
+    expect(sendAbandonedCartEmail).not.toHaveBeenCalled();
+    expect(sendMarketingEmail.mock.calls[0][2]).toContain('/cart?ccf_src=email');
+    expect(sendMarketingEmail.mock.calls[0][2]).toContain('Open your cart');
+  });
+
+  test('phase 159: someone who unsubscribed is skipped, nothing is sent', async () => {
+    const { sendMarketingEmail } = require('../utils/email');
+    ScheduledJob.find.mockReturnValue({ limit: () => Promise.resolve([brainPushJob({ channel: 'email' })]) });
+    resolveJobEmail.mockResolvedValue({ skip: 'profile_suppressed' });
+    ScheduledJob.findByIdAndUpdate.mockClear();
+    sendAbandonedCartEmail.mockClear();
+    sendMarketingEmail.mockClear();
+    await _processScheduledJobs();
+    expect(sendAbandonedCartEmail).not.toHaveBeenCalled();
+    expect(sendMarketingEmail).not.toHaveBeenCalled();
+    expect(ScheduledJob.findByIdAndUpdate).toHaveBeenCalledWith(JOB_ID, { status: 'skipped', error: 'profile_suppressed' });
   });
 });
