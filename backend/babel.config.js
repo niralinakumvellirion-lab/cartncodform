@@ -8,7 +8,7 @@ module.exports = {
       plugins: ['@babel/plugin-transform-modules-commonjs'],
     },
     {
-      test: /frontend[\\/]app[\\/]admin[\\/]lib[\\/].+\.js$/,
+      test: /frontend[\\/]app[\\/]admin[\\/](lib|components)[\\/].+\.js$/,
       plugins: ['@babel/plugin-transform-modules-commonjs'],
     },
     {

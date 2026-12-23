@@ -16,6 +16,7 @@
  */
 
 const express = require('express');
+const { widgetSeenAt } = require('../utils/widgetSeen');
 const mongoose = require('mongoose');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
 const Reel = require('../models/Reel');
@@ -107,6 +108,8 @@ router.get('/:shopDomain', auth, async (req, res) => {
       config: configWithDefaults(cfg),
       limit: reelLimit(req.store),
       maxProducts: MAX_PRODUCTS,
+      // Phase 158: is the Reels block on these pages of the theme?
+      seen: { home: !!widgetSeenAt(req.store, 'reelsHome'), product: !!widgetSeenAt(req.store, 'reelsProduct') },
     });
   } catch (err) {
     return sendError(res, err, 'load your reels');

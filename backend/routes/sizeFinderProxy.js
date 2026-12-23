@@ -12,6 +12,7 @@
  */
 
 const express = require('express');
+const { markWidgetSeen } = require('../utils/widgetSeen');
 const SizeFinderConfig = require('../models/SizeFinderConfig');
 const { verifyProxySignature } = require('../utils/shopify');
 const {
@@ -92,6 +93,7 @@ router.get('/tryon/img/:id', guard, async (req, res) => {
 });
 
 router.get('/config', guard, async (req, res) => {
+  markWidgetSeen(req.shop, 'size'); // phase 158
   try {
     const doc = await SizeFinderConfig.findOne({ shopDomain: req.shop }).lean();
     // p = the product's title · type · tags: a ring in a clothing store gets the ring finder.

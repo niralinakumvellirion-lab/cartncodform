@@ -209,8 +209,18 @@ describe('GET status', () => {
         abandonedCart: expect.objectContaining({ sending: null, latest: null, fields: ['Customer name', 'Items', 'Total', 'Store name', 'Cart link'] }),
       },
       stats: { sent: 0, delivered: 0, read: 0, failed: 0 },
+      failures: [],
       optOuts: 0,
     });
+  });
+
+  test('phase 158: says why messages failed, the same reason counted once', async () => {
+    await connectedAccount();
+    const row = (errorCode, errorTitle) => ({ shopDomain: SHOP, phone: PHONE, kind: 'other', status: 'failed', errorCode, errorTitle });
+    await WhatsAppMessage.create([row(131026, 'Undeliverable'), row(131026, 'Undeliverable'), row(999999, 'Odd thing.'), row(null, null)]);
+    const { json } = await call('GET', SHOP);
+    expect(json.failures[0]).toEqual({ count: 2, text: 'The number is not on WhatsApp, or uses an old version of it.' });
+    expect(json.failures.map((f) => f.text)).toEqual(expect.arrayContaining(['Meta said: Odd thing.', 'Meta gave no reason.']));
   });
 
   test('counts the last 30 days by furthest status and never returns the token', async () => {

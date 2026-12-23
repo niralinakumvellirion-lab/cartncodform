@@ -203,6 +203,40 @@ function serverError(res, where, err) {
   return res.status(500).json({ error: 'Something went wrong. Try again.' });
 }
 
+// Phase 158 — why the seller's messages failed: Meta code -> plain words. Same reason twice = one row.
+const FAIL_REASONS = {
+  131026: 'The number is not on WhatsApp, or uses an old version of it.',
+  131047: 'The customer had not written to you in the last 24 hours.',
+  131049: 'Meta held the message back because this customer already gets many business messages.',
+  131050: 'The customer turned off marketing messages from you.',
+  130472: 'Meta held the message back as part of a test it runs.',
+  131042: 'Meta could not charge your WhatsApp account. Check its payment method in WhatsApp Manager.',
+  131031: 'Meta has locked this WhatsApp account. Check it in WhatsApp Manager.',
+  368: 'Meta has paused sending from this account for a policy issue. Check it in WhatsApp Manager.',
+  131030: "Meta's test number can only message numbers you added in the Meta dashboard.",
+  131021: 'The message was sent to your own business number.',
+  131048: 'Meta limited your sending because some people blocked or reported your messages.',
+  131056: 'Too many messages to the same number in a short time.',
+  130429: 'Too many messages in a short time.',
+  80007: 'Too many messages in a short time.',
+  131000: 'Meta had a problem sending.',
+  131016: 'Meta had a problem sending.',
+  132001: 'Meta could not find the message in your WhatsApp account.',
+  132015: 'Meta paused this message because of its quality.',
+  132016: 'Meta turned this message off because of its quality.',
+  190: 'The WhatsApp connection had ended. Connect it again.',
+};
+function failureReasons(rows) {
+  const by = new Map();
+  for (const r of rows || []) {
+    const title = typeof r.title === 'string' ? r.title.trim().replace(/[.\s]+$/, '').slice(0, 160) : '';
+    const text = FAIL_REASONS[r._id]
+      || (title ? `Meta said: ${title}.` : `Meta gave no reason${r._id ? ` (error ${r._id})` : ''}.`);
+    by.set(text, (by.get(text) || 0) + r.n);
+  }
+  return [...by.entries()].map(([text, count]) => ({ text, count })).sort((a, b) => b.count - a.count).slice(0, 5);
+}
+
 // Plain sentence for a failed test send. Meta codes: 131030 recipient not on the test number's
 // allowed list, 132001 template missing, 190 token invalid, 131047 outside the 24-hour window.
 function testSendError(result) {
@@ -372,7 +406,7 @@ router.get('/:shopDomain', ...guard, async (req, res) => {
   if (!isAvailable(shop)) return res.json({ available: false });
   try {
     const since = new Date(Date.now() - 30 * DAY_MS);
-    const [account, byStatus, optOuts] = await Promise.all([
+    const [account, byStatus, optOuts, failedBy] = await Promise.all([
       WhatsAppAccount.findOne({ shopDomain: shop })
         // accessTokenEnc only decides whether a code can be sent: never returned.
         .select('status wabaId phoneNumberId displayPhoneNumber verifiedName connectedAt connectedVia tokenExpiresAt lastError messages accessTokenEnc codeSentAt settingUpSince')
@@ -382,6 +416,11 @@ router.get('/:shopDomain', ...guard, async (req, res) => {
         { $group: { _id: '$status', n: { $sum: 1 } } },
       ]),
       WhatsAppOptOut.countDocuments({ shopDomain: shop }),
+      WhatsAppMessage.aggregate([
+        { $match: { shopDomain: shop, status: 'failed', createdAt: { $gte: since } } },
+        { $group: { _id: '$errorCode', title: { $last: '$errorTitle' }, n: { $sum: 1 } } },
+        { $sort: { n: -1, _id: 1 } },
+      ]),
     ]);
     if (account && account.status === 'connected') {
       // Follow Meta's template review (at most once a minute; never holds the screen up long).
@@ -412,6 +451,7 @@ router.get('/:shopDomain', ...guard, async (req, res) => {
       templates,
       custom: customs, // W8: the seller's own versions per message
       stats,
+      failures: failureReasons(failedBy), // phase 158: why messages failed, in plain words
       optOuts,
     });
   } catch (err) {

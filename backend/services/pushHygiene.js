@@ -62,6 +62,30 @@ async function handleStaleToken(token, shopDomain) {
 }
 
 /**
+ * Phase 158 — a push had no device to go to: none of the shopper's carts or tokens has a live subscription any
+ * more, but the profile still said "subscribed", so every next push failed as well. Turn push off and forget the
+ * dead tokens (else clearPushSuppression would turn it back on at the next visit). Saying yes on the store again
+ * subscribes them again; until then their messages go by email.
+ */
+async function markNoLiveDevice(shopDomain, cartToken) {
+  const shop = String(shopDomain || '').trim().toLowerCase();
+  if (!shop || !cartToken) return { noDevice: false };
+  const profile = await Profile.findOne({ shopDomain: shop, 'identifiers.cartTokens': cartToken })
+    .select('identifiers.cartTokens identifiers.pushTokens').lean();
+  const ids = (profile && profile.identifiers) || {};
+  const live = await CustomerPushSubscription.exists({
+    shopDomain: shop,
+    $or: [{ cartToken: { $in: [cartToken, ...(ids.cartTokens || [])] } }, { token: { $in: ids.pushTokens || [] } }],
+  });
+  if (live) return { noDevice: false };
+  await Profile.updateOne(
+    { shopDomain: shop, 'identifiers.cartTokens': cartToken, 'channels.push.subscribed': true },
+    { $set: { 'channels.push.subscribed': false, 'identifiers.pushTokens': [], updatedAt: new Date() } }
+  );
+  return { noDevice: true };
+}
+
+/**
  * After a successful push send to a profile: if it has now received
  * store.caps.maxUnopenedPush pushes with zero clicks/conversions, suppress the
  * push channel until the shopper shows fresh activity (clearPushSuppression).
@@ -168,6 +192,7 @@ async function clearPushSuppression(profileId, shopDomain) { // eslint-disable-l
 
 module.exports = {
   handleStaleToken,
+  markNoLiveDevice,
   checkUnopenedThreshold,
   updateDeliveredRate,
   clearPushSuppression,

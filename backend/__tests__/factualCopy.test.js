@@ -58,12 +58,15 @@ describe('findUnbackedClaim', () => {
 
 describe('built-in automatic copy is factual', () => {
   it('every signal email template, fallback and editor fallback', () => {
-    const { SIGNAL_EMAIL_TEMPLATES, FALLBACK_PUSH, FALLBACK_EMAIL, FALLBACK_TEMPLATE } = _builtInCopy;
+    const { SIGNAL_EMAIL_TEMPLATES, PUSH, EMAIL, FALLBACK_TEMPLATE } = _builtInCopy;
     for (const [type, t] of Object.entries(SIGNAL_EMAIL_TEMPLATES)) {
       expect([type, findUnbackedClaim(t.subject, { signalType: type }), findUnbackedClaim(t.body, { signalType: type })])
         .toEqual([type, null, null]);
     }
-    for (const t of [FALLBACK_PUSH, FALLBACK_EMAIL, ...Object.values(FALLBACK_TEMPLATE)]) {
+    for (const [signalType, t] of [...Object.entries(PUSH), ...Object.entries(EMAIL)]) {
+      expect([signalType, isFactual([t.title, t.subject, t.body], { signalType })]).toEqual([signalType, true]);
+    }
+    for (const t of Object.values(FALLBACK_TEMPLATE)) {
       expect(isFactual([t.title, t.subject, t.body])).toBe(true);
     }
   });
@@ -144,7 +147,7 @@ describe('automatic AI copy with an invented claim is not sent', () => {
   it('push copy (generateCopy) claiming scarcity → the factual push fallback is used, and it is not cached', async () => {
     global.fetch = jest.fn(() => reply({ title: 'Selling fast', body: 'Only 2 left in your size!' }));
     const r = await generateCopy({ shopDomain: 'demo.myshopify.com', voice: {} }, 'cart_abandon', { productId: '1', title: 'Kurta' }, 'push');
-    expect(r).toEqual({ title: _builtInCopy.FALLBACK_PUSH.title, body: _builtInCopy.FALLBACK_PUSH.body, subject: '' });
+    expect(r).toEqual({ title: _builtInCopy.PUSH.cart_abandon.title, body: _builtInCopy.PUSH.cart_abandon.body, subject: '' });
     expect(CopyCache.create).not.toHaveBeenCalledWith(expect.objectContaining({ body: 'Only 2 left in your size!' }));
   });
 

@@ -17,6 +17,7 @@ module.exports = makeAlertAdmin({
   buildMessage,
   signalType: 'back_in_stock',
   tag: 'restock',
+  widget: 'restock',
   name: 'back in stock',
   label: 'Back in stock',
 });

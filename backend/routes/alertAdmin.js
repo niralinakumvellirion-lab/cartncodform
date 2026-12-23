@@ -13,6 +13,7 @@
  */
 
 const express = require('express');
+const { widgetSeenAt } = require('../utils/widgetSeen');
 const mongoose = require('mongoose');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
 const ScheduledJob = require('../models/ScheduledJob');
@@ -32,7 +33,7 @@ const router = express.Router();
 router.get('/:shopDomain/config', requireAuth, requireStoreOwner, async (req, res) => {
   try {
     const doc = await Config.findOne({ shopDomain: req.store.shopDomain }).lean();
-    return res.json({ settings: withDefaults(doc) });
+    return res.json({ settings: withDefaults(doc), seenAt: widgetSeenAt(req.store, opts.widget) });
   } catch (err) {
     console.error(`[${opts.tag}] GET config error:`, err.message);
     return res.status(500).json({ error: `Could not load the ${opts.name} settings` });

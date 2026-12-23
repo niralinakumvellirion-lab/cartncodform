@@ -5,7 +5,7 @@
 // Behaviour / return shapes below match the original spec.
 const { initializeApp, getApps, cert } = require('firebase-admin/app');
 const { getMessaging } = require('firebase-admin/messaging');
-const { handleStaleToken, isStaleCode } = require('../services/pushHygiene');
+const { handleStaleToken, isStaleCode, markNoLiveDevice } = require('../services/pushHygiene');
 
 // Initialize only once. Guarded so a missing service-account config does not
 // crash server startup — pushes simply no-op with an error until creds are set.
@@ -186,11 +186,16 @@ async function sendPushToCustomers(shopDomain, title, body, url, imageUrl, mobil
         const profile = await Profile.findOne({
           shopDomain: shop,
           'identifiers.cartTokens': cartToken,
-        }).select('identifiers.cartTokens');
+        }).select('identifiers.cartTokens identifiers.pushTokens');
 
         const otherCartTokens = profile?.identifiers?.cartTokens || [];
+        const ownTokens = profile?.identifiers?.pushTokens || [];
         if (otherCartTokens.length) {
-          const fallbackQuery = { shopDomain: shop, cartToken: { $in: otherCartTokens } };
+          // Phase 158: also by the device's own token, for a device whose cart changed since.
+          const fallbackQuery = {
+            shopDomain: shop,
+            $or: [{ cartToken: { $in: otherCartTokens } }, ...(ownTokens.length ? [{ token: { $in: ownTokens } }] : [])],
+          };
           if (mobileOnly) {
             fallbackQuery.deviceType = { $in: ['mobile', 'unknown'] };
           }
@@ -202,6 +207,7 @@ async function sendPushToCustomers(shopDomain, title, body, url, imageUrl, mobil
         }
       }
 
+      let deadDevices = true; // false once a send failed for a passing reason
       // Try each matching row until one succeeds.
       for (const sub of cartSubs) {
         console.log(`[push-customer] trying token: ${sub.token.substring(0, 20)}...`);
@@ -241,6 +247,7 @@ async function sendPushToCustomers(shopDomain, title, body, url, imageUrl, mobil
           console.log(`[push-customer] Stale token pruned, trying next...`);
         } else {
           // Non-stale error — stop trying.
+          deadDevices = false;
           console.error(`[push-customer] token FAILED: ${code || result.error?.message}`);
           break;
         }
@@ -249,6 +256,11 @@ async function sendPushToCustomers(shopDomain, title, body, url, imageUrl, mobil
       // No cartToken match succeeded — do not fall back to another subscriber.
       // If the target customer has no valid token, skip this send.
       console.log(`[push-customer] cartToken: no valid token found for cart ${cartToken} — skipping`);
+      if (deadDevices && !mobileOnly) {
+        const gone = await markNoLiveDevice(shop, cartToken)
+          .catch((err) => console.error('[push-customer] could not turn push off:', err.message));
+        if (gone && gone.noDevice) return { success: true, sent: 0, tokensFound: 0, noDevice: true };
+      }
       return { success: true, sent: 0, tokensFound: 0 };
     }
     const subs = await CustomerPushSubscription.find(query);

@@ -3,6 +3,7 @@
 import InlineStyle from '../../components/InlineStyle';
 import { useEffect, useRef, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
+import { seenLabel } from '../components/CodButtonSetup';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
 import SizeFinderPreview, { ADVISOR_TEXT_DEFAULTS, ADVISOR_TEXT_MAX, ADVISOR_OPTION_DEFAULTS } from './SizeFinderPreview';
@@ -50,6 +51,7 @@ export function fitScale(previewHeight, viewportHeight) {
  * Women / Men size charts (body measurements, stored in cm).
  */
 export default function SizeFinderScreen({ shop }) {
+  const [seenAt, setSeenAt] = useState(null); // phase 158: the block was seen on the store
   const [settings, setSettings] = useState(null);
   // From the backend with the settings: search words per store type, and each measure type's words/ranges.
   const [meta, setMeta] = useState({ storeTypes: [], measureTypes: {}, babyType: null });
@@ -106,6 +108,7 @@ export default function SizeFinderScreen({ shop }) {
       .then((d) => {
         setSettings(d.settings);
         setSavedJson(JSON.stringify(d.settings));
+        setSeenAt(d.seenAt || null);
         setMeta({ storeTypes: d.storeTypes || [], measureTypes: d.measureTypes || {}, babyType: d.babyType || null, productWords: d.productWords || {}, kindNames: d.kindNames || {} });
       })
       .catch((e) => setLoadError(e.message || 'Could not load the size finder settings'));
@@ -859,13 +862,13 @@ export default function SizeFinderScreen({ shop }) {
               {!c.done && c.action && <button type="button" className="sf-checkbtn" onClick={c.action}>Start</button>}
             </li>
           ))}
-          <li>
-            <span className="sf-checkmark" aria-hidden="true">3</span>
+          <li className={seenAt ? 'is-done' : ''}>
+            <span className="sf-checkmark" aria-hidden="true">{seenAt ? '✓' : 3}</span>
             <span className="sf-checklabel">
-              Add the button to your product page
-              <span className="sf-help">Do this once in your theme editor, then click Save there.</span>
+              Add the button to your product page{seenAt ? <span className="sf-sr"> (done)</span> : null}
+              <span className="sf-help">{seenAt ? `On your store · seen ${seenLabel(seenAt)}.` : 'Do this once in your theme editor, then click Save there. The tick comes when the page is next opened.'}</span>
             </span>
-            {themeHref && <a href={themeHref} target="_blank" rel="noreferrer" className="sf-checkbtn is-primary">Add to product page ↗</a>}
+            {themeHref && !seenAt && <a href={themeHref} target="_blank" rel="noreferrer" className="sf-checkbtn is-primary">Add to product page ↗</a>}
           </li>
         </ol>
       </section>

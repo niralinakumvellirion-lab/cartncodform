@@ -5,6 +5,7 @@ import { useState, useCallback, useRef } from 'react';
 import { apiSend } from '../../../lib/api';
 import { TierPreview } from './QuantityTiersPreview';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
+import { useCurrency, currencySymbol } from '../components/money';
 import { activateEmbedUrl } from '../../../lib/themeEditor';
 
 // ── Defaults matching board 2 of the "Birthday and Tier Offers" canvas ──────
@@ -162,6 +163,7 @@ const PROGRESS_STYLES = [
 ];
 
 export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, themeColor = '' }) {
+  const sym = currencySymbol(useCurrency()); // the store's currency
   const qt = offer || {};
   const offerId = qt.id || '';
 
@@ -813,7 +815,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
                         style={styles.textInput}
                         aria-label="Banner text"
                       />
-                      <span style={styles.hint}>{'{amount}'} becomes the money saved, e.g. ₹201. Shows once the shopper saves something.</span>
+                      <span style={styles.hint}>{'{amount}'} becomes the money saved, e.g. {sym}201. Shows once the shopper saves something.</span>
                       {errors.banner && <span style={styles.errorMsg}>{errors.banner}</span>}
                     </label>
                     <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1241,7 +1243,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
       {enabled && (
         <aside className="qt-preview" aria-label="Live preview" data-testid="qt-preview">
           <div style={styles.card}>
-            <TierPreview config={previewConfig} price={EXAMPLE_PRICE} currencySymbol="₹" />
+            <TierPreview config={previewConfig} price={EXAMPLE_PRICE} currencySymbol={sym} />
           </div>
         </aside>
       )}

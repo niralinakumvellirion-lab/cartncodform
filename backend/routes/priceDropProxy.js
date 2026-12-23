@@ -17,5 +17,6 @@ module.exports = makeAlertProxy({
   sanitizeSubscribe,
   expiresAt,
   tag: 'price-drop',
+  widget: 'priceDrop',
   offText: 'Price drop alerts are off',
 });

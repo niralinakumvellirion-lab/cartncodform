@@ -3,6 +3,7 @@
 import InlineStyle from '../../components/InlineStyle';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
+import { seenLabel } from '../components/CodButtonSetup';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
 import ReviewsManage from './ReviewsManage';
@@ -179,6 +180,7 @@ export default function Reviews({ shop }) {
   const [justSaved, setJustSaved] = useState(false);
   const [section, setSection] = useState('');
   const [counts, setCounts] = useState(null);
+  const [seenAt, setSeenAt] = useState(null); // phase 158: the block was seen on the store
   const [wide, setWide] = useState(true);
 
   useEffect(() => {
@@ -199,6 +201,7 @@ export default function Reviews({ shop }) {
         const s = normalize(data && data.settings);
         setSaved(s);
         setDraft(s);
+        setSeenAt((data && data.seenAt) || null);
       })
       .catch((err) => { if (!cancelled) setLoadError(err.message || 'Could not load your review settings.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -390,10 +393,10 @@ export default function Reviews({ shop }) {
           <section style={ui.card} aria-label="Setup checklist">
             <h2 className="rv-cardtitle">Set up in 3 steps</h2>
             <ol className="rv-checks">
-              <li>
-                <span className="rv-mark" aria-hidden="true">1</span>
-                <span className="rv-checklabel">Add reviews to your product page<span className="rv-help">Do this once in your theme editor, then click Save there.</span></span>
-                {themeHref && <a href={themeHref} target="_blank" rel="noreferrer" className="rv-checkbtn">Add to product page ↗</a>}
+              <li className={seenAt ? 'is-done' : ''}>
+                <span className="rv-mark" aria-hidden="true">{seenAt ? '✓' : 1}</span>
+                <span className="rv-checklabel">Add reviews to your product page{seenAt ? <span className="rv-sr"> (done)</span> : null}<span className="rv-help">{seenAt ? `On your store · seen ${seenLabel(seenAt)}.` : 'Do this once in your theme editor, then click Save there. The tick comes when the page is next opened.'}</span></span>
+                {themeHref && !seenAt && <a href={themeHref} target="_blank" rel="noreferrer" className="rv-checkbtn">Add to product page ↗</a>}
               </li>
               <li className="is-done">
                 <span className="rv-mark" aria-hidden="true">✓</span>
