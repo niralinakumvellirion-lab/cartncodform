@@ -11,7 +11,7 @@ import { shopifyApiKey, addProductBlockUrl, activateEmbedUrl } from '../lib/them
 import ThemeBlockSetup from '../app/admin/components/ThemeBlockSetup';
 import QuantityTiers from '../app/admin/screens/QuantityTiers';
 import Reviews from '../app/admin/screens/Reviews';
-import Onboarding from '../app/admin/screens/Onboarding';
+import SetupGuideCard from '../app/admin/components/SetupGuideCard';
 
 const SHOP = 'demo.myshopify.com';
 const KEY = 'abc123key';
@@ -138,10 +138,11 @@ describe('screens', () => {
     expect(await screen.findByRole('link', { name: /Add to product page/ })).toHaveAttribute('href', blockUrl('product-reviews'));
   });
 
-  it('Onboarding: the storefront step opens the editor with the app embed switched on', () => {
+  it('Setup card: opens the editor with the app embed switched on', async () => {
     window.open = jest.fn();
-    render(<Onboarding shop={SHOP} onNavigate={() => {}} onDone={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Turn on in theme editor' }));
+    apiGet.mockResolvedValue({ steps: { embed: false } });
+    render(<SetupGuideCard shop={SHOP} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Turn on in theme editor/ }));
     expect(window.open).toHaveBeenCalledWith(`${EDITOR}?context=apps&activateAppId=abc123key%2Fpush-notifications`, '_blank');
   });
 });

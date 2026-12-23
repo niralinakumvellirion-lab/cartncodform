@@ -1,4 +1,5 @@
 const express = require('express');
+const { dashboardHome } = require('../services/dashboardHome');
 const router = express.Router();
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
 const ScheduledJob = require('../models/ScheduledJob');
@@ -438,6 +439,21 @@ function adVisitorQueries(shop, from, to) {
     unlocked: { ...base, 'unlock.code': { $nin: [null, ''] } },
   };
 }
+
+/**
+ * GET /api/dashboard/:shopDomain/home?month=YYYY-MM -> services/dashboardHome.js (this month when omitted).
+ * Everything the Dashboard shows in one call (phase 157).
+ */
+router.get('/:shopDomain/home', requireAuth, requireStoreOwner, async (req, res) => {
+  const month = req.query.month == null ? '' : String(req.query.month);
+  if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ error: 'Use a month like 2026-11' });
+  try {
+    return res.json(await dashboardHome(req.store.shopDomain, { month }));
+  } catch (err) {
+    console.error('[dashboard] GET home error:', err.message);
+    return res.status(500).json({ error: 'Could not load your dashboard' });
+  }
+});
 
 /**
  * GET /api/dashboard/:shopDomain/ad-visitors?from=&to=

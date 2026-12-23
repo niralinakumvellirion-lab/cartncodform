@@ -12,7 +12,7 @@ export const POPULAR = ['cod', 'whatsapp', 'automation', 'prepaid', 'fake', 'ups
 
 export const FEATURES = [
   { id: 'money', g: 'home', name: 'Money earned', ic: 'money', to: '/admin/dashboard', steps: ['Our messages bring shoppers back to buy.', 'Orders they place are counted here, split by feature.', 'See it next to what your plan costs.'] },
-  { id: 'ads', g: 'home', name: 'From ads', ic: 'ads', to: '/admin/dashboard', steps: ['Shoppers whose first visit came from an ad are marked.', 'See how many you can reach again.', 'See how many unlocked a price.'] },
+  { id: 'ads', g: 'home', name: 'From ads', ic: 'ads', to: '/admin/dashboard/details', steps: ['Shoppers whose first visit came from an ad are marked.', 'See how many you can reach again.', 'See how many unlocked a price.'] },
 
   { id: 'customers', g: 'customers', name: 'Customers', ic: 'people', to: '/admin/customers', steps: ['Everyone who visited, signed up or bought.', 'Chips show how you can reach each one: push, email, WhatsApp.', 'Filter by date and export a list.'] },
   { id: 'profile', g: 'customers', name: 'Customer profile', ic: 'person', to: '/admin/customers', steps: ['Open anyone from Customers.', 'What they want: the products they keep looking at.', 'What’s happened: every visit, cart and order, in order.'] },
@@ -21,7 +21,7 @@ export const FEATURES = [
   { id: 'automation', g: 'messages', name: 'Automation', ic: 'bolt', to: '/admin/automation', steps: ['Pick the moments that matter, like Cart left behind or Going quiet.', 'Turn each one on or off.', 'Send soon after, or at the best time for each customer.', 'Results show in Sent messages.'] },
   { id: 'sent', g: 'messages', name: 'Sent messages', ic: 'send', to: '/admin/messages', steps: ['Every message the app sent: push, email and WhatsApp.', 'See what happened next: opened, clicked, converted.'] },
   { id: 'queue', g: 'messages', name: 'Queue', ic: 'clock', to: '/admin/queue', steps: ['Messages waiting to go out.', 'See when each one is due and who gets it.', 'Once sent, it moves to Sent messages.'] },
-  { id: 'festival', g: 'messages', name: 'Festival emails', ic: 'cal', to: '/admin/dashboard', steps: ['Festivals in the next 60 days show under Coming up.', 'Add an offer photo to the festival email.', 'It waits in Queue until it goes out.'] },
+  { id: 'festival', g: 'messages', name: 'Festival emails', ic: 'cal', to: '/admin/dashboard/details', steps: ['Festivals in the next 60 days show under Coming up.', 'Add an offer photo to the festival email.', 'It waits in Queue until it goes out.'] },
   { id: 'email', g: 'messages', name: 'Email templates', ic: 'mail', to: '/admin/email-templates', steps: ['The emails the app sends, and ones you send yourself.', 'Change the words, photo, colours and layout.', 'See it as shoppers will before you save.'] },
   { id: 'activity', g: 'messages', name: 'Activity', ic: 'pulse', to: '/admin/activity', steps: ['Added to cart, started checkout, purchased, revisited.', 'Pick today, yesterday or any range.'] },
 

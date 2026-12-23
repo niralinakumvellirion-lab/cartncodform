@@ -66,7 +66,6 @@ test('WhatsApp tab shows only when sending is on for the store, or when you are 
 test('Phase 116: no unreachable pages; widget pages keep full width when off; Popup has a title; one push count', () => {
   const ex = (p) => fs.existsSync(path.join(ADMIN, p));
   expect(['signals', 'insights', 'journey', 'screens/Insights.jsx', 'screens/Journey.jsx', 'screens/WhatToActOn.jsx'].some(ex)).toBe(false);
-  expect(fs.readFileSync(path.join(ADMIN, 'screens/Onboarding.jsx'), 'utf8')).toContain("actionTarget: 'automation'");
   for (const f of ['PlayWin', 'BackInStock', 'SizeFinder']) {
     expect(fs.readFileSync(path.join(ADMIN, `screens/${f}.jsx`), 'utf8')).not.toMatch(/is-off\{grid-template-columns:minmax\(0,\d+px\)/);
   }
