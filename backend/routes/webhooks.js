@@ -30,6 +30,7 @@ const SavedAddress = require('../models/SavedAddress');
 const AttributedEvent = require('../models/AttributedEvent');
 const AutomationConfig = require('../models/AutomationConfig');
 const CodOrder = require('../models/CodOrder');
+const CodFormDesign = require('../models/CodFormDesign');
 const DiscountConfig = require('../models/DiscountConfig');
 const EmailTemplate = require('../models/EmailTemplate');
 const Offer = require('../models/Offer');
@@ -47,6 +48,8 @@ const ComplianceRequest = require('../models/ComplianceRequest');
 const SizeFinderConfig = require('../models/SizeFinderConfig');
 const StickyCartConfig = require('../models/StickyCartConfig');
 const PincodeCheckerConfig = require('../models/PincodeCheckerConfig');
+const OrderTrackingConfig = require('../models/OrderTrackingConfig');
+const OrderTrackingLimit = require('../models/OrderTrackingLimit');
 const Reel = require('../models/Reel');
 const ReelConfig = require('../models/ReelConfig');
 const InstagramAccount = require('../models/InstagramAccount');
@@ -72,6 +75,7 @@ const SHOP_REDACT_MODELS = [
   AttributedEvent,
   AutomationConfig,
   CodOrder,
+  CodFormDesign,
   CustomerPushSubscription,
   DiscountConfig,
   EmailTemplate,
@@ -87,6 +91,8 @@ const SHOP_REDACT_MODELS = [
   PrepaidOffer,
   PartialCod,
   PincodeCheckerConfig,
+  OrderTrackingConfig,
+  OrderTrackingLimit,
   AdvanceCheckout,
   CodOtp,
   CodOtpInbox,

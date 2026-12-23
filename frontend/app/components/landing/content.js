@@ -38,6 +38,8 @@ export const GROUPS = [
       { icon: 'shield', name: 'Fake order check', line: 'Flags repeat orders from refused phones and addresses', replaces: 'a COD risk app' },
       // utils/codOtp.js sendOtpWhatsApp (W6, main ffa0898)
       { icon: 'lock', name: 'COD OTP on WhatsApp', line: 'A code on WhatsApp checks the phone', replaces: 'an OTP app' },
+      // backend/services/orderTracking.js, backend/utils/trackingPage.js (phase 144). It sends no messages yet.
+      { icon: 'truck', name: 'Order tracking', line: 'Shoppers see where their order is and the cash to keep ready', replaces: 'an order tracking app' },
     ],
   },
   {

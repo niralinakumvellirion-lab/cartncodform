@@ -30,6 +30,7 @@ jest.mock('../models/CodOrder', () => ({
 }));
 jest.mock('../models/Store', () => ({ findOne: jest.fn(), updateOne: jest.fn() }));
 jest.mock('../models/CodOtpSettings', () => ({ findOne: jest.fn(() => ({ lean: async () => null })) })); // phase W6a: OTP off
+jest.mock('../models/CodFormDesign', () => ({ findOne: jest.fn(() => ({ lean: async () => null })) })); // phase 141: the standard form design
 jest.mock('../utils/email', () => ({ sendNewCodOrderEmail: jest.fn() }));
 jest.mock('../utils/pushNotification', () => ({ sendPushToStore: jest.fn() }));
 jest.mock('../utils/phone', () => ({

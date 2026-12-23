@@ -51,6 +51,7 @@ Flow builder · campaigns · email editor · segments UI · multi-store · SMS (
 - `backend/utils/pincodeChecker.js` — pincode checker rules and delivery dates (India time); `codRefusal` also makes the COD form refuse blocked pincodes, and never blocks an order on an error (phase 130)
 - `backend/services/instagram.js` — Reels Connect Instagram on Meta's Unified Login; a Meta app of its own (`INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_CONFIG_ID`), never the WhatsApp one (phase 132)
 - `backend/utils/safeDownload.js` — the only way to download from a link a seller typed: https, public addresses only, size limit (phase 134). Videos reach Shopify Files through `reelFiles.importVideo`; `fileCreate` refuses outside video links
+- `backend/services/orderTracking.js` + `backend/utils/orderTracking.js` — order tracking page at `/apps/cartncodform/track`: public lookup by order number and phone with its limits (every miss answers the same), and the seller's shipped orders; the page itself is `backend/utils/trackingPage.js` (phase 144)
 - `backend/models/` — one file per model
 - `frontend/app/admin/page.js` — current admin (being split per screen in Phase G)
 - `frontend/lib/api.js` — session-token fetch helper; use it for every admin call

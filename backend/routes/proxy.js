@@ -1891,6 +1891,7 @@ ${fdField('city').show ? `        <div>
       email: (data.get('email') || '').trim(),
       city: (data.get('city') || '').trim(),
       landmark: (data.get('landmark') || '').trim(),
+      askedFields: ['email', 'city', 'landmark'].filter(function (k) { return !!document.getElementById('ccf-' + k); }), // phase 145
       pincode: (data.get('pincode') || '').trim(),
       quantity: Math.max(1, parseInt(qtyInputEl ? qtyInputEl.value : data.get('quantity'), 10) || 1),
       productName: BOOT.productName,

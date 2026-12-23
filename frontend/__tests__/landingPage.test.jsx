@@ -50,6 +50,7 @@ const EVIDENCE = {
   'Partial COD': ['backend/services/advanceCheckout.js', 'extensions/hide-cod-advance'],
   'Prepaid offer': ['backend/utils/prepaidOffer.js'],
   'Fake order check': ['backend/utils/fakeOrderCheck.js'],
+  'Order tracking': ['backend/services/orderTracking.js', 'backend/utils/trackingPage.js', 'backend/routes/orderTrackingProxy.js', 'frontend/app/admin/screens/OrderTracking.jsx'],
   'COD OTP on WhatsApp': ['backend/utils/codOtp.js', 'backend/utils/whatsappTemplates.js', 'frontend/app/admin/screens/CodOtp.jsx'],
   'WhatsApp messages': ['backend/services/whatsappAutomation.js', 'backend/services/whatsappSender.js'],
   'Web push': ['extensions/cartncodform-embed/assets/ccf-push.js'],
@@ -437,17 +438,24 @@ describe('apps in one', () => {
   it('each app says which separate app it replaces', () => {
     ALL_APPS.forEach((a) => expect(a.replaces).toMatch(/^an? .+ app$/));
     const grid = render(<AppsSection />).container;
-    const tiles = [...grid.querySelectorAll('[data-apps-grid] > li:not([data-apps-more])')];
+    const tiles = [...grid.querySelectorAll('[data-apps-grid] > li')];
     expect(tiles).toHaveLength(ALL_APPS.length);
-    // no empty cell: five across on desktop, three across with the button on tablet (phase LP3)
-    expect(tiles.length % 5).toBe(0);
-    expect(grid.querySelectorAll('[data-apps-grid] > li').length % 3).toBe(0);
+    // no empty cell: as many across as the grid says, on desktop and on tablet (phase 146)
+    const across = (size) => Number(grid.querySelector('[data-apps-grid]').className.match(new RegExp(`${size}:grid-cols-(\\d+)`))[1]);
+    expect(tiles.length % across('lg')).toBe(0);
+    expect(tiles.length % across('sm')).toBe(0);
     tiles.forEach((t, i) => {
       expect(t.textContent).toContain(ALL_APPS[i].name);
       expect(t.textContent).toContain('Replaces');
     });
     expect(grid.textContent).toContain(`${LIVE_APPS.length} apps you’d install one by one.`);
     GROUPS.forEach((g) => expect(grid.textContent).toContain(g.name));
+  });
+
+  it('order tracking promises only what it does today: no shipping updates by push, email or WhatsApp', () => {
+    const app = ALL_APPS.find((a) => a.name === 'Order tracking');
+    expect(app.group).toBe('cod');
+    expect(app.line).not.toMatch(/push|email|whatsapp|messag|alert|updates|notif/i);
   });
 
   it('the tiles leave out what each app does, so the card fits one screen; the sheet has it', () => {
