@@ -4,7 +4,8 @@
  * Order tracking (phase 144, approved preview docs/previews/order-tracking-preview.html).
  * First visit: Turn on. After that: the page's switch, link and look, and the orders on their way (last 60
  * days, one page at a time). The live preview is the shopper's real page (backend/utils/trackingPage.js) with
- * a made-up order, so nothing about the page is drawn twice.
+ * a made-up order, so nothing about the page is drawn twice. Phase 148: Mobile and Desktop previews, and the
+ * Save bar stays at the top of the screen.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -77,6 +78,28 @@ const Box = ({ width }) => (
   </svg>
 );
 
+const DESK = 1200; // the width the desktop preview is laid out at, then scaled down to fit
+const DEVICES = [['mobile', 'Mobile'], ['desktop', 'Desktop']];
+
+const DeviceTabs = ({ device, onChange }) => (
+  <div className="otx-dev" role="group" aria-label="Preview size">
+    {DEVICES.map(([id, label]) => <button key={id} type="button" aria-pressed={device === id} onClick={() => onChange(id)}>{label}</button>)}
+  </div>
+);
+
+/** The phone or computer around the preview. One frame for both, so switching never reloads the page. */
+function Fit({ device, children }) {
+  const box = useRef(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!box.current || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    ro.observe(box.current);
+    return () => ro.disconnect();
+  }, []);
+  return <div ref={box} className={`otx-fit is-${device}`} style={{ '--s': (width || 440) / DESK }}>{children}</div>;
+}
+
 /** The shopper's page. Colours and the store's own product are sent in as they change. */
 function PagePreview({ html, settings, product }) {
   const frame = useRef(null);
@@ -145,6 +168,7 @@ const NO_ORDERS = { orders: [], next: null, loading: true, error: '' };
 export default function OrderTracking({ shop }) {
   const base = `/api/order-tracking/${encodeURIComponent(shop)}`;
   const wide = useWide();
+  const beside = useWide('(min-width: 1000px)'); // room for the preview next to the settings; else the Preview button
   const product = useStoreProduct(shop);
   const [config, setConfig] = useState(null); // { settings, saved, pageUrl } as saved
   const [settings, setSettings] = useState(null);
@@ -156,6 +180,7 @@ export default function OrderTracking({ shop }) {
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [device, setDevice] = useState('mobile');
 
   const load = useCallback(async () => {
     setLoadError('');
@@ -226,15 +251,17 @@ export default function OrderTracking({ shop }) {
   }
 
   const preview = html ? <PagePreview html={html} settings={settings} product={product} /> : null;
-  const phone = preview ? <div className="otx-fit">{preview}</div> : null;
-  const side = wide && phone ? <aside className="otx-card otx-side" aria-label="Preview">{phone}</aside> : null;
+  const devices = <DeviceTabs device={device} onChange={setDevice} />;
+  const framed = preview ? <>{devices}<Fit device={device}>{preview}</Fit></> : null;
+  const side = beside && framed ? <aside className="otx-card otx-side" aria-label="Preview">{framed}</aside> : null;
+  const cols = `otx-cols${device === 'desktop' ? ' is-desk' : ''}`;
 
   if (!started) {
     return (
       <div className={`otx ${wide ? 'is-wide' : 'is-phone'}`}>
         <InlineStyle css={CSS} />
         <header className="otx-head"><h1>Order tracking</h1></header>
-        <div className={wide ? 'otx-cols is-first' : undefined}>
+        <div className={wide ? `${cols} is-first` : undefined}>
           <section className="otx-card otx-zero otx-day1">
             <Box width={wide ? 210 : 156} />
             <h2>Show shoppers where their order is</h2>
@@ -243,7 +270,7 @@ export default function OrderTracking({ shop }) {
           </section>
           {side}
         </div>
-        {!wide && phone ? <div className="otx-gap">{phone}</div> : null}
+        {!beside && framed ? <div className="otx-gap">{framed}</div> : null}
       </div>
     );
   }
@@ -257,9 +284,17 @@ export default function OrderTracking({ shop }) {
       <InlineStyle css={CSS} />
       <header className="otx-head">
         <h1>Order tracking</h1>
-        {!wide && preview ? <button type="button" className="otx-btn" onClick={() => setSheet(true)}>Preview</button> : null}
+        {!beside && preview ? <button type="button" className="otx-btn" onClick={() => setSheet(true)}>Preview</button> : null}
       </header>
-      <div className={wide ? 'otx-cols' : undefined}>
+      <div className={`otx-bar${dirty ? ' is-dirty' : ''}`} role="region" aria-label="Save changes">
+        <span className="otx-bart" aria-live="polite">{dirty ? 'Unsaved changes' : 'All changes saved'}</span>
+        {error ? <span className="otx-err" role="alert">{error}</span> : null}
+        <span className="otx-acts">
+          {dirty ? <button type="button" className="otx-btn" disabled={saving} onClick={() => { setSettings(config.settings); setError(''); }}>Discard</button> : null}
+          <button type="button" className="otx-btn otx-pri" disabled={!dirty || saving} onClick={() => save(settings)}>{saving ? 'Saving…' : justSaved && !dirty ? 'Saved' : 'Save'}</button>
+        </span>
+      </div>
+      <div className={wide ? cols : undefined}>
         <div>
           <section className="otx-card" aria-label="Order tracking settings">
             <div className="otx-sec">
@@ -298,20 +333,16 @@ export default function OrderTracking({ shop }) {
                 </div>
               </>
             ) : null}
-            {error ? <p className="otx-err otx-sec" role="alert">{error}</p> : null}
-            <div className="otx-foot">
-              <span>{dirty ? <button type="button" className="otx-btn" disabled={saving} onClick={() => { setSettings(config.settings); setError(''); }}>Discard</button> : null}</span>
-              <button type="button" className="otx-btn otx-pri" disabled={!dirty || saving} onClick={() => save(settings)}>{saving ? 'Saving…' : justSaved && !dirty ? 'Saved' : 'Save'}</button>
-            </div>
           </section>
           <Orders list={list} wide={wide} onMore={() => loadOrders(list.next)} onRetry={() => loadOrders('')} />
         </div>
         {side}
       </div>
-      {!wide && sheet && preview ? (
+      {!beside && sheet && preview ? (
         <div className="otx-sheet" role="dialog" aria-modal="true" aria-label="Preview">
           <div className="otx-shead"><span className="otx-h">Preview</span><button type="button" aria-label="Close" onClick={() => setSheet(false)}>×</button></div>
-          {preview}
+          {devices}
+          {device === 'desktop' || wide ? <Fit device={device}>{preview}</Fit> : preview}
         </div>
       ) : null}
     </div>
@@ -329,10 +360,21 @@ const CSS = `
 .otx-cols{display:grid;gap:20px;align-items:start}
 .otx-cols>*{min-width:0}
 @media(min-width:1000px){.otx-cols{grid-template-columns:minmax(0,1fr) 352px}.otx-cols.is-first{align-items:stretch}}
+@media(min-width:1180px){.otx-cols.is-desk{grid-template-columns:minmax(0,1fr) 480px}}
 .otx .otx-cols>.otx-card{margin-top:0}
 .otx-sec{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:9px 20px;border-bottom:1px solid #EBEBEB}
 .otx-h{margin:0;font-size:14px;font-weight:650;line-height:1.4}
-.otx-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:62px;padding:14px 20px}
+.otx-sec:last-child{border-bottom:0}
+.otx-bar{position:sticky;top:8px;z-index:5;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-height:54px;margin-bottom:16px;padding:9px 10px 9px 20px;border:1px solid #E3E3E3;border-radius:12px;background:#fff;box-shadow:0 4px 12px rgba(0,0,0,.08)}
+.otx-bart{flex:none;margin-right:auto;color:#616161;font-size:13px;font-weight:600}
+.otx-bar .otx-err{flex:1 1 0;text-align:right}
+.otx-bar.is-dirty{border-color:#1A1A1A;background:#1A1A1A;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.is-dirty .otx-bart{color:#fff}
+.is-dirty .otx-err{color:#FEC1B5}
+.otx .is-dirty .otx-btn{border-color:#5C5C5C;background:transparent;color:#fff}
+.otx .is-dirty .otx-pri{border-color:#fff;background:#fff;color:#1A1A1A}
+.otx .is-dirty .otx-btn:disabled{opacity:.6;cursor:default}
+.is-dirty .otx-btn:focus-visible{outline-color:#8CC4FF}
 .otx .otx-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border:1px solid #BABABA;border-radius:8px;background:#fff;color:#303030;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer}
 .otx .otx-pri{border-color:#303030;background:#303030;color:#fff}
 .otx .otx-pri:disabled{border-color:#D4D4D4;background:#D4D4D4;cursor:default}
@@ -362,10 +404,18 @@ const CSS = `
 .otx-day1{align-content:center;gap:24px}
 .otx-day1 h2{margin:0;font-size:24px;font-weight:650;line-height:1.3;letter-spacing:-.01em}
 .otx-day1 .otx-btn{height:40px;padding:0 22px;font-size:14px}
-.otx-side{padding:22px 20px}
-@media(min-width:1000px){.otx-side{position:sticky;top:20px}}
-.otx-fit{width:312px;height:640px;margin:6px auto;overflow:hidden;border-radius:30px;background:#fff;box-shadow:0 0 0 6px #16161A}
-.otx-fit iframe{display:block;width:390px;height:800px;border:0;transform:scale(.8);transform-origin:top left}
+.otx-side{padding:16px 20px 22px}
+@media(min-width:1000px){.otx-side{position:sticky;top:74px}.is-first .otx-side{position:static}}
+.otx-dev{display:flex;width:max-content;margin:0 auto 18px;padding:3px;border-radius:10px;background:#EBEBEB}
+.otx-dev button{height:30px;padding:0 16px;border:0;border-radius:7px;background:none;color:#616161;font-size:13px;font-weight:600;cursor:pointer}
+.otx-dev button[aria-pressed=true]{background:#fff;color:#303030;box-shadow:0 1px 2px rgba(0,0,0,.16)}
+.otx-dev button:focus-visible{outline:2px solid #005BD3;outline-offset:1px}
+.otx-fit{margin:6px auto;overflow:hidden;background:#fff}
+.otx-fit iframe{display:block;border:0;transform-origin:top left}
+.otx-fit.is-mobile{width:312px;height:clamp(420px,calc(100vh - 200px),640px);border-radius:30px;box-shadow:0 0 0 6px #16161A}
+.otx-fit.is-mobile iframe{width:390px;height:125%;transform:scale(.8)}
+.otx-fit.is-desktop{width:100%;height:calc(var(--s)*840px);border-radius:8px;box-shadow:0 0 0 1px #C9C9C9}
+.otx-fit.is-desktop iframe{width:1200px;height:840px;transform:scale(var(--s))}
 .otx-otop{padding:16px 20px 2px}
 .otx-tabs{display:flex;gap:22px;padding:0 20px;border-bottom:1px solid #EBEBEB;overflow-x:auto;scrollbar-width:none}
 .otx-tabs::-webkit-scrollbar{display:none}
@@ -391,7 +441,9 @@ const CSS = `
 .is-phone .otx-card+.otx-card{margin-top:16px}
 .is-phone .otx-btn{height:40px;font-size:14px}
 .is-phone .otx-sec{padding:10px 16px}
-.is-phone .otx-foot{padding:14px 16px}
+.is-phone .otx-bar{padding-left:16px}
+.is-phone .otx-bar .otx-err{flex-basis:100%;order:3;text-align:left}
+.is-phone .otx-dev button{height:36px}
 .is-phone .otx-look{display:grid;justify-content:stretch;gap:12px;padding:14px 16px}
 .is-phone .otx-radios{display:grid;gap:12px}
 .is-phone .otx-own{display:grid;justify-content:stretch;gap:12px}
@@ -407,7 +459,10 @@ const CSS = `
 .is-phone .otx-orders td:first-child{padding-left:16px}
 .is-phone .otx-orders td:last-child{padding-right:16px}
 .otx-sheet{position:fixed;inset:0;z-index:600;display:flex;flex-direction:column;background:#fff}
-.otx-sheet iframe{flex:1;width:100%;min-height:0;border:0}
+.otx-sheet>iframe{flex:1;width:100%;min-height:0;border:0}
+.otx-sheet .otx-dev{margin:10px auto}
+.otx-sheet .otx-fit{flex:none}
+.otx-sheet .otx-fit.is-desktop{width:calc(100% - 24px)}
 .otx-shead{display:flex;align-items:center;justify-content:space-between;padding:8px 6px 8px 16px;border-bottom:1px solid #E3E3E3}
 .otx-shead button{width:40px;height:40px;padding:0;border:0;background:none;font-size:24px;line-height:1;cursor:pointer}
 `;

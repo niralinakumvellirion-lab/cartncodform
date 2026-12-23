@@ -378,13 +378,14 @@ function offLiquid() {
 
 const escHtml = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** The live preview in the admin: the same page under a simple store header, with a made-up order. */
+/** The live preview in the admin: the same page under a simple store header, with a made-up order. No scroll bar is drawn here (it still scrolls); the store's own page keeps its own. */
 function previewDocument({ storeName, themeColor, order }) {
   const theme = /^#[0-9a-f]{6}$/i.test(themeColor || '') ? themeColor : '#1A1A1A';
   const n = parseInt(theme.slice(1), 16);
   const lum = ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000;
   const name = escHtml(storeName || 'Your store');
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Preview</title><style>
+html{scrollbar-width:none}::-webkit-scrollbar{display:none}
 body{margin:0;background:#fff;color:#1A1A1A;font:16px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 .button{background:${theme};color:${lum > 160 ? '#1A1A1A' : '#FFFFFF'};border:0;border-radius:6px}
 .top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;height:60px;padding:0 20px;border-bottom:1px solid #E8E8E8}
