@@ -71,6 +71,8 @@ function guard(req, res, next) {
   return next();
 }
 
+const REVIEWS_OFF = { ok: false, error: 'REVIEWS_OFF', message: 'This store is not taking reviews right now.' };
+
 async function loadSettings(shop) {
   const doc = await ReviewSettings.findOne({ shopDomain: shop }).lean();
   return toPublicSettings(doc);
@@ -136,6 +138,7 @@ router.get('/', guard, async (req, res) => {
     const productId = String(req.query.productId || '');
     if (!PRODUCT_ID_RE.test(productId)) return res.status(400).json({ ok: false, error: 'Missing product' });
     const settings = await loadSettings(req.shop);
+    if (!settings.enabled) return res.json({ ok: false, off: true }); // phase 153: the block hides itself
     const page = Math.max(1, Math.min(1000, parseInt(req.query.page, 10) || 1));
     const where = { shopDomain: req.shop, productId, status: 'approved' };
     const withPhotos = { 'photos.0': { $exists: true } };
@@ -194,6 +197,7 @@ router.post('/', guard, async (req, res) => {
     if (!submitLimiter(`${req.shop}|${req.ip}`)) return res.status(429).json({ ok: false, error: 'TOO_MANY', message: 'Too many reviews from this device. Please try later.' });
 
     const settings = await loadSettings(req.shop);
+    if (!settings.enabled) return res.status(403).json(REVIEWS_OFF);
     const body = req.body || {};
     const photoUrls = ownPhotoUrls(body.photos, process.env.CLOUDINARY_CLOUD_NAME);
 
@@ -250,6 +254,7 @@ router.post('/photo', guard, async (req, res) => {
   try {
     if (!photoLimiter(`${req.shop}|${req.ip}`)) return res.status(429).json({ ok: false, error: 'TOO_MANY', message: 'Too many uploads. Please try later.' });
     const settings = await loadSettings(req.shop);
+    if (!settings.enabled) return res.status(403).json(REVIEWS_OFF);
     try {
       checkPhotoDataUrl(settings, req.body && req.body.dataUrl);
     } catch (err) {
@@ -272,6 +277,7 @@ router.post('/:id/helpful', guard, async (req, res) => {
     if (!voteLimiter(`${req.shop}|${req.ip}`)) return res.status(429).json({ ok: false, error: 'TOO_MANY' });
 
     const settings = await loadSettings(req.shop);
+    if (!settings.enabled) return res.status(403).json(REVIEWS_OFF);
     if (!settings.helpfulVotes) return res.status(403).json({ ok: false, error: 'VOTES_OFF' });
 
     const review = await Review.findOne({ _id: req.params.id, shopDomain: req.shop, status: 'approved' }).select('_id helpfulCount').lean();

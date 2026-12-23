@@ -14,6 +14,7 @@ const LIMITS = {
 };
 
 const DEFAULT_REVIEW_SETTINGS = Object.freeze({
+  enabled: true,
   whoCanReview: 'verified',
   verifiedBadge: true,
   starRating: true,
@@ -88,6 +89,8 @@ function sanitizeReviewSettings(input) {
   if (!starRating) starRequired = false;
 
   return {
+    // Left out when not sent, so an older screen can't switch reviews back on.
+    ...(input.enabled === undefined ? {} : { enabled: requireBoolean(input.enabled, 'enabled', 'Reviews') }),
     whoCanReview: input.whoCanReview,
     verifiedBadge,
     starRating,
@@ -111,6 +114,7 @@ function toPublicSettings(doc) {
   const src = doc || {};
   const photos = src.photos || {};
   return {
+    enabled: typeof src.enabled === 'boolean' ? src.enabled : d.enabled,
     whoCanReview: src.whoCanReview || d.whoCanReview,
     verifiedBadge: typeof src.verifiedBadge === 'boolean' ? src.verifiedBadge : d.verifiedBadge,
     starRating: typeof src.starRating === 'boolean' ? src.starRating : d.starRating,

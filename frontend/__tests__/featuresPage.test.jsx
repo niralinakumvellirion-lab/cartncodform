@@ -124,7 +124,7 @@ describe('page', () => {
     render(<Features shop={SHOP} search="" />);
     const stats = screen.getByRole('region', { name: 'Quick stats' });
     await waitFor(() => expect(within(stats).getByText('Turned on').nextSibling).toHaveTextContent('8'));
-    expect(within(stats).getByText('Can be turned on').nextSibling).toHaveTextContent('19');
+    expect(within(stats).getByText('Can be turned on').nextSibling).toHaveTextContent('20');
     expect(within(stats).getByText('All features').nextSibling).toHaveTextContent('33');
     const pop = screen.getByRole('region', { name: 'Most popular' });
     fireEvent.click(within(pop).getByRole('button', { name: /WhatsApp/ }));

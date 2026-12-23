@@ -282,3 +282,16 @@ describe('preview', () => {
     expect(within(preview()).getByText('Every visitor can write a review, no account or purchase needed.')).toBeInTheDocument();
   });
 });
+
+describe('On/Off switch (phase 153)', () => {
+  it('starts on; off says reviews are kept, and is saved with the settings', async () => {
+    await renderScreen();
+    expect(sw('Turn on Product reviews')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(sw('Turn on Product reviews'));
+    expect(screen.getByText(/Reviews are off/)).toBeInTheDocument();
+    apiSend.mockResolvedValue({ settings: settings({ enabled: false }) });
+    save();
+    await waitFor(() => expect(apiSend).toHaveBeenCalled());
+    expect(apiSend.mock.calls[0][2].settings.enabled).toBe(false);
+  });
+});

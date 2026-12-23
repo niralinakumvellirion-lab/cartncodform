@@ -392,3 +392,16 @@ describe('POST helpful', () => {
     expect((await Review.findById(r._id)).helpfulCount).toBe(0);
   });
 });
+
+describe('reviews switched off (phase 153)', () => {
+  it('lists nothing, takes nothing, keeps what is there; other shops are untouched', async () => {
+    const r = await Review.create({ shopDomain: A, productId: PID, authorName: 'Asha', body: 'Good', rating: 5, status: 'approved' });
+    await setSettings(A, { enabled: false, whoCanReview: 'anyone' });
+    expect((await call('GET', '', { query: { productId: PID } })).body).toEqual({ ok: false, off: true });
+    expect((await call('POST', '', { body: form() })).body.error).toBe('REVIEWS_OFF');
+    expect((await call('POST', '/photo', { body: { dataUrl: pngUrl } })).status).toBe(403);
+    expect((await call('POST', `/${r._id}/helpful`, { body: {} })).status).toBe(403);
+    expect(await Review.countDocuments({ shopDomain: A })).toBe(1);
+    expect((await call('GET', '', { shop: B, query: { productId: PID } })).body.ok).toBe(true);
+  });
+});

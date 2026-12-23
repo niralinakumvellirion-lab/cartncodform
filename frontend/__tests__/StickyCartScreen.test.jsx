@@ -68,10 +68,10 @@ test('Desktop switch shows sizes and quantity in the preview', async () => {
   expect(prev.innerHTML).toContain('data-ccfsa-q');
 });
 
-test('Turn on saves straight away with enabled', async () => {
+test('The switch saves straight away with enabled', async () => {
   ui();
   await screen.findByText('Live preview');
-  fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+  fireEvent.click(screen.getByRole('switch', { name: 'Turn on Sticky add to cart' }));
   await waitFor(() => expect(apiSend).toHaveBeenCalled());
   expect(apiSend.mock.calls[0][2].settings.enabled).toBe(true);
   expect(await screen.findByText('Saved. The sticky bar is live on your product pages.')).toBeTruthy();

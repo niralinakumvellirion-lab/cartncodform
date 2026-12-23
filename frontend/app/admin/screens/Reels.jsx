@@ -13,6 +13,7 @@ import {
 } from '@shopify/polaris';
 import { apiGet, apiSend } from '../../../lib/api';
 import { addHomeBlockUrl, addProductBlockUrl } from '../../../lib/themeEditor';
+import OnOffSwitch from '../components/OnOffSwitch';
 import { ReelPlayerModal, SectionPreview, thumbOf } from './ReelPreview';
 import { AddReelChooser, LinkReelModal, InstagramReelsModal, openProductPicker } from './ReelSources';
 
@@ -307,6 +308,22 @@ export default function ReelsScreen({ shop }) {
     }
   }
 
+  // The On/Off switch saves right away; other changes on the page stay unsaved.
+  const [switching, setSwitching] = useState(false);
+  async function switchReels(enabled) {
+    setSwitching(true);
+    setError('');
+    try {
+      const res = await apiSend(`${base}/config`, 'PUT', { enabled });
+      setConfig((c) => ({ ...c, enabled: res.config.enabled }));
+      setSavedConfig((c) => ({ ...c, enabled: res.config.enabled }));
+    } catch (e) {
+      setError(e.message || 'Could not save. Please try again.');
+    } finally {
+      setSwitching(false);
+    }
+  }
+
   async function approvePermission() {
     setApproving(true);
     try {
@@ -324,6 +341,7 @@ export default function ReelsScreen({ shop }) {
     return <Page title="Reels"><Card><Text as="p" tone="subdued">Loading your reels…</Text></Card></Page>;
   }
 
+  const reelsOn = config.enabled && reels.length > 0; // the same rule as the Features page
   const uploadBusy = ['checking', 'uploading', 'saving'].includes(upload.phase);
   const limitText = limit === null ? `${reels.length} reels` : `${reels.length} of ${limit} reels`;
 
@@ -354,6 +372,18 @@ export default function ReelsScreen({ shop }) {
             <Text as="p">Delete a reel or upgrade your plan to add more.</Text>
           </Banner>
         )}
+
+        <Card>
+          <InlineStack align="space-between" blockAlign="center" gap="300" wrap={false}>
+            <BlockStack gap="100">
+              <Text as="h2" variant="headingMd">Reels are {reelsOn ? 'on' : 'off'}</Text>
+              <Text as="p" tone="subdued">
+                {!reels.length ? 'Add your first reel to turn this on.' : reelsOn ? 'Shoppers see your reels on the pages you picked.' : 'Shoppers don’t see any reels. The ones you have are kept.'}
+              </Text>
+            </BlockStack>
+            <OnOffSwitch label="Turn on Reels" checked={reelsOn} disabled={!reels.length || switching || !savedConfig} onChange={switchReels} />
+          </InlineStack>
+        </Card>
 
         <Card>
           <BlockStack gap="300">
@@ -396,7 +426,6 @@ export default function ReelsScreen({ shop }) {
           <InlineGrid columns={{ xs: 1, md: 2 }} gap="400">
           <BlockStack gap="300">
             <Text as="h2" variant="headingMd">How reels look</Text>
-            <Checkbox label="Show reels on my store" checked={config.enabled} onChange={(v) => setConfig((c) => ({ ...c, enabled: v }))} />
             <ChoiceList
               title="Layout"
               choices={[

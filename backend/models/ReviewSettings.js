@@ -8,6 +8,9 @@ const mongoose = require('mongoose');
 const reviewSettingsSchema = new mongoose.Schema({
   shopDomain: { type: String, required: true, lowercase: true, trim: true },
 
+  // Phase 153: the On/Off switch. Off hides reviews on the store and takes no new ones; nothing is deleted.
+  enabled: { type: Boolean, default: true },
+
   // Who may leave a review: only customers who bought the product, logged-in customers, or anyone.
   whoCanReview: { type: String, enum: ['verified', 'logged_in', 'anyone'], default: 'verified' },
   verifiedBadge: { type: Boolean, default: true },
