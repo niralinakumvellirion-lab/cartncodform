@@ -377,7 +377,7 @@ export default function PlayWinScreen({ shop }) {
             {allowed && (
               <label className="pw-switchwrap">
                 <span>Show on store</span>
-                <button type="button" role="switch" aria-checked={enabled} aria-label="Turn on Play & win" onClick={() => set({ enabled: !enabled })} style={{ ...ui.toggle, background: enabled ? '#303030' : '#B5B5B5' }}>
+                <button type="button" role="switch" aria-checked={enabled} aria-label="Turn on Play & win" onClick={() => set({ enabled: !enabled })} style={{ ...ui.toggle, background: enabled ? '#29845A' : '#B5B5B5' }}>
                   <span style={{ ...ui.knob, transform: enabled ? 'translateX(14px)' : 'translateX(0)' }} />
                 </button>
               </label>
