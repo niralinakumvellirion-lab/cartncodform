@@ -26,6 +26,12 @@ describe('featureStatus.statusFromDocs', () => {
     expect(statusFromDocs({ discount: { quantityTiers: { enabled: true } } }).upsell).toBe(true);
   });
 
+  test('reels: on when there is a reel and the switch is not off', () => {
+    expect(statusFromDocs({}).reels).toBe(false);
+    expect(statusFromDocs({ hasReel: { _id: 'x' } }).reels).toBe(true);
+    expect(statusFromDocs({ hasReel: { _id: 'x' }, reelConfig: { enabled: false } }).reels).toBe(false);
+  });
+
   test('WhatsApp only counts when connected', () => {
     expect(statusFromDocs({ whatsapp: { status: 'in_review' } }).whatsapp).toBe(false);
   });

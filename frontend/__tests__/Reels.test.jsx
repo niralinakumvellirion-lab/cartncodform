@@ -378,11 +378,24 @@ describe('phase 128: previews', () => {
     expect(within(phone).getByText('Shop the look')).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('Carousel'));
     expect(within(phone).getByRole('button', { name: 'Preview: New drop' }).style.width).toBe('96px');
-    fireEvent.click(screen.getByLabelText('Show reels on my store'));
-    expect(within(phone).getByText(/Reels are switched off/)).toBeInTheDocument();
     expect(apiSend).not.toHaveBeenCalled();
+    // Phase 153: the switch saves on its own and leaves the unsaved title alone.
+    apiSend.mockResolvedValueOnce({ config: { enabled: false, layout: 'stories', title: 'Watch & shop' } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Turn on Reels' }));
+    expect(await within(phone).findByText(/Reels are switched off/)).toBeInTheDocument();
+    expect(apiSend).toHaveBeenCalledTimes(1);
+    expect(apiSend.mock.calls[0].slice(1)).toEqual(['PUT', { enabled: false }]);
+    expect(screen.getByLabelText('Title above the reels')).toHaveValue('Shop the look');
     fireEvent.click(within(phone).getByRole('button', { name: 'Preview: New drop' }));
     expect(await screen.findByRole('dialog', { name: 'Preview' })).toBeInTheDocument();
+  });
+
+  test('no reels yet: the switch is off and waits for the first reel', async () => {
+    apiGet.mockResolvedValue({ ...LIST, reels: [] });
+    show();
+    const s = await screen.findByRole('switch', { name: 'Turn on Reels' });
+    expect(s).toBeDisabled();
+    expect(s).toHaveAttribute('aria-checked', 'false');
   });
 
   test('hidden or processing reels are left out; samples shown when none', async () => {

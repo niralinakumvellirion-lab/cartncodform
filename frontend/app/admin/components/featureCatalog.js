@@ -110,7 +110,7 @@ export const LIST_GROUPS = [
 
 // Features with an on/off switch (the same list as backend/utils/featureStatus.js). The rest are pages.
 export const SWITCH_IDS = ['cod', 'otp', 'prepaid', 'partial', 'fake', 'upsell', 'popupoffer', 'birthday',
-  'whatsapp', 'automation', 'popup', 'playwin', 'sticky', 'size', 'pincode', 'tracking', 'bis', 'pricedrop', 'reviews'];
+  'whatsapp', 'automation', 'popup', 'playwin', 'sticky', 'size', 'pincode', 'tracking', 'bis', 'pricedrop', 'reviews', 'reels'];
 
 /** The list's groups with what matches the search. WhatsApp only when sending is available for the store. */
 export function listGroups({ q = '', whatsappAvailable = false } = {}) {

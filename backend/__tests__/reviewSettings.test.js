@@ -137,3 +137,12 @@ describe('toPublicSettings', () => {
     expect(DEFAULT_REVIEW_SETTINGS.photos.allowedTypes).toEqual(['jpeg', 'png', 'webp']);
   });
 });
+
+test('On/Off (phase 153): kept when sent, left alone when not, on by default', () => {
+  const base = { ...toPublicSettings(null) };
+  expect(base.enabled).toBe(true);
+  expect(sanitizeReviewSettings({ ...base, enabled: false }).enabled).toBe(false);
+  const { enabled, ...older } = base;
+  expect('enabled' in sanitizeReviewSettings(older)).toBe(false);
+  expect(() => sanitizeReviewSettings({ ...base, enabled: 'no' })).toThrow('Reviews must be on or off');
+});

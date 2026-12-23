@@ -653,12 +653,20 @@
       return q;
     }
 
+    // The seller switched reviews off in the app: nothing shows on the store; the theme editor says why.
+    function turnedOff() {
+      clear(root);
+      if (window.Shopify && window.Shopify.designMode) root.appendChild(el('p', 'ccf-rv-muted', 'Product reviews are off. Turn them on in ShopiReachBoost, under Product reviews.'));
+      else { root.hidden = true; root.style.display = 'none'; } // the block's own CSS sets a display
+    }
+
     // reset: first page for the current filter and sort; otherwise the next page is added below.
     function load(reset) {
       var toPage = reset ? 1 : page + 1;
       loading = true;
       return request('GET', query(toPage)).then(function (res) {
         loading = false;
+        if (res.body && res.body.off) { turnedOff(); return; }
         if (!res.body || !res.body.ok) throw new Error('load');
         data = res.body;
         if (data.filtered === undefined) data.filtered = data.summary.count;

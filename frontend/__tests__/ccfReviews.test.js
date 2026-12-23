@@ -938,3 +938,18 @@ describe('pop-up: errors from the server', () => {
     expect(backBtn().disabled).toBe(false);
   });
 });
+
+describe('reviews switched off (phase 153)', () => {
+  afterEach(() => { delete window.Shopify; });
+  const off = () => { handlers = [{ method: 'GET', match: '', reply: () => ({ body: { ok: false, off: true } }) }]; mockFetch(); return mount(); };
+  test('nothing shows on the store', async () => {
+    const root = off();
+    await waitFor(() => expect(root.hidden).toBe(true));
+    expect(root.textContent).toBe('');
+  });
+  test('the theme editor says why', async () => {
+    window.Shopify = { designMode: true };
+    const root = off();
+    await waitFor(() => expect(root.textContent).toContain('Product reviews are off'));
+  });
+});

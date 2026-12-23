@@ -16,6 +16,7 @@ import { apiGet, apiSend } from '../../../lib/api';
 import { activateEmbedUrl } from '../../../lib/themeEditor';
 import CORE from '../../../lib/stickyCartCore';
 import StickyCartPreview from './StickyCartPreview';
+import OnOffSwitch from '../components/OnOffSwitch';
 
 const SAVE_BAR_ID = 'sticky-cart-save-bar';
 
@@ -204,13 +205,8 @@ export default function StickyCart({ shop }) {
                         {s.enabled ? 'Shoppers see the bar on every product page.' : 'Turn it on to show the bar on every product page.'}
                       </Text>
                     </BlockStack>
-                    <Button
-                      variant={s.enabled ? 'secondary' : 'primary'}
-                      loading={saving}
-                      onClick={() => save({ ...s, enabled: !s.enabled })}
-                    >
-                      {s.enabled ? 'Turn off' : 'Turn on'}
-                    </Button>
+                    <OnOffSwitch label="Turn on Sticky add to cart" checked={s.enabled} disabled={saving}
+                      onChange={(enabled) => save({ ...s, enabled })} />
                   </InlineStack>
                   <Banner tone="info">
                     The bar needs the ShopiReachBoost app embed switched on in your theme.{' '}

@@ -24,6 +24,7 @@ const FILE_TYPES = [
 ];
 
 const DEFAULTS = {
+  enabled: true,
   whoCanReview: 'verified',
   verifiedBadge: true,
   starRating: true,
@@ -38,6 +39,7 @@ export function normalize(raw) {
   const s = raw || {};
   const p = s.photos || {};
   return {
+    enabled: typeof s.enabled === 'boolean' ? s.enabled : DEFAULTS.enabled,
     whoCanReview: s.whoCanReview || DEFAULTS.whoCanReview,
     verifiedBadge: typeof s.verifiedBadge === 'boolean' ? s.verifiedBadge : DEFAULTS.verifiedBadge,
     starRating: typeof s.starRating === 'boolean' ? s.starRating : DEFAULTS.starRating,
@@ -379,8 +381,10 @@ export default function Reviews({ shop }) {
                 <span className={`rv-badge${waiting ? ' is-wait' : any ? ' is-ok' : ''}`}>{waiting ? `${waiting} waiting` : any ? 'All checked' : 'No reviews yet'}</span>
               )}
               {!dirty && justSaved && <span style={ui.ok} role="status">✓ Saved</span>}
+              <span className="rv-onoff"><span>Show on store</span><Switch checked={draft.enabled} onChange={(v) => patch({ enabled: v })} label="Turn on Product reviews" /></span>
             </div>
             <p className="rv-help" style={{ marginTop: 2 }}>Customers write reviews on your product pages. Approve, hide or delete them here, and choose what a review can include.</p>
+            {!draft.enabled && <p className="rv-offnote">Reviews are off. Shoppers can’t see or write them. The ones you have are kept.</p>}
           </header>
 
           <section style={ui.card} aria-label="Setup checklist">
@@ -453,6 +457,8 @@ const CSS = `
 .rv-head{padding:4px 2px 0}
 .rv-titlerow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .rv-help{display:block;font-size:13px;line-height:20px;color:#616161;margin:0;font-weight:450}
+.rv-onoff{margin-left:auto;display:inline-flex;align-items:center;gap:10px;font-size:13px;color:#303030}
+.rv-offnote{margin:10px 0 0;padding:10px 12px;border-radius:8px;background:#FFF1E3;font-size:13px;line-height:20px;color:#5E4200}
 .rv-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:8px;font-size:12px;font-weight:550;background:#E3E3E3;color:#303030}
 .rv-badge.is-wait{background:#FFD6A4;color:#5E4200}
 .rv-badge.is-ok{background:#CDFEE1;color:#0C5132}
