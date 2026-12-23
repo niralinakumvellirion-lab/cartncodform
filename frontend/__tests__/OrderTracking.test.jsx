@@ -25,7 +25,9 @@ async function open({ settings = SETTINGS, saved = true, wide = true, orders = {
   });
   apiSend.mockImplementation((_url, _m, body) => Promise.resolve({ settings: body.settings, saved: true, pageUrl: URL }));
   render(<OrderTracking shop={SHOP} />);
-  await waitFor(() => expect(screen.queryByTitle('Tracking page preview') || screen.queryByRole('button', { name: 'Preview' })).toBeTruthy());
+  await waitFor(() => expect(settings.enabled
+    ? screen.queryByTitle('Tracking page preview') || screen.queryByRole('button', { name: 'Preview' })
+    : screen.queryByRole('switch') || screen.queryByRole('button', { name: 'Turn on' })).toBeTruthy());
 }
 const calls = (part) => apiGet.mock.calls.filter((c) => c[0].includes(part)).length;
 
@@ -183,6 +185,30 @@ test('large preview: opens over the screen from the preview card and closes with
   expect(within(dialog).getByTitle('Tracking page preview')).toBeInTheDocument();
   fireEvent.keyDown(dialog, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('off: no preview; switching on shows it straight away, before Save', async () => {
+  await open({ settings: { ...SETTINGS, enabled: false } });
+  await act(async () => {});
+  expect(screen.queryByTitle('Tracking page preview')).toBeNull();
+  expect(screen.queryByRole('complementary', { name: 'Preview' })).toBeNull();
+  fireEvent.click(screen.getByRole('switch', { name: 'Show tracking page' }));
+  expect(screen.getByTitle('Tracking page preview')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('switch', { name: 'Show tracking page' }));
+  expect(screen.queryByTitle('Tracking page preview')).toBeNull();
+});
+
+test('off: no Preview button on a phone', async () => {
+  await open({ wide: false, settings: { ...SETTINGS, enabled: false } });
+  await act(async () => {});
+  expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull();
+});
+test('first visit: the preview appears once it is turned on', async () => {
+  await open({ saved: false, settings: { ...SETTINGS, enabled: false } });
+  await act(async () => {});
+  expect(screen.queryByTitle('Tracking page preview')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+  expect(await screen.findByTitle('Tracking page preview')).toBeInTheDocument();
 });
 
 test('phone: the Preview sheet has both sizes too', async () => {

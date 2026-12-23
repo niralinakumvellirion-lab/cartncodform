@@ -276,7 +276,8 @@ export default function OrderTracking({ shop }) {
     );
   }
 
-  const preview = html ? <PagePreview html={html} settings={settings} product={product} /> : null;
+  // Off: shoppers have no page, so there is nothing to preview (phase 151).
+  const preview = html && settings.enabled ? <PagePreview html={html} settings={settings} product={product} /> : null;
   const devices = <DeviceTabs device={device} onChange={setDevice} />;
   const url = config.pageUrl.replace('https://', '');
   const framed = preview ? (
@@ -305,7 +306,7 @@ export default function OrderTracking({ shop }) {
       <div className={`otx ${wide ? 'is-wide' : 'is-phone'}`}>
         <InlineStyle css={CSS} />
         <header className="otx-head"><h1>Order tracking</h1></header>
-        <div className={wide ? `${cols} is-first` : undefined}>
+        <div className={side ? `${cols} is-first` : undefined}>
           <section className="otx-card otx-zero otx-day1">
             <Box width={wide ? 210 : 156} />
             <h2>Show shoppers where their order is</h2>
@@ -339,7 +340,7 @@ export default function OrderTracking({ shop }) {
           <button type="button" className="otx-btn otx-pri" disabled={!dirty || saving} onClick={() => save(settings)}>{saving ? 'Saving…' : justSaved && !dirty ? 'Saved' : 'Save'}</button>
         </span>
       </div>
-      <div className={wide ? cols : undefined}>
+      <div className={side ? cols : undefined}>
         <div>
           <section className="otx-card" aria-label="Order tracking settings">
             <div className="otx-sec">
