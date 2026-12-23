@@ -25,6 +25,7 @@ export default function ResultsChart({ metric, days, month, isCurrent, format, t
   const { days: now, prevDays: prev } = metric;
   const step = niceStep(Math.max(...now, ...prev, 0));
   const top = step * 3;
+  const empty = !(Math.max(...now, ...prev, 0) > 0); // phase 158: nothing yet, so no made-up amounts on the side
   // This month's line stops today, so it is drawn on the first now.length days of the month.
   const x = (i) => (days > 1 ? (i / (days - 1)) * 100 : 0);
   const pts = now.map((v, i) => [x(i) * 10, 240 - (v / top) * 240]);
@@ -56,7 +57,7 @@ export default function ResultsChart({ metric, days, month, isCurrent, format, t
       </div>
       <div style={{ display: 'flex', gap: 10 }}>
         <div aria-hidden="true" className="dh-sub" style={{ minWidth: 36, height: 258, margin: '-9px 0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'right', fontSize: 12, lineHeight: '18px' }}>
-          {[3, 2, 1, 0].map((k) => <span key={k}>{tick(step * k)}</span>)}
+          {[3, 2, 1, 0].map((k) => <span key={k}>{empty && k ? '\u00A0' : tick(step * k)}</span>)}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div data-testid="chart-area" style={{ position: 'relative', height: 240, touchAction: 'pan-y' }} onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)}>
@@ -69,6 +70,7 @@ export default function ResultsChart({ metric, days, month, isCurrent, format, t
               <path d={path} fill="none" stroke={GREEN} strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
               {hover !== null ? <path d={`M${left * 10} 0V240`} stroke="#B5B5B5" strokeWidth="1" vectorEffect="non-scaling-stroke" /> : null}
             </svg>
+            {empty ? <span data-testid="chart-empty" className="dh-sub" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>Nothing to show yet</span> : null}
             {value !== null ? <span aria-hidden="true" style={{ position: 'absolute', left: `${left}%`, top: `${topPct}%`, width: 10, height: 10, margin: '-5px 0 0 -5px', borderRadius: '50%', background: GREEN, boxShadow: '0 0 0 2px #fff', pointerEvents: 'none' }} /> : null}
             <span data-testid="chart-label" aria-hidden="true" style={{ position: 'absolute', left: `${left}%`, top: `${topPct}%`, transform: `translate(${shift},-36px)`, background: '#303030', color: '#fff', fontWeight: 600, fontSize: 12, lineHeight: '18px', padding: '3px 8px', borderRadius: 7, whiteSpace: 'nowrap', pointerEvents: 'none' }}>{label}</span>
           </div>

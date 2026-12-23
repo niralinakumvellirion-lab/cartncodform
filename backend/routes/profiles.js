@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 
+const { skipReason } = require('../utils/skipReason');
+
 const Profile = require('../models/Profile');
 const Signal = require('../models/Signal');
 const SignalConfig = require('../models/SignalConfig');
@@ -95,13 +97,18 @@ router.get('/:shopDomain/messages', requireAuth, requireStoreOwner, async (req, 
         .skip(page * limit)
         .limit(limit)
         .select(
-          'profileId signalType channel payload messageText purpose status outcome runAt reason cartToken sentAt createdAt updatedAt'
+          'profileId signalType channel payload messageText purpose status outcome runAt reason error cartToken sentAt createdAt updatedAt'
         )
         .populate('profileId', 'identifiers stage'),
       ScheduledJob.countDocuments(filter),
     ]);
 
-    return res.json({ messages, total });
+    // Phase 158: why a message was skipped, in plain words. The stored error text itself is not sent.
+    const rows = messages.map((m) => {
+      const { error, ...row } = m && m.toObject ? m.toObject() : m;
+      return row.status === 'skipped' ? { ...row, skipReason: skipReason(error) } : row;
+    });
+    return res.json({ messages: rows, total });
   } catch (err) {
     console.error('[profiles] GET messages error:', err.message);
     return res.status(500).json({ error: 'Failed to fetch messages' });

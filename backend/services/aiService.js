@@ -4,6 +4,7 @@ const CopyCache = require('../models/CopyCache');
 const { buildCacheKey } = CopyCache;
 // AI-written copy is a Growth/Pro feature (utils/plans.js). Other plans get the built-in templates.
 const { aiCopyAllowed } = require('../utils/planUsage');
+const { fallbackCopy, isCartSignal, MEANING, PUSH, EMAIL } = require('../utils/signalCopy');
 
 /**
  * Layer 4 — AI. Narrow, cached use of the Anthropic API for:
@@ -27,23 +28,6 @@ const SYSTEM_PROMPT =
   'scarcity (e.g. "only 3 left", "selling fast"), deadlines, new arrivals or collections, that an item ' +
   'is saved or reserved, how many people viewed or bought something, or product details you were not ' +
   'given. Output only valid JSON.';
-
-const FALLBACK_PUSH = {
-  title: 'You left something behind',
-  body: 'Come back and complete your order.',
-};
-const FALLBACK_EMAIL = {
-  subject: 'You left items in your cart',
-  body: 'Hi,\n\nYou left items in your cart. Come back anytime.\n\nThanks',
-};
-const BIRTHDAY_FALLBACK_PUSH = {
-  title: 'Happy Birthday! 🎂',
-  body: 'Celebrate with a personal discount just for you.',
-};
-const BIRTHDAY_FALLBACK_EMAIL = {
-  subject: 'Happy Birthday from us! 🎂',
-  body: 'Wishing you a wonderful birthday!\n\nWe have a personal discount code just for you — use it on your next order.\n\nEnjoy your day!',
-};
 
 function hasKey() {
   return Boolean(process.env.LLM_API_KEY);
@@ -92,16 +76,14 @@ function parseJsonBlock(text) {
 // generateCopy
 // ---------------------------------------------------------------------------
 async function generateCopy(store, signalType, product, channel) {
-  const fallback = signalType === 'birthday'
-    ? (channel === 'email' ? BIRTHDAY_FALLBACK_EMAIL : BIRTHDAY_FALLBACK_PUSH)
-    : (channel === 'email' ? FALLBACK_EMAIL : FALLBACK_PUSH);
+  const fallback = fallbackCopy(signalType, channel); // phase 158: each event has its own words
   const shopDomain = (store && store.shopDomain) || '';
   const voice = (store && store.voice) || {};
   const productId = product && product.productId ? String(product.productId) : null;
 
   // 0. plan without AI copy -> built-in template (cached AI copy is not reused either)
   if (!(await aiCopyAllowed(shopDomain))) {
-    return { title: fallback.title || '', body: fallback.body || '', subject: fallback.subject || '' };
+    return { ...fallback };
   }
 
   const voiceHash = crypto.createHash('md5').update(JSON.stringify(voice)).digest('hex');
@@ -114,7 +96,7 @@ async function generateCopy(store, signalType, product, channel) {
       console.log(`[ai] cache hit for ${cacheKey.slice(0, 8)}`);
       return factualOr(
         { title: hit.title || '', body: hit.body || '', subject: hit.subject || '' },
-        { title: fallback.title || '', body: fallback.body || '', subject: fallback.subject || '' },
+        { ...fallback },
         signalType
       );
     }
@@ -124,15 +106,15 @@ async function generateCopy(store, signalType, product, channel) {
 
   // 2. no key -> fallback (do not touch the API)
   if (!hasKey()) {
-    return { title: fallback.title || '', body: fallback.body || '', subject: fallback.subject || '' };
+    return { ...fallback };
   }
 
   // 3. build the prompt + call
   const priceStr = product && product.price ? String(product.price) : '';
-  const productLabel = (product && product.title) || 'their cart';
+  const productLabel = (product && product.title) || (isCartSignal(signalType) ? 'their cart' : 'none');
   const userPrompt =
     `Store voice: ${JSON.stringify(voice)}\n` +
-    `Signal: ${signalType}\n` +
+    `Signal: ${signalType}${MEANING[signalType] ? ` (${MEANING[signalType]})` : ''}\n` +
     `Product: ${productLabel} — ₹${priceStr}\n` +
     `Channel: ${channel}\n\n` +
     (channel === 'push'
@@ -144,7 +126,9 @@ async function generateCopy(store, signalType, product, channel) {
       : `Write a re-engagement email:\n` +
         `- subject: max 60 chars\n` +
         `- body: 2–3 short paragraphs, plain text, no HTML\n` +
-        `- Warm opening, clear CTA ("Return to your cart" or similar)\n` +
+        (isCartSignal(signalType)
+          ? `- Warm opening, clear CTA ("Return to your cart" or similar)\n`
+          : '- Warm opening. This is not a cart reminder: do not mention a cart\n') +
         `- End with store.voice.signOff`) +
     `\n\nRespond ONLY with JSON: ` +
     (channel === 'push'
@@ -159,7 +143,7 @@ async function generateCopy(store, signalType, product, channel) {
     parsed = parseJsonBlock(out.text);
   } catch (err) {
     console.warn(`[ai] generateCopy failed (${signalType}/${channel}):`, err.message);
-    return { title: fallback.title || '', body: fallback.body || '', subject: fallback.subject || '' };
+    return { ...fallback };
   }
 
   const result = factualOr(
@@ -168,7 +152,7 @@ async function generateCopy(store, signalType, product, channel) {
       body: parsed.body || fallback.body || '',
       subject: parsed.subject || fallback.subject || '',
     },
-    { title: fallback.title || '', body: fallback.body || '', subject: fallback.subject || '' },
+    { ...fallback },
     signalType
   );
 
@@ -531,5 +515,5 @@ async function generateTemplateCopy(shopDomain, shopName, type, productTitle, vo
 module.exports = {
   generateCopy, generateEmailCopy, generateWeeklyNarrative, generateInsights, generateTemplateCopy,
   // Built-in copy, exported for the factual-copy tests (App Review 1.1.4).
-  _builtInCopy: { SIGNAL_EMAIL_TEMPLATES, FALLBACK_PUSH, FALLBACK_EMAIL, FALLBACK_TEMPLATE, SYSTEM_PROMPT },
+  _builtInCopy: { SIGNAL_EMAIL_TEMPLATES, PUSH, EMAIL, FALLBACK_TEMPLATE, SYSTEM_PROMPT },
 };

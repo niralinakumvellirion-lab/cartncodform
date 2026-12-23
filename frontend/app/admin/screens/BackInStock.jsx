@@ -5,6 +5,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { ShimmerCard } from '../components/Shimmer';
 import { useRouter } from 'next/navigation';
 import { apiGet, apiSend } from '../../../lib/api';
+import { seenLabel } from '../components/CodButtonSetup';
 import { useStoreProduct } from '../../../lib/storeProduct';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
@@ -104,6 +105,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
   const TMAX = isPrice ? PRICE_TEXT_MAX : RESTOCK_TEXT_MAX;
   const [settings, setSettings] = useState(null);
   const [overview, setOverview] = useState(null);
+  const [seenAt, setSeenAt] = useState(null); // phase 158: the block was seen on the store
   const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -149,7 +151,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
   useEffect(() => {
     if (!shop) return;
     apiGet(`${K.api}/${shop}/config`)
-      .then((d) => { setSettings(d.settings); setSavedJson(JSON.stringify(d.settings)); })
+      .then((d) => { setSettings(d.settings); setSavedJson(JSON.stringify(d.settings)); setSeenAt(d.seenAt || null); })
       .catch((e) => setLoadError(e.message || `Could not load the ${K.name} settings`));
     apiGet(`${K.api}/${shop}/overview`)
       .then((d) => setOverview(d))
@@ -610,13 +612,13 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
                     <span className="bis-help">By {channelList}. Change it in “How shoppers get alerts”.</span>
                   </span>
                 </li>
-                <li>
-                  <span className="bis-checkmark" aria-hidden="true">3</span>
+                <li className={seenAt ? 'is-done' : ''}>
+                  <span className="bis-checkmark" aria-hidden="true">{seenAt ? '✓' : 3}</span>
                   <span className="bis-checklabel">
-                    Add the Notify me button to your product page
-                    <span className="bis-help">Do this once in your theme editor, then click Save there.</span>
+                    Add the Notify me button to your product page{seenAt ? <span className="bis-sr"> (done)</span> : null}
+                    <span className="bis-help">{seenAt ? `On your store · seen ${seenLabel(seenAt)}.` : 'Do this once in your theme editor, then click Save there. The tick comes when the page is next opened.'}</span>
                   </span>
-                  {themeHref && <a href={themeHref} target="_blank" rel="noreferrer" className="bis-checkbtn">Add to product page ↗</a>}
+                  {themeHref && !seenAt && <a href={themeHref} target="_blank" rel="noreferrer" className="bis-checkbtn">Add to product page ↗</a>}
                 </li>
               </ol>
             </section>

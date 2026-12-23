@@ -10,10 +10,11 @@
  */
 
 const express = require('express');
+const { markWidgetSeen } = require('../utils/widgetSeen');
 const { verifyProxySignature } = require('../utils/shopify');
 
 /**
- * opts: { Config, Request, publicSettings, withDefaults, sanitizeSubscribe, expiresAt, tag, offText }
+ * opts: { Config, Request, publicSettings, withDefaults, sanitizeSubscribe, expiresAt, tag, widget, offText }
  */
 function makeAlertProxy(opts) {
 const { Config, Request, publicSettings, withDefaults, sanitizeSubscribe, expiresAt } = opts;
@@ -53,6 +54,7 @@ function guard(req, res, next) {
 }
 
 router.get('/config', guard, async (req, res) => {
+  markWidgetSeen(req.shop, opts.widget); // phase 158
   try {
     const doc = await Config.findOne({ shopDomain: req.shop }).lean();
     return res.json({ ok: true, settings: publicSettings(doc) });

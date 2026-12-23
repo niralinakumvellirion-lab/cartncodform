@@ -8,6 +8,7 @@
  */
 
 const express = require('express');
+const { widgetSeenAt } = require('../utils/widgetSeen');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
 const SizeFinderConfig = require('../models/SizeFinderConfig');
 const {
@@ -33,7 +34,7 @@ const router = express.Router();
 router.get('/:shopDomain/config', requireAuth, requireStoreOwner, async (req, res) => {
   try {
     const doc = await SizeFinderConfig.findOne({ shopDomain: req.store.shopDomain }).lean();
-    return res.json({ settings: withDefaults(doc), ...ADMIN_META });
+    return res.json({ settings: withDefaults(doc), ...ADMIN_META, seenAt: widgetSeenAt(req.store, 'size') });
   } catch (err) {
     console.error('[size-finder] GET config error:', err.message);
     return res.status(500).json({ error: 'Could not load the size finder settings' });

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
+import { useCurrency, currencySymbol } from '../components/money';
 
 /**
  * Phase 113 — Phone OTP & saved address (COD form). The seller turns it on and picks when to ask:
@@ -65,6 +66,8 @@ export default function CodOtp({ shop, onBack = null }) {
       .then(apply)
       .catch((err) => setError(err.message || 'Could not load the OTP settings.'));
   }, [shop]);
+
+  const sym = currencySymbol(useCurrency()); // the store's currency
 
   function set(key, value) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -173,7 +176,7 @@ export default function CodOtp({ shop, onBack = null }) {
                 <input type="radio" name="otp-mode" checked={form.mode === 'above'} onChange={() => set('mode', 'above')} />
                 <span>Orders of</span>
                 <span style={ui.affix}>
-                  <span style={ui.affixSign}>₹</span>
+                  <span style={ui.affixSign}>{sym}</span>
                   <input
                     aria-label="Order amount"
                     type="number"

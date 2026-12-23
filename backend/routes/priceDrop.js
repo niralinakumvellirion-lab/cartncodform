@@ -17,6 +17,7 @@ module.exports = makeAlertAdmin({
   buildMessage,
   signalType: 'price_drop',
   tag: 'price-drop',
+  widget: 'priceDrop',
   name: 'price drop',
   label: 'Price drop',
 });

@@ -17,5 +17,6 @@ module.exports = makeAlertProxy({
   sanitizeSubscribe,
   expiresAt,
   tag: 'restock',
+  widget: 'restock',
   offText: 'Back in stock alerts are off',
 });

@@ -26,6 +26,10 @@
 // with jest.mock hoisting.
 const _ctrl = { states: null, idx: 0, tab: 'popup' };
 // The screen's WhatsApp status hook has its own state; a fixed value keeps the call order the screen's own.
+// Phase 158: the screen reads the store currency; the stubbed React here has no context.
+jest.mock('../../frontend/app/admin/components/money', () => ({
+  useMoney: () => (n) => `₹${n}`, useCurrency: () => 'INR', currencySymbol: () => '₹', money: (n) => `₹${n}`,
+}));
 jest.mock('../../frontend/app/admin/screens/WhatsAppSettings', () => ({
   ...jest.requireActual('../../frontend/app/admin/screens/WhatsAppSettings'),
   useWhatsAppStatus: () => ({ loading: false, connected: false }),

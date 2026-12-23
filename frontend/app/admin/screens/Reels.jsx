@@ -99,6 +99,7 @@ export default function ReelsScreen({ shop }) {
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [upload, setUpload] = useState(EMPTY_UPLOAD);
   const [previewId, setPreviewId] = useState(null); // reel open in the preview player
+  const [seen, setSeen] = useState(null); // phase 158: { home, product } the Reels block is on that page of the theme
   const [addMode, setAddMode] = useState(''); // '' | choose | link | instagram
   const fileRef = useRef(null);
 
@@ -113,6 +114,7 @@ export default function ReelsScreen({ shop }) {
       setSavedConfig(data.config);
       setLimit(data.limit === undefined ? 5 : data.limit);
       setMaxProducts(data.maxProducts || 3);
+      setSeen(data.seen || null);
     } catch (e) {
       setLoadError(e.message || 'Could not load your reels.');
     } finally {
@@ -405,6 +407,7 @@ export default function ReelsScreen({ shop }) {
                   <ReelRow
                     key={reel.id}
                     reel={reel}
+                    seen={seen}
                     first={i === 0}
                     last={i === reels.length - 1}
                     busy={busyId === reel.id}
@@ -450,10 +453,15 @@ export default function ReelsScreen({ shop }) {
             <Text as="h2" variant="headingMd">Show it on your store</Text>
             <Text as="p" tone="subdued">Add the Reels block to your theme once. It shows the reels you switched on for that page.</Text>
             <ButtonGroup>
-              <Button url={addHomeBlockUrl(shop, BLOCK_HANDLE)} target="_blank">Add to home page</Button>
-              <Button url={addProductBlockUrl(shop, BLOCK_HANDLE)} target="_blank">Add to product page</Button>
+              {seen && seen.home ? null : <Button url={addHomeBlockUrl(shop, BLOCK_HANDLE)} target="_blank">Add to home page</Button>}
+              {seen && seen.product ? null : <Button url={addProductBlockUrl(shop, BLOCK_HANDLE)} target="_blank">Add to product page</Button>}
             </ButtonGroup>
-            <Text as="p" tone="subdued">Then click Save in the theme editor.</Text>
+            {seen && (seen.home || seen.product) ? (
+              <Text as="p" tone="success">{`✓ On your ${[seen.home && 'home page', seen.product && 'product pages'].filter(Boolean).join(' and ')}`}</Text>
+            ) : null}
+            {seen && seen.home && seen.product ? null : (
+              <Text as="p" tone="subdued">Then click Save in the theme editor. This page updates when a shopper next opens your store.</Text>
+            )}
           </BlockStack>
         </Card>
       </BlockStack>
@@ -555,8 +563,11 @@ export default function ReelsScreen({ shop }) {
   );
 }
 
-function ReelRow({ reel, first, last, busy, onUp, onDown, onToggle, onPage, onProducts, onDelete, onPreview }) {
+function ReelRow({ reel, seen, first, last, busy, onUp, onDown, onToggle, onPage, onProducts, onDelete, onPreview }) {
   const names = (reel.products || []).map((p) => p.title).join(', ');
+  const missing = seen && reel.enabled && reel.status === 'ready'
+    ? [['home', 'home page'], ['product', 'product pages']].filter(([p]) => reel.pages.includes(p) && !seen[p]).map(([, name]) => name)
+    : [];
   return (
     <Box padding="300" borderWidth="025" borderColor="border" borderRadius="200">
       <InlineStack gap="300" wrap={false} blockAlign="start">
@@ -578,6 +589,9 @@ function ReelRow({ reel, first, last, busy, onUp, onDown, onToggle, onPage, onPr
               <Checkbox key={p} label={PAGE_LABELS[p]} checked={reel.pages.includes(p)} disabled={busy} onChange={() => onPage(p)} />
             ))}
           </InlineStack>
+          {missing.length ? (
+            <Text as="p" tone="caution">{`Not on your ${missing.join(' and ')} yet. Add the Reels block below, under “Show it on your store”.`}</Text>
+          ) : null}
           <InlineStack gap="200">
             <Button size="slim" onClick={onPreview}>Watch</Button>
             <Button size="slim" onClick={onToggle} disabled={busy || reel.status !== 'ready'}>{reel.enabled ? 'Hide' : 'Show'}</Button>

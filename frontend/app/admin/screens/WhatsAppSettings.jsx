@@ -539,6 +539,14 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
             {stats.failed || 0} failed · {data.optOuts || 0} replied STOP
           </p>
         ) : null}
+        {connected && (data.failures || []).length ? (
+          <div className="wa-p" data-testid="wa-failures">
+            <strong>Why messages failed</strong>
+            <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+              {data.failures.map((f) => <li key={f.text}>{f.count} × {f.text}</li>)}
+            </ul>
+          </div>
+        ) : null}
       </div>
 
       {connected ? (

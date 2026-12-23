@@ -223,4 +223,31 @@ describe('email branch — payload persistence', () => {
     });
     expect(callOrder.indexOf('persist')).toBeLessThan(callOrder.indexOf('send'));
   });
+
+  test('phase 158: a message that is not about a cart is a plain email, never the cart email', async () => {
+    const { sendMarketingEmail } = require('../utils/email');
+    const job = { ...brainPushJob({ channel: 'email' }), signalType: 'post_purchase_d3' };
+    ScheduledJob.find.mockReturnValue({ limit: () => Promise.resolve([job]) });
+    ScheduledJob.findOneAndUpdate.mockResolvedValue(job);
+    AbandonedCustomer.findOne.mockResolvedValue({ email: 'buyer@example.com', name: 'Test' });
+    generateCopy.mockRejectedValue(new Error('down'));
+    sendAbandonedCartEmail.mockClear();
+    sendMarketingEmail.mockResolvedValue({ success: true });
+    await _processScheduledJobs();
+    expect(sendAbandonedCartEmail).not.toHaveBeenCalled();
+    expect(sendMarketingEmail).toHaveBeenCalledTimes(1);
+    expect(sendMarketingEmail.mock.calls[0][1]).toBe('How is your order?');
+    expect(sendMarketingEmail.mock.calls[0][2]).toContain('ccf_src=email');
+  });
+
+  test('phase 158: no live device is skipped, not failed', async () => {
+    const { sendPushToCustomers } = require('../utils/pushNotification');
+    ScheduledJob.find.mockReturnValue({ limit: () => Promise.resolve([brainPushJob()]) });
+    generateCopy.mockResolvedValue({ title: 'T', body: 'B' });
+    sendPushToCustomers.mockResolvedValue({ success: true, sent: 0, tokensFound: 0, noDevice: true });
+    ScheduledJob.findByIdAndUpdate.mockClear();
+    await _processScheduledJobs();
+    const statuses = ScheduledJob.findByIdAndUpdate.mock.calls.map(([, u]) => u.status).filter(Boolean);
+    expect(statuses).toEqual(['skipped']);
+  });
 });

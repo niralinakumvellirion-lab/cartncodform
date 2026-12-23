@@ -13,6 +13,7 @@
 
 const crypto = require('crypto');
 const express = require('express');
+const { markWidgetSeen } = require('../utils/widgetSeen');
 const mongoose = require('mongoose');
 const Review = require('../models/Review');
 const ReviewVote = require('../models/ReviewVote');
@@ -134,6 +135,7 @@ const SORTS = {
 
 // ---------------------------------------------------------------------------------------
 router.get('/', guard, async (req, res) => {
+  markWidgetSeen(req.shop, 'reviews'); // phase 158
   try {
     const productId = String(req.query.productId || '');
     if (!PRODUCT_ID_RE.test(productId)) return res.status(400).json({ ok: false, error: 'Missing product' });

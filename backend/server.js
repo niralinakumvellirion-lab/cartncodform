@@ -31,6 +31,7 @@ const FestivalQueue = require('./models/FestivalQueue');
 const Store = require('./models/Store');
 const { sendPushToCustomers, buildClickUrl } = require('./utils/pushNotification');
 const { sendAbandonedCartEmail, sendMarketingEmail } = require('./utils/email');
+const { fallbackCopy, isCartSignal, plainEmailHtml } = require('./utils/signalCopy');
 const AbandonedCustomer = require('./models/AbandonedCustomer');
 const CustomerPushSubscription = require('./models/CustomerPushSubscription');
 const Profile = require('./models/Profile');
@@ -293,6 +294,15 @@ async function recordProfileMessage(job) {
   });
 }
 
+/** Phase 158 — an automatic email that is not about a cart. Same result shape as sendAbandonedCartEmail. */
+async function sendPlainSignalEmail(to, subject, body, job) {
+  const url = `https://${job.shopDomain}/?ccf_src=email&ccf_job=${job._id}`;
+  const r = await sendMarketingEmail(
+    to, subject || fallbackCopy(job.signalType, 'email').subject, plainEmailHtml(body, url), job.shopDomain, job.profileId || null
+  );
+  return r && r.success ? { success: true } : { success: false, error: 'Email is not set up' };
+}
+
 /**
  * Polls for due ScheduledJob rows and sends them. Runs every 30s.
  * Uses a claim-update (findOneAndUpdate with status:'pending' filter)
@@ -521,10 +531,7 @@ async function processScheduledJobs() {
               job.signalType || 'cart_abandon',
               product,
               'push'
-            ).catch(() => ({
-              title: 'You left something behind',
-              body: 'Come back and complete your order.',
-            }));
+            ).catch(() => fallbackCopy(job.signalType || 'cart_abandon', 'push'));
             payload.title = copy.title || payload.title;
             payload.body = copy.body || payload.body;
             // Birthday: append code to body
@@ -607,7 +614,11 @@ async function processScheduledJobs() {
             false
           );
 
-          if (!result.success || result.sent === 0) {
+          if (result.noDevice) {
+            // Phase 158: no device left to send to. Push is now off for this shopper, so it does not fail again.
+            await ScheduledJob.findByIdAndUpdate(job._id, { status: 'skipped', error: 'no_live_device' });
+            console.log(`[automation] Job ${job._id} skipped — no live device`);
+          } else if (!result.success || result.sent === 0) {
             await ScheduledJob.findByIdAndUpdate(job._id, {
               status: 'failed',
               error: result.error || 'No active subscriber found',
@@ -829,10 +840,7 @@ async function processScheduledJobs() {
                 job.signalType || 'cart_abandon',
                 product,
                 'email'
-              ).catch(() => ({
-                subject: 'We saved your cart',
-                body: 'Hi,\n\nYou left items in your cart.\n\nThanks',
-              }));
+              ).catch(() => fallbackCopy(job.signalType || 'cart_abandon', 'email'));
               await ScheduledJob.findByIdAndUpdate(job._id, {
                 $set: {
                   'payload.subject': copy.subject || payload.subject || '',
@@ -842,7 +850,12 @@ async function processScheduledJobs() {
             }
 
             const cartUrl = `https://${job.shopDomain}/cart?ccf_src=email&ccf_job=${job._id}`;
-            const sendResult = await sendAbandonedCartEmail(customer, {
+            // Phase 158: only a cart message may say "You forgot something" and list the cart. Everything else
+            // (a thank-you, "it has been a while"…) is a plain email with its own words and a link to the store.
+            const plainBody = copy.body || payload.body;
+            const sendResult = !isCartSignal(job.signalType) && plainBody
+              ? await sendPlainSignalEmail(customer.email, copy.subject || payload.subject, plainBody, job)
+              : await sendAbandonedCartEmail(customer, {
               subject: copy.subject || payload.subject || undefined,
               body: copy.body || payload.body || undefined,
               cartUrl,

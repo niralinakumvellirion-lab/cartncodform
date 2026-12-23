@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import Offers from './Offers';
 import PriceEditor from './PriceEditor';
+import { useMoney } from '../components/money';
 import { TEMPLATES } from './OfferTemplates';
 import { resolvePostOrderColors } from '../lib/postOrderColors';
 import { resolveProductBoxColors } from '../lib/productBoxColors';
@@ -790,6 +791,7 @@ const HOME_CSS = `
 `;
 
 export default function Discounts({ shop }) {
+  const fmt = useMoney();
   const wa = useWhatsAppStatus(shop); // for the WhatsApp number help: what is really sent
   const [config, setConfig] = useState({});
   const [loading, setLoading] = useState(true);
@@ -1323,8 +1325,8 @@ export default function Discounts({ shop }) {
                     {pct > 0 ? (
                       <div style={{ border: '1.5px solid #e5e7eb', background: '#f9fafb', borderRadius: 12, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }} aria-label="Preview">
                         <div style={{ flex: 1, minWidth: 150, fontSize: 15 }}>
-                          <span style={{ textDecoration: 'line-through', color: '#6b7280', marginRight: 6 }}>₹{was.toLocaleString('en-IN')}</span>
-                          <b style={{ color: '#111827' }}>₹{now.toLocaleString('en-IN')}</b>
+                          <span style={{ textDecoration: 'line-through', color: '#6b7280', marginRight: 6 }}>{fmt(was)}</span>
+                          <b style={{ color: '#111827' }}>{fmt(now)}</b>
                           <div style={{ fontSize: 12, color: '#6b7280', marginTop: 2 }}>{unHeadline || 'Your special price is waiting'}</div>
                         </div>
                         <span style={{ fontSize: 13, fontWeight: 700, color: '#fff', background: '#303030', borderRadius: 8, padding: '8px 12px' }}>Unlock this price</span>

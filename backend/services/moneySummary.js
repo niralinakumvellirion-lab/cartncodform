@@ -62,7 +62,7 @@ async function moneySummary(shop, { month, now = new Date() } = {}) {
     purchasesIn(shop, r.start, r.end),
     purchasesIn(shop, r.prevStart, r.start),
     ScheduledJob.countDocuments({ shopDomain: shop, status: 'sent', sentAt: { $gte: r.start, $lt: r.end } }),
-    Store.findOne({ shopDomain: shop }).select('shopDomain plan planTier isInternal').lean(),
+    Store.findOne({ shopDomain: shop }).select('shopDomain plan planTier isInternal currencyCode').lean(),
   ]);
 
   const jobIds = [...new Set(purchases.map((p) => p.jobId).filter(Boolean).map(String))];
@@ -86,6 +86,8 @@ async function moneySummary(shop, { month, now = new Date() } = {}) {
     if (c) currencies.set(c, (currencies.get(c) || 0) + 1);
   }
   let currency = [...currencies.entries()].sort((a, b) => b[1] - a[1]).map((e) => e[0])[0] || null;
+  // Phase 158: no sales this month → the store's own currency.
+  if (!currency && /^[A-Z]{3}$/.test((store && store.currencyCode) || '')) currency = store.currencyCode;
   if (!currency) {
     // No sales this month: show the currency of the store's latest tracked order (none yet → the card's default).
     const last = await AttributedEvent.findOne(

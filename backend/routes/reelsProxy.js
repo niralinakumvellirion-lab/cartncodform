@@ -8,6 +8,7 @@
  */
 
 const express = require('express');
+const { markWidgetSeen } = require('../utils/widgetSeen');
 const mongoose = require('mongoose');
 const Reel = require('../models/Reel');
 const ReelConfig = require('../models/ReelConfig');
@@ -54,6 +55,7 @@ router.get('/', guard, async (req, res) => {
   try {
     const shop = req.shop;
     const page = PAGES.includes(req.query.page) ? req.query.page : 'home';
+    markWidgetSeen(shop, page === 'product' ? 'reelsProduct' : 'reelsHome'); // phase 158
     const config = configWithDefaults(await ReelConfig.findOne({ shopDomain: shop }).lean());
     if (!config.enabled) return res.json({ ok: true, config, reels: [] });
     const reels = await Reel.find({ shopDomain: shop, enabled: true, status: 'ready', pages: page })

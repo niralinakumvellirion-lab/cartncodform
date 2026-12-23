@@ -62,7 +62,7 @@ function formatMessageTime(date) {
   return `${days[d.getDay()]} ${time}`;
 }
 
-function getStatusConfig(status, outcome, revenue, fmt = money) {
+function getStatusConfig(status, outcome, revenue, fmt = money, skipReason = '') {
   if (outcome === 'converted')
     return {
       label: `converted · ${fmt(revenue || 0)}`,
@@ -79,7 +79,7 @@ function getStatusConfig(status, outcome, revenue, fmt = money) {
     };
   if (status === 'skipped')
     return {
-      label: 'skipped · bought first',
+      label: skipReason ? `skipped · ${skipReason}` : 'skipped',
       bg: '#f1f1f1',
       color: '#616161',
       bold: false,
@@ -434,7 +434,8 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
               m.status,
               m.outcome,
               m.recoveredRevenue || 0,
-              fmt
+              fmt,
+              m.skipReason
             );
             if (m.channel === 'whatsapp' && statusCfg.label === 'delivered') {
               statusCfg = { ...statusCfg, label: 'opened in WhatsApp' };
@@ -631,7 +632,7 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
           || p?.identifiers?.phones?.[0]
           || `Anonymous #${preview.cartToken?.slice(-4) || '????'}`;
         const modalSignal = SIGNAL_LABELS[preview.signalType] || preview.reason || '';
-        let modalStatus = getStatusConfig(preview.status, preview.outcome, 0, fmt);
+        let modalStatus = getStatusConfig(preview.status, preview.outcome, 0, fmt, preview.skipReason);
         if (preview.channel === 'whatsapp' && modalStatus.label === 'delivered') {
           modalStatus = { ...modalStatus, label: 'opened in WhatsApp' };
         }

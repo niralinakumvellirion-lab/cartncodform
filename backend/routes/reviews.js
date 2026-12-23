@@ -11,6 +11,7 @@
  */
 
 const express = require('express');
+const { widgetSeenAt } = require('../utils/widgetSeen');
 const mongoose = require('mongoose');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
 const ReviewSettings = require('../models/ReviewSettings');
@@ -24,7 +25,7 @@ router.get('/:shopDomain/settings', requireAuth, requireStoreOwner, async (req, 
   try {
     const shop = req.store.shopDomain;
     const doc = await ReviewSettings.findOne({ shopDomain: shop }).lean();
-    return res.json({ settings: toPublicSettings(doc) });
+    return res.json({ settings: toPublicSettings(doc), seenAt: widgetSeenAt(req.store, 'reviews') });
   } catch (err) {
     console.error('[reviews] GET settings error:', err.message);
     return res.status(500).json({ error: 'Failed to load review settings' });
