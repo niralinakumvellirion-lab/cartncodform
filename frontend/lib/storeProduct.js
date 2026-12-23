@@ -9,21 +9,27 @@
 import { useEffect, useState } from 'react';
 import { apiGet } from './api';
 
-const cache = new Map(); // shop -> Promise<product|null>
+const cache = new Map(); // shop -> Promise<product[]>
+const NONE = [];
 
-/** Picks the first active product with a picture; https images only. */
+/** The active products with a picture (https only), at most `max`. */
+export function pickStoreProducts(list, max = 6) {
+  return (Array.isArray(list) ? list : [])
+    .filter((x) => x && x.title && /^https:\/\//.test(x.imageUrl || ''))
+    .slice(0, max)
+    .map((p) => ({
+      title: String(p.title).slice(0, 80),
+      image: p.imageUrl,
+      handle: p.handle || '',
+      price: p.price != null && Number.isFinite(Number(p.price)) ? Number(p.price) : null,
+      compareAtPrice: p.compareAtPrice != null && Number.isFinite(Number(p.compareAtPrice)) ? Number(p.compareAtPrice) : null,
+      currency: p.currency || 'INR',
+    }));
+}
+
+/** The first active product with a picture, or null. */
 export function pickStoreProduct(list) {
-  const p = (Array.isArray(list) ? list : []).find((x) => x && x.title && /^https:\/\//.test(x.imageUrl || ''));
-  if (!p) return null;
-  const price = Number(p.price);
-  return {
-    title: String(p.title).slice(0, 80),
-    image: p.imageUrl,
-    handle: p.handle || '',
-    price: Number.isFinite(price) ? price : null,
-    compareAtPrice: Number.isFinite(Number(p.compareAtPrice)) ? Number(p.compareAtPrice) : null,
-    currency: p.currency || 'INR',
-  };
+  return pickStoreProducts(list, 1)[0] || null;
 }
 
 /** "₹1,499" in the store's currency; whole numbers drop the decimals. */
@@ -39,29 +45,38 @@ export function formatMoney(amount, currency = 'INR') {
   }
 }
 
-export function loadStoreProduct(shop) {
-  if (!shop) return Promise.resolve(null);
+export function loadStoreProducts(shop) {
+  if (!shop) return Promise.resolve(NONE);
   if (!cache.has(shop)) {
     cache.set(shop, Promise.resolve()
-      .then(() => apiGet(`/api/stores/${encodeURIComponent(shop)}/products?limit=25`))
-      .then(pickStoreProduct)
+      .then(() => apiGet(`/api/stores/${encodeURIComponent(shop)}/products?limit=50`))
+      .then((list) => pickStoreProducts(list))
       .catch(() => {
         cache.delete(shop); // try again on the next page
-        return null;
+        return NONE;
       }));
   }
   return cache.get(shop);
 }
 
-/** React hook: the store's product, or null (keep the sample). */
-export function useStoreProduct(shop) {
-  const [product, setProduct] = useState(null);
+export function loadStoreProduct(shop) {
+  return loadStoreProducts(shop).then((list) => list[0] || null);
+}
+
+/** React hook: up to six of the store's products ([] until loaded, or when there are none). */
+export function useStoreProducts(shop) {
+  const [products, setProducts] = useState(NONE);
   useEffect(() => {
     let alive = true;
-    loadStoreProduct(shop).then((p) => { if (alive) setProduct(p); });
+    loadStoreProducts(shop).then((list) => { if (alive) setProducts(list); });
     return () => { alive = false; };
   }, [shop]);
-  return product;
+  return products;
+}
+
+/** React hook: the store's first product, or null (keep the sample). */
+export function useStoreProduct(shop) {
+  return useStoreProducts(shop)[0] || null;
 }
 
 export function _resetStoreProductCache() {
