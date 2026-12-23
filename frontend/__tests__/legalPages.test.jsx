@@ -39,7 +39,7 @@ describe('Privacy page', () => {
   });
 
   it('includes the effective date', () => {
-    expect(privacySrc).toContain('December 22, 2026');
+    expect(privacySrc).toContain('December 23, 2026');
   });
 
   it('includes the business name', () => {
@@ -64,6 +64,32 @@ describe('Privacy page', () => {
 
   it('lists Resend as a third party', () => {
     expect(privacySrc).toContain('Resend');
+  });
+
+  // Phase 156: the policy must cover what the app really does (Shopify's reviewer compares them).
+  it.each([
+    'Stock and price alerts', 'Product reviews', 'Google Sign-In', 'reel video', 'order tracking page',
+    'one-time code', 'risky COD orders', 'encrypted nightly backup',
+  ])('covers: %s', (text) => {
+    const { container } = render(<PrivacyPage />);
+    expect(container.textContent.replace(/\s+/g, ' ')).toContain(text);
+  });
+
+  it('says review photos go to Cloudinary', () => {
+    const { container } = render(<PrivacyPage />);
+    const text = container.textContent.replace(/\s+/g, ' ');
+    expect(text).toContain('photos shoppers add to a product review');
+    expect(text).not.toContain('Shopper PII is not sent to Cloudinary');
+  });
+
+  // The days written in section 7 must match the automatic deletion set on the models.
+  it.each([
+    ['StorefrontEvent', 90], ['AttributedEvent', 90], ['ScheduledJob', 90], ['WhatsAppMessage', 90], ['GameRound', 90],
+    ['RestockRequest', 180], ['PriceDropRequest', 180], ['WhatsAppOutbox', 14], ['AdvanceCheckout', 3],
+  ])('%s is deleted after %i days, as section 7 says', (model, days) => {
+    const src = fs.readFileSync(path.join(__dirname, `../../backend/models/${model}.js`), 'utf8');
+    expect(src).toMatch(new RegExp(`expire(AfterSecond)?s: ${days} \\* 24 \\* 60 \\* 60`));
+    expect(privacySrc).toContain(`<strong>${days} days:</strong>`);
   });
 
   it('mentions 90-day retention for StorefrontEvent / attribution data', () => {
