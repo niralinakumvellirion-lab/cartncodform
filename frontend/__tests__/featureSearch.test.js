@@ -1,6 +1,6 @@
 // Phase 150: what sellers type -> the feature they should see.
 import { searchFeatures, edits, root, EXAMPLES } from '../app/admin/lib/featureSearch';
-import { FEATURES } from '../app/admin/components/featureCatalog';
+import { FEATURES, DESC, LIST_GROUPS } from '../app/admin/components/featureCatalog';
 
 const find = (q, o) => searchFeatures(q, { whatsappAvailable: true, ...o });
 const ids = (q, o) => find(q, o).items.map((x) => x.f.id);
@@ -73,4 +73,21 @@ test('edits and root', () => {
   expect(edits('cdo', 'cod')).toBe(1);
   expect(edits('popup', 'popup')).toBe(0);
   expect(['refuse', 'refused', 'refusing'].map(root)).toEqual([root('refuse'), root('refuse'), root('refuse')]);
+});
+
+describe('subtitles (phase 152)', () => {
+  test.each(Object.entries(DESC))('%s: its subtitle puts it first, in full, without punctuation and half typed', (id, line) => {
+    const w = line.split(' ');
+    [line, line.toUpperCase().replace(/[.,]/g, ''), w.slice(0, 5).join(' '), w.slice(0, -1).join(' ')].forEach((q) => expect(ids(q)[0]).toBe(id));
+  });
+  test.each(FEATURES.flatMap((f) => f.steps.map((t) => [t, f.id])))('step: %s', (t, id) => { expect(ids(t)[0]).toBe(id); });
+  test('a misspelt subtitle, or one with a word missing, still finds it', () => {
+    expect(ids('take a smal advanse online the rest in cash')[0]).toBe('partial');
+    expect(ids('small advance online rest cash')[0]).toBe('partial');
+    expect(ids('carts checkouts orders return visits')[0]).toBe('activity');
+  });
+  test('a group title or subtitle shows that group', () => {
+    LIST_GROUPS.forEach((g) => expect(ids(g.sub)).toEqual(g.ids));
+    expect(ids('Offers & discounts')).toEqual(['upsell', 'popupoffer', 'birthday', 'priceeditor']);
+  });
 });
