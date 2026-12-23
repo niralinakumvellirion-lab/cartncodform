@@ -168,6 +168,34 @@ describe('page', () => {
   });
 });
 
+describe('smart search (phase 150)', () => {
+  const type = (value) => fireEvent.change(screen.getByRole('searchbox', { name: 'Search features' }), { target: { value } });
+  const rows = () => [...document.querySelectorAll('[data-sec="results"] [data-id]')].map((r) => r.getAttribute('data-id'));
+
+  test('a misspelt name says what it searched for; a problem lists what helps, best first; clearing brings the groups back', () => {
+    render(<Features shop={SHOP} search="" />);
+    type('reveiw');
+    expect(rows()[0]).toBe('reviews');
+    expect(screen.getByRole('status')).toHaveTextContent('Showing results for review');
+    type('customers refuse parcel');
+    expect(screen.getByRole('region', { name: 'Features that can help' })).toBeInTheDocument();
+    expect(rows()[0]).toBe('fake');
+    expect(screen.queryByRole('region', { name: 'Cash on delivery' })).toBeNull();
+    type('');
+    expect(screen.getByRole('region', { name: 'Cash on delivery' })).toBeInTheDocument();
+  });
+
+  test('one letter marks the letter in the name; no match offers problems to tap', () => {
+    render(<Features shop={SHOP} search="" />);
+    type('s');
+    expect(screen.getByRole('region', { name: 'Features with “S”' })).toBeInTheDocument();
+    expect(document.querySelector('[data-id="sticky"] mark')).toHaveTextContent('S');
+    type('zzzz');
+    fireEvent.click(screen.getByRole('button', { name: 'Out of stock' }));
+    expect(rows()[0]).toBe('bis');
+  });
+});
+
 describe('around the page', () => {
   test('Features is first in the menu after Home, with no tab bar', () => {
     expect(NAV_GROUPS.map((g) => g.id).slice(0, 2)).toEqual(['home', 'features']);

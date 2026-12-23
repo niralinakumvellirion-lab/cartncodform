@@ -7,6 +7,7 @@ import { adminHref } from '../components/EmptyState';
 import { useWhatsAppAvailable } from '../components/AdminNav';
 import { apiGet } from '../../../lib/api';
 import { DESC, POPULAR, SWITCH_IDS, featureById, listGroups } from '../components/featureCatalog';
+import { searchFeatures, EXAMPLES } from '../lib/featureSearch';
 import { V, S, svg, VISUAL_CSS, setStoreProducts, withStoreProducts } from '../components/featureVisuals';
 import { useStoreProducts } from '../../../lib/storeProduct';
 
@@ -56,14 +57,33 @@ function Mark({ f, state }) {
   return <span className="ft-mark is-page"><Icon name={f.ic} /></span>;
 }
 
-function Row({ f, state, href, onPreview }) {
+/** The name with the typed letters marked, at the start of a word. */
+function Name({ text, mark }) {
+  const m = mark.trim().toLowerCase();
+  if (!m) return text;
+  const low = text.toLowerCase();
+  let at = low.startsWith(m) ? 0 : low.indexOf(` ${m}`) + 1;
+  if (!at && !low.startsWith(m)) at = -1;
+  if (at < 0) return text;
+  return <span>{text.slice(0, at)}<mark>{text.slice(at, at + m.length)}</mark>{text.slice(at + m.length)}</span>;
+}
+
+/** The line above the results: what was understood, and how many features. */
+function resultTitle(found, q) {
+  if (found.kind === 'letter') return `Features with “${q.trim().toUpperCase()}”`;
+  if (found.kind === 'problem') return 'Features that can help';
+  return 'Search results';
+}
+
+function Row({ f, state, href, onPreview, mark = '', helps = '' }) {
   return (
     <div className="ft-row" data-id={f.id}>
       <button type="button" className="ft-main" onClick={onPreview} aria-label={`Preview ${f.name}`}>
         <Mark f={f} state={state} />
         <span className="ft-txt">
-          <span className="ft-name">{f.name}{f.isNew ? <span className="ft-badge">New</span> : null}</span>
+          <span className="ft-name"><Name text={f.name} mark={mark} />{f.isNew ? <span className="ft-badge">New</span> : null}</span>
           <span className="ft-desc">{DESC[f.id]}</span>
+          {helps ? <span className="ft-helps">Helps with: {helps}</span> : null}
         </span>
       </button>
       {state === true ? <span className="ft-pill is-on"><i />On</span> : null}
@@ -137,8 +157,12 @@ export default function Features({ shop, search = '' }) {
     return () => { live = false; };
   }, [shop]);
 
-  const groups = useMemo(() => listGroups({ q, whatsappAvailable }), [q, whatsappAvailable]);
-  const shown = useMemo(() => listGroups({ whatsappAvailable }).flatMap((g) => g.items), [whatsappAvailable]);
+  const groups = useMemo(() => listGroups({ whatsappAvailable }), [whatsappAvailable]);
+  const searching = !!q.trim();
+  const found = useMemo(() => searchFeatures(q, { whatsappAvailable }), [q, whatsappAvailable]);
+  const box = useRef(null);
+  const searchFor = (text) => { setQ(text); if (box.current) box.current.focus(); };
+  const shown = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const hrefOf = (f) => adminHref(f.to, search);
   const stateOf = (f) => (status && SWITCH_IDS.includes(f.id) && typeof status[f.id] === 'boolean' ? status[f.id] : null);
   const switches = shown.filter((f) => SWITCH_IDS.includes(f.id));
@@ -158,7 +182,7 @@ export default function Features({ shop, search = '' }) {
           </div>
           <label className="ft-search">
             <Icon name="search" />
-            <input type="search" placeholder="Search features" aria-label="Search features" value={q}
+            <input ref={box} type="search" placeholder="Search a feature or a problem" autoComplete="off" spellCheck={false} aria-label="Search features" value={q}
               onChange={(e) => {
                 setQ(e.target.value);
                 if (window.scrollY > 0) window.scrollTo(0, 0); // matches start at the top of the list
@@ -168,7 +192,7 @@ export default function Features({ shop, search = '' }) {
 
         <div className="ft-cols">
           <div className="ft-main-col">
-            {groups.length ? groups.map((g) => (
+            {!searching ? groups.map((g) => (
               <section key={g.key} className="ft-card" data-sec={g.key} aria-labelledby={`ft-h-${g.key}`}>
                 <div className="ft-ch">
                   <h2 className="ft-h2" id={`ft-h-${g.key}`}>{g.label}</h2>
@@ -178,10 +202,29 @@ export default function Features({ shop, search = '' }) {
                   <Row key={f.id} f={f} state={stateOf(f)} href={hrefOf(f)} onPreview={() => preview(f.id)} />
                 ))}
               </section>
-            )) : (
-              <div className="ft-card ft-empty" role="status">
-                <h2 className="ft-h2">No features match “{q.trim()}”</h2>
-                <button type="button" className="ft-btn ft-2" onClick={() => setQ('')}>Clear search</button>
+            )) : found.items.length ? (
+              <section className="ft-card" data-sec="results" aria-labelledby="ft-h-results">
+                <div className="ft-ch">
+                  <h2 className="ft-h2" id="ft-h-results">{resultTitle(found, q)}</h2>
+                  <p className="ft-chs" role="status">
+                    {found.corrected ? <>Showing results for <b>{found.corrected}</b> · </> : null}
+                    {found.problem ? <>{found.problem} · </> : null}
+                    {found.items.length === 1 ? '1 feature' : `${found.items.length} features`}
+                  </p>
+                </div>
+                {found.items.map(({ f, helps }) => (
+                  <Row key={f.id} f={f} state={stateOf(f)} href={hrefOf(f)} onPreview={() => preview(f.id)}
+                    mark={found.corrected || q} helps={helps && helps !== found.problem ? helps : ''} />
+                ))}
+              </section>
+            ) : (
+              <div className="ft-card ft-empty">
+                <h2 className="ft-h2" role="status">No features match “{q.trim()}”</h2>
+                <p className="ft-chs">Try a feature name, or say the problem in your own words.</p>
+                <div className="ft-tries">
+                  {EXAMPLES.map((t) => <button key={t} type="button" className="ft-try" onClick={() => searchFor(t)}>{t}</button>)}
+                </div>
+                <button type="button" className="ft-btn ft-2" onClick={() => searchFor('')}>Clear search</button>
               </div>
             )}
           </div>
@@ -250,6 +293,13 @@ const CSS = `
 .ccf-ft .ft-txt{min-width:0;display:flex;flex-direction:column}
 .ccf-ft .ft-name{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;line-height:20px}
 .ccf-ft .ft-desc{font-size:13px;color:#616161;line-height:18px}
+.ccf-ft .ft-name mark{background:#FFEF9D;color:inherit;border-radius:3px;padding:0 1px;margin:0 -1px}
+.ccf-ft .ft-helps{font-size:12px;line-height:18px;color:#0C5132}
+.ccf-ft .ft-chs b{color:#303030;font-weight:600}
+.ccf-ft .ft-tries{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.ccf-ft .ft-try{height:32px;padding:0 12px;border:0;border-radius:16px;background:#F1F1F1;color:#303030;font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.ccf-ft .ft-try:hover{background:#E3E3E3}
+.ccf-ft .ft-try:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
 .ccf-ft .ft-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:8px;font-size:12px;font-weight:550;white-space:nowrap;background:#E0F0FF;color:#00527C}
 .ccf-ft .ft-pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:8px;font-size:12px;font-weight:600;white-space:nowrap;flex-shrink:0}
 .ccf-ft .ft-pill i{width:6px;height:6px;border-radius:50%}
