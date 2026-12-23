@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { STICKY_BAR, backToListStart } from '../lib/stickySearch';
 import { useRouter } from 'next/navigation';
 import { apiGet, BACKEND_URL, checkSuspended } from '../../../lib/api';
 import { ShimmerTable } from '../components/Shimmer';
@@ -693,6 +694,7 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
 
   const [exportOpen, setExportOpen] = useState(false);
   const exportBtnRef = useRef(null);
+  const listStart = useRef(null); // right above the search bar
 
   const [isMobileView, setIsMobileView] = useState(false);
   useEffect(() => {
@@ -769,7 +771,7 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
   }, [loadData]);
 
   return (
-    <div style={{ ...DS.page, overflowX: 'hidden', width: '100%' }}>
+    <div style={{ ...DS.page, overflowX: 'clip', width: '100%' }}>
       <PageHeader
         title="Customers"
         subtitle="Shoppers who visited, signed up or bought. Anonymous visitors have no email yet."
@@ -872,26 +874,30 @@ export default function Customers({ shop, initialFilter, initialSignal, initialF
         </div>
       )}
 
-      {/* Search + Filter row — stacks on mobile */}
+      {/* Search + Filter row — one line, stays at the top while the list scrolls (phase 160) */}
+      <div ref={listStart} />
       <div
+        data-testid="customers-search-bar"
         style={{
+          ...STICKY_BAR,
+          background: '#F1F1F1',
           display: 'flex',
-          gap: '12px',
-          marginBottom: '16px',
+          gap: isMobileView ? '8px' : '12px',
+          padding: '10px 0',
+          marginBottom: '6px',
           alignItems: 'center',
-          flexDirection: isMobileView ? 'column' : 'row',
         }}
       >
         <input
-          type="text"
+          type="search"
+          aria-label="Search customers"
           placeholder="Search by name or email"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); backToListStart(listStart.current); }}
           style={{
-            flex: isMobileView ? 'none' : '1',
-            width: isMobileView ? '100%' : undefined,
+            flex: '1',
             minWidth: isMobileView ? 0 : '200px',
-            maxWidth: isMobileView ? '100%' : '400px',
+            maxWidth: isMobileView ? 'none' : '400px',
             padding: '8px 12px',
             fontSize: '13px',
             border: '1px solid #d1d5db',

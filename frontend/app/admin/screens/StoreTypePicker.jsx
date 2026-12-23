@@ -2,6 +2,7 @@
 
 import InlineStyle from '../../components/InlineStyle';
 import { useMemo, useRef, useState } from 'react';
+import { backToListStart } from '../lib/stickySearch';
 
 /**
  * "What does your store sell?" — the search at the top of the Find my size page.
@@ -57,6 +58,7 @@ export default function StoreTypePicker({ catalog, current, onPick, onCancel }) 
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const inputRef = useRef(null);
+  const listStart = useRef(null); // right above the search bar
   const matches = useMemo(() => searchStoreTypes(catalog, query), [catalog, query]);
   const typed = query.trim().length > 0;
 
@@ -75,6 +77,9 @@ export default function StoreTypePicker({ catalog, current, onPick, onCancel }) 
         <span className="stp-badge">Step 1 · Set up for your store</span>
         <h2 className="stp-h">What does your store sell?</h2>
         <p className="stp-sub">Type a product or category. We&apos;ll set up Find my size with the right questions and size chart for it.</p>
+      </div>
+      <div ref={listStart} />
+      <div className="stp-bar">
         <div className="stp-searchwrap">
           <span className="stp-sicon" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
@@ -84,7 +89,7 @@ export default function StoreTypePicker({ catalog, current, onPick, onCancel }) 
             type="search"
             className="stp-input"
             value={query}
-            onChange={(e) => { setQuery(e.target.value); setActive(0); }}
+            onChange={(e) => { setQuery(e.target.value); setActive(0); backToListStart(listStart.current); }}
             onKeyDown={onKey}
             placeholder="e.g. kurtis, sneakers, silver rings, mobile covers"
             aria-label="Search what your store sells"
@@ -98,7 +103,8 @@ export default function StoreTypePicker({ catalog, current, onPick, onCancel }) 
             <button type="button" className="stp-clear" aria-label="Clear search" onClick={() => { setQuery(''); if (inputRef.current) inputRef.current.focus(); }}>×</button>
           )}
         </div>
-
+      </div>
+      <div className="stp-under">
         {typed && (
           <div className="stp-results" id="stp-results" role="listbox" aria-label="Matches">
             {matches.length ? matches.map((m, i) => (
@@ -199,8 +205,11 @@ export function NotNeededCard({ shop, query }) {
 const CSS = `
 .stp,.stp-chosen,.stp-nn{font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#303030}
 .stp *,.stp-chosen *,.stp-nn *{box-sizing:border-box}
-.stp{background:#fff;border:1px solid #E3E3E3;border-radius:16px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.04)}
-.stp-hero{padding:28px 28px 22px;background:radial-gradient(120% 140% at 0% 0%,#EEF2FF 0,#fff 55%),#fff;border-bottom:1px solid #F0F0F0;position:relative}
+.stp{background:#fff;border:1px solid #E3E3E3;border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.stp-hero{padding:28px 28px 4px;border-radius:16px 16px 0 0;background:radial-gradient(120% 140% at 0% 0%,#EEF2FF 0,#fff 55%),#fff}
+.stp-bar{position:sticky;top:0;z-index:20;padding:12px 28px;background:#fff}
+.stp-under{padding:0 28px 22px;border-bottom:1px solid #F0F0F0}
+.stp-under .stp-try{margin-top:0}
 .stp-badge{display:inline-flex;align-items:center;height:20px;font-size:12px;font-weight:550;color:#303030;background:#E3E3E3;border-radius:8px;padding:0 8px}
 .stp-h{font-size:18px;line-height:26px;font-weight:650;margin:10px 0 2px;color:#303030;letter-spacing:-.01em}
 .stp-sub{font-size:13.5px;color:#616161;margin:0 0 16px;max-width:560px;line-height:1.5}
@@ -210,7 +219,7 @@ const CSS = `
 .stp-input:focus{outline:none;border-color:#4F46E5;box-shadow:0 0 0 4px rgba(79,70,229,.14)}
 .stp-input::-webkit-search-cancel-button{display:none}
 .stp-clear{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:50%;border:0;background:#F1F1F1;color:#4B5563;font-size:17px;line-height:1;cursor:pointer}
-.stp-results{max-width:620px;margin-top:8px;background:#fff;border:1px solid #E5E7EB;border-radius:12px;box-shadow:0 12px 30px rgba(17,24,39,.10);padding:6px}
+.stp-results{max-width:620px;background:#fff;border:1px solid #E5E7EB;border-radius:12px;box-shadow:0 12px 30px rgba(17,24,39,.10);padding:6px}
 .stp-result{display:flex;align-items:center;gap:12px;width:100%;padding:10px;border:0;border-radius:9px;background:transparent;text-align:left;cursor:pointer;color:#111}
 .stp-result.is-active{background:#F5F5FF}
 .stp-rcopy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
@@ -244,5 +253,5 @@ const CSS = `
 .stp-link b{font-size:14px;font-weight:600}
 .stp-link small{font-size:12.5px;color:#6B7280;line-height:1.4}
 .stp-link span{position:absolute;right:14px;top:14px;color:#4338CA;font-weight:600}
-@media (max-width:640px){.stp-hero,.stp-all{padding-left:18px;padding-right:18px}.stp-match{display:none}}
+@media (max-width:640px){.stp-hero,.stp-bar,.stp-under,.stp-all{padding-left:18px;padding-right:18px}.stp-match{display:none}}
 `;
