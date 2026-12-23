@@ -14,14 +14,15 @@ export default function PrivacyPage() {
           Privacy Policy
         </h1>
         <p className="text-sm text-gray-500 mb-8">
-          Effective: December 22, 2026 &nbsp;·&nbsp; ShopiReachBoost AI (operated by ShopiReachBoost), Surat, Gujarat, India
+          Effective: December 23, 2026 &nbsp;·&nbsp; ShopiReachBoost AI (operated by ShopiReachBoost), Surat, Gujarat, India
         </p>
 
         <Section title="1. About This Policy">
           <p>
-            ShopiReachBoost AI is a Shopify app that helps merchants send web push notifications,
-            recover abandoned carts via email, and collect orders through a Cash on Delivery (COD)
-            form. This policy explains what data we collect, how we use it, and how it is deleted.
+            ShopiReachBoost AI is a Shopify app that helps merchants send web push, email, and
+            WhatsApp messages, collect orders through a Cash on Delivery (COD) form, and add offers,
+            product reviews, stock and price alerts, shoppable videos, and order tracking to their
+            store. This policy explains what data we collect, how we use it, and how it is deleted.
           </p>
           <p>
             We act as a data processor for the merchants (Shopify store owners) who install the app.
@@ -39,6 +40,11 @@ export default function PrivacyPage() {
             calls on behalf of that merchant. We store subscription and billing event records (plan
             changes, subscription status) for billing analytics; these contain no shopper PII.
           </p>
+          <p>
+            We also keep what the merchant adds in the app: settings, message text, images, and
+            reels. A reel video the merchant uploads is saved in the merchant's own Shopify Files. We
+            keep its link, caption, linked products, and view and tap counts.
+          </p>
 
           <h3 className="text-base font-semibold text-gray-800 mt-4 mb-1">From shoppers (visitors to the merchant's store)</h3>
           <p>
@@ -47,16 +53,35 @@ export default function PrivacyPage() {
           </p>
           <ul>
             <li>
-              <strong>Email address</strong> — collected when a shopper enters it in the app's popup,
-              the COD order form, or at checkout via a Shopify webhook.
+              <strong>Email address and phone number</strong> — collected when a shopper enters them in
+              the app's popup, the COD order form, a stock or price alert, or the Play &amp; win game
+              (email only), or received from Shopify when the shopper checks out. The first name given
+              at checkout is used in WhatsApp order and cart messages.
+            </li>
+            <li>
+              <strong>Name and email from Google</strong> — received only when a shopper chooses
+              &quot;Continue with Google&quot; in the popup.
             </li>
             <li>
               <strong>Phone number, email address, name, and delivery address</strong> — collected
-              when a shopper places a COD order through the app's order form.
+              when a shopper places a COD order through the app's order form. If the shopper confirms
+              their phone number with a one-time code, we save these details for their next order at
+              the same store and show them again only after a new code.
             </li>
             <li>
-              <strong>WhatsApp phone number</strong> — collected if you provide it in the popup,
-              used to send you an offer message.
+              <strong>WhatsApp phone number</strong> — collected when a shopper enters it in the popup
+              or in a stock or price alert.
+            </li>
+            <li>
+              <strong>Stock and price alerts</strong> — when a shopper taps &quot;Notify me&quot;, the
+              product and size they want and the email address, WhatsApp number, or push token they
+              choose for the alert.
+            </li>
+            <li>
+              <strong>Product reviews</strong> — the rating, text, photos, and name a shopper submits.
+              Approved reviews are shown publicly on the product page. If the shopper gives an email
+              address to show they bought the product, we store only a one-way code made from it,
+              never the address itself.
             </li>
             <li>
               <strong>Cart contents</strong> — product titles, quantities, prices, and product IDs,
@@ -75,14 +100,25 @@ export default function PrivacyPage() {
               enters it in an optional popup.
             </li>
             <li>
+              <strong>Clothing size</strong> — the size and fit found by &quot;Find my size&quot;, saved
+              only if the shopper ticks &quot;Remember my size&quot;. Height and weight are never
+              stored.
+            </li>
+            <li>
               <strong>Order history</strong> — purchase amounts, order counts, and timestamps,
               received via Shopify webhooks when a shopper places an order.
             </li>
             <li>
               <strong>Browsing and cart activity</strong> — page views, product views, cart events,
-              and checkout steps, recorded to determine the best time and content for messages.
+              checkout steps, and the ad or link that first brought the shopper to the store, recorded
+              to determine the best time and content for messages.
             </li>
           </ul>
+          <p>
+            On the order tracking page, a shopper enters an order number and phone number. We use them
+            to find the order in Shopify and do not store them. To stop guessing, we keep scrambled
+            counters for up to 15 minutes.
+          </p>
 
           <h3 className="text-base font-semibold text-gray-800 mt-4 mb-1">Browser storage</h3>
           <p>
@@ -91,7 +127,8 @@ export default function PrivacyPage() {
             and cache discount configuration. Examples include the shopper's push subscription status,
             an attribution identifier from a push notification click, and recently viewed product IDs.
             This data stays in the shopper's own browser; portions of it are transmitted to our servers
-            as part of standard event tracking calls.
+            as part of standard event tracking calls. The last pincode typed in the pincode checker is
+            also kept in the browser.
           </p>
         </Section>
 
@@ -109,7 +146,8 @@ export default function PrivacyPage() {
               To send web push notifications to shoppers who have granted browser push permission.
             </li>
             <li>
-              To send abandoned-cart recovery emails to shoppers whose email address was captured.
+              To send emails for the merchant: abandoned-cart reminders, the stock and price alerts a
+              shopper asked for, birthday messages, and the merchant's own offers and updates.
             </li>
             <li>
               To fulfill Cash on Delivery orders placed through the app's order form.
@@ -119,8 +157,19 @@ export default function PrivacyPage() {
               and day.
             </li>
             <li>
-              To send WhatsApp offer messages to shoppers who have provided their WhatsApp number
-              through the app's popup.
+              To send WhatsApp messages from the merchant's own number, as described in section 5.
+            </li>
+            <li>
+              To confirm a shopper's phone number with a one-time code on the COD order form.
+            </li>
+            <li>
+              To help a merchant spot risky COD orders. When a merchant marks an order as refused or
+              fake, later orders at the same store from the same phone number or address are flagged.
+              The merchant can choose to ask for online payment or to refuse Cash on Delivery for them.
+              This information is never shared between stores.
+            </li>
+            <li>
+              To show product reviews and mark reviews from shoppers who bought the product.
             </li>
             <li>
               To determine the best time and content for messages, using anonymized browsing
@@ -150,17 +199,26 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong>Resend</strong> — email delivery service. A shopper's email address and the
-              message content are sent to Resend to deliver abandoned-cart emails.
+              message content are sent to Resend to deliver the emails described in section 3. When a
+              COD order is placed, the merchant&apos;s new-order email, with the shopper&apos;s
+              delivery details, is also sent through Resend.
+            </li>
+            <li>
+              <strong>Google Sign-In</strong> — used only when a shopper chooses &quot;Continue with
+              Google&quot; in the popup. Google gives us their name and email address. We never receive
+              their Google password.
             </li>
             <li>
               <strong>Anthropic</strong> — AI service used to generate message copy. Store context
-              (shop name, product title, cart value) is sent. Shopper email, phone, and name are
-              not included in these requests. Generated copy is cached so the AI service is not
+              (shop name, product title, cart value) and store totals for the merchant's reports are
+              sent. Shopper email, phone, and name are not included in these requests. Generated copy
+              is cached so the AI service is not
               called once per individual message send.
             </li>
             <li>
-              <strong>Cloudinary</strong> — image hosting for push notification and email template
-              images uploaded by merchants. Shopper PII is not sent to Cloudinary.
+              <strong>Cloudinary</strong> — image hosting for message images uploaded by merchants and
+              for photos shoppers add to a product review. No shopper name, email, or phone is sent to
+              Cloudinary.
             </li>
             <li>
               <strong>Render</strong> — cloud platform hosting the app's backend server. All data
@@ -169,6 +227,10 @@ export default function PrivacyPage() {
             <li>
               <strong>Vercel</strong> — cloud platform hosting the app's frontend. No shopper PII
               is stored by Vercel.
+            </li>
+            <li>
+              <strong>GitHub</strong> — stores an encrypted nightly backup of our database for 30 days.
+              The backup cannot be read without our key.
             </li>
             <li>
               <strong>Meta Platforms (WhatsApp Business Platform and Instagram)</strong> — used only
@@ -181,7 +243,8 @@ export default function PrivacyPage() {
             <li>
               <strong>Shopify</strong> — the platform through which merchants install the app and
               through which shopper data (orders, cart events) originates. Data flows from Shopify
-              to us per Shopify's platform agreements.
+              to us per Shopify's platform agreements. COD orders placed through the app are also
+              created as orders in the merchant's Shopify store.
             </li>
           </ul>
         </Section>
@@ -327,12 +390,33 @@ export default function PrivacyPage() {
 
         <Section title="7. Data Retention">
           <p>
-            Storefront event records are automatically deleted 90 days after they are created.
-            Message attribution records are automatically deleted 90 days after they are created.
+            These records are deleted automatically, counted from the day they are created:
+          </p>
+          <ul>
+            <li>
+              <strong>90 days:</strong> storefront events, message attribution, scheduled message
+              records, WhatsApp delivery records, and Play &amp; win game rounds.
+            </li>
+            <li>
+              <strong>180 days:</strong> stock and price alert requests.
+            </li>
+            <li>
+              <strong>14 days:</strong> WhatsApp messages waiting to be sent.
+            </li>
+            <li>
+              <strong>3 days:</strong> COD orders waiting for an advance payment.
+            </li>
+            <li>
+              <strong>1 day:</strong> one-time phone codes.
+            </li>
+          </ul>
+          <p>
+            All other shopper data (abandoned cart records, COD orders, saved delivery details, product
+            reviews, purchase records used to mark verified buyers, push tokens, profiles, and click
+            records) is retained until a deletion request is processed.
           </p>
           <p>
-            All other shopper data (abandoned cart records, COD orders, push tokens, profiles, and
-            click records) is retained until a deletion request is processed.
+            Data that has been deleted can remain in our encrypted backups for up to 30 days.
           </p>
         </Section>
 
@@ -351,21 +435,28 @@ export default function PrivacyPage() {
             <li>
               <strong>Deleted:</strong> abandoned cart records, browsing and cart events, push
               notification subscriptions, push click records, attribution events, shopper profile
-              (including push token, email, phone, birthday, and order history), and Signal records
-              linked to the profile.
+              (including push token, email, phone, birthday, size, and order history), Signal records
+              linked to the profile, saved delivery details, one-time phone codes, stock and price
+              alerts, product reviews and purchase records, and WhatsApp message records.
             </li>
             <li>
               <strong>Anonymised (not deleted):</strong> scheduled notification records (merchant
               analytics are preserved; personal identifiers are removed) and COD orders (name,
-              phone, email, and address are replaced with <code>[redacted]</code>; order existence
-              is retained for merchant records).
+              phone, email, and address are removed; the city, pincode, and order details are retained
+              for merchant records).
             </li>
           </ul>
           <p>
+            Deleting a review removes it from the store. To also have a review photo&apos;s file removed
+            from Cloudinary, write to us at the email below.
+          </p>
+          <p>
             When a merchant uninstalls the app, Shopify sends a shop deletion webhook 48 hours
-            later. At that point we delete all data associated with that store across every
-            collection, including all shopper profiles, orders, events, subscriptions, and
-            configuration.
+            later. At that point we delete all shopper data associated with that store, including
+            profiles, orders, reviews, alerts, events, and subscriptions, and the store&apos;s
+            configuration. We keep billing event records, our own staff activity log, and a record of
+            the deletion request. None of these contain shopper PII. Reel videos stay in the
+            merchant&apos;s own Shopify Files.
           </p>
           <p>
             Merchants who uninstall the app may contact us at the email below to request deletion
@@ -415,7 +506,7 @@ function Section({ title, children }) {
   return (
     <section className="mt-10">
       <h2 className="text-xl font-bold text-gray-900 mb-3">{title}</h2>
-      <div className="text-gray-700 leading-relaxed space-y-3 text-sm sm:text-base">{children}</div>
+      <div className="text-gray-700 leading-relaxed space-y-3 text-sm sm:text-base [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1.5">{children}</div>
     </section>
   );
 }
