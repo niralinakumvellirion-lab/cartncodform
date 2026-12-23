@@ -8,7 +8,7 @@ const EmailTemplate = require('../models/EmailTemplate');
 const Profile = require('../models/Profile');
 const Store = require('../models/Store');
 const { requireAuth, requireNotSuspended } = require('../middleware/requireOwner');
-const { FROM } = require('../utils/email');
+const { sendFromStore } = require('../utils/emailSender');
 const { buildUnsubscribeHeaders, buildUnsubscribeUrl } = require('../utils/unsubscribeToken');
 const { generateTemplateCopy } = require('../services/aiService');
 const { logBroadcastSend } = require('../services/sendLogService');
@@ -524,13 +524,12 @@ router.post('/:id/send', requireAuth, requireNotSuspended, async (req, res) => {
     const html = renderEmailDocument(design);
     const warnings = template.imageUrl ? [] : ['no_photo'];
 
-    const { data, error } = await resend.emails.send({
-      from: FROM,
+    const { data, error } = await sendFromStore(resend, {
       to: email,
       subject: template.subject,
       html,
       headers: buildUnsubscribeHeaders(req.shopDomain, String(profile._id)),
-    });
+    }, storeName);
 
     if (error) {
       console.error('[email-templates] Resend error:', error.message);
@@ -625,13 +624,12 @@ router.post('/:id/broadcast', requireAuth, requireNotSuspended, async (req, res)
       });
       const html = renderEmailDocument(perDesign);
       try {
-        const { data, error } = await resend.emails.send({
-          from: FROM,
+        const { data, error } = await sendFromStore(resend, {
           to: email,
           subject: template.subject,
           html,
           headers: buildUnsubscribeHeaders(req.shopDomain, profileId),
-        });
+        }, storeName);
         const success = !error;
         if (!success) console.error('[email-templates] broadcast send error:', error.message);
         logRecipients.push({

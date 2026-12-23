@@ -104,6 +104,7 @@ test('d. happy path -> sends to the profile\'s email, returns 200 + id', async (
   const call = mockSend.mock.calls[0][0];
   expect(call.to).toBe('shopper@example.com');
   expect(call.subject).toBe('Hello');
+  expect(call.from).toMatch(/^Test Store </); // the store's name, not ours (phase 154)
   expect(call.html).toContain('Line one<br>Line two');
   expect(call.headers).toMatchObject({ 'List-Unsubscribe': expect.any(String), 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' });
 });

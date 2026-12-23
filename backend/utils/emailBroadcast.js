@@ -17,7 +17,7 @@ const { Resend } = require('resend');
 const EmailTemplate = require('../models/EmailTemplate');
 const Profile = require('../models/Profile');
 const Store = require('../models/Store');
-const { FROM } = require('./email');
+const { sendFromStore } = require('./emailSender');
 const { buildUnsubscribeHeaders, buildUnsubscribeUrl } = require('./unsubscribeToken');
 const { logBroadcastSend } = require('../services/sendLogService');
 const { renderEmailDocument } = require('./emailEngine');
@@ -88,13 +88,12 @@ async function sendEmailBroadcast({
       const html = renderEmailDocument(perDesign);
       const headers = buildUnsubscribeHeaders(shopDomain, profileId);
       try {
-        const { error } = await resend.emails.send({
-          from: FROM,
+        const { error } = await sendFromStore(resend, {
           to: email,
           subject: finalSubject,
           html,
           headers,
-        });
+        }, storeCtx.shopName);
         const success = !error;
         if (!success) console.error('[emailBroadcast] Resend error:', error.message);
         logRecipients.push({
