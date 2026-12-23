@@ -244,6 +244,7 @@ describe('sendEmailBroadcast — per-recipient unsubscribeUrl and headers', () =
 
     const calls = Resend._send.mock.calls;
     expect(calls).toHaveLength(2);
+    expect(calls[0][0].from).toMatch(/^Store </); // the store's name, not ours (phase 154)
     const h0 = calls[0][0].headers['List-Unsubscribe'];
     const h1 = calls[1][0].headers['List-Unsubscribe'];
     expect(h0).toMatch(/^<https:\/\//);

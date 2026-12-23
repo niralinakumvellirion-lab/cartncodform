@@ -1,12 +1,12 @@
 const { Resend } = require('resend');
 const { renderEmailDocument } = require('./emailEngine');
 const { buildUnsubscribeHeaders, buildUnsubscribeUrl } = require('./unsubscribeToken');
+const { FROM, storeDisplayName, sendFromStore } = require('./emailSender');
 
 // The Resend constructor throws if the key is falsy, which would crash server
 // startup when RESEND_API_KEY is unset. Fall back to a placeholder so the app
 // still boots; sends then fail with an auth error that is caught and logged.
 const resend = new Resend(process.env.RESEND_API_KEY || 're_placeholder_no_key');
-const FROM = process.env.FROM_EMAIL || 'notifications@shopireachboost.com';
 
 // RFC 8058 one-click unsubscribe headers. Resend v6+ accepts these via the
 // `headers` option. No functional unsubscribe flow yet — the mailto gives
@@ -142,6 +142,7 @@ async function sendAbandonedCartEmail(customer, options = {}) {
     const cta = options.cartUrl || process.env.FRONTEND_URL || '#';
 
     const shopDomain = customer.shopDomain || '';
+    const storeName = await storeDisplayName(shopDomain);
     const profileId = options.profileId ? String(options.profileId) : null;
     const unsubUrl = (shopDomain && profileId)
       ? buildUnsubscribeUrl(shopDomain, profileId)
@@ -162,18 +163,17 @@ async function sendAbandonedCartEmail(customer, options = {}) {
         `</table>` +
         `<p style="margin:24px 0;">${button(cta, 'Complete Your Order')}</p>` +
         `<p style="margin:32px 0 0;font-size:12px;color:#9ca3af;">` +
-        `This reminder was sent by ShopiReachBoost AI</p>` +
+        `This reminder was sent by ${escapeHtml(storeName || 'the store')}</p>` +
         `<p style="margin:6px 0 0;font-size:12px;color:#9ca3af;">` +
         `Don't want these emails? <a href="${escapeHtml(unsubUrl)}" style="color:#6b7280;">Unsubscribe</a></p>`
     );
 
-    const { error } = await resend.emails.send({
-      from: FROM,
+    const { error } = await sendFromStore(resend, {
       to: customer.email,
       subject: subject,
       html,
       headers,
-    });
+    }, storeName);
 
     if (error) throw new Error(error.message || JSON.stringify(error));
 
@@ -270,11 +270,11 @@ async function sendMarketingEmail(to, subject, htmlBody, shopDomain, profileId) 
   const headers = (shopDomain && profileId)
     ? buildUnsubscribeHeaders(shopDomain, String(profileId))
     : UNSUBSCRIBE_HEADERS;
+  const storeName = await storeDisplayName(shopDomain);
 
   // Reuse the shared client above (already guarded against a missing key)
   // rather than constructing a second Resend SDK instance per call.
-  const { data, error } = await resend.emails.send({
-    from: FROM,
+  const { data, error } = await sendFromStore(resend, {
     to,
     subject,
     html: `
@@ -291,14 +291,14 @@ async function sendMarketingEmail(to, subject, htmlBody, shopDomain, profileId) 
             border-top:1px solid #f3f4f6">
           <p style="font-size:12px;color:#9ca3af;margin:0">
             You received this because you subscribed to
-            notifications from ${escapeHtml(shopDomain || 'this store')}.
+            notifications from ${escapeHtml(storeName || 'this store')}.
             <br><a href="${escapeHtml(unsubUrl)}" style="color:#9ca3af;">Unsubscribe</a>
           </p>
         </div>
       </div>
     `,
     headers,
-  });
+  }, storeName);
 
   if (error) {
     console.error('[email] Resend error:', error.message);

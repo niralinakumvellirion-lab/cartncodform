@@ -419,7 +419,7 @@ describe('POST /:id/send', () => {
       expect.objectContaining({
         to: 'customer@example.com',
         subject: 'Offer',
-        from: 'notifications@shopireachboost.com',
+        from: 'Demo Store <notifications@shopireachboost.com>',
         html: '<html>rendered</html>',
         headers: expect.objectContaining({ 'List-Unsubscribe': expect.any(String) }),
       })
@@ -664,7 +664,7 @@ describe('POST /:id/broadcast', () => {
     expect(mockSend).toHaveBeenCalledTimes(2);
     expect(mockSend).toHaveBeenCalledWith(
       expect.objectContaining({
-        from: 'notifications@shopireachboost.com',
+        from: 'Demo Store <notifications@shopireachboost.com>',
         subject: 'Sale',
         headers: expect.objectContaining({ 'List-Unsubscribe': expect.any(String) }),
       })

@@ -2,7 +2,8 @@ const express = require('express');
 const PushSubscription = require('../models/PushSubscription');
 const CustomerPushSubscription = require('../models/CustomerPushSubscription');
 const { sendPushToStore, sendPushToCustomers, buildClickUrl } = require('../utils/pushNotification');
-const { sendAbandonedCartEmail, FROM, buildEmailHtml } = require('../utils/email');
+const { sendAbandonedCartEmail, buildEmailHtml } = require('../utils/email');
+const { sendFromStore } = require('../utils/emailSender');
 const { buildUnsubscribeHeaders, buildUnsubscribeUrl } = require('../utils/unsubscribeToken');
 const { logBroadcastSend } = require('../services/sendLogService');
 const { fetchProductImage } = require('./webhooks');
@@ -579,13 +580,12 @@ async function sendJourneyEmail(shopDomain, { profileId, subject, body, imageUrl
     unsubscribeUrl: buildUnsubscribeUrl(shop, String(profile._id)),
   });
 
-  const { data, error } = await resend.emails.send({
-    from: FROM,
+  const { data, error } = await sendFromStore(resend, {
     to: email,
     subject,
     html,
     headers: buildUnsubscribeHeaders(shop, String(profile._id)),
-  });
+  }, storeName);
 
   const sendOk = !error;
 

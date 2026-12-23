@@ -73,7 +73,10 @@ test('c. happy path -> sends via the shared client, returns success + id', async
   expect(call.to).toBe('shopper@example.com');
   expect(call.subject).toBe('Hello');
   expect(call.html).toContain('Some <b>body</b>');
-  expect(call.html).toContain('demo.myshopify.com');
+  // Phase 154: the store's name, or its handle when there is none; never the myshopify address.
+  expect(call.from).toMatch(/^demo </);
+  expect(call.html).toContain('notifications from demo.');
+  expect(call.html).not.toContain('demo.myshopify.com');
 });
 
 test('d. Resend reports an error -> throws', async () => {
