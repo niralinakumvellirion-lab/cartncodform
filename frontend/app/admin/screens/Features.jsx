@@ -7,8 +7,8 @@ import { adminHref } from '../components/EmptyState';
 import { useWhatsAppAvailable } from '../components/AdminNav';
 import { apiGet } from '../../../lib/api';
 import { DESC, POPULAR, SWITCH_IDS, featureById, listGroups } from '../components/featureCatalog';
-import { V, S, svg, VISUAL_CSS, setStoreProduct, withStoreProduct } from '../components/featureVisuals';
-import { useStoreProduct } from '../../../lib/storeProduct';
+import { V, S, svg, VISUAL_CSS, setStoreProducts, withStoreProducts } from '../components/featureVisuals';
+import { useStoreProducts } from '../../../lib/storeProduct';
 
 /**
  * Phase 123 — Features: every feature as a list in groups (approved design). Each row shows whether the feature
@@ -48,7 +48,7 @@ function Stage({ html }) {
   return <div ref={ref} className="ft-stg"><div ref={cv} className="cv" /></div>;
 }
 
-const picture = (f, step) => withStoreProduct(S[f.id] && S[f.id][step] ? S[f.id][step]() : V[f.id]());
+const picture = (f, step) => withStoreProducts(S[f.id] && S[f.id][step] ? S[f.id][step]() : V[f.id]());
 
 function Mark({ f, state }) {
   if (state === true) return <span className="ft-mark is-on">{CHECK}</span>;
@@ -122,8 +122,8 @@ function PreviewDialog({ f, step, href, setStep, onClose }) {
 
 export default function Features({ shop, search = '' }) {
   const whatsappAvailable = useWhatsAppAvailable(shop);
-  // The store's own product in the pictures (sample kurta until it loads, or when there is none).
-  setStoreProduct(useStoreProduct(shop));
+  // The store's own products in the pictures (sample kurta until it loads, or when there is none).
+  setStoreProducts(useStoreProducts(shop));
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(null); // { id, step }
   const [status, setStatus] = useState(null); // { [id]: true|false } once loaded
