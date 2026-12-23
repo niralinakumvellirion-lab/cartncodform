@@ -124,7 +124,7 @@ export default function PopupBehaviourCard({ shop, initial, onSaved }) {
               return (
                 <div key={m.id} style={{ display: 'flex', gap: 14, alignItems: 'flex-start', padding: '12px 0', borderTop: '1px solid #f0f0f0' }}>
                   <button type="button" role="switch" aria-checked={on} aria-label={m.title} onClick={() => set(m.id, !on)}
-                    style={{ width: 40, height: 24, borderRadius: 12, border: 0, padding: 0, position: 'relative', flexShrink: 0, cursor: 'pointer', marginTop: 2, background: on ? '#303030' : '#c9c9c9' }}>
+                    style={{ width: 40, height: 24, borderRadius: 12, border: 0, padding: 0, position: 'relative', flexShrink: 0, cursor: 'pointer', marginTop: 2, background: on ? '#29845A' : '#B5B5B5' }}>
                     <span style={{ position: 'absolute', top: 3, left: on ? 19 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left .15s' }} />
                   </button>
                   <div style={{ flex: 1, minWidth: 0 }}>
