@@ -116,9 +116,9 @@ function escapeHtml(value) {
 }
 
 /** The body of a plain (not cart) message as email HTML, with one link to the store. */
-function plainEmailHtml(body, url) {
+function plainEmailHtml(body, url, label = 'Visit the store') {
   return `${escapeHtml(body).replace(/\n/g, '<br>')}`
-    + `<p style="margin:24px 0 0;"><a href="${escapeHtml(url)}" style="color:#1d4ed8;">Visit the store</a></p>`;
+    + `<p style="margin:24px 0 0;"><a href="${escapeHtml(url)}" style="color:#1d4ed8;">${escapeHtml(label)}</a></p>`;
 }
 
 module.exports = { fallbackCopy, isCartSignal, plainEmailHtml, MEANING, PUSH, EMAIL };

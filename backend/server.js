@@ -32,7 +32,7 @@ const Store = require('./models/Store');
 const { sendPushToCustomers, buildClickUrl } = require('./utils/pushNotification');
 const { sendAbandonedCartEmail, sendMarketingEmail } = require('./utils/email');
 const { fallbackCopy, isCartSignal, plainEmailHtml } = require('./utils/signalCopy');
-const AbandonedCustomer = require('./models/AbandonedCustomer');
+const { resolveJobEmail } = require('./services/jobEmail');
 const CustomerPushSubscription = require('./models/CustomerPushSubscription');
 const Profile = require('./models/Profile');
 const AutomationConfig = require('./models/AutomationConfig');
@@ -296,9 +296,10 @@ async function recordProfileMessage(job) {
 
 /** Phase 158 — an automatic email that is not about a cart. Same result shape as sendAbandonedCartEmail. */
 async function sendPlainSignalEmail(to, subject, body, job) {
-  const url = `https://${job.shopDomain}/?ccf_src=email&ccf_job=${job._id}`;
+  const cart = isCartSignal(job.signalType);
+  const url = `https://${job.shopDomain}/${cart ? 'cart' : ''}?ccf_src=email&ccf_job=${job._id}`;
   const r = await sendMarketingEmail(
-    to, subject || fallbackCopy(job.signalType, 'email').subject, plainEmailHtml(body, url), job.shopDomain, job.profileId || null
+    to, subject || fallbackCopy(job.signalType, 'email').subject, plainEmailHtml(body, url, cart ? 'Open your cart' : undefined), job.shopDomain, job.profileId || null
   );
   return r && r.success ? { success: true } : { success: false, error: 'Email is not set up' };
 }
@@ -820,16 +821,11 @@ async function processScheduledJobs() {
             }
           }
         } else if (channel === 'email') {
-          const customer = await AbandonedCustomer.findOne({
-            shopDomain: job.shopDomain,
-            sessionId: job.cartToken,
-          });
-          if (!customer || !customer.email) {
-            await ScheduledJob.findByIdAndUpdate(job._id, {
-              status: 'skipped',
-              error: 'No customer email for this cart',
-            });
-            console.log(`[automation] Job ${job._id} skipped — no customer email`);
+          // Phase 159: the cart's email, else the shopper's profile email; never someone who unsubscribed.
+          const { skip, customer, hasCart } = await resolveJobEmail(job);
+          if (skip) {
+            await ScheduledJob.findByIdAndUpdate(job._id, { status: 'skipped', error: skip });
+            console.log(`[automation] Job ${job._id} skipped — ${skip}`);
           } else {
             // Only brain-scheduled jobs (job.profileId set) get AI copy.
             // Legacy rule-scheduled jobs (profileId unset) keep their frozen payload.
@@ -853,7 +849,8 @@ async function processScheduledJobs() {
             // Phase 158: only a cart message may say "You forgot something" and list the cart. Everything else
             // (a thank-you, "it has been a while"…) is a plain email with its own words and a link to the store.
             const plainBody = copy.body || payload.body;
-            const sendResult = !isCartSignal(job.signalType) && plainBody
+            // Phase 159: a cart message with no cart items to list is plain too (no empty table, no total of 0).
+            const sendResult = plainBody && (!hasCart || !isCartSignal(job.signalType))
               ? await sendPlainSignalEmail(customer.email, copy.subject || payload.subject, plainBody, job)
               : await sendAbandonedCartEmail(customer, {
               subject: copy.subject || payload.subject || undefined,
