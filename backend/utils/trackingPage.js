@@ -386,13 +386,15 @@ function previewDocument({ storeName, themeColor, order }) {
   const name = escHtml(storeName || 'Your store');
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Preview</title><style>
 html{scrollbar-width:none}::-webkit-scrollbar{display:none}
-body{margin:0;background:#fff;color:#1A1A1A;font:16px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{display:flex;flex-direction:column;min-height:100vh;margin:0;background:#fff;color:#1A1A1A;font:16px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 .button{background:${theme};color:${lum > 160 ? '#1A1A1A' : '#FFFFFF'};border:0;border-radius:6px}
 .top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;height:60px;padding:0 20px;border-bottom:1px solid #E8E8E8}
 .top b{overflow:hidden;font-size:18px;font-weight:650;text-overflow:ellipsis;white-space:nowrap}.top span{display:flex;gap:16px;justify-content:flex-end}.top span:first-child{justify-content:flex-start}
+.top nav{display:none}.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 24px;margin-top:auto;padding:18px 20px;border-top:1px solid #E8E8E8;color:#6B6B6B;font-size:13px}.foot span{display:flex;gap:20px}.foot i{font-style:normal}
+@media(min-width:900px){.top{height:72px;padding:0 44px}.top>span:first-child{display:none}.top b{justify-self:start;font-size:22px}.top nav{display:flex;gap:32px;font-size:15px;font-weight:500}.foot{padding:20px 44px;font-size:14px}.ccft .ccft-in{padding-top:40px!important;padding-bottom:40px!important}}
 .top svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-</style></head><body><header class="top"><span>${icon('menu')}</span><b>${name}</b><span>${icon('search')}${icon('bag')}</span></header>
-<div class="ccft" id="ccf-track" data-look="store" data-lookup="" data-store="${name}" data-contact="#"><style>${CSS}</style><div class="ccft-in">${formHtml('#')}</div></div>${script(order)}</body></html>`;
+</style></head><body><header class="top"><span>${icon('menu')}</span><b>${name}</b><nav><span>Home</span><span>Shop</span><span>New in</span><span>Contact</span></nav><span>${icon('search')}${icon('bag')}</span></header>
+<div class="ccft" id="ccf-track" data-look="store" data-lookup="" data-store="${name}" data-contact="#"><style>${CSS}</style><div class="ccft-in">${formHtml('#')}</div></div><footer class="foot"><span>© ${name}</span><span><i>Shipping</i><i>Returns</i><i>Privacy</i></span></footer>${script(order)}</body></html>`;
 }
 
 module.exports = { trackingLiquid, offLiquid, previewDocument, CSS };

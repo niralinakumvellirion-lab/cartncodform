@@ -4,7 +4,7 @@
 import React from 'react';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
-import OrderTracking, { orderTabs } from '../app/admin/screens/OrderTracking';
+import OrderTracking, { fitScale, orderTabs } from '../app/admin/screens/OrderTracking';
 
 const SHOP = 'demo.myshopify.com';
 const URL = `https://${SHOP}/apps/cartncodform/track`;
@@ -159,14 +159,30 @@ test('Mobile and Desktop previews: the same page, laid out at a real desktop wid
   await open();
   const frame = screen.getByTitle('Tracking page preview');
   expect(screen.getByRole('button', { name: 'Mobile' })).toHaveAttribute('aria-pressed', 'true');
-  expect(frame.parentNode).toHaveClass('is-mobile');
+  expect(frame.closest('.otx-dvc')).toHaveClass('is-mobile');
   fireEvent.click(screen.getByRole('button', { name: 'Desktop' }));
   expect(screen.getByTitle('Tracking page preview')).toBe(frame); // not reloaded
-  expect(frame.parentNode).toHaveClass('is-desktop');
-  expect(document.querySelector('.otx style').textContent).toMatch(/is-desktop iframe\{width:1200px/);
+  expect(frame.closest('.otx-dvc')).toHaveClass('is-desktop');
+  expect(document.querySelector('.otx style').textContent).toMatch(/is-desktop \.otx-screen iframe\{width:1024px/);
   const post = jest.spyOn(frame.contentWindow, 'postMessage');
   fireEvent.click(screen.getByLabelText('My own colours'));
   expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'ccft', look: 'own' }), '*');
+});
+
+test('the whole phone always fits, on a short laptop too; the browser fills its column', () => {
+  expect(fitScale('mobile', 316, 580) * 868).toBeCloseTo(420);
+  expect(fitScale('mobile', 316, 1200) * 414).toBeLessThanOrEqual(316);
+  expect(fitScale('desktop', 440, 580) * 1024).toBeCloseTo(440);
+  expect(fitScale('desktop', 1300, 600, true) * 700).toBeLessThan(600 - 140);
+});
+
+test('large preview: opens over the screen from the preview card and closes with Escape', async () => {
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Open large preview' }));
+  const dialog = screen.getByRole('dialog');
+  expect(within(dialog).getByTitle('Tracking page preview')).toBeInTheDocument();
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 test('phone: the Preview sheet has both sizes too', async () => {
@@ -174,7 +190,7 @@ test('phone: the Preview sheet has both sizes too', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
   const sheet = within(screen.getByRole('dialog'));
   fireEvent.click(sheet.getByRole('button', { name: 'Desktop' }));
-  expect(sheet.getByTitle('Tracking page preview').parentNode).toHaveClass('is-desktop');
+  expect(sheet.getByTitle('Tracking page preview').closest('.otx-dvc')).toHaveClass('is-desktop');
   fireEvent.click(sheet.getByRole('button', { name: 'Mobile' }));
   expect(sheet.getByTitle('Tracking page preview').parentNode).toBe(screen.getByRole('dialog'));
 });

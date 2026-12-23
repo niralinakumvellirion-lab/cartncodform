@@ -78,7 +78,9 @@ const Box = ({ width }) => (
   </svg>
 );
 
-const DESK = 1200; // the width the desktop preview is laid out at, then scaled down to fit
+// Real sizes; the preview is laid out at these and scaled down to fit. Phone: screen 390 x 844 plus its edge.
+const PHONE = { w: 414, h: 868 };
+const DESK = { w: 1024, h: 700, bar: 38 };
 const DEVICES = [['mobile', 'Mobile'], ['desktop', 'Desktop']];
 
 const DeviceTabs = ({ device, onChange }) => (
@@ -87,17 +89,41 @@ const DeviceTabs = ({ device, onChange }) => (
   </div>
 );
 
-/** The phone or computer around the preview. One frame for both, so switching never reloads the page. */
-function Fit({ device, children }) {
+/** How much to shrink the phone or the browser page so that all of it fits. big = the full-screen preview. */
+export function fitScale(device, width, viewport, big) {
+  if (device === 'desktop') return big ? Math.min(width / DESK.w, Math.max(300, viewport - 140 - DESK.bar) / DESK.h, 1.2) : width / DESK.w;
+  const height = big ? Math.max(400, viewport - 130) : Math.min(680, Math.max(420, viewport - 160));
+  return Math.min(width / PHONE.w, height / PHONE.h, 1);
+}
+
+/** The phone or browser window around the preview. Same elements for both, so switching never reloads the page. */
+function Fit({ device, url, big, children }) {
   const box = useRef(null);
-  const [width, setWidth] = useState(0);
+  const [size, setSize] = useState({ w: 440, h: 768 });
   useEffect(() => {
     if (!box.current || typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    const read = () => { if (box.current && box.current.clientWidth) setSize({ w: box.current.clientWidth, h: window.innerHeight }); };
+    const ro = new ResizeObserver(read);
     ro.observe(box.current);
-    return () => ro.disconnect();
+    window.addEventListener('resize', read);
+    return () => { ro.disconnect(); window.removeEventListener('resize', read); };
   }, []);
-  return <div ref={box} className={`otx-fit is-${device}`} style={{ '--s': (width || 440) / DESK }}>{children}</div>;
+  return (
+    <div ref={box} className="otx-fit">
+      <div className={`otx-dvc is-${device}`} style={{ '--s': fitScale(device, size.w, size.h, big) }}>
+        <div className="otx-body">
+          <div className="otx-chrome" aria-hidden="true">
+            {device === 'desktop' ? (
+              <><i /><i /><i /><span><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg><b>{url}</b></span></>
+            ) : (
+              <><b>9:41</b><em /><svg width="68" height="16" viewBox="0 0 68 16" fill="currentColor"><rect x="0" y="9" width="3" height="5" rx="1" /><rect x="5" y="6.500" width="3" height="7.500" rx="1" /><rect x="10" y="4" width="3" height="10" rx="1" /><rect x="15" y="1.500" width="3" height="12.500" rx="1" /><path d="M31 2.500c-3 0-5.700 1.200-7.600 3.100l1.500 1.600a8.700 8.700 0 0 1 12.200 0l1.500-1.600A10.800 10.800 0 0 0 31 2.500zm0 4.300c-1.800 0-3.400.7-4.600 1.900L31 13.500l4.600-4.800A6.500 6.500 0 0 0 31 6.800z" /><rect x="43.500" y="2" width="20" height="11" rx="3.200" fill="none" stroke="currentColor" opacity=".45" /><rect x="45.200" y="3.700" width="16.600" height="7.600" rx="1.800" /><path d="M65 5.600v3.800c.8-.3 1.300-1 1.300-1.900S65.800 5.900 65 5.600z" opacity=".5" /></svg></>
+            )}
+          </div>
+          <div className="otx-screen">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /** The shopper's page. Colours and the store's own product are sent in as they change. */
@@ -252,7 +278,25 @@ export default function OrderTracking({ shop }) {
 
   const preview = html ? <PagePreview html={html} settings={settings} product={product} /> : null;
   const devices = <DeviceTabs device={device} onChange={setDevice} />;
-  const framed = preview ? <>{devices}<Fit device={device}>{preview}</Fit></> : null;
+  const url = config.pageUrl.replace('https://', '');
+  const framed = preview ? (
+    <>
+      <div className="otx-phead">
+        <h2 className="otx-h">Preview</h2>
+        {devices}
+        <button type="button" className="otx-big" aria-label="Open large preview" title="Open large preview" onClick={() => setSheet(true)}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" /></svg>
+        </button>
+      </div>
+      <Fit device={device} url={url}>{preview}</Fit>
+    </>
+  ) : null;
+  const large = sheet && preview ? (
+    <div className="otx-sheet" role="dialog" aria-modal="true" aria-label="Preview" onKeyDown={(e) => { if (e.key === 'Escape') setSheet(false); }}>
+      <div className="otx-shead"><span className="otx-h">Preview</span>{devices}<button type="button" autoFocus aria-label="Close" onClick={() => setSheet(false)}>×</button></div>
+      {device === 'desktop' || wide ? <Fit device={device} url={url} big>{preview}</Fit> : preview}
+    </div>
+  ) : null;
   const side = beside && framed ? <aside className="otx-card otx-side" aria-label="Preview">{framed}</aside> : null;
   const cols = `otx-cols${device === 'desktop' ? ' is-desk' : ''}`;
 
@@ -270,7 +314,8 @@ export default function OrderTracking({ shop }) {
           </section>
           {side}
         </div>
-        {!beside && framed ? <div className="otx-gap">{framed}</div> : null}
+        {!beside && framed ? <div className="otx-gap otx-card otx-side">{framed}</div> : null}
+        {large}
       </div>
     );
   }
@@ -308,7 +353,7 @@ export default function OrderTracking({ shop }) {
               <>
                 <div className="otx-sec">
                   <span className="otx-h">Page link</span>
-                  {wide ? <span className="otx-url">{config.pageUrl.replace('https://', '')}</span> : null}
+                  {wide ? <span className="otx-url">{url}</span> : null}
                   <span className="otx-acts">
                     <button type="button" className="otx-btn" onClick={copyLink}>{copied ? 'Copied' : 'Copy'}</button>
                     <a className="otx-btn" href={`https://${shop}/admin/menus`} target="_blank" rel="noreferrer" onClick={copyLink}>Add to menu<Out /></a>
@@ -338,13 +383,7 @@ export default function OrderTracking({ shop }) {
         </div>
         {side}
       </div>
-      {!beside && sheet && preview ? (
-        <div className="otx-sheet" role="dialog" aria-modal="true" aria-label="Preview">
-          <div className="otx-shead"><span className="otx-h">Preview</span><button type="button" aria-label="Close" onClick={() => setSheet(false)}>×</button></div>
-          {devices}
-          {device === 'desktop' || wide ? <Fit device={device}>{preview}</Fit> : preview}
-        </div>
-      ) : null}
+      {large}
     </div>
   );
 }
@@ -404,18 +443,41 @@ const CSS = `
 .otx-day1{align-content:center;gap:24px}
 .otx-day1 h2{margin:0;font-size:24px;font-weight:650;line-height:1.3;letter-spacing:-.01em}
 .otx-day1 .otx-btn{height:40px;padding:0 22px;font-size:14px}
-.otx-side{padding:16px 20px 22px}
+.otx-side{overflow:hidden}
 @media(min-width:1000px){.otx-side{position:sticky;top:74px}.is-first .otx-side{position:static}}
-.otx-dev{display:flex;width:max-content;margin:0 auto 18px;padding:3px;border-radius:10px;background:#EBEBEB}
-.otx-dev button{height:30px;padding:0 16px;border:0;border-radius:7px;background:none;color:#616161;font-size:13px;font-weight:600;cursor:pointer}
-.otx-dev button[aria-pressed=true]{background:#fff;color:#303030;box-shadow:0 1px 2px rgba(0,0,0,.16)}
-.otx-dev button:focus-visible{outline:2px solid #005BD3;outline-offset:1px}
-.otx-fit{margin:6px auto;overflow:hidden;background:#fff}
-.otx-fit iframe{display:block;border:0;transform-origin:top left}
-.otx-fit.is-mobile{width:312px;height:clamp(420px,calc(100vh - 200px),640px);border-radius:30px;box-shadow:0 0 0 6px #16161A}
-.otx-fit.is-mobile iframe{width:390px;height:125%;transform:scale(.8)}
-.otx-fit.is-desktop{width:100%;height:calc(var(--s)*840px);border-radius:8px;box-shadow:0 0 0 1px #C9C9C9}
-.otx-fit.is-desktop iframe{width:1200px;height:840px;transform:scale(var(--s))}
+.otx-phead{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:9px 10px 9px 16px;border-bottom:1px solid #EBEBEB}
+.otx .otx-big{display:grid;place-items:center;justify-self:end;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:#616161;cursor:pointer}
+.otx .otx-big:hover{background:#F1F1F1;color:#303030}
+.otx-dev{display:flex;width:max-content;padding:3px;border-radius:10px;background:#EBEBEB}
+.otx .otx-dev button{width:auto;height:28px;padding:0 14px;border:0;border-radius:7px;background:none;color:#616161;font-size:13px;font-weight:600;line-height:1;cursor:pointer}
+.otx .otx-dev button[aria-pressed=true]{background:#fff;color:#303030;box-shadow:0 1px 2px rgba(0,0,0,.16)}
+.otx-dev button:focus-visible,.otx-big:focus-visible{outline:2px solid #005BD3;outline-offset:1px}
+.otx-side{background:#F4F5F7}
+.otx-side .otx-phead{background:#fff}
+.otx-fit{margin:18px 18px 22px}
+.otx-dvc{margin:0 auto}
+.otx-screen{overflow:hidden;background:#fff}
+.otx-screen iframe{display:block;border:0;transform-origin:top left}
+.otx-dvc.is-mobile{width:calc(var(--s)*414px);height:calc(var(--s)*868px)}
+.is-mobile .otx-body{position:relative;width:414px;height:868px;padding:12px;border-radius:62px;background:#0B0B0D;box-shadow:inset 0 0 0 2px #3C3D42,0 0 0 1px #1D1E21,0 26px 50px -14px rgba(16,24,40,.38),0 8px 18px rgba(16,24,40,.12);transform:scale(var(--s));transform-origin:top left}
+.is-mobile .otx-body::before{content:"";position:absolute;top:190px;left:-4px;width:4px;height:58px;border-radius:3px 0 0 3px;background:#1D1E21;box-shadow:0 74px 0 #1D1E21}
+.is-mobile .otx-body::after{content:"";position:absolute;bottom:20px;left:137px;width:140px;height:5px;border-radius:5px;background:#111;pointer-events:none}
+.is-mobile .otx-chrome{position:relative;display:flex;align-items:center;justify-content:space-between;height:52px;padding:4px 26px 0 40px;border-radius:50px 50px 0 0;background:#fff;color:#111}
+.is-mobile .otx-chrome b{font-size:17px;font-weight:650;letter-spacing:-.01em}
+.is-mobile .otx-chrome em{position:absolute;top:11px;left:135px;width:120px;height:34px;border-radius:20px;background:#0B0B0D}
+.is-mobile .otx-screen{height:792px;padding-bottom:22px;border-radius:0 0 50px 50px}
+.is-mobile .otx-screen iframe{width:390px;height:770px}
+.otx-dvc.is-desktop{width:calc(var(--s)*1024px);border-radius:10px;box-shadow:0 0 0 1px rgba(16,24,40,.12),0 22px 40px -14px rgba(16,24,40,.28),0 6px 14px rgba(16,24,40,.07)}
+.is-desktop .otx-body{overflow:hidden;border-radius:10px;background:#fff}
+.is-desktop .otx-chrome{display:flex;align-items:center;gap:6px;height:38px;padding:0 12px;border-bottom:1px solid #E1E3E6;background:#ECEEF1}
+.is-desktop .otx-chrome i{flex:none;width:9px;height:9px;border-radius:50%;background:#FF5F57}
+.is-desktop .otx-chrome i:nth-child(2){background:#FEBC2E}
+.is-desktop .otx-chrome i:nth-child(3){background:#28C840}
+.is-desktop .otx-chrome span{display:flex;align-items:center;justify-content:center;gap:5px;flex:1;min-width:0;height:24px;margin:0 27px 0 12px;padding:0 10px;border-radius:7px;background:#fff;color:#616161}
+.is-desktop .otx-chrome svg{flex:none}
+.is-desktop .otx-chrome b{overflow:hidden;font-size:11px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}
+.is-desktop .otx-screen{height:calc(var(--s)*700px)}
+.is-desktop .otx-screen iframe{width:1024px;height:700px;transform:scale(var(--s))}
 .otx-otop{padding:16px 20px 2px}
 .otx-tabs{display:flex;gap:22px;padding:0 20px;border-bottom:1px solid #EBEBEB;overflow-x:auto;scrollbar-width:none}
 .otx-tabs::-webkit-scrollbar{display:none}
@@ -443,7 +505,7 @@ const CSS = `
 .is-phone .otx-sec{padding:10px 16px}
 .is-phone .otx-bar{padding-left:16px}
 .is-phone .otx-bar .otx-err{flex-basis:100%;order:3;text-align:left}
-.is-phone .otx-dev button{height:36px}
+.is-phone .otx-dev button{height:34px}
 .is-phone .otx-look{display:grid;justify-content:stretch;gap:12px;padding:14px 16px}
 .is-phone .otx-radios{display:grid;gap:12px}
 .is-phone .otx-own{display:grid;justify-content:stretch;gap:12px}
@@ -458,11 +520,10 @@ const CSS = `
 .is-phone .otx-orders td{height:48px;padding-right:12px}
 .is-phone .otx-orders td:first-child{padding-left:16px}
 .is-phone .otx-orders td:last-child{padding-right:16px}
-.otx-sheet{position:fixed;inset:0;z-index:600;display:flex;flex-direction:column;background:#fff}
+.otx-sheet{position:fixed;inset:0;z-index:600;display:flex;flex-direction:column;overflow:auto;background:#F4F5F7}
 .otx-sheet>iframe{flex:1;width:100%;min-height:0;border:0}
-.otx-sheet .otx-dev{margin:10px auto}
-.otx-sheet .otx-fit{flex:none}
-.otx-sheet .otx-fit.is-desktop{width:calc(100% - 24px)}
-.otx-shead{display:flex;align-items:center;justify-content:space-between;padding:8px 6px 8px 16px;border-bottom:1px solid #E3E3E3}
-.otx-shead button{width:40px;height:40px;padding:0;border:0;background:none;font-size:24px;line-height:1;cursor:pointer}
+.otx-sheet .otx-fit{margin:24px}
+.is-phone .otx-sheet .otx-fit{margin:20px 12px}
+.otx-shead{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;background:#fff;padding:8px 6px 8px 16px;border-bottom:1px solid #E3E3E3}
+.otx-shead>button{justify-self:end;width:40px;height:40px;padding:0;border:0;background:none;font-size:24px;line-height:1;cursor:pointer}
 `;
