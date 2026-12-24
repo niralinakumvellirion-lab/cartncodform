@@ -17,11 +17,11 @@ const PLAN_CHIP_CLASS = {
   free: 'bg-[#EEF0F4] text-[#4A5060]',
 };
 
-function PlanChip({ plan }) {
+function PlanChip({ plan, name }) {
   const cls = PLAN_CHIP_CLASS[plan] ?? PLAN_CHIP_CLASS.free;
   return (
     <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${cls}`}>
-      {plan === 'pro' ? 'Pro' : 'Free'}
+      {name || plan}
     </span>
   );
 }
@@ -423,7 +423,7 @@ function OverviewTab({ store }) {
             <span title={fmtDate(store.installedAt)}>{relativeTime(store.installedAt)}</span>
           </DetailRow>
           <DetailRow label="Plan">
-            <span className="capitalize">{store.plan}</span>
+            <span>{store.planName || store.plan}</span>
             {store.subscriptionStatus && (
               <span className="ml-2 text-[#5A6070]">({store.subscriptionStatus})</span>
             )}
@@ -883,7 +883,7 @@ export default function StoreDetail({ shopDomain }) {
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-1">
             <h1 className="text-2xl font-extrabold text-[#171A22]">{store.shopName || shopDomain}</h1>
-            <PlanChip plan={store.plan} />
+            <PlanChip plan={store.plan} name={store.planName} />
             <StatusDot status={storeStatus} />
           </div>
           <p className="text-sm text-[#5A6070]" style={{ fontFamily: '"JetBrains Mono", monospace' }}>

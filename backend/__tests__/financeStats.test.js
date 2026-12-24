@@ -609,6 +609,28 @@ describe('plan tiers — summary', () => {
     expect(r.priceUsd).toBe(PLAN_PRICE);
   });
 
+  test('phase 161: All-in-one counts $21.50; subscriptions on the old plans keep their old price', () => {
+    const stores = [
+      store({ shopDomain: 'new1.myshopify.com', plan: 'pro', planTier: 'all-in-one' }),
+      store({ shopDomain: 'new2.myshopify.com', plan: 'pro', planTier: 'all-in-one' }), // in trial
+      store({ shopDomain: 'g.myshopify.com', plan: 'pro', planTier: 'growth' }),
+      store({ shopDomain: 'old.myshopify.com', plan: 'pro' }),                          // the original $10 plan
+      store({ shopDomain: 'none.myshopify.com', plan: 'free' }),                        // subscription ended
+    ];
+    const events = [
+      event({ shopDomain: 'new1.myshopify.com', planTier: 'all-in-one', trialEndsAt: past }),
+      event({ shopDomain: 'new2.myshopify.com', planTier: 'all-in-one', trialEndsAt: future }),
+      event({ shopDomain: 'g.myshopify.com', planTier: 'growth', trialEndsAt: past }),
+      event({ shopDomain: 'old.myshopify.com', trialEndsAt: past }),
+      event({ shopDomain: 'none.myshopify.com', planTier: 'all-in-one', trialEndsAt: past, occurredAt: new Date(NOW.getTime() - 40 * MS) }),
+      event({ shopDomain: 'none.myshopify.com', eventType: 'ended', fromPlan: 'pro', toPlan: 'free', shopifyStatus: 'CANCELLED', occurredAt: past }),
+    ];
+    const r = computeSummary({ stores, events, now: NOW });
+    expect(r.estimatedMrrUsd).toBe(56.49); // 21.50 + 24.99 + 10
+    expect(r.trialPipelineUsd).toBe(21.5);
+    expect(r.counts).toMatchObject({ paying: 3, trial: 1, lapsed30: 1 });
+  });
+
   test('estimatedMrrUsd is rounded to cents', () => {
     const stores = [1, 2, 3].map(i => store({ shopDomain: 's' + i + '.myshopify.com', plan: 'pro', planTier: 'starter' }));
     const events = [1, 2, 3].map(i => event({ shopDomain: 's' + i + '.myshopify.com', planTier: 'starter', trialEndsAt: past }));

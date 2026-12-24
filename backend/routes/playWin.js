@@ -1,6 +1,6 @@
 const express = require('express');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
-const { PLANS, tierOf } = require('../utils/plans');
+const { planOf, offeredPlan } = require('../utils/plans');
 const { managedPricingUrl } = require('../utils/billing');
 const { getSettings, saveSettings, sanitizeSettings, gameAllowed, gameStats, gameReport, ITEMS, MAX_SCORE, PERCENT_MAX } = require('../utils/playWin');
 
@@ -12,13 +12,14 @@ async function payload(store) {
     settings,
     stats,
     allowed: gameAllowed(store),
-    planName: PLANS[tierOf(store)].name,
+    planName: planOf(store).name,
+    upgradePlanName: offeredPlan().name,
     upgradeUrl: managedPricingUrl(store.shopDomain),
     limits: { items: ITEMS, maxScore: MAX_SCORE, maxPercent: PERCENT_MAX },
   };
 }
 
-/** GET /api/play-win/:shopDomain -> { settings, stats, allowed, planName, upgradeUrl, limits } */
+/** GET /api/play-win/:shopDomain -> { settings, stats, allowed, planName, upgradePlanName, upgradeUrl, limits } */
 router.get('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
   try {
     return res.json(await payload(req.store));
@@ -38,12 +39,12 @@ router.get('/:shopDomain/report', requireAuth, requireStoreOwner, async (req, re
   }
 });
 
-/** PUT /api/play-win/:shopDomain  body: the full settings form. Turning it on needs Starter or above. */
+/** PUT /api/play-win/:shopDomain  body: the full settings form. Turning it on needs a plan that includes it. */
 router.put('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
   const checked = sanitizeSettings(req.body);
   if (!checked.ok) return res.status(400).json({ error: checked.error });
   if (checked.settings.enabled && !gameAllowed(req.store)) {
-    return res.status(402).json({ error: 'Play & win is included in the Starter plan and above.', code: 'PLAN_FEATURE' });
+    return res.status(402).json({ error: `Play & win is included in the ${offeredPlan().name} plan.`, code: 'PLAN_FEATURE' });
   }
   try {
     await saveSettings(req.store.shopDomain, checked.settings);

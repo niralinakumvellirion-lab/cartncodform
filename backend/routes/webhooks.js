@@ -12,7 +12,8 @@ const { computeSignalsForProfile } = require('../services/signalEngine');
 const Profile = require('../models/Profile');
 const ScheduledJob = require('../models/ScheduledJob');
 const { recordSubscriptionEvent } = require('../utils/subscriptionEvents');
-const { tierFromSubscriptionName } = require('../utils/plans');
+const { tierFromSubscription } = require('../utils/plans');
+const { syncCodButton } = require('../utils/subscriptionSync');
 const { recordPrepaidUse } = require('../utils/prepaidOffer');
 const PrepaidCode = require('../models/PrepaidCode');
 const { recordGameCodeUse } = require('../utils/playWin');
@@ -507,6 +508,9 @@ async function handleOrderWebhook(req, res) {
   }
 }
 
+// Shopify's words for a subscription that ran and is over. PENDING and DECLINED were never approved.
+const SUBSCRIPTION_ENDED = new Set(['CANCELLED', 'EXPIRED', 'FROZEN']);
+
 /**
  * app_subscriptions/update — fires when a subscription changes
  * status (active, cancelled, frozen, expired, declined).
@@ -527,16 +531,21 @@ async function handleAppSubscriptionUpdate(req, res) {
 
     console.log(`[billing] app_subscriptions/update for ${shopDomain}: status=${status}`);
 
-    const isActive = status === 'ACTIVE' || status === 'active';
+    const state = String(status || '').toUpperCase();
+    const isActive = state === 'ACTIVE';
 
     // Read current plan before update so we can record fromPlan accurately.
     let fromPlan = null;
     let currentSubId = null;
     let uninstalled = false;
+    let noFreePlan = false;
+    let wasOff = false;
     try {
-      const current = await Store.findOne({ shopDomain }, { plan: 1, subscriptionId: 1, subscriptionStatus: 1, uninstalledAt: 1 }).lean();
+      const current = await Store.findOne({ shopDomain }, { plan: 1, subscriptionId: 1, subscriptionStatus: 1, uninstalledAt: 1, noFreePlan: 1, noPlanSince: 1 }).lean();
       fromPlan = current?.plan ?? null;
       currentSubId = current?.subscriptionId || null;
+      noFreePlan = current?.noFreePlan === true;
+      wasOff = !!current?.noPlanSince;
       uninstalled = !!current && (current.subscriptionStatus === 'uninstalled' || !!current.uninstalledAt);
     } catch { /* non-fatal */ }
 
@@ -562,29 +571,49 @@ async function handleAppSubscriptionUpdate(req, res) {
       return res.status(200).json({ received: true });
     }
 
-    const planTier = isActive ? tierFromSubscriptionName(subscription.name) : null;
+    // A subscription that was never approved ends nothing.
+    if (!isActive && !SUBSCRIPTION_ENDED.has(state)) return res.status(200).json({ received: true });
+
+    // A paid store whose current subscription id we don't know (its plan came from the Partner API): this may be
+    // an older one. Ask Shopify at the next poller tick instead of ending a plan that may be paid.
+    if (!isActive && fromPlan === 'pro' && !currentSubId) {
+      await Store.updateOne({ shopDomain }, { planCheckedAt: null });
+      return res.status(200).json({ received: true });
+    }
+
+    const price = subscription.currency && subscription.currency !== 'USD' ? null : subscription.price;
+    const planTier = isActive ? tierFromSubscription({ names: [subscription.plan_handle, subscription.name], price }) : null;
+    const isPaid = isActive && planTier !== 'free';
+    // Phase 161: a paid plan that ended, or Shopify's $0 plan on a store that can't have Free = no plan.
+    const off = isPaid ? false : noFreePlan || (!isActive && fromPlan === 'pro');
     await Store.findOneAndUpdate(
       { shopDomain },
       {
-        plan: isActive ? 'pro' : 'free',
-        planTier,
+        plan: isPaid ? 'pro' : 'free',
+        planTier: isPaid ? planTier : null,
         subscriptionId: subId,
         subscriptionStatus: status || null,
         planUpdatedAt: new Date(),
+        noPlanSince: off ? new Date() : null,
+        ...(off ? { noFreePlan: true } : {}),
       }
     );
+    if (off !== wasOff && (wasOff || fromPlan === 'pro')) syncCodButton(shopDomain);
 
-    console.log(`[billing] Store ${shopDomain} plan updated to: ${isActive ? 'pro' : 'free'}`);
+    console.log(`[billing] Store ${shopDomain} plan updated to: ${isPaid ? planTier : off ? 'none' : 'free'}`);
 
-    await recordSubscriptionEvent({
-      shopDomain,
-      eventType:     isActive ? 'activated' : 'ended',
-      fromPlan,
-      toPlan:        isActive ? 'pro' : 'free',
-      shopifyStatus: status || null,
-      planTier,
-      source:        'webhook',
-    });
+    // Starting Shopify's $0 plan is no sale; for a paid store it is the end of its paid plan.
+    if (isPaid || !isActive || fromPlan === 'pro') {
+      await recordSubscriptionEvent({
+        shopDomain,
+        eventType:     isPaid ? 'activated' : 'ended',
+        fromPlan,
+        toPlan:        isPaid ? 'pro' : 'free',
+        shopifyStatus: status || null,
+        planTier:      isPaid ? planTier : null,
+        source:        'webhook',
+      });
+    }
 
     return res.status(200).json({ received: true });
   } catch (err) {

@@ -71,7 +71,7 @@ export default function CodHome({ shop }) {
         setRowMsg({ row, ok: false, text: (err && err.message) || 'Could not save. Please try again.' });
       });
   }
-  // Loaded once: tells the row whether the offer is locked (Free plan), and is handed to the offer page itself.
+  // Loaded once: tells the row whether the offer is locked (old Free plan), and is handed to the offer page itself.
   const [offer, setOffer] = useState(null);
 
   function loadOffer() {
@@ -167,7 +167,7 @@ export default function CodHome({ shop }) {
   const s = offer && offer.settings;
   const offerOn = !!(s && s.enabled && !locked);
   const offerSummary = locked
-    ? `Included in the ${offer.upgradePlan ? offer.upgradePlan.name : 'paid'} plan and above`
+    ? `Included in the ${offer.upgradePlan ? offer.upgradePlan.name : 'All-in-one'} plan`
     : !s ? 'Loading…'
       : !s.enabled ? 'Off · give shoppers a discount for paying online'
         : `On · ${s.discountType === 'fixed' ? `${fmt(Number(s.value) || 0)} off` : `${s.value}% off`} when they pay online`;
@@ -181,7 +181,7 @@ export default function CodHome({ shop }) {
       : `On · ${actionLabel(fs.action)} · ${flaggedCount} flagged ${flaggedCount === 1 ? 'phone' : 'phones'}`;
   const partialLocked = !!(partial && partial.allowed === false);
   const partialSummary = partialLocked
-    ? `Included in the ${partial.upgradePlanName || 'paid'} plan and above`
+    ? `Included in the ${partial.upgradePlanName || 'All-in-one'} plan`
     : !ps ? 'Loading…'
       : !ps.enabled ? 'Off · shoppers pay a small advance online, the rest in cash'
         : `On · ${ps.advanceType === 'percent' ? `${ps.value}% of the order` : fmt(Number(ps.value) || 0)} paid at checkout${ps.mustAbove > 0 ? ` · a must above ${fmt(ps.mustAbove)}` : ''}`;
@@ -195,7 +195,7 @@ export default function CodHome({ shop }) {
   const otpLive = !!(os && os.enabled && otpInfo.channel !== null);
   const otpWhen = os ? (os.mode === 'all' ? 'all COD orders' : `orders of ${fmt(Number(os.above) || 0)} and above`) : '';
   const otpSummary = otpLocked
-    ? `Included in the ${otpInfo.upgradePlanName || 'paid'} plan and above`
+    ? `Included in the ${otpInfo.upgradePlanName || 'All-in-one'} plan`
     : !os ? 'Loading…'
       : !os.enabled ? 'Off · shoppers verify their phone, and their address fills in next time'
         : !otpLive ? `Not live yet · ${otpWhen}`
@@ -298,7 +298,7 @@ export default function CodHome({ shop }) {
             <span className="cod-rowcopy">
               <span className="cod-rowtitle">
                 Prepaid offer
-                {locked ? <span className="cod-lock">{offer.upgradePlan ? offer.upgradePlan.name : 'Paid'} plan</span>
+                {locked ? <span className="cod-lock">{offer.upgradePlan ? offer.upgradePlan.name : 'All-in-one'} plan</span>
                   : offerOn ? <span className="cod-badge">On</span> : null}
               </span>
               <span className="cod-rowsummary">{offerSummary}</span>
@@ -319,7 +319,7 @@ export default function CodHome({ shop }) {
             <span className="cod-rowcopy">
               <span className="cod-rowtitle">
                 Partial COD
-                {partialLocked ? <span className="cod-lock">{partial.upgradePlanName || 'Paid'} plan</span>
+                {partialLocked ? <span className="cod-lock">{partial.upgradePlanName || 'All-in-one'} plan</span>
                   : ps && ps.enabled ? <span className="cod-badge">On</span> : null}
               </span>
               <span className="cod-rowsummary">{partialSummary}</span>
@@ -340,7 +340,7 @@ export default function CodHome({ shop }) {
             <span className="cod-rowcopy">
               <span className="cod-rowtitle">
                 Phone OTP &amp; saved address
-                {otpLocked ? <span className="cod-lock">{otpInfo.upgradePlanName || 'Paid'} plan</span>
+                {otpLocked ? <span className="cod-lock">{otpInfo.upgradePlanName || 'All-in-one'} plan</span>
                   : otpLive ? <span className="cod-badge">On</span> : null}
               </span>
               <span className="cod-rowsummary">{otpSummary}</span>

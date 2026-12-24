@@ -498,7 +498,7 @@ describe('webhooks: app_subscriptions/update → CANCELLED/FROZEN → "ended"', 
   beforeEach(setupWebhookMocks);
 
   test('CANCELLED: records "ended" event and plan set to free', async () => {
-    Store.findOne.mockReturnValue({ lean: () => Promise.resolve({ plan: 'pro' }) });
+    Store.findOne.mockReturnValue({ lean: () => Promise.resolve({ plan: 'pro', subscriptionId: 'gid://shopify/AppSubscription/1' }) });
 
     await postWebhook('app-subscription', 'app_subscriptions/update', {
       app_subscription: { admin_graphql_api_id: 'gid://shopify/AppSubscription/1', status: 'CANCELLED' },

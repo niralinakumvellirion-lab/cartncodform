@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { apiGet, apiSend } from '../../../lib/api';
+import { Fragment, useState, useEffect, useCallback, useRef } from 'react';
+import { apiGet } from '../../../lib/api';
 import PlanChooser from './PlanChooser';
 import { tierFromHandle } from '../screens/Plans';
 import { CurrencyContext } from './money';
@@ -27,53 +27,63 @@ export function limitMessage(planName, reached) {
   return `You have reached a limit of the ${planName || 'current'} plan: ${list}.`;
 }
 
-// Right after an install or reinstall the merchant first chooses a plan ("Choose your plan": Free, or a
-// paid plan with its free trial on Shopify's plan page). After that the app is never blocked: no
-// subscription = Free plan with limits, and a banner shows while a limit is reached. Fails open: on any
-// error the app shows. While the check runs (at most CHECK_TIMEOUT_MS) the page loads but stays hidden, so
-// a new install never flashes the dashboard before "Choose your plan".
+// Phase 161: a store without a plan (new install, or its subscription ended) sees the plan screen instead of the
+// app until Shopify confirms the plan. The server decides (needsPlanChoice); stores from before that phase and
+// early access stores are never asked. Fails open: on any error the app shows, and the server still refuses. While
+// the check runs (at most CHECK_TIMEOUT_MS) the page loads but stays hidden, so it never flashes before the plan
+// screen.
 export const CHECK_TIMEOUT_MS = 3000;
+// Back from Shopify's plan page: how often to ask again while Shopify does not show the new plan yet.
+export const CONFIRM_EVERY_MS = 2500;
+export const CONFIRM_TRIES = 8;
 
 const usageUrl = (shop, refresh) => `/api/billing/${encodeURIComponent(shop)}/usage${refresh ? '?refresh=1' : ''}`;
-// "Your <plan> plan is active." for the plan Shopify confirmed (the $0 Free plan included), or null.
-function confirmation(u) {
-  if (!u || !u.tier) return null;
-  const plan = u.plan || {};
-  const name = plan.name || (u.tier === 'free' ? 'Free' : 'paid');
-  if (u.tier !== 'free') return { name, detail: 'Thanks! The new limits apply now.' };
-  const cod = plan.limits && plan.limits.codOrders;
-  return { name, detail: cod ? `It includes ${cod} COD orders a month.` : 'You can upgrade at any time from Plans.' };
-}
+const planName = (u) => (u && u.tier && u.plan && u.plan.name) || '';
+const chooserFor = (u) => ({ offer: u.offer, trialDays: u.trialDays, upgradeUrl: u.upgradeUrl });
+const onPlansPage = () => typeof window !== 'undefined' && window.location.pathname.startsWith('/admin/plans');
 
-// plan_handle in the URL when Shopify sends the merchant back from its plan page, or ''.
-function returnedHandle() {
-  if (typeof window === 'undefined') return '';
-  return new URLSearchParams(window.location.search).get('plan_handle') || '';
+/** The merchant just came back from Shopify's plan page (its welcome link). */
+function backFromShopify() {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return params.has('plan_handle') || params.has('charge_id');
 }
+/** ... with a paid plan, as far as the link says. */
+const boughtPlan = () => backFromShopify()
+  && tierFromHandle(new URLSearchParams(window.location.search).get('plan_handle')) !== 'free';
 
 export default function PlanGate({ children }) {
   const [checking, setChecking] = useState(true);
+  // The page is not loaded yet: back from Shopify it waits for the plan check, or its own calls would be refused.
+  const [waiting, setWaiting] = useState(true);
   const [notice, setNotice] = useState('');
   const [chooser, setChooser] = useState(null);
+  const [confirming, setConfirming] = useState(false);
   const [plansHref, setPlansHref] = useState('/admin/plans');
-  // The plan just confirmed with Shopify ({ name, detail }: "Your Starter plan is active."), or null.
-  const [activated, setActivated] = useState(null);
+  const [activated, setActivated] = useState(''); // name of the plan just confirmed with Shopify
+  const [epoch, setEpoch] = useState(0); // a new number loads the page again
   const recheckRef = useRef(null);
+  const checkingRef = useRef(true);
+  const refusedRef = useRef(false); // the server refused a call of the page (402 PLAN_REQUIRED)
   // The store currency for money on every admin screen (null = not known yet → INR).
   const [currency, setCurrency] = useState(null);
 
-  // While "Choose your plan" shows: ask Shopify again (the merchant may have approved a plan on Shopify's
-  // page and come back to this screen). Any plan Shopify confirms (Free included) closes the chooser.
-  // -> true when the chooser was closed.
+  /** Ask Shopify again. -> true when the store has a plan (the plan screen closes). */
   const recheck = useCallback(() => {
     const shop = currentShop();
     if (!shop) return Promise.resolve(false);
     if (recheckRef.current) return recheckRef.current;
     const p = apiGet(usageUrl(shop, true))
       .then((u) => {
-        if (!u || u.needsPlanChoice !== false) return false;
+        if (!u) return false;
+        if (u.needsPlanChoice === true && u.offer) {
+          setChooser(chooserFor(u));
+          return false;
+        }
         setChooser(null);
-        setActivated(confirmation(u));
+        setConfirming(false);
+        setEpoch((n) => n + 1);
+        if (!onPlansPage()) setActivated(planName(u));
         return true;
       })
       .catch(() => false)
@@ -82,8 +92,11 @@ export default function PlanGate({ children }) {
     return p;
   }, []);
 
+  const choosing = !!chooser;
+
+  // The plan screen shows: look again when the merchant comes back to it.
   useEffect(() => {
-    if (!chooser || typeof window === 'undefined') return undefined;
+    if (!choosing) return undefined;
     const onShow = () => { if (document.visibilityState !== 'hidden') recheck(); };
     window.addEventListener('pageshow', onShow);
     window.addEventListener('focus', onShow);
@@ -93,95 +106,93 @@ export default function PlanGate({ children }) {
       window.removeEventListener('focus', onShow);
       document.removeEventListener('visibilitychange', onShow);
     };
-  }, [chooser, recheck]);
+  }, [choosing, recheck]);
+
+  // ... and a few times by itself when they just started the plan and Shopify does not show it yet.
+  useEffect(() => {
+    if (!choosing || !confirming) return undefined;
+    let tries = 0;
+    const timer = setInterval(() => {
+      tries += 1;
+      if (tries >= CONFIRM_TRIES) { clearInterval(timer); setConfirming(false); }
+      recheck();
+    }, CONFIRM_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [choosing, confirming, recheck]);
+
+  // The server refused a call because the store has no plan: the plan ended while the app was open.
+  useEffect(() => {
+    const onRefused = () => {
+      if (checkingRef.current) refusedRef.current = true; // the first check is still running and decides
+      else recheck();
+    };
+    window.addEventListener('ccf:plan-required', onRefused);
+    return () => window.removeEventListener('ccf:plan-required', onRefused);
+  }, [recheck]);
 
   useEffect(() => {
     let cancelled = false;
-    const done = () => { if (!cancelled) setChecking(false); };
+    const done = () => {
+      if (cancelled) return;
+      setChecking(false);
+      setWaiting(false);
+    };
     const shop = currentShop();
-    if (typeof window !== 'undefined') {
-      setPlansHref(`/admin/plans${window.location.search || ''}`);
-      // The Plans page is where a plan is chosen (and where Shopify sends the merchant back).
-      if (window.location.pathname.startsWith('/admin/plans')) { done(); return undefined; }
-    }
-    if (!shop) { done(); return undefined; }
+    setPlansHref(`/admin/plans${window.location.search || ''}`);
+    if (!shop) { checkingRef.current = false; done(); return undefined; }
     const timer = setTimeout(done, CHECK_TIMEOUT_MS);
     // Back from Shopify's plan page (welcome link): confirm the new plan with Shopify right away.
-    const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-    const back = !!params && (params.has('plan_handle') || params.has('charge_id'));
+    const back = backFromShopify();
+    if (!back) setWaiting(false);
     apiGet(usageUrl(shop, back))
       .then((u) => {
-        if (cancelled || !u) return undefined;
+        if (cancelled || !u) return;
         if (typeof u.currency === 'string') setCurrency(u.currency);
-        if (u.needsPlanChoice === true && Array.isArray(u.plans) && u.plans.length) {
-          // Back from Shopify after approving its $0 Free plan, which Shopify may not list as a
-          // subscription: record Free as the choice (unlocks nothing) instead of asking again.
-          if (tierFromHandle(returnedHandle()) === 'free') {
-            return apiSend(`/api/billing/${encodeURIComponent(shop)}/choose-free`, 'POST', {})
-              .then(() => { if (!cancelled) setActivated(confirmation({ ...u, tier: 'free' })); })
-              .catch(() => { if (!cancelled) setChooser({ shop, plans: u.plans, trialDays: u.trialDays, upgradeUrl: u.upgradeUrl }); });
-          }
-          setChooser({ shop, plans: u.plans, trialDays: u.trialDays, upgradeUrl: u.upgradeUrl });
-          return undefined;
+        if (u.needsPlanChoice === true && u.offer) {
+          setConfirming(boughtPlan());
+          setChooser(chooserFor(u));
+          return;
         }
-        // Back from Shopify's plan page: confirm the plan it shows.
-        if (back) setActivated(confirmation(u));
+        if (refusedRef.current) setEpoch((n) => n + 1);
+        if (onPlansPage()) return; // the Plans page shows the plan and its limits itself
+        if (back) setActivated(planName(u));
         if (Array.isArray(u.reached)) setNotice(limitMessage(u.plan && u.plan.name, u.reached));
-        return undefined;
       })
       .catch(() => {})
-      .finally(() => { clearTimeout(timer); done(); });
+      .finally(() => { clearTimeout(timer); checkingRef.current = false; done(); });
     return () => { cancelled = true; clearTimeout(timer); };
   }, []);
 
-  if (chooser) {
-    return <PlanChooser {...chooser} onChosen={() => setChooser(null)} onCheckAgain={recheck} />;
-  }
+  if (chooser) return <PlanChooser {...chooser} confirming={confirming} />;
 
   return (
     <CurrencyContext.Provider value={currency}>
       {activated ? (
-        <div role="status" style={ui.ok}>
-          <span><strong>Your {activated.name} plan is active.</strong> {activated.detail}</span>
-          <button type="button" onClick={() => setActivated(null)} aria-label="Dismiss" style={ui.close}>×</button>
+        <div role="status" style={{ ...ui.bar, ...ui.ok }}>
+          <strong>Your {activated} plan is active.</strong>
+          <button type="button" onClick={() => setActivated('')} aria-label="Dismiss" style={ui.close}>×</button>
         </div>
       ) : null}
       {notice ? (
-        <div
-          role="status"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-            flexWrap: 'wrap',
-            background: '#FFF5EA',
-            borderBottom: '1px solid #FFD79D',
-            color: '#4A2C00',
-            padding: '10px 20px',
-            fontSize: '14px',
-            lineHeight: 1.5,
-            fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-          }}
-        >
+        <div role="status" style={{ ...ui.bar, ...ui.warn }}>
           <span>{notice}</span>
-          <a href={plansHref} style={{ color: '#005BD3', fontWeight: 700, textDecoration: 'none' }}>
-            See plans
-          </a>
+          <a href={plansHref} style={ui.link}>See plan</a>
         </div>
       ) : null}
       <div aria-busy={checking || undefined} style={checking ? { visibility: 'hidden' } : undefined}>
-        {children}
+        {waiting ? null : <Fragment key={epoch}>{children}</Fragment>}
       </div>
     </CurrencyContext.Provider>
   );
 }
 
 const ui = {
-  ok: {
-    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
-    background: '#ECFDF3', borderBottom: '1px solid #ABEFC6', color: '#054F31', padding: '10px 20px',
+  bar: {
+    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '10px 20px',
     fontSize: '14px', lineHeight: 1.5, fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   },
+  ok: { background: '#ECFDF3', borderBottom: '1px solid #ABEFC6', color: '#054F31' },
+  warn: { background: '#FFF5EA', borderBottom: '1px solid #FFD79D', color: '#4A2C00', flexWrap: 'wrap' },
+  link: { color: '#005BD3', fontWeight: 700, textDecoration: 'none' },
   close: { background: 'none', border: 'none', color: '#054F31', fontSize: '18px', lineHeight: 1, cursor: 'pointer', padding: '0 4px' },
 };

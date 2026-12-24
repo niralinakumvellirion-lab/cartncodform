@@ -641,7 +641,7 @@ router.get('/cod-form', async (req, res) => {
     if (/^[A-Z]{3}$/.test(code || '')) currency = code;
   } catch (_) { /* INR */ }
 
-  // "Pay online and save" offer (Starter plan and above, when the merchant turned it on).
+  // "Pay online and save" offer (when the plan has it and the merchant turned it on).
   let prepaidBoot = null;
   try {
     const ppStore = await Store.findOne({ shopDomain: shop }).select(PLAN_FIELDS).lean();

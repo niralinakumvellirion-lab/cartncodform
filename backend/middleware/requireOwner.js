@@ -3,6 +3,8 @@ const Store = require('../models/Store');
 const { bootstrapStore } = require('../utils/bootstrapStore');
 const { appForClientId, betaAppForShop } = require('../utils/appCredentials');
 const { LOCK_REASON, syncBetaStoreForShop } = require('../utils/betaAccess');
+const { PLAN_FIELDS, hasNoPlan } = require('../utils/plans');
+const { PLAN_REQUIRED_BODY } = require('../utils/planAccess');
 
 // 403 body for a paused store. A beta store paused for payment says so (admin shows "payment due").
 function suspendedBody(store) {
@@ -113,11 +115,11 @@ function requireAuth(req, res, next) {
  * Loads the Store for that shop and asserts the token's shop matches the
  * shop named in the request path (IDOR protection). Attaches the loaded
  * store to req.store for downstream handlers to reuse.
- * Also blocks suspended stores — merchants see a 403 with code STORE_SUSPENDED.
+ * Also blocks suspended stores — merchants see a 403 with code STORE_SUSPENDED — and stores that Shopify confirmed
+ * have no plan (phase 161): 402 with code PLAN_REQUIRED, and the admin shows the plan screen. anyPlan: no plan
+ * check, for the billing and account-deletion routes.
  */
-// No plan check here: every installed store has at least the Free plan, whose limits are enforced where
-// the usage happens (utils/planUsage.js). A valid session token means the app is installed.
-function makeStoreOwner() {
+function makeStoreOwner({ anyPlan = false } = {}) {
   return async function storeOwner(req, res, next) {
     try {
       let store = await Store.findOne({ shopDomain: req.shopDomain });
@@ -154,6 +156,7 @@ function makeStoreOwner() {
       if (store.suspended) {
         return res.status(403).json(suspendedBody(store));
       }
+      if (!anyPlan && hasNoPlan(store)) return res.status(402).json(PLAN_REQUIRED_BODY);
 
       req.store = store;
       next();
@@ -165,23 +168,23 @@ function makeStoreOwner() {
 }
 
 const requireStoreOwner = makeStoreOwner();
-// Kept as a separate name for the billing and account-deletion routes; identical since the Free plan.
-const requireStoreOwnerAnyPlan = requireStoreOwner;
+const requireStoreOwnerAnyPlan = makeStoreOwner({ anyPlan: true });
 
 /**
  * For routes that use requireAuth only (no requireStoreOwner / no :shopDomain
- * param), load the store by req.shopDomain and block if suspended.
+ * param), load the store by req.shopDomain and block if suspended or without a plan.
  * Must run after requireAuth.
  */
 async function requireNotSuspended(req, res, next) {
   try {
     const store = await Store.findOne(
       { shopDomain: req.shopDomain },
-      'suspended suspendedReason'
+      `suspended suspendedReason ${PLAN_FIELDS}`
     ).lean();
     if (store && store.suspended) {
       return res.status(403).json(suspendedBody(store));
     }
+    if (hasNoPlan(store)) return res.status(402).json(PLAN_REQUIRED_BODY);
     next();
   } catch (err) {
     console.error('[auth] requireNotSuspended error:', err.message);
@@ -199,7 +202,7 @@ function requirePaidPlan(req, res, next) {
   }
   if (req.store.plan !== 'pro') {
     return res.status(402).json({
-      error: 'This feature requires the Pro plan',
+      error: 'This feature requires the All-in-one plan',
       upgradeRequired: true,
     });
   }

@@ -103,7 +103,7 @@ async function saveSettings(shopDomain, settings) {
   return getSettings(shopDomain);
 }
 
-/** The offer is part of Starter and above (utils/plans.js). */
+/** Whether the store's plan has the offer (utils/plans.js). */
 function offerAllowed(store) {
   return PLANS[tierOf(store)].prepaidOffer === true;
 }

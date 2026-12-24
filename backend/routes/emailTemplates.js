@@ -595,7 +595,7 @@ router.post('/:id/broadcast', requireAuth, requireNotSuspended, async (req, res)
     }
     if (total > BROADCAST_CAP) {
       return res.status(400).json({
-        error: `Segment has ${total} recipients; Resend free tier allows ~${BROADCAST_CAP}/day. Narrow your segment or upgrade Resend.`,
+        error: `${total} customers match, and up to ${BROADCAST_CAP} emails can go out at once. Narrow your segment.`,
         recipientCount: total,
       });
     }

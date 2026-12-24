@@ -1,34 +1,30 @@
 /**
- * Plans screen: current plan, usage bars, four plan cards; every plan button opens Shopify's plan page.
- * Mocks: __mocks__/api.js (apiGet), window.open.
+ * Plans screen (phase 161): the store's plan, its usage, and one button. The app sells one plan, All-in-one; a
+ * store on an older plan also sees that one. Mocks: __mocks__/api.js (apiGet), window.open.
  */
 import React from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import { apiGet, apiSend } from '../../../lib/api';
-import Plans, { planFeatures, priceLabel, tierFromHandle, POPPINS_HREF } from '../app/admin/screens/Plans';
+import { apiGet } from '../../../lib/api';
+import Plans, { planFeatures, priceLabel, tierFromHandle } from '../app/admin/screens/Plans';
 
 const SHOP = 'plans.myshopify.com';
-const UPGRADE = 'https://admin.shopify.com/store/plans/charges/cartncod-form/pricing_plans';
+const MANAGE = 'https://admin.shopify.com/store/plans/charges/cartncod-form/pricing_plans';
 
-const PLANS = [
-  { id: 'free', name: 'Free', price: 0, limits: { codOrders: 50, subscribers: 500, messages: 500 }, aiCopy: false, prioritySupport: false },
-  { id: 'starter', name: 'Starter', price: 9.99, limits: { codOrders: 500, subscribers: 5000, messages: 5000 }, aiCopy: false, prioritySupport: false },
-  { id: 'growth', name: 'Growth', price: 24.99, limits: { codOrders: null, subscribers: 25000, messages: 25000 }, aiCopy: true, prioritySupport: false },
-  { id: 'pro', name: 'Pro', price: 49, limits: { codOrders: null, subscribers: null, messages: null }, aiCopy: true, prioritySupport: true },
-];
+const ALL_IN_ONE = { id: 'all-in-one', name: 'All-in-one', price: 21.5, limits: { codOrders: null, subscribers: null, messages: null, emails: 10000 }, aiCopy: true, prepaidOffer: true, prioritySupport: true };
+const FREE = { id: 'free', name: 'Free', price: 0, limits: { codOrders: 50, subscribers: 500, messages: 500 } };
+const GROWTH = { id: 'growth', name: 'Growth', price: 24.99, limits: { codOrders: null, subscribers: 25000, messages: 25000 } };
+const UNLIMITED = { codOrders: { used: 1240, limit: null }, subscribers: { used: 900, limit: null }, messages: { used: 2100, limit: null }, emails: { used: 1860, limit: 10000 } };
 
-function reply(over = {}) {
-  return {
-    tier: 'free',
-    plan: PLANS[0],
-    usage: { codOrders: { used: 12, limit: 50 }, subscribers: { used: 40, limit: 500 }, messages: { used: 0, limit: 500 } },
-    reached: [],
-    resetsAt: '2026-12-01T00:00:00.000Z',
-    plans: PLANS,
-    upgradeUrl: UPGRADE,
-    ...over,
-  };
-}
+const reply = (over = {}) => ({
+  tier: 'all-in-one', plan: ALL_IN_ONE, usage: UNLIMITED, reached: [], resetsAt: '2027-01-01T00:00:00.000Z',
+  offer: ALL_IN_ONE, trialDays: 0, needsPlanChoice: false, upgradeUrl: MANAGE, ...over,
+});
+const free = (over = {}) => reply({
+  tier: 'free', plan: FREE, trialDays: 30,
+  usage: { codOrders: { used: 12, limit: 50 }, subscribers: { used: 40, limit: 500 }, messages: { used: 0, limit: 500 } }, ...over,
+});
+const early = (over = {}) => reply({ tier: 'pro', earlyAccess: true, plan: { id: 'pro', name: 'Early access', price: null }, offer: null, upgradeUrl: null, ...over });
+const buttons = () => screen.getAllByRole('button').map((b) => b.textContent);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -36,183 +32,124 @@ beforeEach(() => {
   window.history.pushState({}, '', `/admin/plans?shop=${SHOP}`);
 });
 
-describe('Plans screen', () => {
-  it('asks for fresh usage (refresh=1) and shows the current plan with usage', async () => {
+describe('a store on All-in-one', () => {
+  it('shows the plan, the price, every limit with emails, and one button that opens Shopify', async () => {
     apiGet.mockResolvedValue(reply());
     render(<Plans shop={SHOP} />);
-    expect(await screen.findByRole('heading', { name: /Free\s*\$0\/month/ })).toBeInTheDocument();
+    const plan = await screen.findByRole('region', { name: 'All-in-one' });
     expect(apiGet).toHaveBeenCalledWith(`/api/billing/${SHOP}/usage?refresh=1`);
-    expect(screen.getByText('12 of 50')).toBeInTheDocument();
-    expect(screen.getByText('40 of 500')).toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'COD orders this month' })).toHaveAttribute('aria-valuenow', '12');
-    expect(screen.getByText(/resets on December 1/)).toBeInTheDocument();
+    expect(plan).toHaveTextContent('$21.50/month');
+    expect([...plan.querySelectorAll('[data-usage]')].map((r) => r.textContent)).toEqual([
+      'COD orders this month1,240Unlimited',
+      'Push subscribers900Unlimited',
+      'Automated messages this month2,100Unlimited',
+      'Emails this month1,860 of 10,0008,140 left · resets January 1',
+    ]);
+    expect(screen.getByRole('progressbar', { name: 'Emails this month' })).toHaveAttribute('aria-valuenow', '1860');
+    expect(buttons()).toEqual(['Manage on Shopify']);
+    fireEvent.click(screen.getByRole('button', { name: 'Manage on Shopify' }));
+    expect(window.open).toHaveBeenCalledWith(MANAGE, '_top');
+    expect(document.body.textContent).not.toMatch(/Free|Starter|Growth|Pro\b|Upgrade|Most popular|Every plan/);
   });
 
-  it('four plan cards with prices; the current one is disabled, higher ones say Upgrade', async () => {
-    apiGet.mockResolvedValue(reply({ tier: 'starter', plan: PLANS[1] }));
+  it('emails used up → says what is paused', async () => {
+    apiGet.mockResolvedValue(reply({ usage: { ...UNLIMITED, emails: { used: 10000, limit: 10000 } }, reached: ['emails'] }));
     render(<Plans shop={SHOP} />);
-    const starter = await screen.findByRole('region', { name: 'Starter plan' });
-    expect(within(starter).getByText('$9.99')).toBeInTheDocument();
-    expect(within(starter).getByRole('button', { name: 'Current plan' })).toBeDisabled();
-    expect(within(screen.getByRole('region', { name: 'Free plan' })).getByRole('button', { name: 'Switch to Free' })).toBeEnabled();
-    expect(within(screen.getByRole('region', { name: 'Growth plan' })).getByRole('button', { name: 'Upgrade to Growth' })).toBeEnabled();
-    expect(within(screen.getByRole('region', { name: 'Pro plan' })).getByText('$49')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('You have reached a limit of the All-in-one plan. Emails to your customers are paused.');
+    expect(screen.getByText('Limit reached · resets January 1')).toBeInTheDocument();
+  });
+});
+
+describe('a store on an older plan', () => {
+  it('Free: its own plan and limits, then All-in-one with the free trial; one button in all', async () => {
+    apiGet.mockResolvedValue(free());
+    render(<Plans shop={SHOP} />);
+    const mine = await screen.findByRole('region', { name: 'Free' });
+    expect(mine).toHaveTextContent('$0/month');
+    expect(mine).toHaveTextContent('12 of 50');
+    expect(within(mine).queryByText('Emails this month')).toBeNull();
+    const offer = screen.getByRole('region', { name: 'All-in-one' });
+    expect(offer).toHaveTextContent('$21.50/month');
+    expect(offer).toHaveTextContent('10,000 emails / month');
+    expect(buttons()).toEqual(['Start 30-day free trial']);
+    fireEvent.click(screen.getByRole('button'));
+    expect(window.open).toHaveBeenCalledWith(MANAGE, '_top');
   });
 
-  it('a plan button opens Shopify plan page in the top window', async () => {
-    apiGet.mockResolvedValue(reply());
+  it('Growth: its own plan, and "Switch to All-in-one" with no trial', async () => {
+    apiGet.mockResolvedValue(reply({ tier: 'growth', plan: GROWTH, usage: { codOrders: { used: 3, limit: null }, subscribers: { used: 40, limit: 25000 }, messages: { used: 0, limit: 25000 } } }));
     render(<Plans shop={SHOP} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Upgrade to Pro' }));
-    expect(window.open).toHaveBeenCalledWith(UPGRADE, '_top');
+    expect(await screen.findByRole('region', { name: 'Growth' })).toHaveTextContent('$24.99/month');
+    expect(buttons()).toEqual(['Switch to All-in-one']);
   });
 
   it('a reached limit is called out, with what is paused', async () => {
-    apiGet.mockResolvedValue(reply({
-      usage: { codOrders: { used: 50, limit: 50 }, subscribers: { used: 40, limit: 500 }, messages: { used: 0, limit: 500 } },
-      reached: ['codOrders'],
-    }));
+    apiGet.mockResolvedValue(free({ usage: { ...free().usage, codOrders: { used: 50, limit: 50 } }, reached: ['codOrders'] }));
     render(<Plans shop={SHOP} />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('The COD form is paused');
-    expect(screen.getByText('Limit reached')).toBeInTheDocument();
-  });
-
-  it('unlimited usage shows the count and "Unlimited", with no bar', async () => {
-    apiGet.mockResolvedValue(reply({
-      tier: 'pro', plan: PLANS[3],
-      usage: { codOrders: { used: 1234, limit: null }, subscribers: { used: 9, limit: null }, messages: { used: 3, limit: null } },
-    }));
-    render(<Plans shop={SHOP} />);
-    expect(await screen.findByText('1,234 · Unlimited')).toBeInTheDocument();
-    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
-  });
-
-  it('an error shows a message and Try again loads again', async () => {
-    apiGet.mockRejectedValueOnce(new Error('Could not load your plan usage')).mockResolvedValueOnce(reply());
-    render(<Plans shop={SHOP} />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load your plan usage');
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('12 of 50')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('The COD form is paused.');
   });
 });
 
-describe('design', () => {
-  it('uses the admin font (Inter), not Poppins (phase 76)', async () => {
+describe('an early access store', () => {
+  it('sees its usage, and no Shopify plan, price or button', async () => {
+    apiGet.mockResolvedValue(early());
+    render(<Plans shop={SHOP} />);
+    expect(await screen.findByRole('heading', { name: 'Early access' })).toBeInTheDocument();
+    expect(screen.getByText('Emails this month').closest('li')).toHaveTextContent('1,860 of 10,000');
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Shopify|\$|All-in-one/);
+  });
+});
+
+describe('back from Shopify\'s plan page', () => {
+  it('confirmed → "Your All-in-one plan is active."', async () => {
+    window.history.pushState({}, '', `/admin/plans?shop=${SHOP}&plan_handle=all-in-one`);
     apiGet.mockResolvedValue(reply());
     render(<Plans shop={SHOP} />);
-    const heading = await screen.findByRole('heading', { name: 'Plans and usage' });
-    expect(heading.closest('div[style*="font-family"]').style.fontFamily).toMatch(/^Inter/);
-    expect(document.querySelectorAll('link[data-ccf-poppins]')).toHaveLength(0);
-  });
-
-  it('Change plan opens Shopify plan page; cards show who each plan is for; usage shows % used', async () => {
-    apiGet.mockResolvedValue(reply());
-    render(<Plans shop={SHOP} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Change plan' }));
-    expect(window.open).toHaveBeenCalledWith(UPGRADE, '_top');
-    expect(within(screen.getByRole('region', { name: 'Growth plan' })).getByText('For brands growing every month')).toBeInTheDocument();
-    expect(screen.getByText('24% used')).toBeInTheDocument();
-    expect(screen.getByText('Billed securely by Shopify')).toBeInTheDocument();
-  });
-});
-
-describe('free trial on the plan cards', () => {
-  it('on Free, paid cards show the trial; on a paid plan they do not', async () => {
-    apiGet.mockResolvedValueOnce(reply({ trialDays: 30 }));
-    const { unmount } = render(<Plans shop={SHOP} />);
-    expect(await screen.findAllByText('30-day free trial')).toHaveLength(3);
-    unmount();
-    apiGet.mockResolvedValueOnce(reply({ tier: 'starter', plan: PLANS[1], trialDays: 30 }));
-    render(<Plans shop={SHOP} />);
-    await screen.findByRole('region', { name: 'Starter plan' });
-    expect(screen.queryByText('30-day free trial')).not.toBeInTheDocument();
-  });
-});
-
-describe('back from Shopify plan page (plan_handle in the link)', () => {
-  it('the chosen plan is confirmed → "Your Growth plan is active"', async () => {
-    window.history.pushState({}, '', `/admin/plans?shop=${SHOP}&plan_handle=growth`);
-    apiGet.mockResolvedValue(reply({ tier: 'growth', plan: PLANS[2] }));
-    render(<Plans shop={SHOP} />);
-    expect(await screen.findByText('Your Growth plan is active.')).toBeInTheDocument();
+    expect(await screen.findByText('Your All-in-one plan is active.')).toBeInTheDocument();
   });
 
   it('not confirmed yet → says so, and Check again asks Shopify again', async () => {
-    window.history.pushState({}, '', `/admin/plans?shop=${SHOP}&plan_handle=growth`);
-    apiGet.mockResolvedValueOnce(reply()).mockResolvedValueOnce(reply({ tier: 'growth', plan: PLANS[2] }));
+    window.history.pushState({}, '', `/admin/plans?shop=${SHOP}&plan_handle=all-in-one`);
+    apiGet.mockResolvedValueOnce(free()).mockResolvedValueOnce(reply());
     render(<Plans shop={SHOP} />);
     expect(await screen.findByText(/Shopify has not confirmed your new plan yet/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
-    expect(await screen.findByText('Your Growth plan is active.')).toBeInTheDocument();
+    expect(await screen.findByText('Your All-in-one plan is active.')).toBeInTheDocument();
     expect(apiGet).toHaveBeenCalledTimes(2);
-    expect(apiGet).toHaveBeenLastCalledWith(`/api/billing/${SHOP}/usage?refresh=1`);
-  });
-
-  it('back with Free while the app still asks for a choice → Free is recorded (no "Choose your plan" later)', async () => {
-    window.history.pushState({}, '', `/admin/plans?shop=${SHOP}&plan_handle=free`);
-    apiGet.mockResolvedValue(reply({ needsPlanChoice: true }));
-    apiSend.mockResolvedValue({ ok: true, needsPlanChoice: false });
-    render(<Plans shop={SHOP} />);
-    expect(await screen.findByText('Your Free plan is active.')).toBeInTheDocument();
-    expect(apiSend).toHaveBeenCalledWith(`/api/billing/${SHOP}/choose-free`, 'POST', {});
-  });
-
-  it('back with a paid plan never records Free', async () => {
-    window.history.pushState({}, '', `/admin/plans?shop=${SHOP}&plan_handle=growth`);
-    apiGet.mockResolvedValue(reply({ needsPlanChoice: true }));
-    render(<Plans shop={SHOP} />);
-    await screen.findByText(/Shopify has not confirmed your new plan yet/);
-    expect(apiSend).not.toHaveBeenCalled();
   });
 
   it('no plan_handle → no message', async () => {
     apiGet.mockResolvedValue(reply());
     render(<Plans shop={SHOP} />);
-    await screen.findByText('12 of 50');
-    expect(screen.queryByText(/plan is active|not confirmed/)).not.toBeInTheDocument();
-  });
-
-  it('reads the plan word from a handle', () => {
-    expect(['growth', 'shopireach-starter', 'PRO', 'free', 'production', 'basic'].map(tierFromHandle))
-      .toEqual(['growth', 'starter', 'pro', 'free', null, null]);
+    await screen.findByRole('region', { name: 'All-in-one' });
+    expect(screen.queryByText(/plan is active|not confirmed/)).toBeNull();
   });
 });
 
-describe('plan card text', () => {
-  it('limits, reviews, AI copy and support', () => {
-    expect(planFeatures(PLANS[0])).toEqual(['50 COD orders / month', '500 push subscribers', '500 automated messages / month', 'Product reviews']);
-    expect(planFeatures(PLANS[3])).toEqual(['Unlimited COD orders', 'Unlimited push subscribers', 'Unlimited automated messages', 'Product reviews', 'AI-written messages', 'Priority support']);
-    expect(planFeatures(PLANS[2])).toContain('25,000 push subscribers');
+it('an error shows a message, and Try again loads again', async () => {
+  apiGet.mockRejectedValueOnce(new Error('Could not load your plan usage')).mockResolvedValueOnce(reply());
+  render(<Plans shop={SHOP} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not load your plan usage');
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByRole('region', { name: 'All-in-one' })).toBeInTheDocument();
+});
+
+describe('words and prices', () => {
+  it('what the plan gives', () => {
+    expect(planFeatures(ALL_IN_ONE)).toEqual(['Every app included', 'Unlimited COD orders', 'Unlimited push subscribers', 'Unlimited automated messages', '10,000 emails / month', 'Priority support']);
+    expect([priceLabel(0), priceLabel(9.99), priceLabel(21.5), priceLabel(49)]).toEqual(['$0', '$9.99', '$21.50', '$49']);
   });
 
-  it('prices', () => {
-    expect([priceLabel(0), priceLabel(9.99), priceLabel(49)]).toEqual(['$0', '$9.99', '$49']);
+  it('reads the plan from Shopify\'s handle', () => {
+    expect(['all-in-one', 'growth', 'shopireach-starter', 'PRO', 'free', 'production', ''].map(tierFromHandle))
+      .toEqual(['all-in-one', 'growth', 'starter', 'pro', 'free', null, null]);
   });
 
-  it('phase 160: an early access store sees its email count, and no Shopify plans, prices or plan button', async () => {
-    apiGet.mockResolvedValue(reply({
-      tier: 'pro', earlyAccess: true, plan: { ...PLANS[3], name: 'Early access', price: null }, plans: [], upgradeUrl: null,
-      usage: {
-        codOrders: { used: 1240, limit: null }, subscribers: { used: 900, limit: null },
-        messages: { used: 2100, limit: null }, emails: { used: 1860, limit: 10000 },
-      },
-    }));
-    render(<Plans shop={SHOP} />);
-    expect(await screen.findByRole('heading', { name: 'Early access' })).toBeInTheDocument();
-    expect(screen.getByText('1,860 of 10,000')).toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'Emails this month' })).toHaveAttribute('aria-valuenow', '1860');
-    expect(screen.queryByRole('button', { name: 'Change plan' })).toBeNull();
-    expect(screen.queryByText(/Shopify|\$|Every plan includes|No limit on your plan/)).toBeNull();
-  });
-
-  it('phase 160: emails used up: says when they start again, not "Upgrade"', async () => {
-    apiGet.mockResolvedValue(reply({
-      tier: 'pro', earlyAccess: true, plan: { ...PLANS[3], name: 'Early access', price: null }, plans: [], upgradeUrl: null,
-      usage: { codOrders: { used: 1, limit: null }, subscribers: { used: 1, limit: null }, messages: { used: 1, limit: null }, emails: { used: 10000, limit: 10000 } },
-      reached: ['emails'],
-    }));
-    render(<Plans shop={SHOP} />);
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Emails to your customers are paused. Usage resets on December 1.');
-    expect(alert).not.toHaveTextContent('Upgrade');
+  it('uses the admin font (Inter)', async () => {
+    apiGet.mockResolvedValue(reply());
+    const { container } = render(<Plans shop={SHOP} />);
+    await screen.findByRole('region', { name: 'All-in-one' });
+    expect(container.querySelector('style').textContent).toContain('font-family: Inter,');
   });
 });

@@ -30,6 +30,7 @@ jest.mock('../middleware/requireOwner', () => {
 jest.mock('../utils/subscriptionSync', () => ({
   refreshPlan: jest.fn(async (store) => ({ tier: store.plan === 'pro' ? store.planTier : 'free', changed: false })),
   planCheckIsStale: (store) => !store.planCheckedAt,
+  syncCodButton: jest.fn(),
 }));
 jest.mock('../services/profileService', () => ({ upsertProfile: jest.fn(async () => null) }));
 
@@ -41,8 +42,9 @@ const CodOrder = require('../models/CodOrder');
 const CustomerPushSubscription = require('../models/CustomerPushSubscription');
 const ScheduledJob = require('../models/ScheduledJob');
 const CopyCache = require('../models/CopyCache');
+const SubscriptionEvent = require('../models/SubscriptionEvent');
 const { refreshPlan } = require('../utils/subscriptionSync');
-const { PLANS, tierOf, tierFromSubscriptionName, monthStart, nextMonthStart, needsPlanChoice } = require('../utils/plans');
+const { PLANS, tierOf, tierFromSubscription, monthStart, nextMonthStart, needsPlanChoice } = require('../utils/plans');
 const { isAtLimit, usageReport, aiCopyAllowed, newSubscriberBlocked } = require('../utils/planUsage');
 const { generateCopy, generateTemplateCopy, generateEmailCopy } = require('../services/aiService');
 
@@ -94,14 +96,19 @@ beforeEach(async () => {
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
-  await Promise.all([Store, CodOrder, CustomerPushSubscription, ScheduledJob, CopyCache].map((m) => m.deleteMany({})));
+  await Promise.all([Store, CodOrder, CustomerPushSubscription, ScheduledJob, CopyCache, SubscriptionEvent].map((m) => m.deleteMany({})));
   delete process.env.LLM_API_KEY;
 });
 
 afterEach(() => jest.restoreAllMocks());
 
 describe('plan table and tier rules', () => {
-  it('four plans at the agreed prices, limits growing from Free to Pro', () => {
+  it('All-in-one: $21.50, everything on, unlimited but 10,000 emails a month', () => {
+    expect(PLANS['all-in-one']).toMatchObject({ name: 'All-in-one', price: 21.5, aiCopy: true, prepaidOffer: true, prioritySupport: true, otpPerMonth: PLANS.pro.otpPerMonth });
+    expect(PLANS['all-in-one'].limits).toEqual({ codOrders: null, subscribers: null, messages: null, emails: 10000 });
+  });
+
+  it('the four old plans keep their prices and limits for the stores on them', () => {
     expect(['free', 'starter', 'growth', 'pro'].map((t) => PLANS[t].price)).toEqual([0, 9.99, 24.99, 49]);
     expect(PLANS.free.limits).toEqual({ codOrders: 50, subscribers: 500, messages: 500 });
     expect(PLANS.pro.limits).toEqual({ codOrders: null, subscribers: null, messages: null });
@@ -112,23 +119,24 @@ describe('plan table and tier rules', () => {
   });
 
   it('tier from the Shopify plan name; an unknown paid plan (the original $10 plan) keeps full access', () => {
-    expect(tierFromSubscriptionName('Starter')).toBe('starter');
-    expect(tierFromSubscriptionName('ShopiReachBoost Growth')).toBe('growth');
-    expect(tierFromSubscriptionName('PRO')).toBe('pro');
-    expect(tierFromSubscriptionName('shopireachboost-ai')).toBe('pro');
-    expect(tierFromSubscriptionName('')).toBe('pro');
-    expect(tierFromSubscriptionName('Product growth starter')).toBe('growth');
-    expect(tierFromSubscriptionName('approved')).toBe('pro');
+    expect(tierFromSubscription({ names: ['Starter'] })).toBe('starter');
+    expect(tierFromSubscription({ names: ['ShopiReachBoost Growth'] })).toBe('growth');
+    expect(tierFromSubscription({ names: ['PRO'] })).toBe('pro');
+    expect(tierFromSubscription({ names: ['shopireachboost-ai'] })).toBe('pro');
+    expect(tierFromSubscription({ names: [''] })).toBe('pro');
+    expect(tierFromSubscription({ names: ['Product growth starter'] })).toBe('growth');
+    expect(tierFromSubscription({ names: ['approved'] })).toBe('pro');
   });
 
-  it('tierOf: no subscription = free; subscription = saved tier (pro when none saved); internal = pro', () => {
+  it('tierOf: no subscription = free; subscription = saved tier (pro when none saved); internal = the plan the app sells', () => {
     expect(tierOf(null)).toBe('free');
     expect(tierOf({ plan: 'free' })).toBe('free');
     expect(tierOf({ plan: 'free', planTier: 'growth' })).toBe('free');
     expect(tierOf({ plan: 'pro', planTier: 'starter' })).toBe('starter');
     expect(tierOf({ plan: 'pro' })).toBe('pro');
     expect(tierOf({ plan: 'pro', planTier: 'bogus' })).toBe('pro');
-    expect(tierOf({ plan: 'free', isInternal: true })).toBe('pro');
+    expect(tierOf({ plan: 'pro', planTier: 'none' })).toBe('pro');
+    expect(tierOf({ plan: 'free', isInternal: true })).toBe('all-in-one');
   });
 
   it('usage month starts on the 1st (UTC) and resets on the next 1st, also across the new year', () => {
@@ -282,31 +290,44 @@ describe('push sign-ups', () => {
 });
 
 describe('choosing a plan after an install', () => {
-  const day = 86400000;
-
-  it('needsPlanChoice: new install, reinstall after the last choice → yes; chosen, paid or internal → no', () => {
-    const installedAt = new Date();
-    expect(needsPlanChoice({ plan: 'free', installedAt })).toBe(true);
-    expect(needsPlanChoice({ plan: 'free', installedAt, planChosenAt: new Date(installedAt.getTime() - day) })).toBe(true);
-    expect(needsPlanChoice({ plan: 'free', installedAt, planChosenAt: new Date(installedAt.getTime() + 1000) })).toBe(false);
-    expect(needsPlanChoice({ plan: 'free', planChosenAt: new Date() })).toBe(false);
-    expect(needsPlanChoice({ plan: 'pro', planTier: 'starter', installedAt })).toBe(false);
-    expect(needsPlanChoice({ plan: 'free', isInternal: true, installedAt })).toBe(false);
+  it('needsPlanChoice: installed or ended since phase 161 → yes, until it pays; stores from before, early access and internal → no', () => {
+    expect(needsPlanChoice({ plan: 'free', noFreePlan: true })).toBe(true);
+    expect(needsPlanChoice({ plan: 'free', noFreePlan: true, planChosenAt: new Date() })).toBe(true);
+    expect(needsPlanChoice({ plan: 'pro', planTier: 'all-in-one', noFreePlan: true })).toBe(false);
+    expect(needsPlanChoice({ plan: 'free' })).toBe(false);
+    expect(needsPlanChoice({ plan: 'free', installedAt: new Date(), planChosenAt: null })).toBe(false);
+    expect(needsPlanChoice({ plan: 'free', noFreePlan: true, betaTier: 'pro' })).toBe(false);
+    expect(needsPlanChoice({ plan: 'free', noFreePlan: true, isInternal: true })).toBe(false);
     expect(needsPlanChoice(null)).toBe(false);
   });
 
-  it('a new install is asked to choose, with the trial length; "Continue with Free" is saved and ends it', async () => {
-    await makeStore(SHOP, { installedAt: new Date(), planCheckedAt: new Date() });
-    let body = await (await fetch(`${base}/api/billing/${SHOP}/usage`)).json();
-    expect(body).toMatchObject({ needsPlanChoice: true, trialDays: 30, tier: 'free' });
+  const chooseFree = () => fetch(`${base}/api/billing/${SHOP}/choose-free`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 
-    const r = await fetch(`${base}/api/billing/${SHOP}/choose-free`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({ ok: true, needsPlanChoice: false });
-    expect((await Store.findOne({ shopDomain: SHOP }).lean()).planChosenAt).toBeInstanceOf(Date);
+  it('a new install sees the plan screen with the 30-day trial, and the server refuses Free', async () => {
+    await makeStore(SHOP, { installedAt: new Date(), noFreePlan: true });
+    const body = await (await fetch(`${base}/api/billing/${SHOP}/usage`)).json();
+    expect(body).toMatchObject({ needsPlanChoice: true, trialDays: 30, offer: { id: 'all-in-one', price: 21.5 } });
+    expect(await (await fetch(`${base}/api/billing/${SHOP}/status`)).json()).toMatchObject({ hasAccess: false });
 
-    body = await (await fetch(`${base}/api/billing/${SHOP}/usage`)).json();
-    expect(body.needsPlanChoice).toBe(false);
+    const r = await chooseFree();
+    expect(r.status).toBe(402);
+    expect(await r.json()).toMatchObject({ code: 'PLAN_REQUIRED' });
+    expect((await Store.findOne({ shopDomain: SHOP }).lean()).planChosenAt).toBeNull();
+    expect((await (await fetch(`${base}/api/billing/${SHOP}/usage`)).json()).needsPlanChoice).toBe(true);
+  });
+
+  it('a store that had a paid plan before is not promised a second trial', async () => {
+    await makeStore(SHOP, { noFreePlan: true, noPlanSince: new Date() });
+    await SubscriptionEvent.create({ shopDomain: SHOP, eventType: 'activated', toPlan: 'pro', planTier: 'growth', source: 'webhook' });
+    expect(await (await fetch(`${base}/api/billing/${SHOP}/usage`)).json()).toMatchObject({ needsPlanChoice: true, trialDays: 0 });
+  });
+
+  it('a store installed before phase 161 keeps Free: no plan screen, also when it never chose', async () => {
+    await makeStore(SHOP, { installedAt: new Date() });
+    const body = await (await fetch(`${base}/api/billing/${SHOP}/usage`)).json();
+    expect(body).toMatchObject({ needsPlanChoice: false, tier: 'free', plan: { name: 'Free' } });
+    expect(body.usage.codOrders.limit).toBe(50);
+    expect((await chooseFree()).status).toBe(200);
   });
 
   it('a store that picked a paid plan on Shopify is not asked', async () => {
@@ -317,7 +338,7 @@ describe('choosing a plan after an install', () => {
 });
 
 describe('GET /api/billing/:shop/usage', () => {
-  it('plan, usage, all four plan cards and the Shopify plan page link', async () => {
+  it('plan, usage, the one plan the app sells and the Shopify plan page link', async () => {
     await makeStore(SHOP, { plan: 'pro', planTier: 'starter', planCheckedAt: new Date() });
     await orders(SHOP, 12);
     const r = await fetch(`${base}/api/billing/${SHOP}/usage`);
@@ -325,7 +346,9 @@ describe('GET /api/billing/:shop/usage', () => {
     expect(r.status).toBe(200);
     expect(body.tier).toBe('starter');
     expect(body.usage.codOrders).toEqual({ used: 12, limit: 500 });
-    expect(body.plans.map((p) => [p.id, p.price])).toEqual([['free', 0], ['starter', 9.99], ['growth', 24.99], ['pro', 49]]);
+    expect(body.offer).toEqual({ id: 'all-in-one', name: 'All-in-one', price: 21.5, limits: PLANS['all-in-one'].limits, aiCopy: true, prepaidOffer: true, prioritySupport: true });
+    expect(body.plans).toBeUndefined();
+    expect(body.trialDays).toBe(0);
     expect(body.upgradeUrl).toBe('https://admin.shopify.com/store/tier-shop/charges/cartncod-form/pricing_plans');
     expect(refreshPlan).not.toHaveBeenCalled();
     expect(body.planCheckedAt).toBeTruthy();
@@ -359,9 +382,9 @@ describe('GET /api/billing/:shop/usage', () => {
 });
 
 describe('app_subscriptions/update webhook', () => {
-  const hook = (body) => fetch(`${base}/api/webhooks/app-subscription`, {
+  const hook = (body, shop = SHOP) => fetch(`${base}/api/webhooks/app-subscription`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Shopify-Shop-Domain': SHOP, 'X-Shopify-Hmac-Sha256': 'x' },
+    headers: { 'Content-Type': 'application/json', 'X-Shopify-Shop-Domain': shop, 'X-Shopify-Hmac-Sha256': 'x' },
     body: JSON.stringify({ app_subscription: body }),
   });
 
@@ -380,14 +403,45 @@ describe('app_subscriptions/update webhook', () => {
     expect(s).toMatchObject({ plan: 'pro', planTier: 'pro', subscriptionId: 'gid://shopify/AppSubscription/2' });
   });
 
-  it('the CURRENT subscription ending moves the store to Free', async () => {
+  it('the CURRENT subscription ending leaves the store without a plan', async () => {
     await makeStore(SHOP);
     await hook({ admin_graphql_api_id: 'gid://shopify/AppSubscription/3', name: 'Starter', status: 'ACTIVE' });
     await hook({ admin_graphql_api_id: 'gid://shopify/AppSubscription/3', name: 'Starter', status: 'CANCELLED' });
     const s = await Store.findOne({ shopDomain: SHOP }).lean();
     expect(s.plan).toBe('free');
     expect(s.planTier).toBeNull();
-    expect(tierOf(s)).toBe('free');
+    expect(s).toMatchObject({ noFreePlan: true, noPlanSince: expect.any(Date) });
+    expect(tierOf(s)).toBe('none');
+  });
+
+  it('All-in-one is recognised by its handle, name or price', async () => {
+    for (const plan of [{ plan_handle: 'all-in-one', name: 'x' }, { name: 'All-in-one' }, { name: 'ShopiReachBoost AI', price: '21.50', currency: 'USD' }]) {
+      await Store.deleteMany({});
+      await makeStore(SHOP, { noFreePlan: true, noPlanSince: new Date() });
+      await hook({ admin_graphql_api_id: 'gid://shopify/AppSubscription/9', status: 'ACTIVE', ...plan });
+      const s = await Store.findOne({ shopDomain: SHOP }).lean();
+      expect([s.planTier, s.noPlanSince, tierOf(s)]).toEqual(['all-in-one', null, 'all-in-one']);
+    }
+  });
+
+  it('a declined or waiting subscription ends nothing; an unknown one ending is checked with Shopify first', async () => {
+    await makeStore(SHOP, { plan: 'pro', planTier: 'all-in-one', planCheckedAt: new Date() });
+    await hook({ admin_graphql_api_id: 'gid://shopify/AppSubscription/7', name: 'All-in-one', status: 'DECLINED' });
+    await hook({ admin_graphql_api_id: 'gid://shopify/AppSubscription/7', name: 'All-in-one', status: 'PENDING' });
+    expect((await Store.findOne({ shopDomain: SHOP }).lean()).planCheckedAt).toBeInstanceOf(Date);
+    await hook({ admin_graphql_api_id: 'gid://shopify/AppSubscription/6', name: 'Growth', status: 'CANCELLED' });
+    expect(await Store.findOne({ shopDomain: SHOP }).lean()).toMatchObject({ plan: 'pro', planTier: 'all-in-one', planCheckedAt: null, noPlanSince: null });
+  });
+
+  it('Shopify\'s $0 plan: an old store stays on Free, a new one still has no plan, and neither counts as a sale', async () => {
+    await makeStore(SHOP);
+    await makeStore(PRO_SHOP, { noFreePlan: true });
+    const free = { admin_graphql_api_id: 'gid://shopify/AppSubscription/8', name: 'Free', status: 'ACTIVE' };
+    await hook(free);
+    await hook(free, PRO_SHOP);
+    expect(tierOf(await Store.findOne({ shopDomain: SHOP }).lean())).toBe('free');
+    expect(tierOf(await Store.findOne({ shopDomain: PRO_SHOP }).lean())).toBe('none');
+    expect(await SubscriptionEvent.countDocuments({})).toBe(0);
   });
 });
 

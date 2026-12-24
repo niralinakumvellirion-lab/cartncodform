@@ -190,7 +190,7 @@ describe('processFestivalQueue — plan gate', () => {
     expect(sendPushToCustomers).not.toHaveBeenCalled();
   });
 
-  test('the blocked-store query covers suspended OR (uninstalled AND not internal)', async () => {
+  test('the blocked-store query covers suspended OR (uninstalled AND not internal) OR no plan', async () => {
     FestivalQueue.find.mockReturnValue({ limit: () => Promise.resolve([item]) });
     Store.find.mockReturnValue({ lean: () => Promise.resolve([]) });
     FestivalQueue.findOneAndUpdate.mockResolvedValue(null);
@@ -200,6 +200,7 @@ describe('processFestivalQueue — plan gate', () => {
     expect(filter.$or).toEqual([
       { suspended: true },
       { subscriptionStatus: 'uninstalled', isInternal: { $ne: true } },
+      { noPlanSince: { $ne: null }, plan: { $ne: 'pro' }, isInternal: { $ne: true }, betaTier: null }, // phase 161
     ]);
   });
 });

@@ -371,7 +371,7 @@ export default function ReelsScreen({ shop }) {
         {error && <Banner tone="critical" onDismiss={() => setError('')}><Text as="p">{error}</Text></Banner>}
         {atLimit && (
           <Banner tone="info" title={`Your plan allows ${limit} reels`}>
-            <Text as="p">Delete a reel or upgrade your plan to add more.</Text>
+            <Text as="p">Delete a reel, or move to the All-in-one plan to add more.</Text>
           </Banner>
         )}
 

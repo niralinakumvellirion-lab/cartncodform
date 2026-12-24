@@ -138,7 +138,7 @@ V.money = () => `
 <div class="w" style="left:28px;top:22px;width:304px;padding:14px 16px">
   <div class="row sb"><b class="t12">Money earned</b><span class="m t10">December</span></div>
   <div class="big q d0">₹48,250</div>
-  <div class="m t10 q d0">37 orders · your plan $24.99</div>
+  <div class="m t10 q d0">37 orders · your plan $21.50</div>
   <div class="br q d1"><span>Automation</span><i style="--w:100%"></i><b>₹21,400</b></div>
   <div class="br q d2"><span>WhatsApp</span><i style="--w:74%"></i><b>₹15,900</b></div>
   <div class="br q d3"><span>Popup</span><i style="--w:51%"></i><b>₹10,950</b></div>
@@ -446,10 +446,10 @@ V.often = () => `
 
 V.plans = () => `
 <div class="w" style="left:24px;top:22px;width:312px;padding:12px 14px">
-  <div class="row sb"><b class="t12">Plans and usage</b><span class="pill p-grey" style="font-size:10px">Growth · $24.99</span></div>
+  <div class="row sb"><b class="t12">Plans and usage</b><span class="pill p-grey" style="font-size:10px">All-in-one · $21.50</span></div>
   <div class="usage"><div class="row sb"><span>COD orders</span><span class="m">212 · unlimited</span></div><div class="tr"><i style="--w:100%;background:#29845A"></i></div></div>
-  <div class="usage"><div class="row sb"><span>Messages</span><span class="m">3,410 of 25,000</span></div><div class="tr"><i style="--w:14%"></i></div></div>
-  <div class="usage"><div class="row sb"><span>Subscribers</span><span class="m">8,920 of 25,000</span></div><div class="tr"><i style="--w:36%"></i></div></div>
+  <div class="usage"><div class="row sb"><span>Emails</span><span class="m">3,410 of 10,000</span></div><div class="tr"><i style="--w:34%"></i></div></div>
+  <div class="usage"><div class="row sb"><span>Subscribers</span><span class="m">8,920 · unlimited</span></div><div class="tr"><i style="--w:100%;background:#29845A"></i></div></div>
 </div>`;
 
 /* Walkthrough scenes (step-specific) */
@@ -599,8 +599,8 @@ S.money = [
   () => V.money(),
   () => `<div class="w" style="left:50px;top:34px;width:260px;padding:14px 16px">
     <div class="row sb"><b class="t11">This month</b><span class="m t9">December</span></div>
-    <div class="stg"><div class="st q d0"><div class="m t9">Money earned</div><b>₹48,250</b></div><div class="st q d1"><div class="m t9">Your plan</div><b>$24.99</b></div></div>
-    <div class="pill p-green qs d3" style="margin-top:12px;font-size:10px;padding:3px 8px">About 23 times what the app costs</div>
+    <div class="stg"><div class="st q d0"><div class="m t9">Money earned</div><b>₹48,250</b></div><div class="st q d1"><div class="m t9">Your plan</div><b>$21.50</b></div></div>
+    <div class="pill p-green qs d3" style="margin-top:12px;font-size:10px;padding:3px 8px">About 24 times what the app costs</div>
   </div>`
 ];
 
@@ -966,11 +966,10 @@ S.often = [
 
 S.plans = [
   () => V.plans(),
-  () => `<div class="w" style="left:14px;top:40px;width:332px;padding:12px">
-    <div class="pl">
-      ${[['Free', '$0'], ['Starter', '$9.99'], ['Growth', '$24.99'], ['Pro', '$49']].map(([n, p], i) => `<div class="${i === 2 ? 'cur2' : ''}${i === 3 ? ' hlb' : ''}"><div class="t9 m">${n}</div><b>${p}</b><div class="t9 m">a month</div>${i === 2 ? '<span class="pill p-green" style="margin-top:4px">Current</span>' : ''}</div>`).join('')}
-    </div>
-  </div>`
+  () => `<div class="w" style="left:40px;top:60px;width:280px;padding:14px 16px">
+    <div class="row sb"><b class="t12">All-in-one</b><b class="t12">$21.50 <span class="m t10">a month</span></b></div>
+    <div class="mbtn l" style="width:140px;margin-top:14px">Manage on Shopify</div>
+  </div>${CUR(180, 170, 90, 116, 0.6)}`
 ];
 
 S.whatsapp = [

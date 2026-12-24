@@ -17,13 +17,16 @@ const OrderTrackingLimit = require('../models/OrderTrackingLimit');
 const Store = require('../models/Store');
 const { refreshAccessTokenIfNeeded } = require('../utils/shopify');
 const { shopifyGraphQLPartial } = require('../utils/shopifyGraphQL');
+const { PLAN_FIELDS } = require('../utils/plans');
+const { hasActivePlan } = require('../utils/planAccess');
 const T = require('../utils/orderTracking');
 
 const WINDOW_MS = 15 * 60 * 1000;
 // kind -> [most tries, window]. Order, phone and visitor count misses only; shop counts every lookup, so a flood
 // can't use up the store's Shopify API allowance (COD orders need it too).
 const LIMITS = { order: [5, WINDOW_MS], phone: [10, WINDOW_MS], visitor: [20, WINDOW_MS], shop: [60, 60 * 1000] };
-const TOKEN_FIELDS = 'shopDomain timezone subscriptionStatus uninstalledAt suspended accessToken accessTokenExpiresAt refreshToken refreshTokenExpiresAt onlineAccessToken onlineTokenExpiresAt';
+const TOKEN_FIELDS = `shopDomain timezone subscriptionStatus uninstalledAt suspended ${PLAN_FIELDS} `
+  + 'accessToken accessTokenExpiresAt refreshToken refreshTokenExpiresAt onlineAccessToken onlineTokenExpiresAt';
 const COD_FIELDS = 'phone productName productPrice quantity total tierDiscount advance shopify';
 const LIST_PAGE = 40;
 const FORMAT_TTL_MS = 10 * 60 * 1000;
@@ -92,7 +95,7 @@ async function saveSettings(shop, clean) {
 /** The store when tracking is on and the app may act for it, else null. */
 async function liveStore(shop) {
   const [{ settings: s }, store] = await Promise.all([loadSettings(shop), Store.findOne({ shopDomain: shop }).select(TOKEN_FIELDS).lean()]);
-  if (!s.enabled || !store || store.suspended || store.uninstalledAt || store.subscriptionStatus === 'uninstalled') return null;
+  if (!s.enabled || !store || store.suspended || store.uninstalledAt || !hasActivePlan(store)) return null;
   return { store, settings: s };
 }
 

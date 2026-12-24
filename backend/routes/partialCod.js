@@ -1,28 +1,23 @@
 const express = require('express');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
-const { PLANS, TIER_ORDER, tierOf } = require('../utils/plans');
+const { planOf, offeredPlan } = require('../utils/plans');
 const { managedPricingUrl } = require('../utils/billing');
 const pc = require('../utils/partialCod');
 const { refreshAccessTokenIfNeeded } = require('../utils/shopify');
 const { refreshStoreCurrency } = require('../utils/storeCurrency');
 const { ensureHideCod } = require('../services/hideCodCustomization');
 
-// Partial COD settings (phase 111). Starter plan and above. Phase AR9: the advance is paid at Shopify
+// Partial COD settings (phase 111). In All-in-one; an old Free store doesn't have it. Phase AR9: the advance is paid at Shopify
 // checkout, so there are no payment keys and any store currency works.
 const router = express.Router();
-
-function upgradePlanName() {
-  const id = TIER_ORDER.find((t) => PLANS[t].prepaidOffer);
-  return PLANS[id].name;
-}
 
 async function payload(store) {
   return {
     settings: await pc.getSettings(store.shopDomain),
     allowed: pc.partialAllowed(store),
     currency: store.currencyCode || 'INR',
-    planName: PLANS[tierOf(store)].name,
-    upgradePlanName: upgradePlanName(),
+    planName: planOf(store).name,
+    upgradePlanName: offeredPlan().name,
     upgradeUrl: managedPricingUrl(store.shopDomain),
     // Phase 112: last time the COD form opened on the store (null = not live yet).
     codFormSeenAt: store.codFormSeenAt || null,
@@ -50,7 +45,7 @@ router.put('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
     const checked = pc.sanitizeSettings(req.body);
     if (!checked.ok) return res.status(400).json({ error: checked.error });
     if (checked.settings.enabled && !pc.partialAllowed(req.store)) {
-      return res.status(402).json({ error: `Partial COD is included in the ${upgradePlanName()} plan and above.`, code: 'PLAN_FEATURE' });
+      return res.status(402).json({ error: `Partial COD is included in the ${offeredPlan().name} plan.`, code: 'PLAN_FEATURE' });
     }
     await pc.saveSettings(req.store.shopDomain, checked.settings);
     if (checked.settings.enabled) ensureHideCod(req.store).catch(() => {}); // Phase AR9d, not waited for

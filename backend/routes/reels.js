@@ -19,6 +19,7 @@ const express = require('express');
 const { widgetSeenAt } = require('../utils/widgetSeen');
 const mongoose = require('mongoose');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
+const { offeredPlan } = require('../utils/plans');
 const Reel = require('../models/Reel');
 const ReelConfig = require('../models/ReelConfig');
 const reelFiles = require('../services/reelFiles');
@@ -128,7 +129,7 @@ router.post('/:shopDomain/upload-target', auth, async (req, res) => {
   }
 });
 
-const LIMIT_ERROR = (store) => `Your plan allows ${reelLimit(store)} reels. Delete one or upgrade to add more.`;
+const LIMIT_ERROR = (store) => `Your plan allows ${reelLimit(store)} reels. Delete one, or move to the ${offeredPlan().name} plan to add more.`;
 
 /** Fields the seller set (products, pages, caption), with defaults. */
 function sellerFields(b) {

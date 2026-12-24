@@ -741,7 +741,7 @@ export default function EmailTemplatesScreen() {
             )}
             {!broadcastCountLoading && broadcastCount !== null && broadcastCount > 90 && (
               <p style={{ fontSize: 11, color: '#92400e', background: '#fef3c7', borderRadius: 6, padding: '5px 8px', margin: '0 0 8px' }}>
-                Free plan sends up to ~90 at once. {broadcastCount} match — narrow the segment.
+                Up to 90 emails can go out at once. {broadcastCount} customers match, so narrow the segment.
               </p>
             )}
             {!broadcastConfirm ? (

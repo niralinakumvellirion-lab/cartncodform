@@ -44,7 +44,7 @@ const { computeWeights } = require('./services/weightsService');
 const { isQuietNow } = require('./utils/timezone');
 const { hasActivePlan } = require('./utils/planAccess');
 const { isAtLimit } = require('./utils/planUsage');
-const { PLAN_FIELDS } = require('./utils/plans');
+const { PLAN_FIELDS, NO_PLAN_FILTER } = require('./utils/plans');
 const { recheckPaidPlans } = require('./utils/subscriptionSync');
 const { isPartnerApiConfigured } = require('./utils/partnerApi');
 const { cleanupExpiredPrepaidCodes } = require('./utils/prepaidOffer');
@@ -206,6 +206,7 @@ const pushUsersRouter = require('./routes/pushUsers');
 app.use('/api/dashboard/:shopDomain/channels/push', pushUsersRouter);
 app.use('/api/dashboard/:shopDomain/channels/email', require('./routes/emailUsers'));
 app.use('/api/dashboard/:shopDomain/channels/whatsapp', require('./routes/whatsappUsers'));
+app.use('/apps/cartncodform', require('./middleware/noPlanStorefront')); // Phase 161: before every storefront route
 app.use('/apps/cartncodform/reviews', require('./routes/reviewsProxy'));
 app.use('/apps/cartncodform/size-finder', require('./routes/sizeFinderProxy'));
 app.use('/apps/cartncodform/restock', require('./routes/restockProxy'));
@@ -431,14 +432,14 @@ async function processScheduledJobs() {
         continue;
       }
 
-      // App uninstalled: skip like a suspended store so jobs do not fire as a
-      // burst if the merchant reinstalls later.
+      // App uninstalled, or no plan (phase 161): skip like a suspended store so jobs do
+      // not fire as a burst if the merchant comes back later.
       if (store && !hasActivePlan(store)) {
         await ScheduledJob.findOneAndUpdate(
           { _id: job._id, status: 'pending' },
           { status: 'skipped', error: 'no_active_plan' }
         );
-        console.log(`[automation] Job ${job._id} skipped — app not installed`);
+        console.log(`[automation] Job ${job._id} skipped — app not installed or no plan`);
         continue;
       }
 
@@ -959,6 +960,7 @@ async function processFestivalQueue() {
             $or: [
               { suspended: true },
               { subscriptionStatus: 'uninstalled', isInternal: { $ne: true } },
+              NO_PLAN_FILTER,
             ],
           },
           'shopDomain'
@@ -971,7 +973,7 @@ async function processFestivalQueue() {
       // Items stay 'approved' so they can be sent once the store is unsuspended
       // (or moved to 'draft' by unsuspendStore's cleanup if past-due at that time).
       if (suspendedSet.has(item.shopDomain)) {
-        console.log(`[festival-queue] item ${item._id} skipped — store ${item.shopDomain} is suspended or not installed`);
+        console.log(`[festival-queue] item ${item._id} skipped — store ${item.shopDomain} is suspended, not installed or without a plan`);
         continue;
       }
 

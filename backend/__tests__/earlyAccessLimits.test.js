@@ -128,19 +128,20 @@ describe('an early access store is never treated as Free', () => {
     const bad = files.filter((f) => f !== path.join('routes', 'platform', 'finance.js')
       && fs.readFileSync(path.join(root, f), 'utf8').split('\n').some((l) => /['"`][^'"`]*\bplanTier isInternal\b(?![^'"`]*\bbetaTier\b)/.test(l)));
     expect(bad).toEqual([]);
-    expect(PLAN_FIELDS.split(' ').sort()).toEqual(['betaTier', 'isInternal', 'plan', 'planTier']);
+    expect(PLAN_FIELDS.split(' ').sort()).toEqual(['betaTier', 'isInternal', 'noFreePlan', 'noPlanSince', 'plan', 'planTier']);
   });
 });
 
 describe('10,000 emails a month', () => {
-  it('only early access stores have it; App Store plans and our own stores do not', () => {
+  it('early access and All-in-one stores have it; the old plans do not', () => {
     expect(LIMIT).toBe(10000);
     expect(limitOf({ betaTier: 'pro' }, 'emails')).toBe(LIMIT);
     expect(limitOf({ betaTier: 'growth' }, 'emails')).toBe(LIMIT);
-    for (const s of [null, { plan: 'free' }, { plan: 'pro', planTier: 'pro' }, { isInternal: true, betaTier: 'pro' }]) {
+    for (const s of [null, { plan: 'free' }, { plan: 'pro', planTier: 'pro' }, { plan: 'pro', planTier: 'growth' }]) {
       expect(limitOf(s, 'emails')).toBeNull();
       expect(isEarlyAccess(s)).toBe(false);
     }
+    expect(limitOf({ plan: 'pro', planTier: 'all-in-one' }, 'emails')).toBe(LIMIT);
     expect(limitOf({ plan: 'free' }, 'codOrders')).toBe(PLANS.free.limits.codOrders);
     expect(tierOf({ betaTier: 'pro' })).toBe('pro');
   });
@@ -204,10 +205,10 @@ describe('10,000 emails a month', () => {
 });
 
 describe('what the seller sees', () => {
-  it('Plans page: "Early access", the email count, and no Shopify plans or prices', async () => {
+  it('Plans page: "Early access", the email count, and no Shopify plan or price', async () => {
     await addEmails(EARLY, 12);
     const { body } = await call('GET', `/api/billing/${EARLY}/usage`);
-    expect(body).toMatchObject({ earlyAccess: true, tier: 'pro', plan: { name: 'Early access', price: null }, plans: [], upgradeUrl: null, needsPlanChoice: false });
+    expect(body).toMatchObject({ earlyAccess: true, tier: 'pro', plan: { name: 'Early access', price: null }, offer: null, trialDays: 0, upgradeUrl: null, needsPlanChoice: false });
     expect(body.usage.emails).toEqual({ used: 12, limit: LIMIT });
     expect(body.usage.codOrders.limit).toBeNull();
   });

@@ -42,6 +42,21 @@ describe('syncActiveSubscription', () => {
     expect(recordSubscriptionEvent).toHaveBeenCalledWith(expect.objectContaining({ planTier: 'starter' }));
   });
 
+  test('a name that says nothing is read from its price ($21.50 = All-in-one); the $0 plan is not a paid plan', async () => {
+    const priced = (amount, currencyCode = 'USD') => ({
+      id: 'gid://sub/3', name: 'ShopiReachBoost AI', status: 'ACTIVE', test: false,
+      lineItems: [{ plan: { pricingDetails: { price: { amount, currencyCode } } } }],
+    });
+    getActiveSubscription.mockResolvedValue(priced('21.5'));
+    expect(await syncActiveSubscription(store, 'tok', 'managed_pricing')).toBe('all-in-one');
+    getActiveSubscription.mockResolvedValue(priced('21.5', 'EUR'));
+    expect(await syncActiveSubscription(store, 'tok', 'managed_pricing')).toBe('pro');
+    Store.findOneAndUpdate.mockClear();
+    getActiveSubscription.mockResolvedValue(priced('0.0'));
+    expect(await syncActiveSubscription(store, 'tok', 'managed_pricing')).toBe(false);
+    expect(Store.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
   test('no active subscription → nothing is changed, returns false', async () => {
     getActiveSubscription.mockResolvedValue(null);
     expect(await syncActiveSubscription(store, 'tok', 'managed_pricing')).toBe(false);

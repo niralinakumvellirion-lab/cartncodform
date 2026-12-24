@@ -691,7 +691,7 @@ describe('POST /:id/broadcast', () => {
     await broadcast({ shopDomain: SHOP, params: { id: TEMPLATE_ID }, body: { segment: 'everyone' } }, res);
 
     expect(res.statusCode).toBe(400);
-    expect(res.body.error).toMatch(/150 recipients/);
+    expect(res.body.error).toMatch(/150 customers match/);
     expect(res.body.recipientCount).toBe(150);
     expect(mockSend).not.toHaveBeenCalled();
   });

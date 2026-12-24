@@ -19,6 +19,13 @@ async function getActiveSubscription(shop, accessToken) {
           name
           status
           test
+          lineItems {
+            plan {
+              pricingDetails {
+                ... on AppRecurringPricing { price { amount currencyCode } }
+              }
+            }
+          }
         }
       }
     }

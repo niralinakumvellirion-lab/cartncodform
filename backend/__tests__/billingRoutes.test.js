@@ -93,7 +93,7 @@ describe('GET /api/billing/:shop/status', () => {
   test('free internal store → Pro tier', async () => {
     global.__billingTestStore.isInternal = true;
     const r = await fetch(`${base}/api/billing/bill-shop.myshopify.com/status`, { headers: AUTH });
-    expect(await r.json()).toMatchObject({ hasAccess: true, tier: 'pro' });
+    expect(await r.json()).toMatchObject({ hasAccess: true, tier: 'all-in-one' });
   });
 
   test('plan confirmed with Shopify in the last 6 hours → no token work and no call to Shopify on status', async () => {

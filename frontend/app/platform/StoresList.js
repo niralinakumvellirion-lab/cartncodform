@@ -15,17 +15,17 @@ const PLAN_CHIP_CLASS = {
 
 const FILTER_CHIPS = [
   { key: 'all',             label: 'All',             queryKey: null,       queryVal: null },
-  { key: 'pro',             label: 'Pro',             queryKey: 'plan',     queryVal: 'pro' },
-  { key: 'free',            label: 'Free',            queryKey: 'plan',     queryVal: 'free' },
+  { key: 'pro',             label: 'Shopify plan',    queryKey: 'plan',     queryVal: 'pro' },
+  { key: 'free',            label: 'No Shopify plan', queryKey: 'plan',     queryVal: 'free' },
   { key: 'needs_reconnect', label: 'Needs reconnect', queryKey: 'status',   queryVal: 'needs_reconnect' },
   { key: 'suspended',       label: 'Suspended',       queryKey: 'status',   queryVal: 'suspended' },
 ];
 
-function PlanChip({ plan }) {
+function PlanChip({ plan, name }) {
   const cls = PLAN_CHIP_CLASS[plan] ?? PLAN_CHIP_CLASS.free;
   return (
     <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${cls}`}>
-      {plan === 'pro' ? 'Pro' : 'Free'}
+      {name || plan}
     </span>
   );
 }
@@ -119,7 +119,7 @@ export default function StoresList() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 mb-6">
           {[
             { label: 'Stores installed', value: summary.total },
-            { label: 'On Pro plan',      value: summary.pro },
+            { label: 'On a Shopify plan', value: summary.pro },
             { label: 'Need reconnect',   value: summary.needsReconnect },
             { label: 'Suspended',        value: summary.suspended },
           ].map(t => (
@@ -223,7 +223,7 @@ export default function StoresList() {
                       {s.shopDomain}
                     </p>
                   </td>
-                  <td className="px-4 py-3"><PlanChip plan={s.plan} /></td>
+                  <td className="px-4 py-3"><PlanChip plan={s.plan} name={s.planName} /></td>
                   <td className="px-4 py-3 text-sm"><StatusCell status={s.status} /></td>
                   <td className="px-4 py-3 tabular-nums text-right text-[#171A22]">{fmtNumber(s.shoppers)}</td>
                   <td className="px-4 py-3 tabular-nums text-right text-[#171A22]">{fmtNumber(s.sent7d)}</td>

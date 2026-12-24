@@ -14,7 +14,7 @@ export default function TermsPage() {
           Terms of Service
         </h1>
         <p className="text-sm text-gray-500 mb-8">
-          Effective: October 28, 2026 &nbsp;·&nbsp; ShopiReachBoost AI (operated by ShopiReachBoost), Surat, Gujarat, India
+          Effective: December 24, 2026 &nbsp;·&nbsp; ShopiReachBoost AI (operated by ShopiReachBoost), Surat, Gujarat, India
         </p>
 
         <Section title="1. Acceptance">
@@ -85,9 +85,10 @@ export default function TermsPage() {
 
         <Section title="6. Fees and Billing">
           <p>
-            The App may offer a free tier and one or more paid plans. Billing is processed through
-            Shopify's billing API. If you cancel your paid plan, your access will revert to the
-            free tier at the end of the current billing period.
+            The App has one paid plan that includes every feature. If you install the App from the
+            Shopify App Store, billing is processed through Shopify's billing API. When your plan
+            ends, the App stops working for your store until you start a plan again. Stores already
+            on an earlier plan keep that plan until they change or cancel it.
           </p>
         </Section>
 

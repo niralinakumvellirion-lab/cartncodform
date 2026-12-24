@@ -14,7 +14,7 @@ jest.mock('../app/admin/screens/CodOrders', () => () => <div>ORDERS LIST</div>);
 const SHOP = 'pc.myshopify.com';
 const SETTINGS = { enabled: false, advanceType: 'fixed', value: 99, maxAdvance: 0, mustAbove: 0 };
 const reply = (over = {}, s = {}) => ({
-  settings: { ...SETTINGS, ...s }, allowed: true, currency: 'INR', planName: 'Starter', upgradePlanName: 'Starter', upgradeUrl: 'x', ...over,
+  settings: { ...SETTINGS, ...s }, allowed: true, currency: 'INR', planName: 'Starter', upgradePlanName: 'All-in-one', upgradeUrl: 'x', ...over,
 });
 
 beforeEach(() => {
@@ -94,7 +94,8 @@ describe('Partial COD screen', () => {
   it('Free plan: locked with a link to plans', async () => {
     apiGet.mockResolvedValue(reply({ allowed: false, planName: 'Free' }));
     render(<PartialCod shop={SHOP} />);
-    expect(await screen.findByText(/included in the Starter plan and above/)).toBeInTheDocument();
+    expect(await screen.findByText(/included in the All-in-one plan\. You are on the Free plan/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See plan' })).toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 
