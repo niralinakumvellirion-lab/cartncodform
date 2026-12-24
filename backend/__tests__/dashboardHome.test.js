@@ -171,6 +171,31 @@ describe('dashboardHome', () => {
   });
 });
 
+describe('setupDone: the normal Dashboard opens after the setup steps', () => {
+  const ticked = (doneAt) => ({ shopDomain: SHOP, accessToken: 'shpat_x', installedAt: day('2026-11-10'), onboarding: { steps: [{ id: 'embed', done: true, doneAt }] } });
+  const setup = async () => (await dashboardHome(SHOP, { now: NOW })).setupDone;
+
+  test('theme step ticked and a feature on → done, even with nothing sent', async () => {
+    await Store.create(ticked(day('2026-11-11')));
+    expect(await dashboardHome(SHOP, { now: NOW })).toMatchObject({ setupDone: true, hasActivity: false });
+  });
+
+  test('theme step not ticked, or ticked before a reinstall → not done', async () => {
+    expect(await setup()).toBe(false); // no store row
+    await Store.create({ shopDomain: SHOP, accessToken: 'shpat_x' });
+    expect(await setup()).toBe(false);
+    await Store.deleteMany({});
+    await Store.create(ticked(day('2026-11-01')));
+    expect(await setup()).toBe(false);
+  });
+
+  test('every first feature off → not done', async () => {
+    await Store.create({ ...ticked(day('2026-11-11')), popup: { enabled: false } });
+    await require('../utils/automationEvents').saveEvents(SHOP, [{ key: 'cart_abandon', on: false }]);
+    expect(await setup()).toBe(false);
+  });
+});
+
 test('route: a month can be picked; a bad month → 400', async () => {
   const ok = await run({ params: { shopDomain: SHOP }, query: { month: '2026-10' } });
   expect(ok.body).toMatchObject({ month: '2026-10' });
