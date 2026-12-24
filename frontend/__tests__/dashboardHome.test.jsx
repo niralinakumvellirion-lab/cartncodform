@@ -9,6 +9,9 @@ import { apiGet, apiSend } from '../../../lib/api';
 const push = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: jest.fn() }) }));
 
+jest.mock('../__mocks__/ChannelCards', () => ({ ChannelDrawer: jest.fn(() => null) }));
+
+import { ChannelDrawer } from '../__mocks__/ChannelCards';
 import DashboardHome, { jobsFor, whenText } from '../app/admin/dashboard/DashboardHome';
 import { niceStep } from '../app/admin/dashboard/ResultsChart';
 import { monthKey } from '../app/admin/dashboard/MoneyCard';
@@ -95,11 +98,33 @@ describe('with results', () => {
     await open({ home: DATA({ whatsappWaiting: 5 }), festivals: [{ name: 'Republic Day', date }] });
     expect(await screen.findByText('5 shoppers said yes to WhatsApp')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open messages' }));
-    expect(push).toHaveBeenCalledWith(`/admin/dashboard/details?open=whatsapp&shop=${SHOP}&host=abc`);
-    fireEvent.click(await screen.findByRole('link', { name: 'Plan a message for Republic Day' }));
-    expect(push).toHaveBeenCalledWith(`/admin/dashboard/details?festival=Republic%20Day&shop=${SHOP}&host=abc`);
+    expect(ChannelDrawer.mock.calls[0][0]).toMatchObject({ shop: SHOP, channel: 'whatsapp', initialStatus: 'pending' });
+    // Phase 169: both open over this page, not over "More details".
+    fireEvent.click(await screen.findByRole('button', { name: 'Plan a message for Republic Day' }));
+    expect(screen.getByText('Republic Day Notification')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByText('Republic Day Notification')).toBeNull();
     fireEvent.click(screen.getByRole('link', { name: 'More details' }));
     expect(push).toHaveBeenCalledWith(`/admin/dashboard/details?shop=${SHOP}&host=abc`);
+  });
+
+  test('a queued festival leaves the list, then the queue opens', async () => {
+    const soon = new Date(Date.now() + 5 * 86400000);
+    const date = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, '0')}-${String(soon.getDate()).padStart(2, '0')}`;
+    await open({ festivals: [{ name: 'Republic Day', date }] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Plan a message for Republic Day' }));
+    jest.useFakeTimers();
+    try {
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Approve' })); });
+      expect(apiSend).toHaveBeenCalledWith(`/api/queue/${SHOP}/festival`, 'POST', expect.objectContaining({ festival: 'Republic Day', status: 'approved' }));
+      expect(screen.getByRole('status')).toHaveTextContent('Added to queue as approved!');
+      expect(screen.queryByRole('button', { name: 'Plan a message for Republic Day' })).toBeNull();
+      act(() => { jest.advanceTimersByTime(1200); });
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(push).toHaveBeenCalledWith(`/admin/queue?shop=${SHOP}&host=abc`);
+    } finally { jest.useRealTimers(); }
   });
 
   test('the theme switch is off → the setup card shows here too', async () => {
