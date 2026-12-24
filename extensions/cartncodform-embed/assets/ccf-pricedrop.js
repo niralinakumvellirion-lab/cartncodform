@@ -502,10 +502,11 @@
               .then(function () { busy = false; markGot(id, 'push'); draw(variant); })
               .catch(function (x) {
                 pushBtn.disabled = false;
-                var denied = x && /denied|unsupported/.test(x.message || '');
+                // Exactly our own two answers: Firebase's "Permission denied on the service" is a fault, not a no.
+                var denied = x && /^(denied|unsupported)$/.test(x.message || '');
                 fail(denied
                   ? (ch.whatsapp ? 'Notifications are blocked. Use WhatsApp or email instead.' : ch.email ? 'Notifications are blocked. Use your email instead.' : 'Notifications are blocked in this browser.')
-                  : (x && x.message) || 'Could not save. Try again.');
+                  : (x && !x.code && x.message) || 'Could not save. Try again.');
               });
           });
           panel.appendChild(pushBtn);

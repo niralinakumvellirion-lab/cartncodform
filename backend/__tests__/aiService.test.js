@@ -213,3 +213,23 @@ describe('generateTemplateCopy', () => {
     );
   });
 });
+
+// Phase 169: a cart email went out with "[Return to Cart]" as plain text under the real button.
+describe('made-up buttons in AI copy', () => {
+  const RAW = 'Your cart is waiting. Pick up where you left off → [Return to Cart]';
+  test('fresh copy: taken out before it is used and cached, and the AI is told not to', async () => {
+    global.fetch.mockReturnValue(anthropicOk(JSON.stringify({ subject: 'Your cart', body: RAW })));
+    const r = await generateCopy(STORE, 'cart_abandon', PRODUCT, 'email');
+    expect(r.body).toBe('Your cart is waiting. Pick up where you left off');
+    expect(CopyCache.create.mock.calls[0][0].body).toBe(r.body);
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body).messages[0].content).toMatch(/No square brackets/);
+  });
+  test('copy cached earlier is cleaned too', async () => {
+    CopyCache.findOne.mockResolvedValue({ title: '', subject: 'Your cart', body: RAW });
+    expect((await generateCopy(STORE, 'cart_abandon', PRODUCT, 'email')).body).not.toMatch(/\[/);
+  });
+  test('nothing left after cleaning: the built-in text', async () => {
+    CopyCache.findOne.mockResolvedValue({ title: '', subject: 'Your cart', body: '[Return to Cart]' });
+    expect((await generateCopy(STORE, 'cart_abandon', PRODUCT, 'email')).body).toMatch(/[A-Za-z]{4}/);
+  });
+});

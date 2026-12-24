@@ -188,6 +188,15 @@ describe('ccf-restock.js — Notify me button + panel', () => {
     expect(q('.ccf-bis-err').textContent).toMatch(/Use your email/);
   });
 
+  test('a fault at Firebase is not blamed on the shopper', async () => {
+    const err = Object.assign(new Error('403 PERMISSION_DENIED: Permission denied on the service.'), { code: 'installations/request-failed' });
+    await load({ push: { canPush: () => true, subscribe: jest.fn().mockRejectedValue(err) } });
+    openPanel();
+    q('.ccf-bis-push').click();
+    await flush();
+    expect(q('.ccf-bis-err').textContent).toBe('Could not save. Try again.');
+  });
+
   test('theme editor: shown even for an available variant, not moved, Buy it now untouched', async () => {
     await load({ selected: '1', design: 'true' });
     expect(box().hidden).toBe(false);
