@@ -1287,6 +1287,12 @@ async function runPollerTick() {
     console.error('[beta] sync error (poller tick):', err.message);
   }
   try {
+    // Phase 172: a store that installed again gets its discounts and COD settings back in Shopify.
+    await require('./services/reinstallRestore').processReinstalls();
+  } catch (err) {
+    console.error('[reinstall] poller tick error:', err.message);
+  }
+  try {
     // Back in stock: check waited-for variants and send alerts (own 5-min gate per shop inside).
     await require('./services/restock').processRestock();
   } catch (err) {

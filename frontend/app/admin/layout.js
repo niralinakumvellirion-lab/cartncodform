@@ -2,13 +2,21 @@ import { Suspense } from 'react';
 import SuspendedGate from './components/SuspendedGate';
 import PlanGate from './components/PlanGate';
 import AdminNav from './components/AdminNav';
+import InlineStyle from '../components/InlineStyle';
 
 // The shopify-api-key meta, the App Bridge script and the Inter font now go in <head> from the root layout
 // (app/components/AdminHead.js, phase 78 — Built for Shopify 3.1.1). The key is per store (phase 84a).
 // Phase 110: one 6-group menu + group tabs for every admin page (components/AdminNav.jsx).
+// Phase 172: a button's text stays on one line, whatever is next to it. Only buttons and button-like links that hold
+// plain text (with or without an icon): cards and rows hold elements and wrap as before. :where() adds no weight, so
+// any style on a button still wins. Store previews (inert) show the seller's own words the way the store does.
+const ONE_LINE = ':where(:not(:has(:not(svg, svg *))):not([inert] *))';
+const BUTTON_CSS = `button${ONE_LINE}, a:where([class*=btn], [style*=border-radius])${ONE_LINE} { white-space: nowrap; }`;
+
 export default function AdminLayout({ children }) {
   return (
     <SuspendedGate>
+      <InlineStyle css={BUTTON_CSS} />
       <PlanGate>
         <Suspense fallback={null}><AdminNav /></Suspense>
         {children}

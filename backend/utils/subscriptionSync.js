@@ -143,7 +143,7 @@ async function refreshPlan(store, accessToken) {
 
   await Store.updateOne({ shopDomain: store.shopDomain }, update);
   Object.assign(store, update);
-  if (wasOff !== !!store.noPlanSince && (wasOff || wasPaid)) syncCodButton(store.shopDomain);
+  if (wasOff !== !!store.noPlanSince && (wasOff || wasPaid || store.restoreNeeded)) syncCodButton(store.shopDomain);
   if (changed) console.log(`[billing] ${store.shopDomain} plan is now ${tierOf(store)} (${found.source})`);
   return { tier: tierOf(store), changed, source: found.source };
 }
