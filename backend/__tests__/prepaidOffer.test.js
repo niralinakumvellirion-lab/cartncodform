@@ -33,12 +33,15 @@ jest.mock('../services/profileService', () => ({ upsertProfile: jest.fn(async ()
 const express = require('express');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
+const { JSDOM } = require('jsdom');
 const Store = require('../models/Store');
 const PrepaidOffer = require('../models/PrepaidOffer');
 const PrepaidCode = require('../models/PrepaidCode');
 const DiscountConfig = require('../models/DiscountConfig');
+const Offer = require('../models/Offer');
 const { shopifyGraphQL } = require('../utils/shopifyGraphQL');
 const pp = require('../utils/prepaidOffer');
+const button = require('../utils/prepaidButton');
 
 const SHOP = 'pp-shop.myshopify.com';
 const OTHER = 'pp-other.myshopify.com';
@@ -110,7 +113,7 @@ beforeEach(async () => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   pp._resetRateLimits();
   shopify();
-  await Promise.all([Store, PrepaidOffer, PrepaidCode, DiscountConfig].map((m) => m.deleteMany({})));
+  await Promise.all([Store, PrepaidOffer, PrepaidCode, DiscountConfig, Offer].map((m) => m.deleteMany({})));
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -123,7 +126,7 @@ describe('settings checks', () => {
   it.each([
     ['enabled not a boolean', { enabled: 'yes' }],
     ['unknown type', { discountType: 'bogus' }],
-    ['percent over 50', { value: 51 }],
+    ['percent over 90', { value: 91 }],
     ['percent not whole', { value: 5.5 }],
     ['percent below 1', { value: 0 }],
     ['fixed below 1', { discountType: 'fixed', value: 0.5 }],
@@ -131,7 +134,7 @@ describe('settings checks', () => {
     ['negative minimum', { minOrder: -5 }],
     ['empty heading', { heading: '   ' }],
     ['long heading', { heading: 'x'.repeat(61) }],
-    ['long button text', { buttonText: 'x'.repeat(31) }],
+    ['long button text', { buttonText: 'x'.repeat(41) }],
     ['bad colour', { accentColor: 'red' }],
     ['not a number', { minOrder: 'abc' }],
   ])('refused: %s', (_n, over) => {
@@ -351,11 +354,12 @@ describe('COD form page', () => {
     await offer({ heading: 'Save <b>now</b>', accentColor: '#FFEE00' });
     const html = await formPage({ variantId: VID });
     const b = boot(html);
-    expect(b.prepaid).toEqual({ heading: 'Save <b>now</b>', buttonText: 'Pay online', accentColor: '#FFEE00', discountType: 'percent', value: 5, maxDiscount: 100, minOrder: 0 });
+    expect(b.prepaid).toEqual({ heading: 'Save <b>now</b>', buttonText: 'Pay online', badgeText: 'Save {saving}', showPrice: true, showBadge: true, discountType: 'percent', value: 5, maxDiscount: 100, minOrder: 0 });
     expect(b.variantId).toBe(VID);
     expect(html).toContain('id="ccf-pp"');
     expect(html).not.toContain('Save <b>now</b>');
-    expect(html).toContain('color: #111827; }');
+    expect(html).toContain('--pp-c:#FFEE00;');
+    expect(html).toContain('--pp-t:#111827;'); // dark text on a light colour
   });
 
   it('the offer box: save badge, secure line, tint from the chosen colour, no extra space above the button', async () => {
@@ -364,7 +368,7 @@ describe('COD form page', () => {
     const html = await formPage({ variantId: VID });
     expect(html).toContain('id="ccf-pp-badge"');
     expect(html).toContain('Secure checkout by Shopify');
-    expect(html).toContain('background: rgba(22, 163, 74, 0.05)');
+    expect(html).toContain('--pp-bg:rgba(22, 163, 74, 0.05);');
     // The form's general "button { margin-top: 18px }" must not add a gap above the offer button.
     expect(html).toMatch(/\.ccf-pp \.ccf-pp-btn \{[^}]*margin-top: 12px/);
   });
@@ -389,6 +393,84 @@ describe('COD form page', () => {
       expect(() => new Function(js)).not.toThrow();
     }
     expect(plain.length).toBeGreaterThan(0);
+  });
+
+  // ── Phase 162: the styled button, and the amount shoppers see = the amount Shopify gives ──
+  const live = async (extra = {}, qty = 1) => {
+    const html = await formPage({ variantId: VID, quantity: String(qty), ...extra });
+    const errors = [];
+    const dom = new JSDOM(html, {
+      runScripts: 'dangerously',
+      url: `https://${SHOP}/apps/cartncodform/cod-form`,
+      beforeParse(win) { win.fetch = () => new Promise(() => {}); win.addEventListener('error', (e) => errors.push(e.message)); },
+    });
+    const $ = (id) => dom.window.document.getElementById(id);
+    if ($('ccf-qty')) { $('ccf-qty').value = String(qty); for (const e of ['input', 'change']) $('ccf-qty').dispatchEvent(new dom.window.Event(e, { bubbles: true })); }
+    return { html, dom, $, errors };
+  };
+  const number = (text) => Number(String(text).replace(/[^\d.]/g, ''));
+
+  it('a store that never styled the button gets the old one; no style class, nothing moving', async () => {
+    await starter();
+    await offer();
+    const { html, $, errors } = await live();
+    expect(errors).toEqual([]);
+    expect($('ccf-pp-btn').className).toBe('ccf-pp-btn');
+    expect($('ccf-pp-btn').textContent).toMatch(/^Pay online · ₹949\.05₹999/);
+    expect(html).not.toContain('@keyframes ccf-pp-');
+    expect(html).not.toContain('ccf-pp-sub--full"');
+  });
+
+  it.each(button.LOOKS.map((l) => [l.id, l.values]))('look "%s" on the form: its classes, colours, movement and words', async (_id, values) => {
+    await starter();
+    await offer({ ...button.DEFAULTS, ...values, value: 10, maxDiscount: 0, buttonText: 'Pay online, save {saving}' });
+    const { html, $, errors } = await live();
+    expect(errors).toEqual([]);
+    expect($('ccf-pp').hidden).toBe(false);
+    expect($('ccf-pp-btn').className).toBe(button.buttonClass(values));
+    expect($('ccf-pp').getAttribute('style')).toBe(button.vars(values));
+    expect($('ccf-pp-main').textContent).toBe('Pay online, save ₹99.90 · ₹899.10');
+    expect($('ccf-pp-badge').textContent).toBe('Save ₹99.90');
+    expect(html.includes('@keyframes ccf-pp-')).toBe(values.attention !== 'none');
+  });
+
+  it('position: at the top of the form, or just above the Place order button', async () => {
+    await starter();
+    await offer({ ...button.DEFAULTS });
+    const order = (html) => [html.indexOf('id="ccf-pp"') < html.indexOf('id="ccf-phone"'), html.indexOf('id="ccf-pp"') < html.search(/<button[^>]*type="submit"/)];
+    expect(order((await live()).html)).toEqual([true, true]);
+    await PrepaidOffer.updateOne({ shopDomain: SHOP }, { position: 'bottom' });
+    const low = await live();
+    expect(order(low.html)).toEqual([false, true]);
+    expect(low.html.match(/id="ccf-pp"/g)).toHaveLength(1);
+    expect(low.errors).toEqual([]);
+  });
+
+  it('"Button only": the form shows just the button with the right amounts, and a failed checkout says why', async () => {
+    await starter();
+    await offer({ ...button.DEFAULTS, layout: 'button', value: 10, maxDiscount: 0 });
+    const { dom, $, errors } = await live();
+    expect(errors).toEqual([]);
+    expect($('ccf-pp').hidden).toBe(false);
+    expect($('ccf-pp-head')).toBeNull();
+    expect($('ccf-pp').textContent).not.toMatch(/Pay now by UPI|Secure checkout by/);
+    expect($('ccf-pp-main').textContent).toBe('Pay online · ₹899.10');
+    expect($('ccf-pp-badge').textContent).toBe('Save ₹99.90');
+    dom.window.fetch = () => Promise.resolve({ json: () => Promise.resolve({ ok: false, error: 'Too many tries.' }) });
+    $('ccf-pp-btn').click();
+    await new Promise((r) => { setTimeout(r, 20); });
+    expect($('ccf-pp-err').hidden).toBe(false);
+    expect($('ccf-pp-err').textContent).toBe('Too many tries.');
+    expect($('ccf-pp-btn').disabled).toBe(false);
+  });
+
+  it('while checkout opens the button is disabled and says so', async () => {
+    await starter();
+    await offer({ ...button.DEFAULTS, attention: 'shake' });
+    const { $ } = await live();
+    $('ccf-pp-btn').click();
+    expect($('ccf-pp-btn').disabled).toBe(true);
+    expect($('ccf-pp-btn').getAttribute('aria-busy')).toBe('true');
   });
 
   it('only a number is accepted as the option id', async () => {
@@ -483,9 +565,22 @@ describe('admin: /api/prepaid-offer/:shop', () => {
     expect(ok.status).toBe(200);
     expect((await ok.json()).settings.value).toBe(7);
     expect((await PrepaidOffer.findOne({ shopDomain: SHOP }).lean()).value).toBe(7);
-    const bad = await put(SHOP, { ...ON, value: 80 });
+    const bad = await put(SHOP, { ...ON, value: 91 });
     expect(bad.status).toBe(400);
-    expect((await bad.json()).error).toMatch(/1 to 50/);
+    expect((await bad.json()).error).toMatch(/1 to 90/);
+  });
+
+  it('PUT: the button style is saved; an older admin page without those fields does not wipe it', async () => {
+    await starter();
+    const look = button.LOOKS.find((l) => l.id === 'glow').values;
+    const r = await put(SHOP, { ...ON, ...button.DEFAULTS, ...look, position: 'bottom', badgeText: 'Get {saving} off' });
+    expect(r.status).toBe(200);
+    expect((await r.json()).settings).toMatchObject({ ...look, position: 'bottom', badgeText: 'Get {saving} off' });
+    expect((await put(SHOP, { ...ON, value: 9 })).status).toBe(200);
+    expect(await PrepaidOffer.findOne({ shopDomain: SHOP }).lean()).toMatchObject({ value: 9, buttonStyle: 'glow', attention: 'pulse', position: 'bottom' });
+    const bad = await put(SHOP, { ...ON, buttonStyle: 'solid;} body{display:none' });
+    expect(bad.status).toBe(400);
+    expect((await PrepaidOffer.findOne({ shopDomain: SHOP }).lean()).buttonStyle).toBe('glow');
   });
 
   it('PUT on the Free plan: turning it on is refused (402); saving it off is fine', async () => {

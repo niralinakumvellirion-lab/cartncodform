@@ -15,27 +15,14 @@ const { isAtLimit, newSubscriberBlocked, SUBSCRIBER_LIMIT_BODY } = require('../u
 const { PLAN_FIELDS } = require('../utils/plans');
 const { isCodOff } = require('../utils/codSwitch');
 const { loadDesign, joinLandmark, missingField } = require('../utils/codFormDesign');
-const { getSettings: getPrepaidSettings, offerAllowed: prepaidAllowed, createPrepaidCheckout, resolveProduct } = require('../utils/prepaidOffer');
+const { getFormOffer, offerAllowed: prepaidAllowed, createPrepaidCheckout, resolveProduct } = require('../utils/prepaidOffer');
+const prepaidButton = require('../utils/prepaidButton');
 const { codOrderMoney } = require('../services/codPricing');
 const { markCodFormSeen } = require('../utils/codFormSeen');
 const codOtp = require('../utils/codOtp');
 const { formBoot: partialCodBoot, liveConfig: partialLiveConfig, computeAdvance, advanceRequired, rateCheck: advanceRateCheck } = require('../utils/partialCod');
 const advanceCheckout = require('../services/advanceCheckout');
 
-// Readable text on the prepaid button: dark text on a light colour, white otherwise.
-function textOn(hex) {
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || ''));
-  if (!m) return '#ffffff';
-  const [r, g, b] = [m[1], m[2], m[3]].map((h) => parseInt(h, 16) / 255);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6 ? '#111827' : '#ffffff';
-}
-
-// The accent colour at a given opacity, for the offer box tint and border.
-function tint(hex, alpha) {
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || ''));
-  const [r, g, b] = m ? [m[1], m[2], m[3]].map((h) => parseInt(h, 16)) : [79, 70, 229];
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
 const { generateDiscount, defaultConfig, publicUnlock } = require('./discounts');
 const { resolvePostOrderColors } = require('../utils/postOrderColors');
 const { publicOffer, offerForProduct } = require('../utils/offers');
@@ -643,13 +630,15 @@ router.get('/cod-form', async (req, res) => {
 
   // "Pay online and save" offer (Starter plan and above, when the merchant turned it on).
   let prepaidBoot = null;
+  let prepaidLook = null; // phase 162: how the seller styled the button (utils/prepaidButton.js)
   try {
     const ppStore = await Store.findOne({ shopDomain: shop }).select(PLAN_FIELDS).lean();
     if (ppStore && prepaidAllowed(ppStore)) {
-      const ps = await getPrepaidSettings(shop);
+      const ps = await getFormOffer(shop);
       if (ps.enabled) {
+        prepaidLook = ps;
         prepaidBoot = {
-          heading: ps.heading, buttonText: ps.buttonText, accentColor: ps.accentColor,
+          heading: ps.heading, buttonText: ps.buttonText, badgeText: ps.badgeText, showPrice: ps.showPrice, showBadge: ps.showBadge,
           discountType: ps.discountType, value: ps.value, maxDiscount: ps.maxDiscount, minOrder: ps.minOrder,
         };
       }
@@ -681,6 +670,10 @@ router.get('/cod-form', async (req, res) => {
     buttonTextMode: postOrderBtnMode,
     textMode:       postOrderTxtMode,
   });
+
+  // The offer box: hidden until the form's script knows the amount. At the top, or just above Place order.
+  const prepaidHtml = prepaidButton.html(prepaidLook, null, { hidden: true });
+  const prepaidLow = !!(prepaidLook && prepaidLook.position === 'bottom');
 
   // Values handed to the inline script — JSON-encoded with "<", U+2028/2029
   // neutralised so the payload can never break out of the <script> element.
@@ -822,30 +815,7 @@ ${poColors ? `  /* post-order colour overrides */
   .bday-skip { color:${poColors.skip}; }
   .bday-row select { color:${poColors.text}; }` : ''}
   /* "Pay online and save" offer */
-  .ccf-pp { border: 1px solid ${tint(prepaidBoot && prepaidBoot.accentColor, 0.35)}; background: ${tint(prepaidBoot && prepaidBoot.accentColor, 0.05)};
-    border-radius: 12px; padding: 14px; margin: 0; }
-  .ccf-pp[hidden], .ccf-pp-or[hidden], .ccf-pp-err[hidden] { display: none; }
-  .ccf-pp-top { display: flex; align-items: flex-start; gap: 10px; }
-  .ccf-pp-icon { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
-    background: ${tint(prepaidBoot && prepaidBoot.accentColor, 0.12)}; color: ${prepaidBoot ? prepaidBoot.accentColor : '#4F46E5'}; }
-  .ccf-pp-copy { flex: 1 1 auto; min-width: 0; }
-  .ccf-pp-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
-  .ccf-pp-head { font-size: 15px; font-weight: 700; color: #18181b; line-height: 1.3; }
-  .ccf-pp-sub { display: block; font-size: 12.5px; color: #52525b; margin-top: 2px; line-height: 1.45; }
-  .ccf-pp-badge { flex: 0 0 auto; background: #dcfce7; color: #166534; font-size: 12px; font-weight: 700; border-radius: 999px;
-    padding: 4px 9px; white-space: nowrap; line-height: 1.3; }
-  .ccf-pp .ccf-pp-btn { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; min-height: 46px; padding: 0 14px;
-    border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; transition: filter .15s ease;
-    background: ${prepaidBoot ? prepaidBoot.accentColor : '#4F46E5'}; color: ${textOn(prepaidBoot && prepaidBoot.accentColor)}; }
-  .ccf-pp .ccf-pp-btn:hover:not(:disabled) { filter: brightness(1.06); }
-  .ccf-pp .ccf-pp-btn:disabled { opacity: .75; cursor: default; }
-  .ccf-pp-was { font-weight: 500; font-size: 13px; opacity: .75; }
-  .ccf-pp-secure { display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 8px; font-size: 11.5px; color: #71717a; }
-  .ccf-pp-err { font-size: 12.5px; color: #dc2626; margin-top: 8px; text-align: center; }
-  .ccf-pp-or { display: flex; align-items: center; gap: 10px; color: #71717a; font-size: 12px; margin: 16px 0 0; }
-  .ccf-pp-or::before, .ccf-pp-or::after { content: ""; flex: 1; height: 1px; background: #e4e4e7; }
-  .ccf-pp-or + form label:first-child { margin-top: 10px; }
-  /* Phase 113 — phone OTP; a correct code fills the saved address. Phase W6b: phone step first, no box. */
+${prepaidButton.css(prepaidLook)}  /* Phase 113 — phone OTP; a correct code fills the saved address. Phase W6b: phone step first, no box. */
   .ccf-otp[hidden], .ccf-otp [hidden], .ccf-rest[hidden] { display: none; }
   .ccf-otp { margin-top: 10px; }
   .ccf-otp .ccf-otp-send { margin: 0; }
@@ -931,20 +901,8 @@ ${poColors ? `  /* post-order colour overrides */
       <div class="p-price" id="ccf-price-line">Price: <strong>${escapeHtml(priceLabel)}</strong></div>
     </div>
 
-    <div class="ccf-pp" id="ccf-pp" hidden>
-      <div class="ccf-pp-top">
-        <span class="ccf-pp-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg></span>
-        <div class="ccf-pp-copy">
-          <div class="ccf-pp-title"><strong class="ccf-pp-head" id="ccf-pp-head"></strong><span class="ccf-pp-badge" id="ccf-pp-badge"></span></div>
-          <span class="ccf-pp-sub">Pay now by UPI, card or wallet. No cash needed at delivery.</span>
-        </div>
-      </div>
-      <button type="button" class="ccf-pp-btn" id="ccf-pp-btn"></button>
-      <div class="ccf-pp-secure"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Secure checkout by Shopify</div>
-      <div class="ccf-pp-err" id="ccf-pp-err" role="alert" hidden></div>
-    </div>
-    <div class="ccf-pp-or" id="ccf-pp-or" hidden>or pay with Cash on Delivery</div>
-
+${prepaidLow ? '' : `    ${prepaidHtml}
+`}
     <form id="cod-form" novalidate>
       <p class="sec">Delivery details</p>
 ${otpBoot ? '' : nameField}
@@ -1002,7 +960,7 @@ ${fdField('city').show ? `        <div>
         <p class="ccf-pc-sub" id="ccf-pc-must" hidden>A small advance is needed on this order. Pay the rest in cash when it arrives.</p>
       </div>
 
-      <div class="msg err" id="err" role="alert" style="display:none"></div>
+${prepaidLow ? `      ${prepaidHtml}\n` : ''}      <div class="msg err" id="err" role="alert" style="display:none"></div>
 
       <button type="submit" id="submit-btn">${escapeHtml(fd.texts.buttonText)}</button>
       <ul class="trust">
@@ -1260,7 +1218,10 @@ ${fdField('city').show ? `        <div>
     }
   }
 
-  // ── "Pay online and save" (must match backend/utils/prepaidOffer.computeDiscount) ──────
+  // ── "Pay online and save": the amount and the words come from backend/utils/prepaidButton.js, the same
+  // code the server uses for the discount and the seller sees in the preview ──────
+  var ppAmount = ${prepaidButton.amount.toString()};
+  var ppTexts = ${prepaidButton.texts.toString()};
   var PP = BOOT.prepaid;
   var ppBox = document.getElementById('ccf-pp');
   var ppOr = document.getElementById('ccf-pp-or');
@@ -1277,39 +1238,32 @@ ${fdField('city').show ? `        <div>
     var tier = QT.enabled ? qtPickTier(QT.tiers, qty) : null;
     return qtTotal(price, qty, tier);
   }
-  function ppAmount(sub) {
-    if (!(sub > 0) || sub < Number(PP.minOrder || 0)) return 0;
-    var a = PP.discountType === 'fixed' ? Number(PP.value) : sub * Number(PP.value) / 100;
-    if (PP.discountType === 'percent' && Number(PP.maxDiscount) > 0) a = Math.min(a, Number(PP.maxDiscount));
-    a = Math.floor(a * 100 + 1e-6) / 100;
-    return a >= 1 && a < sub ? a : 0;
+  function ppSay(id, text) {
+    var el = document.getElementById(id);
+    if (el && el.textContent !== text) el.textContent = text;
   }
   function updatePrepaid() {
     if (!PP || !ppBox) return;
     var sub = ppSubtotal(ppQty());
-    var amount = ppAmount(sub);
+    var amount = ppAmount(PP, sub);
     ppBox.hidden = !amount;
     ppOr.hidden = !amount;
     if (!amount) return;
-    document.getElementById('ccf-pp-head').textContent = PP.heading;
-    document.getElementById('ccf-pp-badge').textContent = 'Save ' + ppMoney(amount);
-    if (!ppBtn.disabled) ppButtonPrice(sub, amount);
+    var t = ppTexts(PP, { saving: ppMoney(amount), now: ppMoney(Math.round((sub - amount) * 100) / 100), was: ppMoney(sub) });
+    ppSay('ccf-pp-head', t.head);
+    ppSay('ccf-pp-badge', t.badge);
+    ppSay('ccf-pp-main', t.main);
+    ppSay('ccf-pp-was', t.was);
   }
-  function ppButtonPrice(sub, amount) {
-    while (ppBtn.firstChild) ppBtn.removeChild(ppBtn.firstChild);
-    var main = document.createElement('span');
-    main.textContent = PP.buttonText + ' \\u00b7 ' + ppMoney(Math.round((sub - amount) * 100) / 100);
-    var was = document.createElement('s');
-    was.className = 'ccf-pp-was';
-    was.textContent = ppMoney(sub);
-    ppBtn.appendChild(main);
-    ppBtn.appendChild(was);
+  // Loading: the button says so, and (disabled) never moves.
+  function ppBusy(on) {
+    ppBtn.disabled = on;
+    ppBtn.setAttribute('aria-busy', on ? 'true' : 'false');
   }
   if (PP && ppBtn) {
     ppBtn.addEventListener('click', function () {
       ppErr.hidden = true;
-      ppBtn.disabled = true;
-      ppBtn.textContent = 'Opening secure checkout\\u2026';
+      ppBusy(true);
       fetch('/apps/cartncodform/prepaid-checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1325,7 +1279,7 @@ ${fdField('city').show ? `        <div>
         .catch(function (err) {
           ppErr.textContent = (err && err.message) || PP_UNAVAILABLE;
           ppErr.hidden = false;
-          ppBtn.disabled = false;
+          ppBusy(false);
           updatePrepaid();
         });
     });

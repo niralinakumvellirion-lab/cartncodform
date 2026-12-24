@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "sync:game": "node scripts/syncGame.js",
-    "sync:size": "node scripts/syncSize.js"
+    "sync:size": "node scripts/syncSize.js",
+    "sync:prepaid": "node scripts/syncPrepaid.js"
   },
   "dependencies": {
     "@shopify/app-bridge-react": "^4.2.13",

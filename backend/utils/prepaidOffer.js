@@ -13,6 +13,7 @@ const PrepaidCode = require('../models/PrepaidCode');
 const { PLANS, tierOf, monthStart } = require('./plans');
 const { pickTier, tierTotal } = require('./quantityTiers');
 const { shopifyGraphQL } = require('./shopifyGraphQL');
+const button = require('./prepaidButton');
 
 const DEFAULTS = Object.freeze({
   enabled: false,
@@ -22,11 +23,12 @@ const DEFAULTS = Object.freeze({
   minOrder: 0,
   heading: 'Pay online and save',
   buttonText: 'Pay online',
-  accentColor: '#4F46E5',
+  accentColor: '#4F46E5', // the button colour
+  ...button.DEFAULTS, // phase 162: how the button looks and moves
 });
 const FIELDS = Object.keys(DEFAULTS);
-const TEXT_MAX = { heading: 60, buttonText: 30 };
-const PERCENT_MAX = 50;
+const TEXT_MAX = { heading: 60, buttonText: 40, badgeText: 30 };
+const PERCENT_MAX = 90;
 const MONEY_MAX = 100000;
 const CODE_TTL_MS = 24 * 60 * 60 * 1000;
 // Unused codes are deleted this long after they expire (an order placed just before expiry may still be
@@ -37,8 +39,50 @@ const CLEANUP_GRACE_MS = 60 * 60 * 1000;
 // Settings
 // ---------------------------------------------------------------------------------------------------------
 
+// Plain text: no tags, control characters or text-direction tricks.
 function cleanText(v) {
-  return String(v == null ? '' : v).replace(/[\x00-\x1F\x7F]/g, '').replace(/\s+/g, ' ').trim();
+  return String(v == null ? '' : v).replace(/[<>\x00-\x1F\x7F\u202A-\u202E\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim();
+}
+// {saving} becomes the real amount; any other {word} would reach the shopper as it is typed.
+const badToken = (t) => /\{[^{}]*\}/.test(t.split('{saving}').join(''));
+
+/**
+ * Phase 162: the button's look and movement. Fields that are not sent are left out, so an admin page that was
+ * open since before this phase does not wipe them. -> { ok: true, style } | { ok: false, error }
+ */
+function sanitizeStyle(b) {
+  const style = {};
+  const bad = (error) => ({ ok: false, error });
+  for (const k of Object.keys(button.CHOICES)) {
+    if (b[k] === undefined) continue;
+    if (!button.CHOICES[k].includes(b[k])) return bad('Pick one of the button options shown.');
+    style[k] = b[k];
+  }
+  for (const k of Object.keys(button.FLAGS)) {
+    if (b[k] === undefined) continue;
+    if (typeof b[k] !== 'boolean') return bad('Pick one of the button options shown.');
+    style[k] = b[k];
+  }
+  for (const [k, name] of [['gradientTo', 'second colour'], ['buttonTextColor', 'text colour']]) {
+    if (b[k] === undefined) continue;
+    const v = String(b[k] == null ? '' : b[k]).trim();
+    if (v && !button.HEX.test(v)) return bad(`The ${name} must look like #4F46E5, or be empty for automatic.`);
+    style[k] = v.toUpperCase();
+  }
+  if (b.attentionEvery !== undefined) {
+    const { min, max } = button.EVERY;
+    if (!Number.isInteger(b.attentionEvery) || b.attentionEvery < min || b.attentionEvery > max) {
+      return bad(`The movement can repeat every ${min} to ${max} seconds.`);
+    }
+    style.attentionEvery = b.attentionEvery;
+  }
+  if (b.badgeText !== undefined) {
+    const t = cleanText(b.badgeText);
+    if (!t || t.length > TEXT_MAX.badgeText) return bad(`The badge text must be 1 to ${TEXT_MAX.badgeText} characters.`);
+    if (badToken(t)) return bad('Only {saving} can be used in curly brackets.');
+    style.badgeText = t;
+  }
+  return { ok: true, style };
 }
 
 /**
@@ -70,8 +114,11 @@ function sanitizeSettings(input) {
   const buttonText = cleanText(b.buttonText);
   if (!heading || heading.length > TEXT_MAX.heading) return { ok: false, error: `The heading must be 1 to ${TEXT_MAX.heading} characters.` };
   if (!buttonText || buttonText.length > TEXT_MAX.buttonText) return { ok: false, error: `The button text must be 1 to ${TEXT_MAX.buttonText} characters.` };
+  if (badToken(heading) || badToken(buttonText)) return { ok: false, error: 'Only {saving} can be used in curly brackets.' };
   const accentColor = String(b.accentColor || '').trim();
   if (!/^#[0-9a-fA-F]{6}$/.test(accentColor)) return { ok: false, error: 'The colour must look like #4F46E5.' };
+  const look = sanitizeStyle(b);
+  if (!look.ok) return look;
 
   return {
     ok: true,
@@ -84,6 +131,7 @@ function sanitizeSettings(input) {
       heading,
       buttonText,
       accentColor: accentColor.toUpperCase(),
+      ...look.style,
     },
   };
 }
@@ -91,11 +139,19 @@ function sanitizeSettings(input) {
 function publicSettings(doc) {
   const out = { ...DEFAULTS };
   if (doc) for (const k of FIELDS) if (doc[k] !== undefined && doc[k] !== null) out[k] = doc[k];
-  return out;
+  // Style values go into CSS and HTML: anything not allowed (a hand-edited document) becomes its default.
+  return { ...out, ...button.clean(out) };
 }
 
 async function getSettings(shopDomain) {
   return publicSettings(await PrepaidOffer.findOne({ shopDomain }).lean());
+}
+
+/** The offer for the COD form. A store that never styled its button has no buttonStyle: it looks as before phase 162. */
+async function getFormOffer(shopDomain) {
+  const doc = await PrepaidOffer.findOne({ shopDomain }).lean();
+  const settings = publicSettings(doc);
+  return doc && doc.buttonStyle ? settings : { ...settings, buttonStyle: undefined };
 }
 
 async function saveSettings(shopDomain, settings) {
@@ -118,22 +174,11 @@ function round2(n) {
 }
 
 /**
- * Discount for an order subtotal (after quantity-tier discounts). 0 = not eligible: below the minimum
- * order, or the discount would cover the whole order.
+ * Discount for an order subtotal (after quantity-tier discounts). 0 = not eligible: below the minimum order,
+ * or less than 1 would stay to pay. The rule lives in prepaidButton.js, which the form and the preview use too.
  */
 function computeDiscount(settings, subtotal) {
-  const s = Number(subtotal);
-  if (!Number.isFinite(s) || s <= 0) return 0;
-  if (s < Number(settings.minOrder || 0)) return 0;
-  let amount = settings.discountType === 'fixed'
-    ? Number(settings.value)
-    : (s * Number(settings.value)) / 100;
-  if (settings.discountType === 'percent' && Number(settings.maxDiscount) > 0) {
-    amount = Math.min(amount, Number(settings.maxDiscount));
-  }
-  amount = round2(amount);
-  if (!(amount >= 1) || amount >= s) return 0;
-  return amount;
+  return button.amount(settings, subtotal);
 }
 
 /** Order subtotal the way the COD order computes it: quantity-tier price when a tier applies. */
@@ -417,6 +462,7 @@ module.exports = {
   sanitizeSettings,
   publicSettings,
   getSettings,
+  getFormOffer,
   saveSettings,
   offerAllowed,
   computeDiscount,
