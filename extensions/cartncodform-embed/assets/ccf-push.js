@@ -808,7 +808,7 @@
       frame.id = 'ccf-sk-frame';
       frame.setAttribute('aria-hidden', 'true');
       frame.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;box-sizing:border-box;opacity:0;' +
-        'transition:opacity 300ms ease;overflow:hidden;font-family:inherit;';
+        'transition:opacity 300ms ease;overflow:hidden;font-family:inherit;contain:strict;';
       wrap.parentNode.insertBefore(frame, wrap);
       var badge = null;
       if (mode === 'runner') {
@@ -828,10 +828,15 @@
       else wrap.style.maxHeight = 'calc(88vh - ' + BW + 'px)';
       var lastKey = '';
       // Phase 108t: always moves (slow and linear, it is the offer itself).
-      var curTp = null, curP = 0, tStart = Date.now();
+      var curTp = null, curP = 0, tStart = Date.now(), tLast = 0;
       (function glide() {
-        if (!frame.isConnected && Date.now() - tStart > 3000) return;
-        if (curTp && curP) curTp.setAttribute('startOffset', (((Date.now() - tStart) % 30000) / 30000 * curP).toFixed(1));
+        var now = Date.now();
+        if (!frame.isConnected && now - tStart > 3000) return;
+        // Phase 175: each step lays the text out again, so 30 a second, not every frame (60 to 120 on phones).
+        if (curTp && curP && now - tLast >= 30) {
+          tLast = now;
+          curTp.setAttribute('startOffset', (((now - tStart) % 30000) / 30000 * curP).toFixed(1));
+        }
         (window.requestAnimationFrame || function (cb) { return setTimeout(cb, 40); })(glide);
       })();
       function build(w, h) {
@@ -4995,6 +5000,7 @@
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ color: hex })
     }).then(function (r) {
       if (r && r.ok) { try { sessionStorage.setItem('ccf_theme_color_ok', hex); } catch (e) {} }
+      return r && r.text && r.text(); // an unread answer stays open, and the page never counts as loaded
     }).catch(function () {});
   }
 

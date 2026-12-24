@@ -54,6 +54,32 @@ beforeAll(() => {
 beforeEach(() => { jest.useFakeTimers(); window.Notification = { permission: 'default' }; });
 afterEach(() => { jest.useRealTimers(); document.body.innerHTML = ''; });
 
+describe('phase 175: light on the shopper’s phone', () => {
+  const border = { enabled: true, styleId: 'offer_clean', styleFields: { ofBorder: 'text' } };
+
+  test('the words move about 30 times a second, not on every screen frame', () => {
+    show(border);
+    const words = frame().querySelector('textPath');
+    const moves = jest.spyOn(words, 'setAttribute');
+    jest.advanceTimersByTime(1000);
+    expect(moves.mock.calls.length).toBeGreaterThan(20);
+    expect(moves.mock.calls.length).toBeLessThanOrEqual(34);
+    expect(new Set(moves.mock.calls.map((c) => c[1])).size).toBe(moves.mock.calls.length); // each one a real step
+  });
+
+  test('its layout work stays inside the frame', () => {
+    expect(SCRIPT).toMatch(/font-family:inherit;contain:strict;/);
+  });
+
+  test('the answer to the theme colour report is read, so the page can finish loading', () => {
+    const tiers = fs.readFileSync(path.resolve(__dirname, '../../extensions/cartncodform-embed/assets/ccf-tiers.js'), 'utf8');
+    [SCRIPT, tiers].forEach((src) => {
+      const at = src.indexOf("/apps/cartncodform/theme-color?shop=");
+      expect(src.slice(at, src.indexOf('.catch(', at))).toMatch(/return r && r\.text && r\.text\(\)/);
+    });
+  });
+});
+
 describe('offer words (backend)', () => {
   test('bundle offer: heading, prices and badge, shop currency', () => {
     const offer = { enabled: true, volume: { heading: 'Mix & match', discountType: 'bundle',
