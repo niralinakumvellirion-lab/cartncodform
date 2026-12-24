@@ -11,7 +11,7 @@ Product plan: `docs/cartncodform-v2-product-plan.md`. Target UI: `docs/cartncodf
 - `backend/` — Express, Mongoose, MongoDB Atlas. Deployed on Render. Poller for scheduled jobs runs inside `server.js`.
 - `frontend/` — Next.js 14 App Router, Polaris, App Bridge. Deployed on Vercel. Admin lives at `app/admin/`. `app/page.js` is the marketing site, leave it alone.
 - `extensions/cartncodform-embed/` — theme App Embed block. Storefront tracking + push prompt.
-- Push: FCM. Email: Resend. Tests: Jest in `backend/__tests__/`.
+- Push: own keys, `backend/utils/webPush.js` (FCM only for shoppers who signed up before phase 170). Email: Resend. Tests: Jest in `backend/__tests__/`.
 
 ## Rules
 - Run `cd backend && npm test` before and after every change. Never leave tests failing. Add tests for new logic.

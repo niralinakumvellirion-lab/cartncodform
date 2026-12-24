@@ -6,6 +6,7 @@
 const { initializeApp, getApps, cert } = require('firebase-admin/app');
 const { getMessaging } = require('firebase-admin/messaging');
 const { handleStaleToken, isStaleCode, markNoLiveDevice } = require('../services/pushHygiene');
+const { isWebPushToken, getPushKeys, sendWebPush } = require('./webPush');
 
 // Initialize only once. Guarded so a missing service-account config does not
 // crash server startup — pushes simply no-op with an error until creds are set.
@@ -55,16 +56,36 @@ const FCM_BATCH_SIZE = 500;
  * `responses[i]` still corresponds 1:1 to `tokens[i]` exactly as a single
  * unchunked sendEachForMulticast() call would have returned.
  */
-async function sendMulticastInBatches(baseMessage, tokens) {
-  let successCount = 0;
+async function sendFcmInBatches(baseMessage, tokens) {
+  if (!firebaseReady) return tokens.map(() => ({ success: false, error: { code: 'messaging/not-configured' } }));
   const responses = [];
   for (let i = 0; i < tokens.length; i += FCM_BATCH_SIZE) {
     const batch = tokens.slice(i, i + FCM_BATCH_SIZE);
     const res = await getMessaging().sendEachForMulticast({ ...baseMessage, tokens: batch });
-    successCount += res.successCount;
     responses.push(...res.responses);
   }
-  return { successCount, responses };
+  return responses;
+}
+
+// Phase 170: shoppers who sign up now are on our own push keys (utils/webPush.js); older ones still have
+// an FCM token. Each token goes its own way and the answers come back in the order of `tokens`.
+async function sendMulticastInBatches(baseMessage, tokens) {
+  const own = tokens.filter(isWebPushToken);
+  const fcm = tokens.filter((t) => !isWebPushToken(t));
+  const words = { ...(baseMessage.notification || {}), ...(baseMessage.data || {}) };
+  const [ownResults, fcmResults] = await Promise.all([
+    own.length ? sendWebPush(words, own) : [],
+    fcm.length ? sendFcmInBatches(baseMessage, fcm) : [],
+  ]);
+  let o = 0;
+  let f = 0;
+  const responses = tokens.map((t) => (isWebPushToken(t) ? ownResults[o++] : fcmResults[f++]));
+  return { successCount: responses.filter((r) => r && r.success).length, responses };
+}
+
+/** Can anything be sent at all: Firebase is set up, or our own keys are there. */
+async function pushReady() {
+  return firebaseReady || Boolean(await getPushKeys());
 }
 
 /**
@@ -86,9 +107,9 @@ function buildClickUrl(shopDomain, targetType, productHandle) {
 async function sendPushToStore(shopDomain, title, body) {
   const PushSubscription = require('../models/PushSubscription');
   try {
-    if (!firebaseReady) {
-      console.log('[push] Skipped — Firebase Admin not configured');
-      return { success: false, error: 'Firebase Admin not configured' };
+    if (!(await pushReady())) {
+      console.log('[push] Skipped — push not configured');
+      return { success: false, error: 'Push not configured' };
     }
 
     const subs = await PushSubscription.find({ shopDomain });
@@ -151,9 +172,9 @@ function buildCustomerSubscriptionQuery(shopDomain, { mobileOnly = false, deskto
 async function sendPushToCustomers(shopDomain, title, body, url, imageUrl, mobileOnly = false, cartToken = null, skipStaleCleanup = false, desktopOnly = false) {
   const CustomerPushSubscription = require('../models/CustomerPushSubscription');
   try {
-    if (!firebaseReady) {
-      console.log('[push] Skipped (customers) — Firebase Admin not configured');
-      return { success: false, error: 'Firebase Admin not configured', tokensFound: 0 };
+    if (!(await pushReady())) {
+      console.log('[push] Skipped (customers) — push not configured');
+      return { success: false, error: 'Push not configured', tokensFound: 0 };
     }
 
     // Docs are stored with a lowercased shopDomain — normalise the lookup key
@@ -210,7 +231,6 @@ async function sendPushToCustomers(shopDomain, title, body, url, imageUrl, mobil
       let deadDevices = true; // false once a send failed for a passing reason
       // Try each matching row until one succeeds.
       for (const sub of cartSubs) {
-        console.log(`[push-customer] trying token: ${sub.token.substring(0, 20)}...`);
         const message = {
           data: {
             url: url || `https://${shopDomain}`,
@@ -232,9 +252,8 @@ async function sendPushToCustomers(shopDomain, title, body, url, imageUrl, mobil
             },
             fcm_options: { link: url || `https://${shopDomain}` },
           },
-          tokens: [sub.token],
         };
-        const response = await getMessaging().sendEachForMulticast(message);
+        const response = await sendMulticastInBatches(message, [sub.token]);
         const result = response.responses[0];
         if (result.success) {
           console.log(`[push] Sent 1/1 to targeted device of ${shop}`);
@@ -269,9 +288,6 @@ async function sendPushToCustomers(shopDomain, title, body, url, imageUrl, mobil
       return { success: true, sent: 0, tokensFound: 0, recipients: [] };
     }
     const tokens = subs.map((s) => s.token);
-    tokens.forEach((t, i) => {
-      console.log(`[push-customer] token ${i + 1}/${tokens.length}: ${t}`);
-    });
 
     console.log('[push-customer] imageUrl received:', imageUrl || 'NONE');
     console.log('[push-customer] webpush notification image:',
@@ -362,9 +378,9 @@ async function sendPushToCustomers(shopDomain, title, body, url, imageUrl, mobil
 async function sendPushToTokens(shopDomain, tokens, { title, body, url, imageUrl } = {}) {
   const shop = String(shopDomain || '').trim().toLowerCase();
   const list = (tokens || []).filter(Boolean);
-  if (!firebaseReady) return { success: false, error: 'Firebase Admin not configured', sent: 0 };
   if (!list.length) return { success: true, sent: 0 };
   try {
+    if (!(await pushReady())) return { success: false, error: 'Push not configured', sent: 0 };
     const link = url || `https://${shop}`;
     const icon = imageUrl || 'https://img.icons8.com/color/96/shopping-cart--v1.png';
     const response = await sendMulticastInBatches({
