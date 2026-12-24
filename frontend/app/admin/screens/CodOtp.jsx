@@ -128,8 +128,8 @@ export default function CodOtp({ shop, onBack = null }) {
         {back}
         {header}
         <div role="status" style={ui.locked}>
-          Phone OTP is included in the {data.upgradePlanName} plan and above. You are on the {data.planName} plan.{' '}
-          <a href={plansHref()} style={ui.link}>See plans</a>
+          Phone OTP is included in the {data.upgradePlanName} plan. You are on the {data.planName} plan.{' '}
+          <a href={plansHref()} style={ui.link}>See plan</a>
         </div>
       </div>
     );

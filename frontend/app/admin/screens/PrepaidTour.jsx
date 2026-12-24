@@ -9,7 +9,7 @@ import { useCurrency, currencySymbol } from '../components/money';
 const SymCtx = createContext('₹');
 
 /*
- * The animated tour that opens first on the Free plan's Prepaid offer tab (approved preview "Prepaid Offer
+ * The animated tour that opens first on the old Free plan's Prepaid offer tab (approved preview "Prepaid Offer
  * Tour Preview"). Seven steps, one per part of the offer; inside a step the picture and the points enter
  * one after another. Plays by itself (STEP_MS a step), pauses under the pointer, and is fully controllable:
  * Back, Next, Skip, ×, Escape, arrow keys and a click outside. No motion when the device asks for less.
@@ -328,7 +328,7 @@ function StepBody({ index, plan, still }) {
           <div className="ccft-vis">
             <div className="ccft-plan ccft-in" style={d(0)}>
               <span className="ccft-lockbig ccft-pop" style={d(2)}><Lock /></span>
-              <div className="nm">{plan ? plan.name : 'Paid plan'}</div>
+              <div className="nm">{plan ? plan.name : 'All-in-one'}</div>
               {plan ? <div><span className="pr">{priceLabel(plan.price)}</span> <span className="per">/month</span></div> : null}
               <div style={{ height: 10 }} />
               <ul>
@@ -336,8 +336,8 @@ function StepBody({ index, plan, still }) {
               </ul>
             </div>
           </div>
-          <Text n={7} title={`Unlock it with ${plan ? plan.name : 'a paid plan'}`}
-            lead={`You are on the Free plan. Upgrade to ${plan ? plan.name : 'a paid plan'} to turn the offer on; you can set it up in a minute.`}
+          <Text n={7} title={`Unlock it with ${plan ? plan.name : 'All-in-one'}`}
+            lead={`You are on the Free plan. Switch to ${plan ? plan.name : 'All-in-one'} to turn the offer on; you can set it up in a minute.`}
             points={['Billed securely by Shopify', 'Cancel anytime']} />
         </>
       );
@@ -435,7 +435,7 @@ export default function PrepaidTour({ plan, startAt = 0, onUpgrade, onClose }) {
             className="ccft-btn p"
             onClick={() => (last ? onUpgrade() : move(1))}
           >
-            {last ? (plan ? `Upgrade to ${plan.name}` : 'Upgrade plan') : 'Next'}
+            {last ? `Switch to ${plan ? plan.name : 'All-in-one'}` : 'Next'}
           </button>
         </div>
       </div>

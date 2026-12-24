@@ -83,7 +83,7 @@ async function clearRazorpayKeys() {
   return res.modifiedCount || 0;
 }
 
-/** Same plans as the prepaid offer: Starter and above (utils/plans.js). */
+/** Same plans as the prepaid offer (utils/plans.js). */
 function partialAllowed(store) {
   return PLANS[tierOf(store)].prepaidOffer === true;
 }

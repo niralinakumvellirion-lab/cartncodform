@@ -1,14 +1,7 @@
 const express = require('express');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
-const { PLANS, TIER_ORDER, tierOf } = require('../utils/plans');
+const { planOf, offeredPlan } = require('../utils/plans');
 const { managedPricingUrl, TRIAL_DAYS } = require('../utils/billing');
-
-// The cheapest plan that includes the offer, for the upgrade popup on the Free plan.
-function upgradePlan() {
-  const id = TIER_ORDER.find((t) => PLANS[t].prepaidOffer);
-  const p = PLANS[id];
-  return { id, name: p.name, price: p.price, limits: { ...p.limits }, aiCopy: p.aiCopy, prepaidOffer: p.prepaidOffer, prioritySupport: p.prioritySupport };
-}
 const { getSettings, saveSettings, sanitizeSettings, offerAllowed, prepaidStats } = require('../utils/prepaidOffer');
 
 const router = express.Router();
@@ -19,8 +12,8 @@ async function payload(store) {
     settings,
     stats,
     allowed: offerAllowed(store),
-    planName: PLANS[tierOf(store)].name,
-    upgradePlan: upgradePlan(),
+    planName: planOf(store).name,
+    upgradePlan: offeredPlan(),
     trialDays: TRIAL_DAYS,
     upgradeUrl: managedPricingUrl(store.shopDomain),
   };
@@ -41,14 +34,14 @@ router.get('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
 
 /**
  * PUT /api/prepaid-offer/:shopDomain  body: the full settings form
- * Turning the offer on needs a plan that includes it (Starter and above).
+ * Turning the offer on needs a plan that includes it (an old Free store doesn't have it).
  */
 router.put('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
   const checked = sanitizeSettings(req.body);
   if (!checked.ok) return res.status(400).json({ error: checked.error });
   if (checked.settings.enabled && !offerAllowed(req.store)) {
     return res.status(402).json({
-      error: 'The prepaid offer is included in the Starter plan and above.',
+      error: `The prepaid offer is included in the ${offeredPlan().name} plan.`,
       code: 'PLAN_FEATURE',
     });
   }

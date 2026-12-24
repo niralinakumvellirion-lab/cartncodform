@@ -12,7 +12,7 @@ const SHOP = 'demo.myshopify.com';
 function setup({ prepaidAllowed = true } = {}) {
   apiGet.mockImplementation(async (url) => {
     if (url.endsWith('/switch')) return { on: true };
-    if (url.startsWith('/api/prepaid-offer/')) return { allowed: prepaidAllowed, upgradePlan: { name: 'Starter' }, settings: { enabled: false, discountType: 'percent', value: 5, maxDiscount: 0, minOrder: 0 } };
+    if (url.startsWith('/api/prepaid-offer/')) return { allowed: prepaidAllowed, upgradePlan: { name: 'All-in-one' }, settings: { enabled: false, discountType: 'percent', value: 5, maxDiscount: 0, minOrder: 0 } };
     if (url.startsWith('/api/partial-cod/')) return { allowed: true, settings: { enabled: true, advanceType: 'fixed', value: 10, maxAdvance: 0, mustAbove: 0 } };
     if (url.startsWith('/api/cod-otp/')) return { allowed: true, available: true, channel: 'whatsapp_in', settings: { enabled: true, mode: 'all', above: 0 } };
     if (url.startsWith('/api/fake-order-check/')) return { settings: { enabled: true, action: 'warn' }, flagged: [] };
@@ -51,11 +51,11 @@ test('a row switch saves only On/Off with the feature settings', async () => {
 
 test('a locked feature has its switch disabled; a failed save shows why', async () => {
   setup({ prepaidAllowed: false });
-  apiSend.mockRejectedValue(new Error('Phone OTP is included in the Starter plan and above.'));
+  apiSend.mockRejectedValue(new Error('Phone OTP is included in the All-in-one plan.'));
   render(<CodHome shop={SHOP} />);
   await waitFor(() => expect(screen.getByRole('switch', { name: 'Prepaid offer on or off' })).toBeDisabled());
   const otp = screen.getByRole('switch', { name: 'Phone OTP on or off' });
   await waitFor(() => expect(otp).not.toBeDisabled());
   fireEvent.click(otp);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Starter plan');
+  expect(await screen.findByRole('alert')).toHaveTextContent('All-in-one plan');
 });

@@ -19,6 +19,7 @@ const { logAudit }  = require('../../utils/auditLog');
 const { suspendStore, unsuspendStore } = require('../../services/storeSuspension');
 const { maskEmail, maskPhone, anonymousLabel } = require('../../utils/maskContact');
 const { safeStr }   = require('../../utils/safeStr');
+const { PLAN_FIELDS, planNameOf } = require('../../utils/plans');
 
 const router = express.Router();
 
@@ -43,8 +44,8 @@ const SHOP_DOMAIN_RE  = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
 const VALID_REASONS   = ['spam', 'policy', 'payment', 'request', 'other'];
 
 // Allow-list projections — defined once, used in every query on Store.
-const LIST_PROJECTION   = 'shopDomain shopName plan installedAt needsReauth suspended';
-const DETAIL_PROJECTION = 'shopDomain shopName ownerEmail plan subscriptionStatus planUpdatedAt ' +
+const LIST_PROJECTION   = `shopDomain shopName ${PLAN_FIELDS} installedAt needsReauth suspended`;
+const DETAIL_PROJECTION = `shopDomain shopName ownerEmail ${PLAN_FIELDS} subscriptionStatus planUpdatedAt ` +
                           'timezone installedAt lastSignalRunAt needsReauth pushStats ' +
                           'suspended suspendedAt suspendedReason suspendedNote suspendedBy';
 
@@ -152,6 +153,7 @@ router.get('/', requireStaff, async (req, res) => {
         shopDomain:  s.shopDomain,
         shopName:    s.shopName || '',
         plan:        s.plan,
+        planName:    planNameOf(s),
         status:      derivedStatus,
         installedAt: s.installedAt,
         shoppers:    profileMap[s.shopDomain]    ?? 0,
@@ -226,7 +228,7 @@ router.get('/:shopDomain', requireStaff, async (req, res) => {
       suspendedReason: _sr,
       suspendedNote:  _sn2,
       suspendedBy:    _sb,
-      ...rest // must be empty; catches any accidental extra fields
+      ...rest // the fields behind planName, and any accidental extra ones; never sent
     } = store;
 
     // Build explicit response — no token fields can slip through.
@@ -235,6 +237,7 @@ router.get('/:shopDomain', requireStaff, async (req, res) => {
       shopName:        store.shopName,
       ownerEmail:      store.ownerEmail,
       plan:            store.plan,
+      planName:        planNameOf(store),
       subscriptionStatus: store.subscriptionStatus,
       planUpdatedAt:   store.planUpdatedAt,
       timezone:        store.timezone,
@@ -501,7 +504,7 @@ router.get('/:shopDomain/report', requireStaff, requireRole('owner', 'admin'), a
       ['Shop domain',         shopDomain],
       ['Shop name',           store.shopName || ''],
       ['Owner email',         store.ownerEmail || ''],
-      ['Plan',                store.plan || ''],
+      ['Plan',                planNameOf(store)],
       ['Subscription status', store.subscriptionStatus || ''],
       ['Plan updated at',     store.planUpdatedAt ? new Date(store.planUpdatedAt).toISOString() : ''],
       ['Timezone',            store.timezone || ''],

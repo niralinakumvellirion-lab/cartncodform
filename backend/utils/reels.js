@@ -15,7 +15,7 @@ const LAYOUTS = Object.freeze(['stories', 'carousel']);
 const EVENT_TYPES = Object.freeze({ view: 'views', tap: 'productTaps', cart: 'addToCarts' });
 const MIME_TYPES = Object.freeze(['video/mp4', 'video/quicktime', 'video/webm']);
 // Reels per plan. null = no limit.
-const REEL_LIMITS = Object.freeze({ free: 5, starter: 25, growth: 100, pro: null });
+const REEL_LIMITS = Object.freeze({ free: 5, starter: 25, growth: 100, pro: null, 'all-in-one': null, none: 0 });
 const TITLE_MAX = 60;
 const CAPTION_MAX = 120;
 

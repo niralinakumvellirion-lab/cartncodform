@@ -48,7 +48,7 @@ export const FEATURES = [
 
   { id: 'voice', g: 'settings', name: 'Your voice', ic: 'voice', to: '/admin/settings-page', steps: ['Choose a tone: friendly, direct or playful.', 'Pick the language: English, Hinglish, Hindi or Gujarati.', 'Every message is written in this voice.'] },
   { id: 'often', g: 'settings', name: 'How often', ic: 'moon', to: '/admin/settings-page', steps: ['Set the most messages a customer can get in a day and a week.', 'Set quiet hours. Nothing goes out at night.'] },
-  { id: 'plans', g: 'settings', name: 'Plans and usage', ic: 'plan', to: '/admin/plans', steps: ['See this month’s usage.', 'Change your plan any time.'] },
+  { id: 'plans', g: 'settings', name: 'Plans and usage', ic: 'plan', to: '/admin/plans', steps: ['See this month’s usage.', 'Manage your plan on Shopify.'] },
 ];
 
 export const featureById = Object.fromEntries(FEATURES.map((f) => [f.id, f]));

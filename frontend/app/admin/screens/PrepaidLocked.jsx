@@ -7,7 +7,7 @@ import PrepaidTour from './PrepaidTour';
 import { useMoney } from '../components/money';
 
 /*
- * Free plan: the Prepaid offer in the Shopify admin's own visual language (approved design "Option A"):
+ * A store on the old Free plan (phase 161): the Prepaid offer in the Shopify admin's own visual language (approved design "Option A"):
  * system font, black primary buttons, white cards with a hairline edge, a blue info banner and an
  * animated tour (PrepaidTour.jsx) that opens first. The page itself keeps motion small: a soft shine on the
  * locked preview.
@@ -18,11 +18,6 @@ const SUB = '#616161';
 const EDGE = '#E3E3E3';
 const ACCENT = '#4F46E5';
 const SAMPLE = { price: 999, save: 49.95 };
-
-function plansHref() {
-  if (typeof window === 'undefined') return '/admin/plans';
-  return `/admin/plans${window.location.search || ''}`;
-}
 
 
 const MOTION = `
@@ -72,14 +67,13 @@ function Button({ primary, children, ...rest }) {
   );
 }
 
-/** The Prepaid offer on the Free plan: what it does, a locked preview of it, and the way to unlock it. */
+/** The Prepaid offer on the old Free plan: what it does, a locked preview of it, and the way to unlock it. */
 export default function PrepaidLocked({ data, onBack = null }) {
   const inr = useMoney(); // the store's currency
   // The animated tour opens first; "See what is included" re-opens it on the plan step.
   const [tour, setTour] = useState({ open: true, start: 0 });
   const plan = data.upgradePlan || null;
-  const planName = plan ? plan.name : 'a paid plan';
-  const ctaLabel = plan ? `Upgrade to ${plan.name}` : 'Upgrade to unlock';
+  const planName = plan ? plan.name : 'All-in-one';
 
   function upgrade() {
     if (data.upgradeUrl) window.open(data.upgradeUrl, '_top');
@@ -92,15 +86,14 @@ export default function PrepaidLocked({ data, onBack = null }) {
 
       <div style={ui.titleBar}>
         <h1 style={ui.pageTitle}>Prepaid offer</h1>
-        <Button primary onClick={upgrade}>Upgrade plan</Button>
       </div>
 
       <div role="status" style={ui.banner}>
         <span style={ui.bannerIcon}><InfoIcon /></span>
         <div style={{ minWidth: 0 }}>
-          <strong style={ui.bannerTitle}>Available on {plan ? `${plan.name} and above` : 'paid plans'}</strong>
+          <strong style={ui.bannerTitle}>Included in the {planName} plan</strong>
           <span>
-            You are on the {data.planName} plan. Upgrade to show &quot;Pay online and save&quot; on your COD form.
+            You are on the {data.planName} plan. Switch to show &quot;Pay online and save&quot; on your COD form.
           </span>
           <div style={{ marginTop: 6 }}>
             <button type="button" className="ccf-link" onClick={() => setTour({ open: true, start: 6 })} style={ui.bannerLink}>See what is included</button>
@@ -121,8 +114,7 @@ export default function PrepaidLocked({ data, onBack = null }) {
             ))}
           </ul>
           <div style={ui.row}>
-            <Button primary onClick={upgrade}>{ctaLabel}</Button>
-            <a href={plansHref()} className="ccf-btn-plain" style={ui.btnPlainLink}>Compare plans</a>
+            <Button primary onClick={upgrade}>Switch to {planName}</Button>
           </div>
           <p style={ui.fine}>Billed by Shopify · Cancel anytime</p>
         </section>
@@ -190,7 +182,6 @@ const ui = {
 
   btnPrimary: { display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '0 12px', borderRadius: 8, border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 550, color: '#fff', background: INK, boxShadow: 'inset 0 -1px 0 #000, 0 1px 0 rgba(0,0,0,.2)' },
   btnPlain: { display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 32, padding: '0 12px', borderRadius: 8, border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 550, color: INK, background: '#fff', boxShadow: 'inset 0 0 0 1px #D4D4D4, 0 1px 0 rgba(0,0,0,.05)' },
-  btnPlainLink: { display: 'inline-flex', alignItems: 'center', minHeight: 32, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 550, color: INK, background: '#fff', boxShadow: 'inset 0 0 0 1px #D4D4D4, 0 1px 0 rgba(0,0,0,.05)', textDecoration: 'none' },
 
   banner: { display: 'flex', gap: 10, alignItems: 'flex-start', background: '#EAF4FF', border: '1px solid #C5E1FF', borderRadius: 12, padding: '12px 14px', marginBottom: 16, color: INK },
   bannerIcon: { color: '#005BD3', flex: '0 0 auto', marginTop: 1 },

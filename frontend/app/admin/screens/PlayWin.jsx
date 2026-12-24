@@ -387,9 +387,9 @@ export default function PlayWinScreen({ shop }) {
           {!allowed ? (
             <section style={ui.offCard} aria-label="Play & win is not in your plan">
               <span style={ui.offIcon} aria-hidden="true">🎮</span>
-              <p style={ui.offTitle}>Play & win is in the Starter plan and above</p>
-              <p style={ui.offText}>You are on the {data.planName || 'Free'} plan. Upgrade to add the game to your product page.</p>
-              <a href={`/admin/plans?shop=${encodeURIComponent(shop)}`} style={{ ...ui.save, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>See plans</a>
+              <p style={ui.offTitle}>Play & win is included in the {data.upgradePlanName || 'All-in-one'} plan</p>
+              <p style={ui.offText}>You are on the {data.planName || 'Free'} plan. Switch to add the game to your product page.</p>
+              <a href={`/admin/plans?shop=${encodeURIComponent(shop)}`} style={{ ...ui.save, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>See plan</a>
             </section>
           ) : !enabled ? (
             <section style={ui.offCard} aria-label="Play & win is off">

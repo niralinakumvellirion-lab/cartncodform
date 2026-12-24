@@ -6,7 +6,7 @@ const CodOrder = require('../models/CodOrder');
 const CustomerPushSubscription = require('../models/CustomerPushSubscription');
 const ScheduledJob = require('../models/ScheduledJob');
 const {
-  PLANS, LIMIT_KEYS, PLAN_FIELDS, EARLY_ACCESS, tierOf, isEarlyAccess, limitOf, monthStart, nextMonthStart,
+  PLANS, LIMIT_KEYS, PLAN_FIELDS, EARLY_ACCESS, tierOf, isEarlyAccess, limitOf, hasNoPlan, monthStart, nextMonthStart,
 } = require('./plans');
 
 const STORE_FIELDS = `shopDomain ${PLAN_FIELDS}`;
@@ -35,6 +35,20 @@ async function usageOf(store, key, now = new Date()) {
   if (limit === null) return { used: null, limit: null };
   const used = await COUNTERS[key](store.shopDomain, now);
   return { used, limit };
+}
+
+/**
+ * True when Shopify confirmed that this store has no plan, so its storefront parts are off. Any error (or no
+ * database connection) = false: a paying store must keep working.
+ */
+async function planOff(shopDomain) {
+  try {
+    if (mongoose.connection.readyState !== 1) return false;
+    return hasNoPlan(await loadStore(String(shopDomain || '')));
+  } catch (err) {
+    console.warn('[plans] plan check skipped:', err.message);
+    return false;
+  }
 }
 
 /**
@@ -102,7 +116,7 @@ const SUBSCRIBER_LIMIT_BODY = Object.freeze({ success: false, code: 'PLAN_LIMIT'
 async function usageReport(store, now = new Date()) {
   const tier = tierOf(store);
   const early = isEarlyAccess(store);
-  const keys = early ? [...LIMIT_KEYS, 'emails'] : LIMIT_KEYS;
+  const keys = limitOf(store, 'emails') === null ? LIMIT_KEYS : [...LIMIT_KEYS, 'emails'];
   const usage = {};
   for (const key of keys) {
     usage[key] = await usageOf(store, key, now);
@@ -123,7 +137,7 @@ async function usageReport(store, now = new Date()) {
 }
 
 /**
- * Whether AI-written copy is on for this shop's plan (Growth and Pro). Fails open when the database is not
+ * Whether AI-written copy is on for this shop's plan. Fails open when the database is not
  * connected or the lookup errors, so a send never stalls on this check.
  */
 async function aiCopyAllowed(shopDomain) {
@@ -138,4 +152,4 @@ async function aiCopyAllowed(shopDomain) {
   }
 }
 
-module.exports = { usageOf, isAtLimit, emailsLeft, emailLimitText, campaignTooBigText, usageReport, aiCopyAllowed, newSubscriberBlocked, SUBSCRIBER_LIMIT_BODY };
+module.exports = { usageOf, planOff, isAtLimit, emailsLeft, emailLimitText, campaignTooBigText, usageReport, aiCopyAllowed, newSubscriberBlocked, SUBSCRIBER_LIMIT_BODY };

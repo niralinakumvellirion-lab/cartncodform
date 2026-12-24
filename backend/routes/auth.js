@@ -13,9 +13,7 @@ const {
   exchangeSessionToken,
 } = require('../utils/shopify');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
-const { getActiveSubscription } = require('../utils/billing');
-const { recordSubscriptionEvent } = require('../utils/subscriptionEvents');
-const { tierFromSubscriptionName } = require('../utils/plans');
+const { syncActiveSubscription } = require('../utils/subscriptionSync');
 
 const router = express.Router();
 
@@ -177,6 +175,7 @@ router.get('/callback', async (req, res) => {
     if (brandData.logoUrl) update.logoUrl = brandData.logoUrl;
     if (brandData.primaryColor) update.primaryColor = brandData.primaryColor;
     if (isNewInstall) {
+      if (!betaAppForShop(shopDomain)) update.noFreePlan = true; // phase 161, see utils/bootstrapStore.js
       // Same validation as the settings PATCH (routes/profiles.js): Intl
       // throws on an unrecognised zone. A missing or bad value falls back to
       // the schema's own Kolkata default by simply not setting the field —
@@ -214,41 +213,16 @@ router.get('/callback', async (req, res) => {
     // Check for an existing active subscription. If found, sync it
     // locally and go straight to the dashboard.
     try {
-      const activeSub = await getActiveSubscription(shopDomain, accessToken);
-      if (activeSub) {
-        const prevPlan = store?.plan ?? null;
-        await Store.findOneAndUpdate(
-          { shopDomain },
-          {
-            plan: 'pro',
-            planTier: tierFromSubscriptionName(activeSub.name),
-            subscriptionId: activeSub.id,
-            subscriptionStatus: activeSub.status,
-            planUpdatedAt: new Date(),
-            isTest: !!activeSub.test,
-          }
-        );
-        await recordSubscriptionEvent({
-          shopDomain,
-          eventType:     'activated',
-          fromPlan:      prevPlan,
-          toPlan:        'pro',
-          shopifyStatus: activeSub.status,
-          planTier:      tierFromSubscriptionName(activeSub.name),
-          source:        'oauth_sync',
-          isTest:        !!activeSub.test,
-        });
-        console.log(`[auth] Active subscription found for ${shopDomain} — redirecting to dashboard`);
-        return res.redirect(dashboardUrl);
+      if (await syncActiveSubscription(store, accessToken, 'oauth_sync')) {
+        console.log(`[auth] Active subscription found for ${shopDomain}`);
       }
     } catch (billingCheckErr) {
+      // Don't block the install on a billing API hiccup: the admin asks Shopify again.
       console.error(`[auth] Billing check failed for ${shopDomain}:`, billingCheckErr.message);
-      // Fall through to dashboard on free plan — don't block install on a billing API hiccup.
-      return res.redirect(dashboardUrl);
     }
 
-    // No active subscription: open the app. Plans are Shopify managed pricing, so the app's plan
-    // chooser sends the merchant to Shopify's own plan page (no Billing API charge from here).
+    // No active subscription: the app's plan screen sends the merchant to Shopify's own plan page (Shopify
+    // managed pricing, no Billing API charge from here).
     return res.redirect(dashboardUrl);
   } catch (err) {
     const detail = err.response ? JSON.stringify(err.response.data) : err.message;
@@ -347,30 +321,7 @@ router.get('/billing/callback', async (req, res) => {
       return res.redirect(dashboardUrl);
     }
 
-    const activeSub = await getActiveSubscription(shop, await refreshAccessTokenIfNeeded(store));
-    if (activeSub) {
-      const prevPlan = store?.plan ?? null;
-      await Store.findOneAndUpdate(
-        { shopDomain: shop },
-        {
-          plan: 'pro',
-          planTier: tierFromSubscriptionName(activeSub.name),
-          subscriptionId: activeSub.id,
-          subscriptionStatus: activeSub.status,
-          planUpdatedAt: new Date(),
-          isTest: !!activeSub.test,
-        }
-      );
-      await recordSubscriptionEvent({
-        shopDomain:    shop,
-        eventType:     'activated',
-        fromPlan:      prevPlan,
-        toPlan:        'pro',
-        shopifyStatus: activeSub.status,
-        planTier:      tierFromSubscriptionName(activeSub.name),
-        source:        'billing_callback',
-        isTest:        !!activeSub.test,
-      });
+    if (await syncActiveSubscription(store, await refreshAccessTokenIfNeeded(store), 'billing_callback')) {
       console.log(`[auth] Subscription confirmed for ${shop}`);
     } else {
       console.log(`[auth] No active subscription after billing callback for ${shop} (declined?)`);

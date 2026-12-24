@@ -1,6 +1,6 @@
 const express = require('express');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
-const { PLANS, TIER_ORDER, tierOf } = require('../utils/plans');
+const { planOf, offeredPlan } = require('../utils/plans');
 const { managedPricingUrl } = require('../utils/billing');
 const { smsReady } = require('../utils/sms');
 const { isAvailable } = require('../utils/whatsappBeta');
@@ -15,10 +15,6 @@ const TEMPLATE_WAIT_MS = 4000;
 function within(promise, ms) {
   let timer;
   return Promise.race([promise, new Promise((resolve) => { timer = setTimeout(resolve, ms); })]).finally(() => clearTimeout(timer));
-}
-
-function upgradePlanName() {
-  return PLANS[TIER_ORDER.find((t) => PLANS[t].otpPerMonth > 0)].name;
 }
 
 async function payload(store) {
@@ -39,8 +35,8 @@ async function payload(store) {
     quota,
     allowed: quota > 0,
     smsReady: smsReady(),
-    planName: PLANS[tierOf(store)].name,
-    upgradePlanName: upgradePlanName(),
+    planName: planOf(store).name,
+    upgradePlanName: offeredPlan().name,
     upgradeUrl: managedPricingUrl(store.shopDomain),
   };
 }
@@ -67,7 +63,7 @@ router.put('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
     const checked = otp.sanitizeSettings(req.body || {});
     if (!checked.ok) return res.status(400).json({ error: checked.error });
     if (checked.settings.enabled && !otp.quotaOf(req.store)) {
-      return res.status(402).json({ error: `Phone OTP is included in the ${upgradePlanName()} plan and above.`, code: 'PLAN_FEATURE' });
+      return res.status(402).json({ error: `Phone OTP is included in the ${offeredPlan().name} plan.`, code: 'PLAN_FEATURE' });
     }
     await otp.saveSettings(req.store.shopDomain, checked.settings);
     // W6a: OTP on + WhatsApp connected -> the OTP template goes to Meta for review now.

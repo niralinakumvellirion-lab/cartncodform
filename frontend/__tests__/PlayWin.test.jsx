@@ -20,7 +20,7 @@ const SETTINGS = {
 const STATS = { plays: 12, players: 9, wins: 6, codesGiven: 5, ordersWithCode: 3, paidOnline: 2, usedWithCod: 1, revenue: 2400 };
 
 function payload(over = {}, settings = SETTINGS) {
-  return { settings: JSON.parse(JSON.stringify(settings)), stats: STATS, allowed: true, planName: 'Starter', limits: { maxScore: 600, maxPercent: 30 }, ...over };
+  return { settings: JSON.parse(JSON.stringify(settings)), stats: STATS, allowed: true, planName: 'Starter', upgradePlanName: 'All-in-one', limits: { maxScore: 600, maxPercent: 30 }, ...over };
 }
 const REPORT = {
   days: 14,
@@ -129,8 +129,8 @@ test('off: turn-on card; discard brings back the saved settings', async () => {
 test('Free plan: locked card with a link to plans, no switch', async () => {
   mockApi(payload({ allowed: false, planName: 'Free' }, { ...SETTINGS, enabled: false }));
   await renderScreen();
-  expect(screen.getByText('Play & win is in the Starter plan and above')).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'See plans' }).getAttribute('href')).toBe(`/admin/plans?shop=${encodeURIComponent(SHOP)}`);
+  expect(screen.getByText('Play & win is included in the All-in-one plan')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'See plan' }).getAttribute('href')).toBe(`/admin/plans?shop=${encodeURIComponent(SHOP)}`);
   expect(screen.queryByRole('switch')).toBeNull();
 });
 

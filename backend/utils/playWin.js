@@ -318,7 +318,7 @@ async function saveSettings(shopDomain, settings) {
   return getSettings(shopDomain);
 }
 
-/** Same plans as the Prepaid offer (Starter and above): the prize is a discount for paying online. */
+/** Same plans as the Prepaid offer: the prize is a discount for paying online. */
 function gameAllowed(store) {
   return PLANS[tierOf(store)].prepaidOffer === true;
 }

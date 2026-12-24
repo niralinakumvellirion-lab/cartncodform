@@ -4,10 +4,12 @@ const {
   requireStoreOwnerAnyPlan,
 } = require('../middleware/requireOwner');
 const Store = require('../models/Store');
+const SubscriptionEvent = require('../models/SubscriptionEvent');
 const { managedPricingUrl, TRIAL_DAYS } = require('../utils/billing');
 const { refreshPlan, planCheckIsStale } = require('../utils/subscriptionSync');
-const { PLANS, TIER_ORDER, tierOf, needsPlanChoice } = require('../utils/plans');
+const { tierOf, needsPlanChoice, offeredPlan } = require('../utils/plans');
 const { usageReport } = require('../utils/planUsage');
+const { PLAN_REQUIRED_BODY } = require('../utils/planAccess');
 const { refreshAccessTokenIfNeeded } = require('../utils/shopify');
 const { refreshStoreCurrency } = require('../utils/storeCurrency');
 
@@ -19,12 +21,13 @@ function sessionTokenOf(req) {
   return (req.get('Authorization') || '').slice(7);
 }
 
-// Plan cards for the admin, in display order.
-function planCards() {
-  return TIER_ORDER.map((id) => {
-    const p = PLANS[id];
-    return { id, name: p.name, price: p.price, limits: { ...p.limits }, aiCopy: p.aiCopy, prepaidOffer: p.prepaidOffer, prioritySupport: p.prioritySupport };
+/** Days of free trial to show. Shopify gives one trial per store, so 0 once the store has had a paid plan. */
+async function trialDaysFor(store) {
+  if (store.plan === 'pro') return 0;
+  const had = await SubscriptionEvent.exists({
+    shopDomain: store.shopDomain, eventType: { $in: ['activated', 'baseline'] }, planTier: { $ne: 'free' },
   });
+  return had ? 0 : TRIAL_DAYS;
 }
 
 /**
@@ -49,7 +52,6 @@ async function syncPlan(req, force) {
 /**
  * GET /api/billing/:shopDomain/status
  * -> { hasAccess, plan, tier, trialDays }
- * Every installed store has access (no subscription = Free plan).
  */
 router.get('/:shopDomain/status', requireAuth, requireStoreOwnerAnyPlan, async (req, res) => {
   // First admin visit after the token change: convert a legacy non-expiring
@@ -63,7 +65,7 @@ router.get('/:shopDomain/status', requireAuth, requireStoreOwnerAnyPlan, async (
   }
   await syncPlan(req, false);
   return res.json({
-    hasAccess: true,
+    hasAccess: !needsPlanChoice(req.store),
     plan: req.store.plan || 'free',
     tier: tierOf(req.store),
     trialDays: TRIAL_DAYS,
@@ -72,8 +74,8 @@ router.get('/:shopDomain/status', requireAuth, requireStoreOwnerAnyPlan, async (
 
 /**
  * GET /api/billing/:shopDomain/usage[?refresh=1]
- * -> { tier, plan, usage: { codOrders|subscribers|messages: { used, limit } }, reached, resetsAt, plans, upgradeUrl }
- * limit null = unlimited. refresh=1 re-reads the active subscription from Shopify first.
+ * -> { tier, plan, usage: { codOrders|subscribers|messages|emails: { used, limit } }, reached, resetsAt, offer, upgradeUrl }
+ * offer: the plan the app sells. limit null = unlimited. refresh=1 re-reads the active subscription from Shopify first.
  */
 router.get('/:shopDomain/usage', requireAuth, requireStoreOwnerAnyPlan, async (req, res) => {
   try {
@@ -87,11 +89,11 @@ router.get('/:shopDomain/usage', requireAuth, requireStoreOwnerAnyPlan, async (r
       ...report,
       currency,
       // An early access store pays us directly: Shopify's plan page is not for it.
-      plans: report.earlyAccess ? [] : planCards(),
+      offer: report.earlyAccess ? null : offeredPlan(),
       upgradeUrl: report.earlyAccess ? null : managedPricingUrl(req.store.shopDomain),
       planCheckedAt: req.store.planCheckedAt || null,
       needsPlanChoice: needsPlanChoice(req.store),
-      trialDays: TRIAL_DAYS,
+      trialDays: report.earlyAccess ? 0 : await trialDaysFor(req.store),
     });
   } catch (err) {
     console.error('[billing] usage error:', err.message);
@@ -101,9 +103,11 @@ router.get('/:shopDomain/usage', requireAuth, requireStoreOwnerAnyPlan, async (r
 
 /**
  * POST /api/billing/:shopDomain/choose-free
- * The merchant chose the Free plan on the "Choose your plan" screen. -> { ok, needsPlanChoice }
+ * There is no Free plan any more (phase 161): refused for every store installed since, and once a subscription
+ * ended. A store from before that is on Free already; the answer stays for admin pages opened before the change.
  */
 router.post('/:shopDomain/choose-free', requireAuth, requireStoreOwnerAnyPlan, async (req, res) => {
+  if (req.store.noFreePlan === true) return res.status(402).json(PLAN_REQUIRED_BODY);
   try {
     const now = new Date();
     await Store.updateOne({ shopDomain: req.store.shopDomain }, { planChosenAt: now });

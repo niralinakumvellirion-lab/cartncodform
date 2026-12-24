@@ -55,10 +55,15 @@ const storeSchema = new mongoose.Schema({
     default: 'free',
   },
   // Paid tier from the subscription's plan name (utils/plans.js). Only read while plan === 'pro'.
-  planTier: { type: String, enum: ['free', 'starter', 'growth', 'pro', null], default: null },
+  planTier: { type: String, enum: ['free', 'starter', 'growth', 'pro', 'all-in-one', null], default: null },
+  // Phase 161: true = this store can't have the old Free plan. Set on a new install or reinstall, and when a
+  // subscription ends. Stores from before phase 161 don't have it, which is how they keep the plan they were on.
+  noFreePlan: { type: Boolean, default: false },
+  // When Shopify confirmed that the store has no plan (utils/plans.hasNoPlan): the app is off until it has one.
+  noPlanSince: { type: Date, default: null },
   // Last time the plan was confirmed with Shopify (utils/subscriptionSync.refreshPlan).
   planCheckedAt: { type: Date, default: null },
-  // When the merchant chose a plan (Free or paid) after the latest install; see utils/plans.needsPlanChoice.
+  // When the merchant last started a plan. Kept for the record: nothing reads it since phase 161.
   planChosenAt: { type: Date, default: null },
   // Shop GraphQL id (gid://shopify/Shop/123), needed by the Partner API subscription query.
   shopGid: { type: String, default: null },

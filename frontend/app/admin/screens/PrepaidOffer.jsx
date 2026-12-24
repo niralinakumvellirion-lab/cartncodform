@@ -243,7 +243,7 @@ export default function PrepaidOffer({ shop, initialData = null, onBack = null }
     );
   }
 
-  // Free plan: what the offer does, a locked preview and the way to unlock it.
+  // Old Free plan: what the offer does, a locked preview and the way to unlock it.
   if (!data.allowed) {
     return <PrepaidLocked data={data} onBack={onBack} />;
   }
@@ -275,8 +275,8 @@ export default function PrepaidOffer({ shop, initialData = null, onBack = null }
 
       {locked ? (
         <div role="status" style={ui.locked}>
-          The prepaid offer is included in the Starter plan and above. You are on the {data.planName} plan.{' '}
-          <a href={plansHref()} style={ui.link}>See plans</a>
+          The prepaid offer is included in the {data.upgradePlan ? data.upgradePlan.name : 'All-in-one'} plan. You are on the {data.planName} plan.{' '}
+          <a href={plansHref()} style={ui.link}>See plan</a>
         </div>
       ) : null}
 

@@ -13,7 +13,7 @@ jest.mock('../app/admin/screens/CodOrders', () => () => <div>ORDERS LIST</div>);
 const SHOP = 'otp.myshopify.com';
 const reply = (over = {}, s = {}) => ({
   settings: { enabled: false, mode: 'above', above: 500, ...s },
-  used: 12, quota: 300, allowed: true, smsReady: true, planName: 'Starter', upgradePlanName: 'Starter', upgradeUrl: 'x', ...over,
+  used: 12, quota: 300, allowed: true, smsReady: true, planName: 'Starter', upgradePlanName: 'All-in-one', upgradeUrl: 'x', ...over,
 });
 
 beforeEach(() => {
@@ -58,7 +58,8 @@ describe('settings page', () => {
   it('Free plan: locked with a link to the plans', async () => {
     apiGet.mockResolvedValue(reply({ allowed: false, quota: 0, planName: 'Free' }));
     render(<CodOtp shop={SHOP} />);
-    expect(await screen.findByText(/included in the Starter plan and above/)).toBeInTheDocument();
+    expect(await screen.findByText(/included in the All-in-one plan\. You are on the Free plan/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See plan' })).toBeInTheDocument();
     expect(screen.queryByRole('switch')).toBeNull();
   });
 

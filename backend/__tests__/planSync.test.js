@@ -170,16 +170,16 @@ describe('refreshPlan (Partner API)', () => {
     expect((await Store.findOne({ shopDomain: SHOP }).lean()).planTier).toBe('pro');
   });
 
-  it('cancelled (no subscription) → back to Free with an "ended" event', async () => {
+  it('cancelled (no subscription) → no plan any more, with an "ended" event', async () => {
     const store = await makeStore({ plan: 'pro', planTier: 'growth', shopGid: SHOP_GID });
     partnerReplies(noSub);
     const r = await refreshPlan(store, 'tok');
-    expect(r).toMatchObject({ tier: 'free', changed: true });
-    expect(await Store.findOne({ shopDomain: SHOP }).lean()).toMatchObject({ plan: 'free', planTier: null, subscriptionStatus: 'CANCELLED' });
+    expect(r).toMatchObject({ tier: 'none', changed: true });
+    expect(await Store.findOne({ shopDomain: SHOP }).lean()).toMatchObject({ plan: 'free', planTier: null, subscriptionStatus: 'CANCELLED', noFreePlan: true, noPlanSince: expect.any(Date) });
     expect((await events())[0]).toMatchObject({ eventType: 'ended', fromPlan: 'pro', toPlan: 'free', source: 'partner_api' });
   });
 
-  it('moved to the $0 Free plan → Free', async () => {
+  it('a store from before phase 161 moved to the $0 Free plan → Free', async () => {
     const store = await makeStore({ plan: 'pro', planTier: 'starter', shopGid: SHOP_GID });
     partnerReplies(sub('free', 0));
     expect((await refreshPlan(store, 'tok')).tier).toBe('free');
@@ -193,44 +193,24 @@ describe('refreshPlan (Partner API)', () => {
     expect(await events()).toHaveLength(0);
   });
 
-  // App Review 1.2.2 / 2.1.1: Free approved on Shopify's plan page after a reinstall.
-  it('Free approved on Shopify after a reinstall → the plan choice is recorded (no more "Choose your plan")', async () => {
-    const { needsPlanChoice } = require('../utils/plans');
-    const installedAt = new Date(Date.now() - 60000);
-    const store = await makeStore({ shopGid: SHOP_GID, installedAt, planChosenAt: new Date(installedAt - 86400000) });
-    expect(needsPlanChoice(store)).toBe(true);
+  it('a new store on the $0 Free plan has no plan; it is asked about again a day later and gets All-in-one', async () => {
+    const store = await makeStore({ shopGid: SHOP_GID, noFreePlan: true });
     partnerReplies(sub('free', 0));
-    await refreshPlan(store, 'tok');
-    const saved = await Store.findOne({ shopDomain: SHOP }).lean();
-    expect(saved.plan).toBe('free');
-    expect(saved.planChosenAt.getTime()).toBeGreaterThanOrEqual(installedAt.getTime());
-    expect(needsPlanChoice(saved)).toBe(false);
+    expect(await refreshPlan(store, 'tok')).toMatchObject({ tier: 'none', changed: false });
     expect(await events()).toHaveLength(0);
+
+    await Store.updateOne({ shopDomain: SHOP }, { planCheckedAt: new Date(Date.now() - 25 * 3600000) });
+    partnerReplies(sub('all-in-one', 21.5));
+    expect(await recheckPaidPlans()).toEqual({ checked: 1, changed: 1, failed: 0 });
+    expect(await Store.findOne({ shopDomain: SHOP }).lean()).toMatchObject({ plan: 'pro', planTier: 'all-in-one', noPlanSince: null });
+    expect((await events())[0]).toMatchObject({ eventType: 'activated', planTier: 'all-in-one', priceUsd: 21.5 });
   });
 
-  it('Free subscription seen by the Admin API counts the same way', async () => {
-    const { needsPlanChoice } = require('../utils/plans');
-    shopifyGraphQL.mockImplementation(async (_s, _t, q) => (q.includes('shop { id }')
-      ? { shop: { id: SHOP_GID } }
-      : { currentAppInstallation: { activeSubscriptions: [{ id: 'gid://shopify/AppSubscription/7', name: 'Free', status: 'ACTIVE', test: true }] } }));
-    const store = await makeStore({ installedAt: new Date() });
+  it('a plan read from the Partner API drops the old subscription id, so its late "cancelled" cannot end the new plan', async () => {
+    const store = await makeStore({ shopGid: SHOP_GID, plan: 'pro', planTier: 'growth', subscriptionId: 'gid://shopify/AppSubscription/1' });
+    partnerReplies(sub('all-in-one', 21.5));
     await refreshPlan(store, 'tok');
-    expect(needsPlanChoice(await Store.findOne({ shopDomain: SHOP }).lean())).toBe(false);
-    expect(axios.post).not.toHaveBeenCalled();
-  });
-
-  it('a choice already made for this install is kept; no subscription at all records nothing', async () => {
-    const chosen = new Date(Date.now() - 1000);
-    const store = await makeStore({ shopGid: SHOP_GID, installedAt: new Date(Date.now() - 5000), planChosenAt: chosen });
-    partnerReplies(sub('free', 0));
-    await refreshPlan(store, 'tok');
-    expect((await Store.findOne({ shopDomain: SHOP }).lean()).planChosenAt.getTime()).toBe(chosen.getTime());
-
-    await Store.deleteMany({});
-    const fresh = await makeStore({ shopGid: SHOP_GID, installedAt: new Date() });
-    partnerReplies(noSub);
-    await refreshPlan(fresh, 'tok');
-    expect((await Store.findOne({ shopDomain: SHOP }).lean()).planChosenAt).toBeNull();
+    expect(await Store.findOne({ shopDomain: SHOP }).lean()).toMatchObject({ planTier: 'all-in-one', subscriptionId: null });
   });
 
   it('Shopify cannot be asked → throws and the plan is left exactly as it was', async () => {
@@ -243,7 +223,7 @@ describe('refreshPlan (Partner API)', () => {
 
   it('internal store → Shopify is not asked', async () => {
     const store = await makeStore({ isInternal: true });
-    expect(await refreshPlan(store, 'tok')).toEqual({ tier: 'pro', changed: false, source: 'internal' });
+    expect(await refreshPlan(store, 'tok')).toEqual({ tier: 'all-in-one', changed: false, source: 'internal' });
     expect(axios.post).not.toHaveBeenCalled();
   });
 });
@@ -375,7 +355,7 @@ describe('recheckPaidPlans (poller, once a day)', () => {
     expect((await recheckPaidPlans()).checked).toBe(0);
   });
 
-  it('without the Partner API nothing is done', async () => {
+  it('without the Partner API paid stores are not checked (their plan could not be ended anyway)', async () => {
     delete process.env.SHOPIFY_PARTNER_ID;
     await makeStore({ plan: 'pro' });
     expect(await recheckPaidPlans()).toEqual({ checked: 0, changed: 0, failed: 0 });

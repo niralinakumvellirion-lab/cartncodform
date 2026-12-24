@@ -45,6 +45,6 @@ describe('labels and look', () => {
   it('Plans page uses the admin font and no purple', () => {
     const src = read('app/admin/screens/Plans.jsx');
     expect(src).not.toMatch(/#4F46E5/i);
-    expect(src).toMatch(/const FONT = 'Inter/);
+    expect(src).toMatch(/font-family: Inter,/);
   });
 });

@@ -184,8 +184,8 @@ export default function PartialCod({ shop, onBack = null, onSetupButton = null }
         {back}
         {header}
         <div role="status" style={ui.locked}>
-          Partial COD is included in the {data.upgradePlanName} plan and above. You are on the {data.planName} plan.{' '}
-          <a href={plansHref()} style={ui.link}>See plans</a>
+          Partial COD is included in the {data.upgradePlanName} plan. You are on the {data.planName} plan.{' '}
+          <a href={plansHref()} style={ui.link}>See plan</a>
         </div>
       </div>
     );

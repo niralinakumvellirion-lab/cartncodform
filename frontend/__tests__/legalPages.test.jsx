@@ -115,7 +115,12 @@ describe('Terms page', () => {
   });
 
   it('includes the effective date', () => {
-    expect(termsSrc).toContain('October 28, 2026');
+    expect(termsSrc).toContain('December 24, 2026');
+  });
+
+  it('phase 161: one paid plan, and no free tier to fall back to', () => {
+    expect(termsSrc).toContain('The App has one paid plan');
+    expect(termsSrc).not.toMatch(/free tier|one or more paid plans/);
   });
 
   it('includes the business name', () => {

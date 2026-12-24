@@ -255,6 +255,21 @@ describe('GET /api/platform/stores (list)', () => {
     expect(stores.find(s => s.shopDomain === 'gamma.myshopify.com').status).toBe('suspended');
   });
 
+  test('phase 161: each store has the name of its plan', async () => {
+    mockStaff();
+    mockListQuery([
+      STORE_A,
+      { ...STORE_A, shopDomain: 'g.myshopify.com', planTier: 'growth' },
+      { ...STORE_A, shopDomain: 'a.myshopify.com', planTier: 'all-in-one' },
+      STORE_B,
+      { ...STORE_B, shopDomain: 'n.myshopify.com', noFreePlan: true, noPlanSince: new Date() },
+      { ...STORE_B, shopDomain: 'e.myshopify.com', betaTier: 'pro' },
+      { ...STORE_B, shopDomain: 'i.myshopify.com', isInternal: true },
+    ]);
+    const r = await get('/api/platform/stores', authHeader());
+    expect(r.body.stores.map((s) => s.planName)).toEqual(['Pro', 'Growth', 'All-in-one', 'Free', 'No plan', 'Early access', 'Internal']);
+  });
+
   test('no forbidden keys in response', async () => {
     mockStaff();
     mockListQuery([STORE_A]);

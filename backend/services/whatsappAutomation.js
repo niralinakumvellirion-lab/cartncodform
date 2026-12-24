@@ -40,6 +40,7 @@ const { decryptSecret } = require('../utils/appCredentials');
 const { normalizePhone } = require('../utils/phone');
 const { isQuietNow } = require('../utils/timezone');
 const { hasActivePlan } = require('../utils/planAccess');
+const { PLAN_FIELDS } = require('../utils/plans');
 const { fetchProductImageWithTimeout } = require('../utils/productImage');
 const cloud = require('../utils/whatsappCloud');
 const T = require('../utils/whatsappTemplates');
@@ -589,7 +590,7 @@ async function pickTemplate(row, ready, deps) {
 
 async function sendOne(row, now, deps) {
   const store = await Store.findOne({ shopDomain: row.shopDomain })
-    .select('timezone quietHours suspended subscriptionStatus isInternal')
+    .select(`timezone quietHours suspended subscriptionStatus ${PLAN_FIELDS}`)
     .lean();
   if (!store || store.suspended || !hasActivePlan(store)) return finish(row, 'skipped', 'store_inactive');
   const ready = await readyFor(row.shopDomain, row.kind);

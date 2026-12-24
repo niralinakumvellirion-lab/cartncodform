@@ -19,7 +19,7 @@ const reply = (over = {}) => ({
   allowed: true,
   planName: 'Starter',
   upgradeUrl: 'https://admin.shopify.com/store/pp/charges/cartncod-form/pricing_plans',
-  upgradePlan: { id: 'starter', name: 'Starter', price: 9.99, limits: { codOrders: 500, subscribers: 5000, messages: 5000 }, aiCopy: false, prepaidOffer: true, prioritySupport: false },
+  upgradePlan: { id: 'all-in-one', name: 'All-in-one', price: 21.5, limits: { codOrders: null, subscribers: null, messages: null, emails: 10000 }, aiCopy: true, prepaidOffer: true, prioritySupport: true },
   trialDays: 30,
   ...over,
 });
@@ -141,7 +141,7 @@ describe('Free plan: animated tour first, then the locked page', () => {
     render(<PrepaidOffer shop={SHOP} />);
     await screen.findByRole('dialog');
     const titles = ['Turn COD orders into prepaid orders', 'Choose the discount', 'Set a maximum and a minimum',
-      'The customer pays online', 'Safe one-time codes', 'See the results', 'Unlock it with Starter'];
+      'The customer pays online', 'Safe one-time codes', 'See the results', 'Unlock it with All-in-one'];
     titles.forEach((t, i) => {
       expect(stepNo()).toBe(i + 1);
       expect(within(tour()).getByRole('heading', { name: t })).toBeInTheDocument();
@@ -182,13 +182,13 @@ describe('Free plan: animated tour first, then the locked page', () => {
     await screen.findByRole('dialog');
     for (let i = 0; i < 6; i++) fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     const d = screen.getByRole('dialog', { name: 'Unlock the Prepaid offer' });
-    expect(d).toHaveTextContent('$9.99');
-    expect(d).toHaveTextContent('500 COD orders / month');
-    expect(d).toHaveTextContent('Prepaid offer on the COD form');
-    expect(d).toHaveTextContent('Upgrade to Starter to turn the offer on');
-    // The popup asks to upgrade; it does not mention a free trial.
+    expect(d).toHaveTextContent('$21.50');
+    expect(d).toHaveTextContent('Unlimited COD orders');
+    expect(d).toHaveTextContent('Every app included');
+    expect(d).toHaveTextContent('Switch to All-in-one to turn the offer on');
+    // The popup asks to switch; it does not mention a free trial.
     expect(d).not.toHaveTextContent(/free trial/i);
-    fireEvent.click(within(d).getByRole('button', { name: 'Upgrade to Starter' }));
+    fireEvent.click(within(d).getByRole('button', { name: 'Switch to All-in-one' }));
     expect(window.open).toHaveBeenCalledWith(reply().upgradeUrl, '_top');
   });
 
@@ -256,21 +256,20 @@ describe('Free plan: animated tour first, then the locked page', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Skip tour' }));
     expect(screen.getByRole('heading', { name: 'Turn COD orders into prepaid orders' })).toBeInTheDocument();
     const locked = screen.getByRole('img', { name: 'Locked preview' });
-    expect(locked).toHaveTextContent('Unlocks on Starter ($9.99/month)');
+    expect(locked).toHaveTextContent('Unlocks on All-in-one ($21.50/month)');
     expect(locked).toHaveTextContent('Pay online and save');
     expect(screen.getByRole('heading', { name: 'How it works' })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Available on Starter and above');
+    expect(screen.getByRole('status')).toHaveTextContent('Included in the All-in-one plan');
     // The page asks to upgrade; it does not mention a free trial.
     expect(screen.getByRole('status')).not.toHaveTextContent(/free trial/i);
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 
     expect(screen.queryByText(/free trial/i)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Upgrade plan' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Upgrade to Starter' }));
-    expect(window.open).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to All-in-one' }));
+    expect(window.open).toHaveBeenCalledTimes(1);
     expect(window.open).toHaveBeenLastCalledWith(reply().upgradeUrl, '_top');
-    expect(screen.getByRole('link', { name: 'Compare plans' })).toHaveAttribute('href', `/admin/plans?shop=${SHOP}&host=h`);
+    expect(screen.queryByText(/Compare plans|and above|Upgrade/)).toBeNull();
   });
 
   it('reduced motion: nothing plays by itself; numbers show their final values', async () => {
@@ -293,15 +292,15 @@ describe('Free plan: animated tour first, then the locked page', () => {
     }
   });
 
-  it('no plan details from the server: the popup button says Upgrade plan', async () => {
+  it('no plan details from the server: the popup still names the one plan', async () => {
     apiGet.mockResolvedValue(reply({ ...FREE, upgradePlan: null }));
     render(<PrepaidOffer shop={SHOP} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Skip tour' }));
     fireEvent.click(screen.getByRole('button', { name: 'See what is included' }));
-    expect(within(tour()).getByRole('button', { name: 'Upgrade plan' })).toBeInTheDocument();
-    expect(tour()).toHaveTextContent('Upgrade to a paid plan to turn the offer on');
+    expect(within(tour()).getByRole('button', { name: 'Switch to All-in-one' })).toBeInTheDocument();
+    expect(tour()).toHaveTextContent('Switch to All-in-one to turn the offer on');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(screen.getByRole('button', { name: 'Upgrade to unlock' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Switch to All-in-one' })).toBeInTheDocument();
   });
 
   it('on a paid plan there is no tour and no lock', async () => {
@@ -384,8 +383,8 @@ describe('Cash on delivery page (phase 52): Prepaid offer row', () => {
     apiGet.mockResolvedValue(reply(FREE));
     render(<CodHome shop={SHOP} />);
     const row = screen.getByRole('button', { name: 'Prepaid offer' });
-    await waitFor(() => expect(row).toHaveTextContent('Starter plan'));
-    expect(row).toHaveTextContent('Included in the Starter plan and above');
+    await waitFor(() => expect(row).toHaveTextContent('All-in-one plan'));
+    expect(row).toHaveTextContent('Included in the All-in-one plan');
     fireEvent.click(row);
     expect(await screen.findByRole('dialog', { name: 'How the Prepaid offer works' })).toBeInTheDocument();
     // Once for the offer (the page also loads Partial COD for its own row, Phase 111).
@@ -433,7 +432,7 @@ describe('Cash on delivery page (phase 52)', () => {
     apiGet.mockResolvedValue(reply(FREE));
     render(<CodHome shop={SHOP} />);
     const row = screen.getByRole('button', { name: 'Prepaid offer' });
-    await waitFor(() => expect(row).toHaveTextContent('Starter plan'));
+    await waitFor(() => expect(row).toHaveTextContent('All-in-one plan'));
     fireEvent.click(row);
     await screen.findByRole('dialog', { name: 'How the Prepaid offer works' });
     fireEvent.click(screen.getByRole('button', { name: 'Skip tour' }));

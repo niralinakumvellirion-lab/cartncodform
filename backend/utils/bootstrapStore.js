@@ -10,11 +10,12 @@
  * (OAuth Token Exchange) and save the same fields the OAuth callback saves.
  *
  * Also revives a Store marked 'uninstalled' (merchant re-installed): fresh tokens, status cleared.
- * Never touches settings or plan of an existing Store.
+ * Never touches the settings of an existing Store.
  */
 
 const Store = require('../models/Store');
 const { exchangeSessionToken, fetchShopInfo, fetchBrandData } = require('./shopify');
+const { betaAppForShop } = require('./appCredentials');
 
 // One setup at a time per shop: the admin fires several requests at once on first load, and each
 // token exchange can invalidate the previous one.
@@ -54,11 +55,14 @@ async function doBootstrap(shop, sessionToken) {
     refreshTokenExpiresAt: pair.refreshTokenExpiresAt,
     needsReauth: false,
     installedAt: new Date(),
+    noPlanSince: null, // confirmed with Shopify again
   };
+  // Phase 161: installed from now on = no Free plan. An early access store never sees Shopify's plans.
+  if (!betaAppForShop(shop)) set.noFreePlan = true;
 
   if (existing) {
     // Re-install: new tokens. Shopify ends the subscription on uninstall, so the plan is confirmed again
-    // with Shopify, and the merchant is asked to choose a plan (installedAt is newer than planChosenAt).
+    // with Shopify, and the merchant sees the plan screen.
     set.subscriptionStatus = null;
     set.uninstalledAt = null;
     set.plan = 'free';
