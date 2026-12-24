@@ -46,6 +46,7 @@ const { hashEmail, purchaseFromOrder } = require('../utils/reviewsCore');
 const Signal = require('../models/Signal');
 const SignalConfig = require('../models/SignalConfig');
 const ComplianceRequest = require('../models/ComplianceRequest');
+const { isInstalled } = require('../services/shopInstalled');
 const SizeFinderConfig = require('../models/SizeFinderConfig');
 const StickyCartConfig = require('../models/StickyCartConfig');
 const PincodeCheckerConfig = require('../models/PincodeCheckerConfig');
@@ -1087,6 +1088,16 @@ async function runShopRedact(cr) {
   );
 
   try {
+    // Phase 173: the seller installed the app again within the 48 hours, so the store is using this data.
+    if (await isInstalled(shopDomain)) {
+      await ComplianceRequest.updateOne(
+        { _id: cr._id },
+        { $set: { status: 'completed', completedAt: new Date(), identifiers: null, errorMessage: 'kept: installed again' } }
+      );
+      console.log(`[gdpr] shop/redact: ${shopDomain} has the app installed again, data kept`);
+      return;
+    }
+
     // SubscriptionEvent is intentionally NOT deleted — billing analytics only,
     // no shopper PII, required for merchant reporting.
     await Promise.all(
