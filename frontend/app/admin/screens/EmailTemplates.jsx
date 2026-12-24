@@ -523,7 +523,7 @@ export default function EmailTemplatesScreen() {
       padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 0, flexShrink: 0,
     }}>
       {festivalParam && (
-        <a href={`/admin/dashboard/details?festival=${encodeURIComponent(festivalParam)}&channel=email${shopParam ? `&shop=${encodeURIComponent(shopParam)}` : ''}`}
+        <a href={`/admin/dashboard?festival=${encodeURIComponent(festivalParam)}&channel=email${shopParam ? `&shop=${encodeURIComponent(shopParam)}` : ''}`}
           style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: '#616161', textDecoration: 'none', marginBottom: 8 }}>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"/>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiGet } from '../../../lib/api';
 import InlineStyle from '../../components/InlineStyle';
@@ -103,6 +103,23 @@ export default function DashboardHome({ shop }) {
   const [festival, setFestival] = useState(null); // its message popup is open
   const [whatsapp, setWhatsapp] = useState(null); // the WhatsApp list is open: its dates
   const [setupDone, setSetupDone] = useState(false); // finished just now, on this page
+  const [onEmail, setOnEmail] = useState(false); // the popup starts on Email (link with &channel=email)
+
+  // Links: ?festival=<name> opens that festival's message, ?open=whatsapp the WhatsApp list. Once each.
+  const linked = useRef(false);
+  useEffect(() => {
+    if (linked.current || new URLSearchParams(window.location.search).get('open') !== 'whatsapp') return;
+    linked.current = true;
+    setWhatsapp(getDateRange('7d'));
+  }, []);
+  const openLinkedFestival = (all) => {
+    const p = new URLSearchParams(window.location.search);
+    const f = !linked.current && all.find((x) => x.name === p.get('festival'));
+    if (!f) return;
+    linked.current = true;
+    setOnEmail(p.get('channel') === 'email');
+    setFestival(f);
+  };
 
   useEffect(() => {
     if (!shop) return undefined;
@@ -126,6 +143,7 @@ export default function DashboardHome({ shop }) {
       apiGet(`/api/queue/${encodeURIComponent(shop)}/festival`).catch(() => null),
     ]).then(([all, queue]) => {
       if (!live || !Array.isArray(all)) return;
+      openLinkedFestival(all);
       const queued = new Set(((queue && queue.items) || []).filter((q) => q.status === 'draft' || q.status === 'approved').map((q) => q.festival));
       setFestivals(getUpcomingFestivals(all.filter((f) => !queued.has(f.name)), 3));
     }).catch(() => {});
@@ -170,9 +188,23 @@ export default function DashboardHome({ shop }) {
     </>
   );
 
+  const popups = (
+    <>
+      {festival ? (
+        <FestivalEditor key={festival.name} shop={shop} festival={festival} initialChannel={onEmail ? 'email' : 'push'}
+          onClose={() => { setFestival(null); setOnEmail(false); }}
+          onQueued={(name) => setFestivals((all) => all.filter((f) => f.name !== name))} navigate={go} />
+      ) : null}
+      {whatsapp ? (
+        <ChannelDrawer shop={shop} channel="whatsapp" initialStatus="pending" from={whatsapp.from} to={whatsapp.to}
+          isMobileView={window.innerWidth <= 768} onClose={() => { setWhatsapp(null); setRetry((n) => n + 1); }} />
+      ) : null}
+    </>
+  );
+
   if (!data.hasActivity && !data.setupDone && !setupDone) {
-    return frame(<FirstVisit shop={shop} starters={data.starters} link={link} onDone={() => setSetupDone(true)}
-      results={METRICS.map((m) => <div className="dh-kpi" key={m.key}>{kpi(m)}</div>)} />);
+    return <>{frame(<FirstVisit shop={shop} starters={data.starters} link={link} onDone={() => setSetupDone(true)}
+      results={METRICS.map((m) => <div className="dh-kpi" key={m.key}>{kpi(m)}</div>)} />)}{popups}</>;
   }
 
   const [y, mo] = data.month.split('-').map(Number);
@@ -285,17 +317,5 @@ export default function DashboardHome({ shop }) {
     </>
   );
 
-  return (
-    <>
-      {page}
-      {festival ? (
-        <FestivalEditor key={festival.name} shop={shop} festival={festival} onClose={() => setFestival(null)}
-          onQueued={(name) => setFestivals((all) => all.filter((f) => f.name !== name))} navigate={go} />
-      ) : null}
-      {whatsapp ? (
-        <ChannelDrawer shop={shop} channel="whatsapp" initialStatus="pending" from={whatsapp.from} to={whatsapp.to}
-          isMobileView={window.innerWidth <= 768} onClose={() => { setWhatsapp(null); setRetry((n) => n + 1); }} />
-      ) : null}
-    </>
-  );
+  return <>{page}{popups}</>;
 }

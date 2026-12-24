@@ -7,12 +7,14 @@ import { render, screen, waitFor, fireEvent, within, act } from '@testing-librar
 import { apiGet, apiSend } from '../../../lib/api';
 
 const push = jest.fn();
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: jest.fn() }) }));
+const replace = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push, replace }), useSearchParams: () => new URLSearchParams(window.location.search) }));
 
 jest.mock('../__mocks__/ChannelCards', () => ({ ChannelDrawer: jest.fn(() => null) }));
 
 import { ChannelDrawer } from '../__mocks__/ChannelCards';
 import DashboardHome, { jobsFor, whenText } from '../app/admin/dashboard/DashboardHome';
+import DashboardDetailsPage from '../app/admin/dashboard/details/page';
 import { niceStep } from '../app/admin/dashboard/ResultsChart';
 import { monthKey } from '../app/admin/dashboard/MoneyCard';
 
@@ -108,6 +110,30 @@ describe('with results', () => {
     expect(screen.queryByText('Republic Day Notification')).toBeNull();
     fireEvent.click(screen.getByRole('link', { name: 'More details' }));
     expect(push).toHaveBeenCalledWith(`/admin/dashboard/details?shop=${SHOP}&host=abc`);
+  });
+
+  // Phase 171
+  test('?festival= opens its message here, on Email when the link says so', async () => {
+    window.history.pushState({}, '', `/admin/dashboard?shop=${SHOP}&festival=Christmas&channel=email`);
+    await open({ festivals: [{ name: 'Christmas', date: '2026-12-25' }] });
+    expect(await screen.findByText('Christmas Email')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByText('Christmas Email')).toBeNull();
+  });
+
+  test('?open=whatsapp opens the WhatsApp list here', async () => {
+    window.history.pushState({}, '', `/admin/dashboard?shop=${SHOP}&open=whatsapp`);
+    await open();
+    expect(ChannelDrawer.mock.calls[0][0]).toMatchObject({ channel: 'whatsapp', initialStatus: 'pending' });
+  });
+
+  test.each(['festival=Christmas', 'open=whatsapp'])('an old More details link with ?%s goes to the Dashboard', async (q) => {
+    window.history.pushState({}, '', `/admin/dashboard/details?${q}&shop=${SHOP}&host=abc`);
+    serve();
+    const { container } = render(<DashboardDetailsPage />);
+    expect(replace).toHaveBeenCalledWith(`/admin/dashboard?${q}&shop=${SHOP}&host=abc`);
+    expect(container.querySelector('[data-testid="dash-controls"]')).toBeNull();
   });
 
   test('a queued festival leaves the list, then the queue opens', async () => {
