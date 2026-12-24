@@ -774,6 +774,16 @@
     t.appendChild(tick); t.appendChild(h); t.appendChild(p);
     root.appendChild(t);
   }
+  // Phase 169: these popups only collect details, and every design a seller can pick is one of them, so
+  // without this no shopper was ever asked for browser alerts. Asked once, after the details are saved:
+  // whatever the shopper answers, the offer is already theirs.
+  function ccfAskPushAfterDetails() {
+    try {
+      if (!window.CCFPush || !window.CCFPush.canPush()) return;
+      if (localStorage.getItem(SUBSCRIBED_KEY) === '1') return;
+      window.CCFPush.subscribe().catch(function () {});
+    } catch (e) {}
+  }
   // Phase 108p: seller colour if valid #RRGGBB, else the default.
   function ccfHex(v, d) { return /^#[0-9a-f]{6}$/i.test(v || '') ? v : d; }
   // Phase 108s: the seller's saved discount moves round the "Unlock offer"
@@ -4805,6 +4815,7 @@
               ccfOfferThanks(wrap);
               try { ccfUnlockConfetti(wrap, wrap.getAttribute('data-ccf-sk-acc') || accent); } catch (e7) {}
               setTimeout(cleanup, 3200);
+              ccfAskPushAfterDetails();
             })
             .catch(function () {
               offerBtn.disabled = false;
@@ -6917,6 +6928,7 @@
   // test-only hook: exposed when window.__ccf_test is set BEFORE script load
   if (typeof window !== 'undefined' && window.__ccf_test) {
     window.__ccf_test.showBirthdayStep = ccfShowBirthdayStep;
+    window.__ccf_test.askPushAfterDetails = ccfAskPushAfterDetails; // Phase 169
     window.__ccf_test.trackEvent = trackEvent; // Phase AR6
     window.__ccf_test.trackingAllowed = ccfTrackingAllowed; // Phase AR6
     window.__ccf_test.productPopupLoop = ccfProductPopupLoop; // Phase 108w

@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { isFactual } = require('../utils/factualCopy');
+const { cleanPlaceholders } = require('../utils/copyPlaceholders');
 const CopyCache = require('../models/CopyCache');
 const { buildCacheKey } = CopyCache;
 // AI-written copy is a Growth/Pro feature (utils/plans.js). Other plans get the built-in templates.
@@ -29,13 +30,20 @@ const SYSTEM_PROMPT =
   'is saved or reserved, how many people viewed or bought something, or product details you were not ' +
   'given. Output only valid JSON.';
 
+const NO_PLACEHOLDERS = '- No square brackets, blanks to fill in, or button text: a button is added below your text\n';
+
 function hasKey() {
   return Boolean(process.env.LLM_API_KEY);
 }
 
 // An automatic message must not carry a claim the app cannot back with store data (App Review 1.1.4).
 // AI copy (fresh or cached) with such a claim is replaced by the factual built-in template.
-function factualOr(copy, fallback, signalType) {
+// Made-up buttons and blanks ("[Return to Cart]") are taken out here too, so cached copy is cleaned as well.
+function factualOr(raw, fallback, signalType) {
+  const copy = { ...raw };
+  for (const k of ['title', 'body', 'subject']) {
+    if (copy[k]) copy[k] = cleanPlaceholders(copy[k]) || fallback[k] || '';
+  }
   if (isFactual([copy.title, copy.body, copy.subject], { signalType })) return copy;
   console.warn(`[ai] copy for ${signalType} made an unbacked claim; using the built-in template`);
   return fallback;
@@ -126,6 +134,7 @@ async function generateCopy(store, signalType, product, channel) {
       : `Write a re-engagement email:\n` +
         `- subject: max 60 chars\n` +
         `- body: 2–3 short paragraphs, plain text, no HTML\n` +
+        NO_PLACEHOLDERS +
         (isCartSignal(signalType)
           ? `- Warm opening, clear CTA ("Return to your cart" or similar)\n`
           : '- Warm opening. This is not a cart reminder: do not mention a cart\n') +
@@ -285,6 +294,7 @@ async function generateEmailCopy(shopDomain, signal, voice, profileData) {
       `Write a re-engagement marketing email:\n` +
       `- subject: max 60 chars\n` +
       `- body: 2–3 short paragraphs, plain text, no HTML\n` +
+      NO_PLACEHOLDERS +
       `- Warm opening, clear call to action\n` +
       `- End with store.voice.signOff if set\n\n` +
       `Respond ONLY with JSON: {"subject":"...","body":"..."}`;
