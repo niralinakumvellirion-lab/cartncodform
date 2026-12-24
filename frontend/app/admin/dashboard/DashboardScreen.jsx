@@ -9,6 +9,7 @@ import { ShimmerRow, ShimmerCard } from '../components/Shimmer';
 import { ImageUploadPair } from '../components/ImageUploadPair';
 import { ProductPicker } from '../components/ProductPicker';
 import LineIcon from '../components/LineIcon';
+import FestivalEmailPicker from '../components/FestivalEmailPicker';
 import FestivalMessagePicker, { textFor } from '../components/FestivalMessagePicker';
 import MultiDateScheduler from '../components/MultiDateScheduler';
 import DateRangeFilter, { DATE_FILTERS, getDateRange } from '../components/DateRangeFilter';
@@ -754,6 +755,7 @@ export default function DashboardScreen({ shop }) {
   // Phase 161: which kind of message (wishes, offer, gifts...), the offer typed for it, and the text of the
   // kinds left behind, so looking at another kind never loses what the seller wrote.
   const [editorKind, setEditorKind] = useState('wishes');
+  const [editorChannel, setEditorChannel] = useState('push'); // 'push' | 'email' (phase 163)
   const [editorOffer, setEditorOffer] = useState({ offer: '', code: '' });
   const editorDrafts = useRef({});
   const editorEmpty = !editorTitle.trim() || !editorBody.trim(); // the server needs both
@@ -1132,6 +1134,7 @@ export default function DashboardScreen({ shop }) {
     const words = textFor(f, 'wishes');
     editorDrafts.current = {};
     setEditorKind('wishes');
+    setEditorChannel('push');
     setEditorOffer({ offer: '', code: '' });
     setEditorTitle(words.title);
     setEditorBody(words.body);
@@ -1162,6 +1165,13 @@ export default function DashboardScreen({ shop }) {
     setEditorBody(words.body);
   }
 
+  // Phase 163: the email is finished in Email templates, with the same choices there.
+  function openFestivalEmail(templateId) {
+    const p = new URLSearchParams({ template: templateId, festival: selectedFestival.name, kind: editorKind });
+    if (editorKind === 'offer') { p.set('offer', editorOffer.offer); p.set('code', editorOffer.code); }
+    navigate(`/admin/email-templates?${p.toString()}`);
+  }
+
   function changeEditorOffer(next) {
     const words = textFor(selectedFestival, 'offer', next);
     setEditorOffer(next);
@@ -1184,6 +1194,7 @@ export default function DashboardScreen({ shop }) {
     if (!f) return;
     deepLinked.current = true;
     openFestivalEditor(f);
+    if (p.get('channel') === 'email') setEditorChannel('email');
   }, [festivalCalendar]);
 
   // Header "Refresh" — re-runs Today's date-filtered effect (via
@@ -1942,10 +1953,10 @@ export default function DashboardScreen({ shop }) {
               <div>
                 <div style={{ fontSize: 15, fontWeight: 600,
                               color: '#303030' }}>
-                  {selectedFestival.name} Notification
+                  {selectedFestival.name} {editorChannel === 'email' ? 'Email' : 'Notification'}
                 </div>
                 <div style={{ fontSize: 12, color: '#8A8A8A', marginTop: 2 }}>
-                  Edit and preview before sending
+                  {editorChannel === 'email' ? 'Pick a template, then finish it in the email editor' : 'Edit and preview before sending'}
                 </div>
               </div>
               <button onClick={() => {
@@ -2023,6 +2034,25 @@ export default function DashboardScreen({ shop }) {
                   </div>
                 </div>
 
+                <div style={{ marginBottom: 16 }}>
+                  <div id="fest-channel" style={{ fontSize: 13, fontWeight: 650, color: '#303030', marginBottom: 8 }}>How do you want to send it?</div>
+                  <div role="group" aria-labelledby="fest-channel" style={{ display: 'flex', gap: 4, padding: 4, borderRadius: 10, background: '#F1F1F1' }}>
+                    {[['push', 'bell', 'Push notification'], ['email', 'mail', 'Email']].map(([key, icon, label]) => {
+                      const on = editorChannel === key;
+                      return (
+                        <button key={key} type="button" aria-pressed={on} onClick={() => setEditorChannel(key)}
+                          style={{
+                            flex: 1, minHeight: 36, borderRadius: 8, border: 0, cursor: 'pointer', fontFamily: 'inherit',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 13, fontWeight: 600,
+                            background: on ? '#303030' : 'transparent', color: on ? '#fff' : '#4A4A4A',
+                          }}>
+                          <LineIcon name={icon} size={16} /> {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <FestivalMessagePicker
                   festival={selectedFestival}
                   kind={editorKind}
@@ -2032,6 +2062,16 @@ export default function DashboardScreen({ shop }) {
                   onOffer={changeEditorOffer}
                 />
 
+                {editorChannel === 'email' ? (
+                  <FestivalEmailPicker
+                    festival={selectedFestival}
+                    kind={editorKind}
+                    offer={editorOffer.offer}
+                    code={editorOffer.code}
+                    shop={shop}
+                    onOpen={openFestivalEmail}
+                  />
+                ) : (<>
                 {/* Title */}
                 <div style={{ marginBottom: 16 }}>
                   <label htmlFor="fest-title" style={{ fontSize: 12, fontWeight: 600,
@@ -2292,11 +2332,13 @@ export default function DashboardScreen({ shop }) {
                     Add to Queue
                   </button>
                 </div>
+                </>)}
               </div>
 
               {/* Right: Live Preview — compact phone frame + Mac desktop
                   toast, resized to fit the panel without cutting off.
                   See audits/preview-redesign-audit.txt. */}
+              {editorChannel === 'push' && (
               <div data-testid="festival-preview" style={{
                 width: isMobileView ? '100%' : 260,
                 boxSizing: 'border-box',
@@ -2533,6 +2575,7 @@ export default function DashboardScreen({ shop }) {
                   Updates as you type
                 </div>
               </div>
+              )}
             </div>
           </div>
         </div>
