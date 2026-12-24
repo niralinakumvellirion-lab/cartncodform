@@ -362,6 +362,11 @@ var CCF_STICKY_CORE = (function () {
     io.observe(target);
   }
 
+  function refind() {
+    var now = mainButton();
+    if (now ? now !== watched : watched && !document.contains(watched)) { watched = null; watch(); }
+  }
+
   // ── Shopper actions ──
   function onChange(e) {
     var t = e.target;
@@ -457,11 +462,12 @@ var CCF_STICKY_CORE = (function () {
       watch();
       document.addEventListener('change', function () { setTimeout(syncFromPage, 60); }, true);
       if (mq.addEventListener) mq.addEventListener('change', function () { render(); watched = null; watch(); });
-      // Themes redraw the product area on a variant change: look for the button again.
+      // Themes redraw the product area on a variant change, and our offer box hides the theme's button and
+      // brings its own: watch the one the shopper sees now.
       var again = null;
       new MutationObserver(function () {
         if (again) return;
-        again = setTimeout(function () { again = null; if (watched && !document.contains(watched)) { watched = null; watch(); } syncFromPage(); }, 150);
+        again = setTimeout(function () { again = null; refind(); syncFromPage(); }, 150);
       }).observe(document.body, { childList: true, subtree: true });
     }).catch(function () {});
   }
