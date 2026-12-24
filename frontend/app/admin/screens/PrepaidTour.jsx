@@ -75,6 +75,7 @@ const CSS = `
 .ccft-pay.press { animation: ccftPress .5s ease 1s both; }
 @keyframes ccftPress { 40% { transform: scale(.94); box-shadow: 0 0 0 6px rgba(79,70,229,.22); } to { transform: none; box-shadow: none; } }
 .ccft-or { text-align: center; font-size: 11px; color: #8A8A8A; margin: 9px 0 6px; }
+.ccft-place { padding: 6px; border-radius: 6px; background: #18181B; color: #fff; font-size: 11px; font-weight: 650; text-align: center; }
 .ccft-fld { height: 22px; border-radius: 6px; box-shadow: inset 0 0 0 1px #E3E3E3; margin-top: 6px; }
 .ccft-seg2 { display: inline-flex; background: #EBEBEB; border-radius: 9px; padding: 3px; gap: 2px; margin-bottom: 12px; }
 .ccft-seg2 span { padding: 5px 12px; border-radius: 7px; font-weight: 600; font-size: 12px; color: #616161; transition: background .25s, color .25s, box-shadow .25s; }
@@ -220,17 +221,18 @@ function StepBody({ index, plan, still }) {
             <div className="ccft-mini ccft-in" style={d(0)}>
               <div className="ccft-mt">Cash on Delivery Order</div>
               <div className="ccft-ms">Cotton Kurta · {S}999</div>
+              <div className="ccft-fld ccft-in" style={{ ...d(1), marginBottom: 9 }} />
               <div className="ccft-offer shine ccft-pop" style={d(2)}>
                 <div className="ccft-ot">Pay online and save <span className="ccft-save ccft-pop" style={d(4)}>Save {S}49.95</span></div>
                 <small>Pay now by UPI, card or wallet.</small>
                 <div className="ccft-pay">Pay online · {S}949.05<s>{S}999</s></div>
               </div>
               <div className="ccft-or ccft-in" style={d(5)}>or pay with Cash on Delivery</div>
-              <div className="ccft-fld ccft-in" style={d(6)} />
+              <div className="ccft-place ccft-in" style={d(6)}>Place order</div>
             </div>
           </div>
           <Text n={1} title="Turn COD orders into prepaid orders"
-            lead={'A "Pay online and save" box appears at the top of your COD form. Customers who pay online get a small discount.'}
+            lead={'A "Pay online and save" box appears just above the Place order button. Customers who pay online get a small discount.'}
             points={['Fewer parcels refused at the door', 'Your money arrives sooner, through Shopify', 'Customers who want COD can still choose it']} />
         </>
       );
@@ -240,7 +242,7 @@ function StepBody({ index, plan, still }) {
           <div className="ccft-vis"><DiscountSwitch still={still} /></div>
           <Text n={2} title="Choose the discount"
             lead="Give a percentage of the order or a fixed amount in rupees. The exact saving is shown to the customer."
-            points={[<span key="a"><b>Percentage:</b> 1% to 50%, for example 5%</span>, <span key="b"><b>Fixed amount:</b> for example {S}50 off</span>, 'Worked out after your quantity discounts']} />
+            points={[<span key="a"><b>Percentage:</b> 1% to 90%, for example 5%</span>, <span key="b"><b>Fixed amount:</b> for example {S}50 off</span>, 'Worked out after your quantity discounts']} />
         </>
       );
     case 2:

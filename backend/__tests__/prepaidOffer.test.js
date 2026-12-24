@@ -451,16 +451,23 @@ describe('COD form page', () => {
     expect(html.includes('@keyframes ccf-pp-')).toBe(values.attention !== 'none');
   });
 
-  it('position: at the top of the form, or just above the Place order button', async () => {
+  // Phase 165: the user wants it where the shopper is about to place the order, never on the phone step.
+  it.each([
+    ['a styled offer', { ...button.DEFAULTS }],
+    ['an offer that was never styled', {}],
+    ['an offer saved as "At the top of the form" in phase 162', { ...button.DEFAULTS, position: 'top' }],
+  ])('%s sits after every field, just above Place order', async (_name, over) => {
     await starter();
-    await offer({ ...button.DEFAULTS });
-    const order = (html) => [html.indexOf('id="ccf-pp"') < html.indexOf('id="ccf-phone"'), html.indexOf('id="ccf-pp"') < html.search(/<button[^>]*type="submit"/)];
-    expect(order((await live()).html)).toEqual([true, true]);
-    await PrepaidOffer.updateOne({ shopDomain: SHOP }, { position: 'bottom' });
-    const low = await live();
-    expect(order(low.html)).toEqual([false, true]);
-    expect(low.html.match(/id="ccf-pp"/g)).toHaveLength(1);
-    expect(low.errors).toEqual([]);
+    await PrepaidOffer.collection.insertOne({ shopDomain: SHOP, ...ON, ...over }); // raw: `position` is no longer in the model
+    const { html, $, errors } = await live();
+    expect(errors).toEqual([]);
+    expect(html.match(/id="ccf-pp"/g)).toHaveLength(1);
+    const after = (a, b) => !!(a.compareDocumentPosition(b) & 4); // b comes after a
+    for (const id of ['ccf-phone', 'ccf-address', 'ccf-pincode', 'ccf-pc']) expect(after($(id), $('ccf-pp'))).toBe(true);
+    expect(after($('ccf-pp-or'), $('submit-btn'))).toBe(true);
+    // #ccf-rest is what stays hidden until the phone number is verified.
+    expect($('ccf-rest').contains($('ccf-pp'))).toBe(true);
+    expect($('ccf-rest').contains($('ccf-pp-or'))).toBe(true);
   });
 
   it('"Button only": the form shows just the button with the right amounts, and a failed checkout says why', async () => {
@@ -625,11 +632,13 @@ describe('admin: /api/prepaid-offer/:shop', () => {
   it('PUT: the button style is saved; an older admin page without those fields does not wipe it', async () => {
     await starter();
     const look = button.LOOKS.find((l) => l.id === 'glow').values;
-    const r = await put(SHOP, { ...ON, ...button.DEFAULTS, ...look, position: 'bottom', badgeText: 'Get {saving} off' });
+    const r = await put(SHOP, { ...ON, ...button.DEFAULTS, ...look, position: 'top', badgeText: 'Get {saving} off' });
     expect(r.status).toBe(200);
-    expect((await r.json()).settings).toMatchObject({ ...look, position: 'bottom', badgeText: 'Get {saving} off' });
+    const saved = (await r.json()).settings;
+    expect(saved).toMatchObject({ ...look, badgeText: 'Get {saving} off' });
+    expect(saved).not.toHaveProperty('position'); // an admin page still open from before phase 165 sends it
     expect((await put(SHOP, { ...ON, value: 9 })).status).toBe(200);
-    expect(await PrepaidOffer.findOne({ shopDomain: SHOP }).lean()).toMatchObject({ value: 9, buttonStyle: 'glow', attention: 'pulse', position: 'bottom' });
+    expect(await PrepaidOffer.findOne({ shopDomain: SHOP }).lean()).toMatchObject({ value: 9, buttonStyle: 'glow', attention: 'pulse' });
     const bad = await put(SHOP, { ...ON, buttonStyle: 'solid;} body{display:none' });
     expect(bad.status).toBe(400);
     expect((await PrepaidOffer.findOne({ shopDomain: SHOP }).lean()).buttonStyle).toBe('glow');

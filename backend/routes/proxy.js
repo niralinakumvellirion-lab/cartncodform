@@ -671,9 +671,8 @@ router.get('/cod-form', async (req, res) => {
     textMode:       postOrderTxtMode,
   });
 
-  // The offer box: hidden until the form's script knows the amount. At the top, or just above Place order.
+  // The offer box: hidden until the form's script knows the amount. Just above Place order.
   const prepaidHtml = prepaidButton.html(prepaidLook, null, { hidden: true });
-  const prepaidLow = !!(prepaidLook && prepaidLook.position === 'bottom');
 
   // Values handed to the inline script — JSON-encoded with "<", U+2028/2029
   // neutralised so the payload can never break out of the <script> element.
@@ -901,8 +900,6 @@ ${prepaidButton.css(prepaidLook)}  /* Phase 113 — phone OTP; a correct code fi
       <div class="p-price" id="ccf-price-line">Price: <strong>${escapeHtml(priceLabel)}</strong></div>
     </div>
 
-${prepaidLow ? '' : `    ${prepaidHtml}
-`}
     <form id="cod-form" novalidate>
       <p class="sec">Delivery details</p>
 ${otpBoot ? '' : nameField}
@@ -960,7 +957,8 @@ ${fdField('city').show ? `        <div>
         <p class="ccf-pc-sub" id="ccf-pc-must" hidden>A small advance is needed on this order. Pay the rest in cash when it arrives.</p>
       </div>
 
-${prepaidLow ? `      ${prepaidHtml}\n` : ''}      <div class="msg err" id="err" role="alert" style="display:none"></div>
+      ${prepaidHtml}
+      <div class="msg err" id="err" role="alert" style="display:none"></div>
 
       <button type="submit" id="submit-btn">${escapeHtml(fd.texts.buttonText)}</button>
       <ul class="trust">

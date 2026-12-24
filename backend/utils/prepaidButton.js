@@ -23,7 +23,6 @@ var CHOICES = {
   buttonSize: ['normal', 'small', 'large'],
   buttonIcon: ['none', 'phone', 'card', 'bolt', 'gift', 'percent'],
   attention: ['none', 'shine', 'pulse', 'bounce', 'shake', 'heartbeat', 'gradient', 'border'],
-  position: ['top', 'bottom'], // top of the form, or just above the Place order button
 };
 var FLAGS = { showPrice: true, showBadge: true };
 var EVERY = { def: 6, min: 3, max: 20 }; // seconds between two movements
@@ -37,7 +36,7 @@ var DEFAULTS = {
   layout: 'card',
   buttonStyle: 'solid', buttonShape: 'rounded', buttonSize: 'normal', gradientTo: '', buttonTextColor: '',
   buttonIcon: 'none', showPrice: true, showBadge: true, badgeText: BADGE_TEXT,
-  attention: 'none', attentionEvery: EVERY.def, position: 'top',
+  attention: 'none', attentionEvery: EVERY.def,
 };
 
 function look(id, label, buttonStyle, accentColor, gradientTo, over) {
@@ -49,7 +48,7 @@ function look(id, label, buttonStyle, accentColor, gradientTo, over) {
   return { id: id, label: label, values: v };
 }
 
-/** Ready-made looks: one tap fills in the button settings. Words, badge, position and discount stay. */
+/** Ready-made looks: one tap fills in the button settings. Words, badge and discount stay. */
 var LOOKS = [
   look('solid', 'Solid', 'solid', ACCENT, '', {}),
   look('gradient', 'Gradient', 'gradient', '#7C3AED', '#DB2777', { buttonShape: 'pill', buttonIcon: 'bolt', attention: 'gradient' }),
@@ -254,8 +253,6 @@ function css(settings) {
     + '  .ccf-pp-err { font-size: 12.5px; color: #dc2626; margin-top: 8px; text-align: center; }\n'
     + '  .ccf-pp-or { display: flex; align-items: center; gap: 10px; color: #71717a; font-size: 12px; margin: 16px 0 0; }\n'
     + '  .ccf-pp-or::before, .ccf-pp-or::after { content: ""; flex: 1; height: 1px; background: #e4e4e7; }\n'
-    + '  .ccf-pp-or + form label:first-child { margin-top: 10px; }\n'
-    + '  .ccf-pp-or--gap { margin-bottom: 16px; }\n'
     + '  .ccf-pp-low { margin-top: 20px; }\n'
     + moveCss(clean(settings));
 }
@@ -321,7 +318,10 @@ function buttonHtml(settings, t, preview) {
     + '<span class="ccf-pp-load">Opening secure checkout\u2026</span>' + (preview ? '</span>' : '</button>');
 }
 
-/** The whole offer box with the line under it. o: { hidden, preview }. */
+/**
+ * The whole offer box with the line under it. o: { hidden, preview }. It always sits just above the Place order
+ * button (the user, 24 Dec 2026): never on the phone step, where the shopper has not decided anything yet.
+ */
 function html(settings, t, o) {
   var s = clean(settings);
   var x = t || { head: '', badge: '' };
@@ -331,8 +331,7 @@ function html(settings, t, o) {
   var full = !!(settings && settings.buttonStyle);
   var bare = isBare(settings);
   var sub = '<span class="ccf-pp-sub' + (full ? ' ccf-pp-sub--full' : '') + '">Pay now by UPI, card or wallet. No cash needed at delivery.</span>\n';
-  // Above the Place order button it needs its own space on top.
-  return (s.position === 'bottom' ? '<div class="ccf-pp-low">' : '') + '<div class="ccf-pp' + (bare ? ' ccf-pp--bare' + (s.showBadge ? ' ccf-pp--tag' : '') : '') + '"' + id('') + ' style="' + vars(settings) + '"' + (opt.hidden ? ' hidden' : '') + '>\n'
+  return '<div class="ccf-pp-low"><div class="ccf-pp' + (bare ? ' ccf-pp--bare' + (s.showBadge ? ' ccf-pp--tag' : '') : '') + '"' + id('') + ' style="' + vars(settings) + '"' + (opt.hidden ? ' hidden' : '') + '>\n'
     + (bare ? '' : '      <div class="ccf-pp-top' + (full ? ' ccf-pp-top--mid' : '') + '">\n'
     + '        <span class="ccf-pp-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg></span>\n'
     + '        <div class="ccf-pp-copy">\n'
@@ -346,7 +345,7 @@ function html(settings, t, o) {
     + (bare ? '' : '      <div class="ccf-pp-secure"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Secure checkout by Shopify</div>\n')
     + (opt.preview ? '' : '      <div class="ccf-pp-err" id="ccf-pp-err" role="alert" hidden></div>\n')
     + '    </div>\n'
-    + '    <div class="ccf-pp-or' + (full && s.position === 'top' ? ' ccf-pp-or--gap' : '') + '"' + id('-or') + (opt.hidden ? ' hidden' : '') + '>or pay with Cash on Delivery</div>' + (s.position === 'bottom' ? '</div>' : '');
+    + '    <div class="ccf-pp-or"' + id('-or') + (opt.hidden ? ' hidden' : '') + '>or pay with Cash on Delivery</div></div>';
 }
 
 module.exports = {
