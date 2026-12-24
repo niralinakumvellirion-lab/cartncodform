@@ -111,6 +111,30 @@ test('tap opens the player, counts one view, shows the product with only in-stoc
   expect(events()).toEqual([{ reelId: 'a1', type: 'view' }]);
 });
 
+test('phase 174: the bubble keeps its round size on every theme', async () => {
+  setup();
+  await flush();
+  const look = window.getComputedStyle(document.querySelector('.ccf-rl-ring'));
+  expect([look.display, look.width, look.height]).toEqual(['block', '76px', '76px']); // an inline span has no size
+});
+
+test.each(['PBarNextFrameWrapper', 'preview-bar-iframe'])('phase 174: the player stops above Shopify’s staff bar (%s)', async (id) => {
+  setup();
+  await flush();
+  const bar = document.body.appendChild(document.createElement('div'));
+  bar.id = id;
+  Object.defineProperty(bar, 'offsetHeight', { value: 68 });
+  document.querySelector('.ccf-rl-item').click();
+  expect(document.querySelector('.ccf-rp').style.bottom).toBe('68px');
+});
+
+test('phase 174: shoppers have no staff bar, the player fills the screen', async () => {
+  setup();
+  await flush();
+  document.querySelector('.ccf-rl-item').click();
+  expect(document.querySelector('.ccf-rp').style.bottom).toBe('');
+});
+
 test('next / previous / Escape', async () => {
   setup();
   await flush();
