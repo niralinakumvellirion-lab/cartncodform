@@ -83,8 +83,8 @@ function Change({ pct }) {
 }
 
 /**
- * /admin/dashboard (phase 157): what the app earned this month, in plain words. A store with nothing sent or sold
- * yet gets the first visit instead (FirstVisit.jsx). Channel lists, ads and custom dates are on "More details"
+ * /admin/dashboard (phase 157): what the app earned this month, in plain words. A store that has not
+ * finished its setup, with nothing sent or sold yet, gets the first visit instead (FirstVisit.jsx). Channel lists, ads and custom dates are on "More details"
  * (DashboardScreen.jsx). All numbers: GET /api/dashboard/:shop/home.
  */
 export default function DashboardHome({ shop }) {
@@ -97,6 +97,7 @@ export default function DashboardHome({ shop }) {
   const [metric, setMetric] = useState('sales');
   const [reminder, setReminder] = useState(null);
   const [festivals, setFestivals] = useState([]);
+  const [setupDone, setSetupDone] = useState(false); // finished just now, on this page
 
   useEffect(() => {
     if (!shop) return undefined;
@@ -164,8 +165,8 @@ export default function DashboardHome({ shop }) {
     </>
   );
 
-  if (!data.hasActivity) {
-    return frame(<FirstVisit shop={shop} starters={data.starters} link={link}
+  if (!data.hasActivity && !data.setupDone && !setupDone) {
+    return frame(<FirstVisit shop={shop} starters={data.starters} link={link} onDone={() => setSetupDone(true)}
       results={METRICS.map((m) => <div className="dh-kpi" key={m.key}>{kpi(m)}</div>)} />);
   }
 
