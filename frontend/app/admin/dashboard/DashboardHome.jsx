@@ -5,9 +5,12 @@ import { useRouter } from 'next/navigation';
 import { apiGet } from '../../../lib/api';
 import InlineStyle from '../../components/InlineStyle';
 import SetupGuideCard from '../components/SetupGuideCard';
+import { getDateRange } from '../components/DateRangeFilter';
 import { money } from '../components/money';
 import { monthKey } from './MoneyCard';
 import { getUpcomingFestivals } from './festivals';
+import { ChannelDrawer } from './ChannelCards';
+import FestivalEditor from './FestivalEditor';
 import FirstVisit from './FirstVisit';
 import ResultsChart from './ResultsChart';
 import { Head, HOME_CSS, HomeSkeleton, Icon, IconBox } from './homeParts';
@@ -48,7 +51,7 @@ export function jobsFor({ reminder, whatsappWaiting, signals, now = new Date() }
       : { icon: 'mail', title: `Make your ${name} email`, text: when, action: 'Make email', to: '/admin/email-templates' });
   }
   if (whatsappWaiting > 0) {
-    jobs.push({ icon: 'chat', title: `${shoppers(whatsappWaiting)} said yes to WhatsApp`, text: 'You check the message and press send.', action: 'Open messages', to: '/admin/dashboard/details?open=whatsapp' });
+    jobs.push({ icon: 'chat', title: `${shoppers(whatsappWaiting)} said yes to WhatsApp`, text: 'You check the message and press send.', action: 'Open messages', open: 'whatsapp' });
   }
   for (const type of Object.keys(SIGNAL_JOB)) {
     const s = (signals || []).find((x) => x.type === type);
@@ -97,6 +100,8 @@ export default function DashboardHome({ shop }) {
   const [metric, setMetric] = useState('sales');
   const [reminder, setReminder] = useState(null);
   const [festivals, setFestivals] = useState([]);
+  const [festival, setFestival] = useState(null); // its message popup is open
+  const [whatsapp, setWhatsapp] = useState(null); // the WhatsApp list is open: its dates
   const [setupDone, setSetupDone] = useState(false); // finished just now, on this page
 
   useEffect(() => {
@@ -177,7 +182,7 @@ export default function DashboardHome({ shop }) {
   const monthEnd = new Date(Math.min(Date.now(), Date.UTC(y, mo, 1) - 1)).toISOString();
   const orders = data.metrics.orders.total;
 
-  return frame(
+  const page = frame(
     <>
       <div className="dh-top">
         <div><h1>Dashboard</h1><p className="dh-sub" style={{ marginTop: 2 }}>What the app earned for your store in {monthName}</p></div>
@@ -256,7 +261,7 @@ export default function DashboardHome({ shop }) {
               {jobs.map((j, i) => (
                 <li key={j.title}><IconBox name={j.icon} />
                   <div style={{ flex: 1, minWidth: 0 }}><b>{j.title}</b><span className="dh-sub">{j.text}</span>
-                    <div style={{ marginTop: 10 }}><button type="button" className={`dh-btn${i === 0 ? ' is-pri' : ''}`} onClick={() => go(j.to)}>{j.action}</button></div></div>
+                    <div style={{ marginTop: 10 }}><button type="button" className={`dh-btn${i === 0 ? ' is-pri' : ''}`} onClick={() => (j.open ? setWhatsapp(getDateRange('7d')) : go(j.to))}>{j.action}</button></div></div>
                 </li>
               ))}
             </ul>
@@ -267,7 +272,7 @@ export default function DashboardHome({ shop }) {
               <ul className="dh-fest">
                 {festivals.map((f) => (
                   <li key={f.name}><span><span style={{ fontWeight: 500 }}>{f.name}</span><small>{f.fDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })}</small></span>
-                    {link(`/admin/dashboard/details?festival=${encodeURIComponent(f.name)}`, 'Plan', `Plan a message for ${f.name}`)}</li>
+                    <button type="button" className="dh-link" aria-label={`Plan a message for ${f.name}`} onClick={() => setFestival(f)}>Plan</button></li>
                 ))}
               </ul>
             </section>
@@ -277,6 +282,20 @@ export default function DashboardHome({ shop }) {
           </section>
         </aside>
       </div>
+    </>
+  );
+
+  return (
+    <>
+      {page}
+      {festival ? (
+        <FestivalEditor key={festival.name} shop={shop} festival={festival} onClose={() => setFestival(null)}
+          onQueued={(name) => setFestivals((all) => all.filter((f) => f.name !== name))} navigate={go} />
+      ) : null}
+      {whatsapp ? (
+        <ChannelDrawer shop={shop} channel="whatsapp" initialStatus="pending" from={whatsapp.from} to={whatsapp.to}
+          isMobileView={window.innerWidth <= 768} onClose={() => { setWhatsapp(null); setRetry((n) => n + 1); }} />
+      ) : null}
     </>
   );
 }
