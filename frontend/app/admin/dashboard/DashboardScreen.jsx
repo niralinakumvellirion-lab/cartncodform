@@ -8,6 +8,7 @@ import QuietHoursWarning, { useQuietHoursSettings, formatLocalDateTimeInput } fr
 import { ShimmerRow, ShimmerCard } from '../components/Shimmer';
 import { ImageUploadPair } from '../components/ImageUploadPair';
 import { ProductPicker } from '../components/ProductPicker';
+import LineIcon from '../components/LineIcon';
 import FestivalMessagePicker, { textFor } from '../components/FestivalMessagePicker';
 import MultiDateScheduler from '../components/MultiDateScheduler';
 import DateRangeFilter, { DATE_FILTERS, getDateRange } from '../components/DateRangeFilter';
@@ -1941,7 +1942,7 @@ export default function DashboardScreen({ shop }) {
               <div>
                 <div style={{ fontSize: 15, fontWeight: 600,
                               color: '#303030' }}>
-                  {selectedFestival.emoji} {selectedFestival.name} Notification
+                  {selectedFestival.name} Notification
                 </div>
                 <div style={{ fontSize: 12, color: '#8A8A8A', marginTop: 2 }}>
                   Edit and preview before sending
@@ -2005,11 +2006,11 @@ export default function DashboardScreen({ shop }) {
                           display: 'none', alignItems: 'center',
                           justifyContent: 'center', width: '100%', height: '100%',
                         }}>
-                          {selectedFestival.emoji}
+                          <LineIcon name="gifts" size={22} />
                         </span>
                       </>
                     ) : (
-                      selectedFestival.emoji
+                      <LineIcon name="gifts" size={22} />
                     )}
                   </div>
                   <div>
@@ -2156,7 +2157,7 @@ export default function DashboardScreen({ shop }) {
                         setShowEditor(false);
                         setSendingNow(false);
                         // Show success toast
-                        setSuccessMsg('Notification sent successfully! 🎉');
+                        setSuccessMsg('Notification sent successfully!');
                         setTimeout(() => setSuccessMsg(''), 3000);
                       } catch(e) {
                         setSendingNow(false);
@@ -2318,7 +2319,7 @@ export default function DashboardScreen({ shop }) {
                 <div>
                   <div style={{ fontSize: 10, fontWeight: 600, color: '#64748b',
                                 textAlign: 'center', marginBottom: 6 }}>
-                    📱 Mobile
+                    <LineIcon name="mobile" size={13} /> Mobile
                   </div>
                   {/* Phone outer frame */}
                   <div style={{
@@ -2343,7 +2344,7 @@ export default function DashboardScreen({ shop }) {
                         <span style={{ fontSize: 8, fontWeight: 600,
                                        color: '#111' }}>9:41</span>
                         <span style={{ fontSize: 8, color: '#111' }}>
-                          ●●● ▲ 🔋
+                          <svg width="26" height="8" viewBox="0 0 26 8" fill="#111" aria-hidden="true"><rect x="0" y="5" width="1.6" height="3" rx=".5" /><rect x="2.6" y="3.4" width="1.6" height="4.6" rx=".5" /><rect x="5.2" y="1.7" width="1.6" height="6.3" rx=".5" /><rect x="7.8" y="0" width="1.6" height="8" rx=".5" /><rect x="13.4" y=".4" width="10.2" height="7.2" rx="2" fill="none" stroke="#111" strokeWidth=".8" /><rect x="14.8" y="1.8" width="7.4" height="4.4" rx="1" /><rect x="24.4" y="2.6" width="1.2" height="2.8" rx=".6" /></svg>
                         </span>
                       </div>
                       {/* Notification card */}
@@ -2409,7 +2410,7 @@ export default function DashboardScreen({ shop }) {
                                          objectFit: 'cover' }}
                                 onError={e => e.target.style.display = 'none'} />
                             ) : (
-                              <span style={{ fontSize: 14 }}>🔔</span>
+                              <LineIcon name="bell" size={16} />
                             )}
                           </div>
                         </div>
@@ -2439,7 +2440,7 @@ export default function DashboardScreen({ shop }) {
                 <div>
                   <div style={{ fontSize: 10, fontWeight: 600, color: '#64748b',
                                 textAlign: 'center', marginBottom: 6 }}>
-                    🖥️ Desktop
+                    <LineIcon name="desktop" size={13} /> Desktop
                   </div>
                   {/* Mac desktop background */}
                   <div style={{
@@ -2506,7 +2507,7 @@ export default function DashboardScreen({ shop }) {
                                        objectFit: 'cover' }}
                               onError={e => e.target.style.display = 'none'} />
                           ) : (
-                            <span style={{ fontSize: 16 }}>🔔</span>
+                            <span style={{ color: '#fff', display: 'flex' }}><LineIcon name="bell" size={18} /></span>
                           )}
                         </div>
                       </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import LineIcon from './LineIcon';
 
 // Shared mobile/desktop notification-image upload widget — used by both
 // the Dashboard editor and the Queue edit modal so the two don't carry
@@ -59,7 +60,7 @@ export function ImageUploadPair({
           fontSize: 12, color: '#0369a1', lineHeight: 1.6,
         }}>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>
-            📐 Recommended Image Size
+            <LineIcon name="size" size={13} /> Recommended Image Size
           </div>
           <div>• <strong>360 × 180px</strong> — best for all platforms</div>
           <div>• Ratio: <strong>2:1</strong> (wide landscape)</div>
@@ -85,7 +86,7 @@ export function ImageUploadPair({
           <div style={{ fontSize: 11, fontWeight: 600,
                         color: '#6b7280', marginBottom: 4,
                         textAlign: 'center' }}>
-            📱 Mobile
+            <LineIcon name="mobile" size={13} /> Mobile
           </div>
           <label style={{
             display: 'flex', flexDirection: 'column',
@@ -139,7 +140,7 @@ export function ImageUploadPair({
           <div style={{ fontSize: 11, fontWeight: 600,
                         color: '#6b7280', marginBottom: 4,
                         textAlign: 'center' }}>
-            🖥️ Desktop
+            <LineIcon name="desktop" size={13} /> Desktop
           </div>
           <label style={{
             display: 'flex', flexDirection: 'column',
