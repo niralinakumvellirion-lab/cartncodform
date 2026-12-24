@@ -87,8 +87,10 @@ beforeEach(async () => {
 
 afterEach(() => {
   jest.restoreAllMocks();
-  T.LIBRARY.order_confirmation = null;
+  T.LIBRARY.order_confirmation = READY_MADE;
 });
+
+const READY_MADE = T.LIBRARY.order_confirmation;
 
 async function setup({ approved = ['order_confirmation', 'abandoned_cart'], messages = { orderConfirmation: true, abandonedCart: true } } = {}) {
   await Store.create({ shopDomain: SHOP, accessToken: 'shpat_x', shopName: 'Demo Store', timezone: 'Asia/Kolkata' });
@@ -409,19 +411,58 @@ describe('what the poller sends (phase W8)', () => {
     expect(sent()).toEqual({ name: 'srb_abandoned_cart_c1', language: 'en', components: [body('Priya', '₹999.00', 'Blue Kurta', 'https://custom.myshopify.com/r?key=k')] });
   });
 
-  test('a configured Template Library version is made with the order confirmation and used once approved', async () => {
-    T.LIBRARY.order_confirmation = { library: 'order_confirmation_x', name: 'srb_order_confirmation_lib', language: 'en_US', params: ['customer_name', 'order_number'] };
+  // Phase 177: Meta's ready-made order message bridges the wait for ours.
+  const metaAnswers = async ({ body }) => ({ id: body.name, status: body.library_template_name ? 'APPROVED' : 'PENDING', category: 'UTILITY' });
+
+  test("a new store's orders are confirmed with Meta's ready-made message, then with ours once Meta approves it", async () => {
     await setup({ approved: [] });
-    cloud.createTemplate.mockResolvedValue({ id: 'lib-1', status: 'APPROVED', category: 'UTILITY' });
+    cloud.createTemplate.mockImplementation(metaAnswers);
     await auto.ensureTemplate(SHOP, 'order_confirmation');
-    const bodies = cloud.createTemplate.mock.calls.map((c) => c[0].body);
-    expect(bodies.map((b) => b.name)).toEqual(['srb_order_confirmation_v1', 'srb_order_confirmation_lib']);
-    expect(bodies[1]).toEqual({ name: 'srb_order_confirmation_lib', language: 'en_US', category: 'UTILITY', library_template_name: 'order_confirmation_x' });
+    expect(cloud.createTemplate.mock.calls[1][0].body).toEqual({
+      name: 'srb_order_confirmed_ready_v1', language: 'en_US', category: 'UTILITY', library_template_name: 'order_confirmed',
+    });
+    // The settings card says it sends.
+    expect((await auto.templateSummary(SHOP)).orderConfirmation.status).toBe('APPROVED');
     await auto.queueOrderConfirmation(SHOP, order());
     await run();
-    expect(sent()).toEqual({ name: 'srb_order_confirmation_lib', language: 'en_US', components: [body('Priya', '#1042')] });
-    // The settings card counts the approved library version.
-    expect((await auto.templateSummary(SHOP)).orderConfirmation.status).toBe('APPROVED');
+    expect(sent()).toEqual({ name: 'srb_order_confirmed_ready_v1', language: 'en_US', components: [body('Priya', '#1042')] });
+
+    await auto.applyTemplateStatusEvent(WABA, { event: 'APPROVED', message_template_name: 'srb_order_confirmation_v1', message_template_language: 'en' });
+    await auto.queueOrderConfirmation(SHOP, order({ id: 5550002, name: '#1043' }));
+    await run();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0].template.name).toBe('srb_order_confirmation_v1');
+    expect(send.mock.calls[1][0].template.components).toEqual([body('Priya', '#1043', 'Demo Store', '₹1,299.00')]);
+  });
+
+  test("a store whose own message Meta rejected keeps the ready-made one; the seller's version still comes first", async () => {
+    await setup({ approved: [] });
+    cloud.createTemplate.mockImplementation(metaAnswers);
+    await auto.ensureTemplate(SHOP, 'order_confirmation');
+    await auto.applyTemplateStatusEvent(WABA, { event: 'REJECTED', reason: 'NONE', message_template_name: 'srb_order_confirmation_v1' });
+    await auto.queueOrderConfirmation(SHOP, order());
+    await run();
+    expect(send.mock.calls[0][0].template.name).toBe('srb_order_confirmed_ready_v1');
+    await approvedCustom();
+    await auto.queueOrderConfirmation(SHOP, order({ id: 5550002 }));
+    await run();
+    expect(send.mock.calls[1][0].template.name).toBe('srb_order_confirmation_c1');
+  });
+
+  test('a store with our message approved never asks for the ready-made one; Meta refusing it changes nothing', async () => {
+    await setup();
+    await auto.ensureTemplate(SHOP, 'order_confirmation');
+    expect(cloud.createTemplate).not.toHaveBeenCalled();
+
+    await WhatsAppTemplate.deleteMany({});
+    cloud.createTemplate.mockImplementation(async ({ body }) => {
+      if (body.library_template_name) throw new cloud.WhatsAppApiError(100, 'Invalid parameter');
+      return { id: '1', status: 'PENDING', category: 'UTILITY' };
+    });
+    cloud.getTemplatesByName.mockResolvedValue([]);
+    expect(await auto.ensureTemplate(SHOP, 'order_confirmation')).toMatchObject({ key: 'order_confirmation', status: 'PENDING' });
+    expect((await auto.templateSummary(SHOP)).orderConfirmation).toMatchObject({ status: 'PENDING', reason: null });
+    expect(await auto.queueOrderConfirmation(SHOP, order())).toEqual({ queued: false, reason: 'not_ready' });
   });
 });
 

@@ -94,9 +94,10 @@ describe('ensureTemplate', () => {
     const args = cloud.createTemplate.mock.calls[0][0];
     expect(args).toMatchObject({ wabaId: WABA, accessToken: TOKEN });
     expect(args.body.name).toBe('srb_order_confirmation_v1');
+    expect(cloud.createTemplate).toHaveBeenCalledTimes(2); // and Meta's ready-made one (phase 177)
     // Second call: already created, Meta is not asked again.
     await auto.ensureTemplate(SHOP, 'order_confirmation');
-    expect(cloud.createTemplate).toHaveBeenCalledTimes(1);
+    expect(cloud.createTemplate).toHaveBeenCalledTimes(2);
   });
 
   test('adopts a template that already exists in the WABA under our name', async () => {
@@ -458,10 +459,10 @@ describe('cart reminder with the product photo (phase W7)', () => {
       expect(row).toMatchObject({ key: 'abandoned_cart', name: 'srb_abandoned_cart_v1', status: 'PENDING' });
       expect(cloud.createTemplate.mock.calls.map((c) => c[0].body.name)).toEqual(['srb_abandoned_cart_v1', 'srb_abandoned_cart_v2']);
       expect(await v2Row()).toMatchObject({ status: 'PENDING', metaTemplateId: '2' });
-      // The order confirmation has no photo version.
-      cloud.createTemplate.mockResolvedValueOnce({ id: '3', status: 'PENDING' });
+      // The order confirmation has no photo version, only Meta's ready-made one (phase 177).
+      cloud.createTemplate.mockResolvedValue({ id: '3', status: 'PENDING' });
       await auto.ensureTemplate(SHOP, 'order_confirmation');
-      expect(cloud.createTemplate).toHaveBeenCalledTimes(3);
+      expect(cloud.createTemplate.mock.calls.slice(2).map((c) => c[0].body.name)).toEqual(['srb_order_confirmation_v1', 'srb_order_confirmed_ready_v1']);
     });
 
     test('an upload Meta refuses leaves v2 CREATE_FAILED with the reason; v1 is made anyway', async () => {

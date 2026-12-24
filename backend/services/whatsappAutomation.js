@@ -22,8 +22,8 @@
  *
  * Phase W8: a message can also have a Meta Template Library version (order confirmation, only while
  * utils/whatsappTemplates LIBRARY has an entry) and the seller's own version (services/whatsappCustom). Sending
- * picks the seller's approved version, then the library one, then ours; each falls through when it can't be
- * filled (a photo missing, a row queued before W8 without named values).
+ * picks the seller's approved version, then ours, then (phase 177) the library one, which only bridges the wait
+ * for ours; each falls through when it can't be filled (a photo missing, a row queued before W8 without values).
  *
  * Never logs phone numbers, names, links or tokens.
  */
@@ -170,8 +170,9 @@ async function ensureTemplate(shopDomain, key) {
   const def = T.defFor(key);
   if (!def) throw new Error(`unknown template key ${key}`);
   const row = await ensureOne(lower(shopDomain), def);
-  // W7 photo version, W8 library version (only while configured).
-  for (const extra of [def.imageKey, def.libraryKey].map((k) => k && T.defFor(k)).filter(Boolean)) {
+  // W7 photo version, W8 library version (only while configured, and not needed once ours is approved: phase 177).
+  const libraryKey = row && row.status === 'APPROVED' ? null : def.libraryKey;
+  for (const extra of [def.imageKey, libraryKey].map((k) => k && T.defFor(k)).filter(Boolean)) {
     try {
       await ensureOne(lower(shopDomain), extra);
     } catch (err) {
@@ -318,19 +319,25 @@ async function templateSummary(shopDomain) {
 
 /**
  * Phase W4d: the template for the seller's "Send test": one of ours that Meta APPROVED in the seller's WABA
- * (order confirmation first), with sample values. null while Meta has approved none.
+ * (order confirmation first), with sample values. The library version counts while ours waits (phase 177).
+ * null while Meta has approved none.
  */
 async function testTemplate(shopDomain) {
   const shop = lower(shopDomain);
   const rows = await WhatsAppTemplate.find({ shopDomain: shop, status: 'APPROVED' }).select('key name language').lean();
   for (const def of Object.values(T.TEMPLATES)) {
-    const row = rows.find((r) => r.key === def.key);
+    const libDef = def.libraryKey ? T.defFor(def.libraryKey) : null;
+    const own = rows.find((r) => r.key === def.key);
+    const row = own || (libDef && rows.find((r) => r.key === libDef.key));
     if (!row) continue;
     const store = await Store.findOne({ shopDomain: shop }).select('shopName currencyCode').lean();
+    const vars = T.testVars(def.key, store, shop);
+    if (own) return { name: own.name || def.name, language: own.language || def.language, components: T.sendComponents(vars) };
+    const [customer_name, order_number, store_name, total] = vars; // only the order confirmation has a library version
     return {
-      name: row.name || def.name,
-      language: row.language || def.language,
-      components: T.sendComponents(T.testVars(def.key, store, shop)),
+      name: row.name || libDef.name,
+      language: row.language || libDef.language,
+      components: T.namedComponents(libDef.library.params, { customer_name, order_number, store_name, total }),
     };
   }
   return null;
@@ -573,19 +580,20 @@ function libraryTemplate(row, library) {
   return components ? { name: library.row.name, language: library.row.language, components } : null;
 }
 
-/** What goes out: the seller's version, the library one, ours with the photo (cart), ours. null: nothing fits. */
+/**
+ * What goes out: the seller's version, ours with the photo (cart), ours, and Meta's library one while ours isn't
+ * approved (phase 177: it carries no total). null: nothing fits.
+ */
 async function pickTemplate(row, ready, deps) {
   const mine = await customTemplate(row, ready.custom, deps);
   if (mine) return mine;
-  const lib = libraryTemplate(row, ready.library);
-  if (lib) return lib;
   if (row.kind === 'abandoned_cart') {
     const withPhoto = await photoTemplate(row, ready, deps);
     if (withPhoto) return withPhoto;
   }
   return ready.template
     ? { name: ready.template.name, language: ready.template.language, components: T.sendComponents(row.vars) }
-    : null;
+    : libraryTemplate(row, ready.library);
 }
 
 async function sendOne(row, now, deps) {

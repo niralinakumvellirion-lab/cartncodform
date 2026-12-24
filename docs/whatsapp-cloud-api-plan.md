@@ -168,11 +168,11 @@ Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook
 - **Template Library.** Meta's docs (developers.facebook.com/documentation/business-messaging/whatsapp/templates/
   template-library) say library templates are pre-written UTILITY or AUTHENTICATION templates and that a customised one
   "will have to go through review"; they do not say an uncustomised one is approved instantly. The library has no
-  MARKETING templates, so the cart reminder stays ours. The library can only be listed with a live token, so no entry
-  is hard-coded: `utils/whatsappTemplates` `LIBRARY.order_confirmation` is `null` (off). To turn it on, run
-  `node scripts/whatsappLibraryLookup.js <shop> ORDER_CONFIRMATION en_US` with a connected shop, pick the entry and
-  set `{ library, name, language, params, buttonInputs? }`. It is then created with `library_template_name` next to
-  ours and sent (with our values mapped by name) once Meta approves it. The COD OTP keeps `srb_cod_otp_v1`: it is
+  MARKETING templates, so the cart reminder stays ours. **Phase 177:** `utils/whatsappTemplates`
+  `LIBRARY.order_confirmation` is Meta's `order_confirmed` (first name + order number, no button), created unchanged
+  with `library_template_name` next to ours. It goes out only while ours isn't approved, so a new store's orders are
+  confirmed without the wait (if Meta approves it at once, as its docs' example answer shows). `null` switches it off.
+  Other entries: `node scripts/whatsappLibraryLookup.js <shop> ORDER_CONFIRMATION en_US`. The COD OTP keeps `srb_cod_otp_v1`: it is
   already Meta's preset authentication layout (code + copy-code button), which the library adds nothing to.
 - **Custom messages** (order confirmation, cart reminder). "Customise" opens inline under the message in Messages >
   WhatsApp: the words with `{Customer name}`-style fields (order: name, order number, total, store; cart: also items
@@ -183,6 +183,6 @@ Webhook URL for Meta: `https://api.shopireachboost.com/api/meta/whatsapp/webhook
   plain words and changes nothing. "Use ready-made" stops using them (rows kept, so names never repeat).
 - **Offer image**: stored on our Cloudinary (`POST /offer-image`, JPG/PNG up to 5 MB), the same storage as email
   photos. No new Shopify scope. Meta's example is the image itself (Resumable Upload API); each send links it.
-- **Send order** in the poller: the seller's approved version, then an approved library version, then ours (W7 photo
-  logic for the cart). Each falls through when it can't be filled; rows queued before W8 (no named `values`) use ours.
+- **Send order** in the poller: the seller's approved version, then ours (W7 photo logic for the cart), then an approved
+  library version (phase 177). Each falls through when it can't be filled; rows queued before W8 (no named `values`) use ours.
 

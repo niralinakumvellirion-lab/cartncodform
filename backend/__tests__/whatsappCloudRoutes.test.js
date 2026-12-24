@@ -279,14 +279,28 @@ describe('PUT messages', () => {
     await connectedAccount();
     const r = await call('PUT', `${SHOP}/messages`, { orderConfirmation: true });
     expect(r.status).toBe(200);
-    expect(createTemplate).toHaveBeenCalledTimes(1);
+    // Ours, and Meta's ready-made one that bridges the wait (phase 177).
+    expect(createTemplate.mock.calls.map((c) => c[0].body.name)).toEqual(['srb_order_confirmation_v1', 'srb_order_confirmed_ready_v1']);
     expect(createTemplate.mock.calls[0][0]).toMatchObject({ wabaId: WABA, accessToken: TOKEN });
-    expect(createTemplate.mock.calls[0][0].body.name).toBe('srb_order_confirmation_v1');
     expect(r.json.templates.orderConfirmation).toEqual({ status: 'PENDING', reason: null, category: 'UTILITY' });
     expect(r.text).not.toContain(TOKEN);
     // Switching off creates nothing.
     await call('PUT', `${SHOP}/messages`, { abandonedCart: false });
-    expect(createTemplate).toHaveBeenCalledTimes(1);
+    expect(createTemplate).toHaveBeenCalledTimes(2);
+  });
+
+  test("phase 177: Meta's ready-made order message approved at once shows as sending and allows Send test", async () => {
+    await connectedAccount();
+    createTemplate.mockImplementation(async ({ body }) => ({
+      id: body.name, status: body.library_template_name ? 'APPROVED' : 'PENDING', category: 'UTILITY',
+    }));
+    const r = await call('PUT', `${SHOP}/messages`, { orderConfirmation: true });
+    expect(r.json.templates.orderConfirmation.status).toBe('APPROVED');
+    expect((await call('POST', `${SHOP}/test`, { phone: PHONE })).status).toBe(200);
+    expect(sendTemplate.mock.calls[0][0]).toMatchObject({
+      name: 'srb_order_confirmed_ready_v1', language: 'en_US',
+      components: [{ type: 'body', parameters: [{ type: 'text', text: 'there' }, { type: 'text', text: '#TEST' }] }],
+    });
   });
 
   test("Meta refusing the template still saves the switch and shows Meta's reason", async () => {
@@ -829,11 +843,12 @@ describe('a different WhatsApp account starts with fresh templates (W4 fix)', ()
   test('Connect WhatsApp with a new account forgets the old approvals and adds the templates that are on', async () => {
     const r = await call('POST', `${SHOP}/connect-embedded`, { code: CODE, wabaId: NEW_WABA, phoneNumberId: PNID, flow: 'cloud' });
     expect(r.status).toBe(200);
-    expect(createTemplate).toHaveBeenCalledTimes(1);
+    expect(createTemplate.mock.calls.map((c) => c[0].body.name)).toEqual(['srb_order_confirmation_v1', 'srb_order_confirmed_ready_v1']);
     expect(createTemplate.mock.calls[0][0]).toMatchObject({ wabaId: NEW_WABA, accessToken: TOKEN });
-    expect(createTemplate.mock.calls[0][0].body.name).toBe('srb_order_confirmation_v1');
     const rows = await WhatsAppTemplate.find({ shopDomain: SHOP }).lean();
-    expect(rows.map((t) => [t.key, t.status, t.metaTemplateId])).toEqual([['order_confirmation', 'PENDING', '5551']]);
+    expect(rows.map((t) => [t.key, t.status, t.metaTemplateId])).toEqual([
+      ['order_confirmation', 'PENDING', '5551'], ['order_confirmation_library', 'PENDING', '5551'],
+    ]);
     const { json } = await call('GET', SHOP);
     expect(json.templates.orderConfirmation.status).toBe('PENDING');
     expect(json.templates.abandonedCart.status).toBe('NOT_CREATED');
