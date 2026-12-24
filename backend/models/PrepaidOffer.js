@@ -31,7 +31,6 @@ const prepaidOfferSchema = new mongoose.Schema({
   badgeText: String,
   attention: String,
   attentionEvery: Number,  // seconds
-  position: String,        // top | bottom (just above Place order)
   updatedAt: { type: Date, default: Date.now },
 });
 

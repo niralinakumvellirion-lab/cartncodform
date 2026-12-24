@@ -464,7 +464,7 @@ describe('button looks, settings and movement (phase 162)', () => {
     const { btn } = await open();
     expect(group('Ready-made looks').getByLabelText('Solid')).toBeChecked();
     expect(group('Movement').getByLabelText('None')).toBeChecked();
-    expect(group('Position').getByLabelText('At the top of the form')).toBeChecked();
+    expect(screen.queryByRole('radiogroup', { name: 'Position' })).not.toBeInTheDocument();
     expect(btn().className).toBe('ccf-pp-btn ccf-pp-b--solid ccf-pp-s--rounded ccf-pp-z--normal');
     expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
   });
@@ -540,11 +540,9 @@ describe('button looks, settings and movement (phase 162)', () => {
     expect(offer()).toHaveTextContent('Pay online and save');
   });
 
-  it('position: the preview puts the offer just above Place order', async () => {
+  it('the preview puts the offer just above Place order', async () => {
     await open();
     const after = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(after(screen.getByTestId('preview-offer'), screen.getByText('Delivery details'))).toBe(true);
-    fireEvent.click(group('Position').getByLabelText('Just above Place order'));
     expect(after(screen.getByText('Delivery details'), screen.getByTestId('preview-offer'))).toBe(true);
     expect(after(screen.getByTestId('preview-offer'), screen.getByText('Place order · Pay on delivery'))).toBe(true);
   });
@@ -560,11 +558,10 @@ describe('button looks, settings and movement (phase 162)', () => {
     await open();
     apiSend.mockResolvedValue(reply());
     fireEvent.click(group('Ready-made looks').getByLabelText('Dark shine'));
-    fireEvent.click(group('Position').getByLabelText('Just above Place order'));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Saved.');
     const look = CORE.LOOKS.find((l) => l.id === 'dark').values;
-    expect(apiSend).toHaveBeenCalledWith(`/api/prepaid-offer/${SHOP}`, 'PUT', { ...SETTINGS, ...CORE.DEFAULTS, ...look, position: 'bottom' });
+    expect(apiSend).toHaveBeenCalledWith(`/api/prepaid-offer/${SHOP}`, 'PUT', { ...SETTINGS, ...CORE.DEFAULTS, ...look });
   });
 });
 

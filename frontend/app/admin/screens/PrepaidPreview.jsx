@@ -41,7 +41,6 @@ export default function PrepaidPreview({ s, price, money, productName = 'Cotton 
     // Markup from the shared code (escaped there), same as on the store.
     ? <div className="ppv-offer" data-testid="preview-offer" dangerouslySetInnerHTML={{ __html: CORE.html(s, words, { preview: true }) }} />
     : null; // as on the store; the line under the preview says why
-  const low = s.position === 'bottom';
   return (
     <div className={saving && s.layout === 'button' ? 'ppv is-bare' : 'ppv'} aria-label="Preview of the COD form">
       <InlineStyle css={PREVIEW_CSS + CORE.css(s)} />
@@ -54,7 +53,6 @@ export default function PrepaidPreview({ s, price, money, productName = 'Cotton 
         </div>
         <div className="ppv-sum"><b>{productName}</b>Price: <strong>{money(price)}</strong></div>
       </div>
-      {low ? null : offer}
       <div className="ppv-rest">
         <div className="ppv-sec">Delivery details</div>
         <div className="ppv-lbl">Full name <i>*</i></div>
@@ -62,7 +60,7 @@ export default function PrepaidPreview({ s, price, money, productName = 'Cotton 
         <div className="ppv-lbl">Phone number <i>*</i></div>
         <div className="ppv-in" />
       </div>
-      {low ? offer : null}
+      {offer}
       <div className="ppv-rest"><div className="ppv-place">Place order · Pay on delivery</div></div>
     </div>
   );

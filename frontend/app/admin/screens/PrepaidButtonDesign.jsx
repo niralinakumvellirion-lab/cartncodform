@@ -13,7 +13,6 @@ const SHAPES = [['pill', 'Pill'], ['rounded', 'Rounded'], ['square', 'Square']];
 const SIZES = [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']];
 const ICONS = [['none', 'None'], ['phone', 'UPI / phone'], ['card', 'Card'], ['bolt', 'Lightning'], ['gift', 'Gift'], ['percent', 'Percent']];
 const MOVES = [['none', 'None'], ['shine', 'Shine'], ['pulse', 'Pulse'], ['bounce', 'Bounce'], ['shake', 'Shake'], ['heartbeat', 'Heartbeat'], ['gradient', 'Moving gradient'], ['border', 'Glowing border']];
-const PLACES = [['top', 'At the top of the form'], ['bottom', 'Just above Place order']];
 
 /** The look whose values are all on now, or ''. */
 export function activeLook(form) {
@@ -146,10 +145,6 @@ export default function PrepaidButtonDesign({ form, shown, set }) {
             <input type="range" min={CORE.EVERY.min} max={CORE.EVERY.max} step="1" value={form.attentionEvery} onChange={(e) => set({ attentionEvery: Number(e.target.value) })} />
           </label>
         )}
-      </Section>
-
-      <Section title="Position">
-        <Radios name="place" label="Position" hideLabel value={form.position} options={PLACES} onChange={(v) => set({ position: v })} />
       </Section>
     </>
   );

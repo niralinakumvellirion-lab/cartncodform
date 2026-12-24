@@ -55,7 +55,7 @@ const BENEFITS = [
 
 const STEPS = [
   { title: 'Customer opens your COD form', text: 'From the COD button on your product page.' },
-  { title: 'They see the saving', text: '"Pay online and save" with the exact amount, above the fields.' },
+  { title: 'They see the saving', text: '"Pay online and save" with the exact amount, just above Place order.' },
   { title: 'They pay at checkout', text: 'A one-time code is already applied to their order.' },
 ];
 
