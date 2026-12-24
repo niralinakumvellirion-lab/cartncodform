@@ -164,6 +164,9 @@ describe('discount amount', () => {
     expect(pp.subtotalFor(500, 1, qt)).toBe(500);
     expect(pp.subtotalFor(500, 2, qt)).toBe(900);
     expect(pp.subtotalFor(500, 2, null)).toBe(1000);
+    // Set-price bundles repeat, biggest first: 5 = the 3-pack and the 2-pack.
+    const bundle = { enabled: true, discountType: 'bundle', tiers: [{ minQty: 2, percent: 0, price: 900 }, { minQty: 3, percent: 0, price: 1200 }] };
+    expect(pp.subtotalFor(500, 5, bundle)).toBe(2100);
   });
 });
 
@@ -210,6 +213,20 @@ describe('createPrepaidCheckout', () => {
     await DiscountConfig.create({ shopDomain: SHOP, quantityTiers: { enabled: true, tiers: [{ minQty: 2, percent: 10, badge: '' }] } });
     shopify({ price: '1000.00' });
     expect((await checkout({ quantity: 2 })).body.amount).toBe(90);
+  });
+
+  it('with a quantity discount the code carries both savings, needs that many pieces, and nothing stacks on top', async () => {
+    await starter();
+    await offer({ maxDiscount: 0, minOrder: 500 });
+    await DiscountConfig.create({ shopDomain: SHOP, quantityTiers: { enabled: true, tiers: [{ minQty: 2, percent: 10, badge: '' }] } });
+    shopify({ price: '1000.00' });
+    const r = await checkout({ quantity: 2 });
+    expect(r.body.amount).toBe(90); // the prepaid part: what the form says and the month's numbers count
+    expect((await PrepaidCode.findOne().lean()).amount).toBe(90);
+    const code = createCall()[3].basicCodeDiscount;
+    expect(code.customerGets.value).toEqual({ discountAmount: { amount: '290.00', appliesOnEachItem: false } }); // 200 + 90
+    expect(code.combinesWith).toEqual({ orderDiscounts: false, productDiscounts: false, shippingDiscounts: true });
+    expect(code.minimumRequirement).toEqual({ quantity: { greaterThanOrEqualToQuantity: '2' } });
   });
 
   it('a minimum order is also set on the Shopify code', async () => {
@@ -472,6 +489,42 @@ describe('COD form page', () => {
     expect($('ccf-pp-btn').disabled).toBe(true);
     expect($('ccf-pp-btn').getAttribute('aria-busy')).toBe('true');
   });
+
+  const TIERS = {
+    none: null,
+    percent: { discountType: 'percent', tiers: [{ minQty: 2, percent: 10 }, { minQty: 3, percent: 15 }] },
+    amount: { discountType: 'amount', tiers: [{ minQty: 2, percent: 0, amount: 120 }] },
+    free: { discountType: 'free', tiers: [{ minQty: 3, percent: 0, freeQty: 1 }] },
+    bxgy: { discountType: 'bxgy', tiers: [{ minQty: 2, percent: 0, freeQty: 1 }] },
+    bundle: { discountType: 'bundle', tiers: [{ minQty: 2, percent: 0, price: 900 }, { minQty: 3, percent: 0, price: 1249.5 }] },
+  };
+  it.each(Object.keys(TIERS))('the button shows exactly what is paid at checkout (quantity offer: %s)', async (name) => {
+    await starter('pp-shop.myshopify.com');
+    await offer({ ...button.DEFAULTS });
+    if (TIERS[name]) await Offer.create({ shopDomain: SHOP, name: 'Q', enabled: true, target: { mode: 'all' }, volume: { ...TIERS[name] } });
+    let offered = 0;
+    for (const [discountType, value, maxDiscount, minOrder] of [['percent', 10, 0, 0], ['percent', 90, 0, 0], ['percent', 33, 200, 600], ['fixed', 150, 0, 0]]) {
+      await PrepaidOffer.updateOne({ shopDomain: SHOP }, { discountType, value, maxDiscount, minOrder });
+      for (const [price, qty] of [['499.00', 1], ['499.00', 2], ['333.33', 3], ['499.00', 5], ['149.99', 1]]) {
+        const { $, errors } = await live({ price }, qty);
+        expect(errors).toEqual([]);
+        pp._resetRateLimits();
+        shopifyGraphQL.mockClear();
+        shopify({ price });
+        const r = await checkout({ quantity: qty });
+        const at = `${name} ${discountType} ${value} ${price} x ${qty}`;
+        expect([at, !$('ccf-pp').hidden]).toEqual([at, r.body.ok]); // offered on the form = accepted by the server
+        if (!r.body.ok) continue;
+        offered += 1;
+        const code = Number(createCall()[3].basicCodeDiscount.customerGets.value.discountAmount.amount);
+        const paid = Math.round((Number(price) * qty - code) * 100) / 100;
+        expect([at, number($('ccf-pp-main').textContent)]).toEqual([at, paid]);
+        expect([at, number($('ccf-pp-badge').textContent)]).toEqual([at, r.body.amount]);
+        expect(paid).toBeGreaterThanOrEqual(1);
+      }
+    }
+    expect(offered).toBeGreaterThan(8);
+  }, 30000);
 
   it('only a number is accepted as the option id', async () => {
     await starter();

@@ -189,7 +189,7 @@ function subtotalFor(price, quantity, quantityTiers) {
   const qt = quantityTiers;
   if (qt && qt.enabled && Array.isArray(qt.tiers) && qt.tiers.length) {
     const tier = pickTier(qt.tiers, q);
-    if (tier) return tierTotal(p, q, tier, qt.discountType);
+    if (tier) return tierTotal(p, q, tier, qt.discountType, qt.tiers); // all tiers: set-price bundles repeat
   }
   return Math.round(p * q * 100) / 100;
 }
@@ -322,6 +322,9 @@ async function createPrepaidCheckout({ shop, productId, variantId, quantity, vis
   const subtotal = subtotalFor(product.price, qty, offer ? { enabled: true, ...offer.volume } : null);
   const amount = computeDiscount(settings, subtotal);
   if (!amount) return fail(400, 'This order does not qualify for the online payment offer.');
+  // Shopify gives one product discount per line, the best one: next to a quantity discount our code would not
+  // add up, and the customer would pay more than the button showed. So the code carries both savings.
+  const tierSaving = Math.max(0, Math.round((product.price * qty - subtotal) * 100) / 100);
 
   const code = newCode();
   const startsAt = new Date(Date.now() - 60 * 1000);
@@ -334,14 +337,17 @@ async function createPrepaidCheckout({ shop, productId, variantId, quantity, vis
     usageLimit: 1,
     appliesOncePerCustomer: true,
     context: { all: 'ALL' },
-    // Quantity-tier discounts still apply (the COD form showed that price); order discounts do not stack.
-    combinesWith: { orderDiscounts: false, productDiscounts: true, shippingDiscounts: true },
+    // With the quantity discount inside the code, the store's own one must not come on top.
+    combinesWith: { orderDiscounts: false, productDiscounts: !tierSaving, shippingDiscounts: true },
     customerGets: {
-      value: { discountAmount: { amount: amount.toFixed(2), appliesOnEachItem: false } },
+      value: { discountAmount: { amount: (tierSaving + amount).toFixed(2), appliesOnEachItem: false } },
       items: { products: { productsToAdd: [product.productGid] } },
     },
   };
-  if (Number(settings.minOrder) > 0) {
+  if (tierSaving) {
+    // Fewer pieces at checkout: no quantity saving. (This many pieces also meets the minimum order.)
+    basicCodeDiscount.minimumRequirement = { quantity: { greaterThanOrEqualToQuantity: String(qty) } };
+  } else if (Number(settings.minOrder) > 0) {
     basicCodeDiscount.minimumRequirement = { subtotal: { greaterThanOrEqualToSubtotal: Number(settings.minOrder).toFixed(2) } };
   }
 
