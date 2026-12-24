@@ -6,17 +6,6 @@
   // App Proxy URL - serves SW from same origin as store
   var PROXY_SW_URL = window.location.origin + '/apps/cartncodform/sw.js';
 
-  var VAPID_KEY = 'BMPrLf4eInbFu1IpI_ZqyblmkbSYIm0JyukselN80lglfwuBfyaU7kOQZ6FFxo1PjUqh1xnGzd2uVPdJrYEh0Jo';
-
-  var firebaseConfig = {
-    apiKey: "AIzaSyASPGdEC4K_acNQYY7AeQvskDQ5Xq4-ecU",
-    projectId: "cartncodform",
-    messagingSenderId: "133172185047",
-    appId: "1:133172185047:web:23be3ca1f3ccf357a62d92",
-    authDomain: "cartncodform.firebaseapp.com",
-    storageBucket: "cartncodform.appspot.com",
-  };
-
   var SHOP_DOMAIN = window.Shopify && window.Shopify.shop
     ? window.Shopify.shop
     : window.location.hostname;
@@ -4689,7 +4678,6 @@
         registerSW()
           .then(function (reg) { return getToken(reg); })
           .then(function (token) { return saveToken(token); })
-          .then(function () { setupForegroundMessages(); })
           .then(function () {
             // Stage 2: subscribed.
             showBusyCard('subscribed');
@@ -6138,30 +6126,32 @@
     // the /cart/add.js fetch interceptor), which call showSoftPrompt('add_to_cart').
   }
 
-  function setupForegroundMessages() {
-    try {
-      var app = firebase.apps && firebase.apps.length > 0
-        ? firebase.apps[0]
-        : firebase.initializeApp(firebaseConfig);
-      var messaging = firebase.messaging(app);
-      messaging.onMessage(function(payload) {
-        var title = payload.notification && payload.notification.title
-          ? payload.notification.title : 'ShopiReachBoost AI';
-        var body = payload.notification && payload.notification.body
-          ? payload.notification.body : 'New notification';
-        if (Notification.permission === 'granted') {
-          new Notification(title, { body: body, icon: '/favicon.ico' });
-        }
-      });
-    } catch(err) {
-    }
-  }
-
   // ============================================
   // SERVICE WORKER via APP PROXY
   // ============================================
 
+  // Two parts of the page can sign up at the same moment; together they would undo each other's worker or
+  // subscription, so the second one waits for the first one's answer.
+  var ccfBusyWorker = null;
+  var ccfBusyToken = null;
   function registerSW() {
+    if (!ccfBusyWorker) {
+      var done = function () { ccfBusyWorker = null; };
+      ccfBusyWorker = ccfRegisterWorker();
+      ccfBusyWorker.then(done, done);
+    }
+    return ccfBusyWorker;
+  }
+  function getToken(swReg) {
+    if (!ccfBusyToken) {
+      var done = function () { ccfBusyToken = null; };
+      ccfBusyToken = ccfSubscribe(swReg);
+      ccfBusyToken.then(done, done);
+    }
+    return ccfBusyToken;
+  }
+
+  function ccfRegisterWorker() {
     return new Promise(function(resolve, reject) {
       if (!('serviceWorker' in navigator)) {
         return reject(new Error('SW not supported'));
@@ -6213,7 +6203,7 @@
 
           var sw = reg.installing || reg.waiting;
           if (!sw) {
-            resolve(reg); // FCM can work with the reg as-is
+            resolve(reg); // getToken waits for the worker
             return;
           }
 
@@ -6236,7 +6226,7 @@
           var timeout = setTimeout(function () {
             if (done) return;
             done = true;
-            resolve(reg); // resolve, not reject — FCM often works anyway
+            resolve(reg); // resolve, not reject — getToken waits for the worker
           }, 10000);
 
           sw.addEventListener('statechange', function () {
@@ -6259,41 +6249,71 @@
   }
 
   // ============================================
-  // FCM TOKEN GENERATION
+  // PUSH SUBSCRIPTION (phase 170: our own keys, no Google library or key)
   // ============================================
+  // The browser's subscription travels as one string, the same way backend/utils/webPush.js reads it.
 
-  function getToken(swReg) {
-    return new Promise(function(resolve, reject) {
-      try {
+  var PUSH_KEY_CACHE = 'ccf_push_key'; // sessionStorage
 
-        var app;
-        if (firebase.apps && firebase.apps.length > 0) {
-          app = firebase.apps[0];
-        } else {
-          app = firebase.initializeApp(firebaseConfig);
-        }
+  function ccfPushKey() {
+    var saved = null;
+    try { saved = sessionStorage.getItem(PUSH_KEY_CACHE); } catch (e) {}
+    if (saved) return Promise.resolve(saved);
+    return fetch(window.location.origin + '/apps/cartncodform/push-key')
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.key) throw new Error('No push key');
+        try { sessionStorage.setItem(PUSH_KEY_CACHE, d.key); } catch (e) {}
+        return d.key;
+      });
+  }
 
-        var messaging = firebase.messaging(app);
+  function ccfBase64Url(buffer) {
+    var bytes = new Uint8Array(buffer);
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
 
-        console.log('[ccf] getToken: calling FCM getToken...');
-        messaging.getToken({
-          vapidKey: VAPID_KEY,
-          serviceWorkerRegistration: swReg
-        }).then(function(token) {
-          if (token) {
-            resolve(token);
-          } else {
-            reject(new Error('No token returned'));
-          }
-        }).catch(function(err) {
-          console.error('[CCF] getToken error:', err.code, err.message);
-          console.error('[ccf] getToken failed:', err.message, err.code);
-          reject(err);
-        });
-      } catch(err) {
-        console.error('[CCF] getToken setup error:', err.message);
-        reject(err);
-      }
+  function ccfKeyBytes(key) {
+    var bin = atob(key.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((key.length + 3) % 4));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  // Browsers only subscribe a worker that is already running.
+  function ccfWorkerActive(reg) {
+    if (reg.active) return Promise.resolve();
+    return new Promise(function (resolve) {
+      var tries = 0;
+      var timer = setInterval(function () {
+        tries += 1;
+        if (reg.active || tries > 100) { clearInterval(timer); resolve(); }
+      }, 100);
+    });
+  }
+
+  function ccfSubscribe(swReg) {
+    var pushKey;
+    return Promise.all([ccfPushKey(), ccfWorkerActive(swReg)]).then(function (r) {
+      pushKey = r[0];
+      return swReg.pushManager.getSubscription();
+    }).then(function (sub) {
+      var usedKey = sub && sub.options && sub.options.applicationServerKey;
+      if (usedKey && ccfBase64Url(usedKey) === pushKey) return sub;
+      // New here, or signed up under the old Google key: fetch the newest worker, then sign up with ours.
+      try { Promise.resolve(swReg.update()).catch(function () {}); } catch (e) {}
+      return Promise.resolve(sub ? sub.unsubscribe().catch(function () {}) : null).then(function () {
+        return swReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: ccfKeyBytes(pushKey) });
+      });
+    }).then(function (sub) {
+      var parts = JSON.stringify([sub.endpoint, ccfBase64Url(sub.getKey('p256dh')), ccfBase64Url(sub.getKey('auth'))]);
+      return 'wp1.' + btoa(parts).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }).catch(function (err) {
+      console.error('[ccf] push sign-up failed:', err && err.name, err && err.message);
+      // A code marks it as ours, so the alert boxes say "Could not save. Try again." and not these words.
+      throw Object.assign(new Error('push sign-up failed'), { code: 'push/sign-up' });
     });
   }
 
@@ -6395,7 +6415,7 @@
     if (sessionStorage.getItem('ccf_denied_session')) return;
 
     if (Notification.permission === 'granted') {
-      // Always re-fetch the current FCM token to detect rotation.
+      // Always re-read the current push token to detect a change.
       registerSW().then(function(reg) {
         return getToken(reg);
       }).then(function(currentToken) {
@@ -6409,7 +6429,6 @@
         }
         return saveToken(currentToken);
       }).then(function() {
-        setupForegroundMessages();
         // discount-feature: saveToken()'s own success handler (above) is
         // what schedules the discount-capture showSoftPrompt() call for
         // this already-granted path — nothing extra needed here.
@@ -6898,18 +6917,14 @@
         injectProductNudge();
       }, 1000);
     });
-
-    if (('Notification' in window) && Notification.permission === 'granted') {
-      setupForegroundMessages();
-    }
   }
 
   // Public hook for other app blocks (Back in stock "Notify me"): asks for permission if needed,
-  // saves the subscription like the normal prompt does, and resolves with this browser's FCM token.
+  // saves the subscription like the normal prompt does, and resolves with this browser's push token.
   window.CCFPush = window.CCFPush || {};
   window.CCFPush.canPush = function () {
     return ('Notification' in window) && ('serviceWorker' in navigator) &&
-      Notification.permission !== 'denied' && typeof firebase !== 'undefined';
+      ('PushManager' in window) && Notification.permission !== 'denied';
   };
   window.CCFPush.subscribe = function () {
     if (!window.CCFPush.canPush()) return Promise.reject(new Error('unsupported'));

@@ -193,9 +193,11 @@ export default function PrivacyPage() {
               <strong>MongoDB Atlas</strong> — database provider where all collected data is stored.
             </li>
             <li>
-              <strong>Firebase (Google)</strong> — used to deliver web push notifications. Shopper
-              FCM tokens and message payloads (title, body, image URL, click URL) are sent to
-              Firebase. No shopper name, email, or phone is transmitted to Firebase.
+              <strong>Browser push services (Google, Mozilla, Microsoft, Apple)</strong> — used to
+              deliver web push notifications. The service is the one built into the shopper&apos;s own
+              browser. It receives the shopper&apos;s push subscription and an encrypted message (title,
+              body, image URL, click URL). Shoppers who signed up before 25 December 2026 may still be
+              reached through Firebase (Google). No shopper name, email, or phone is sent for delivery.
             </li>
             <li>
               <strong>Resend</strong> — email delivery service. A shopper's email address and the

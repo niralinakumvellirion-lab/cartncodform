@@ -56,6 +56,7 @@ const MAX_RADIUS = 24;
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 const EMAIL_RE = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[A-Za-z]{2,24}$/;
 const ID_RE = /^\d{1,20}$/;
+const { isUsableToken } = require('./webPush');
 const TOKEN_RE = /^[A-Za-z0-9_:\-.]{20,4096}$/;
 const SESSION_RE = /^[A-Za-z0-9-]{8,64}$/;
 const HANDLE_RE = /^[a-z0-9][a-z0-9-]{0,254}$/;
@@ -214,7 +215,7 @@ function sanitizeSubscribe(body) {
     out.phone = phone;
   } else {
     const token = String(b.pushToken || '');
-    if (!TOKEN_RE.test(token)) throw validationError('Allow notifications to get a push', 'pushToken');
+    if (!TOKEN_RE.test(token) || !isUsableToken(token)) throw validationError('Allow notifications to get a push', 'pushToken');
     out.pushToken = token;
   }
   return out;

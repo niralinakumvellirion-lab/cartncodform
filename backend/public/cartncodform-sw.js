@@ -1,65 +1,34 @@
-self.addEventListener('install', function(e) { e.waitUntil(self.skipWaiting()); });
-self.addEventListener('activate', function(e) { e.waitUntil(clients.claim()); });
+// Shows the store's notifications. Phase 170: no Google library any more; it reads our own messages and the
+// older Firebase ones, which carry the same words in `notification` or `data`.
+self.addEventListener('install', function (e) { e.waitUntil(self.skipWaiting()); });
+self.addEventListener('activate', function (e) { e.waitUntil(clients.claim()); });
 
-self.addEventListener('message', function(event) {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
-  }
+self.addEventListener('message', function (event) {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
-importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js');
+var CART_ICON = 'https://img.icons8.com/color/96/shopping-cart--v1.png';
 
-firebase.initializeApp({
-  apiKey: "AIzaSyASPGdEC4K_acNQYY7AeQvskDQ5Xq4-ecU",
-  projectId: "cartncodform",
-  messagingSenderId: "133172185047",
-  appId: "1:133172185047:web:23be3ca1f3ccf357a62d92",
-  authDomain: "cartncodform.firebaseapp.com",
-  storageBucket: "cartncodform.appspot.com",
-});
-
-const messaging = firebase.messaging();
-
-messaging.onBackgroundMessage(function(payload) {
-  console.log('[SW] Background message:', payload);
-
-  var title = payload.notification?.title ||
-              payload.data?.title ||
-              'You left items in your cart!';
-  var body = payload.notification?.body ||
-             payload.data?.body ||
-             'Complete your order now';
-  var image = payload.notification?.image ||
-              payload.data?.imageUrl ||
-              payload.data?.image ||
-              null;
-
-  var icon = payload.notification?.icon ||
-             payload.data?.icon ||
-             payload.data?.imageUrl ||
-             'https://img.icons8.com/color/96/shopping-cart--v1.png';
-  var url = payload.data?.url || '/';
-
+self.addEventListener('push', function (event) {
+  var payload = {};
+  try { payload = (event.data && event.data.json()) || {}; } catch (e) {}
+  var n = payload.notification || {};
+  var d = payload.data || {};
+  var image = n.image || d.imageUrl || d.image || null;
   var options = {
-    body: body,
-    icon: icon,
-    badge: 'https://img.icons8.com/color/96/shopping-cart--v1.png',
-    data: { url: url },
+    body: n.body || d.body || '',
+    icon: n.icon || d.icon || d.imageUrl || CART_ICON,
+    badge: CART_ICON,
+    data: { url: d.url || (payload.fcmOptions && payload.fcmOptions.link) || '/' },
     requireInteraction: false,
     vibrate: [200, 100, 200],
   };
-
-  // Add image if available
-  if (image) {
-    options.image = image;
-  }
-
-  self.registration.showNotification(title, options);
+  if (image) options.image = image;
+  event.waitUntil(self.registration.showNotification(n.title || d.title || 'New message', options));
 });
 
-self.addEventListener('notificationclick', function(event) {
+self.addEventListener('notificationclick', function (event) {
   event.notification.close();
-  const url = event.notification.data?.url || self.location.origin;
+  var url = (event.notification.data && event.notification.data.url) || self.location.origin;
   event.waitUntil(clients.openWindow(url));
 });

@@ -2,6 +2,7 @@ const express = require('express');
 const PushSubscription = require('../models/PushSubscription');
 const CustomerPushSubscription = require('../models/CustomerPushSubscription');
 const { sendPushToStore, sendPushToCustomers, buildClickUrl } = require('../utils/pushNotification');
+const { isUsableToken } = require('../utils/webPush');
 const { sendAbandonedCartEmail, buildEmailHtml } = require('../utils/email');
 const { sendFromStore, EMAIL_LIMIT } = require('../utils/emailSender');
 const { buildUnsubscribeHeaders, buildUnsubscribeUrl } = require('../utils/unsubscribeToken');
@@ -106,6 +107,9 @@ router.post('/subscribe-customer', async (req, res) => {
 
     if (!shopDomain || !token) {
       return res.status(400).json({ error: 'shopDomain and token required' });
+    }
+    if (!isUsableToken(token)) {
+      return res.status(400).json({ error: 'Not a browser subscription' });
     }
 
     const shop = shopDomain.trim().toLowerCase();

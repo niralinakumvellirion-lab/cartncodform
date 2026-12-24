@@ -10,6 +10,7 @@ const DiscountConfig = require('../models/DiscountConfig');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
 const { sendNewCodOrderEmail } = require('../utils/email');
 const { sendPushToStore } = require('../utils/pushNotification');
+const { isUsableToken } = require('../utils/webPush');
 const { verifyProxySignature, refreshAccessTokenIfNeeded } = require('../utils/shopify');
 const { refreshStoreCurrency } = require('../utils/storeCurrency');
 const { isAtLimit, newSubscriberBlocked, SUBSCRIBER_LIMIT_BODY } = require('../utils/planUsage');
@@ -77,6 +78,18 @@ router.get('/sw.js', (req, res) => {
 
   console.log('[proxy] Served SW, headers set for root scope');
   res.send(swContent);
+});
+
+// Phase 170: the public half of the app's push keys. The storefront needs it to ask the browser for a subscription.
+router.get('/push-key', async (_req, res) => {
+  try {
+    const keys = await require('../utils/webPush').getPushKeys();
+    if (!keys) return res.status(503).json({ error: 'Push not configured' });
+    return res.json({ key: keys.publicKey });
+  } catch (err) {
+    console.error('[proxy:push-key] Error:', err.message);
+    return res.status(500).json({ error: 'Failed to load the push key' });
+  }
 });
 
 // Health check
@@ -2409,6 +2422,9 @@ router.post('/subscribe-customer', async (req, res) => {
 
     if (!token) {
       return res.status(400).json({ error: 'Missing token' });
+    }
+    if (!isUsableToken(token)) {
+      return res.status(400).json({ error: 'Not a browser subscription' });
     }
 
     const normalizedCartToken = cartToken ? cartToken.split('?')[0].trim() || undefined : undefined;
