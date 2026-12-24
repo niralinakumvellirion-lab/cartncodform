@@ -249,12 +249,21 @@ describe("the seller's own message (phase W8)", () => {
 });
 
 describe('Meta Template Library version (phase W8)', () => {
-  afterEach(() => { T.LIBRARY.order_confirmation = null; });
+  const live = T.LIBRARY.order_confirmation;
+  afterEach(() => { T.LIBRARY.order_confirmation = live; });
 
-  test('off until an entry is confirmed', () => {
-    expect(T.LIBRARY.order_confirmation).toBeNull();
+  test('phase 177: the order confirmation uses Meta\'s order_confirmed, unchanged, with two values', () => {
+    const def = T.defFor('order_confirmation_library');
+    expect(T.createBody(def)).toEqual({
+      name: 'srb_order_confirmed_ready_v1', language: 'en_US', category: 'UTILITY', library_template_name: 'order_confirmed',
+    });
+    expect(live.params).toEqual(['customer_name', 'order_number']);
+  });
+
+  test('null switches it off', () => {
+    T.LIBRARY.order_confirmation = null;
     expect(T.defFor('order_confirmation_library')).toBeNull();
-    expect(T.defByName('srb_order_confirmation_lib')).toBeNull();
+    expect(T.defByName('srb_order_confirmed_ready_v1')).toBeNull();
   });
 
   test('a configured entry is created with library_template_name as UTILITY', () => {

@@ -72,8 +72,16 @@ const ALL_TEMPLATES = { ...TEMPLATES, [CART_IMAGE.key]: CART_IMAGE, [COD_OTP.key
 // Shape: { library: '<Meta library name>', name: '<our name>', language: 'en_US', params: ['customer_name', ...]
 // (our value for each {{n}} in order), buttonInputs?: [...] (Meta's library_template_button_inputs) }.
 // null: off, our own template is used.
+// Phase 177: Meta's "Order confirmed": "Hi {{1}}, We're getting your order {{2}} ready and will let you know when
+// it's on the way." Seen in WhatsApp Manager's library 2026-12-24. It goes out only while ours isn't approved, so
+// a new store's orders are confirmed without waiting for Meta's review.
 const LIBRARY = {
-  order_confirmation: null,
+  order_confirmation: {
+    library: 'order_confirmed',
+    name: 'srb_order_confirmed_ready_v1',
+    language: 'en_US',
+    params: ['customer_name', 'order_number'],
+  },
 };
 
 /** The library template definition for `key` ('order_confirmation_library'), or null while LIBRARY has none. */
