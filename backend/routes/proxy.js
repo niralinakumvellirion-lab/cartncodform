@@ -478,7 +478,10 @@ router.post('/birthday', async (req, res) => {
       sessionId: sessionId || null,
       ...(emailForProfile ? { email: emailForProfile } : {}),
     };
-    upsertProfile(shop, profileIdentifiers, profileUpdates).catch(() => {});
+    const { scheduleBirthdayIfSoon } = require('../services/birthdayOffer');
+    upsertProfile(shop, profileIdentifiers, profileUpdates)
+      .then((profile) => scheduleBirthdayIfSoon(shop, profile, config))
+      .catch(() => {});
 
     return res.json({ ok: true });
   } catch (err) {

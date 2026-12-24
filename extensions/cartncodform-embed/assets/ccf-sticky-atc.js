@@ -322,6 +322,7 @@ var CCF_STICKY_CORE = (function () {
     visible = on;
     var b = bar();
     if (!b) return;
+    clearOwnerBar();
     if (on) {
       b.removeAttribute('aria-hidden');
       b.removeAttribute('inert');
@@ -334,6 +335,13 @@ var CCF_STICKY_CORE = (function () {
     }
     padBody(on);
   }
+  // Shopify shows its own bar at the bottom to people logged in to the store. It would cover ours, and the
+  // seller would think the sticky bar is broken, so ours sits just above it. Shoppers never have it.
+  function clearOwnerBar() {
+    var b = bar();
+    var own = document.getElementById('PBarNextFrameWrapper') || document.getElementById('preview-bar-iframe');
+    if (b && b.classList.contains('ccfsa--bottom')) b.style.bottom = own && own.offsetHeight ? own.offsetHeight + 'px' : '';
+  }
   // Leave room under the page on phones, so the bar never covers the footer links.
   var padded = false;
   function padBody(on) {
@@ -345,6 +353,7 @@ var CCF_STICKY_CORE = (function () {
   }
 
   // ── When to show ──
+  var HEADER_STRIP = 64;
   var io = null;
   var watched = null;
   function watch() {
@@ -356,9 +365,10 @@ var CCF_STICKY_CORE = (function () {
     watched = target;
     io = new IntersectionObserver(function (entries) {
       var e = entries[entries.length - 1];
-      // Shown once the button has scrolled up out of view, hidden while it is on screen.
-      show(!e.isIntersecting && e.boundingClientRect.top < 0);
-    }, { threshold: 0 });
+      // Shown once the button has scrolled up out of view, hidden while it is on screen. The top strip counts as
+      // out of view: a theme's fixed header covers the button there.
+      show(!e.isIntersecting && e.boundingClientRect.top < HEADER_STRIP);
+    }, { threshold: 0, rootMargin: '-' + HEADER_STRIP + 'px 0px 0px 0px' });
     io.observe(target);
   }
 
@@ -467,7 +477,7 @@ var CCF_STICKY_CORE = (function () {
       var again = null;
       new MutationObserver(function () {
         if (again) return;
-        again = setTimeout(function () { again = null; refind(); syncFromPage(); }, 150);
+        again = setTimeout(function () { again = null; refind(); clearOwnerBar(); syncFromPage(); }, 150);
       }).observe(document.body, { childList: true, subtree: true });
     }).catch(function () {});
   }

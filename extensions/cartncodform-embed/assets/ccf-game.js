@@ -1335,8 +1335,11 @@
       window.location.href = '/discount/' + encodeURIComponent(j.code) + '?redirect=' + encodeURIComponent(back);
     });
     if (!demo) {
-      autoApply(j.code).then(function () {
-        applied.textContent = '✓ Added to your cart';
+      autoApply(j.code).then(function () { return refusedByCart(j.code); }).then(function (refused) {
+        applied.textContent = refused
+          ? 'Your cart already has another offer, and only one can be used. Keep this code for your next order:'
+          : '✓ Added to your cart';
+        if (refused) row.style.display = '';
         applyBtn.textContent = 'Go to cart';
         isIn = true;
       }, function () {
@@ -1364,6 +1367,18 @@
     } catch (e) {
       return Promise.reject(e);
     }
+  }
+
+  /** True when the cart has products and Shopify says the code can't be used next to the offer already on them. */
+  function refusedByCart(code) {
+    return fetch(rootUrl() + 'cart.js', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (c) {
+        return !!(c && c.item_count) && (c.discount_codes || []).some(function (d) {
+          return String(d.code).toUpperCase() === String(code).toUpperCase() && d.applicable === false;
+        });
+      })
+      .catch(function () { return false; });
   }
 
   // ── Lantern pop (phase 115) ── a luck game: five lanterns rise into a night sky; the shopper taps one and the
