@@ -5,16 +5,19 @@
  * theme app extension.
  */
 
-/** true / false from the extensions list; null when the list says nothing about our embed. */
+/**
+ * true / false from the extensions list; null when the list says nothing about our embed.
+ * Shopify lists every block of the extension, switched on or not, each with its own `status`:
+ * 'active' = on in the published theme, 'available' / 'unavailable' = off. So being listed means nothing.
+ */
 export function embedActiveFrom(extensions) {
   if (!Array.isArray(extensions)) return null;
-  const ext = extensions.find((e) => e && (e.handle === 'cartncodform-push' || e.type === 'theme_app_extension'));
-  if (!ext) return null;
-  const acts = Array.isArray(ext.activations) ? ext.activations : [];
-  const embed = acts.filter((a) => a && (a.handle === 'push-notifications' || a.target === 'body'));
-  if (embed.length) return true;
-  // Listed but no embed activation: the embed is off in the live theme.
-  return ext.status === 'active' && !acts.length ? null : false;
+  const blocks = extensions
+    .filter((e) => e && e.type === 'theme_app_extension' && Array.isArray(e.activations))
+    .flatMap((e) => e.activations);
+  const embed = blocks.find((b) => b && b.handle === 'push-notifications');
+  if (!embed || typeof embed.status !== 'string') return null;
+  return embed.status === 'active';
 }
 
 /** Ask App Bridge; null when it can't tell (old App Bridge, not embedded, error). */
