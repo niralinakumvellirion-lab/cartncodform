@@ -324,7 +324,7 @@ describe('runShopRedact', () => {
       PushClick.create({ shopDomain: shop }),
       AttributedEvent.create({ shopDomain: shop, eventType: 'revisit' }),
       AutomationConfig.create({ shopDomain: shop }),
-      Store.create({ shopDomain: shop, accessToken: 'tok', plan: 'free' }),
+      Store.create({ shopDomain: shop, accessToken: 'tok', plan: 'free', subscriptionStatus: 'uninstalled', uninstalledAt: new Date() }),
     ]);
     const cr = await makeCr(shop);
     await webhooks.runShopRedact(cr);
