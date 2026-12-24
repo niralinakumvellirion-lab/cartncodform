@@ -108,6 +108,12 @@ async function syncButtonMetafield(shop, codButton) {
   return !!(data && data.metafieldsSet) && !(errs && errs.length);
 }
 
+/** Tells the theme again how the saved button looks (phase 172, after a reinstall). -> true when Shopify took it. */
+async function syncSavedButton(shop) {
+  const doc = await CodFormDesign.findOne({ shopDomain: shop }).lean();
+  return !doc || syncButtonMetafield(shop, normalize(doc).codButton);
+}
+
 /** Saves the design; tells the theme about the button. { design, synced } */
 async function saveDesign(shop, raw) {
   const design = normalize(raw);
@@ -121,4 +127,4 @@ async function saveDesign(shop, raw) {
   return { design, synced };
 }
 
-module.exports = { DEFAULTS, TEXT_MAX, BUTTON_MAX, normalize, joinLandmark, missingField, loadDesign, saveDesign };
+module.exports = { DEFAULTS, TEXT_MAX, BUTTON_MAX, normalize, joinLandmark, missingField, loadDesign, saveDesign, syncSavedButton };

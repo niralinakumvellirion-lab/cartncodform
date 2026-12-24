@@ -3552,7 +3552,7 @@ export default function Settings({ shop, mode = 'settings' }) {
       {/* Phase 109e/f: one gallery of every style; Desktop and Mobile tabs are
           in the editor that opens on click. */}
       <div style={{ display: 'grid',
-        gridTemplateColumns: isMobileView ? 'repeat(2, 1fr)' : 'repeat(auto-fill, minmax(250px, 1fr))',
+        gridTemplateColumns: isMobileView ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(250px, 1fr))',
         gap: '12px' }}>
         {GALLERY_CARDS
           // mobile-only-visibility: hide these 4 cards entirely on the
@@ -3575,10 +3575,10 @@ export default function Settings({ shop, mode = 'settings' }) {
             interactive: false,
           };
           const galleryCfg = withStoreLook(thumbDevice === 'mobile' ? mergeConfig(popup, mobilePopup) : popup, c.styleId);
-          // Phase 109f: just the popup itself — no computer or phone frame.
+          // Phase 109f: just the popup itself — no computer or phone frame. Smaller on a phone, so two fit side by side.
           const previewNode = (
-            <div data-plain-thumb="1" style={{ height: 250, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-              <div style={{ zoom: 0.5, width: 360 }}>
+            <div data-plain-thumb="1" style={{ height: isMobileView ? 170 : 250, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+              <div style={{ zoom: isMobileView ? 0.33 : 0.5, width: 360, flexShrink: 0 }}>
                 <StyleCardPreview styleId={c.styleId} cfg={galleryCfg} styleFields={activeStyleFields}
                   emailFieldEnabled={previewShowEmailField} waFieldEnabled={false} compact={false} {...commonPreviewProps} />
               </div>

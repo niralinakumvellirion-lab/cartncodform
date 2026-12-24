@@ -68,6 +68,12 @@ async function doBootstrap(shop, sessionToken) {
     set.plan = 'free';
     set.planTier = null;
     set.planCheckedAt = null;
+    // Phase 172: Shopify deleted the app's discounts, payment rule and button data; the poller puts them back.
+    set.restoreNeeded = true;
+    set.restoreTriedAt = null;
+    set.restoreTries = 0;
+    set.hideCodCustomizationId = null;
+    set.hideCodCheckedAt = null;
     return Store.findOneAndUpdate({ shopDomain: shop }, { $set: set }, { new: true });
   }
 
