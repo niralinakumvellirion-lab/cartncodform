@@ -8,6 +8,7 @@ import QuietHoursWarning, { useQuietHoursSettings, formatLocalDateTimeInput } fr
 import { ImageUploadPair } from '../components/ImageUploadPair';
 import { ProductPicker } from '../components/ProductPicker';
 import LineIcon from '../components/LineIcon';
+import FestivalEmailPicker from '../components/FestivalEmailPicker';
 import FestivalMessagePicker, { textFor } from '../components/FestivalMessagePicker';
 import MultiDateScheduler from '../components/MultiDateScheduler';
 
@@ -43,9 +44,9 @@ function usePhone() {
  * The festival message popup: write it, see it, then send, approve or queue it. Opens over the page it is on
  * (Dashboard and More details). Give it key={festival.name}: every festival starts fresh, as a plain greeting,
  * so a seller who sends without changing anything promises no offer.
- * onQueued(name, status): it is in the queue. goToQueue(): called after the "Added" note. onClose(): remove it.
+ * onQueued(name, status): it is in the queue. navigate(path): opens an admin page. onClose(): remove it.
  */
-export default function FestivalEditor({ shop, festival, onClose, onQueued, goToQueue }) {
+export default function FestivalEditor({ shop, festival, initialChannel = 'push', onClose, onQueued, navigate }) {
   const isMobileView = usePhone();
   const quietSettings = useQuietHoursSettings(shop);
   const [editorTitle, setEditorTitle] = useState(() => textFor(festival, 'wishes').title);
@@ -53,6 +54,7 @@ export default function FestivalEditor({ shop, festival, onClose, onQueued, goTo
   // The kind of message (wishes, offer, gifts...), the offer typed for it, and the text of the kinds left
   // behind, so looking at another kind never loses what the seller wrote.
   const [editorKind, setEditorKind] = useState('wishes');
+  const [editorChannel, setEditorChannel] = useState(initialChannel); // 'push' | 'email' (phase 163)
   const [editorOffer, setEditorOffer] = useState({ offer: '', code: '' });
   const editorDrafts = useRef({});
   const editorEmpty = !editorTitle.trim() || !editorBody.trim(); // the server needs both
@@ -84,6 +86,13 @@ export default function FestivalEditor({ shop, festival, onClose, onQueued, goTo
     setEditorKind(kind);
     setEditorTitle(words.title);
     setEditorBody(words.body);
+  }
+
+  // Phase 163: the email is finished in Email templates, with the same choices there.
+  function openFestivalEmail(templateId) {
+    const p = new URLSearchParams({ template: templateId, festival: festival.name, kind: editorKind });
+    if (editorKind === 'offer') { p.set('offer', editorOffer.offer); p.set('code', editorOffer.code); }
+    navigate(`/admin/email-templates?${p.toString()}`);
   }
 
   function changeEditorOffer(next) {
@@ -133,10 +142,10 @@ export default function FestivalEditor({ shop, festival, onClose, onQueued, goTo
             <div>
               <div style={{ fontSize: 15, fontWeight: 600,
                             color: '#303030' }}>
-                {festival.name} Notification
+                {festival.name} {editorChannel === 'email' ? 'Email' : 'Notification'}
               </div>
               <div style={{ fontSize: 12, color: '#8A8A8A', marginTop: 2 }}>
-                Edit and preview before sending
+                {editorChannel === 'email' ? 'Pick a template, then finish it in the email editor' : 'Edit and preview before sending'}
               </div>
             </div>
             <button type="button" aria-label="Close" onClick={onClose}
@@ -209,6 +218,25 @@ export default function FestivalEditor({ shop, festival, onClose, onQueued, goTo
                 </div>
               </div>
 
+              <div style={{ marginBottom: 16 }}>
+                <div id="fest-channel" style={{ fontSize: 13, fontWeight: 650, color: '#303030', marginBottom: 8 }}>How do you want to send it?</div>
+                <div role="group" aria-labelledby="fest-channel" style={{ display: 'flex', gap: 4, padding: 4, borderRadius: 10, background: '#F1F1F1' }}>
+                  {[['push', 'bell', 'Push notification'], ['email', 'mail', 'Email']].map(([key, icon, label]) => {
+                    const on = editorChannel === key;
+                    return (
+                      <button key={key} type="button" aria-pressed={on} onClick={() => setEditorChannel(key)}
+                        style={{
+                          flex: 1, minHeight: 36, borderRadius: 8, border: 0, cursor: 'pointer', fontFamily: 'inherit',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 13, fontWeight: 600,
+                          background: on ? '#303030' : 'transparent', color: on ? '#fff' : '#4A4A4A',
+                        }}>
+                        <LineIcon name={icon} size={16} /> {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <FestivalMessagePicker
                 festival={festival}
                 kind={editorKind}
@@ -218,6 +246,16 @@ export default function FestivalEditor({ shop, festival, onClose, onQueued, goTo
                 onOffer={changeEditorOffer}
               />
 
+              {editorChannel === 'email' ? (
+                <FestivalEmailPicker
+                  festival={festival}
+                  kind={editorKind}
+                  offer={editorOffer.offer}
+                  code={editorOffer.code}
+                  shop={shop}
+                  onOpen={openFestivalEmail}
+                />
+              ) : (<>
               {/* Title */}
               <div style={{ marginBottom: 16 }}>
                 <label htmlFor="fest-title" style={{ fontSize: 12, fontWeight: 600,
@@ -391,7 +429,7 @@ export default function FestivalEditor({ shop, festival, onClose, onQueued, goTo
                         }
                       );
                       onQueued(festival.name, 'approved');
-                      finish(multiDateMode ? `Added ${multiDates.length} notifications to the queue as approved!` : 'Added to queue as approved!', 1200, goToQueue);
+                      finish(multiDateMode ? `Added ${multiDates.length} notifications to the queue as approved!` : 'Added to queue as approved!', 1200, () => navigate('/admin/queue'));
                     } catch(e) {
                       showError('Failed to approve');
                     }
@@ -428,7 +466,7 @@ export default function FestivalEditor({ shop, festival, onClose, onQueued, goTo
                         }
                       );
                       onQueued(festival.name, 'draft');
-                      finish(multiDateMode ? `Added ${multiDates.length} notifications to the queue` : 'Added to queue', 1200, goToQueue);
+                      finish(multiDateMode ? `Added ${multiDates.length} notifications to the queue` : 'Added to queue', 1200, () => navigate('/admin/queue'));
                     } catch(e) {
                       showError('Failed to save');
                     }
@@ -444,11 +482,13 @@ export default function FestivalEditor({ shop, festival, onClose, onQueued, goTo
                   Add to Queue
                 </button>
               </div>
+              </>)}
             </div>
 
             {/* Right: Live Preview — compact phone frame + Mac desktop
                 toast, resized to fit the panel without cutting off.
                 See audits/preview-redesign-audit.txt. */}
+            {editorChannel === 'push' && (
             <div data-testid="festival-preview" style={{
               width: isMobileView ? '100%' : 260,
               boxSizing: 'border-box',
@@ -685,6 +725,7 @@ export default function FestivalEditor({ shop, festival, onClose, onQueued, goTo
                 Updates as you type
               </div>
             </div>
+            )}
           </div>
         </div>
       </div>

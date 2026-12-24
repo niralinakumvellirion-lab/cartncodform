@@ -13,6 +13,8 @@ import ColourCard from './emailStudio/ColourCard';
 import FontCard from './emailStudio/FontCard';
 import WordsCard from './emailStudio/WordsCard';
 import PreviewStage from './emailStudio/PreviewStage';
+import FestivalMessagePicker, { kindsFor } from '../components/FestivalMessagePicker';
+import { festivalDraft, wordsFor, emailName, isFestivalEmail, READY_DESIGNS } from '../lib/festivalEmail';
 import { SECTION_HL } from './emailStudio/previewHighlight';
 import _eng from '../lib/emailEngine';
 
@@ -77,6 +79,15 @@ export default function EmailTemplatesScreen() {
   const templateParam = searchParams ? (searchParams.get('template') || '') : '';
   const focusParam    = searchParams ? (searchParams.get('focus')    || '') : '';
   const backParam     = searchParams ? (searchParams.get('back')     || '') : '';
+
+  // Phase 163: opened from a festival popup (?festival=&kind=&offer=&code=).
+  const festivalParam = searchParams ? (searchParams.get('festival') || '') : '';
+  const kindParam     = searchParams ? (searchParams.get('kind')     || 'wishes') : 'wishes';
+  const [festival, setFestival]         = useState(null);
+  const [festivalKind, setFestivalKind] = useState('');  // '' = the words saved in the email
+  const [festivalOffer, setFestivalOffer] = useState({ offer: '', code: '' });
+  const [festivalError, setFestivalError] = useState('');
+  const festivalWords = useRef({}); // what the seller wrote, per kind
 
   const photoCardRef        = useRef(null);
   const templateAutoSelected = useRef(false);
@@ -177,14 +188,42 @@ export default function EmailTemplatesScreen() {
 
   // Nothing chosen (no ?template=): open the first template so the preview is never blank (Phase 34).
   useEffect(() => {
-    if (templateParam || selectedId || isNew || templates.length === 0 || templateAutoSelected.current) return;
+    if (templateParam || festivalParam || selectedId || isNew || templates.length === 0 || templateAutoSelected.current) return;
     templateAutoSelected.current = true;
     _doSelectTemplate(templates[0]);
   }, [templates]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Phase 163: a festival email. This festival's own saved email opens as it is; any other template is only
+  // the look of a new email, so the template itself stays as it was.
+  useEffect(() => {
+    if (!festivalParam || templateAutoSelected.current || loading) return undefined;
+    const source = [...templates, ...READY_DESIGNS].find((t) => t._id === templateParam);
+    if (!source) return undefined;
+    templateAutoSelected.current = true;
+    apiGet('/api/push/festivals').then((list) => {
+      const f = (Array.isArray(list) ? list : []).find((x) => x.name === festivalParam);
+      if (!f) throw new Error('no festival');
+      if (isFestivalEmail(source, f)) {
+        _doSelectTemplate(source);
+        setFestivalKind('');
+      } else {
+        const kind = kindsFor(f).some((k) => k.key === kindParam) ? kindParam : 'wishes';
+        const offer = { offer: searchParams.get('offer') || '', code: searchParams.get('code') || '' };
+        const shop = shopParam || (typeof window !== 'undefined' && window.shopify?.config?.shop) || '';
+        const d = festivalDraft(source, f, kind, offer, shop);
+        _doStartNew();
+        setDraft(d); setSavedDraft(d);
+        setFestivalKind(kind); setFestivalOffer(offer);
+      }
+      festivalWords.current = {};
+      setFestival(f);
+    }).catch(() => setFestivalError(`The ${festivalParam} email could not be opened. Go back and try again.`));
+    return undefined;
+  }, [templates, loading, festivalParam, templateParam]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Auto-select from URL param
   useEffect(() => {
-    if (!templateParam || templateAutoSelected.current || templates.length === 0) return;
+    if (festivalParam || !templateParam || templateAutoSelected.current || templates.length === 0) return;
     const match = templates.find(t => t._id === templateParam);
     if (match) {
       templateAutoSelected.current = true;
@@ -265,6 +304,24 @@ export default function EmailTemplatesScreen() {
     setSaveError(null);
   }
 
+  // Phase 163: the words of a kind go into the email. What was typed under another kind is kept.
+  function putFestivalWords(kind, words) {
+    setDraft((d) => ({ ...d, ...words, name: kindsFor(festival).some((k) => d.name === emailName(festival, k.key)) ? emailName(festival, kind) : d.name }));
+    markChanged('body');
+    setSaveOk(false);
+    setSaveError(null);
+  }
+  function pickFestivalKind(kind) {
+    const { subject, headline, eyebrow, body, offerText, note, ctaLabel } = draft;
+    festivalWords.current[festivalKind] = { subject, headline, eyebrow, body, offerText, note, ctaLabel };
+    putFestivalWords(kind, festivalWords.current[kind] || wordsFor(festival, kind, festivalOffer));
+    setFestivalKind(kind);
+  }
+  function changeFestivalOffer(next) {
+    setFestivalOffer(next);
+    putFestivalWords('offer', wordsFor(festival, 'offer', next));
+  }
+
   function tryNavigate(action) {
     if (dirty || uploading) { setPendingNav(() => action); }
     else { action(); }
@@ -275,6 +332,7 @@ export default function EmailTemplatesScreen() {
   }
 
   function _doSelectTemplate(t) {
+    setFestival(null); // the choices belong to the festival email only
     const d = draftFromTemplate(t);
     setSelectedId(t._id); setIsNew(false);
     setDraft(d); setSavedDraft(d);
@@ -287,6 +345,7 @@ export default function EmailTemplatesScreen() {
   }
 
   function _doStartNew() {
+    setFestival(null);
     setSelectedId(null); setIsNew(true);
     setDraft(EMPTY_DRAFT); setSavedDraft(EMPTY_DRAFT);
     setSaveError(null); setSaveOk(false); setConfirmDel(false);
@@ -463,6 +522,16 @@ export default function EmailTemplatesScreen() {
       background: '#fff', borderBottom: '1px solid var(--line, #e5e5ea)',
       padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 0, flexShrink: 0,
     }}>
+      {festivalParam && (
+        <a href={`/admin/dashboard/details?festival=${encodeURIComponent(festivalParam)}&channel=email${shopParam ? `&shop=${encodeURIComponent(shopParam)}` : ''}`}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: '#616161', textDecoration: 'none', marginBottom: 8 }}>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"/>
+          </svg>
+          Back to {festivalParam}
+        </a>
+      )}
+      {festivalError && <p role="alert" style={{ fontSize: 12, color: '#8E1F0B', margin: '0 0 8px' }}>{festivalError}</p>}
       {backParam === 'queue' && (
         <a href="/admin/queue"
           style={{ display: 'inline-flex', alignItems: 'center', gap: 4,
@@ -573,6 +642,19 @@ export default function EmailTemplatesScreen() {
     </div>
   ) : (
     <>
+      {festival && (
+        <div className="es-fest" role="region" aria-label={`${festival.name} email`}>
+          <FestivalMessagePicker
+            festival={festival}
+            kind={festivalKind}
+            onKind={pickFestivalKind}
+            offer={festivalOffer.offer}
+            code={festivalOffer.code}
+            onOffer={changeFestivalOffer}
+          />
+          <p>Save the email, then send it in step 6. To send it later, add it in <a href="/admin/queue">Queue</a>.</p>
+        </div>
+      )}
       <div className="es-secs" role="region" aria-label="Template sections">
       {/* Card 1 — Offer photo */}
       <NumberedCard n="1" id="photo" open={openCard === 'photo'} onToggle={toggleCard} summary={sums.photo} title="Offer photo">
@@ -792,7 +874,7 @@ export default function EmailTemplatesScreen() {
             {saveError ? <span className="es-unsavederr" role="alert">{typeof saveError === 'string' ? saveError : saveError.error}</span> : null}
             <span style={{ display: 'flex', gap: 8 }}>
               <button type="button" className="es-discard" disabled={saving} onClick={() => {
-                if (savedDraft) { setDraft(savedDraft); setSaveError(null); setSaveOk(false); }
+                if (savedDraft) { setDraft(savedDraft); setSaveError(null); setSaveOk(false); setFestivalKind(''); festivalWords.current = {}; }
                 else _doStartNew();
               }}>Discard</button>
               <button type="button" className="es-save" onClick={saveTemplate} disabled={saving || uploading}>{saving ? 'Saving…' : isNew ? 'Create' : 'Save'}</button>
@@ -910,6 +992,11 @@ export default function EmailTemplatesScreen() {
         .es-unsaved button:focus-visible { outline: 2px solid #8CC4FF; outline-offset: 2px; }
         .es-head { border: 0; box-shadow: 0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04); }
         .es-secs { background: #fff; border-radius: 12px; box-shadow: 0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04); }
+        .es-fest { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 0 0 rgba(26,26,26,.07), inset 0 0 0 1px rgba(0,0,0,.05); }
+        .es-fest .fmk { margin-bottom: 10px; }
+        .es-fest p { font-size: 12px; line-height: 16px; color: #616161; margin: 0; }
+        .es-fest .fmk-offer p { grid-column: 1/-1; }
+        .es-fest a { color: #005BD3; }
         .es-sec { border-top: 1px solid #EBEBEB; }
         .es-sec:first-child { border-top: 0; }
         .es-sechead { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; background: transparent; text-align: left; cursor: pointer; font-family: inherit; border-radius: 12px; }

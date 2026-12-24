@@ -290,7 +290,7 @@ export default function DashboardHome({ shop }) {
       {page}
       {festival ? (
         <FestivalEditor key={festival.name} shop={shop} festival={festival} onClose={() => setFestival(null)}
-          onQueued={(name) => setFestivals((all) => all.filter((f) => f.name !== name))} goToQueue={() => go('/admin/queue')} />
+          onQueued={(name) => setFestivals((all) => all.filter((f) => f.name !== name))} navigate={go} />
       ) : null}
       {whatsapp ? (
         <ChannelDrawer shop={shop} channel="whatsapp" initialStatus="pending" from={whatsapp.from} to={whatsapp.to}

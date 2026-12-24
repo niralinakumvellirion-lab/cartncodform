@@ -730,6 +730,7 @@ export default function DashboardScreen({ shop }) {
   const [suggestionsOpen, setSuggestionsOpen] = useState(true);
   const [festivalCalendar, setFestivalCalendar] = useState([]);
   const [selectedFestival, setSelectedFestival] = useState(null);
+  const [openOnEmail, setOpenOnEmail] = useState(false); // a link with ?channel=email (phase 163)
   // FestivalQueue items already queued for this shop — used to hide
   // already-queued festivals from the Suggestions list. Holds raw items
   // (each needs at least .festival and .status); a Set of the relevant
@@ -1088,6 +1089,7 @@ export default function DashboardScreen({ shop }) {
     const f = festivalCalendar.find((x) => x.name === p.get('festival'));
     if (!f) return;
     deepLinked.current = true;
+    setOpenOnEmail(p.get('channel') === 'email');
     setSelectedFestival(f);
   }, [festivalCalendar]);
 
@@ -1799,9 +1801,10 @@ export default function DashboardScreen({ shop }) {
           key={selectedFestival.name}
           shop={shop}
           festival={selectedFestival}
-          onClose={() => setSelectedFestival(null)}
+          onClose={() => { setSelectedFestival(null); setOpenOnEmail(false); }}
           onQueued={(festival, status) => setQueuedFestivals((prev) => [...prev, { festival, status }])}
-          goToQueue={() => navigate('/admin/queue')}
+          initialChannel={openOnEmail ? 'email' : 'push'}
+          navigate={navigate}
         />
       )}
 
