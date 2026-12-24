@@ -57,6 +57,7 @@ export const HOME_CSS = `
 .dh-head{padding:16px;display:flex;gap:12px;justify-content:space-between;align-items:center}
 .dh-head p{margin-top:2px;color:#616161}
 .dh-link{white-space:nowrap;line-height:44px}
+button.dh-link{border:0;padding:0;background:none;color:#005BD3;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}button.dh-link:hover{color:#00449E;text-decoration:underline}
 .dh-btn{min-height:40px;padding:0 16px;border-radius:10px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;background:#fff;color:#303030;border:1px solid #D0D0D0}
 .dh-btn:hover{background:#F7F7F7}
 .dh-btn.is-pri{background:#303030;color:#fff;border-color:#303030}.dh-btn.is-pri:hover{background:#1A1A1A}
