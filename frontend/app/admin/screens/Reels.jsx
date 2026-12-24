@@ -345,7 +345,7 @@ export default function ReelsScreen({ shop }) {
 
   const reelsOn = config.enabled && reels.length > 0; // the same rule as the Features page
   const uploadBusy = ['checking', 'uploading', 'saving'].includes(upload.phase);
-  const limitText = limit === null ? `${reels.length} reels` : `${reels.length} of ${limit} reels`;
+  const limitText = limit === null ? `${reels.length} ${reels.length === 1 ? 'reel' : 'reels'}` : `${reels.length} of ${limit} reels`;
 
   return (
     <Page

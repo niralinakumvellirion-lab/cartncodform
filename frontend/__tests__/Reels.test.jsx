@@ -49,6 +49,12 @@ test('fileProblem refuses non-videos, big and long files', () => {
   expect(fileProblem({ type: 'video/mp4', size: 1000 }, 30)).toBe('');
 });
 
+test('without a limit one reel is "1 reel" (phase 174)', async () => {
+  apiGet.mockResolvedValue({ ...LIST, limit: null });
+  show();
+  expect(await screen.findByText('1 reel')).toBeInTheDocument();
+});
+
 test('lists reels with products, stats and status', async () => {
   show();
   expect(await screen.findByText('Linen kurta')).toBeInTheDocument();

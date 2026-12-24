@@ -65,7 +65,7 @@
       '.ccf-rl-row{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none}',
       '.ccf-rl-row::-webkit-scrollbar{display:none}',
       '.ccf-rl-item{flex:0 0 auto;scroll-snap-align:start;background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit;text-align:center}',
-      '.ccf-rl-ring{width:76px;height:76px;border-radius:50%;padding:3px;background:linear-gradient(135deg,#F59E0B,#DB2777 55%,#7C3AED)}',
+      '.ccf-rl-ring{display:block;margin:0 auto;width:76px;height:76px;border-radius:50%;padding:3px;background:linear-gradient(135deg,#F59E0B,#DB2777 55%,#7C3AED)}',
       '.ccf-rl-ring img,.ccf-rl-ring span{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;border:3px solid #fff;background:#E5E7EB}',
       '.ccf-rl-name{display:block;max-width:80px;margin-top:6px;font-size:12px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.ccf-rl-card{position:relative;width:170px;aspect-ratio:9/16;border-radius:14px;overflow:hidden;background:#111}',
@@ -120,7 +120,7 @@
     }
   }
 
-  /* ── The theme's cart after an add (phase 135) ── */
+  /* The theme's cart after an add (phase 135) */
   var cartTurn = 0; // after two quick adds, draw only the newest answer
 
   /** Horizon 4+ hears Shopify's standard event, 2.x and 3.x the theme's own 'cart:update'. */
@@ -185,7 +185,7 @@
     } catch (e) { /* the item is in the cart: no error */ }
   }
 
-  /* ── Full-screen player ───────────────────────────────────────────── */
+  /* Full-screen player */
   function openPlayer(reels, start, opts) {
     injectStyles();
     var index = start;
@@ -232,6 +232,9 @@
     stage.appendChild(next);
     stage.appendChild(foot);
     root.appendChild(stage);
+    // Shopify's bar for the store's own staff would cover Add to cart: stop above it.
+    var own = document.getElementById('PBarNextFrameWrapper') || document.getElementById('preview-bar-iframe');
+    if (own && own.offsetHeight) root.style.bottom = own.offsetHeight + 'px';
     document.body.appendChild(root);
     lockScroll(true);
     var lastFocus = document.activeElement;
@@ -409,7 +412,7 @@
     return { close: closePlayer, show: show };
   }
 
-  /* ── Row on the page ──────────────────────────────────────────────── */
+  /* Row on the page */
   function renderRow(root, data, opts) {
     var reels = data.reels;
     var wrap = el('div', 'ccf-rl');
