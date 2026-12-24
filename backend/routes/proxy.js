@@ -5,6 +5,7 @@ const fs = require('fs');
 
 const CodOrder = require('../models/CodOrder');
 const Store = require('../models/Store');
+const { RULE_FIELDS, offerNeedsDetails } = require('../utils/tiersNeedDetails');
 const DiscountConfig = require('../models/DiscountConfig');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
 const { sendNewCodOrderEmail } = require('../utils/email');
@@ -160,13 +161,12 @@ async function currencyFor(shop) {
     return 'INR';
   }
 }
-// Phase 108r: tier prices need the popup details (popup on + seller's choice).
-async function tiersNeedDetailsFor(shop) {
+// The store fields that decide whether an offer waits for the popup details.
+async function popupRuleStoreFor(shop) {
   try {
-    const s = await Store.findOne({ shopDomain: shop }).select('popup.enabled').lean();
-    return require('../utils/tiersNeedDetails').tiersNeedDetails(s); // Phase 109b: always on
+    return await Store.findOne({ shopDomain: shop }).select(RULE_FIELDS).lean();
   } catch (e) {
-    return false;
+    return null;
   }
 }
 
@@ -179,10 +179,10 @@ router.get('/discount-config', async (req, res) => {
   try {
     const shop = String(req.query.shop || '').trim().toLowerCase();
     // Phase 101b: the Popup switch also hides the birthday banner, which reads only this config.
-    const [found, popupEnabled, needsDetails, currency] = await Promise.all([
+    const [found, popupEnabled, ruleStore, currency] = await Promise.all([
       DiscountConfig.findOne({ shopDomain: shop }).lean(),
       popupEnabledFor(shop),
-      tiersNeedDetailsFor(shop),
+      popupRuleStoreFor(shop),
       currencyFor(shop),
     ]);
     const doc = found || defaultConfig(shop);
@@ -275,7 +275,7 @@ router.get('/discount-config', async (req, res) => {
         offerText: String((doc.birthdayDiscount && doc.birthdayDiscount.offerText) || '').trim().slice(0, 120),
         consentText: String((doc.birthdayDiscount && doc.birthdayDiscount.consentText) || "We'll use your birthday only to send you a birthday offer.").slice(0, 200),
       },
-      quantityTiers: { ...publicOffer(productOffer, allOffers), ...(needsDetails ? { needsDetails: true } : {}) },
+      quantityTiers: { ...publicOffer(productOffer, allOffers), ...(offerNeedsDetails(productOffer, ruleStore) ? { needsDetails: true } : {}) },
       // Phase 108s: the seller's offer, as the words that move round the popup border.
       borderOffer: borderOfferWords(pickBorderOffer(productOffer, allOffers), currency),
       popupCopy: (function () {

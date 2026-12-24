@@ -115,15 +115,15 @@ const storeSchema = new mongoose.Schema({
   lastSignalRunAt: { type: Date, default: null },
 
   // --- popup-customizer: storefront soft push prompt appearance ---
-  // Phase 109b: when the always-on tier rule was pushed to this store's checkout discount.
+  // When the "offer waits for the popup" rule was last pushed to this store's checkout discounts, and which
+  // version of the rule (services/offerSync.js TIERS_RULE_VERSION).
   tiersRuleSyncedAt: { type: Date, default: null },
+  tiersRuleVersion: { type: Number, default: 0 },
   popup: {
     // Phase 101 — seller's Popup on/off switch. Off: no sign-up popup and no
     // popup / product-page discount on the storefront.
     enabled: { type: Boolean, default: true },
-    // Phase 108r: tier discounts only for shoppers who gave their details in
-    // the popup. Phase 109b: always on (utils/tiersNeedDetails.js); this old
-    // switch value is no longer read.
+    // Phase 108r's store-wide switch. No longer read: the choice is per offer (utils/tiersNeedDetails.js).
     tiersNeedDetails: { type: Boolean, default: false },
     // Phase 109c: when the popup shows (utils/popupBehaviour.js). Unset = defaults.
     behaviour: { type: Object, default: undefined },

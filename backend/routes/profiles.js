@@ -845,7 +845,6 @@ router.patch('/:shopDomain/popup', requireAuth, requireStoreOwner, async (req, r
     if (typeof req.body.enabled === 'boolean') {
       set['popup.enabled'] = req.body.enabled;
     }
-    // Phase 109b: "tier discount only after popup details" is always on; no switch to save.
     // Phase 109c: when the popup shows.
     if (req.body.behaviour && typeof req.body.behaviour === 'object') {
       set['popup.behaviour'] = require('../utils/popupBehaviour').normalizeBehaviour(req.body.behaviour);
@@ -915,8 +914,8 @@ router.patch('/:shopDomain/popup', requireAuth, requireStoreOwner, async (req, r
     }
 
     await Store.updateOne({ shopDomain: shop }, { $set: set });
-    // Phase 108r: the tier discounts carry the "needs details" rule — resync.
-    if ('popup.enabled' in set) {
+    // The offer discounts carry the "waits for the popup" rule: sync them when the popup it reads changed.
+    if (require('../utils/tiersNeedDetails').RULE_KEYS.some((k) => k in set)) {
       try {
         require('../services/offerSync').syncOffers(shop)
           .catch((e) => console.error('[profiles] offer resync failed:', e.message));

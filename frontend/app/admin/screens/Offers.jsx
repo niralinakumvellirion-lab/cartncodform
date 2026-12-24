@@ -43,6 +43,7 @@ export default function Offers({ shopDomain, startTemplate, onTemplateUsed, onEd
   const [offers, setOffers] = useState(null);
   const [limits, setLimits] = useState({ maxOffers: 10 });
   const [themeColor, setThemeColor] = useState('');
+  const [popupAsks, setPopupAsks] = useState(false); // the popup asks for an email or phone
   const [loadError, setLoadError] = useState('');
   const [editing, setEditing] = useState(null);   // null = list; template values = new offer; offer = edit
   const [picking, setPicking] = useState(false);  // template gallery (Phase 86)
@@ -59,6 +60,7 @@ export default function Offers({ shopDomain, startTemplate, onTemplateUsed, onEd
       setOffers(Array.isArray(res.offers) ? res.offers : []);
       if (res.limits) setLimits(res.limits);
       if (typeof res.themeColor === 'string') setThemeColor(res.themeColor);
+      setPopupAsks(res.popupAsks === true);
     } catch (err) {
       setLoadError(err.message || 'Could not load offers');
     }
@@ -115,6 +117,7 @@ export default function Offers({ shopDomain, startTemplate, onTemplateUsed, onEd
     return (
       <QuantityTiers
         themeColor={themeColor}
+        popupAsks={popupAsks}
         key={editing.id || 'new'}
         offer={Object.keys(editing).length ? editing : null}
         shopDomain={shopDomain}

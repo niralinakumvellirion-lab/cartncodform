@@ -347,3 +347,57 @@ describe('cart progress bar templates (Phase 89b)', () => {
     expect(apiSend.mock.calls[0][2].progressStyle).toBe('bar');
   });
 });
+
+// Phase 167: the seller chooses who gets the discount.
+describe('who gets the discount', () => {
+  const every = () => screen.getByRole('radio', { name: 'Every shopper' });
+  const popup = () => screen.getByRole('radio', { name: 'Shoppers who fill in the popup' });
+  const show = (offer, popupAsks) => render(
+    <QuantityTiers shopDomain={SHOP} onSaved={jest.fn()} onBack={jest.fn()} offer={offer} popupAsks={popupAsks} />
+  );
+  const fresh = { name: 'Buy more', tiers: [{ minQty: 2, percent: 10, badge: '' }] };
+
+  it('a new offer is for every shopper and is saved that way', async () => {
+    show(fresh, true);
+    expect(every()).toBeChecked();
+    expect(screen.queryAllByTestId('lock-pill')).toHaveLength(0);
+    save();
+    await waitFor(() => expect(apiSend).toHaveBeenCalledTimes(1));
+    expect(apiSend.mock.calls[0][2].needsDetails).toBe(false);
+  });
+
+  it('popup shoppers only: saved, the preview shows the unlock button and the full price', async () => {
+    show(offerOf({ enabled: true, needsDetails: false }), true);
+    expect(screen.getByTestId('preview-cta')).toHaveTextContent('₹1,798.20');
+    fireEvent.click(popup());
+    expect(screen.getByTestId('lock-pill')).toHaveTextContent('Unlock your discount');
+    expect(screen.getByTestId('preview-cta')).toHaveTextContent('₹1,998');
+    expect(screen.queryByRole('link', { name: 'Choose a popup' })).not.toBeInTheDocument();
+    save();
+    await waitFor(() => expect(apiSend).toHaveBeenCalledTimes(1));
+    expect(apiSend.mock.calls[0][2].needsDetails).toBe(true);
+  });
+
+  it('a popup that asks for nothing can not lock the offer: says so and links to the popup page', () => {
+    show(offerOf({ enabled: true, needsDetails: true }), false);
+    expect(popup()).toBeChecked();
+    expect(screen.getByRole('link', { name: 'Choose a popup' })).toHaveAttribute('href', '/admin/popup');
+    expect(screen.queryAllByTestId('lock-pill')).toHaveLength(0);
+  });
+
+  it('an offer older than the choice shows what it does today', () => {
+    const { unmount } = show(offerOf({ enabled: true, needsDetails: null }), true);
+    expect(popup()).toBeChecked();
+    expect(screen.queryByTestId('tiers-savebar')).not.toBeInTheDocument();
+    unmount();
+    show(offerOf({ enabled: true, needsDetails: null }), false);
+    expect(every()).toBeChecked();
+  });
+
+  it('Discard puts the choice back', () => {
+    show(offerOf({ enabled: true, needsDetails: true }), true);
+    fireEvent.click(every());
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(popup()).toBeChecked();
+  });
+});

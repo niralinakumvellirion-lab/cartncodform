@@ -166,6 +166,15 @@ function money(sym, n) {
   return sym + v.toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+/** "Unlock your discount" on each option, as on the store when the offer waits for the popup. */
+function LockPill({ accent }) {
+  return (
+    <span data-testid="lock-pill" style={{ display: 'block', flexBasis: '100%', boxSizing: 'border-box', marginTop: 8, padding: '7px 6px', borderRadius: 8, background: accent, color: pickReadableText(accent), fontSize: 11, fontWeight: 800, lineHeight: 1.2, textAlign: 'center' }}>
+      Unlock your discount
+    </span>
+  );
+}
+
 function RowsPreview({ qt, tiers, accent, price, currencySymbol, sel: selProp, onSelect, viewOnly = false }) {
   const showSingle = qt.showSingle === true;
   const showCompareAt = qt.showCompareAt !== false;
@@ -203,7 +212,7 @@ function RowsPreview({ qt, tiers, accent, price, currencySymbol, sel: selProp, o
               aria-pressed={on}
               onClick={() => setSel(i)}
               style={{
-                position: 'relative', display: 'flex', alignItems: 'center', gap: 12,
+                position: 'relative', display: 'flex', alignItems: 'center', gap: 12, flexWrap: qt.locked ? 'wrap' : 'nowrap',
                 width: '100%', boxSizing: 'border-box', textAlign: 'left', fontFamily: 'inherit',
                 background: on ? accent + '1A' : '#fff',
                 border: `${on ? 2 : 1}px solid ${on ? accent : '#C7CBD6'}`,
@@ -239,6 +248,7 @@ function RowsPreview({ qt, tiers, accent, price, currencySymbol, sel: selProp, o
                 ) : null}
                 {r.qty > 1 ? <span style={{ fontSize: 11, color: '#4A5062' }}>{money(currencySymbol, each)} / each</span> : null}
               </span>
+              {qt.locked && r.discounted ? <LockPill accent={accent} /> : null}
             </button>
           );
         })}
@@ -247,7 +257,7 @@ function RowsPreview({ qt, tiers, accent, price, currencySymbol, sel: selProp, o
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 12, fontSize: 13, color: '#171A22' }}>
           {footerNote ? <span style={{ fontWeight: 700, color: '#0F766E' }}>{footerNote}</span> : <span />}
           {showTotal && active ? (
-            <span style={{ fontWeight: 800 }}>Total: {money(currencySymbol, bundleTotal(price, active.qty, active, discountType))}</span>
+            <span style={{ fontWeight: 800 }}>Total: {money(currencySymbol, bundleTotal(price, active.qty, qt.locked ? null : active, discountType))}</span>
           ) : null}
         </div>
       ) : null}
@@ -456,9 +466,10 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
   const rowOptions = buildRowOptions(tiers, qt.showSingle === true);
   const [rowSel, setRowSel] = useState(() => Math.min(qt.showSingle === true ? 1 : 0, rowOptions.length - 1));
   const activeRow = rowOptions[Math.min(rowSel, rowOptions.length - 1)] || rowOptions[0];
+  // Locked: the store's button shows the full price until the shopper fills in the popup.
   const ctaTotal = layout === 'rows'
-    ? bundleTotal(price, activeRow.qty, activeRow.discounted ? activeRow : null, discountType)
-    : bundleTotal(price, Number((tiers[sel] || tiers[0]).minQty), tiers[sel] || tiers[0], discountType);
+    ? bundleTotal(price, activeRow.qty, activeRow.discounted && !qt.locked ? activeRow : null, discountType)
+    : bundleTotal(price, Number((tiers[sel] || tiers[0]).minQty), qt.locked ? null : tiers[sel] || tiers[0], discountType);
 
   const tint = accent + '1A';
   const badgeTextColor = pickReadableText(accent);
@@ -603,6 +614,7 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
                     {money(currencySymbol, unitPrice)} each
                   </span>
                   {perksText(t, tiers) ? <span style={PERK_STYLE}>{perksText(t, tiers)}</span> : null}
+                  {qt.locked ? <LockPill accent={accent} /> : null}
                 </button>
               );
             })}
@@ -626,6 +638,7 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
                     padding: '12px 14px',
                     display: 'flex',
                     alignItems: 'center',
+                    flexWrap: qt.locked ? 'wrap' : 'nowrap',
                     justifyContent: 'space-between',
                     cursor: 'pointer',
                     width: '100%',
@@ -676,6 +689,7 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
                   >
                     {offLabel(t, discountType, currencySymbol, false)}
                   </span>
+                  {qt.locked ? <LockPill accent={accent} /> : null}
                 </button>
               );
             })}

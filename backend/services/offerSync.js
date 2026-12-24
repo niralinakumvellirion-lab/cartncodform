@@ -24,9 +24,12 @@ const { API_VERSION, refreshAccessTokenIfNeeded } = require('../utils/shopify');
 const { hasFreeShipping, sanitizeCombinesWith } = require('../utils/quantityTiers');
 const { functionConfig, discountTitle } = require('../utils/offers');
 const { loadOffers } = require('./offers');
+const { RULE_FIELDS, offerNeedsDetails } = require('../utils/tiersNeedDetails');
 const { ALL_PRODUCTS_HANDLE, isPlusRequiredError, nativeDiscountInputs, needsAllCollection, sharedUnitPrice, productGids } = require('../utils/nativeDiscounts');
 
-const STORE_FIELDS = 'shopDomain accessToken accessTokenExpiresAt refreshToken refreshTokenExpiresAt onlineAccessToken onlineTokenExpiresAt offerDiscountMode allProductsCollectionId popup.enabled popup.tiersNeedDetails';
+// Raise it when the "offer waits for the popup" rule changes: every store's discounts are then synced once.
+const TIERS_RULE_VERSION = 2;
+const STORE_FIELDS = 'shopDomain accessToken accessTokenExpiresAt refreshToken refreshTokenExpiresAt onlineAccessToken onlineTokenExpiresAt offerDiscountMode allProductsCollectionId ' + RULE_FIELDS;
 
 async function getStoreAndToken(shopDomain) {
   const store = await Store.findOne({ shopDomain }).select(STORE_FIELDS).lean();
@@ -288,9 +291,6 @@ async function syncOffers(shopDomain) {
   const getFnId = () => { fnIdPromise = fnIdPromise || getFunctionId(shopDomain, token); return fnIdPromise; };
 
   let native = store.offerDiscountMode === 'native';
-  // Phase 108r: tier discount only for shoppers who filled the popup (popup must be on).
-  // Phase 109b: always on (no seller switch) while the popup is on.
-  const fnOpts = { needsDetails: require('../utils/tiersNeedDetails').tiersNeedDetails(store) };
   let collectionPromise = null;
   const getCollectionId = () => {
     collectionPromise = collectionPromise || (store.allProductsCollectionId
@@ -304,7 +304,7 @@ async function syncOffers(shopDomain) {
 
   const results = [];
   for (const offer of offers) {
-    let r = native ? null : await syncOne(shopDomain, token, offer, offers, getFnId, fnOpts);
+    let r = native ? null : await syncOne(shopDomain, token, offer, offers, getFnId, { needsDetails: offerNeedsDetails(offer, store) });
     if (r && !r.synced && r.plusRequired) {
       native = true;
       console.warn('[offerSync] discount function needs Shopify Plus - using Shopify built-in discounts');
@@ -330,10 +330,9 @@ async function removeOfferDiscount(shopDomain, discountId, nativeIds) {
   for (const id of ids) await deleteDiscount(shopDomain, token, id);
 }
 
-// Phase 109b: once per store, push the always-on rule to the checkout discount
-// (stores that had the old switch off still carry the old setting).
+// Once per store and rule version, push the "offer waits for the popup" rule to the checkout discounts.
 async function resyncTiersNeedDetailsOnce(syncFn = syncOffers) {
-  const stores = await Store.find({ tiersRuleSyncedAt: null }).select('shopDomain').lean();
+  const stores = await Store.find({ tiersRuleVersion: { $ne: TIERS_RULE_VERSION } }).select('shopDomain').lean();
   for (const s of stores) {
     try {
       const offers = await Offer.countDocuments({ shopDomain: s.shopDomain });
@@ -341,7 +340,7 @@ async function resyncTiersNeedDetailsOnce(syncFn = syncOffers) {
         const r = await syncFn(s.shopDomain);
         if (!r.synced) continue; // try again on the next start
       }
-      await Store.updateOne({ shopDomain: s.shopDomain }, { $set: { tiersRuleSyncedAt: new Date() } });
+      await Store.updateOne({ shopDomain: s.shopDomain }, { $set: { tiersRuleSyncedAt: new Date(), tiersRuleVersion: TIERS_RULE_VERSION } });
     } catch (e) {
       console.error('[offerSync] tier rule resync failed:', e.message);
     }

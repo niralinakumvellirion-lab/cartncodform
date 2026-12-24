@@ -224,6 +224,7 @@
       '.ccf-qt-view .ccf-qt-card{pointer-events:none;cursor:default}',
       // Phase 108w: "Unlock your discount" stays tappable on view-only boxes.
       '.ccf-qt-view .ccf-qt-card .ccf-qt-lock{pointer-events:auto;cursor:pointer}',
+      '@container ccf-qt (max-width:480px){[class*="ccf-qt-cards-n"] .ccf-qt-lock svg{display:none}}', // no room beside the text in a narrow card
       '.ccf-qt-view .ccf-qt-radio{display:none}',
       // ── Heading row ──
       '.ccf-qt-heading-row{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-bottom:10px}',
@@ -550,15 +551,12 @@
       var note = document.createElement('div');
       note.className = 'ccf-qt-checkout-note';
       note.textContent = 'Discount applied at checkout';
-      headingRow.appendChild(note);
+      var needsDet = isLocked();
+      if (!needsDet) headingRow.appendChild(note); // not true yet while the offer is locked
 
       wrap.appendChild(headingRow);
 
-      // Phase 108r: seller gives these prices only after the popup details.
-      var needsDet = false;
-      try { needsDet = !!(config && config.needsDetails) && localStorage.getItem('ccf_details') !== '1'; } catch (e) { needsDet = false; }
       // Phase 108v: no separate note; every tier box says "Unlock your discount" (lockBoxes).
-
       if (layout === 'rows') {
         renderRows();
         if (needsDet) lockBoxes();
@@ -695,9 +693,9 @@
         u.setAttribute('role', 'button');
         u.setAttribute('tabindex', '0');
         u.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:6px;width:100%;box-sizing:border-box;' +
-          'margin-top:8px;padding:7px 10px;border-radius:8px;background:' + accentColor + ';color:' + pickReadableText(accentColor) + ';' +
-          'font-size:12px;font-weight:800;line-height:1.2;cursor:pointer;white-space:nowrap;flex-basis:100%;';
-        u.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" ' +
+          'margin-top:8px;padding:7px 6px;border-radius:8px;background:' + accentColor + ';color:' + pickReadableText(accentColor) + ';' +
+          'font-size:12px;font-weight:800;line-height:1.2;cursor:pointer;white-space:normal;text-align:center;flex-basis:100%;';
+        u.innerHTML = '<svg width="13" height="13" style="flex-shrink:0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" ' +
           'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/>' +
           '<path d="M8 11V7a4 4 0 018 0v4"/></svg>';
         u.appendChild(document.createTextNode('Unlock your discount'));
@@ -753,6 +751,12 @@
       }
     }
 
+    // Phase 108r: the seller gives this offer only after the popup details, and they are not given yet.
+    function isLocked() {
+      try { return !!(config && config.needsDetails) && localStorage.getItem('ccf_details') !== '1'; } catch (e) { return false; }
+    }
+
+    // The button shows what the cart will charge, so the full price while the offer is locked.
     function updateCta() {
       if (!ctaEl) return;
       var b = themeSubmit();
@@ -762,7 +766,7 @@
         label = String((b && b.textContent) || '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Sold out';
       } else {
         label = 'Add to cart';
-        if (variantPricePaise !== null) label += ' · ' + formatMoney(totalMinor(currentQty, pickTier(tiers, currentQty)));
+        if (variantPricePaise !== null) label += ' · ' + formatMoney(totalMinor(currentQty, isLocked() ? null : pickTier(tiers, currentQty)));
       }
       ctaEl.textContent = label;
       ctaEl.disabled = soldOut;
@@ -917,7 +921,7 @@
       var note = footerNote;
       var totalText = '';
       if (showTotal && variantPricePaise !== null) {
-        totalText = 'Total: ' + formatMoney(totalMinor(currentQty, activeTier));
+        totalText = 'Total: ' + formatMoney(totalMinor(currentQty, isLocked() ? null : activeTier));
       }
       if (note || totalText) {
         var footer = document.createElement('div');
@@ -950,7 +954,7 @@
 
     function updateSavings() {
       if (!savingsEl) return;
-      var activeTier = pickTier(tiers, currentQty);
+      var activeTier = isLocked() ? null : pickTier(tiers, currentQty);
       if (activeTier && variantPricePaise !== null) {
         var totalSaving = variantPricePaise * currentQty - totalMinor(currentQty, activeTier);
         if (totalSaving > 0) {
