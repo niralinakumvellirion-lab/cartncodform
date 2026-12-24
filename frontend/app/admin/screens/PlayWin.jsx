@@ -4,6 +4,7 @@ import InlineStyle from '../../components/InlineStyle';
 import React, { useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import ThemeBlockSetup from '../components/ThemeBlockSetup';
+import { seenLabel } from '../components/CodButtonSetup';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
 import { useCurrency } from '../components/money';
 import { shopMoney } from './BackInStock';
@@ -404,10 +405,10 @@ export default function PlayWinScreen({ shop }) {
               <ol className="pw-checks">
                 <li className="is-done"><span className="pw-mark" aria-hidden="true">✓</span><span className="pw-checklabel">Turn on Play & win<span className="pw-sr"> (done)</span></span></li>
                 <li className="is-done"><span className="pw-mark" aria-hidden="true">✓</span><span className="pw-checklabel">Choose the prizes<span className="pw-sr"> (done)</span><span className="pw-help">{cards ? cardsSummary(cl, cs) : fly ? flySummary(fl) : truck ? truckSummary(tp) : popG ? popSummary(pp) : prizeSummary(settings.prizes, luck)}. Change them in “Prizes”.</span></span></li>
-                <li>
-                  <span className="pw-mark" aria-hidden="true">3</span>
-                  <span className="pw-checklabel">Add Play & win to your product page<span className="pw-help">Do this once in your theme editor, then click Save there.</span></span>
-                  {themeHref && <a href={themeHref} target="_blank" rel="noreferrer" className="pw-checkbtn">Add to product page ↗</a>}
+                <li className={data.seenAt ? 'is-done' : ''}>
+                  <span className="pw-mark" aria-hidden="true">{data.seenAt ? '✓' : 3}</span>
+                  <span className="pw-checklabel">Add Play & win to your product page{data.seenAt ? <span className="pw-sr"> (done)</span> : null}<span className="pw-help">{data.seenAt ? `On your store · seen ${seenLabel(data.seenAt)}.` : 'Do this once in your theme editor, then click Save there. The tick comes when the page is next opened.'}</span></span>
+                  {themeHref && !data.seenAt && <a href={themeHref} target="_blank" rel="noreferrer" className="pw-checkbtn">Add to product page ↗</a>}
                 </li>
               </ol>
             </section>

@@ -11,6 +11,7 @@
 
 const express = require('express');
 const { verifyProxySignature } = require('../utils/shopify');
+const { markWidgetSeen } = require('../utils/widgetSeen');
 const { storefrontConfig, startRound, finishRound, claimCode } = require('../utils/playWin');
 
 const router = express.Router();
@@ -35,6 +36,7 @@ function send(res, result) {
 }
 
 router.get('/config', guard, async (req, res) => {
+  markWidgetSeen(req.shop, 'game'); // phase 168
   try {
     return res.json({ ok: true, ...(await storefrontConfig(req.shop)) });
   } catch (err) {

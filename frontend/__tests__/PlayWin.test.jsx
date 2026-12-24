@@ -401,3 +401,12 @@ test('Lantern pop preview: strip says "Pop a lantern to win"', () => {
   render(<PlayWinPreview settings={{ ...SETTINGS, game: 'lantern' }} shopName="Demo" mode="strip" />);
   expect(screen.getByText('Pop a lantern to win · when you pay online')).toBeInTheDocument();
 });
+
+// Phase 168: the step stayed open for ever, although shoppers were already playing.
+test('the theme step gets its tick once the game was seen on the store', async () => {
+  mockApi(payload({ seenAt: new Date().toISOString() }));
+  await renderScreen();
+  const checklist = screen.getByRole('region', { name: 'Setup checklist' });
+  expect(within(checklist).getByText(/On your store · seen today/)).toBeTruthy();
+  expect(within(checklist).queryByText('Add to product page ↗')).toBeNull();
+});

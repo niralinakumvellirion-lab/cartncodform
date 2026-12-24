@@ -8,7 +8,7 @@
 const Store = require('../models/Store');
 
 const EVERY_MS = 60 * 60 * 1000;
-const WIDGETS = ['size', 'restock', 'priceDrop', 'reviews', 'reelsHome', 'reelsProduct'];
+const WIDGETS = ['size', 'restock', 'priceDrop', 'reviews', 'reelsHome', 'reelsProduct', 'game'];
 
 async function markWidgetSeen(shopDomain, widget, now = new Date()) {
   const shop = String(shopDomain || '').trim().toLowerCase();
