@@ -8,6 +8,7 @@ import QuietHoursWarning, { useQuietHoursSettings, formatLocalDateTimeInput } fr
 import { ShimmerRow, ShimmerCard } from '../components/Shimmer';
 import { ImageUploadPair } from '../components/ImageUploadPair';
 import { ProductPicker } from '../components/ProductPicker';
+import FestivalMessagePicker, { textFor } from '../components/FestivalMessagePicker';
 import MultiDateScheduler from '../components/MultiDateScheduler';
 import DateRangeFilter, { DATE_FILTERS, getDateRange } from '../components/DateRangeFilter';
 import { ChannelCard, ChannelDrawer } from './ChannelCards';
@@ -749,6 +750,12 @@ export default function DashboardScreen({ shop }) {
   const [showEditor, setShowEditor] = useState(false);
   const [editorTitle, setEditorTitle] = useState('');
   const [editorBody, setEditorBody] = useState('');
+  // Phase 161: which kind of message (wishes, offer, gifts...), the offer typed for it, and the text of the
+  // kinds left behind, so looking at another kind never loses what the seller wrote.
+  const [editorKind, setEditorKind] = useState('wishes');
+  const [editorOffer, setEditorOffer] = useState({ offer: '', code: '' });
+  const editorDrafts = useRef({});
+  const editorEmpty = !editorTitle.trim() || !editorBody.trim(); // the server needs both
   const [editorMobileImageUrl, setEditorMobileImageUrl] = useState('');
   const [editorDesktopImageUrl, setEditorDesktopImageUrl] = useState('');
   const [editorAction, setEditorAction] = useState(null);
@@ -1120,8 +1127,13 @@ export default function DashboardScreen({ shop }) {
   // festival notification editor pre-filled for that festival.
   function openFestivalEditor(f) {
     setSelectedFestival(f);
-    setEditorTitle(f.name + ' Special Offer');
-    setEditorBody(f.message);
+    // Starts as a plain greeting: a seller who sends without changing anything promises no offer.
+    const words = textFor(f, 'wishes');
+    editorDrafts.current = {};
+    setEditorKind('wishes');
+    setEditorOffer({ offer: '', code: '' });
+    setEditorTitle(words.title);
+    setEditorBody(words.body);
     // Pre-fill both image slots with the festival's own photo (if we have
     // one) as a sensible default — the merchant can still replace either
     // one via the existing upload inputs.
@@ -1139,6 +1151,21 @@ export default function DashboardScreen({ shop }) {
     setEditorProductHandle('');
     setEditorProductTitle('');
     setShowEditor(true);
+  }
+
+  function pickEditorKind(kind) {
+    editorDrafts.current[editorKind] = { title: editorTitle, body: editorBody };
+    const words = editorDrafts.current[kind] || textFor(selectedFestival, kind, editorOffer);
+    setEditorKind(kind);
+    setEditorTitle(words.title);
+    setEditorBody(words.body);
+  }
+
+  function changeEditorOffer(next) {
+    const words = textFor(selectedFestival, 'offer', next);
+    setEditorOffer(next);
+    setEditorTitle(words.title);
+    setEditorBody(words.body);
   }
 
   // Phase 157: links from the Dashboard. ?festival=<name> opens that festival's message, ?open=whatsapp the
@@ -1934,12 +1961,15 @@ export default function DashboardScreen({ shop }) {
 
             {/* Modal body — editor + preview side by side */}
             <div style={{
-              display: 'flex', flex: 1, overflow: 'hidden',
+              display: 'flex', flex: 1, minHeight: 0,
+              flexDirection: isMobileView ? 'column' : 'row',
+              overflowX: 'hidden', overflowY: isMobileView ? 'auto' : 'hidden',
             }}>
-              {/* Left: Editor */}
+              {/* Left: Editor (on a phone: above the preview, one scroll for both) */}
               <div style={{
-                flex: 1, padding: 20, overflowY: 'auto',
-                borderRight: '1px solid #f3f4f6',
+                flex: isMobileView ? 'none' : 1, minWidth: 0, padding: 20,
+                overflowY: isMobileView ? 'visible' : 'auto',
+                borderRight: isMobileView ? 'none' : '1px solid #f3f4f6',
               }}>
                 {/* Festival visual header — image (or emoji fallback),
                     name, and date, so the merchant can confirm which
@@ -1992,15 +2022,26 @@ export default function DashboardScreen({ shop }) {
                   </div>
                 </div>
 
+                <FestivalMessagePicker
+                  festival={selectedFestival}
+                  kind={editorKind}
+                  onKind={pickEditorKind}
+                  offer={editorOffer.offer}
+                  code={editorOffer.code}
+                  onOffer={changeEditorOffer}
+                />
+
                 {/* Title */}
                 <div style={{ marginBottom: 16 }}>
-                  <label style={{ fontSize: 12, fontWeight: 600,
+                  <label htmlFor="fest-title" style={{ fontSize: 12, fontWeight: 600,
                                   color: '#4A4A4A', display: 'block',
                                   marginBottom: 6 }}>
                     Notification Title
                   </label>
                   <input
+                    id="fest-title"
                     type="text"
+                    placeholder="e.g. Best wishes from our store"
                     value={editorTitle}
                     onChange={e => setEditorTitle(e.target.value)}
                     style={{ width: '100%', padding: '8px 12px',
@@ -2017,6 +2058,9 @@ export default function DashboardScreen({ shop }) {
                     Message
                   </label>
                   <textarea
+                    id="fest-body"
+                    aria-label="Message"
+                    placeholder="Write your message"
                     value={editorBody}
                     onChange={e => setEditorBody(e.target.value)}
                     rows={4}
@@ -2119,15 +2163,15 @@ export default function DashboardScreen({ shop }) {
                         showError('Failed to send notification');
                       }
                     }}
-                    disabled={sendingNow || multiDateMode}
+                    disabled={sendingNow || multiDateMode || editorEmpty}
                     title={multiDateMode ? 'Send Now is a single immediate send — turn off multi-date scheduling to use it' : undefined}
                     style={{
                       flex: 1, padding: '10px 0', borderRadius: 8,
                       border: 'none',
-                      background: (sendingNow || multiDateMode) ? '#8A8A8A' : '#303030',
+                      background: (sendingNow || multiDateMode || editorEmpty) ? '#8A8A8A' : '#303030',
                       color: '#fff', fontSize: 13, fontWeight: 600,
-                      cursor: (sendingNow || multiDateMode) ? 'not-allowed' : 'pointer',
-                      opacity: (sendingNow || multiDateMode) ? 0.5 : 1,
+                      cursor: (sendingNow || multiDateMode || editorEmpty) ? 'not-allowed' : 'pointer',
+                      opacity: (sendingNow || multiDateMode || editorEmpty) ? 0.5 : 1,
                       display: 'flex', alignItems: 'center',
                       justifyContent: 'center', gap: 6,
                     }}>
@@ -2184,14 +2228,14 @@ export default function DashboardScreen({ shop }) {
                         showError('Failed to approve');
                       }
                     }}
-                    disabled={multiDateEmpty}
+                    disabled={multiDateEmpty || editorEmpty}
                     style={{
                       flex: 1, padding: '10px 0', borderRadius: 8,
                       border: 'none',
-                      background: multiDateEmpty ? '#86efac' : '#16a34a',
+                      background: (multiDateEmpty || editorEmpty) ? '#86efac' : '#16a34a',
                       color: '#fff', fontSize: 13, fontWeight: 600,
-                      cursor: multiDateEmpty ? 'not-allowed' : 'pointer',
-                      opacity: multiDateEmpty ? 0.6 : 1,
+                      cursor: (multiDateEmpty || editorEmpty) ? 'not-allowed' : 'pointer',
+                      opacity: (multiDateEmpty || editorEmpty) ? 0.6 : 1,
                     }}>
                     Approve
                   </button>
@@ -2236,13 +2280,13 @@ export default function DashboardScreen({ shop }) {
                         showError('Failed to save');
                       }
                     }}
-                    disabled={multiDateEmpty}
+                    disabled={multiDateEmpty || editorEmpty}
                     style={{
                       flex: 1, padding: '10px 0', borderRadius: 8,
                       border: '1px solid #e5e7eb', background: '#fff',
-                      color: multiDateEmpty ? '#d1d5db' : '#4A4A4A',
+                      color: (multiDateEmpty || editorEmpty) ? '#d1d5db' : '#4A4A4A',
                       fontSize: 13, fontWeight: 600,
-                      cursor: multiDateEmpty ? 'not-allowed' : 'pointer',
+                      cursor: (multiDateEmpty || editorEmpty) ? 'not-allowed' : 'pointer',
                     }}>
                     Add to Queue
                   </button>
@@ -2252,8 +2296,9 @@ export default function DashboardScreen({ shop }) {
               {/* Right: Live Preview — compact phone frame + Mac desktop
                   toast, resized to fit the panel without cutting off.
                   See audits/preview-redesign-audit.txt. */}
-              <div style={{
-                width: 260,
+              <div data-testid="festival-preview" style={{
+                width: isMobileView ? '100%' : 260,
+                boxSizing: 'border-box',
                 flexShrink: 0,
                 padding: '14px 12px',
                 background: '#f8fafc',
@@ -2336,14 +2381,14 @@ export default function DashboardScreen({ shop }) {
                               fontSize: 10, fontWeight: 600, color: '#111',
                               marginBottom: 2,
                               overflow: 'hidden', textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
+                              overflowWrap: 'anywhere',
                             }}>
                               {editorTitle || 'Notification Title'}
                             </div>
                             <div style={{
                               fontSize: 8, color: '#555', lineHeight: 1.3,
                               display: '-webkit-box',
-                              WebkitLineClamp: 2,
+                              WebkitLineClamp: 4,
                               WebkitBoxOrient: 'vertical',
                               overflow: 'hidden',
                             }}>
@@ -2432,7 +2477,7 @@ export default function DashboardScreen({ shop }) {
                             fontSize: 10, fontWeight: 600, color: '#fff',
                             marginBottom: 2,
                             overflow: 'hidden', textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
+                            overflowWrap: 'anywhere',
                           }}>
                             {editorTitle || 'Notification Title'}
                           </div>
@@ -2440,7 +2485,7 @@ export default function DashboardScreen({ shop }) {
                             fontSize: 8, color: 'rgba(255,255,255,0.65)',
                             lineHeight: 1.3,
                             display: '-webkit-box',
-                            WebkitLineClamp: 2,
+                            WebkitLineClamp: 4,
                             WebkitBoxOrient: 'vertical',
                             overflow: 'hidden',
                           }}>

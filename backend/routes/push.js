@@ -19,6 +19,7 @@ const FestivalQueue = require('../models/FestivalQueue');
 // file down on load in an environment where RESEND_API_KEY is unset.
 const resend = new Resend(process.env.RESEND_API_KEY || 're_placeholder_no_key');
 
+const { festivalMessages } = require('../utils/festivalMessages');
 const router = express.Router();
 
 
@@ -863,7 +864,8 @@ router.post('/send-store', requireAuth, requireNotSuspended, async (req, res) =>
 router.get('/festivals', requireAuth, function (req, res) {
   try {
     const festivals = require('../data/festivals.json');
-    return res.json(festivals);
+    // Phase 161: with the ready-made words per kind of message (wishes, offer, gifts...)
+    return res.json(festivals.map((f) => ({ ...f, messages: festivalMessages(f) })));
   } catch (err) {
     return res.status(500).json({ error: 'Failed to load festivals' });
   }

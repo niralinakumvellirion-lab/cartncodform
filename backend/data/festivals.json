@@ -5,6 +5,8 @@
     "emoji": "🪷",
     "suggestion": "Send festive Navratri offers to all subscribers",
     "message": "Celebrate Navratri with us! Get special festive discounts on your favorite products. 🪷",
+    "greeting": "Happy Navratri",
+    "wish": "May Maa Durga bless you and your family with health and happiness.",
     "searchTerm": "navratri garba dance",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789796311/ausgezfhwyivcswmojmi.jpg"
   },
@@ -14,6 +16,8 @@
     "emoji": "🏹",
     "suggestion": "Send Dussehra sale notification",
     "message": "Happy Dussehra! Victory of good over evil — and great deals for you! Shop now. 🏹",
+    "greeting": "Happy Dussehra",
+    "wish": "May good always win over evil in your life. Warm wishes to your family.",
     "searchTerm": "dussehra festival celebration",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789796313/rmqgg4kqkz0yhuxy1c1k.jpg"
   },
@@ -23,6 +27,8 @@
     "emoji": "🪙",
     "suggestion": "Promote Dhanteras shopping with special offer",
     "message": "Dhanteras is here! Bring prosperity home with our exclusive festive collection. 🪙",
+    "greeting": "Happy Dhanteras",
+    "wish": "May this Dhanteras bring good health and prosperity to your home.",
     "searchTerm": "dhanteras gold diya",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789796315/lt9va3uqcullbw3ils5g.jpg"
   },
@@ -32,6 +38,8 @@
     "emoji": "🪔",
     "suggestion": "Send Diwali offer — biggest sale of the year",
     "message": "Happy Diwali! Light up your celebrations with our biggest sale of the year. 🪔✨",
+    "greeting": "Happy Diwali",
+    "wish": "May the lights of Diwali fill your home with joy, health and peace.",
     "searchTerm": "diwali diya lamps",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789796317/ll2muraxgo6pmdf2bi5d.jpg"
   },
@@ -41,6 +49,8 @@
     "emoji": "❤️",
     "suggestion": "Send Bhai Dooj gifting ideas notification",
     "message": "Bhai Dooj special! Find the perfect gift for your siblings. Shop now. ❤️",
+    "greeting": "Happy Bhai Dooj",
+    "wish": "Wishing you and your siblings a lifetime of love and togetherness.",
     "searchTerm": "bhai dooj celebration",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789796320/p0urc4wemgbt3vgbwyyo.jpg"
   },
@@ -50,6 +60,8 @@
     "emoji": "🎄",
     "suggestion": "Send Christmas sale notification",
     "message": "Merry Christmas! Spread joy with our festive deals. 🎄🎁",
+    "greeting": "Merry Christmas",
+    "wish": "Wishing you and your family a day full of love, joy and peace.",
     "searchTerm": "christmas decoration",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789796322/sgziyovm50lpwwdwquog.jpg"
   },
@@ -59,6 +71,8 @@
     "emoji": "🎆",
     "suggestion": "Send New Year offer to re-engage customers",
     "message": "Happy New Year! Start 2027 with amazing deals. 🎆",
+    "greeting": "Happy New Year",
+    "wish": "Wishing you and your family good health, happiness and success this year.",
     "searchTerm": "new year fireworks celebration",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789796324/yv2sxsk4cdbpvtfi1ntd.jpg"
   },
@@ -68,6 +82,8 @@
     "emoji": "🪁",
     "suggestion": "Send Sankranti festive notification",
     "message": "Happy Makar Sankranti! Celebrate with our special festive offers. 🪁",
+    "greeting": "Happy Makar Sankranti",
+    "wish": "May your happiness fly as high as the kites. Warm wishes to your family.",
     "searchTerm": "makar sankranti kite flying",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789796327/ryt1bfbk82dezeinpkxp.jpg"
   },
@@ -77,6 +93,8 @@
     "emoji": "🇮🇳",
     "suggestion": "Send Republic Day sale notification",
     "message": "Happy Republic Day! Celebrate with patriotic deals. 🇮🇳",
+    "greeting": "Happy Republic Day",
+    "wish": "Proud of our nation and its people. Wishing you a happy Republic Day.",
     "searchTerm": "indian republic day flag",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789796330/xkdnhkhnsqwrbdvq8zpu.jpg"
   },
@@ -86,6 +104,8 @@
     "emoji": "🎨",
     "suggestion": "Send colorful Holi offers to all subscribers",
     "message": "Happy Holi! Color your celebrations with amazing festive deals. 🎨🌈",
+    "greeting": "Happy Holi",
+    "wish": "May your life be as bright as the colours of Holi. Stay safe and enjoy!",
     "searchTerm": "holi colors festival",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789796332/iuwmfsgnkt9rxatg0x9f.jpg"
   },
@@ -95,6 +115,8 @@
     "emoji": "🌙",
     "suggestion": "Send Eid special offers notification",
     "message": "Eid Mubarak! Celebrate with our special Eid collection and offers. 🌙✨",
+    "greeting": "Eid Mubarak",
+    "wish": "Wishing you and your family peace, happiness and blessings this Eid.",
     "searchTerm": "eid mubarak celebration",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789796334/jxghs20chs6r7jg0rqlk.jpg"
   },
@@ -104,6 +126,8 @@
     "emoji": "🧡",
     "suggestion": "Send Raksha Bandhan gifting notification",
     "message": "Raksha Bandhan special! Find the perfect gift for your siblings. 🧡",
+    "greeting": "Happy Raksha Bandhan",
+    "wish": "Wishing you and your siblings a bond that grows stronger every year.",
     "searchTerm": "rakhi raksha bandhan",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789796336/cayk6kbkvbzvu7bu7tsu.jpg"
   },
@@ -113,6 +137,8 @@
     "emoji": "🇮🇳",
     "suggestion": "Send Independence Day sale notification",
     "message": "Happy Independence Day! Celebrate freedom with amazing deals. 🇮🇳",
+    "greeting": "Happy Independence Day",
+    "wish": "Saluting those who gave us our freedom. Jai Hind!",
     "searchTerm": "indian independence day flag",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789796338/f4y1pt4wklyalvvlsiro.jpg"
   },
@@ -122,6 +148,8 @@
     "emoji": "🐘",
     "suggestion": "Ganesh Chaturthi sale — festive offers",
     "message": "Ganpati Bappa Morya! Celebrate Ganesh Chaturthi with special festive deals. 🐘",
+    "greeting": "Happy Ganesh Chaturthi",
+    "wish": "Ganpati Bappa Morya! May Bappa bless your home with joy and success.",
     "searchTerm": "ganesh chaturthi idol festival",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797138/qbvdkmc2zzm6vcjraxyz.jpg"
   },
@@ -131,6 +159,8 @@
     "emoji": "🦚",
     "suggestion": "Janmashtami offer — Krishna Janmashtami sale",
     "message": "Happy Janmashtami! Celebrate Lord Krishna's birth with festive discounts. 🦚",
+    "greeting": "Happy Janmashtami",
+    "wish": "May Lord Krishna fill your home with love, joy and peace.",
     "searchTerm": "janmashtami krishna festival",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797140/ciggs111tdqkd1sb1dtn.jpg"
   },
@@ -140,6 +170,8 @@
     "emoji": "🔱",
     "suggestion": "Maha Shivratri notification — festive offers",
     "message": "Har Har Mahadev! Celebrate Maha Shivratri with special festive deals. 🔱",
+    "greeting": "Happy Maha Shivratri",
+    "wish": "Har Har Mahadev! May Lord Shiva bless you with peace and strength.",
     "searchTerm": "maha shivratri shiva temple",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797143/etenxn6oneucxrgs1vfx.jpg"
   },
@@ -149,6 +181,8 @@
     "emoji": "🌕",
     "suggestion": "Karva Chauth gifting notification",
     "message": "Karva Chauth special! Find the perfect gift for your loved one. 🌕",
+    "greeting": "Happy Karva Chauth",
+    "wish": "Wishing you a lifetime of love, trust and togetherness.",
     "searchTerm": "karva chauth moon celebration",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797145/yudwvhtztdqbfazfhzfp.jpg"
   },
@@ -158,6 +192,8 @@
     "emoji": "🌅",
     "suggestion": "Chhath Puja festive notification",
     "message": "Happy Chhath Puja! Celebrate with our special festive collection. 🌅",
+    "greeting": "Happy Chhath Puja",
+    "wish": "May Chhathi Maiya and Surya Dev bless your family with health and happiness.",
     "searchTerm": "chhath puja sunset ritual",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797147/yaz52icxiueuplhdh0lx.jpg"
   },
@@ -167,6 +203,8 @@
     "emoji": "🌼",
     "suggestion": "Onam sale — festive offers for Kerala customers",
     "message": "Happy Onam! Celebrate with our special festive discounts. 🌼",
+    "greeting": "Happy Onam",
+    "wish": "Wishing you and your family joy, good health and plenty this Onam.",
     "searchTerm": "onam pookalam flower rangoli",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797150/mzediieihrbuukczbywi.jpg"
   },
@@ -176,6 +214,8 @@
     "emoji": "🌾",
     "suggestion": "Pongal harvest festival sale",
     "message": "Happy Pongal! Celebrate the harvest festival with festive deals. 🌾",
+    "greeting": "Happy Pongal",
+    "wish": "May this Pongal bring good health and plenty to your home.",
     "searchTerm": "pongal harvest festival",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797152/vulsjz2m8wrjd7vmcrcl.jpg"
   },
@@ -185,6 +225,8 @@
     "emoji": "🪘",
     "suggestion": "Baisakhi sale notification",
     "message": "Happy Baisakhi! Celebrate the harvest festival with special offers. 🪘",
+    "greeting": "Happy Baisakhi",
+    "wish": "May this Baisakhi bring happiness and a good harvest to your family.",
     "searchTerm": "baisakhi bhangra celebration",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797154/gdokf4u4zrezgbqczowq.jpg"
   },
@@ -194,6 +236,8 @@
     "emoji": "🚩",
     "suggestion": "Gudi Padwa new year sale",
     "message": "Happy Gudi Padwa! Celebrate the Maharashtrian New Year with deals. 🚩",
+    "greeting": "Happy Gudi Padwa",
+    "wish": "May the new year bring good health, joy and success to your home.",
     "searchTerm": "gudi padwa flag celebration",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797156/lbbna1lj54xjmxn6jefg.jpg"
   },
@@ -203,6 +247,8 @@
     "emoji": "🥭",
     "suggestion": "Ugadi new year offer",
     "message": "Happy Ugadi! Celebrate the Telugu New Year with festive discounts. 🥭",
+    "greeting": "Happy Ugadi",
+    "wish": "May the new year bring good health, joy and success to your home.",
     "searchTerm": "ugadi pachadi new year",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797159/tlqoerkq1be2tnkrnxcs.jpg"
   },
@@ -212,6 +258,8 @@
     "emoji": "🎊",
     "suggestion": "Durga Puja festive sale",
     "message": "Happy Durga Puja! Celebrate with our special festive collection. 🎊",
+    "greeting": "Happy Durga Puja",
+    "wish": "May Maa Durga bless you and your family with strength and happiness.",
     "searchTerm": "durga puja pandal festival",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797161/y4tn0pcsp9qhrfu8ukfv.jpg"
   },
@@ -221,6 +269,8 @@
     "emoji": "🔥",
     "suggestion": "Lohri bonfire festival sale",
     "message": "Happy Lohri! Celebrate with warm festive deals. 🔥",
+    "greeting": "Happy Lohri",
+    "wish": "May the warmth of Lohri bring joy and good luck to your family.",
     "searchTerm": "lohri bonfire celebration",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797163/xdmkbu4rqagarvyf01kd.jpg"
   },
@@ -230,6 +280,8 @@
     "emoji": "🙏",
     "suggestion": "Guru Nanak Jayanti notification",
     "message": "Happy Guru Nanak Jayanti! Celebrate with our special festive offers. 🙏",
+    "greeting": "Happy Gurpurab",
+    "wish": "May Guru Nanak Dev Ji's teachings bring peace and light to your life.",
     "searchTerm": "guru nanak jayanti gurudwara",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797165/c97fdkeszhuh7431xp10.jpg"
   },
@@ -239,6 +291,8 @@
     "emoji": "🐐",
     "suggestion": "Eid ul-Adha special offers",
     "message": "Eid Mubarak! Celebrate Bakrid with our special collection and offers. 🐐",
+    "greeting": "Eid Mubarak",
+    "wish": "Wishing you and your family peace and blessings this Eid ul-Adha.",
     "searchTerm": "eid al adha celebration",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797167/fxevfpwgmp3ttnhfrjag.jpg"
   },
@@ -248,6 +302,9 @@
     "emoji": "🕌",
     "suggestion": "Muharram notification",
     "message": "Muharram Mubarak. Explore our thoughtful collection this season. 🕌",
+    "greeting": "Muharram",
+    "wish": "Wishing you and your family peace, patience and strength.",
+    "quiet": true,
     "searchTerm": "muharram islamic new year",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797170/o40ouswvnmoqemdplvhs.jpg"
   },
@@ -257,6 +314,9 @@
     "emoji": "✝️",
     "suggestion": "Good Friday notification",
     "message": "Good Friday blessings. Explore our special seasonal collection. ✝️",
+    "greeting": "Good Friday",
+    "wish": "Wishing you and your family peace, faith and hope on this holy day.",
+    "quiet": true,
     "searchTerm": "good friday church cross",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797172/papwwzne8ljinzz6bsba.jpg"
   },
@@ -266,6 +326,8 @@
     "emoji": "🐣",
     "suggestion": "Easter sale — festive offers",
     "message": "Happy Easter! Celebrate with our special spring collection and deals. 🐣",
+    "greeting": "Happy Easter",
+    "wish": "Wishing you and your family new hope, joy and peace this Easter.",
     "searchTerm": "easter eggs spring celebration",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797174/yrgajnwskwxd3movwp5z.jpg"
   },
@@ -275,6 +337,8 @@
     "emoji": "💝",
     "suggestion": "Valentine's Day sale notification",
     "message": "Happy Valentine's Day! Find the perfect gift for your loved one. 💝",
+    "greeting": "Happy Valentine's Day",
+    "wish": "Wishing you a day full of love with the people who matter most.",
     "searchTerm": "valentines day gift romance",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797176/k3feozivl8dl1t7ppthg.jpg"
   },
@@ -284,6 +348,8 @@
     "emoji": "💐",
     "suggestion": "Mother's Day gifting notification",
     "message": "Happy Mother's Day! Find the perfect gift to celebrate Mom. 💐",
+    "greeting": "Happy Mother's Day",
+    "wish": "To every mother: thank you for your love and care. Have a lovely day.",
     "searchTerm": "mothers day flowers gift",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797178/xts7wthyutqopqaabxbd.jpg"
   },
@@ -293,6 +359,8 @@
     "emoji": "👔",
     "suggestion": "Father's Day gifting notification",
     "message": "Happy Father's Day! Find the perfect gift to celebrate Dad. 👔",
+    "greeting": "Happy Father's Day",
+    "wish": "To every father: thank you for your love and support. Have a great day.",
     "searchTerm": "fathers day gift celebration",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797182/ma4qy7dbda8dvovufzwx.jpg"
   },
@@ -302,6 +370,8 @@
     "emoji": "🤝",
     "suggestion": "Friendship Day gifting notification",
     "message": "Happy Friendship Day! Find the perfect gift for your best friend. 🤝",
+    "greeting": "Happy Friendship Day",
+    "wish": "Here's to friends who make every day better. Have a wonderful day.",
     "searchTerm": "friendship day gift celebration",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797184/f3sesbauw1yeb5ut798s.jpg"
   },
@@ -311,6 +381,8 @@
     "emoji": "🎈",
     "suggestion": "Children's Day sale notification",
     "message": "Happy Children's Day! Special deals on gifts for the little ones. 🎈",
+    "greeting": "Happy Children's Day",
+    "wish": "Wishing every child a day full of smiles, play and big dreams.",
     "searchTerm": "childrens day balloons celebration",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797186/luygup3vempztbmdpu5h.jpg"
   },
@@ -320,6 +392,9 @@
     "emoji": "🕊️",
     "suggestion": "Gandhi Jayanti notification",
     "message": "Remembering Mahatma Gandhi. Explore our thoughtful collection today. 🕊️",
+    "greeting": "Remembering Gandhi Ji",
+    "wish": "Let us remember Bapu today and walk the path of truth and peace.",
+    "quiet": true,
     "searchTerm": "gandhi jayanti peace",
     "imageUrl": "https://res.cloudinary.com/y0kktn9f/image/upload/v1789797188/ytmidkcp8tju6bzsohat.jpg"
   }
