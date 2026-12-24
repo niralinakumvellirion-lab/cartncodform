@@ -37,6 +37,7 @@ async function load({ config = CFG, design = 'false', reply = {}, image = '' } =
   global.fetch = jest.fn((url, opts) => {
     const u = String(url);
     if (u.includes('/game/config')) return Promise.resolve({ ok: true, json: () => Promise.resolve(config) });
+    if (u === '/cart.js') return Promise.resolve({ ok: true, json: () => Promise.resolve(replies.cart || { item_count: 0, discount_codes: [] }) });
     if (u.includes('/discount/')) { calls.push({ path: '/discount', url: u, opts }); return Promise.resolve({ ok: replies['/discount'] !== false }); }
     const key = Object.keys(replies).find((k) => u.includes(`/game${k}?`));
     calls.push({ path: key, body: JSON.parse(opts.body), url: u });
@@ -487,6 +488,19 @@ describe('auto-apply (phase 99)', () => {
     expect(card().textContent).toContain('Added to your cart');
     expect(btn('Go to cart')).toBeTruthy();
     expect(card().querySelector('.ccf-pw-code').style.display).toBe('none'); // no code shown when it is in the cart
+  });
+
+  test('phase 168: the cart already has an offer the code cannot join: says so and shows the code', async () => {
+    await toCode({ cart: { item_count: 3, discount_codes: [{ code: 'play-abcd2345', applicable: false }] } });
+    expect(card().textContent).toContain('Your cart already has another offer, and only one can be used');
+    expect(card().textContent).not.toContain('Added to your cart');
+    expect(card().querySelector('.ccf-pw-code').style.display).toBe('');
+    expect(btn('Go to cart')).toBeTruthy();
+  });
+
+  test('phase 168: an empty cart is not a refusal', async () => {
+    await toCode({ cart: { item_count: 0, discount_codes: [{ code: 'PLAY-ABCD2345', applicable: false }] } });
+    expect(card().textContent).toContain('Added to your cart');
   });
 
   test('if adding fails, the Apply button stays', async () => {

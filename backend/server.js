@@ -1150,34 +1150,11 @@ async function processFestivalQueue() {
 const {
   resolveTz: _bday_resolveTz,
   zonedParts: _bday_zonedParts,
-  zonedTimeToUtc: _bday_zonedTimeToUtc,
   resolveQuietWindow: _bday_resolveQuietWindow,
-  isQuietHour: _bday_isQuietHour,
 } = require('./utils/timezone');
+const { birthdayRunAt, createBirthdayJob } = require('./services/birthdayOffer');
 const DiscountConfig = require('./models/DiscountConfig');
 const { generateDiscount } = require('./routes/discounts');
-
-function _bdayRunAt(tz, quietStart, quietEnd) {
-  const resolved = _bday_resolveTz(tz);
-  const now = new Date();
-  const cur = _bday_zonedParts(now, resolved);
-  const TARGET = 9; // 9 am store-local
-  let h = TARGET;
-  if (_bday_isQuietHour(h, quietStart, quietEnd)) {
-    for (let i = 1; i <= 24; i++) {
-      const next = (TARGET + i) % 24;
-      if (!_bday_isQuietHour(next, quietStart, quietEnd)) { h = next; break; }
-    }
-  }
-  let runAt = _bday_zonedTimeToUtc(cur.y, cur.mo, cur.d, h, 0, resolved);
-  if (runAt.getTime() <= now.getTime()) {
-    const tomorrow = new Date(Date.UTC(cur.y, cur.mo - 1, cur.d + 1));
-    runAt = _bday_zonedTimeToUtc(
-      tomorrow.getUTCFullYear(), tomorrow.getUTCMonth() + 1, tomorrow.getUTCDate(), h, 0, resolved
-    );
-  }
-  return runAt;
-}
 
 async function runBirthdaySweepForShop(shopDomain, storeDoc) {
   try {
@@ -1220,31 +1197,13 @@ async function runBirthdaySweepForShop(shopDomain, storeDoc) {
     if (!profiles.length) return;
 
     const { start: quietStart, end: quietEnd } = _bday_resolveQuietWindow(storeDoc && storeDoc.quietHours);
-    const runAt = _bdayRunAt(tz, quietStart, quietEnd);
+    const runAt = birthdayRunAt(tz, quietStart, quietEnd);
 
     let scheduled = 0;
     for (const p of profiles) {
-      // Channel: prefer email (birthday is personal), fall back to push
-      const hasEmail = !!(p.channels && p.channels.email && p.channels.email.address);
-      const hasPush = !!(p.channels && p.channels.push && p.channels.push.subscribed);
-      const channel = hasEmail ? 'email' : (hasPush ? 'push' : null);
-      if (!channel) continue;
-
       try {
-        await ScheduledJob.create({
-          shopDomain: shop,
-          profileId: p._id,
-          signalType: 'birthday',
-          channel,
-          reason: 'birthday sweep',
-          payload: { title: '', body: '' },
-          status: 'pending',
-          runAt,
-          origin: 'automated',
-        });
-        scheduled += 1;
+        if (await createBirthdayJob(shop, p, runAt)) scheduled += 1;
       } catch (err) {
-        if (err && err.code === 11000) continue; // already pending — idempotent
         console.error('[birthday-sweep] create job error:', err.message);
       }
     }

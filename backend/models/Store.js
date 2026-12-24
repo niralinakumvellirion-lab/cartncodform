@@ -34,6 +34,7 @@ const storeSchema = new mongoose.Schema({
     reviews: { type: Date, default: null },
     reelsHome: { type: Date, default: null },
     reelsProduct: { type: Date, default: null },
+    game: { type: Date, default: null },
   },
   // Phase 140: the seller switched the COD form off (button hidden, form and orders refused).
   codFormOff: { type: Boolean, default: false },

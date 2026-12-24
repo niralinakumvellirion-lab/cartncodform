@@ -78,6 +78,10 @@ describe('widgets seen on the store', () => {
     expect(widgetSeenAt(s, 'reviews')).toEqual(new Date(+t + 2 * 3600000));
     expect(widgetSeenAt(s, 'size')).toBeNull();
   });
+  it('knows the game too (phase 168)', async () => {
+    expect(await markWidgetSeen(SHOP, 'game')).toBe(true);
+    expect(widgetSeenAt(await Store.findOne({ shopDomain: SHOP }), 'game')).toBeInstanceOf(Date);
+  });
   it('ignores an unknown block or shop', async () => {
     expect(await markWidgetSeen(SHOP, 'accessToken')).toBe(false);
     expect(await markWidgetSeen('evil.com', 'size')).toBe(false);

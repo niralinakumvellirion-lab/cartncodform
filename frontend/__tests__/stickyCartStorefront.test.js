@@ -145,3 +145,34 @@ test('the offer box replaces the theme button: the bar follows the new one', asy
   await new Promise((r) => setTimeout(r, 20));
   expect(bar().classList.contains('is-on')).toBe(true);
 });
+
+// Found on the new store: the theme's fixed header covered the button, and the bar still counted it as on screen.
+test('a button under the theme header counts as scrolled away', async () => {
+  let options;
+  await boot(SETTINGS);
+  window.IntersectionObserver = function (cb, o) { ioCallback = cb; options = o; this.observe = () => {}; this.disconnect = () => {}; };
+  const btn = document.querySelector('[name="add"]');
+  const next = btn.cloneNode(true);
+  Object.defineProperty(next, 'offsetParent', { get: () => document.body });
+  btn.replaceWith(next);
+  await new Promise((r) => setTimeout(r, 200));
+  expect(options.rootMargin).toBe('-64px 0px 0px 0px');
+  ioCallback([{ isIntersecting: false, boundingClientRect: { top: 12 } }]);
+  await new Promise((r) => setTimeout(r, 20));
+  expect(bar().classList.contains('is-on')).toBe(true);
+  // Below the screen (not reached yet) is not "scrolled away".
+  ioCallback([{ isIntersecting: false, boundingClientRect: { top: 1400 } }]);
+  expect(bar().classList.contains('is-on')).toBe(false);
+});
+
+// Shopify's own bar for logged-in owners covered ours, so a seller checking the shop never saw it.
+test('sits above the bar Shopify shows to the store owner', async () => {
+  await boot(SETTINGS);
+  expect(bar().style.bottom).toBe('');
+  const own = document.createElement('div');
+  own.id = 'PBarNextFrameWrapper';
+  Object.defineProperty(own, 'offsetHeight', { get: () => 68 });
+  document.body.appendChild(own);
+  await new Promise((r) => setTimeout(r, 200));
+  expect(bar().style.bottom).toBe('68px');
+});

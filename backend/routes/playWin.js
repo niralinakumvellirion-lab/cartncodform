@@ -2,6 +2,7 @@ const express = require('express');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
 const { planOf, offeredPlan } = require('../utils/plans');
 const { managedPricingUrl } = require('../utils/billing');
+const { widgetSeenAt } = require('../utils/widgetSeen');
 const { getSettings, saveSettings, sanitizeSettings, gameAllowed, gameStats, gameReport, ITEMS, MAX_SCORE, PERCENT_MAX } = require('../utils/playWin');
 
 const router = express.Router();
@@ -16,10 +17,11 @@ async function payload(store) {
     upgradePlanName: offeredPlan().name,
     upgradeUrl: managedPricingUrl(store.shopDomain),
     limits: { items: ITEMS, maxScore: MAX_SCORE, maxPercent: PERCENT_MAX },
+    seenAt: widgetSeenAt(store, 'game'),
   };
 }
 
-/** GET /api/play-win/:shopDomain -> { settings, stats, allowed, planName, upgradePlanName, upgradeUrl, limits } */
+/** GET /api/play-win/:shopDomain -> { settings, stats, allowed, planName, upgradePlanName, upgradeUrl, limits, seenAt } */
 router.get('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
   try {
     return res.json(await payload(req.store));
