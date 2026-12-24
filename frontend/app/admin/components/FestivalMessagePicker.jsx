@@ -1,5 +1,6 @@
 'use client';
 import InlineStyle from '../../components/InlineStyle';
+import LineIcon from './LineIcon'; // has an icon for each kind's key
 
 /**
  * Phase 161: "What do you want to send?" in the festival message popup.
@@ -7,12 +8,12 @@ import InlineStyle from '../../components/InlineStyle';
  * utils/festivalMessages.js); a festival of mourning or remembrance only has wishes.
  */
 export const KINDS = [
-  { key: 'wishes', icon: '🙏', label: 'Best wishes', help: 'Only a greeting. No offer.' },
-  { key: 'offer', icon: '🏷️', label: 'Special offer', help: 'Tell shoppers about a sale.' },
-  { key: 'gifts', icon: '🎁', label: 'Gift ideas', help: 'Help them find a gift.' },
-  { key: 'collection', icon: '✨', label: 'New collection', help: 'Show your festival products.' },
-  { key: 'thanks', icon: '💛', label: 'Thank you', help: 'Thank your customers.' },
-  { key: 'own', icon: '✏️', label: 'Write my own', help: 'Start with an empty message.' },
+  { key: 'wishes', label: 'Best wishes', help: 'Only a greeting. No offer.' },
+  { key: 'offer', label: 'Special offer', help: 'Tell shoppers about a sale.' },
+  { key: 'gifts', label: 'Gift ideas', help: 'Help them find a gift.' },
+  { key: 'collection', label: 'New collection', help: 'Show new products.' },
+  { key: 'thanks', label: 'Thank you', help: 'Thank your customers.' },
+  { key: 'own', label: 'Write my own', help: 'Start from empty.' },
 ];
 
 function wordsOf(f) {
@@ -51,7 +52,7 @@ export default function FestivalMessagePicker({ festival, kind, onKind, offer, c
         {kindsFor(festival).map((k) => (
           <label key={k.key} className={`fmk-card${kind === k.key ? ' is-on' : ''}`}>
             <input type="radio" name="festival-kind" checked={kind === k.key} onChange={() => onKind(k.key)} />
-            <span className="fmk-icon" aria-hidden="true">{k.icon}</span>
+            <span className="fmk-icon"><LineIcon name={k.key} size={18} /></span>
             <span className="fmk-copy"><b>{k.label}</b><small>{k.help}</small></span>
           </label>
         ))}
@@ -81,7 +82,8 @@ const CSS = `
 .fmk-card.is-on{border-color:#303030;box-shadow:inset 0 0 0 1px #303030;background:#F7F7F7}
 .fmk-card input{position:absolute;opacity:0;width:1px;height:1px}
 .fmk-card:focus-within{outline:2px solid #005BD3;outline-offset:1px}
-.fmk-icon{font-size:18px;line-height:1;flex-shrink:0}
+.fmk-icon{width:34px;height:34px;border-radius:8px;background:#F1F1F1;color:#4A4A4A;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .15s,color .15s}
+.fmk-card.is-on .fmk-icon{background:#303030;color:#fff}
 .fmk-copy{min-width:0}
 .fmk-copy b{display:block;font-size:13px;line-height:18px;font-weight:600;color:#303030}
 .fmk-copy small{display:block;font-size:12px;line-height:16px;color:#616161}

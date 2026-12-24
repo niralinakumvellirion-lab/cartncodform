@@ -126,12 +126,32 @@ describe('first visit', () => {
     expect(window.open.mock.calls[0][0]).toContain('context=apps');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'I pressed Save' })); });
     expect(apiSend).toHaveBeenCalledWith(`/api/onboarding/${SHOP}/steps/embed`, 'PUT', { done: true });
-    expect(screen.getByText('3 of 3 done')).toBeInTheDocument();
-    expect(screen.getByText(/^Everything is ready/)).toBeInTheDocument();
+    // The last step opens the normal Dashboard right away.
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
+    expect(screen.queryByText('Set up your store')).toBeNull();
+  });
+
+  test('setup finished earlier, nothing sent yet → the normal Dashboard, at zero', async () => {
+    await open({ home: NEW({ setupDone: true }) });
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
+    expect(screen.queryByText('Welcome to ShopiReachBoost')).toBeNull();
+    expect(screen.getByRole('button', { name: /Messages sent/ })).toHaveTextContent('0');
+    expect(screen.getByText(/^No messages went out in December yet/)).toBeInTheDocument();
+  });
+
+  test('first feature switched on: opens only after it is saved; a failed save stays here', async () => {
+    const off = { cart: false, popup: false, cod: { on: false, seen: false } };
+    await open({ home: NEW({ starters: off }) });
+    const popup = await screen.findByRole('switch', { name: 'Welcome popup' });
+    apiSend.mockRejectedValueOnce(new Error('down'));
+    await act(async () => { fireEvent.click(popup); });
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not save');
+    await act(async () => { fireEvent.click(popup); });
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
   });
 
   test('switches show the real state and save; the cart reminder keeps its send time', async () => {
-    await open({ home: NEW() });
+    await open({ home: NEW(), embed: false });
     const cart = await screen.findByRole('switch', { name: 'Cart reminders' });
     expect(cart).toHaveAttribute('aria-checked', 'true');
     await act(async () => { fireEvent.click(cart); });
@@ -142,17 +162,17 @@ describe('first visit', () => {
   });
 
   test('COD form not on the store yet → Set up, not a switch; live → a switch', async () => {
-    const { unmount } = await open({ home: NEW() });
+    const { unmount } = await open({ home: NEW(), embed: false });
     fireEvent.click(await screen.findByRole('link', { name: 'Set up the cash on delivery form' }));
     expect(push).toHaveBeenCalledWith(`/admin/cod?shop=${SHOP}&host=abc`);
     unmount();
-    await open({ home: NEW({ starters: { cart: true, popup: true, cod: { on: true, seen: true } } }) });
+    await open({ home: NEW({ starters: { cart: true, popup: true, cod: { on: true, seen: true } } }), embed: false });
     await act(async () => { fireEvent.click(await screen.findByRole('switch', { name: 'Cash on delivery form' })); });
     expect(apiSend).toHaveBeenCalledWith(`/api/cod/${SHOP}/switch`, 'PUT', { on: false });
   });
 
   test('a failed save puts the switch back and says so', async () => {
-    await open({ home: NEW() });
+    await open({ home: NEW(), embed: false });
     const popup = await screen.findByRole('switch', { name: 'Welcome popup' });
     apiSend.mockRejectedValue(new Error('down'));
     await act(async () => { fireEvent.click(popup); });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import useEmbedSetup from '../components/useEmbedSetup';
 import OnOffSwitch from '../components/OnOffSwitch';
@@ -43,24 +43,32 @@ function Step({ n, state, title, children }) {
   );
 }
 
-/** The Dashboard of a store that has not sent or sold anything yet: what to do, what shoppers get, first features. */
-export default function FirstVisit({ shop, starters, link, results }) {
+/**
+ * The Dashboard until the setup steps are done: what to do, what shoppers get, first features.
+ * onDone: every step is done and saved, so the normal Dashboard can open.
+ */
+export default function FirstVisit({ shop, starters, link, results, onDone }) {
   const embed = useEmbedSetup(shop);
   const [on, setOn] = useState({ cart: starters.cart, popup: starters.popup, cod: starters.cod.on });
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(0);
 
   const flip = (key, next) => {
     setOn((o) => ({ ...o, [key]: next }));
     setError('');
+    setSaving((n) => n + 1);
     saveStarter(shop, key, next).catch(() => {
       setOn((o) => ({ ...o, [key]: !next }));
       setError('Could not save. Please try again.');
-    });
+    }).finally(() => setSaving((n) => n - 1));
   };
 
   const themeDone = embed.done === true;
   const featureDone = on.cart || on.popup || on.cod;
   const left = (themeDone ? 0 : 1) + (featureDone ? 0 : 1);
+  const ready = left === 0 && saving === 0;
+
+  useEffect(() => { if (ready) onDone(); }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>

@@ -95,3 +95,11 @@ it('a day of mourning has no offer; without words from the server only wishes an
   expect(textFor(bare, 'wishes')).toEqual({ title: 'Diwali 🪔', body: 'Warm wishes to you and your family on Diwali.' });
   expect(textFor(withWords('Diwali'), 'offer', { offer: '$& off' }).title).toBe('Diwali offer: $& off');
 });
+
+it('phase 162: every choice has a drawn icon and no emoji in its label', async () => {
+  await open();
+  for (const card of document.querySelectorAll('.fmk-card')) {
+    expect(card.querySelector('svg').childElementCount).toBeGreaterThan(0);
+    expect(card.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
+  }
+});

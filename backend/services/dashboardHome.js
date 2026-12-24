@@ -18,6 +18,7 @@ const Store = require('../models/Store');
 const WhatsAppMessage = require('../models/WhatsAppMessage');
 const { loadEvents } = require('../utils/automationEvents');
 const { moneySummary, monthRange, featureOf } = require('./moneySummary');
+const { onboardingState } = require('../utils/onboarding');
 
 const DAY = 24 * 60 * 60 * 1000;
 const RECENT = 5;
@@ -134,7 +135,7 @@ async function dashboardHome(shop, { month, now = new Date() } = {}) {
     whatsappWaiting(shop),
     ScheduledJob.exists({ shopDomain: shop, status: 'sent' }),
     AttributedEvent.exists({ shopDomain: shop, eventType: 'purchase' }),
-    Store.findOne({ shopDomain: shop }).select('codFormSeenAt codFormOff popup.enabled').lean(),
+    Store.findOne({ shopDomain: shop }).select('codFormSeenAt codFormOff popup.enabled onboarding installedAt').lean(),
     loadEvents(shop),
   ]);
 
@@ -159,6 +160,12 @@ async function dashboardHome(shop, { month, now = new Date() } = {}) {
     byKey.set(f.key, row);
   }
 
+  const starters = {
+    cart: automation.enabled !== false && automation.rows.some((x) => x.key === 'cart_abandon' && x.on),
+    popup: !(store && store.popup && store.popup.enabled === false),
+    cod: { on: !!(store && store.codFormSeenAt && !store.codFormOff), seen: !!(store && store.codFormSeenAt) },
+  };
+
   return {
     month: r.key,
     currency: money.currency,
@@ -175,11 +182,9 @@ async function dashboardHome(shop, { month, now = new Date() } = {}) {
     signals: signals.map((s) => ({ type: s._id, count: s.count })),
     whatsappWaiting: waiting,
     hasActivity: !!(everSent || everSold),
-    starters: {
-      cart: automation.enabled !== false && automation.rows.some((x) => x.key === 'cart_abandon' && x.on),
-      popup: !(store && store.popup && store.popup.enabled === false),
-      cod: { on: !!(store && store.codFormSeenAt && !store.codFormOff), seen: !!(store && store.codFormSeenAt) },
-    },
+    // The setup steps are done (switched on in the theme, one feature on): the normal Dashboard opens, at zero.
+    setupDone: onboardingState(store).steps.embed && (starters.cart || starters.popup || starters.cod.on),
+    starters,
   };
 }
 
