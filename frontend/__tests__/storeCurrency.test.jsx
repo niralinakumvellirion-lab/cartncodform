@@ -94,7 +94,7 @@ describe('Prepaid offer uses the store currency (phase 53)', () => {
     expect(container.textContent).not.toMatch(/₹/);
   });
   it('the prepaid screens have no hard-coded ₹ (only the "not known yet" fallback)', () => {
-    for (const f of ['PrepaidOffer', 'PrepaidLocked', 'PrepaidTour']) {
+    for (const f of ['PrepaidOffer', 'PrepaidPreview', 'PrepaidButtonDesign', 'PrepaidLocked', 'PrepaidTour']) {
       const lines = read(`app/admin/screens/${f}.jsx`).split(/\r?\n/).filter((l) => l.includes('₹') && !/^\s*\/\//.test(l));
       const allowed = lines.filter((l) => /createContext\('₹'\)|return `₹\$\{Math\.round|until known/.test(l));
       expect(lines).toEqual(allowed);

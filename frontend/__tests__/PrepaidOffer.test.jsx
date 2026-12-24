@@ -8,6 +8,7 @@ import { apiGet, apiSend } from '../../../lib/api';
 import PrepaidOffer, { previewAmount, money, explainSaving, hasChanges } from '../app/admin/screens/PrepaidOffer';
 import CodHome from '../app/admin/screens/CodHome';
 import { STEP_MS } from '../app/admin/screens/PrepaidTour';
+import CORE from '../lib/prepaidButton';
 
 jest.mock('../app/admin/screens/CodOrders', () => () => <div>ORDERS LIST</div>);
 
@@ -68,7 +69,7 @@ describe('Prepaid offer screen', () => {
     expect(screen.getByLabelText('Discount (%)')).toHaveValue(5);
   });
 
-  it('only the preview sticks while the page scrolls; the column runs the full height; tips sit under the settings', async () => {
+  it('only the preview sticks while the page scrolls; the column runs the full height; no explanations around the settings', async () => {
     apiGet.mockResolvedValue(reply());
     render(<PrepaidOffer shop={SHOP} />);
     const sticky = await screen.findByTestId('preview-sticky');
@@ -77,8 +78,7 @@ describe('Prepaid offer screen', () => {
     const column = screen.getByRole('complementary', { name: 'Preview' });
     expect(column).toHaveStyle({ alignSelf: 'stretch' });
     expect(column).not.toHaveStyle({ position: 'sticky' });
-    expect(within(column).queryByText('How the code works')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Good to know')).toHaveTextContent('How the code works');
+    expect(screen.queryByText(/How the code works|Prepaid orders are rarely refused/)).not.toBeInTheDocument();
   });
 
   it('a minimum above the sample order hides the offer in the preview and says why', async () => {
@@ -97,15 +97,15 @@ describe('Prepaid offer screen', () => {
     fireEvent.change(screen.getByLabelText('Discount (%)'), { target: { value: '8' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Saved.')).toBeInTheDocument();
-    expect(apiSend).toHaveBeenCalledWith(`/api/prepaid-offer/${SHOP}`, 'PUT', { ...SETTINGS, enabled: true, value: 8 });
+    expect(apiSend).toHaveBeenCalledWith(`/api/prepaid-offer/${SHOP}`, 'PUT', { ...SETTINGS, ...CORE.DEFAULTS, enabled: true, value: 8 });
   });
 
   it('a refused save shows the reason', async () => {
     apiGet.mockResolvedValue(reply());
-    apiSend.mockRejectedValue(new Error('The discount must be a whole number from 1 to 50%.'));
+    apiSend.mockRejectedValue(new Error('The discount must be a whole number from 1 to 90%.'));
     render(<PrepaidOffer shop={SHOP} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('1 to 50%');
+    expect(await screen.findByRole('alert')).toHaveTextContent('1 to 90%');
   });
 
 
@@ -340,15 +340,15 @@ describe('every change shows in the preview before saving', () => {
     apiGet.mockResolvedValue(reply());
     render(<PrepaidOffer shop={SHOP} />);
     const code = await screen.findByLabelText('Button colour code');
-    const button = () => screen.getByTestId('preview-offer').querySelector('s').parentElement;
+    const colour = () => screen.getByTestId('preview-offer').querySelector('.ccf-pp').style.getPropertyValue('--pp-c');
     fireEvent.change(code, { target: { value: '#12' } });
     expect(code).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('Type a full colour code, like #4F46E5.')).toBeInTheDocument();
-    expect(button()).toHaveStyle({ background: '#4F46E5' });
+    expect(screen.getByText('Type a full colour code, like #15803D.')).toBeInTheDocument();
+    expect(colour()).toBe('#4F46E5');
     fireEvent.change(code, { target: { value: '#16A34A' } });
     expect(code).toHaveAttribute('aria-invalid', 'false');
     expect(screen.queryByText(/Type a full colour code/)).not.toBeInTheDocument();
-    expect(button()).toHaveStyle({ background: '#16A34A' });
+    expect(colour()).toBe('#16A34A');
   });
 
   it('"Unsaved changes" shows after an edit and goes after saving; the status follows what is saved', async () => {
@@ -447,6 +447,124 @@ describe('Cash on delivery page (phase 52)', () => {
     expect(pv).toHaveTextContent('Pay in cash when your order arrives.');
     expect(pv).toHaveTextContent('Place order · Pay on delivery');
     expect(pv).not.toHaveTextContent('Cash on Delivery Order');
+  });
+});
+
+describe('button looks, settings and movement (phase 162)', () => {
+  const open = async (over = {}) => {
+    apiGet.mockResolvedValue(reply({ settings: { ...SETTINGS, ...over } }));
+    const view = render(<PrepaidOffer shop={SHOP} />);
+    await screen.findByText('Ready-made looks');
+    const offer = () => screen.getByTestId('preview-offer');
+    return { ...view, offer, btn: () => offer().querySelector('.ccf-pp-btn'), css: () => [...view.container.querySelectorAll('style')].map((x) => x.textContent).join('\n') };
+  };
+  const group = (name) => within(screen.getByRole('radiogroup', { name }));
+
+  it('settings saved before this phase load with today\'s look, and nothing counts as changed', async () => {
+    const { btn } = await open();
+    expect(group('Ready-made looks').getByLabelText('Solid')).toBeChecked();
+    expect(group('Movement').getByLabelText('None')).toBeChecked();
+    expect(group('Position').getByLabelText('At the top of the form')).toBeChecked();
+    expect(btn().className).toBe('ccf-pp-btn ccf-pp-b--solid ccf-pp-s--rounded ccf-pp-z--normal');
+    expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+  });
+
+  it.each(CORE.LOOKS.map((l) => [l.label, l.values]))('look "%s": one tap fills in every setting, and the preview is the store\'s own markup and CSS', async (label, values) => {
+    const { offer, css } = await open({ heading: 'Mine', showBadge: false });
+    fireEvent.click(group('Ready-made looks').getByLabelText(label));
+    expect(group('Ready-made looks').getByLabelText(label)).toBeChecked();
+    expect(screen.getByLabelText('Style')).toHaveValue(values.buttonStyle);
+    expect(screen.getByLabelText('Button colour code')).toHaveValue(values.accentColor);
+    const s = { ...SETTINGS, ...CORE.DEFAULTS, heading: 'Mine', showBadge: false, ...values }; // words and badge stay
+    const box = document.createElement('div');
+    box.innerHTML = CORE.html(s, CORE.texts(s, { saving: '₹49.95', now: '₹949.05', was: '₹999' }), { preview: true });
+    expect(offer().innerHTML).toBe(box.innerHTML);
+    expect(css()).toContain(CORE.css(s));
+  });
+
+  it('changing one setting after a look keeps the rest and leaves no look picked', async () => {
+    const { btn } = await open();
+    fireEvent.click(group('Ready-made looks').getByLabelText('Glow'));
+    fireEvent.click(group('Shape').getByLabelText('Square'));
+    expect(btn().className).toContain('ccf-pp-b--glow ccf-pp-s--square');
+    expect(screen.getByRole('radiogroup', { name: 'Ready-made looks' }).querySelector('input:checked')).toBeNull();
+  });
+
+  it('the preview shows the movement; None stops it and hides "Repeat every"', async () => {
+    const { btn, css } = await open();
+    expect(screen.queryByText(/Repeat every/)).not.toBeInTheDocument();
+    fireEvent.click(group('Movement').getByLabelText('Heartbeat'));
+    expect(btn().className).toContain('ccf-pp-fx--heartbeat');
+    fireEvent.change(screen.getByLabelText(/Repeat every 6 seconds/), { target: { value: '12' } });
+    expect(css()).toContain('ccf-pp-heartbeat 12s');
+    fireEvent.click(group('Movement').getByLabelText('None'));
+    expect(btn().className).not.toContain('ccf-pp-fx');
+    expect(screen.queryByText(/Repeat every/)).not.toBeInTheDocument();
+  });
+
+  it('second colour only where it is used; Auto brings the automatic colour back', async () => {
+    await open();
+    expect(screen.queryByLabelText('Second colour code')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Style'), { target: { value: 'gradient' } });
+    fireEvent.change(screen.getByLabelText('Second colour code'), { target: { value: '#db2777' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Second colour: automatic' }));
+    expect(screen.getByLabelText('Second colour code')).toHaveValue('');
+    expect(screen.getByLabelText('Text colour code')).toHaveAttribute('aria-invalid', 'false'); // empty = automatic
+  });
+
+  it('text: "Add saving" puts the real amount in; the price and the badge can be hidden', async () => {
+    const { offer } = await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Add saving to the button text' }));
+    expect(screen.getByLabelText('Button text')).toHaveValue('Pay online, save {saving}');
+    expect(offer()).toHaveTextContent('Pay online, save ₹49.95 · ₹949.05');
+    expect(screen.queryByRole('button', { name: 'Add saving to the button text' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Price on the button'));
+    fireEvent.click(screen.getByLabelText('Savings badge'));
+    expect(offer().querySelector('.ccf-pp-btn')).toHaveTextContent('Pay online, save ₹49.95');
+    expect(offer()).not.toHaveTextContent('₹949.05');
+    expect(offer().querySelector('.ccf-pp-badge')).toBeNull();
+    expect(screen.queryByLabelText('Badge text')).not.toBeInTheDocument();
+  });
+
+  it('"Button only" takes the card away in the preview and its Heading field; a look keeps the choice', async () => {
+    const { offer, btn } = await open();
+    fireEvent.click(screen.getByLabelText('Button only'));
+    expect(offer().querySelector('.ccf-pp')).toHaveClass('ccf-pp--bare');
+    expect(offer()).not.toHaveTextContent(/Pay online and save|Pay now by UPI|Secure checkout/);
+    expect(btn()).toHaveTextContent('Pay online · ₹949.05');
+    expect(btn().querySelector('.ccf-pp-badge')).toHaveTextContent('Save ₹49.95');
+    expect(screen.queryByLabelText('Heading')).not.toBeInTheDocument();
+    fireEvent.click(group('Ready-made looks').getByLabelText('Glow'));
+    expect(screen.getByLabelText('Button only')).toBeChecked();
+    fireEvent.click(screen.getByLabelText('Card with button'));
+    expect(offer()).toHaveTextContent('Pay online and save');
+  });
+
+  it('position: the preview puts the offer just above Place order', async () => {
+    await open();
+    const after = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(screen.getByTestId('preview-offer'), screen.getByText('Delivery details'))).toBe(true);
+    fireEvent.click(group('Position').getByLabelText('Just above Place order'));
+    expect(after(screen.getByText('Delivery details'), screen.getByTestId('preview-offer'))).toBe(true);
+    expect(after(screen.getByTestId('preview-offer'), screen.getByText('Place order · Pay on delivery'))).toBe(true);
+  });
+
+  it('typed text can not become HTML in the preview', async () => {
+    const { offer } = await open();
+    fireEvent.change(screen.getByLabelText('Heading'), { target: { value: '<img src=x onerror=alert(1)>' } });
+    expect(offer().querySelector('img')).toBeNull();
+    expect(offer()).toHaveTextContent('<img src=x onerror=alert(1)>');
+  });
+
+  it('Save sends what was picked', async () => {
+    await open();
+    apiSend.mockResolvedValue(reply());
+    fireEvent.click(group('Ready-made looks').getByLabelText('Dark shine'));
+    fireEvent.click(group('Position').getByLabelText('Just above Place order'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved.');
+    const look = CORE.LOOKS.find((l) => l.id === 'dark').values;
+    expect(apiSend).toHaveBeenCalledWith(`/api/prepaid-offer/${SHOP}`, 'PUT', { ...SETTINGS, ...CORE.DEFAULTS, ...look, position: 'bottom' });
   });
 });
 
