@@ -671,8 +671,8 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
             <VerifyNumber shop={shop} verify={verify} onDone={reload} />
           ) : (
             <p className="wa-p">
-              Log in with Facebook, pick or create your WhatsApp Business account and verify your number with a code.
-              Messages then go out from your number, and Meta bills you for them: add a payment method in WhatsApp Manager
+              Log in with Facebook and choose your number. A number on the WhatsApp Business app stays on your phone. On
+              normal WhatsApp? Move the number to the WhatsApp Business app first. Add a payment method in WhatsApp Manager
               when Meta asks.
             </p>
           )}

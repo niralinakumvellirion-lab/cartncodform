@@ -367,6 +367,19 @@ async function sendCode(shop, account, accessToken) {
 }
 
 /**
+ * Phase 176: a number its old store has disconnected can move to another store. Frees it there and returns
+ * the PIN we registered it with (Meta refuses a different one), or null. Only called once Meta has shown
+ * that this seller's sign-in has the number.
+ */
+async function freeDisconnectedNumber(shop, phoneNumberId) {
+  const old = await WhatsAppAccount.findOneAndUpdate(
+    { phoneNumberId, shopDomain: { $ne: shop }, status: 'disconnected' },
+    { $set: { phoneNumberId: null, registrationPinEnc: null, updatedAt: new Date() } }
+  ).select('registrationPinEnc').lean();
+  return old && old.registrationPinEnc ? decryptSecret(old.registrationPinEnc) : null;
+}
+
+/**
  * Save a checked connection for the shop (both connect routes). The routes refuse a number another
  * store has before touching Meta; the unique index catches a race. Returns { ok: true } or { status, error }.
  */
@@ -603,6 +616,7 @@ router.post('/:shopDomain/connect-token', ...guard, requireTestShop, async (req,
   }
 
   try {
+    await freeDisconnectedNumber(shop, phoneNumberId);
     if (await WhatsAppAccount.exists({ phoneNumberId, shopDomain: { $ne: shop } })) {
       return res.status(409).json({ error: 'This WhatsApp number is already connected to another store.' });
     }
@@ -746,6 +760,7 @@ router.post('/:shopDomain/connect-embedded', ...guard, requireAvailable, async (
   if (!info) return res.status(400).json({ error: 'That number is not in the WhatsApp Business Account you picked.' });
 
   try {
+    const movedPin = await freeDisconnectedNumber(shop, phoneNumberId);
     if (await WhatsAppAccount.exists({ phoneNumberId, shopDomain: { $ne: shop } })) {
       return res.status(409).json({ error: 'This WhatsApp number is already connected to another store.' });
     }
@@ -753,9 +768,10 @@ router.post('/:shopDomain/connect-embedded', ...guard, requireAvailable, async (
     // The popup's message does not always come (W4 notes): Meta's own answer about the number decides too.
     if (!businessApp) businessApp = await isOnBusinessApp(shop, phoneNumberId, accessToken);
 
-    // Register the number for the Cloud API. A reconnect reuses the PIN we set the first time.
+    // Register the number for the Cloud API. A reconnect, or a number moved from another store, reuses the
+    // PIN we set the first time.
     const samePin = prev && prev.phoneNumberId === phoneNumberId && prev.registrationPinEnc
-      ? decryptSecret(prev.registrationPinEnc) : null;
+      ? decryptSecret(prev.registrationPinEnc) : movedPin;
     const pin = /^\d{6}$/.test(String(samePin || '')) ? samePin : newPin();
     // Phase W4c: Meta's popup does not always verify the number. Unverified: text a code instead of
     // registering (Meta refuses that), and register once the seller types the code in.
