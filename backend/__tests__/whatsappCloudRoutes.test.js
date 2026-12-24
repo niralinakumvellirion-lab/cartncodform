@@ -488,6 +488,13 @@ describe('POST connect-token', () => {
     expect(r.status).toBe(409);
     expect(await WhatsAppAccount.countDocuments({ shopDomain: SHOP })).toBe(0);
   });
+
+  test('phase 176: a number its old store disconnected moves here', async () => {
+    await WhatsAppAccount.create({ shopDomain: OTHER, wabaId: WABA, phoneNumberId: PNID, status: 'disconnected' });
+    expect((await call('POST', `${SHOP}/connect-token`, body)).json).toMatchObject({ connected: true });
+    expect((await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean()).phoneNumberId).toBe(PNID);
+    expect((await WhatsAppAccount.findOne({ shopDomain: OTHER }).lean()).phoneNumberId).toBeNull();
+  });
 });
 
 describe('POST connect-embedded (phase W4)', () => {
@@ -548,6 +555,34 @@ describe('POST connect-embedded (phase W4)', () => {
     expect(status.json.account).toMatchObject({ status: 'connected', connectedVia: 'embedded_signup', tokenExpiresAt: ENDS.toISOString() });
     expect(status.text).not.toContain('registrationPinEnc');
     expect(status.text).not.toContain(pin);
+  });
+
+  test('phase 176: a number its old store disconnected moves here with the PIN Meta knows', async () => {
+    setUpMeta();
+    await WhatsAppAccount.create({
+      shopDomain: OTHER, wabaId: WABA, phoneNumberId: PNID, status: 'disconnected', registrationPinEnc: encryptSecret('135790'),
+    });
+    const r = await call('POST', `${SHOP}/connect-embedded`, body);
+    expect(r.json).toMatchObject({ connected: true });
+    expect(r.text).not.toContain('135790');
+    expect(registerPhone).toHaveBeenCalledWith({ phoneNumberId: PNID, accessToken: TOKEN, pin: '135790' });
+    const old = await WhatsAppAccount.findOne({ shopDomain: OTHER }).lean();
+    expect(old.phoneNumberId).toBeNull();
+    expect(old.registrationPinEnc).toBeNull();
+    const now = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
+    expect(now.phoneNumberId).toBe(PNID);
+    expect(decryptSecret(now.registrationPinEnc)).toBe('135790');
+  });
+
+  test('phase 176: a number another store still uses, in any state, is not taken from it', async () => {
+    setUpMeta();
+    for (const status of ['connected', 'in_review', 'needs_code', 'error']) {
+      await WhatsAppAccount.deleteMany({});
+      await WhatsAppAccount.create({ shopDomain: OTHER, wabaId: WABA, phoneNumberId: PNID, status });
+      expect((await call('POST', `${SHOP}/connect-embedded`, body)).status).toBe(409);
+      expect((await WhatsAppAccount.findOne({ shopDomain: OTHER }).lean()).phoneNumberId).toBe(PNID);
+    }
+    expect(registerPhone).not.toHaveBeenCalled();
   });
 
   test('a reconnect of the same number registers it again with the same PIN', async () => {
