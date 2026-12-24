@@ -83,6 +83,9 @@ const offerSchema = new mongoose.Schema({
     },
     // Phase 89: the tier box has its own Add to cart button and hides the theme's Add to cart, quantity and Buy it now.
     ownButton: { type: Boolean, default: true },
+    // Phase 167: true = only for shoppers who filled in the popup, false = for everyone. No default on
+    // purpose: an offer without it is older than the choice (utils/tiersNeedDetails.js).
+    needsDetails: { type: Boolean },
     // Phase 87, discountType 'bxgy': which products the shopper may pick for free.
     freeItems: {
       mode: { type: String, default: 'any', enum: ['any', 'products'] },

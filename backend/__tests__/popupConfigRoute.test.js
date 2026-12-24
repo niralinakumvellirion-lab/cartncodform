@@ -19,6 +19,7 @@ jest.mock('../middleware/requireOwner', () => ({
 }));
 jest.mock('../services/analyticsService', () => ({}));
 jest.mock('../services/aiService', () => ({}));
+jest.mock('../services/offerSync', () => ({ syncOffers: jest.fn(() => Promise.resolve({ synced: true })) }));
 
 const Store = require('../models/Store');
 const profilesRouter = require('../routes/profiles');
@@ -51,6 +52,19 @@ async function run(body) {
 beforeEach(() => {
   jest.clearAllMocks();
   Store.updateOne.mockResolvedValue({});
+});
+
+// Phase 167: an offer can wait for the popup, so the popup design decides what the checkout discount does.
+test('changing the popup design or its on/off syncs the offer discounts; other settings do not', async () => {
+  const { syncOffers } = require('../services/offerSync');
+  await run({ styleId: 'offer_clean' });
+  expect(syncOffers).toHaveBeenCalledWith(SHOP);
+  await run({ mobileStyleOverride: true });
+  await run({ enabled: false });
+  expect(syncOffers).toHaveBeenCalledTimes(3);
+  await run({ layout: 'split' });
+  expect(Store.updateOne).toHaveBeenLastCalledWith({ shopDomain: SHOP }, { $set: { 'popup.layout': 'split' } });
+  expect(syncOffers).toHaveBeenCalledTimes(3);
 });
 
 test('valid styleId is set on popup.styleId', async () => {

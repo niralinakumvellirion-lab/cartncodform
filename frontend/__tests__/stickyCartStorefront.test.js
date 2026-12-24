@@ -41,7 +41,7 @@ async function boot(settings, enabled = true) {
     <div id="ccf-sticky-root" data-shop="demo.myshopify.com" data-handle="kurta" hidden></div>`;
   submitClicks = [];
   const btn = document.querySelector('[name="add"]');
-  Object.defineProperty(btn, 'offsetParent', { get: () => document.body });
+  Object.defineProperty(btn, 'offsetParent', { get: () => document.body, configurable: true });
   btn.addEventListener('click', (e) => {
     e.preventDefault();
     const f = btn.form;
@@ -123,4 +123,25 @@ test('buy now: adds straight to the cart, not through the theme button', async (
 test('phones only: nothing on a computer', async () => {
   await boot({ ...SETTINGS, devices: 'mobile' });
   expect(bar()).toBeNull();
+});
+
+// Found on a new store: the quantity offer box draws after the bar has started, hides the theme's button and
+// brings its own. The bar kept watching the hidden one and never showed.
+test('the offer box replaces the theme button: the bar follows the new one', async () => {
+  await boot(SETTINGS);
+  const watching = []; // the scripts of earlier tests still listen too, so keep them all
+  window.IntersectionObserver = function (cb) { this.observe = (el) => watching.push({ el, cb }); this.disconnect = () => {}; };
+  Object.defineProperty(document.querySelector('[name="add"]'), 'offsetParent', { get: () => null, configurable: true });
+  const cta = document.createElement('button');
+  cta.className = 'ccf-qt-cta';
+  Object.defineProperty(cta, 'offsetParent', { get: () => document.body });
+  document.querySelector('main').appendChild(cta);
+  await new Promise((r) => setTimeout(r, 200));
+  expect(watching.length).toBeGreaterThan(0);
+  watching.forEach(({ el, cb }) => {
+    expect(el).toBe(cta);
+    cb([{ isIntersecting: false, boundingClientRect: { top: -40 } }]);
+  });
+  await new Promise((r) => setTimeout(r, 20));
+  expect(bar().classList.contains('is-on')).toBe(true);
 });

@@ -1042,6 +1042,27 @@ describe('Unlock your discount in every tier box', () => {
     const css = Array.from(document.querySelectorAll('style')).map((x) => x.textContent).join('');
     expect(css).toContain('.ccf-qt-view .ccf-qt-card .ccf-qt-lock{pointer-events:auto');
   });
+  // Phase 167: while it is locked the checkout charges the full price, so the box must not promise less.
+  test.each(['cards', 'rows', 'list'])('%s: full price until the details are given, then the offer price', async (layout) => {
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+    localStorage.removeItem('ccf_details');
+    global.fetch = jest.fn().mockResolvedValue({ json: () => Promise.resolve({ variants: [{ id: 123, price: 100000 }] }) });
+    setupDOM(makeConfig({ needsDetails: true, layout, showTotal: true }));
+    const add = document.createElement('button');
+    add.type = 'submit'; add.name = 'add'; add.textContent = 'Add to cart';
+    document.querySelector('form').appendChild(add);
+    await flush(); await flush();
+    const root = document.getElementById('ccf-qt-root');
+    const pick = () => { const q = document.querySelector('[name="quantity"]'); q.value = '2'; q.dispatchEvent(new Event('input', { bubbles: true })); };
+    pick();
+    expect(document.querySelector('.ccf-qt-cta').textContent).toMatch(/2,000/);
+    expect(root.textContent).not.toMatch(/Discount applied at checkout|You save|Total: ₹1,800/);
+    localStorage.setItem('ccf_details', '1');
+    document.dispatchEvent(new CustomEvent('ccf:details-saved'));
+    expect(document.querySelector('.ccf-qt-cta').textContent).toMatch(/1,800/);
+    expect(root.textContent).toContain('Discount applied at checkout');
+    localStorage.removeItem('ccf_details');
+  });
   test('hidden once details are saved, and when not asked', () => {
     localStorage.setItem('ccf_details', '1');
     setupDOM(makeConfig({ needsDetails: true }));

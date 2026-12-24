@@ -218,6 +218,12 @@ function sanitizeOffer(raw, base) {
     if (!['theme', 'custom'].includes(src.colorMode)) throw new Error('colorMode must be "theme" or "custom"');
     volume.colorMode = src.colorMode;
   }
+  // An older offer keeps having no choice stored until the seller makes one (utils/tiersNeedDetails.js).
+  const needsDetails = src.needsDetails !== undefined ? src.needsDetails : (base ? bv.needsDetails : false);
+  if (needsDetails !== undefined && needsDetails !== null) {
+    if (typeof needsDetails !== 'boolean') throw new Error('needsDetails must be true or false');
+    volume.needsDetails = needsDetails;
+  }
   if (src.ownButton !== undefined) {
     if (typeof src.ownButton !== 'boolean') throw new Error('ownButton must be true or false');
     volume.ownButton = src.ownButton;
@@ -420,6 +426,7 @@ function toApi(offer) {
     ...VOLUME_KEYS.reduce((acc, k) => { acc[k] = v[k]; return acc; }, {}),
     savingsBanner: savingsBannerOf(v.savingsBanner),
     colorMode: colorModeOf((offer && offer.volume) || {}),
+    needsDetails: typeof v.needsDetails === 'boolean' ? v.needsDetails : null, // null = older than the choice
     discountId: offer.discountId || '',
     lastSyncAt: offer.lastSyncAt || null,
     lastSyncError: offer.lastSyncError || '',

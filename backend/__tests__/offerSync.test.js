@@ -148,6 +148,28 @@ describe('syncOffers', () => {
     expect(call(/shopifyFunctions/)).toHaveLength(1);
   });
 
+  test('each offer carries its own "waits for the popup" choice (phase 167)', async () => {
+    const lean = (popup) => Store.findOne.mockReturnValue({ select: () => ({ lean: () => Promise.resolve({ accessToken: 'shpat_x', popup }) }) });
+    const list = () => [
+      offer({ volume: { tiers: [{ minQty: 2, percent: 10 }], needsDetails: false } }),
+      offer({ _id: 'o2', name: 'Two', target: { mode: 'products', products: [{ id: '11' }] }, volume: { tiers: [{ minQty: 2, percent: 10 }], needsDetails: true } }),
+    ];
+    const waits = () => call(/discountAutomaticAppCreate/).map((b) => configOf(b).needsDetails === true);
+
+    lean({ enabled: true, styleId: 'offer_clean' });
+    loadOffers.mockResolvedValue(list());
+    shopify([FN, created('gid://x/1'), created('gid://x/2')]);
+    await syncOffers(SHOP);
+    expect(waits()).toEqual([false, true]);
+
+    // The plain popup of a new store has nothing to fill in, so nothing waits.
+    lean({ enabled: true, styleId: 'classic' });
+    loadOffers.mockResolvedValue(list());
+    shopify([FN, created('gid://x/1'), created('gid://x/2')]);
+    await syncOffers(SHOP);
+    expect(waits()).toEqual([false, false]);
+  });
+
   test('one offer fails → its error is saved, the others still sync', async () => {
     loadOffers.mockResolvedValue([offer(), offer({ _id: 'o2', name: 'Two' })]);
     shopify([FN, { data: { discountAutomaticAppCreate: { userErrors: [{ message: 'Title must be unique' }] } } }, created('gid://x/2')]);

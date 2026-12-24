@@ -13,10 +13,10 @@ import {
 import { SaveBar } from '@shopify/app-bridge-react';
 import { useStoreProduct } from '../../../lib/storeProduct';
 import { apiGet, apiSend } from '../../../lib/api';
-import { activateEmbedUrl } from '../../../lib/themeEditor';
 import CORE from '../../../lib/stickyCartCore';
 import StickyCartPreview from './StickyCartPreview';
 import OnOffSwitch from '../components/OnOffSwitch';
+import useEmbedSetup from '../components/useEmbedSetup';
 
 const SAVE_BAR_ID = 'sticky-cart-save-bar';
 
@@ -90,6 +90,7 @@ function ColorField({ label, value, onChange, error, helpText }) {
 
 export default function StickyCart({ shop }) {
   const storeProduct = useStoreProduct(shop);
+  const embed = useEmbedSetup(shop);
   const [saved, setSaved] = useState(null);
   const [s, setS] = useState(null);
   const [themeColor, setThemeColor] = useState('');
@@ -208,10 +209,12 @@ export default function StickyCart({ shop }) {
                     <OnOffSwitch label="Turn on Sticky add to cart" checked={s.enabled} disabled={saving}
                       onChange={(enabled) => save({ ...s, enabled })} />
                   </InlineStack>
-                  <Banner tone="info">
-                    The bar needs the ShopiReachBoost app embed switched on in your theme.{' '}
-                    <Button variant="plain" url={activateEmbedUrl(shop)} target="_blank">Check the app embed</Button>
-                  </Banner>
+                  {embed.done === false && (
+                    <Banner tone="info">
+                      The bar needs the ShopiReachBoost app embed switched on in your theme.{' '}
+                      <Button variant="plain" onClick={embed.openEditor}>Switch it on</Button>
+                    </Banner>
+                  )}
                 </BlockStack>
               </Card>
 

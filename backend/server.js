@@ -1394,7 +1394,7 @@ async function start() {
       .then((n) => { if (n) console.log(`[tokens] encrypted the saved tokens of ${n} store(s)`); })
       .catch((e) => console.error('[tokens] encrypting saved tokens failed:', e.message));
   }, 5 * 60 * 1000);
-  // Phase 109b: tier discount after popup details is always on — update older stores once.
+  // The "offer waits for the popup" rule changed: update every store's discounts once.
   setTimeout(() => {
     require('./services/offerSync').resyncTiersNeedDetailsOnce()
       .catch((e) => console.error('[offerSync] tier rule resync failed:', e.message));

@@ -85,3 +85,18 @@ test('a field error from the server shows under the field', async () => {
   fireEvent.click(screen.getByText('Save'));
   expect((await screen.findAllByText('Keep it to 30 characters or fewer')).length).toBeGreaterThan(0);
 });
+
+// The note is for shops where the app is off in the theme; it used to show always.
+test('the "switch the app on" note shows only while the app is off in the theme', async () => {
+  const app = (status) => { window.shopify = { app: { extensions: () => Promise.resolve([{ handle: 'cartncodform-embed', type: 'theme_app_extension', activations: [{ handle: 'push-notifications', status }] }]) } }; };
+  const note = /app embed switched on in your theme/;
+  app('active');
+  const { unmount } = ui();
+  await screen.findByText('Live preview');
+  expect(screen.queryByText(note)).toBeNull();
+  unmount();
+  app('available');
+  ui();
+  expect(await screen.findByText(note)).toBeInTheDocument();
+  delete window.shopify;
+});

@@ -44,11 +44,22 @@ describe('3.1.1 App Bridge in <head>', () => {
 });
 
 describe('4.2.3 embed status from app.extensions()', () => {
-  const ext = (activations, status = 'active') => [{ handle: 'cartncodform-push', type: 'theme_app_extension', status, activations }];
-  it('reads on / off / unknown', () => {
-    expect(embedActiveFrom(ext([{ handle: 'push-notifications', target: 'body' }]))).toBe(true);
-    expect(embedActiveFrom(ext([{ handle: 'size-finder', target: 'section' }]))).toBe(false);
-    expect(embedActiveFrom(ext([], 'available'))).toBe(false);
+  // The shape Shopify documents: every block of the extension is listed, each with its own status.
+  const ext = (status) => [{
+    handle: 'cartncodform-push',
+    type: 'theme_app_extension',
+    activations: [
+      { handle: 'size-finder', name: 'Size finder', target: 'section', status: 'active', activations: [{ target: 'template--product/main/x', themeId: 'gid://shopify/OnlineStoreTheme/1' }] },
+      { handle: 'push-notifications', name: 'ShopiReachBoost AI Push', target: 'body', status, activations: [] },
+    ],
+  }];
+  it('reads on / off / unknown from the status of our embed, not from its being listed', () => {
+    expect(embedActiveFrom(ext('active'))).toBe(true);
+    expect(embedActiveFrom(ext('available'))).toBe(false);
+    expect(embedActiveFrom(ext('unavailable'))).toBe(false);
+    expect(embedActiveFrom(ext(undefined))).toBeNull();
+    expect(embedActiveFrom([{ handle: 'cartncodform-push', type: 'theme_app_extension', activations: [] }])).toBeNull();
+    expect(embedActiveFrom([{ handle: 'admin-link', type: 'ui_extension', activations: [{ target: 'x' }] }])).toBeNull();
     expect(embedActiveFrom([])).toBeNull();
     expect(embedActiveFrom(undefined)).toBeNull();
   });
@@ -60,19 +71,45 @@ describe('4.2.3 embed status from app.extensions()', () => {
   afterEach(() => { delete window.shopify; });
 
   it('setup card hides itself and records the step when the embed is on', async () => {
-    window.shopify = { app: { extensions: () => Promise.resolve(ext([{ handle: 'push-notifications', target: 'body' }])) } };
+    window.shopify = { app: { extensions: () => Promise.resolve(ext('active')) } };
     const { container } = render(<SetupGuideCard shop="demo.myshopify.com" />);
     await waitFor(() => expect(onboarding.saveOnboardingStep).toHaveBeenCalledWith('demo.myshopify.com', 'embed', true));
     expect(container.textContent).not.toMatch(/Turn on the storefront block/);
   });
 
-  it('embed off or unknown → the card and the manual button stay', async () => {
+  it('embed off → the card and the manual button stay', async () => {
     onboarding.saveOnboardingStep.mockClear();
-    window.shopify = { app: { extensions: () => Promise.resolve(ext([])) } };
+    window.shopify = { app: { extensions: () => Promise.resolve(ext('available')) } };
     render(<SetupGuideCard shop="demo.myshopify.com" />);
     expect(await screen.findByText('Turn on the storefront block')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: "I've turned it on" })).toBeInTheDocument();
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     expect(onboarding.saveOnboardingStep).not.toHaveBeenCalled();
+  });
+
+  it('the theme wins over an old saved tick: off in the theme shows the card again', async () => {
+    onboarding.getOnboarding.mockResolvedValueOnce({ steps: { embed: true } });
+    window.shopify = { app: { extensions: () => Promise.resolve(ext('available')) } };
+    render(<SetupGuideCard shop="demo.myshopify.com" />);
+    expect(await screen.findByText('Turn on the storefront block')).toBeInTheDocument();
+  });
+
+  it('Shopify cannot tell → the saved tick counts', async () => {
+    onboarding.getOnboarding.mockResolvedValueOnce({ steps: { embed: true } });
+    const { container } = render(<SetupGuideCard shop="demo.myshopify.com" />);
+    await act(async () => {});
+    expect(container.textContent).not.toMatch(/Turn on the storefront block/);
+  });
+
+  it('switched on while the page is open → the card goes away on coming back, and the step is recorded', async () => {
+    onboarding.saveOnboardingStep.mockClear();
+    let status = 'available';
+    window.shopify = { app: { extensions: () => Promise.resolve(ext(status)) } };
+    render(<SetupGuideCard shop="demo.myshopify.com" />);
+    await screen.findByText('Turn on the storefront block');
+    status = 'active';
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(screen.queryByText('Turn on the storefront block')).toBeNull());
+    expect(onboarding.saveOnboardingStep).toHaveBeenCalledWith('demo.myshopify.com', 'embed', true);
   });
 });

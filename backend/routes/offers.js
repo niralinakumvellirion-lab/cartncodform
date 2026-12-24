@@ -19,6 +19,7 @@ const Offer = require('../models/Offer');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
 const { loadOffers } = require('../services/offers');
 const { syncOffers, removeOfferDiscount } = require('../services/offerSync');
+const { popupAsksDetails } = require('../utils/tiersNeedDetails');
 const { sanitizeOffer, findConflict, toApi, MAX_OFFERS, MAX_PRODUCTS } = require('../utils/offers');
 
 function shopOf(req) {
@@ -48,6 +49,8 @@ router.get('/:shopDomain', requireAuth, requireStoreOwner, async (req, res) => {
       limits: { maxOffers: MAX_OFFERS, maxProducts: MAX_PRODUCTS },
       // Phase 89: the shop's button colour, reported by the storefront ('' until a product page loads).
       themeColor: (req.store && req.store.themeColor) || '',
+      // Phase 167: does the store's popup ask for an email or phone? Without it an offer can't wait for it.
+      popupAsks: popupAsksDetails(req.store),
     });
   } catch (err) {
     console.error('[offers] GET error:', err.message);

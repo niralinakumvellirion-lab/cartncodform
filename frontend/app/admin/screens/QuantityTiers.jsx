@@ -1,6 +1,7 @@
 'use client';
 
 import InlineStyle from '../../components/InlineStyle';
+import Link from 'next/link';
 import { useState, useCallback, useRef } from 'react';
 import { apiSend } from '../../../lib/api';
 import { TierPreview } from './QuantityTiersPreview';
@@ -162,13 +163,16 @@ const PROGRESS_STYLES = [
   { value: 'bar', label: 'Simple bar', hint: 'One line of text and a thin bar.' },
 ];
 
-export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, themeColor = '' }) {
+export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, themeColor = '', popupAsks = false }) {
   const sym = currencySymbol(useCurrency()); // the store's currency
   const qt = offer || {};
   const offerId = qt.id || '';
 
   const [name, setName] = useState(qt.name || DEFAULT_HEADING);
   const [targetMode, setTargetMode] = useState(qt.target && qt.target.mode === 'products' ? 'products' : 'all');
+  // Who gets the discount. An offer older than this choice waits for the popup when the popup asks for details.
+  const savedNeedsDetails = typeof qt.needsDetails === 'boolean' ? qt.needsDetails : !!offerId && popupAsks;
+  const [needsDetails, setNeedsDetails] = useState(savedNeedsDetails);
   const [products, setProducts] = useState(() => (qt.target && Array.isArray(qt.target.products) ? qt.target.products : []));
   const [productError, setProductError] = useState('');
   // A new offer (from a template) starts On so its settings show (they are hidden while off, phase 81).
@@ -419,6 +423,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
       accentColor: ACCENT_RE.test(accentColor) ? accentColor : DEFAULT_ACCENT,
       colorMode,
       ownButton,
+      needsDetails,
       layout,
       topLabel: topLabel.trim().slice(0, 40),
       footerNote: footerNote.trim().slice(0, 40),
@@ -473,6 +478,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
     if (!offerId) { if (onBack) onBack(); return; }
     setName(qt.name || DEFAULT_HEADING);
     setTargetMode(qt.target && qt.target.mode === 'products' ? 'products' : 'all');
+    setNeedsDetails(savedNeedsDetails);
     setProducts(qt.target && Array.isArray(qt.target.products) ? qt.target.products : []);
     setEnabled(!!qt.enabled);
     setHeading(qt.heading || DEFAULT_HEADING);
@@ -581,6 +587,7 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
       progressStyle,
       savingsBanner,
       ownButton,
+      locked: needsDetails && popupAsks,
       layout,
       topLabel,
       footerNote,
@@ -694,6 +701,21 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
             <span style={styles.hint}>&nbsp;Up to {MAX_OFFER_PRODUCTS} products.</span>
             {(errors.products || productError) && <span style={styles.errorMsg}>{errors.products || productError}</span>}
           </div>
+        )}
+
+        <p style={{ ...styles.sectionLabel, marginTop: 16 }}>Who gets the discount</p>
+        <label style={styles.radioLabel}>
+          <input type="radio" name="qt-who" value="all" checked={!needsDetails} onChange={() => setNeedsDetails(false)} />
+          Every shopper
+        </label>
+        <label style={styles.radioLabel}>
+          <input type="radio" name="qt-who" value="popup" checked={needsDetails} onChange={() => setNeedsDetails(true)} />
+          Shoppers who fill in the popup
+        </label>
+        {needsDetails && !popupAsks && (
+          <p role="status" style={{ ...styles.hint, margin: 0 }}>
+            Your popup does not ask for an email or phone yet, so every shopper gets it. <Link href="/admin/popup" style={styles.linkBtn}>Choose a popup</Link>
+          </p>
         )}
       </div>
 
