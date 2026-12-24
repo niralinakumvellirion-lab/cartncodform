@@ -170,6 +170,7 @@
       }).then(function (r) {
         // Marked sent only when it worked, so a failed report is tried again on the next page.
         if (r && r.ok) window.sessionStorage.setItem('ccf_theme_color_ok', hex);
+        return r && r.text && r.text(); // an unread answer stays open, and the page never counts as loaded
       }).catch(function () {});
     } catch (e) {}
   }
