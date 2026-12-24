@@ -8,7 +8,7 @@ import { planFeatures, priceLabel } from '../screens/Plans';
  * Shopify's plan page, where Shopify takes the payment. PlanGate asks Shopify again when the merchant comes back
  * and closes this screen; confirming = back from Shopify, which has not shown the plan yet.
  */
-export default function PlanChooser({ offer, trialDays, upgradeUrl, confirming = false }) {
+export default function PlanChooser({ offer, upgradeUrl, confirming = false }) {
   const [busy, setBusy] = useState(false);
   const headingRef = useRef(null);
 
@@ -31,8 +31,7 @@ export default function PlanChooser({ offer, trialDays, upgradeUrl, confirming =
     window.open(upgradeUrl, '_top');
   }
 
-  const trial = Number(trialDays) > 0 ? Number(trialDays) : 0;
-  let label = trial ? `Start ${trial}-day free trial` : 'Start plan';
+  let label = 'Start plan';
   if (confirming) label = 'Checking with Shopify…';
   else if (busy) label = 'Opening Shopify…';
 

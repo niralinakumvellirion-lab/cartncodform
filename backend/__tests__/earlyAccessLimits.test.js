@@ -208,7 +208,7 @@ describe('what the seller sees', () => {
   it('Plans page: "Early access", the email count, and no Shopify plan or price', async () => {
     await addEmails(EARLY, 12);
     const { body } = await call('GET', `/api/billing/${EARLY}/usage`);
-    expect(body).toMatchObject({ earlyAccess: true, tier: 'pro', plan: { name: 'Early access', price: null }, offer: null, trialDays: 0, upgradeUrl: null, needsPlanChoice: false });
+    expect(body).toMatchObject({ earlyAccess: true, tier: 'pro', plan: { name: 'Early access', price: null }, offer: null, upgradeUrl: null, needsPlanChoice: false });
     expect(body.usage.emails).toEqual({ used: 12, limit: LIMIT });
     expect(body.usage.codOrders.limit).toBeNull();
   });

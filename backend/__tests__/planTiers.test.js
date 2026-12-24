@@ -303,10 +303,11 @@ describe('choosing a plan after an install', () => {
 
   const chooseFree = () => fetch(`${base}/api/billing/${SHOP}/choose-free`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 
-  it('a new install sees the plan screen with the 30-day trial, and the server refuses Free', async () => {
+  it('a new install sees the plan screen with no trial, and the server refuses Free', async () => {
     await makeStore(SHOP, { installedAt: new Date(), noFreePlan: true });
     const body = await (await fetch(`${base}/api/billing/${SHOP}/usage`)).json();
-    expect(body).toMatchObject({ needsPlanChoice: true, trialDays: 30, offer: { id: 'all-in-one', price: 21.5 } });
+    expect(body).toMatchObject({ needsPlanChoice: true, offer: { id: 'all-in-one', price: 21.5 } });
+    expect(body).not.toHaveProperty('trialDays'); // phase 164
     expect(await (await fetch(`${base}/api/billing/${SHOP}/status`)).json()).toMatchObject({ hasAccess: false });
 
     const r = await chooseFree();
@@ -314,12 +315,6 @@ describe('choosing a plan after an install', () => {
     expect(await r.json()).toMatchObject({ code: 'PLAN_REQUIRED' });
     expect((await Store.findOne({ shopDomain: SHOP }).lean()).planChosenAt).toBeNull();
     expect((await (await fetch(`${base}/api/billing/${SHOP}/usage`)).json()).needsPlanChoice).toBe(true);
-  });
-
-  it('a store that had a paid plan before is not promised a second trial', async () => {
-    await makeStore(SHOP, { noFreePlan: true, noPlanSince: new Date() });
-    await SubscriptionEvent.create({ shopDomain: SHOP, eventType: 'activated', toPlan: 'pro', planTier: 'growth', source: 'webhook' });
-    expect(await (await fetch(`${base}/api/billing/${SHOP}/usage`)).json()).toMatchObject({ needsPlanChoice: true, trialDays: 0 });
   });
 
   it('a store installed before phase 161 keeps Free: no plan screen, also when it never chose', async () => {
@@ -348,7 +343,6 @@ describe('GET /api/billing/:shop/usage', () => {
     expect(body.usage.codOrders).toEqual({ used: 12, limit: 500 });
     expect(body.offer).toEqual({ id: 'all-in-one', name: 'All-in-one', price: 21.5, limits: PLANS['all-in-one'].limits, aiCopy: true, prepaidOffer: true, prioritySupport: true });
     expect(body.plans).toBeUndefined();
-    expect(body.trialDays).toBe(0);
     expect(body.upgradeUrl).toBe('https://admin.shopify.com/store/tier-shop/charges/cartncod-form/pricing_plans');
     expect(refreshPlan).not.toHaveBeenCalled();
     expect(body.planCheckedAt).toBeTruthy();

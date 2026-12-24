@@ -705,6 +705,19 @@ describe('plan tiers — activity ledger', () => {
     expect(r.netMrrUsd).toBe(-49);
   });
 
+  test('All-in-one has no trial: a new subscription pays at once (phase 164)', () => {
+    const s = store({ plan: 'pro', planTier: 'all-in-one', planUpdatedAt: new Date(NOW.getTime() - 2 * MS) });
+    const ev = event({ planTier: 'all-in-one', occurredAt: new Date(NOW.getTime() - 2 * MS), trialEndsAt: null });
+    const r = computeActivity({ stores: [s], events: [ev], range: 'week', now: NOW });
+    expect(r.events).toHaveLength(1);
+    expect(r.events[0]).toMatchObject({ kind: 'paying', label: 'Subscribed', amountUsd: 21.5 });
+    expect(r.counts).toEqual({ trials: 0, paying: 1, lost: 0 });
+    expect(r.netMrrUsd).toBe(21.5);
+    // Also without an event of it: paying, not "in trial".
+    expect(computeStoresGroup({ stores: [s], events: [], group: 'paying', now: NOW }).total).toBe(1);
+    expect(computeStoresGroup({ stores: [s], events: [], group: 'trial', now: NOW }).total).toBe(0);
+  });
+
   test('upgrade while paying: "changed" entry with the price difference', () => {
     const s = store({ plan: 'pro', planTier: 'growth' });
     const trialEnd = new Date(NOW.getTime() - 20 * MS);

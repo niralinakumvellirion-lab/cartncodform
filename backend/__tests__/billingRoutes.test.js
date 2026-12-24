@@ -79,7 +79,6 @@ describe('GET /api/billing/:shop/status', () => {
       hasAccess: true,
       plan: 'free',
       tier: 'free',
-      trialDays: 30,
     });
   });
 

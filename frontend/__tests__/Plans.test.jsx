@@ -17,10 +17,10 @@ const UNLIMITED = { codOrders: { used: 1240, limit: null }, subscribers: { used:
 
 const reply = (over = {}) => ({
   tier: 'all-in-one', plan: ALL_IN_ONE, usage: UNLIMITED, reached: [], resetsAt: '2027-01-01T00:00:00.000Z',
-  offer: ALL_IN_ONE, trialDays: 0, needsPlanChoice: false, upgradeUrl: MANAGE, ...over,
+  offer: ALL_IN_ONE, needsPlanChoice: false, upgradeUrl: MANAGE, ...over,
 });
 const free = (over = {}) => reply({
-  tier: 'free', plan: FREE, trialDays: 30,
+  tier: 'free', plan: FREE,
   usage: { codOrders: { used: 12, limit: 50 }, subscribers: { used: 40, limit: 500 }, messages: { used: 0, limit: 500 } }, ...over,
 });
 const early = (over = {}) => reply({ tier: 'pro', earlyAccess: true, plan: { id: 'pro', name: 'Early access', price: null }, offer: null, upgradeUrl: null, ...over });
@@ -61,7 +61,7 @@ describe('a store on All-in-one', () => {
 });
 
 describe('a store on an older plan', () => {
-  it('Free: its own plan and limits, then All-in-one with the free trial; one button in all', async () => {
+  it('Free: its own plan and limits, then All-in-one with no trial; one button in all', async () => {
     apiGet.mockResolvedValue(free());
     render(<Plans shop={SHOP} />);
     const mine = await screen.findByRole('region', { name: 'Free' });
@@ -71,12 +71,13 @@ describe('a store on an older plan', () => {
     const offer = screen.getByRole('region', { name: 'All-in-one' });
     expect(offer).toHaveTextContent('$21.50/month');
     expect(offer).toHaveTextContent('10,000 emails / month');
-    expect(buttons()).toEqual(['Start 30-day free trial']);
+    expect(buttons()).toEqual(['Switch to All-in-one']);
+    expect(document.body).not.toHaveTextContent(/trial/i);
     fireEvent.click(screen.getByRole('button'));
     expect(window.open).toHaveBeenCalledWith(MANAGE, '_top');
   });
 
-  it('Growth: its own plan, and "Switch to All-in-one" with no trial', async () => {
+  it('Growth: its own plan, and "Switch to All-in-one"', async () => {
     apiGet.mockResolvedValue(reply({ tier: 'growth', plan: GROWTH, usage: { codOrders: { used: 3, limit: null }, subscribers: { used: 40, limit: 25000 }, messages: { used: 0, limit: 25000 } } }));
     render(<Plans shop={SHOP} />);
     expect(await screen.findByRole('region', { name: 'Growth' })).toHaveTextContent('$24.99/month');

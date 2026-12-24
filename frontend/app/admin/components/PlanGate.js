@@ -39,7 +39,7 @@ export const CONFIRM_TRIES = 8;
 
 const usageUrl = (shop, refresh) => `/api/billing/${encodeURIComponent(shop)}/usage${refresh ? '?refresh=1' : ''}`;
 const planName = (u) => (u && u.tier && u.plan && u.plan.name) || '';
-const chooserFor = (u) => ({ offer: u.offer, trialDays: u.trialDays, upgradeUrl: u.upgradeUrl });
+const chooserFor = (u) => ({ offer: u.offer, upgradeUrl: u.upgradeUrl });
 const onPlansPage = () => typeof window !== 'undefined' && window.location.pathname.startsWith('/admin/plans');
 
 /** The merchant just came back from Shopify's plan page (its welcome link). */

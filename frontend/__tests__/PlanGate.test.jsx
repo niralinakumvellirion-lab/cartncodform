@@ -11,9 +11,9 @@ const SHOP = 'gate.myshopify.com';
 const SHOPIFY = 'https://admin.shopify.com/store/gate/charges/cartncod-form/pricing_plans';
 const OFFER = { id: 'all-in-one', name: 'All-in-one', price: 21.5, limits: { codOrders: null, subscribers: null, messages: null, emails: 10000 }, aiCopy: true, prepaidOffer: true, prioritySupport: true };
 
-const paid = (over = {}) => ({ tier: 'all-in-one', plan: OFFER, reached: [], needsPlanChoice: false, offer: OFFER, trialDays: 0, upgradeUrl: SHOPIFY, ...over });
-const noPlan = (over = {}) => paid({ tier: 'none', plan: { id: 'none', name: 'No plan' }, needsPlanChoice: true, trialDays: 30, ...over });
-const oldFree = (over = {}) => paid({ tier: 'free', plan: { id: 'free', name: 'Free' }, trialDays: 30, ...over });
+const paid = (over = {}) => ({ tier: 'all-in-one', plan: OFFER, reached: [], needsPlanChoice: false, offer: OFFER, upgradeUrl: SHOPIFY, ...over });
+const noPlan = (over = {}) => paid({ tier: 'none', plan: { id: 'none', name: 'No plan' }, needsPlanChoice: true, ...over });
+const oldFree = (over = {}) => paid({ tier: 'free', plan: { id: 'free', name: 'Free' }, ...over });
 
 const appBox = () => screen.getByText('APP CONTENT').parentElement;
 const planScreen = () => screen.findByRole('heading', { name: 'All-in-one' });
@@ -106,18 +106,19 @@ describe('a store without a plan', () => {
   it('the button opens Shopify\'s plan page in the top window; coming back without a plan, it works again', async () => {
     apiGet.mockResolvedValue(noPlan());
     renderGate();
-    fireEvent.click(await screen.findByRole('button', { name: 'Start 30-day free trial' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start plan' }));
     expect(window.open).toHaveBeenCalledWith(SHOPIFY, '_top');
     expect(screen.getByRole('button', { name: 'Opening Shopify…' })).toBeDisabled();
     await act(async () => { window.dispatchEvent(new Event('pageshow')); });
-    expect(screen.getByRole('button', { name: 'Start 30-day free trial' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Start plan' })).toBeEnabled();
     expect(apiSend).not.toHaveBeenCalled();
   });
 
-  it('a store that had a paid plan before is not promised a trial', async () => {
-    apiGet.mockResolvedValue(noPlan({ trialDays: 0 }));
+  it('no free trial is promised (phase 164)', async () => {
+    apiGet.mockResolvedValue(noPlan());
     renderGate();
     expect(await screen.findByRole('button', { name: 'Start plan' })).toBeInTheDocument();
+    expect(screen.getByRole('main')).not.toHaveTextContent(/trial/i);
   });
 
   it('shown again after Shopify confirmed the plan → the app opens and says so once', async () => {
@@ -138,7 +139,7 @@ describe('a store without a plan', () => {
     renderGate();
     await planScreen();
     await act(async () => { window.dispatchEvent(new Event('focus')); });
-    expect(screen.getByRole('button', { name: 'Start 30-day free trial' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Start plan' })).toBeEnabled();
   });
 });
 
@@ -179,7 +180,7 @@ describe('back from Shopify\'s plan page', () => {
       // eslint-disable-next-line no-await-in-loop
       await act(async () => { jest.advanceTimersByTime(CONFIRM_EVERY_MS); });
     }
-    expect(screen.getByRole('button', { name: 'Start 30-day free trial' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Start plan' })).toBeEnabled();
     expect(apiGet).toHaveBeenCalledTimes(1 + CONFIRM_TRIES);
   });
 
@@ -187,7 +188,7 @@ describe('back from Shopify\'s plan page', () => {
     at(`/admin/dashboard?shop=${SHOP}&plan_handle=free`);
     apiGet.mockResolvedValue(noPlan());
     renderGate();
-    expect(await screen.findByRole('button', { name: 'Start 30-day free trial' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Start plan' })).toBeEnabled();
     expect(apiSend).not.toHaveBeenCalled();
   });
 });
@@ -199,7 +200,7 @@ describe('the server refuses a call because the store has no plan', () => {
     apiGet.mockResolvedValueOnce(paid());
     renderGate();
     await waitFor(() => expect(appBox()).not.toHaveStyle({ visibility: 'hidden' }));
-    apiGet.mockResolvedValueOnce(noPlan({ trialDays: 0 }));
+    apiGet.mockResolvedValueOnce(noPlan());
     await refused();
     await planScreen();
     expect(screen.queryByText('APP CONTENT')).toBeNull();

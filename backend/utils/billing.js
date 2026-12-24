@@ -4,6 +4,7 @@ const { shopifyGraphQL } = require('./shopifyGraphQL');
 // (finance stats). Plans and prices now come from Shopify managed pricing (utils/plans.js).
 const PLAN_PRICE = 10;
 const PLAN_CURRENCY = 'USD';
+// The trial of the plans before phase 161, for the finance stats only. All-in-one has no trial (phase 164).
 const TRIAL_DAYS = 30;
 
 /**

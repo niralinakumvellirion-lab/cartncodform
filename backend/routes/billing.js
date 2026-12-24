@@ -4,8 +4,7 @@ const {
   requireStoreOwnerAnyPlan,
 } = require('../middleware/requireOwner');
 const Store = require('../models/Store');
-const SubscriptionEvent = require('../models/SubscriptionEvent');
-const { managedPricingUrl, TRIAL_DAYS } = require('../utils/billing');
+const { managedPricingUrl } = require('../utils/billing');
 const { refreshPlan, planCheckIsStale } = require('../utils/subscriptionSync');
 const { tierOf, needsPlanChoice, offeredPlan } = require('../utils/plans');
 const { usageReport } = require('../utils/planUsage');
@@ -19,15 +18,6 @@ const router = express.Router();
 
 function sessionTokenOf(req) {
   return (req.get('Authorization') || '').slice(7);
-}
-
-/** Days of free trial to show. Shopify gives one trial per store, so 0 once the store has had a paid plan. */
-async function trialDaysFor(store) {
-  if (store.plan === 'pro') return 0;
-  const had = await SubscriptionEvent.exists({
-    shopDomain: store.shopDomain, eventType: { $in: ['activated', 'baseline'] }, planTier: { $ne: 'free' },
-  });
-  return had ? 0 : TRIAL_DAYS;
 }
 
 /**
@@ -51,7 +41,7 @@ async function syncPlan(req, force) {
 
 /**
  * GET /api/billing/:shopDomain/status
- * -> { hasAccess, plan, tier, trialDays }
+ * -> { hasAccess, plan, tier }
  */
 router.get('/:shopDomain/status', requireAuth, requireStoreOwnerAnyPlan, async (req, res) => {
   // First admin visit after the token change: convert a legacy non-expiring
@@ -68,7 +58,6 @@ router.get('/:shopDomain/status', requireAuth, requireStoreOwnerAnyPlan, async (
     hasAccess: !needsPlanChoice(req.store),
     plan: req.store.plan || 'free',
     tier: tierOf(req.store),
-    trialDays: TRIAL_DAYS,
   });
 });
 
@@ -93,7 +82,6 @@ router.get('/:shopDomain/usage', requireAuth, requireStoreOwnerAnyPlan, async (r
       upgradeUrl: report.earlyAccess ? null : managedPricingUrl(req.store.shopDomain),
       planCheckedAt: req.store.planCheckedAt || null,
       needsPlanChoice: needsPlanChoice(req.store),
-      trialDays: report.earlyAccess ? 0 : await trialDaysFor(req.store),
     });
   } catch (err) {
     console.error('[billing] usage error:', err.message);

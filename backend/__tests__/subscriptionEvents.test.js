@@ -113,6 +113,15 @@ describe('recordSubscriptionEvent', () => {
     );
   });
 
+  test('All-in-one has no trial: paying from the first day (phase 164)', async () => {
+    mockNoLatest();
+    SubscriptionEvent.create.mockResolvedValue({});
+    await recordSubscriptionEvent({
+      shopDomain: 'shop.myshopify.com', eventType: 'activated', toPlan: 'pro', planTier: 'all-in-one', shopifyStatus: 'ACTIVE', source: 'webhook',
+    });
+    expect(SubscriptionEvent.create.mock.calls[0][0]).toMatchObject({ priceUsd: 21.5, trialDays: 0, trialEndsAt: null });
+  });
+
   test('activated event: sets priceUsd, trialDays, trialEndsAt from constants', async () => {
     mockNoLatest();
     SubscriptionEvent.create.mockResolvedValue({});

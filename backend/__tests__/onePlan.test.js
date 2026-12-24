@@ -155,7 +155,7 @@ describe('a new install', () => {
     const s = await bootstrapStore(SHOP, 'session');
     expect(s.noFreePlan).toBe(true);
     const { body } = await usage();
-    expect(body).toMatchObject({ needsPlanChoice: true, trialDays: 30, offer: { name: 'All-in-one', price: 21.5 } });
+    expect(body).toMatchObject({ needsPlanChoice: true, offer: { name: 'All-in-one', price: 21.5 } });
     expect(body.upgradeUrl).toContain('/pricing_plans');
     await expectStopped();
     expect((await call('POST', `/api/billing/${SHOP}/choose-free`, {})).status).toBe(402);

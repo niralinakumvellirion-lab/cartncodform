@@ -141,7 +141,6 @@ export default function Plans({ shop }) {
   const resets = resetDate(data.resetsAt);
   const expected = tierFromHandle(handle);
   const confirmed = expected ? expected === data.tier : data.tier !== 'free';
-  const trial = data.tier === 'free' && Number(data.trialDays) > 0 ? Number(data.trialDays) : 0;
 
   return (
     <div className="ccf-plans">
@@ -178,9 +177,7 @@ export default function Plans({ shop }) {
           <div className="head">
             <h2 id="ccf-offer">{offer.name}</h2>
             <p>{priceLabel(offer.price)}<span>/month</span></p>
-            <button type="button" className="main" onClick={openPlans}>
-              {trial ? `Start ${trial}-day free trial` : `Switch to ${offer.name}`}
-            </button>
+            <button type="button" className="main" onClick={openPlans}>Switch to {offer.name}</button>
           </div>
           <ul className="features">
             {planFeatures(offer).map((f) => <li key={f}>{f}</li>)}

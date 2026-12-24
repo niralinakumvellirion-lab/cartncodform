@@ -20,7 +20,6 @@ const reply = (over = {}) => ({
   planName: 'Starter',
   upgradeUrl: 'https://admin.shopify.com/store/pp/charges/cartncod-form/pricing_plans',
   upgradePlan: { id: 'all-in-one', name: 'All-in-one', price: 21.5, limits: { codOrders: null, subscribers: null, messages: null, emails: 10000 }, aiCopy: true, prepaidOffer: true, prioritySupport: true },
-  trialDays: 30,
   ...over,
 });
 const FREE = { allowed: false, planName: 'Free' };

@@ -1,6 +1,6 @@
 const SubscriptionEvent = require('../models/SubscriptionEvent');
 const { PLAN_PRICE, TRIAL_DAYS } = require('./billing');
-const { PLANS } = require('./plans');
+const { PLANS, ALL_IN_ONE } = require('./plans');
 
 const TRIAL_MS = TRIAL_DAYS * 24 * 60 * 60 * 1000;
 
@@ -47,7 +47,10 @@ async function recordSubscriptionEvent(data) {
 
     if (eventType === 'activated') {
       doc.priceUsd = planTier ? PLANS[planTier].price : PLAN_PRICE;
-      if (latest && latest.toPlan === 'pro' && (latest.eventType === 'activated' || latest.eventType === 'baseline')) {
+      if (planTier === ALL_IN_ONE) {
+        doc.trialDays = 0; // no trial (phase 164): paying from the first day
+        doc.trialEndsAt = null;
+      } else if (latest && latest.toPlan === 'pro' && (latest.eventType === 'activated' || latest.eventType === 'baseline')) {
         // Plan switch (e.g. Starter -> Growth) on an existing subscription: Shopify does not start a new
         // trial, so keep the trial end already in force.
         const trialEndsAt = latest.eventType === 'activated'

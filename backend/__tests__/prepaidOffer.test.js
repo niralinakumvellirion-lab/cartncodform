@@ -471,9 +471,8 @@ describe('admin: /api/prepaid-offer/:shop', () => {
     const body = await (await fetch(`${base}/api/prepaid-offer/${SHOP}`)).json();
     expect(body.settings).toEqual({ ...pp.DEFAULTS });
     expect(body).toMatchObject({ allowed: true, planName: 'Starter' });
-    // For the upgrade popup on an old Free store: the plan the app sells, and the trial length.
+    // For the upgrade popup on an old Free store: the plan the app sells.
     expect(body.upgradePlan).toMatchObject({ id: 'all-in-one', name: 'All-in-one', price: 21.5, prepaidOffer: true });
-    expect(body.trialDays).toBe(30);
     expect(body.stats).toEqual({ offersTaken: 3, prepaidOrders: 1, usedWithCod: 1, discountGiven: 90, prepaidRevenue: 949 });
   });
 

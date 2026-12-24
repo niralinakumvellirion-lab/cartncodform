@@ -19,10 +19,12 @@
  */
 
 const { PLAN_PRICE, PLAN_CURRENCY, TRIAL_DAYS } = require('./billing');
-const { PLANS, tierOf } = require('./plans');
+const { PLANS, ALL_IN_ONE, tierOf } = require('./plans');
 
 const MS_PER_DAY = 86400000;
-const TRIAL_MS   = TRIAL_DAYS * MS_PER_DAY;
+const TRIAL_MS   = TRIAL_DAYS * MS_PER_DAY; // the plans before phase 161; All-in-one has no trial
+// For a paid store we have no event of: its trial is a guess from its plan.
+const storeTrialMs = (store) => (tierOf(store) === ALL_IN_ONE ? 0 : TRIAL_MS);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -196,7 +198,7 @@ function computeSummary({ stores, events, now = new Date(), tzOffsetMinutes = 33
       } else {
         // Pro store with no events — use planUpdatedAt (approx)
         const since = store.planUpdatedAt ? new Date(store.planUpdatedAt) : now;
-        inTrial = (since.getTime() + TRIAL_MS) > now.getTime();
+        inTrial = (since.getTime() + storeTrialMs(store)) > now.getTime();
       }
 
       const price = storePriceUsd(store);
@@ -331,20 +333,21 @@ function computeActivity({ stores, events, range = 'week', now = new Date(), tzO
       const evAt = new Date(ev.occurredAt);
 
       if (ev.eventType === 'activated') {
-        // ── trial start event ─────────────────────────────────────────────
+        // ── new subscription: a trial start, or paying at once without a trial ──
         // Only count if within range AND the store was not already Pro before this event.
         if (evAt >= rangeStart && evAt <= now) {
           // State just before this event
           const prevDeduped = deduped.slice(0, i);
           const prevState = shopStateAt(prevDeduped, evAt);
           if (prevState.plan !== 'pro') {
+            const noTrial = ev.planTier === ALL_IN_ONE && !ev.trialEndsAt;
             activityEvents.push({
               at: evAt,
               shopDomain,
               shopName,
-              kind: 'trial',
-              label: 'Trial started',
-              amountUsd: 0,
+              kind: noTrial ? 'paying' : 'trial',
+              label: noTrial ? 'Subscribed' : 'Trial started',
+              amountUsd: noTrial ? eventPriceUsd(ev) : 0,
             });
           } else {
             // ── plan switch (e.g. Starter -> Growth) ────────────────────────
@@ -512,7 +515,7 @@ function computeStoresGroup({ stores, events, group, now = new Date(), page = 0,
       } else {
         // No events — use planUpdatedAt (approx)
         activeSince = store.planUpdatedAt ? new Date(store.planUpdatedAt) : null;
-        trialEndsAt = activeSince ? new Date(activeSince.getTime() + TRIAL_MS) : null;
+        trialEndsAt = activeSince ? new Date(activeSince.getTime() + storeTrialMs(store)) : null;
         inTrial = trialEndsAt ? trialEndsAt > now : false;
         approxFlag = true;
       }

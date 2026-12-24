@@ -1,7 +1,7 @@
 const express = require('express');
 const { requireAuth, requireStoreOwner } = require('../middleware/requireOwner');
 const { planOf, offeredPlan } = require('../utils/plans');
-const { managedPricingUrl, TRIAL_DAYS } = require('../utils/billing');
+const { managedPricingUrl } = require('../utils/billing');
 const { getSettings, saveSettings, sanitizeSettings, offerAllowed, prepaidStats } = require('../utils/prepaidOffer');
 
 const router = express.Router();
@@ -14,7 +14,6 @@ async function payload(store) {
     allowed: offerAllowed(store),
     planName: planOf(store).name,
     upgradePlan: offeredPlan(),
-    trialDays: TRIAL_DAYS,
     upgradeUrl: managedPricingUrl(store.shopDomain),
   };
 }
