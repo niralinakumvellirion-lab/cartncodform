@@ -178,8 +178,9 @@ describe("the seller's own message (phase W8)", () => {
     for (const key of ['order_confirmation', 'abandoned_cart']) {
       const parsed = T.parseCustomText(key, T.readyMadeText(key));
       expect(parsed.error).toBeUndefined();
-      expect(parsed.body).toBe(T.TEMPLATES[key].body);
-      expect(parsed.example).toEqual(T.TEMPLATES[key].example);
+      const ours = key === 'order_confirmation' ? T.ORDER_IMAGE : T.TEMPLATES[key]; // phase 182: the one with photo and buttons
+      expect(parsed.body).toBe(ours.body);
+      expect(parsed.example).toEqual(ours.example.map((v) => v.replace(' (cash on delivery)', '')));
     }
   });
 
@@ -233,10 +234,39 @@ describe("the seller's own message (phase W8)", () => {
 
   test('order and cart values', () => {
     expect(T.orderValues({ name: '#1042', customer: { first_name: 'Priya' }, total_price: '1299', currency: 'INR' }, { shopName: 'Demo Store' }, SHOP))
-      .toEqual({ customer_name: 'Priya', order_number: '#1042', store_name: 'Demo Store', total: '₹1,299.00' });
+      .toEqual({ customer_name: 'Priya', items: 'your items', order_number: '#1042', store_name: 'Demo Store', total: '₹1,299.00', total_line: '₹1,299.00' });
     expect(T.cartValues({ line_items: [{ title: 'Kurta' }], total_price: '999', currency: 'INR', abandoned_checkout_url: 'https://x.com/r' }, null, SHOP))
       .toEqual({ customer_name: 'there', items: 'Kurta', store_name: 'demo-store', cart_link: 'https://x.com/r', total: '₹999.00' });
     expect(T.cartValues({}, null, SHOP).total).toBe('as shown at checkout');
+  });
+
+  test('how the order is paid, next to the total (phase 182)', () => {
+    const line = (o) => T.orderValues({ total_price: '799', currency: 'INR', ...o }, null, SHOP).total_line;
+    expect(line({ financial_status: 'paid' })).toBe('₹799.00 (paid)');
+    expect(line({ financial_status: 'pending', payment_gateway_names: ['Cash on Delivery (COD)'] })).toBe('₹799.00 (cash on delivery)');
+    expect(line({ financial_status: 'pending', tags: 'CartnCodForm, COD' })).toBe('₹799.00 (cash on delivery)');
+    expect(line({ financial_status: 'pending', payment_gateway_names: ['Bank Deposit'], tags: 'CODE10' })).toBe('₹799.00');
+    expect(line({ financial_status: 'partially_paid', tags: 'COD' })).toBe('₹799.00');
+    expect(line({ cod_payment: { paid: 99, due: 700 } })).toBe('₹799.00 (₹99.00 paid, ₹700.00 on delivery)');
+    expect(line({ cod_payment: { paid: 0, due: 799 } })).toBe('₹799.00 (cash on delivery)');
+  });
+
+  test('the order message with photo and buttons, as Meta gets it (phase 182)', () => {
+    const body = T.createBody(T.ORDER_IMAGE, { headerHandle: 'h1' });
+    expect(body).toMatchObject({ name: 'srb_order_confirmation_v2', language: 'en', category: 'UTILITY' });
+    expect(body.components.map((c) => c.type)).toEqual(['HEADER', 'BODY', 'FOOTER', 'BUTTONS']);
+    const text = body.components[1].text;
+    expect(text.match(/\{\{\d\}\}/g)).toEqual(['{{1}}', '{{2}}', '{{3}}', '{{4}}', '{{5}}']);
+    expect(body.components[1].example.body_text[0]).toHaveLength(5);
+    expect(T.ORDER_IMAGE.fields).toHaveLength(5);
+    expect(text).not.toMatch(/^\{\{|\}\}$/);
+    expect(body.components[3].buttons).toEqual([
+      { type: 'URL', text: 'Track order', url: 'https://api.shopireachboost.com/go/track/{{1}}', example: ['https://api.shopireachboost.com/go/track/example'] },
+      { type: 'URL', text: 'View product', url: 'https://api.shopireachboost.com/go/item/{{1}}', example: ['https://api.shopireachboost.com/go/item/example'] },
+    ]);
+    // The picture for a product without a photo is a file we really serve.
+    const file = T.ORDER_IMAGE.fallbackImage.replace('https://api.shopireachboost.com', '');
+    expect(require('fs').existsSync(require('path').join(__dirname, '..', 'public', file))).toBe(true);
   });
 
   test("Meta's rejection codes in plain words", () => {

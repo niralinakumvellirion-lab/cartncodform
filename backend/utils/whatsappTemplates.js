@@ -6,6 +6,8 @@
 // Meta's rules this file follows: positional {{n}} body variables, never at the very start or end
 // of the body; an example value for each; parameters with no newlines, tabs or long space runs.
 
+const { PUBLIC_URL, LINK_BASE } = require('./orderLink');
+
 const FOOTER = 'Reply STOP to unsubscribe';
 
 const TEMPLATES = {
@@ -19,6 +21,7 @@ const TEMPLATES = {
       'Hi {{1}}, thank you for your order {{2}} from {{3}}. Your order total is {{4}}. ' +
       'We have received your order and are getting it ready.',
     example: ['Priya', '#1001', 'Demo Store', '₹1,299.00'],
+    imageKey: 'order_confirmation_image', // phase 182: photo, what was ordered and two buttons
     libraryKey: 'order_confirmation_library', // phase W8: Meta Template Library version, when LIBRARY has one
   },
   abandoned_cart: {
@@ -52,6 +55,33 @@ const CART_IMAGE = {
   headerExample: { file: 'cart-image-example.jpg', type: 'image/jpeg' },
 };
 
+// Phase 182: the buttons under the order message. Meta fills only the end of the address: a code signed by
+// utils/orderLink.js, which routes/messageLinks.js turns into the seller's own pages.
+const ORDER_BUTTONS = [
+  { text: 'Track order', url: `${LINK_BASE}/track/` },
+  { text: 'View product', url: `${LINK_BASE}/item/` },
+];
+
+// Phase 182: the order confirmation shoppers get: the product photo, what was ordered, the total and the buttons.
+// Not in TEMPLATES (it rides on the orderConfirmation switch, like CART_IMAGE on its own). While Meta reviews it,
+// or files it as marketing (which costs the seller seven times more), srb_order_confirmation_v1 goes out.
+// `fields`: the value name for each {{n}}. `fallbackImage`: the header when a product has no usable photo.
+const ORDER_IMAGE = {
+  key: 'order_confirmation_image',
+  name: 'srb_order_confirmation_v2',
+  language: 'en',
+  category: 'UTILITY',
+  header: 'IMAGE',
+  body:
+    'Hi {{1}}, your order is confirmed ✅\n\n*{{2}}*\nOrder: {{3}}\nTotal: {{4}}\n\n' +
+    '{{5}} is getting it ready. Tap below to track your order or see your item.',
+  fields: ['customer_name', 'items', 'order_number', 'total_line', 'store_name'],
+  example: ['Priya', 'Blue Cotton Kurta', '#1001', '₹1,299.00 (cash on delivery)', 'Demo Store'],
+  buttons: ORDER_BUTTONS,
+  headerExample: { file: 'cart-image-example.jpg', type: 'image/jpeg' },
+  fallbackImage: `${PUBLIC_URL}/wa/order-confirmed.jpg`, // backend/public/wa
+};
+
 // Phase W6a: the COD form OTP, sent from the seller's number. A Meta AUTHENTICATION template: WhatsApp sets
 // the text ("<code> is your verification code." + security line + expiry line); we add a copy-code button.
 // Not in TEMPLATES, which lists the messages behind the WhatsApp settings switches.
@@ -64,7 +94,7 @@ const COD_OTP = {
 };
 
 // Every template the app creates in a seller's WABA, by key.
-const ALL_TEMPLATES = { ...TEMPLATES, [CART_IMAGE.key]: CART_IMAGE, [COD_OTP.key]: COD_OTP };
+const ALL_TEMPLATES = { ...TEMPLATES, [ORDER_IMAGE.key]: ORDER_IMAGE, [CART_IMAGE.key]: CART_IMAGE, [COD_OTP.key]: COD_OTP };
 
 // Phase W8: Meta Template Library versions. Meta's docs: library templates hold fixed text, are categorised as
 // UTILITY, and only a customised one "will have to go through review". The library can only be listed with a live
@@ -140,6 +170,12 @@ function createBody(def, { headerHandle } = {}) {
     { type: 'BODY', text: def.body, example: { body_text: [def.example] } },
     { type: 'FOOTER', text: FOOTER }
   );
+  if (def.buttons) {
+    components.push({
+      type: 'BUTTONS',
+      buttons: def.buttons.map((b) => ({ type: 'URL', text: b.text, url: `${b.url}{{1}}`, example: [`${b.url}example`] })),
+    });
+  }
   return { name: def.name, language: def.language, category: def.category, components };
 }
 
@@ -224,10 +260,36 @@ function cartVars(checkout, store, shopDomain) {
   ];
 }
 
+/**
+ * Phase 182: how the order is paid, for the line with the total: 'paid', 'cash on delivery', '₹99.00 paid, ₹700.00 on
+ * delivery', or '' when Shopify doesn't say. `cod_payment` { paid, due } comes from our Partial COD orders.
+ */
+function paymentNote(order) {
+  const o = order || {};
+  const cod = o.cod_payment;
+  if (cod) {
+    if (!(Number(cod.paid) > 0)) return 'cash on delivery';
+    return `${formatMoney(cod.paid, o.currency)} paid, ${formatMoney(cod.due, o.currency)} on delivery`;
+  }
+  if (o.financial_status === 'paid') return 'paid';
+  if (o.financial_status && o.financial_status !== 'pending') return '';
+  const gateways = [].concat(o.payment_gateway_names || [], o.gateway || []).join(' ');
+  const tags = String(o.tags || '').split(',').map((t) => t.trim());
+  return /\bcash on delivery\b|\bcod\b/i.test(gateways) || tags.includes('COD') ? 'cash on delivery' : '';
+}
+
 /** Phase W8: the same values by name, for a seller's own message and library templates. */
 function orderValues(order, store, shopDomain) {
   const [customer_name, order_number, store_name, total] = orderVars(order, store, shopDomain);
-  return { customer_name, order_number, store_name, total };
+  const note = paymentNote(order);
+  return {
+    customer_name,
+    items: itemSummary(order && order.line_items),
+    order_number,
+    store_name,
+    total,
+    total_line: note ? `${total} (${note})` : total, // phase 182
+  };
 }
 
 function cartValues(checkout, store, shopDomain) {
@@ -282,11 +344,19 @@ function headerImageUrl(raw) {
   return u.href.length <= 1000 ? u.href : null;
 }
 
-/** Cloud API `components` for a send. `image`: the header photo link of an IMAGE header template (W7). */
-function sendComponents(vars, { image } = {}) {
-  const body = { type: 'body', parameters: (vars || []).map((text) => ({ type: 'text', text: String(text) })) };
-  if (!image) return [body];
-  return [{ type: 'header', parameters: [{ type: 'image', image: { link: String(image) } }] }, body];
+/**
+ * Cloud API `components` for a send. `image`: the header photo link of an IMAGE header template (W7).
+ * `linkCode`: the end of the address of both order buttons (phase 182).
+ */
+function sendComponents(vars, { image, linkCode } = {}) {
+  const out = [{ type: 'body', parameters: (vars || []).map((text) => ({ type: 'text', text: String(text) })) }];
+  if (image) out.unshift({ type: 'header', parameters: [{ type: 'image', image: { link: String(image) } }] });
+  if (linkCode) {
+    ORDER_BUTTONS.forEach((_, i) => {
+      out.push({ type: 'button', sub_type: 'url', index: String(i), parameters: [{ type: 'text', text: String(linkCode) }] });
+    });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- W8: the seller's own message
@@ -301,7 +371,7 @@ const FIELDS = {
 };
 // The fields a seller may put in each message, in the order the editor offers them.
 const CUSTOM_FIELDS = {
-  order_confirmation: ['customer_name', 'order_number', 'total', 'store_name'],
+  order_confirmation: ['customer_name', 'items', 'order_number', 'total', 'store_name'],
   abandoned_cart: ['customer_name', 'items', 'total', 'store_name', 'cart_link'],
 };
 const CUSTOM_MAX_CHARS = 900; // Meta's body limit is 1024 with the values filled in
@@ -310,10 +380,11 @@ const CUSTOM_HEADERS = ['none', 'product', 'offer'];
 
 /** Our ready-made words with the editor's {Field} names, to start the editor from. */
 function readyMadeText(message) {
-  const def = TEMPLATES[message];
+  const def = message === 'order_confirmation' ? ORDER_IMAGE : TEMPLATES[message];
   if (!def) return '';
-  const fields = { order_confirmation: ['customer_name', 'order_number', 'store_name', 'total'], abandoned_cart: ['customer_name', 'items', 'store_name', 'cart_link'] }[message];
-  return def.body.replace(/\{\{(\d+)\}\}/g, (_, n) => `{${FIELDS[fields[Number(n) - 1]].label}}`);
+  const fields = def.fields || ['customer_name', 'items', 'store_name', 'cart_link'];
+  const label = (key) => FIELDS[key === 'total_line' ? 'total' : key].label;
+  return def.body.replace(/\{\{(\d+)\}\}/g, (_, n) => `{${label(fields[Number(n) - 1])}}`);
 }
 
 /**
@@ -360,6 +431,7 @@ function customDef(row) {
     language: row.language,
     category: row.category,
     ...(row.header !== 'none' ? { header: 'IMAGE' } : {}),
+    ...(row.buttons ? { buttons: ORDER_BUTTONS } : {}), // phase 182
     body: parsed.body,
     example: parsed.example,
   };
@@ -384,11 +456,11 @@ function plainRejection(reason) {
 }
 
 /** Send components from named values: one per field in order; null when a value is missing (an old queued row). */
-function namedComponents(fields, values, { image } = {}) {
+function namedComponents(fields, values, { image, linkCode } = {}) {
   const v = values || {};
   const vars = (fields || []).map((k) => (v[k] != null && String(v[k]).trim() ? String(v[k]) : null));
   if (vars.some((x) => x == null)) return null;
-  return sendComponents(vars, { image });
+  return sendComponents(vars, { image, linkCode });
 }
 
 /** Cloud API `components` for the OTP: the code goes in the body and in the copy-code button. */
@@ -405,6 +477,8 @@ module.exports = {
   TEMPLATES,
   KEYS,
   CART_IMAGE,
+  ORDER_IMAGE,
+  ORDER_BUTTONS,
   COD_OTP,
   ALL_TEMPLATES,
   cartProductId,
@@ -422,6 +496,7 @@ module.exports = {
   customDef,
   namedComponents,
   plainRejection,
+  paymentNote,
   orderValues,
   cartValues,
   OTP_MINUTES,

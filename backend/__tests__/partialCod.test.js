@@ -494,6 +494,10 @@ describe('poller: the advance order edit', () => {
     const saved = await CodOrder.findOne({}).lean();
     expect(saved.shopify).toMatchObject({ status: 'created', total: 1000, error: '' });
     expect(queueOrderConfirmation).toHaveBeenCalledWith(SHOP, expect.objectContaining({ id: '9001', name: '#1005', total_price: '1000.00', phone: '9825031847' }));
+    // Phase 182: the message can show the product and what is left to pay.
+    const sent = queueOrderConfirmation.mock.calls[0][1];
+    expect(sent.line_items[0].title).toBeTruthy();
+    expect(sent.cod_payment).toEqual({ paid: 99, due: 801 });
   });
 
   it('more than one item: the discount is a percent of the line', async () => {

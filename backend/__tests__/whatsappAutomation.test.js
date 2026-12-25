@@ -1,5 +1,6 @@
 // Phase W3: automatic WhatsApp messages (services/whatsappAutomation.js).
 process.env.APP_CREDENTIALS_KEY = require('crypto').randomBytes(32).toString('hex');
+process.env.SHOPIFY_API_SECRET = 'auto-secret';
 
 jest.mock('../utils/whatsappCloud', () => {
   const actual = jest.requireActual('../utils/whatsappCloud');
@@ -17,6 +18,8 @@ const Store = require('../models/Store');
 const { encryptSecret } = require('../utils/appCredentials');
 const cloud = require('../utils/whatsappCloud');
 const auto = require('../services/whatsappAutomation');
+const orderLink = require('../utils/orderLink');
+const T = require('../utils/whatsappTemplates');
 
 const SHOP = 'auto.myshopify.com';
 const WABA = '1920206902685580';
@@ -459,10 +462,10 @@ describe('cart reminder with the product photo (phase W7)', () => {
       expect(row).toMatchObject({ key: 'abandoned_cart', name: 'srb_abandoned_cart_v1', status: 'PENDING' });
       expect(cloud.createTemplate.mock.calls.map((c) => c[0].body.name)).toEqual(['srb_abandoned_cart_v1', 'srb_abandoned_cart_v2']);
       expect(await v2Row()).toMatchObject({ status: 'PENDING', metaTemplateId: '2' });
-      // The order confirmation has no photo version, only Meta's ready-made one (phase 177).
+      // The order confirmation: its photo version (phase 182) and Meta's ready-made one (phase 177).
       cloud.createTemplate.mockResolvedValue({ id: '3', status: 'PENDING' });
       await auto.ensureTemplate(SHOP, 'order_confirmation');
-      expect(cloud.createTemplate.mock.calls.slice(2).map((c) => c[0].body.name)).toEqual(['srb_order_confirmation_v1', 'srb_order_confirmed_ready_v1']);
+      expect(cloud.createTemplate.mock.calls.slice(2).map((c) => c[0].body.name)).toEqual(['srb_order_confirmation_v1', 'srb_order_confirmation_v2', 'srb_order_confirmed_ready_v1']);
     });
 
     test('an upload Meta refuses leaves v2 CREATE_FAILED with the reason; v1 is made anyway', async () => {
@@ -618,5 +621,111 @@ describe('cart reminder with the product photo (phase W7)', () => {
       expect(addImageTemplate).toHaveBeenCalledWith(SHOP);
       expect(sentTemplate().name).toBe('srb_abandoned_cart_v1');
     });
+  });
+});
+
+// ---------------------------------------------------------------- phase 182: the order message with photo and buttons
+
+describe('order message with photo and buttons (phase 182)', () => {
+  const PHOTO = 'https://cdn.shopify.com/s/files/1/0001/products/kurta.jpg?v=1';
+  const send = jest.fn();
+  const rich = (extra = {}) => WhatsAppTemplate.create({
+    shopDomain: SHOP, key: 'order_confirmation_image', name: 'srb_order_confirmation_v2', language: 'en', category: 'UTILITY', status: 'APPROVED', metaTemplateId: 't-v2', ...extra,
+  });
+  const cod = (extra = {}) => order({ line_items: [{ title: 'Blue Kurta', product_id: 632910392 }, { title: 'Dupatta' }], tags: 'COD, CartnCodForm', financial_status: 'pending', ...extra });
+  const run = (productImage = jest.fn().mockResolvedValue(PHOTO)) => auto.processWhatsAppOutbox(new Date(Date.now() + MIN), {
+    sendWhatsAppTemplate: send, isQuietNow: () => false, productImage, addImageTemplate: jest.fn(), syncPendingCustom: jest.fn(),
+  });
+  const sent = () => send.mock.calls[0][0].template;
+
+  beforeEach(() => {
+    send.mockReset().mockResolvedValue({ sent: true, wamid: 'wamid.o' });
+    cloud.uploadTemplateMedia.mockResolvedValue('4::h');
+    cloud.getTemplatesByName.mockResolvedValue([]);
+  });
+
+  test('goes out with the photo, what was ordered, how it is paid and a signed code for both buttons', async () => {
+    await setup();
+    await rich();
+    await auto.queueOrderConfirmation(SHOP, cod());
+    await run();
+    const [head, text, track, item] = sent().components;
+    expect(sent()).toMatchObject({ name: 'srb_order_confirmation_v2', language: 'en' });
+    expect(head.parameters[0].image.link).toBe(`${PHOTO}&width=1000`);
+    expect(text.parameters.map((p) => p.text)).toEqual(['Priya', 'Blue Kurta and 1 more item', '#1042', '₹1,299.00 (cash on delivery)', 'Demo Store']);
+    expect([track, item].map((b) => [b.type, b.sub_type, b.index])).toEqual([['button', 'url', '0'], ['button', 'url', '1']]);
+    expect(track.parameters).toEqual(item.parameters);
+    expect(orderLink.verify(track.parameters[0].text)).toEqual({ shop: SHOP, orderId: '5550001', productId: '632910392' });
+    expect(sent().components).toHaveLength(4);
+  });
+
+  test('no photo: our own picture, never the plain message', async () => {
+    await setup();
+    await rich();
+    await auto.queueOrderConfirmation(SHOP, cod());
+    await run(jest.fn().mockResolvedValue('https://cdn.shopify.com/s/files/1/0001/products/kurta.webp'));
+    expect(sent().name).toBe('srb_order_confirmation_v2');
+    expect(sent().components[0].parameters[0].image.link).toBe(T.ORDER_IMAGE.fallbackImage);
+  });
+
+  test('the plain message goes out while Meta reviews it, when Meta files it as marketing, and for an old queued row', async () => {
+    await setup();
+    await rich({ status: 'PENDING' });
+    await auto.queueOrderConfirmation(SHOP, cod());
+    await run();
+    expect(sent().name).toBe('srb_order_confirmation_v1');
+
+    send.mockClear();
+    await auto.applyTemplateStatusEvent(WABA, { event: 'APPROVED', message_template_name: 'srb_order_confirmation_v2', message_template_language: 'en', message_template_category: 'MARKETING' });
+    await auto.queueOrderConfirmation(SHOP, cod({ id: 5550002 }));
+    await run();
+    expect(sent().name).toBe('srb_order_confirmation_v1');
+
+    send.mockClear();
+    await WhatsAppTemplate.updateOne({ key: 'order_confirmation_image' }, { category: 'UTILITY' });
+    await auto.queueOrderConfirmation(SHOP, cod({ id: 5550003 }));
+    await WhatsAppOutbox.updateOne({ refId: '5550003' }, { $unset: { 'values.items': 1, 'values.total_line': 1 } });
+    await run();
+    expect(sent().name).toBe('srb_order_confirmation_v1');
+  });
+
+  test('Send test shows it, without an order behind its buttons', async () => {
+    await setup();
+    await rich();
+    const { name, components } = await auto.testTemplate(SHOP);
+    expect(name).toBe('srb_order_confirmation_v2');
+    expect(components[0].parameters[0].image.link).toBe(T.ORDER_IMAGE.fallbackImage);
+    expect(components[1].parameters.map((p) => p.text)).toEqual(['there', 'A test item', '#TEST', '₹1.00', 'Demo Store']);
+    expect(orderLink.verify(components[2].parameters[0].text)).toEqual({ shop: SHOP, orderId: null, productId: null });
+    await WhatsAppTemplate.updateOne({ key: 'order_confirmation_image' }, { status: 'PENDING' });
+    expect((await auto.testTemplate(SHOP)).name).toBe('srb_order_confirmation_v1');
+  });
+
+  test('the poller asks Meta for it once for sellers who had the message on before', async () => {
+    await setup();
+    cloud.createTemplate.mockResolvedValue({ id: '8001', status: 'PENDING', category: 'UTILITY' });
+    const now = new Date();
+    expect(await auto.addMissingPhotoTemplates(now, { force: true })).toBe(1);
+    expect(cloud.createTemplate.mock.calls.map((c) => c[0].body.name)).toEqual(['srb_order_confirmation_v2']);
+    expect(await auto.addMissingPhotoTemplates(now, { force: true })).toBe(0);
+    // Between looks it does nothing; a refused one is asked for again a day later, a deleted one never.
+    await WhatsAppTemplate.deleteMany({ key: 'order_confirmation_image' });
+    expect(await auto.addMissingPhotoTemplates(new Date(Number(now) + MIN))).toBe(0);
+    await rich({ status: 'CREATE_FAILED', metaTemplateId: null, lastSyncedAt: now });
+    expect(await auto.addMissingPhotoTemplates(new Date(Number(now) + 23 * 60 * MIN), { force: true })).toBe(0);
+    expect(await auto.addMissingPhotoTemplates(new Date(Number(now) + 25 * 60 * MIN), { force: true })).toBe(1);
+    await WhatsAppTemplate.updateOne({ key: 'order_confirmation_image' }, { status: 'NOT_CREATED', metaTemplateId: null });
+    expect(await auto.addMissingPhotoTemplates(new Date(Number(now) + 90 * 60 * MIN), { force: true })).toBe(0);
+  });
+
+  test('a store with the message off, disconnected or with an old token is not asked for', async () => {
+    await setup({ messages: { orderConfirmation: false, abandonedCart: true } });
+    const look = () => auto.addMissingPhotoTemplates(new Date(), { force: true });
+    expect(await look()).toBe(0);
+    await WhatsAppAccount.updateOne({}, { $set: { 'messages.orderConfirmation': true, status: 'disconnected' } });
+    expect(await look()).toBe(0);
+    await WhatsAppAccount.updateOne({}, { $set: { status: 'connected', tokenExpiresAt: new Date(Date.now() - MIN) } });
+    expect(await look()).toBe(0);
+    expect(cloud.createTemplate).not.toHaveBeenCalled();
   });
 });
