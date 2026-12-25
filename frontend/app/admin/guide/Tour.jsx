@@ -12,6 +12,7 @@ import { SHARED_CSS, TOUR_CSS } from './styles';
 const START = 'srb:tour';
 const GAP = 14;
 const SETTLE_MS = 2500; // the page above can still grow while its data loads: keep the part at the top
+const SIDEKICK = 72; // Shopify's "Work with Sidekick" bar floats over the bottom of the app on a desktop
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /** Starts the walkthrough. It lives in the admin layout, so it stays open while the pages change under it. */
@@ -93,7 +94,8 @@ function Walk({ stops, onEnd }) {
         if (Math.abs(to - from) > 1) window.scrollTo({ top: to, behavior: 'instant' }); // the page itself scrolls smoothly, too slow here
       }
       const r = el.getBoundingClientRect();
-      const next = placeTour(r, { width: tip.current.offsetWidth, height: tip.current.offsetHeight }, { width: document.documentElement.clientWidth, height: window.innerHeight });
+      const width = document.documentElement.clientWidth;
+      const next = placeTour(r, { width: tip.current.offsetWidth, height: tip.current.offsetHeight }, { width, height: window.innerHeight - (width > 760 ? SIDEKICK : 0) });
       const key = JSON.stringify(next);
       if (key !== last) { last = key; setPlace(next); }
     };

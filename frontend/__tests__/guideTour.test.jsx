@@ -66,6 +66,16 @@ test('a page whose part never comes still has the card, so nobody is stuck', asy
   expect(screen.getByRole('button', { name: 'Next' })).toBeInTheDocument();
 });
 
+test('on a desktop the card stays above Shopify’s Sidekick bar', async () => {
+  const box = jest.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 100, right: 900, top: 400, bottom: 640 });
+  const wide = jest.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1280);
+  try {
+    await start(NEW_GUIDE());
+    const top = parseFloat(screen.getByRole('dialog').style.top);
+    expect(top + 100).toBeLessThanOrEqual(window.innerHeight - 72);
+  } finally { box.mockRestore(); wide.mockRestore(); }
+});
+
 test('the light and the card always stay on the screen', () => {
   const tip = { width: 380, height: 160 };
   const win = { width: 1280, height: 760 };
