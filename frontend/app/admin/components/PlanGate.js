@@ -1,10 +1,12 @@
 'use client';
 
 import { Fragment, useState, useEffect, useCallback, useRef } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { apiGet } from '../../../lib/api';
 import PlanChooser from './PlanChooser';
 import { tierFromHandle } from '../screens/Plans';
 import { CurrencyContext } from './money';
+import { adminHref } from './EmptyState';
 
 function currentShop() {
   if (typeof window === 'undefined') return '';
@@ -52,7 +54,22 @@ function backFromShopify() {
 const boughtPlan = () => backFromShopify()
   && tierFromHandle(new URLSearchParams(window.location.search).get('plan_handle')) !== 'free';
 
+/**
+ * Phase 181: Shopify's welcome link opens the Plans page. Once the plan they picked is there, they go on to Home (a new
+ * store gets the setup guide); until then the Plans page says it is not confirmed yet.
+ */
+function onToHome(u) {
+  if (!onPlansPage() || !backFromShopify()) return false;
+  const picked = tierFromHandle(new URLSearchParams(window.location.search).get('plan_handle'));
+  return picked ? picked === u.tier : !!u.tier && !['free', 'none'].includes(u.tier);
+}
+
 export default function PlanGate({ children }) {
+  const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
+  const pathname = usePathname() || '';
+  const [leaving, setLeaving] = useState(false); // on the way from the Plans page to Home: the page stays empty
   const [checking, setChecking] = useState(true);
   // The page is not loaded yet: back from Shopify it waits for the plan check, or its own calls would be refused.
   const [waiting, setWaiting] = useState(true);
@@ -67,6 +84,12 @@ export default function PlanGate({ children }) {
   const refusedRef = useRef(false); // the server refused a call of the page (402 PLAN_REQUIRED)
   // The store currency for money on every admin screen (null = not known yet → INR).
   const [currency, setCurrency] = useState(null);
+
+  const goHome = useCallback(() => {
+    setLeaving(true);
+    routerRef.current.replace(adminHref('/admin/dashboard'));
+  }, []);
+  useEffect(() => { if (leaving && !pathname.startsWith('/admin/plans')) setLeaving(false); }, [leaving, pathname]);
 
   /** Ask Shopify again. -> true when the store has a plan (the plan screen closes). */
   const recheck = useCallback(() => {
@@ -83,14 +106,15 @@ export default function PlanGate({ children }) {
         setChooser(null);
         setConfirming(false);
         setEpoch((n) => n + 1);
-        if (!onPlansPage()) setActivated(planName(u));
+        if (onToHome(u)) goHome();
+        else if (!onPlansPage()) setActivated(planName(u));
         return true;
       })
       .catch(() => false)
       .finally(() => { recheckRef.current = null; });
     recheckRef.current = p;
     return p;
-  }, []);
+  }, [goHome]);
 
   const choosing = !!chooser;
 
@@ -154,6 +178,7 @@ export default function PlanGate({ children }) {
           return;
         }
         if (refusedRef.current) setEpoch((n) => n + 1);
+        if (onToHome(u)) { goHome(); return; }
         if (onPlansPage()) return; // the Plans page shows the plan and its limits itself
         if (back) setActivated(planName(u));
         if (Array.isArray(u.reached)) setNotice(limitMessage(u.plan && u.plan.name, u.reached));
@@ -161,7 +186,7 @@ export default function PlanGate({ children }) {
       .catch(() => {})
       .finally(() => { clearTimeout(timer); checkingRef.current = false; done(); });
     return () => { cancelled = true; clearTimeout(timer); };
-  }, []);
+  }, [goHome]);
 
   if (chooser) return <PlanChooser {...chooser} confirming={confirming} />;
 
@@ -180,7 +205,7 @@ export default function PlanGate({ children }) {
         </div>
       ) : null}
       <div aria-busy={checking || undefined} style={checking ? { visibility: 'hidden' } : undefined}>
-        {waiting ? null : <Fragment key={epoch}>{children}</Fragment>}
+        {waiting || leaving ? null : <Fragment key={epoch}>{children}</Fragment>}
       </div>
     </CurrencyContext.Provider>
   );

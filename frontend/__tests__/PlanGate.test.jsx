@@ -7,6 +7,10 @@ import { render, screen, waitFor, act, fireEvent } from '@testing-library/react'
 import { apiGet, apiSend } from '../../../lib/api';
 import PlanGate, { limitMessage, CHECK_TIMEOUT_MS, CONFIRM_EVERY_MS, CONFIRM_TRIES } from '../app/admin/components/PlanGate';
 
+// The router answers with the address it was sent to, like Next.js after a replace().
+const mockNav = { path: '/admin/dashboard', replace: jest.fn() };
+jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: (to) => mockNav.replace(to) }), usePathname: () => mockNav.path }));
+
 const SHOP = 'gate.myshopify.com';
 const SHOPIFY = 'https://admin.shopify.com/store/gate/charges/cartncod-form/pricing_plans';
 const OFFER = { id: 'all-in-one', name: 'All-in-one', price: 21.5, limits: { codOrders: null, subscribers: null, messages: null, emails: 10000 }, aiCopy: true, prepaidOffer: true, prioritySupport: true };
@@ -17,7 +21,7 @@ const oldFree = (over = {}) => paid({ tier: 'free', plan: { id: 'free', name: 'F
 
 const appBox = () => screen.getByText('APP CONTENT').parentElement;
 const planScreen = () => screen.findByRole('heading', { name: 'All-in-one' });
-const at = (path) => window.history.pushState({}, '', path);
+const at = (path) => { mockNav.path = path.split('?')[0]; window.history.pushState({}, '', path); };
 
 let loads = 0;
 function Page() {
@@ -75,11 +79,12 @@ describe('a store with a plan', () => {
   });
 
   it('no banner on the Plans page, which shows the same itself', async () => {
-    at(`/admin/plans?shop=${SHOP}&plan_handle=all-in-one`);
+    at(`/admin/plans?shop=${SHOP}`);
     apiGet.mockResolvedValue(paid({ reached: ['emails'] }));
     renderGate();
     expect(await screen.findByText('APP CONTENT')).toBeInTheDocument();
     expect(screen.queryByRole('status')).toBeNull();
+    expect(mockNav.replace).not.toHaveBeenCalled();
   });
 
   it('an older server without the plan offer never blocks the app', async () => {
@@ -154,6 +159,41 @@ describe('back from Shopify\'s plan page', () => {
     await act(async () => { answer(paid()); });
     expect(loads).toBe(1);
     expect(screen.getByRole('status')).toHaveTextContent('Your All-in-one plan is active.');
+  });
+
+  // Phase 181: Shopify's welcome link opens /admin/plans.
+  it.each(['charge_id=9&plan_handle=all-in-one', 'charge_id=9'])('on the Plans page with %s: straight on to Home, and Plans never shows', async (params) => {
+    at(`/admin/plans?shop=${SHOP}&host=abc&${params}`);
+    apiGet.mockResolvedValue(paid());
+    const { rerender } = renderGate();
+    await waitFor(() => expect(mockNav.replace).toHaveBeenCalledTimes(1));
+    expect(mockNav.replace).toHaveBeenCalledWith(`/admin/dashboard?shop=${SHOP}&host=abc`);
+    expect(loads).toBe(0);
+    at(`/admin/dashboard?shop=${SHOP}&host=abc`);
+    rerender(<PlanGate><Page /></PlanGate>);
+    expect(await screen.findByText('APP CONTENT')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(mockNav.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it('on the Plans page, but Shopify shows the plan a moment later → Home then', async () => {
+    jest.useFakeTimers();
+    at(`/admin/plans?shop=${SHOP}&charge_id=9&plan_handle=all-in-one`);
+    apiGet.mockResolvedValueOnce(noPlan()).mockResolvedValue(paid());
+    renderGate();
+    await act(async () => {});
+    expect(mockNav.replace).not.toHaveBeenCalled();
+    await act(async () => { jest.advanceTimersByTime(CONFIRM_EVERY_MS); });
+    expect(mockNav.replace).toHaveBeenCalledWith(`/admin/dashboard?shop=${SHOP}`);
+    expect(loads).toBe(0);
+  });
+
+  it('a store on an older plan whose switch is not confirmed yet stays on Plans, which says so', async () => {
+    at(`/admin/plans?shop=${SHOP}&plan_handle=all-in-one`);
+    apiGet.mockResolvedValue(paid({ tier: 'starter' }));
+    renderGate();
+    expect(await screen.findByText('APP CONTENT')).toBeInTheDocument();
+    expect(mockNav.replace).not.toHaveBeenCalled();
   });
 
   it('Shopify does not show the plan yet → keeps asking by itself until it does', async () => {
