@@ -198,7 +198,8 @@ export default function CodHome({ shop }) {
     ? `Included in the ${otpInfo.upgradePlanName || 'All-in-one'} plan`
     : !os ? 'Loading…'
       : !os.enabled ? 'Off · shoppers verify their phone, and their address fills in next time'
-        : !otpLive ? `Not live yet · ${otpWhen}`
+        : !otpLive ? (otpInfo.smsReady && otpInfo.used >= otpInfo.quota // phase 178: this month's SMS are used up and there is no WhatsApp
+          ? `Paused · ${otpInfo.used} of ${otpInfo.quota} SMS used this month` : `Not live yet · ${otpWhen}`)
           : `On · ${otpWhen} · ${otpVia(otpInfo)}`;
 
   return (

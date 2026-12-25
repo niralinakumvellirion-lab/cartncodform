@@ -358,6 +358,16 @@ describe('which channel the form uses', () => {
     expect(await otp.formBoot(SHOP)).toEqual({ mode: 'all', above: 0, channel: 'sms' });
   });
 
+  it('phase 178: SMS first even with the WhatsApp code approved; WhatsApp once the month\'s SMS are used up', async () => {
+    process.env.MSG91_AUTH_KEY = 'msg91-test';
+    process.env.MSG91_OTP_TEMPLATE_ID = 'tpl-1';
+    await readyStore();
+    expect((await otp.formBoot(SHOP)).channel).toBe('sms');
+    expect((await req('GET', `/api/cod-otp/${SHOP}`)).body).toMatchObject({ channel: 'sms', way: 'sms', smsReady: true, whatsapp: { connected: true } });
+    await CodOtpSettings.updateOne({ shopDomain: SHOP }, { usageMonth: otp.monthKey(), usageSent: 300 });
+    expect((await otp.formBoot(SHOP)).channel).toBe('whatsapp');
+  });
+
   it('the seller switch and an OTP plan are still needed; the SMS month quota does not stop WhatsApp', async () => {
     await readyStore();
     await CodOtpSettings.updateOne({ shopDomain: SHOP }, { usageMonth: otp.monthKey(), usageSent: 300 });
