@@ -152,6 +152,15 @@ describe('the steps', () => {
     expect(onEnd).toHaveBeenCalledWith(true);
   });
 
+  test('trust: the delivery date goes on the page before the reviews, which are long', async () => {
+    inTheme = ['push-notifications'];
+    await open(picked(['trust'], { done: ['theme'] }));
+    await click('Add delivery date');
+    expect(window.open.mock.calls[0][0]).toContain('addAppBlockId=key1%2Fpincode-checker');
+    await inShopify('pincode-checker');
+    expect(screen.getByRole('button', { name: 'Add reviews' })).toBeInTheDocument();
+  });
+
   test('trust: one block after the other, and Find my size asks what they sell', async () => {
     inTheme = ['push-notifications', 'product-reviews'];
     await open(picked(['trust'], { done: ['theme'] }));
