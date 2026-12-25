@@ -1,6 +1,7 @@
 // Phase W8: the seller's own WhatsApp messages (services/whatsappCustom.js), how the poller picks what to send,
 // and the settings routes for them.
 process.env.APP_CREDENTIALS_KEY = require('crypto').randomBytes(32).toString('hex');
+process.env.SHOPIFY_API_SECRET = 'custom-secret';
 
 jest.mock('../middleware/requireOwner', () => ({
   requireAuth: (req, _res, next) => {
@@ -33,6 +34,7 @@ const { encryptSecret } = require('../utils/appCredentials');
 const cloud = require('../utils/whatsappCloud');
 const { uploadImage } = require('../utils/cloudinary');
 const T = require('../utils/whatsappTemplates');
+const orderLink = require('../utils/orderLink');
 const auto = require('../services/whatsappAutomation');
 const custom = require('../services/whatsappCustom');
 const router = require('../routes/whatsappCloud');
@@ -137,6 +139,12 @@ describe('submitCustom', () => {
       components: [
         { type: 'BODY', text: 'Hi {{1}}, we got order {{2}} for {{3}}. Thank you!', example: { body_text: [['Priya', '#1001', '₹1,299.00']] } },
         { type: 'FOOTER', text: 'Reply STOP to unsubscribe' },
+        { // phase 182: the order message keeps its buttons
+          type: 'BUTTONS',
+          buttons: ['track', 'item'].map((to, i) => ({
+            type: 'URL', text: ['Track order', 'View product'][i], url: `https://api.shopireachboost.com/go/${to}/{{1}}`, example: [`https://api.shopireachboost.com/go/${to}/example`],
+          })),
+        },
       ],
     });
     expect(cloud.uploadTemplateMedia).not.toHaveBeenCalled();
@@ -145,7 +153,7 @@ describe('submitCustom', () => {
       latest: { text: ORDER_TEXT, header: 'none', offerImageUrl: null, status: 'PENDING', reason: null },
     });
     const row = await WhatsAppCustomTemplate.findOne({ shopDomain: SHOP }).lean();
-    expect(row).toMatchObject({ rev: 1, metaTemplateId: '5551', fields: ['customer_name', 'order_number', 'total'] });
+    expect(row).toMatchObject({ rev: 1, buttons: true, metaTemplateId: '5551', fields: ['customer_name', 'order_number', 'total'] });
   });
 
   test('the cart reminder is MARKETING; the product photo header uploads our example image', async () => {
@@ -337,6 +345,17 @@ describe('what the poller sends (phase W8)', () => {
     expect(sent()).toEqual({ name: 'srb_order_confirmation_c1', language: 'en', components: [body('Priya', '#1042', '₹1,299.00')] });
   });
 
+  test('phase 182: a version made with the buttons sends the code for them; one made before has none', async () => {
+    await setup();
+    await approvedCustom({ buttons: true });
+    await auto.queueOrderConfirmation(SHOP, order());
+    await run();
+    const [text, ...buttons] = sent().components;
+    expect(text).toEqual(body('Priya', '#1042', '₹1,299.00'));
+    expect(buttons.map((b) => [b.type, b.sub_type, b.index])).toEqual([['button', 'url', '0'], ['button', 'url', '1']]);
+    expect(orderLink.verify(buttons[0].parameters[0].text)).toEqual({ shop: SHOP, orderId: '5550001', productId: '632910392' });
+  });
+
   test('a version in review or rejected never goes out: the ready-made one does', async () => {
     await setup();
     await approvedCustom({ status: 'PENDING' });
@@ -418,7 +437,8 @@ describe('what the poller sends (phase W8)', () => {
     await setup({ approved: [] });
     cloud.createTemplate.mockImplementation(metaAnswers);
     await auto.ensureTemplate(SHOP, 'order_confirmation');
-    expect(cloud.createTemplate.mock.calls[1][0].body).toEqual({
+    expect(cloud.createTemplate.mock.calls.map((c) => c[0].body.name)).toContain('srb_order_confirmation_v2'); // phase 182
+    expect(cloud.createTemplate.mock.calls[2][0].body).toEqual({
       name: 'srb_order_confirmed_ready_v1', language: 'en_US', category: 'UTILITY', library_template_name: 'order_confirmed',
     });
     // The settings card says it sends.
@@ -452,7 +472,7 @@ describe('what the poller sends (phase W8)', () => {
   test('a store with our message approved never asks for the ready-made one; Meta refusing it changes nothing', async () => {
     await setup();
     await auto.ensureTemplate(SHOP, 'order_confirmation');
-    expect(cloud.createTemplate).not.toHaveBeenCalled();
+    expect(cloud.createTemplate.mock.calls.map((c) => c[0].body.name)).toEqual(['srb_order_confirmation_v2']); // phase 182, never the ready-made one
 
     await WhatsAppTemplate.deleteMany({});
     cloud.createTemplate.mockImplementation(async ({ body }) => {

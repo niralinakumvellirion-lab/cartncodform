@@ -304,6 +304,7 @@ async function finishEdit(order, o, now, currency) {
   const result = await markCreated(order, o, now);
   try {
     const total = o.totalPriceSet && o.totalPriceSet.shopMoney ? o.totalPriceSet.shopMoney.amount : null;
+    const advance = Number(order.advance && order.advance.amount) || 0;
     await require('./whatsappAutomation').queueOrderConfirmation(order.shopDomain, {
       id: String(o.legacyResourceId || (order.shopify && order.shopify.orderNumber) || ''),
       name: String(o.name || ''),
@@ -311,6 +312,9 @@ async function finishEdit(order, o, now, currency) {
       shipping_address: { country_code: 'IN', first_name: splitName(order.name).firstName },
       total_price: total,
       currency: currencyOf(currency),
+      // Phase 182: what the message shows and links to.
+      line_items: [{ title: order.productName, product_id: digits(order.productId) || null }],
+      cod_payment: { paid: advance, due: Math.max(0, round2(codTotal(order) - advance)) },
     });
   } catch (_) { /* never stops the order */ }
   return result;

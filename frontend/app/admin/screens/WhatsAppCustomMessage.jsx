@@ -41,6 +41,8 @@ export const CUSTOM_CSS =
   '.wa-ph{background:#E3E3E3;color:#616161;font-size:12px;display:flex !important;align-items:center;justify-content:center}' +
   '.wa-bubble p{margin:0;padding:6px 6px 0;font-size:13px;line-height:19px;color:#111;white-space:pre-wrap;overflow-wrap:anywhere}' +
   '.wa-bubble p.wa-ft{color:#8A8A8A;font-size:12px;padding:4px 6px 4px}' +
+  '.wa-btn{display:block;margin:0 -4px;padding:8px 0;border-top:1px solid #EBEBEB;color:#1B8755;font-size:13px;line-height:18px;font-weight:500;text-align:center}' +
+  '.wa-btn:last-child{margin-bottom:-4px}' +
   '}';
 
 /** The message with each {Field} replaced by its example, for the preview. Unknown names stay as written. */
@@ -51,6 +53,13 @@ export function previewText(text, examples) {
     const v = byName[name.trim().toLowerCase()];
     return v == null ? all : v;
   });
+}
+
+/** WhatsApp shows *words* between stars in bold; so does the preview. */
+export function boldParts(text) {
+  return String(text || '').split(/(\*[^*\n]+\*)/).filter(Boolean).map((part, i) => (
+    /^\*[^*\n]+\*$/.test(part) ? <strong key={i}>{part.slice(1, -1)}</strong> : part
+  ));
 }
 
 /** What happened to the seller's newest version (not the one sending), or null. { text, tone }. */
@@ -84,14 +93,14 @@ function readAsDataUrl(file) {
 }
 
 /**
- * The editor. `custom`: this message's entry of the backend's `custom` ({ fields, examples, readyMade, sending,
- * latest }). Starts from the newest version, else the one sending, else the ready-made words. `onSaved(custom)`
+ * The editor. `custom`: this message's entry of the backend's `custom` ({ fields, examples, readyMade,
+ * readyMadeHeader, buttons, sending, latest }). Starts from the newest version, else the one sending, else the ready-made words. `onSaved(custom)`
  * gets the backend's new `custom` for every message; `onClose` closes the editor.
  */
 export function CustomMessageEditor({ shop, setting, custom, onSaved, onClose }) {
   const start = custom.latest || custom.sending || null;
   const [text, setText] = useState(start ? start.text : custom.readyMade || '');
-  const [header, setHeader] = useState(start ? start.header : 'none');
+  const [header, setHeader] = useState(start ? start.header : custom.readyMadeHeader || 'none');
   const [offer, setOffer] = useState((start && start.offerImageUrl) || null);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -204,8 +213,9 @@ export function CustomMessageEditor({ shop, setting, custom, onSaved, onClose })
         <div className="wa-bubble">
           {header === 'product' ? <div className="wa-ph">Product photo</div> : null}
           {header === 'offer' ? (offer ? <img src={offer} alt="" /> : <div className="wa-ph">Your offer image</div>) : null}
-          <p>{previewText(text, custom.examples)}</p>
+          <p>{boldParts(previewText(text, custom.examples))}</p>
           <p className="wa-ft">{FOOTER}</p>
+          {(custom.buttons || []).map((b) => <span className="wa-btn" key={b}>{b}</span>)}
         </div>
       </div>
     </form>

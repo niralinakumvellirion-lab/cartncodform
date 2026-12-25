@@ -91,6 +91,18 @@ describe('Customise in the WhatsApp card', () => {
     expect(screen.queryByLabelText('Message')).toBeNull();
   });
 
+  it('the order message starts with the product photo, and the preview shows its buttons and bold words (phase 182)', () => {
+    const { container } = renderCard(data({
+      orderConfirmation: entry({ readyMade: 'Hi {Customer name} ✅\n\n*{Total}*\nThanks', readyMadeHeader: 'product', buttons: ['Track order', 'View product'] }),
+    }));
+    customise();
+    expect(screen.getByRole('radio', { name: 'Product photo' })).toBeChecked();
+    const bubble = container.querySelector('.wa-bubble');
+    expect([...bubble.querySelectorAll('.wa-btn')].map((b) => b.textContent)).toEqual(['Track order', 'View product']);
+    expect(bubble.querySelector('strong').textContent).toBe('₹1,299.00');
+    expect(bubble.textContent).not.toContain('*');
+  });
+
   it('a field chip inserts {Field} where the cursor is', () => {
     renderCard();
     customise();

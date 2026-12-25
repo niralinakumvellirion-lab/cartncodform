@@ -30,9 +30,11 @@ const TOKEN_FIELDS = `shopDomain timezone subscriptionStatus uninstalledAt suspe
 const COD_FIELDS = 'phone productName productPrice quantity total tierDiscount advance shopify';
 const LIST_PAGE = 40;
 const FORMAT_TTL_MS = 10 * 60 * 1000;
+const HANDLE_TTL_MS = 60 * 60 * 1000;
 const settings = { missMs: 900 }; // tests set it to 0
 
 const M = '{ presentmentMoney { amount currencyCode } }';
+const HANDLE_QUERY = 'query CcfProductHandle($id: ID!) { product(id: $id) { handle status } }';
 const FORMAT_QUERY = 'query CcfTrackFormat { shop { orderNumberFormatPrefix orderNumberFormatSuffix } }';
 // No customer { phone }: it needs the read_customers scope, which this app doesn't have.
 const FIND_QUERY = `query CcfTrackFind($q: String!) {
@@ -93,9 +95,10 @@ async function saveSettings(shop, clean) {
 }
 
 /** The store when tracking is on and the app may act for it, else null. */
-async function liveStore(shop) {
+/** evenIfOff: the page behind the button in the store's own order message (phase 182) works without the switch. */
+async function liveStore(shop, { evenIfOff = false } = {}) {
   const [{ settings: s }, store] = await Promise.all([loadSettings(shop), Store.findOne({ shopDomain: shop }).select(TOKEN_FIELDS).lean()]);
-  if (!s.enabled || !store || store.suspended || store.uninstalledAt || !hasActivePlan(store)) return null;
+  if ((!s.enabled && !evenIfOff) || !store || store.suspended || store.uninstalledAt || !hasActivePlan(store)) return null;
   return { store, settings: s };
 }
 
@@ -198,6 +201,7 @@ async function readOrder(shop, token, found, tz) {
 
 const MISS = 'No order from the last 60 days matches this number and phone.';
 const BUSY = 'Could not check your order right now. Please try again in a minute.';
+const GONE = 'This order can\'t be shown here any more. Orders are shown for 60 days.';
 const LOCKED = 'Too many tries. Please wait 15 minutes and try again.';
 const wait = (ms) => (ms > 0 ? new Promise((r) => { setTimeout(r, ms); }) : null);
 
@@ -236,6 +240,50 @@ async function lookup(shop, { order: rawOrder, phone: rawPhone }, visitor) {
   return { status: 200, body: { ok: true, found: true, order: view } };
 }
 
+/**
+ * Phase 182: the order behind "Track order" in the WhatsApp order message. The signed code (utils/orderLink) stands
+ * for the number and phone, so nothing is typed. -> { status, body } like lookup.
+ */
+async function lookupByLink(shop, orderId) {
+  const live = await liveStore(shop, { evenIfOff: true });
+  if (!live) return { status: 404, body: { ok: false, error: 'off', message: 'Order tracking is not available.' } };
+  if (!(await take(shop, 'shop', 'all'))) return { status: 429, body: { ok: false, error: 'busy', message: BUSY } };
+  try {
+    const token = await refreshAccessTokenIfNeeded(live.store);
+    if (!token) throw Object.assign(new Error('no_token'), { code: 'token' });
+    const id = `gid://shopify/Order/${orderId}`;
+    const cod = await CodOrder.findOne({ shopDomain: shop, 'shopify.orderId': id }).select(COD_FIELDS).lean();
+    const view = await readOrder(shop, token, { id, cod }, live.store.timezone);
+    if (view) return { status: 200, body: { ok: true, found: true, order: view } };
+    return { status: 200, body: { ok: true, found: false, error: 'gone', message: GONE } };
+  } catch (e) {
+    console.error(`[order-tracking] ${shop}: link lookup failed (${e.code || 'error'})`);
+    return { status: 503, body: { ok: false, error: 'busy', message: BUSY } };
+  }
+}
+
+const handles = new Map(); // shop|product id -> { at, handle }
+/** Phase 182: the handle of a product for its page address, or null (gone, or Shopify did not answer). */
+async function productHandle(shop, productId) {
+  const key = `${shop}|${productId}`;
+  const hit = handles.get(key);
+  if (hit && Date.now() - hit.at < HANDLE_TTL_MS) return hit.handle;
+  try {
+    const store = await Store.findOne({ shopDomain: shop }).select(TOKEN_FIELDS).lean();
+    const token = store && !store.uninstalledAt ? await refreshAccessTokenIfNeeded(store) : null;
+    if (!token) return null;
+    const { data } = await shopifyGraphQLPartial(shop, token, HANDLE_QUERY, { id: `gid://shopify/Product/${productId}` }, { timeout: 5000 });
+    const shown = data.product && !['DRAFT', 'ARCHIVED'].includes(data.product.status);
+    const handle = (shown && data.product.handle) || null;
+    if (handles.size > 2000) handles.clear();
+    handles.set(key, { at: Date.now(), handle });
+    return handle;
+  } catch (e) {
+    console.error(`[order-tracking] ${shop}: product lookup failed (${e.code || 'error'})`);
+    return null;
+  }
+}
+
 /* ---------- the seller's list ---------- */
 
 /** One page of shipped orders, newest first: one Shopify call and one database read, however many rows. */
@@ -262,4 +310,4 @@ async function listShipped(store, after) {
   return page;
 }
 
-module.exports = { loadSettings, saveSettings, liveStore, lookup, listShipped, LIMITS, _settings: settings, _formats: formats };
+module.exports = { loadSettings, saveSettings, liveStore, lookup, lookupByLink, productHandle, listShipped, LIMITS, _settings: settings, _formats: formats };

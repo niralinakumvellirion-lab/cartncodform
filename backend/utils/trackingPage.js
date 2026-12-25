@@ -170,6 +170,8 @@ function client(IC, sample) {
   var err = form.querySelector('.ccft-err');
   var contact = root.getAttribute('data-contact') || '';
   var store = root.getAttribute('data-store') || '';
+  // Opened from the store's own order message: the order is known. only: the page itself is turned off.
+  var key = root.getAttribute('data-key') || '', only = root.hasAttribute('data-only');
 
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function ic(n) { return '<svg class="ccft-ic" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>'; }
@@ -257,7 +259,7 @@ function client(IC, sample) {
       }).join('') +
       (o.shipping ? '<div class="ccft-row is-first"><span>Shipping</span><span>' + esc(o.shipping) + '</span></div>' : '') +
       '<div class="ccft-row is-total' + (o.shipping ? '' : ' is-first') + '"><span>Total</span><span>' + esc(o.total) + '</span></div></section>' +
-      '<button type="button" class="ccft-link ccft-again">Track another order</button></div>';
+      (only ? '' : '<button type="button" class="ccft-link ccft-again">Track another order</button>') + '</div>';
   }
   function show(o, quiet) {
     out.innerHTML = result(o);
@@ -289,18 +291,32 @@ function client(IC, sample) {
     if (phone.replace(/\D/g, '').length < 10) { fail('phone', 'Enter your 10-digit phone number.'); return form.elements.phone.focus(); }
     fail('', '');
     busy(true);
-    fetch(root.getAttribute('data-lookup'), {
-      method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ order: order, phone: phone })
-    }).then(function (r) { return r.json(); }).then(function (d) {
+    ask({ order: order, phone: phone }, function (d) {
       busy(false);
       if (d.found && d.order) return show(d.order);
-      fail(d.error === 'order' || d.error === 'phone' ? d.error : d.found === false ? 'both' : '', d.message || 'Could not check your order right now. Please try again in a minute.');
-    }).catch(function () {
-      busy(false);
-      fail('', 'Could not check your order right now. Please try again in a minute.');
+      fail(d.error === 'order' || d.error === 'phone' ? d.error : d.found === false ? 'both' : '', d.message || LATER);
     });
   });
+  var LATER = 'Could not check your order right now. Please try again in a minute.';
+  function ask(body, done) {
+    fetch(root.getAttribute('data-lookup'), {
+      method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); }).then(done).catch(function () { done({}); });
+  }
+  function open() {
+    form.hidden = true;
+    out.hidden = false;
+    out.innerHTML = '<p class="ccft-sub" role="status">Opening your order…</p>';
+    ask({ key: key }, function (d) {
+      if (d.found && d.order) return show(d.order, true);
+      if (only) { out.innerHTML = '<p class="ccft-sub" role="status">' + esc(d.message || LATER) + '</p>'; return; }
+      out.innerHTML = '';
+      out.hidden = true;
+      form.hidden = false;
+      fail('', d.message || LATER);
+    });
+  }
   root.addEventListener('click', function (e) {
     var t = e.target.closest ? e.target.closest('a,button') : null;
     if (!t) return;
@@ -321,6 +337,7 @@ function client(IC, sample) {
   match();
   if (!sample) {
     document.title = 'Track your order' + (store ? ' – ' + store : '');
+    if (key) open();
     return;
   }
   /* ---- only in the admin's live preview: the colours on screen and one of the seller's own products ---- */
@@ -360,11 +377,14 @@ const formHtml = (action) => `<form class="ccft-form" method="post" action="${ac
 /** Colours come from sanitizeSettings / withDefaults: #RRGGBB and a whole number, nothing else. */
 const lookAttrs = (s) => `data-look="${s.look}"${s.look === 'own' ? ` style="--btn:${s.button};--btnt:${s.buttonText};--r:${s.corners}px"` : ''}`;
 
-/** The page for the App Proxy. base = the checked proxy path ("/apps/cartncodform"). */
-function trackingLiquid({ base, settings }) {
+/**
+ * The page for the App Proxy. base = the checked proxy path ("/apps/cartncodform"). key = a checked code of
+ * utils/orderLink (letters, digits, - _ .): the page opens on that order.
+ */
+function trackingLiquid({ base, settings, key }) {
   const action = `${base}/track/lookup`;
   return `{%- assign ccft_contact = pages['contact'] -%}
-<div class="ccft" id="ccf-track" ${lookAttrs(settings)} data-lookup="${action}" data-store="{{ shop.name | escape }}" data-contact="{% if ccft_contact.url != blank %}{{ ccft_contact.url | escape }}{% elsif shop.email != blank %}mailto:{{ shop.email | escape }}{% endif %}">
+<div class="ccft" id="ccf-track" ${lookAttrs(settings)} data-lookup="${action}"${key ? ` data-key="${key}"${settings.enabled ? '' : ' data-only'}` : ''} data-store="{{ shop.name | escape }}" data-contact="{% if ccft_contact.url != blank %}{{ ccft_contact.url | escape }}{% elsif shop.email != blank %}mailto:{{ shop.email | escape }}{% endif %}">
 {% raw %}<style>${CSS}</style><div class="ccft-in">${formHtml(action)}</div>{% endraw %}
 </div>
 {% raw %}${script(null)}{% endraw %}

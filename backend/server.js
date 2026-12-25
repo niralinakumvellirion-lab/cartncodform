@@ -224,6 +224,7 @@ app.use('/api/sticky-cart', require('./routes/stickyCart'));
 app.use('/api/pincode-checker', require('./routes/pincodeChecker')); // Phase 130: pincode + delivery date checker
 app.use('/api/order-tracking', require('./routes/orderTracking')); // Phase 144: order tracking page
 app.use('/api/money', require('./routes/money'));
+app.use('/go', require('./routes/messageLinks')); // Phase 182: buttons in the WhatsApp order message
 // Public unsubscribe endpoint — no requireAuth, has its own rate limiter.
 const unsubscribeRouter = require('./routes/unsubscribe');
 app.use('/api/unsubscribe', unsubscribeRouter);
@@ -1307,6 +1308,7 @@ async function runPollerTick() {
   try {
     // WhatsApp order confirmations and cart reminders (phase W3) from the seller's own number.
     await require('./services/whatsappAutomation').processWhatsAppOutbox();
+    await require('./services/whatsappAutomation').addMissingPhotoTemplates(); // phase 182
   } catch (err) {
     console.error('[whatsapp-auto] outbox error (poller tick):', err.message);
   }

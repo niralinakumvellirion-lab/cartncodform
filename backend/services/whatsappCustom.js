@@ -84,6 +84,11 @@ async function fetchOfferImage(url) {
   return { bytes, type };
 }
 
+// Phase 182: the order message keeps its Track order and View product buttons in the seller's own words.
+function hasButtons(message) {
+  return message === 'order_confirmation';
+}
+
 function view(row) {
   return { text: row.text, header: row.header, offerImageUrl: row.offerImageUrl || null };
 }
@@ -106,6 +111,8 @@ async function customSummary(shopDomain) {
       fields: T.CUSTOM_FIELDS[message].map((k) => T.FIELDS[k].label),
       examples: Object.fromEntries(T.CUSTOM_FIELDS[message].map((k) => [T.FIELDS[k].label, T.FIELDS[k].example])), // preview
       readyMade: T.readyMadeText(message),
+      readyMadeHeader: hasButtons(message) ? 'product' : 'none', // where a first edit starts
+      buttons: hasButtons(message) ? T.ORDER_BUTTONS.map((b) => b.text) : [], // phase 182, for the preview
       sending: active ? view(active) : null,
       latest: latest && latest !== active ? { ...view(latest), status: latest.status, reason: latest.reason || null } : null,
     };
@@ -160,6 +167,7 @@ async function submitCustom(shopDomain, setting, input, overrides = {}) {
       text: parsed.text,
       fields: parsed.fields,
       header,
+      buttons: hasButtons(message),
       offerImageUrl,
       createdAt: now,
       updatedAt: now,

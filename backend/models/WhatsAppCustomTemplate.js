@@ -15,6 +15,7 @@ const WhatsAppCustomTemplateSchema = new mongoose.Schema({
   text: { type: String, required: true }, // the seller's words with {Field} names
   fields: { type: [String], default: [] }, // value name for each {{n}}
   header: { type: String, enum: ['none', 'product', 'offer'], default: 'none' },
+  buttons: { type: Boolean, default: false }, // phase 182: made with the Track order and View product buttons
   offerImageUrl: { type: String, default: null }, // header 'offer': our Cloudinary copy of the seller's image
   metaTemplateId: { type: String, default: null },
   status: { type: String, default: 'NOT_CREATED' }, // Meta's status, or NOT_CREATED / CREATE_FAILED

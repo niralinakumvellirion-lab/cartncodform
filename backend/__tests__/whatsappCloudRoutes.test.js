@@ -205,8 +205,8 @@ describe('GET status', () => {
       abandonedCart: { status: 'NOT_CREATED', reason: null, category: 'MARKETING' },
       },
       custom: { // W8: no own versions yet
-        orderConfirmation: expect.objectContaining({ sending: null, latest: null, fields: ['Customer name', 'Order number', 'Total', 'Store name'] }),
-        abandonedCart: expect.objectContaining({ sending: null, latest: null, fields: ['Customer name', 'Items', 'Total', 'Store name', 'Cart link'] }),
+        orderConfirmation: expect.objectContaining({ sending: null, latest: null, fields: ['Customer name', 'Items', 'Order number', 'Total', 'Store name'], readyMadeHeader: 'product', buttons: ['Track order', 'View product'] }),
+        abandonedCart: expect.objectContaining({ sending: null, latest: null, fields: ['Customer name', 'Items', 'Total', 'Store name', 'Cart link'], readyMadeHeader: 'none', buttons: [] }),
       },
       stats: { sent: 0, delivered: 0, read: 0, failed: 0 },
       failures: [],
@@ -843,11 +843,11 @@ describe('a different WhatsApp account starts with fresh templates (W4 fix)', ()
   test('Connect WhatsApp with a new account forgets the old approvals and adds the templates that are on', async () => {
     const r = await call('POST', `${SHOP}/connect-embedded`, { code: CODE, wabaId: NEW_WABA, phoneNumberId: PNID, flow: 'cloud' });
     expect(r.status).toBe(200);
-    expect(createTemplate.mock.calls.map((c) => c[0].body.name)).toEqual(['srb_order_confirmation_v1', 'srb_order_confirmed_ready_v1']);
+    expect(createTemplate.mock.calls.map((c) => c[0].body.name)).toEqual(['srb_order_confirmation_v1', 'srb_order_confirmation_v2', 'srb_order_confirmed_ready_v1']);
     expect(createTemplate.mock.calls[0][0]).toMatchObject({ wabaId: NEW_WABA, accessToken: TOKEN });
     const rows = await WhatsAppTemplate.find({ shopDomain: SHOP }).lean();
     expect(rows.map((t) => [t.key, t.status, t.metaTemplateId])).toEqual([
-      ['order_confirmation', 'PENDING', '5551'], ['order_confirmation_library', 'PENDING', '5551'],
+      ['order_confirmation', 'PENDING', '5551'], ['order_confirmation_image', 'PENDING', '5551'], ['order_confirmation_library', 'PENDING', '5551'],
     ]);
     const { json } = await call('GET', SHOP);
     expect(json.templates.orderConfirmation.status).toBe('PENDING');
@@ -857,9 +857,10 @@ describe('a different WhatsApp account starts with fresh templates (W4 fix)', ()
   test('a reconnect to the same account keeps the approved templates', async () => {
     const r = await call('POST', `${SHOP}/connect-embedded`, { code: CODE, wabaId: WABA, phoneNumberId: PNID, flow: 'cloud' });
     expect(r.status).toBe(200);
-    expect(createTemplate).not.toHaveBeenCalled();
+    // Only the one this store never had: the order message with photo and buttons (phase 182).
+    expect(createTemplate.mock.calls.map((c) => c[0].body.name)).toEqual(['srb_order_confirmation_v2']);
     const rows = await WhatsAppTemplate.find({ shopDomain: SHOP }).sort({ key: 1 }).lean();
-    expect(rows.map((t) => [t.key, t.status])).toEqual([['abandoned_cart', 'APPROVED'], ['order_confirmation', 'APPROVED']]);
+    expect(rows.map((t) => [t.key, t.status])).toEqual([['abandoned_cart', 'APPROVED'], ['order_confirmation', 'APPROVED'], ['order_confirmation_image', 'PENDING']]);
   });
 
   test('a token for another account does the same', async () => {

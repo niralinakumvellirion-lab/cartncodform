@@ -25,6 +25,11 @@
  * picks the seller's approved version, then ours, then (phase 177) the library one, which only bridges the wait
  * for ours; each falls through when it can't be filled (a photo missing, a row queued before W8 without values).
  *
+ * Phase 182: the order confirmation has a version like that too, srb_order_confirmation_v2: the product photo (a
+ * neutral picture when there is none), what was ordered, and two buttons, "Track order" and "View product"
+ * (utils/orderLink). It goes out once Meta approved it as a utility message; until then v1 does. Sellers who had
+ * the message on before get v2 from the poller (addMissingPhotoTemplates).
+ *
  * Never logs phone numbers, names, links or tokens.
  */
 
@@ -44,6 +49,7 @@ const { PLAN_FIELDS } = require('../utils/plans');
 const { fetchProductImageWithTimeout } = require('../utils/productImage');
 const cloud = require('../utils/whatsappCloud');
 const T = require('../utils/whatsappTemplates');
+const orderLink = require('../utils/orderLink');
 const sender = require('./whatsappSender');
 const custom = require('./whatsappCustom');
 
@@ -57,6 +63,8 @@ const BATCH = 25;
 const SYNC_EVERY_MS = 60 * 1000;
 const IMAGE_LOOKUP_MS = 3000; // W7: the product photo lookup never holds a send up longer than this
 const IMAGE_TEMPLATE_RETRY_MS = 24 * 60 * 60 * 1000; // W7: the poller asks again for a v2 Meta refused
+const MISSING_EVERY_MS = 10 * 60 * 1000; // phase 182: how often the poller looks for sellers without a v2
+const MISSING_SHOPS = 5;
 // Meta errors worth one more try later: rate limits, temporary outages.
 const TRANSIENT_CODES = new Set([4, 80007, 130429, 131000, 131016, 131048, 131056, 133004]);
 const TOKEN_INVALID_CODE = 190;
@@ -318,6 +326,7 @@ async function applyTemplateStatusEvent(wabaId, value) {
         status,
         reason,
         ...(value.message_template_id != null ? { metaTemplateId: String(value.message_template_id) } : {}),
+        ...(/^[A-Z]{3,20}$/.test(value.message_template_category || '') ? { category: value.message_template_category } : {}), // phase 182
         lastSyncedAt: now,
         updatedAt: now,
       },
@@ -343,6 +352,28 @@ async function templateSummary(shopDomain) {
 
 // ---------------------------------------------------------------- queue
 
+// Phase 182: the test shows the order message as shoppers get it, with the photo of the last product ordered. It
+// carries no order: its Track order button opens the store's tracking page.
+async function richTest(shop, rows) {
+  const def = T.ORDER_IMAGE;
+  const row = rows.find((r) => r.key === def.key && usable(r, def));
+  if (!row) return null;
+  const [store, last] = await Promise.all([
+    Store.findOne({ shopDomain: shop }).select('shopName currencyCode').lean(),
+    WhatsAppOutbox.findOne({ shopDomain: shop, kind: 'order_confirmation', productId: { $ne: null } }).sort({ createdAt: -1 }).select('productId').lean(),
+  ]);
+  const productId = last ? last.productId : null;
+  const linkCode = orderLink.sign({ shop, productId });
+  if (!linkCode) return null;
+  const [customer_name, order_number, store_name, total_line] = T.testVars('order_confirmation', store, shop);
+  const image = await productPhoto({ shopDomain: shop, productId }, { productImage }) || def.fallbackImage;
+  return {
+    name: row.name || def.name,
+    language: row.language || def.language,
+    components: T.namedComponents(def.fields, { customer_name, items: 'A test item', order_number, total_line, store_name }, { image, linkCode }),
+  };
+}
+
 /**
  * Phase W4d: the template for the seller's "Send test": one of ours that Meta APPROVED in the seller's WABA
  * (order confirmation first), with sample values. The library version counts while ours waits (phase 177).
@@ -350,7 +381,9 @@ async function templateSummary(shopDomain) {
  */
 async function testTemplate(shopDomain) {
   const shop = lower(shopDomain);
-  const rows = await WhatsAppTemplate.find({ shopDomain: shop, status: 'APPROVED' }).select('key name language').lean();
+  const rows = await WhatsAppTemplate.find({ shopDomain: shop, status: 'APPROVED' }).select('key name language category status').lean();
+  const rich = await richTest(shop, rows);
+  if (rich) return rich;
   for (const def of Object.values(T.TEMPLATES)) {
     const libDef = def.libraryKey ? T.defFor(def.libraryKey) : null;
     const own = rows.find((r) => r.key === def.key);
@@ -367,6 +400,12 @@ async function testTemplate(shopDomain) {
     };
   }
   return null;
+}
+
+// Approved, and still the kind of message we asked for: Meta may file a utility template as marketing, which costs
+// the seller more, so the plain version goes out then (phase 182).
+function usable(row, def) {
+  return row.status === 'APPROVED' && !(def.category === 'UTILITY' && row.category === 'MARKETING');
 }
 
 /**
@@ -387,7 +426,7 @@ async function readyFor(shopDomain, kind) {
   ]);
   const approved = (key) => rows.find((r) => r.key === key && r.status === 'APPROVED') || null;
   const template = approved(kind);
-  const imageTemplate = def.imageKey ? approved(def.imageKey) : null;
+  const imageTemplate = (def.imageKey && rows.find((r) => r.key === def.imageKey && usable(r, T.defFor(def.imageKey)))) || null;
   const libraryRow = libDef ? approved(libDef.key) : null;
   if (!template && !imageTemplate && !libraryRow && !mine) return null;
   const imageRow = def.imageKey ? rows.find((r) => r.key === def.imageKey) || null : null;
@@ -564,6 +603,10 @@ async function askForImageTemplate(shopDomain, deps) {
   }
 }
 
+function productImage(shop, productId) {
+  return fetchProductImageWithTimeout(shop, productId, IMAGE_LOOKUP_MS);
+}
+
 // The first product's photo as a header link, or null (no product, lookup failed, not an https jpg/png).
 async function productPhoto(row, deps) {
   if (!row.productId) return null;
@@ -576,16 +619,24 @@ async function productPhoto(row, deps) {
   return T.headerImageUrl(raw);
 }
 
-// W7: v2 with the cart product's photo as its header, or null (v2 not approved, no product, no usable photo).
+// Phase 182: the end of the address behind this order's buttons, or null.
+function linkCodeOf(row) {
+  return orderLink.sign({ shop: row.shopDomain, orderId: row.refId, productId: row.productId });
+}
+
+// W7: v2 with the product's photo as its header, or null (v2 not approved, no usable photo). The order message
+// (phase 182) has a picture of its own for that, and is null for a row queued before it, without its values.
 async function photoTemplate(row, ready, deps) {
   if (!ready.imageTemplate) return null;
-  const image = await productPhoto(row, deps);
+  const def = T.defFor(T.TEMPLATES[row.kind].imageKey);
+  const image = await productPhoto(row, deps) || def.fallbackImage;
   if (!image) return null;
-  return {
-    name: ready.imageTemplate.name,
-    language: ready.imageTemplate.language,
-    components: T.sendComponents(row.vars, { image }),
-  };
+  const linkCode = def.buttons ? linkCodeOf(row) : null;
+  if (def.buttons && !linkCode) return null;
+  const components = def.fields
+    ? T.namedComponents(def.fields, row.values, { image, linkCode })
+    : T.sendComponents(row.vars, { image });
+  return components ? { name: ready.imageTemplate.name, language: ready.imageTemplate.language, components } : null;
 }
 
 // W8: the seller's approved version, or null when it can't be filled (old row, missing photo or offer image).
@@ -595,7 +646,9 @@ async function customTemplate(row, mine, deps) {
   if (mine.header === 'product') image = await productPhoto(row, deps);
   if (mine.header === 'offer') image = T.headerImageUrl(mine.offerImageUrl);
   if (mine.header !== 'none' && !image) return null;
-  const components = T.namedComponents(mine.fields, row.values, { image });
+  const linkCode = mine.buttons ? linkCodeOf(row) : null;
+  if (mine.buttons && !linkCode) return null;
+  const components = T.namedComponents(mine.fields, row.values, { image, linkCode });
   return components ? { name: mine.name, language: mine.language, components } : null;
 }
 
@@ -607,16 +660,14 @@ function libraryTemplate(row, library) {
 }
 
 /**
- * What goes out: the seller's version, ours with the photo (cart), ours, and Meta's library one while ours isn't
+ * What goes out: the seller's version, ours with the photo, ours, and Meta's library one while ours isn't
  * approved (phase 177: it carries no total). null: nothing fits.
  */
 async function pickTemplate(row, ready, deps) {
   const mine = await customTemplate(row, ready.custom, deps);
   if (mine) return mine;
-  if (row.kind === 'abandoned_cart') {
-    const withPhoto = await photoTemplate(row, ready, deps);
-    if (withPhoto) return withPhoto;
-  }
+  const withPhoto = await photoTemplate(row, ready, deps);
+  if (withPhoto) return withPhoto;
   return ready.template
     ? { name: ready.template.name, language: ready.template.language, components: T.sendComponents(row.vars) }
     : libraryTemplate(row, ready.library);
@@ -657,12 +708,46 @@ async function sendOne(row, now, deps) {
   return finish(row, result.reason === 'opted_out' ? 'skipped' : 'failed', reason);
 }
 
+let missingCheckedAt = 0;
+
+/**
+ * Phase 182, poller step: ask Meta for the order message with photo and buttons for sellers who had the message on
+ * before it existed (a few shops each time). One Meta refused is asked for again a day later; one deleted in
+ * WhatsApp Manager is left alone. -> how many were asked for
+ */
+async function addMissingPhotoTemplates(now = new Date(), { force = false } = {}) {
+  if (!force && now - missingCheckedAt < MISSING_EVERY_MS) return 0;
+  missingCheckedAt = Number(now);
+  const def = T.ORDER_IMAGE;
+  const have = await WhatsAppTemplate.distinct('shopDomain', {
+    key: def.key,
+    $or: [{ status: { $ne: 'CREATE_FAILED' } }, { lastSyncedAt: { $gte: new Date(now.getTime() - IMAGE_TEMPLATE_RETRY_MS) } }],
+  });
+  const accounts = await WhatsAppAccount.find({
+    status: 'connected',
+    'messages.orderConfirmation': true,
+    wabaId: { $ne: null },
+    accessTokenEnc: { $ne: null },
+    $or: [{ tokenExpiresAt: null }, { tokenExpiresAt: { $gt: now } }],
+    shopDomain: { $nin: have },
+  }).select('shopDomain').limit(MISSING_SHOPS).lean();
+  let asked = 0;
+  for (const { shopDomain } of accounts) {
+    try {
+      if (await ensureOne(shopDomain, def)) asked += 1;
+    } catch (err) {
+      console.error(`[whatsapp-auto] template ${def.name} for ${shopDomain}: ${err.message}`);
+    }
+  }
+  return asked;
+}
+
 /** Poller step: send due rows. -> { sent, skipped, failed, deferred } */
 async function processWhatsAppOutbox(now = new Date(), overrides = {}) {
   const deps = {
     sendWhatsAppTemplate: sender.sendWhatsAppTemplate,
     isQuietNow,
-    productImage: (shop, productId) => fetchProductImageWithTimeout(shop, productId, IMAGE_LOOKUP_MS),
+    productImage,
     addImageTemplate: (shop) => ensureOne(lower(shop), T.CART_IMAGE),
     syncPendingCustom: custom.syncPendingCustom, // W8: a seller's version Meta decided on without a webhook
     ...overrides,
@@ -716,6 +801,7 @@ module.exports = {
   queueAbandonedCart,
   cancelCartReminders,
   processWhatsAppOutbox,
+  addMissingPhotoTemplates,
   _internals: { readyFor, consentedPhone, imageTemplateDue, TRANSIENT_CODES },
   // W8: for services/whatsappCustom (loaded lazily there).
   _shared: { connectedAccount, tokenOf, markTokenInvalid, plainReason, exampleBytes },
