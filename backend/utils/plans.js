@@ -12,13 +12,15 @@ const ALL_IN_ONE = 'all-in-one';
 const NO_PLAN = 'none';
 // Email is the one cost that grows with a store, so it is the one limit of All-in-one and early access.
 const EMAILS_PER_MONTH = 10000;
+// Phase 178: code SMS on the COD form, paid by us (about ₹0.25 each). Used up -> the form uses the store's WhatsApp.
+const SMS_PER_MONTH = 500;
 
 const PLANS = Object.freeze({
   [ALL_IN_ONE]: Object.freeze({
     id: ALL_IN_ONE, name: 'All-in-one', price: 21.5,
     limits: Object.freeze({ codOrders: null, subscribers: null, messages: null, emails: EMAILS_PER_MONTH }),
     aiCopy: true, prepaidOffer: true, prioritySupport: true,
-    otpPerMonth: 3000,
+    otpPerMonth: SMS_PER_MONTH,
   }),
   [NO_PLAN]: Object.freeze({
     id: NO_PLAN, name: 'No plan', price: 0,
@@ -42,13 +44,13 @@ const PLANS = Object.freeze({
     id: 'growth', name: 'Growth', price: 24.99,
     limits: Object.freeze({ codOrders: null, subscribers: 25000, messages: 25000 }),
     aiCopy: true, prepaidOffer: true, prioritySupport: false,
-    otpPerMonth: 1000,
+    otpPerMonth: SMS_PER_MONTH,
   }),
   pro: Object.freeze({
     id: 'pro', name: 'Pro', price: 49,
     limits: Object.freeze({ codOrders: null, subscribers: null, messages: null }),
     aiCopy: true, prepaidOffer: true, prioritySupport: true,
-    otpPerMonth: 3000,
+    otpPerMonth: SMS_PER_MONTH,
   }),
 });
 

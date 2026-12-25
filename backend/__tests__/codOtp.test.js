@@ -248,6 +248,32 @@ describe('send and verify', () => {
     expect((await otp.getSettings(SHOP)).used).toBe(1);
   });
 
+  it('phase 178: MSG91 refuses 3 in a row -> SMS rests 10 minutes; one that goes out clears it', async () => {
+    const { smsUp, sendOtpSms, REST_MS } = require('../utils/sms');
+    await store();
+    await turnOn();
+    await sendOtpSms('+919825031847', '111111'); // a clean count
+    smsOk = false;
+    await sendOtpSms('+919825031847', '111111');
+    await sendOtpSms('+919825031847', '111111');
+    expect(smsUp()).toBe(true);
+    expect((await otp.formBoot(SHOP)).channel).toBe('sms');
+    expect((await send()).body.code).toBe('SMS_FAILED');
+    expect(smsUp()).toBe(false);
+    expect(await otp.formBoot(SHOP)).toBeNull(); // no WhatsApp here: the form goes on without a code
+    expect((await otp.getSettings(SHOP)).used).toBe(0);
+    expect(smsUp(Date.now() + REST_MS + 1000)).toBe(true); // tried again after the rest
+    smsOk = true;
+    await sendOtpSms('+919825031847', '111111');
+    expect(smsUp()).toBe(true);
+  });
+
+  it('phase 178: a bad number is no refusal by MSG91', async () => {
+    const { smsUp, sendOtpSms } = require('../utils/sms');
+    for (let i = 0; i < 4; i += 1) expect(await sendOtpSms('+14155550123', '111111')).toBe(false);
+    expect(smsUp()).toBe(true);
+  });
+
   it('one browser can not use up the SMS (10 an hour per IP)', async () => {
     await store();
     await turnOn();

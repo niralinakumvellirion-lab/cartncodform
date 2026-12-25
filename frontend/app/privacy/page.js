@@ -14,7 +14,7 @@ export default function PrivacyPage() {
           Privacy Policy
         </h1>
         <p className="text-sm text-gray-500 mb-8">
-          Effective: December 23, 2026 &nbsp;·&nbsp; ShopiReachBoost AI (operated by ShopiReachBoost), Surat, Gujarat, India
+          Effective: December 25, 2026 &nbsp;·&nbsp; ShopiReachBoost AI (operated by ShopiReachBoost), Surat, Gujarat, India
         </p>
 
         <Section title="1. About This Policy">
@@ -204,6 +204,11 @@ export default function PrivacyPage() {
               message content are sent to Resend to deliver the emails described in section 3. When a
               COD order is placed, the merchant&apos;s new-order email, with the shopper&apos;s
               delivery details, is also sent through Resend.
+            </li>
+            <li>
+              <strong>MSG91</strong> — SMS service in India. When a merchant asks shoppers to verify
+              their phone on the COD form and the code goes by SMS, the shopper&apos;s phone number and
+              the one-time code are sent to MSG91 to deliver that SMS.
             </li>
             <li>
               <strong>Google Sign-In</strong> — used only when a shopper chooses &quot;Continue with

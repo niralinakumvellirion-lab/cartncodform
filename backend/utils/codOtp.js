@@ -9,12 +9,13 @@
  * - The saved address comes back only after a correct code for that phone on that store.
  * Phase W6a — the code goes on WhatsApp, from the seller's own number, when the store's WhatsApp is connected
  *   and its OTP template (AUTHENTICATION, copy-code button) is approved. Meta bills the seller per OTP, so it
- *   does not use the plan's SMS quota; a per-store daily cap protects the seller's bill. Otherwise SMS when
- *   MSG91 is set up, else no OTP.
+ *   does not use the plan's SMS quota; a per-store daily cap protects the seller's bill.
  * Phase W6d — or the shopper sends the code: the form opens WhatsApp (wa.me) to the store's connected number with
  *   "Verify my number: 123456" typed in; the Meta webhook (matchInbound) verifies the row when the message comes
  *   from the typed number, and the form collects the token by polling. We send nothing, so no template, no
  *   messaging limit and no Meta charge. Meta may leave out the sender's number (WhatsApp usernames): no proof then.
+ * Phase 178 — SMS comes first; the two WhatsApp ways are the backup: MSG91 not set up or refusing, or the store's
+ *   SMS for the month used up.
  * Never logs phones, codes or addresses.
  */
 const crypto = require('crypto');
@@ -28,7 +29,7 @@ const WhatsAppAccount = require('../models/WhatsAppAccount');
 const WhatsAppTemplate = require('../models/WhatsAppTemplate');
 const { PLANS, tierOf } = require('./plans');
 const { checkCodPhone } = require('./codChecks');
-const { smsReady, sendOtpSms } = require('./sms');
+const { smsUp, sendOtpSms } = require('./sms');
 const { COD_OTP, otpComponents } = require('./whatsappTemplates');
 const { sendWhatsAppTemplate } = require('../services/whatsappSender');
 
@@ -100,17 +101,17 @@ async function whatsappOtpReady(shopDomain) {
 
 /** The way the code would go, switch aside (W6f: the admin shows it while off too). -> channel | null */
 async function otpWay(shopDomain, s, quota) {
+  if (smsUp() && s.used < quota) return 'sms';
   if (await whatsappOtpReady(shopDomain)) return 'whatsapp';
   if (await inboundNumber(shopDomain)) return 'whatsapp_in';
-  if (smsReady() && s.used < quota) return 'sms';
   return null;
 }
 
 /**
  * For the COD form: { mode, above, channel: 'whatsapp' | 'whatsapp_in' | 'sms' } when OTP is on and can be done,
  * else null. The seller's switch and a plan that includes OTP are needed either way; the month quota counts SMS
- * only. Phase W6e: the app picks the way, in this order: the code on WhatsApp (OTP template approved), the shopper
- * sends the code to the store's WhatsApp (connected, number known), SMS (MSG91 set up), none.
+ * only. The app picks the way, in this order (phase 178): SMS (MSG91 set up, some left this month), the code on
+ * WhatsApp (OTP template approved), the shopper sends the code to the store's WhatsApp (connected, number known), none.
  */
 async function formBoot(shopDomain) {
   try {
@@ -353,7 +354,8 @@ async function startInbound({ shopDomain, phone: rawPhone, ip, code: formCode, r
   if (!phone) return { ok: false, code: 'PHONE', error: 'Enter a valid 10-digit Indian mobile number.' };
   const off = { ok: false, code: 'OFF', error: 'OTP is not available right now. You can place your order without it.' };
   const boot = await formBoot(shopDomain); // W6e: the same pick as the form (switch, plan, way)
-  if (!boot || boot.channel !== 'whatsapp_in') return off;
+  // Phase 178: 'sms' too: SMS can take over (new month, MSG91 back) while a form with the WhatsApp button is open.
+  if (!boot || !['whatsapp_in', 'sms'].includes(boot.channel)) return off;
   const number = await inboundNumber(shopDomain);
   if (!number) return off;
   const answer = (c, r, expiresAt) => {

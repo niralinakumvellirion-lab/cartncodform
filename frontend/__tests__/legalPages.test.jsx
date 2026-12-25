@@ -39,7 +39,7 @@ describe('Privacy page', () => {
   });
 
   it('includes the effective date', () => {
-    expect(privacySrc).toContain('December 23, 2026');
+    expect(privacySrc).toContain('December 25, 2026');
   });
 
   it('includes the business name', () => {
@@ -60,6 +60,10 @@ describe('Privacy page', () => {
 
   it('lists Firebase as a third party', () => {
     expect(privacySrc).toContain('Firebase');
+  });
+
+  it('lists MSG91 as a third party (phase 178: code SMS)', () => {
+    expect(privacySrc).toContain('<strong>MSG91</strong>');
   });
 
   it('lists Resend as a third party', () => {

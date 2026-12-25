@@ -11,6 +11,8 @@ import { useCurrency, currencySymbol } from '../components/money';
  * seller, about ₹0.12 a code); the screen shows the number, Meta's review of the code message and the cost.
  * Phase W6f — until Meta approves that message, the shopper sends the code to the seller's number instead
  * (channel whatsapp_in): the screen shows that, the number and that it's free.
+ * Phase 178 — SMS comes first and WhatsApp is the backup, so the screen shows the way in use (`way`), and the SMS
+ * count also once the month's SMS are used up.
  * Renders only; rules live in backend/utils/codOtp.js.
  */
 
@@ -104,20 +106,23 @@ export default function CodOtp({ shop, onBack = null }) {
   }
 
   const wa = data.whatsapp || { connected: false };
-  // W6c: the code goes on WhatsApp when it's connected; SMS only when MSG91 is set up and WhatsApp isn't.
-  const viaSms = !wa.connected && !!data.smsReady;
+  // Phase 178: `way` says how the code goes (an older backend has none: SMS only without WhatsApp).
+  const viaSms = data.way === undefined ? !wa.connected && !!data.smsReady : data.way === 'sms';
+  const smsUsedUp = !!data.smsReady && data.quota > 0 && data.used >= data.quota;
+  const showSms = viaSms || smsUsedUp;
   const enabledNow = !!(data.settings.enabled && data.allowed);
   // An older backend has no `channel`: fall back to the SMS rule.
   const on = enabledNow && (data.channel === undefined ? !!data.smsReady : !!data.channel);
   const waiting = enabledNow && !on && wa.connected && ['PENDING', 'IN_APPEAL', 'NOT_CREATED'].includes(wa.template);
+  const paused = enabledNow && !on && smsUsedUp;
   // W6f: the shopper sends the code to the seller's number. No Meta template is needed, so its review isn't shown.
   // `way` is the way it would use with the switch on (an older backend only has `channel`).
   const inbound = (data.way === undefined ? data.channel : data.way) === 'whatsapp_in';
   const header = (
     <div style={ui.header}>
       {title}
-      <span style={{ ...ui.pill, ...(on ? ui.pillOn : waiting ? ui.pillWait : null) }}>
-        {on ? 'Live on COD form' : waiting ? 'Waiting for Meta' : 'Off'}
+      <span style={{ ...ui.pill, ...(on ? ui.pillOn : waiting || paused ? ui.pillWait : null) }}>
+        {on ? 'Live on COD form' : waiting ? 'Waiting for Meta' : paused ? 'Paused' : 'Off'}
       </span>
     </div>
   );
@@ -164,7 +169,7 @@ export default function CodOtp({ shop, onBack = null }) {
             <span aria-hidden="true" style={{ ...ui.switchTrack, ...(form.enabled ? { background: '#29845A' } : null) }}>
               <span style={{ ...ui.switchKnob, ...(form.enabled ? { transform: 'translateX(18px)' } : null) }} />
             </span>
-            <span style={ui.switchText}>{viaSms ? 'Ask shoppers to verify their phone with an OTP' : 'Ask for a WhatsApp code before COD orders'}</span>
+            <span style={ui.switchText}>{showSms ? 'Ask shoppers to verify their phone with an OTP' : 'Ask for a WhatsApp code before COD orders'}</span>
           </label>
         </section>
 
@@ -197,7 +202,7 @@ export default function CodOtp({ shop, onBack = null }) {
           </section>
         ) : null}
 
-        {wa.connected && inbound ? (
+        {wa.connected && !viaSms && inbound ? (
           <section style={ui.section}>
             <h2 style={ui.h2}>WhatsApp</h2>
             <dl style={ui.list} data-testid="otp-whatsapp">
@@ -206,7 +211,7 @@ export default function CodOtp({ shop, onBack = null }) {
               <div style={ui.listRow}><dt style={ui.dt}>Cost</dt><dd style={ui.dd}>Free</dd></div>
             </dl>
           </section>
-        ) : wa.connected ? (
+        ) : wa.connected && !viaSms ? (
           <section style={ui.section}>
             <h2 style={ui.h2}>WhatsApp</h2>
             <dl style={ui.list} data-testid="otp-whatsapp">
@@ -225,7 +230,7 @@ export default function CodOtp({ shop, onBack = null }) {
           </section>
         ) : null}
 
-        {viaSms ? (
+        {showSms ? (
           <section style={ui.section}>
             <h2 style={ui.h2}>SMS this month</h2>
             <p style={ui.usage} data-testid="otp-usage">

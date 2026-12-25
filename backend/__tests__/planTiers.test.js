@@ -104,7 +104,8 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('plan table and tier rules', () => {
   it('All-in-one: $21.50, everything on, unlimited but 10,000 emails a month', () => {
-    expect(PLANS['all-in-one']).toMatchObject({ name: 'All-in-one', price: 21.5, aiCopy: true, prepaidOffer: true, prioritySupport: true, otpPerMonth: PLANS.pro.otpPerMonth });
+    expect(PLANS['all-in-one']).toMatchObject({ name: 'All-in-one', price: 21.5, aiCopy: true, prepaidOffer: true, prioritySupport: true, otpPerMonth: 500 });
+    expect(PLANS.pro.otpPerMonth).toBe(500); // early access stores (phase 178: SMS are paid by us)
     expect(PLANS['all-in-one'].limits).toEqual({ codOrders: null, subscribers: null, messages: null, emails: 10000 });
   });
 

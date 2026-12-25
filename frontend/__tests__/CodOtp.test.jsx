@@ -75,6 +75,49 @@ describe('settings page', () => {
   });
 });
 
+describe('SMS first, WhatsApp as the backup (phase 178)', () => {
+  const wa = { connected: true, number: '+91 98250 31800', template: 'CREATE_FAILED', reason: 'Permissions error' };
+  const on = { enabled: true, mode: 'all' };
+  const usedUp = { used: 500, quota: 500 };
+  const home = (otp) => apiGet.mockImplementation(async (url) => {
+    if (url.startsWith('/api/cod-otp/')) return otp;
+    if (url.startsWith('/api/partial-cod/')) return { settings: { enabled: false }, allowed: true, codFormSeenAt: null };
+    return { settings: { enabled: false, discountType: 'percent', value: 5 }, allowed: true };
+  });
+
+  it('WhatsApp connected and SMS set up: the SMS count, nothing about WhatsApp', async () => {
+    apiGet.mockResolvedValue(reply({ quota: 500, channel: 'sms', way: 'sms', whatsapp: wa }, on));
+    render(<CodOtp shop={SHOP} />);
+    expect(await screen.findByText('Live on COD form')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Ask shoppers to verify their phone with an OTP' })).toBeChecked();
+    expect(screen.getByTestId('otp-usage')).toHaveTextContent('12 of 500 used · 488 left');
+    expect(screen.queryByTestId('otp-whatsapp')).toBeNull();
+    expect(screen.queryByText(/WhatsApp/)).toBeNull();
+  });
+
+  it('the month is used up: live on WhatsApp, and the count shows why', async () => {
+    apiGet.mockResolvedValue(reply({ ...usedUp, channel: 'whatsapp_in', way: 'whatsapp_in', whatsapp: wa }, on));
+    render(<CodOtp shop={SHOP} />);
+    expect(await screen.findByText('Live on COD form')).toBeInTheDocument();
+    expect(screen.getByTestId('otp-usage')).toHaveTextContent('500 of 500 used · 0 left');
+    expect(screen.getByTestId('otp-whatsapp')).toHaveTextContent('Sent by the shopper on WhatsApp');
+  });
+
+  it('used up without WhatsApp: Paused, with the Connect WhatsApp link; the COD page row says so too', async () => {
+    const otp = reply({ ...usedUp, channel: null, way: null, whatsapp: { connected: false, template: 'NOT_CREATED' } }, on);
+    apiGet.mockResolvedValue(otp);
+    const { unmount } = render(<CodOtp shop={SHOP} />);
+    expect(await screen.findByText('Paused')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Connect WhatsApp' })).toBeInTheDocument();
+    unmount();
+    home(otp);
+    render(<CodHome shop={SHOP} />);
+    const row = await screen.findByRole('button', { name: 'Phone OTP and saved address' });
+    await waitFor(() => expect(row).toHaveTextContent('Paused · 500 of 500 SMS used this month'));
+    expect(row.querySelector('.cod-badge')).toBeNull();
+  });
+});
+
 describe('WhatsApp code (W6c)', () => {
   const waReply = (wa = {}, over = {}, s = { enabled: true, mode: 'all' }) => reply({
     smsReady: false, channel: 'whatsapp', ...over,

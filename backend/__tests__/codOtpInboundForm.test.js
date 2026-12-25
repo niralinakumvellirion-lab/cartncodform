@@ -23,7 +23,7 @@ jest.mock('../utils/shopify', () => ({
 jest.mock('../services/profileService', () => ({ upsertProfile: jest.fn(async () => null) }));
 jest.mock('../utils/email', () => ({ ...jest.requireActual('../utils/email'), sendNewCodOrderEmail: jest.fn() }));
 jest.mock('../utils/pushNotification', () => ({ sendPushToStore: jest.fn() }));
-jest.mock('../utils/sms', () => ({ smsReady: jest.fn(() => false), sendOtpSms: jest.fn(async () => true) }));
+jest.mock('../utils/sms', () => ({ smsReady: jest.fn(() => false), smsUp: jest.fn(() => false), sendOtpSms: jest.fn(async () => true) }));
 
 const express = require('express');
 const mongoose = require('mongoose');
@@ -71,6 +71,7 @@ beforeEach(async () => {
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   sms.smsReady.mockReturnValue(false);
+  sms.smsUp.mockReturnValue(false);
   sms.sendOtpSms.mockClear();
   otp._ipHits.clear();
   for (const col of Object.values(mongoose.connection.collections)) await col.deleteMany({});
@@ -226,14 +227,24 @@ describe('the app picks the way (no seller setting)', () => {
     expect(h).not.toContain('id="ccf-otp-open"');
   });
 
-  test('shopper-sends comes before SMS; SMS when WhatsApp is not connected; none without either', async () => {
-    sms.smsReady.mockReturnValue(true);
+  test('phase 178: SMS comes first; the shopper-sends way is the backup; none without either', async () => {
+    sms.smsUp.mockReturnValue(true);
     await connect();
+    expect((await otp.formBoot(SHOP)).channel).toBe('sms');
+    expect(await page()).toContain('>Get code by SMS</button>');
+    sms.smsUp.mockReturnValue(false); // not set up, or MSG91 refusing
     expect((await otp.formBoot(SHOP)).channel).toBe('whatsapp_in');
     await WhatsAppAccount.updateOne({ shopDomain: SHOP }, { $set: { status: 'disconnected' } });
-    expect((await otp.formBoot(SHOP)).channel).toBe('sms');
-    sms.smsReady.mockReturnValue(false);
     expect(await otp.formBoot(SHOP)).toBeNull();
+    sms.smsUp.mockReturnValue(true);
+    expect((await otp.formBoot(SHOP)).channel).toBe('sms');
+  });
+
+  test('phase 178: a form opened with the WhatsApp button still works when SMS takes over', async () => {
+    await connect();
+    sms.smsUp.mockReturnValue(true);
+    expect((await proxyPost('/otp/start', { phone: PHONE })).body).toEqual(expect.objectContaining({ ok: true, channel: 'whatsapp_in' }));
+    expect(sms.sendOtpSms).not.toHaveBeenCalled();
   });
 
   test('a connected number without a known phone number is not offered', async () => {
@@ -241,9 +252,10 @@ describe('the app picks the way (no seller setting)', () => {
     expect(await otp.formBoot(SHOP)).toBeNull();
   });
 
-  test('never an SMS on this way: /otp/send refuses, nothing sent, no row', async () => {
-    sms.smsReady.mockReturnValue(true);
+  test('never an SMS on this way (the month is used up): /otp/send refuses, nothing sent, no row', async () => {
+    sms.smsUp.mockReturnValue(true);
     await connect();
+    await CodOtpSettings.updateOne({ shopDomain: SHOP }, { $set: { usageMonth: otp.monthKey(), usageSent: 100000 } });
     const r = await proxyPost('/otp/send', { phone: PHONE });
     expect(r.body).toEqual(expect.objectContaining({ ok: false, code: 'OFF', channel: 'whatsapp_in' }));
     expect(sms.sendOtpSms).not.toHaveBeenCalled();
