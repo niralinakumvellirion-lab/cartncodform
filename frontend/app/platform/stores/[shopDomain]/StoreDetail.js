@@ -5,6 +5,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { platformFetch, platformFetchBlob } from '../../../../lib/platformApi';
 import { platformHref } from '../../../../lib/platformPaths';
 import { usePlatformStaff } from '../../../../lib/platformContext';
+import { goalById } from '../../../admin/guide/guideData';
 import {
   fmtNumber, fmtDeliveryRate, relativeTime, fmtDate,
   statusLabel, statusDotClass, auditActionLabel,
@@ -403,6 +404,12 @@ function TabBar({ tabs, active, onChange }) {
 function OverviewTab({ store }) {
   const s = store.stats;
   const storeStatus = store.suspended ? 'suspended' : store.needsReauth ? 'needs_reconnect' : 'active';
+  // Phase 180: the seller's answers in the setup guide, and what they wrote under "Something else".
+  const setup = store.setup || {};
+  const setupRows = [
+    ...(setup.goals || []).filter((id) => goalById[id]).map((id) => ({ name: goalById[id].name, done: (setup.done || []).includes(id) })),
+    ...(setup.other ? [{ name: `“${setup.other}”` }] : []),
+  ];
 
   return (
     <div id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
@@ -427,6 +434,13 @@ function OverviewTab({ store }) {
             {store.subscriptionStatus && (
               <span className="ml-2 text-[#5A6070]">({store.subscriptionStatus})</span>
             )}
+          </DetailRow>
+          <DetailRow label="Wants from the app">
+            {setupRows.length ? (
+              <ul className="space-y-0.5">
+                {setupRows.map((r) => <li key={r.name}>{r.name}{r.done ? <span className="text-[#5A6070]"> · set up</span> : null}</li>)}
+              </ul>
+            ) : 'Not asked yet'}
           </DetailRow>
           <DetailRow label="Timezone">{store.timezone || '—'}</DetailRow>
           <DetailRow label="Last automation run">

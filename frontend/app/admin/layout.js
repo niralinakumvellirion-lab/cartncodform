@@ -2,11 +2,13 @@ import { Suspense } from 'react';
 import SuspendedGate from './components/SuspendedGate';
 import PlanGate from './components/PlanGate';
 import AdminNav from './components/AdminNav';
+import Tour from './guide/Tour';
 import InlineStyle from '../components/InlineStyle';
 
 // The shopify-api-key meta, the App Bridge script and the Inter font now go in <head> from the root layout
 // (app/components/AdminHead.js, phase 78 — Built for Shopify 3.1.1). The key is per store (phase 84a).
 // Phase 110: one 6-group menu + group tabs for every admin page (components/AdminNav.jsx).
+// Phase 180: the walkthrough (guide/Tour.jsx) stays open here while it moves from page to page.
 // Phase 172: a button's text stays on one line, whatever is next to it. Only buttons and button-like links that hold
 // plain text (with or without an icon): cards and rows hold elements and wrap as before. :where() adds no weight, so
 // any style on a button still wins. Store previews (inert) show the seller's own words the way the store does.
@@ -20,6 +22,7 @@ export default function AdminLayout({ children }) {
       <PlanGate>
         <Suspense fallback={null}><AdminNav /></Suspense>
         {children}
+        <Tour />
       </PlanGate>
     </SuspendedGate>
   );

@@ -142,7 +142,7 @@ describe('screens', () => {
     window.open = jest.fn();
     apiGet.mockResolvedValue({ steps: { embed: false } });
     render(<SetupGuideCard shop={SHOP} />);
-    fireEvent.click(await screen.findByRole('button', { name: /Turn on in theme editor/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Open my theme/ }));
     expect(window.open).toHaveBeenCalledWith(`${EDITOR}?context=apps&activateAppId=abc123key%2Fpush-notifications`, '_blank');
   });
 });

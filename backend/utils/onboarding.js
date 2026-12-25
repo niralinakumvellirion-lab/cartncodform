@@ -52,4 +52,31 @@ async function completeOnboarding(store, now = new Date()) {
   return onboardingState(store);
 }
 
-module.exports = { STEP_IDS, onboardingState, setStep, completeOnboarding };
+// ── Phase 180: what the seller picked in the setup guide (saved by services/setupGuide.js) ──
+
+/** What a seller can want from the app, in the order the steps come. */
+const GOALS = Object.freeze(['cod', 'fake', 'back', 'prepaid', 'more', 'wa', 'trust']);
+
+function guideOf(store) {
+  const g = store && store.onboarding && store.onboarding.guide;
+  return (g && g.toObject ? g.toObject() : g) || {};
+}
+
+/**
+ * -> { goals, other, picked, done: ['theme', 'cod', …], closed }. Needs `onboarding` and `installedAt`.
+ * Picks, ticks and closing from before the current install do not count. "theme" is the `embed` step above.
+ */
+function picksOf(store) {
+  const g = guideOf(store);
+  const picked = belongsToThisInstall(store, g.pickedAt);
+  const ticked = (g.done || []).filter((d) => d && belongsToThisInstall(store, d.at)).map((d) => d.id);
+  return {
+    goals: picked ? GOALS.filter((id) => (g.goals || []).includes(id)) : [],
+    other: picked ? g.other || '' : '',
+    picked,
+    done: [...(onboardingState(store).steps.embed ? ['theme'] : []), ...GOALS.filter((id) => ticked.includes(id))],
+    closed: belongsToThisInstall(store, g.closedAt),
+  };
+}
+
+module.exports = { STEP_IDS, onboardingState, setStep, completeOnboarding, GOALS, guideOf, picksOf };

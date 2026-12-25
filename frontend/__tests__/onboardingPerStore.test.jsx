@@ -41,15 +41,15 @@ describe('/admin', () => {
 });
 
 describe('dashboard Setup guide card', () => {
-  it('shown while the storefront step is not done; opens the editor with the embed on; "I\'ve turned it on" hides it', async () => {
+  it('shown while the storefront step is not done; opens the editor with the embed on; "I pressed Save" hides it', async () => {
     apiGet.mockResolvedValue(state());
     render(<SetupGuideCard shop={SHOP} />);
-    expect(await screen.findByRole('heading', { name: 'Turn on the storefront block' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Turn on in theme editor/ }));
+    expect(await screen.findByRole('heading', { name: 'Switch the app on in your theme' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Open my theme/ }));
     expect(window.open.mock.calls[0][0]).toContain(`https://${SHOP}/admin/themes/current/editor?context=apps`);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: "I've turned it on" })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: "I pressed Save" })); });
     expect(apiSend).toHaveBeenCalledWith(`/api/onboarding/${SHOP}/steps/embed`, 'PUT', { done: true });
-    expect(screen.queryByRole('heading', { name: 'Turn on the storefront block' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Switch the app on in your theme' })).not.toBeInTheDocument();
   });
 
   it('hidden once the step is done, or when the state cannot be loaded', async () => {
@@ -68,9 +68,9 @@ describe('dashboard Setup guide card', () => {
     apiGet.mockResolvedValue(state());
     apiSend.mockRejectedValueOnce(new Error('down'));
     render(<SetupGuideCard shop={SHOP} />);
-    fireEvent.click(await screen.findByRole('button', { name: "I've turned it on" }));
+    fireEvent.click(await screen.findByRole('button', { name: "I pressed Save" }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save');
-    expect(screen.getByRole('heading', { name: 'Turn on the storefront block' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Switch the app on in your theme' })).toBeInTheDocument();
   });
 
   it('is on the dashboard', () => {

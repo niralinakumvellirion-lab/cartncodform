@@ -136,7 +136,7 @@ export default function Offers({ shopDomain, startTemplate, onTemplateUsed, onEd
   const atLimit = offers && offers.length >= (limits.maxOffers || 10);
 
   return (
-    <section style={styles.section} aria-label="Upsell offers">
+    <section data-tour="offers" style={styles.section} aria-label="Upsell offers">
       <div style={styles.headerRow}>
         <div>
           <p style={styles.title}>Upsell offers</p>

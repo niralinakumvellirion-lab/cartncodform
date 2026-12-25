@@ -41,8 +41,8 @@ export default function PrivacyPage() {
             changes, subscription status) for billing analytics; these contain no shopper PII.
           </p>
           <p>
-            We also keep what the merchant adds in the app: settings, message text, images, and
-            reels. A reel video the merchant uploads is saved in the merchant's own Shopify Files. We
+            We also keep what the merchant adds in the app: what they tell us they want from the app,
+            settings, message text, images, and reels. A reel video the merchant uploads is saved in the merchant's own Shopify Files. We
             keep its link, caption, linked products, and view and tap counts.
           </p>
 

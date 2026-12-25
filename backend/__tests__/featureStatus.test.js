@@ -8,6 +8,14 @@ describe('featureStatus.statusFromDocs', () => {
     expect(onIds).toEqual(['automation', 'fake', 'popup', 'reviews']);
   });
 
+  test('phase 180: the COD button just added in the setup guide counts, unless the form was switched off or the app was installed again', () => {
+    const at = (h) => new Date(Date.now() - h * 3600e3);
+    const onboarding = { guide: { goals: ['cod'], pickedAt: at(1), done: [{ id: 'cod', at: at(1) }] } };
+    expect(statusFromDocs({ store: { installedAt: at(2), onboarding } }).cod).toBe(true);
+    expect(statusFromDocs({ store: { installedAt: at(2), onboarding, codFormOff: true } }).cod).toBe(false);
+    expect(statusFromDocs({ store: { installedAt: at(0), onboarding } }).cod).toBe(false);
+  });
+
   test('reads each saved switch', () => {
     const s = statusFromDocs({
       store: { codFormSeenAt: new Date(), popup: { enabled: false } },

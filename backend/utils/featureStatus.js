@@ -19,6 +19,7 @@ const PincodeCheckerConfig = require('../models/PincodeCheckerConfig');
 const OrderTrackingConfig = require('../models/OrderTrackingConfig');
 const ReelConfig = require('../models/ReelConfig');
 const Reel = require('../models/Reel');
+const { picksOf } = require('./onboarding');
 
 const SWITCH_IDS = ['cod', 'otp', 'prepaid', 'partial', 'fake', 'upsell', 'popupoffer', 'birthday',
   'whatsapp', 'automation', 'popup', 'playwin', 'sticky', 'size', 'bis', 'pricedrop', 'pincode', 'tracking', 'reviews', 'reels'];
@@ -31,7 +32,8 @@ function statusFromDocs(d) {
   const dc = d.discount || {};
   const sub = (k) => !!(dc[k] && dc[k].enabled);
   return {
-    cod: !!(d.store && d.store.codFormSeenAt && !d.store.codFormOff), // phase 140: Off switch
+    // Shoppers saw the form, or its button was just added in the setup guide (phase 180). Phase 140: Off switch.
+    cod: !!(d.store && !d.store.codFormOff && (d.store.codFormSeenAt || picksOf(d.store).done.includes('cod'))),
     otp: on(d.otp, false),
     prepaid: on(d.prepaid, false),
     partial: on(d.partial, false),
@@ -58,7 +60,7 @@ async function getFeatureStatus(shopDomain) {
   const q = { shopDomain };
   const one = (M, fields) => M.findOne(q).select(fields).lean();
   const [store, otp, prepaid, partial, fake, hasOffer, discount, whatsapp, automation, game, sticky, size, restock, priceDrop, reviews, pincode, tracking, reelConfig, hasReel] = await Promise.all([
-    one(Store, 'codFormSeenAt codFormOff popup.enabled'),
+    one(Store, 'codFormSeenAt codFormOff popup.enabled onboarding.guide installedAt'),
     one(CodOtpSettings, 'enabled'), one(PrepaidOffer, 'enabled'), one(PartialCod, 'enabled'), one(FakeOrderSettings, 'enabled'),
     Offer.exists({ shopDomain, enabled: true }),
     one(DiscountConfig, 'pushDiscount.enabled emailDiscount.enabled phoneDiscount.enabled bothDiscount.enabled birthdayDiscount.enabled quantityTiers.enabled'),

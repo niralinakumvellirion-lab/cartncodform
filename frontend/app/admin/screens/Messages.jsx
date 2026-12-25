@@ -352,6 +352,7 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
 
       {/* Message list */}
       <div
+        data-tour="sent"
         style={{ ...DS.card, padding: 0, overflow: 'hidden' }}
       >
         {loading ? (

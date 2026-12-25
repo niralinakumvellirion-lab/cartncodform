@@ -51,7 +51,6 @@ const { uploadImage } = require('../utils/cloudinary');
 const {
   completeRegistration, registerError, trySubscribe, followTemplates, newPin, WEBHOOK_WARNING,
 } = require('../services/whatsappRegistration');
-const { TEMPLATES } = require('../utils/whatsappTemplates');
 const { betaShops, isAvailable, isTestShop, signupIds } = require('../utils/whatsappBeta');
 
 const router = express.Router();
@@ -90,8 +89,6 @@ const SEND_ERRORS = {
 };
 const ID_RE = /^\d{5,30}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Settings keys that send automatically (phase W3) -> template key.
-const AUTO_KEYS = Object.fromEntries(Object.values(TEMPLATES).map((t) => [t.setting, t.key]));
 const NOT_YET = ['backInStock'];
 const SYNC_WAIT_MS = 4000;
 // Phase W4c: SMS codes for a number Meta's popup did not verify.
@@ -483,25 +480,9 @@ router.put('/:shopDomain/messages', ...guard, requireAvailable, async (req, res)
     return res.status(400).json({ error: 'Back in stock alerts on WhatsApp come in a later update.' });
   }
   try {
-    const set = { updatedAt: new Date() };
-    for (const k of keys) set[`messages.${k}`] = body[k];
-    const account = await WhatsAppAccount.findOneAndUpdate(
-      { shopDomain: shop, status: 'connected' },
-      { $set: set },
-      { new: true, projection: { messages: 1 } }
-    ).lean();
-    if (!account) return res.status(409).json({ error: 'Connect WhatsApp first.' });
-    // A message switched on needs its template in the seller's WABA: create it now so Meta's
-    // review starts. A failure is saved on the template row and shown on the screen.
-    for (const k of keys) {
-      if (body[k] !== true || !AUTO_KEYS[k]) continue;
-      try {
-        await automation.ensureTemplate(shop, AUTO_KEYS[k]);
-      } catch (err) {
-        console.error(`[whatsapp-cloud] template create failed for ${shop}: ${err.message}`);
-      }
-    }
-    return res.json({ messages: messagesOf(account), templates: await automation.templateSummary(shop) });
+    const messages = await automation.setMessages(shop, body);
+    if (!messages) return res.status(409).json({ error: 'Connect WhatsApp first.' });
+    return res.json({ messages: messagesOf({ messages }), templates: await automation.templateSummary(shop) });
   } catch (err) {
     return serverError(res, 'messages', err);
   }

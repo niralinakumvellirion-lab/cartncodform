@@ -231,7 +231,7 @@ export default function Features({ shop, search = '' }) {
         <div className="ft-cols">
           <div className="ft-main-col">
             {!searching ? groups.map((g) => (
-              <section key={g.key} className="ft-card" data-sec={g.key} aria-labelledby={`ft-h-${g.key}`}>
+              <section key={g.key} className="ft-card" data-sec={g.key} data-tour={g === groups[0] ? 'features' : undefined} aria-labelledby={`ft-h-${g.key}`}>
                 <div className="ft-ch">
                   <h2 className="ft-h2" id={`ft-h-${g.key}`}>{g.label}</h2>
                   <p className="ft-chs">{g.sub}</p>
@@ -299,6 +299,7 @@ const CSS = `
 .ccf-ft{font-family:Inter,-apple-system,BlinkMacSystemFont,'San Francisco','Segoe UI',Roboto,'Helvetica Neue',sans-serif;-webkit-font-smoothing:antialiased;color:#303030}
 .ccf-ft .ft-page{max-width:1120px;margin:0 auto;padding:8px 20px 48px}
 /* Title left, search in the middle; the whole strip stays at the top while the list scrolls. */
+.ccf-ft .ft-card{scroll-margin-top:84px}
 .ccf-ft .ft-head{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:1fr minmax(0,420px) 1fr;align-items:center;gap:16px;margin:0 -20px;padding:12px 20px;background:#F1F1F1}
 .ccf-ft .ft-h1{font-size:20px;line-height:28px;font-weight:650;margin:0;letter-spacing:-.01em}
 .ccf-ft .ft-sub{margin:2px 0 0;font-size:13px;color:#616161}

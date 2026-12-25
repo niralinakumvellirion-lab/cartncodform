@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-const GREEN = '#29845A';
+const LINE = 'var(--ind)'; // the Dashboard's colour (guide/styles.js)
 
 /** Three even steps above `max`: 48,250 → 20,000 a step, top 60,000. Counts never get half steps. */
 export function niceStep(max) {
@@ -17,7 +17,7 @@ const line = (values, top) => values
   .map((v, i) => `${i ? 'L' : 'M'}${((values.length > 1 ? i / (values.length - 1) : 0) * 1000).toFixed(1)} ${(240 - (v / top) * 240).toFixed(1)}`).join('');
 
 /**
- * Running total of one number: this month (green) against the whole of last month (dashed). Point at a day to
+ * Running total of one number: this month (coloured) against the whole of last month (dashed). Point at a day to
  * read it.
  */
 export default function ResultsChart({ metric, days, month, isCurrent, format, tick, name }) {
@@ -50,10 +50,10 @@ export default function ResultsChart({ metric, days, month, isCurrent, format, t
   };
 
   return (
-    <div style={{ padding: '18px 20px' }}>
+    <div style={{ padding: '18px 22px 20px' }}>
       <div className="dh-sub" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 18px', fontSize: 12, marginBottom: 34 }}>
-        <span className="dh-chip"><span style={{ width: 16, borderTop: `2.5px solid ${GREEN}` }} />{isCurrent ? 'This month so far' : 'That month'}: <b style={{ color: '#303030' }}>{format(now[last] || 0)}</b></span>
-        <span className="dh-chip"><span style={{ width: 16, borderTop: '2px dashed #9A9A9A' }} />{isCurrent ? 'All of last month' : 'The month before'}: <b style={{ color: '#303030' }}>{format(prev[prev.length - 1] || 0)}</b></span>
+        <span className="dh-chip"><span style={{ width: 16, borderTop: `2.5px solid ${LINE}` }} />{isCurrent ? 'This month so far' : 'That month'}: <b style={{ color: '#1C1917' }}>{format(now[last] || 0)}</b></span>
+        <span className="dh-chip"><span style={{ width: 16, borderTop: '2px dashed #9A9A9A' }} />{isCurrent ? 'All of last month' : 'The month before'}: <b style={{ color: '#1C1917' }}>{format(prev[prev.length - 1] || 0)}</b></span>
       </div>
       <div style={{ display: 'flex', gap: 10 }}>
         <div aria-hidden="true" className="dh-sub" style={{ minWidth: 36, height: 258, margin: '-9px 0', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'right', fontSize: 12, lineHeight: '18px' }}>
@@ -64,15 +64,15 @@ export default function ResultsChart({ metric, days, month, isCurrent, format, t
             <svg viewBox="0 0 1000 240" preserveAspectRatio="none" role="img"
               aria-label={`${name}, day by day: ${format(now[last] || 0)} ${isCurrent ? 'so far this month' : 'that month'}, ${format(prev[prev.length - 1] || 0)} in all of the month before`}
               style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }}>
-              {[0, 80, 160, 240].map((g) => <path key={g} d={`M0 ${g}H1000`} stroke="#EDEDED" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
+              {[0, 80, 160, 240].map((g) => <path key={g} d={`M0 ${g}H1000`} stroke="#EFEDEA" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
               <path d={line(prev, top)} fill="none" stroke="#9A9A9A" strokeWidth="1.5" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />
-              {pts.length > 1 ? <path d={`${path}L${pts[last][0].toFixed(1)} 240L0 240Z`} fill={GREEN} opacity=".09" /> : null}
-              <path d={path} fill="none" stroke={GREEN} strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+              {pts.length > 1 ? <path d={`${path}L${pts[last][0].toFixed(1)} 240L0 240Z`} fill={LINE} opacity=".09" /> : null}
+              <path d={path} fill="none" stroke={LINE} strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
               {hover !== null ? <path d={`M${left * 10} 0V240`} stroke="#B5B5B5" strokeWidth="1" vectorEffect="non-scaling-stroke" /> : null}
             </svg>
             {empty ? <span data-testid="chart-empty" className="dh-sub" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>Nothing to show yet</span> : null}
-            {value !== null ? <span aria-hidden="true" style={{ position: 'absolute', left: `${left}%`, top: `${topPct}%`, width: 10, height: 10, margin: '-5px 0 0 -5px', borderRadius: '50%', background: GREEN, boxShadow: '0 0 0 2px #fff', pointerEvents: 'none' }} /> : null}
-            <span data-testid="chart-label" aria-hidden="true" style={{ position: 'absolute', left: `${left}%`, top: `${topPct}%`, transform: `translate(${shift},-36px)`, background: '#303030', color: '#fff', fontWeight: 600, fontSize: 12, lineHeight: '18px', padding: '3px 8px', borderRadius: 7, whiteSpace: 'nowrap', pointerEvents: 'none' }}>{label}</span>
+            {value !== null ? <span aria-hidden="true" style={{ position: 'absolute', left: `${left}%`, top: `${topPct}%`, width: 10, height: 10, margin: '-5px 0 0 -5px', borderRadius: '50%', background: LINE, boxShadow: '0 0 0 2px #fff', pointerEvents: 'none' }} /> : null}
+            <span data-testid="chart-label" aria-hidden="true" style={{ position: 'absolute', left: `${left}%`, top: `${topPct}%`, transform: `translate(${shift},-36px)`, background: '#0B0B12', color: '#fff', fontWeight: 600, fontSize: 12, lineHeight: '18px', padding: '3px 8px', borderRadius: 7, whiteSpace: 'nowrap', pointerEvents: 'none' }}>{label}</span>
           </div>
           <div aria-hidden="true" className="dh-sub" style={{ position: 'relative', height: 20, marginTop: 10, fontSize: 12 }}>
             {[0, 7, 15, 22, days - 1].map((i, k) => (

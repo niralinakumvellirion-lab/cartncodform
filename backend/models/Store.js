@@ -106,6 +106,15 @@ const storeSchema = new mongoose.Schema({
   onboarding: {
     steps: [{ id: String, done: Boolean, doneAt: Date }],
     completedAt: { type: Date, default: null },
+    // Phase 180: the setup guide (services/setupGuide.js). What the seller said they want from the app, the
+    // steps they finished, and when the guide was closed. Dates before installedAt do not count.
+    guide: {
+      goals: { type: [String], default: undefined },
+      other: { type: String, default: '' },
+      pickedAt: { type: Date, default: null },
+      done: { type: [{ _id: false, id: String, at: Date }], default: undefined },
+      closedAt: { type: Date, default: null },
+    },
   },
   // NOTE: `timezone` already exists above (default 'Asia/Kolkata') — not re-added.
 
