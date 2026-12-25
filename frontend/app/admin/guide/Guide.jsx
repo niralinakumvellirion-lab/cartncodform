@@ -21,7 +21,10 @@ function blocksOf(id, on, can, own) {
   if (id === 'theme') return [[EMBED, 'Open my theme']];
   if (id === 'cod') return [['cod-button', 'Add the button']];
   if (id === 'more') return own.more ? [] : [['quantity-tiers', 'Add to product page']];
-  if (id === 'trust') return SWITCHES.trust.filter((s) => on[s.key] && (!s.can || can[s.can])).map((s) => [s.block, s.add]);
+  if (id === 'trust') {
+    // Shopify puts each new block under the last one: the long reviews list comes last, or it pushes the others down.
+    return SWITCHES.trust.filter((s) => on[s.key] && (!s.can || can[s.can])).sort((a, b) => (a.key === 'stars') - (b.key === 'stars')).map((s) => [s.block, s.add]);
+  }
   return [];
 }
 
