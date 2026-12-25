@@ -571,6 +571,22 @@ describe('POST connect-embedded (phase W4)', () => {
     expect(status.text).not.toContain(pin);
   });
 
+  test('phase 183: the first connection starts with the order message on and sends it to Meta', async () => {
+    setUpMeta();
+    expect((await call('POST', `${SHOP}/connect-embedded`, body)).json).toMatchObject({ connected: true });
+    expect((await call('GET', SHOP)).json.messages).toEqual({ orderConfirmation: true, abandonedCart: false, backInStock: false });
+    const names = createTemplate.mock.calls.map((c) => c[0].body.name);
+    expect(names).toEqual(expect.arrayContaining(['srb_order_confirmation_v1', 'srb_order_confirmation_v2']));
+    expect(names.some((x) => x.includes('abandoned_cart'))).toBe(false);
+  });
+
+  test('phase 183: a seller who switched the order message off keeps it off after connecting again', async () => {
+    setUpMeta();
+    await WhatsAppAccount.create({ shopDomain: SHOP, wabaId: WABA, status: 'disconnected', messages: { orderConfirmation: false, abandonedCart: true } });
+    expect((await call('POST', `${SHOP}/connect-embedded`, body)).json).toMatchObject({ connected: true });
+    expect((await call('GET', SHOP)).json.messages).toMatchObject({ orderConfirmation: false, abandonedCart: true });
+  });
+
   test('phase 176: a number its old store disconnected moves here with the PIN Meta knows', async () => {
     setUpMeta();
     await WhatsAppAccount.create({

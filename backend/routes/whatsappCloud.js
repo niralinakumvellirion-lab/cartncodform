@@ -398,6 +398,9 @@ async function saveConnection(shop, { wabaId, phoneNumberId, info, accessToken, 
           updatedAt: now,
           ...set,
         },
+        // Phase 183: a store's first connection starts with the order message on. A seller who switched it off
+        // and connects again keeps it off.
+        $setOnInsert: { 'messages.orderConfirmation': true },
       },
       { upsert: true }
     );
