@@ -190,7 +190,9 @@ export default function CodHome({ shop }) {
   // Phase W6f: or the shopper sends it (free). "On" only when the form really asks: switched on but nothing to
   // send it with reads "Not live yet".
   const otpVia = (d) => (d.channel === 'whatsapp' ? 'on WhatsApp'
-    : d.channel === 'whatsapp_in' ? 'shopper sends a WhatsApp code · free' : `${d.used} of ${d.quota} SMS used this month`);
+    : d.channel === 'whatsapp_in' ? 'shopper sends a WhatsApp code · free'
+      : d.extra && d.used >= d.quota ? (d.extra.left > 0 ? `${d.extra.left} extra SMS left` : `${d.extra.used || 0} extra SMS this month`) // phase 179
+        : `${d.used} of ${d.quota} SMS used this month`);
   const otpLocked = !!(otpInfo && otpInfo.allowed === false);
   const otpLive = !!(os && os.enabled && otpInfo.channel !== null);
   const otpWhen = os ? (os.mode === 'all' ? 'all COD orders' : `orders of ${fmt(Number(os.above) || 0)} and above`) : '';

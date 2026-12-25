@@ -320,3 +320,80 @@ describe('the shopper sends the code (W6f)', () => {
     expect(screen.queryByText(/Could not add|permission/)).toBeNull();
   });
 });
+
+describe('extra SMS (phase 179)', () => {
+  const pack = (sms, amount) => ({ sms, amount, link: `upi://pay?pa=pay@okbank&am=${amount}.00`, qr: 'data:image/svg+xml;base64,eA==' });
+  const packs = [pack(500, 300), pack(1000, 600), pack(2000, 1200)];
+  const upi = (over = {}) => reply({
+    used: 500, quota: 500, way: 'sms', channel: 'sms', planName: 'Early access',
+    extra: { way: 'upi', price: 0.6, left: 320, packs, upiId: 'pay@okbank', note: 'SMS T007', pending: null, ...over },
+  }, { enabled: true, mode: 'all' });
+  const bill = (over = {}) => reply({
+    used: 500, quota: 500, way: 'sms', channel: 'sms', planName: 'All-in-one',
+    extra: { way: 'shopify', price: 0.6, left: 0, on: false, limit: 300, used: 0, max: 500, ...over },
+  }, { enabled: true, mode: 'all' });
+
+  it('early access: pick a pack, pay by UPI, tell us, then it waits for us', async () => {
+    apiGet.mockResolvedValue(upi());
+    apiSend.mockResolvedValue(upi({ packs: [], pending: { sms: 1000, amount: 600 } }));
+    render(<CodOtp shop={SHOP} />);
+    expect(await screen.findByTestId('otp-extra')).toHaveTextContent('320 extra SMS left');
+    fireEvent.click(screen.getByRole('button', { name: 'Get more SMS' }));
+    expect(screen.getByRole('radio', { name: '500 SMS · ₹300' })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: '1,000 SMS · ₹600' }));
+    const buy = screen.getByTestId('otp-buy');
+    expect(buy).toHaveTextContent('pay@okbank');
+    expect(buy).toHaveTextContent('SMS T007');
+    expect(screen.getByAltText('UPI QR code for ₹600')).toBeInTheDocument();
+    expect(screen.getByText('Open UPI app')).toHaveAttribute('href', packs[1].link);
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull(); // the footer is the payment's
+    fireEvent.click(screen.getByRole('button', { name: 'I have paid ₹600' }));
+    await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/cod-otp/${SHOP}/topup`, 'POST', { sms: 1000 }));
+    expect(await screen.findByText(/1,000 SMS · ₹600 · checking your payment/)).toBeInTheDocument();
+    expect(screen.queryByTestId('otp-buy')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Get more SMS' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+  });
+
+  it('early access: Back closes it; an error stays on the payment', async () => {
+    apiGet.mockResolvedValue(upi());
+    apiSend.mockRejectedValue(new Error('We are still checking your last payment.'));
+    render(<CodOtp shop={SHOP} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Get more SMS' }));
+    fireEvent.click(screen.getByRole('button', { name: 'I have paid ₹300' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('still checking');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByTestId('otp-buy')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('early access: not on sale and none left: nothing is shown', async () => {
+    apiGet.mockResolvedValue(upi({ left: 0, packs: [], upiId: '' }));
+    render(<CodOtp shop={SHOP} />);
+    await screen.findByTestId('otp-usage');
+    expect(screen.queryByTestId('otp-extra')).toBeNull();
+    expect(screen.queryByTestId('otp-over')).toBeNull();
+  });
+
+  it('Shopify: the switch says the price; the limit is saved with the rest', async () => {
+    apiGet.mockResolvedValue(bill());
+    apiSend.mockResolvedValue(bill({ on: true, limit: 600, max: 1000, used: 70 }));
+    render(<CodOtp shop={SHOP} />);
+    const over = await screen.findByRole('switch', { name: 'Keep sending after 500 · about ₹0.60 each on your Shopify bill' });
+    expect(screen.queryByLabelText('Monthly limit in rupees')).toBeNull();
+    fireEvent.click(over);
+    expect(screen.getByText('Unsaved changes.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Monthly limit in rupees'), { target: { value: '600' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/cod-otp/${SHOP}`, 'PUT', { enabled: true, mode: 'all', above: 500, overOn: true, overLimit: 600 }));
+    expect(await screen.findByText('Saved.')).toBeInTheDocument();
+    expect(screen.getByTestId('otp-over')).toHaveTextContent('70 SMS, ₹42 so far');
+    expect(screen.queryByText('Unsaved changes.')).toBeNull();
+  });
+
+  it('the COD page row says what is being used', async () => {
+    apiGet.mockImplementation(async (url) => (url.includes('cod-otp') ? upi() : {}));
+    render(<CodHome shop={SHOP} />);
+    expect(await screen.findByText(/On · all COD orders · 320 extra SMS left/)).toBeInTheDocument();
+  });
+});

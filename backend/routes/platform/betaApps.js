@@ -13,6 +13,8 @@ const Store   = require('../../models/Store');
 const { requireStaff, requireRole } = require('../../middleware/requireStaff');
 const { logAudit } = require('../../utils/auditLog');
 const { encryptSecret, hasEncryptionKey, loadBetaApps, mainApp } = require('../../utils/appCredentials');
+const { decideTopup, openOf } = require('../../services/smsTopups');
+const { getUpiId, setUpiId } = require('../../utils/smsExtra');
 const { betaState, nextPeriodStart, addMonths, syncBetaStore, trialEndOf } = require('../../utils/betaAccess');
 
 const router = express.Router();
@@ -51,6 +53,7 @@ function toRow(app, store) {
   const state = betaState(app, store);
   const payments = Array.isArray(app.payments) ? app.payments : [];
   const last = payments.length ? payments[payments.length - 1] : null;
+  const topup = openOf(app); // phase 179: extra SMS waiting for the owner
   return {
     status:      state.status,
     trialDays:   app.trialDays ?? 3,
@@ -59,6 +62,7 @@ function toRow(app, store) {
     planTier:    app.planTier || 'pro',
     lastPayment: last ? { amount: last.amount, currency: last.currency, method: last.method, months: last.months, paidAt: last.paidAt } : null,
     paymentsCount: payments.length,
+    smsTopup:    topup ? { id: String(topup._id), sms: topup.sms, amount: topup.amount, at: topup.at } : null,
     id:          String(app._id),
     code:        app.code,
     name:        app.name || '',
@@ -92,6 +96,7 @@ router.get('/', ...OWNER_ONLY, async (req, res) => {
       apps:           apps.map((a) => toRow(a, stores.get(a.shopDomain))),
       nextCode:       nextCode(apps.map((a) => a.code)),
       keyConfigured:  hasEncryptionKey(),
+      upiId:          await getUpiId(),
     });
   } catch (err) {
     console.error('[platform/beta-apps] list error:', err.message);
@@ -174,6 +179,21 @@ router.post('/', ...OWNER_ONLY, async (req, res) => {
     }
     console.error('[platform/beta-apps] add error:', err.message);
     return res.status(500).json({ error: 'Failed to add beta seller' });
+  }
+});
+
+// ── PUT /upi ── Body: { upiId } ── phase 179: where early access sellers pay for extra SMS ('' = not on sale) ──
+
+router.put('/upi', ...OWNER_ONLY, async (req, res) => {
+  try {
+    if (!(await setUpiId((req.body || {}).upiId))) {
+      return res.status(400).json({ error: 'UPI ID must look like name@bank' });
+    }
+    await logAudit({ staff: req.staff, action: 'upi_id_changed', meta: {}, req });
+    return res.json({ upiId: await getUpiId() });
+  } catch (err) {
+    console.error('[platform/beta-apps] UPI ID error:', err.message);
+    return res.status(500).json({ error: 'Failed to save the UPI ID' });
   }
 });
 
@@ -296,6 +316,26 @@ router.post('/:id/payments', ...OWNER_ONLY, async (req, res) => {
   } catch (err) {
     console.error('[platform/beta-apps] payment error:', err.message);
     return res.status(500).json({ error: 'Failed to record the payment' });
+  }
+});
+
+// ── POST /:id/sms-topups/:topupId ── Body: { add: true | false } ── phase 179 ──
+
+router.post('/:id/sms-topups/:topupId', ...OWNER_ONLY, async (req, res) => {
+  const add = (req.body || {}).add;
+  if (typeof add !== 'boolean' || !OBJ_ID_RE.test(req.params.topupId || '')) {
+    return res.status(400).json({ error: 'Invalid request' });
+  }
+  try {
+    const app = await loadApp(req, res);
+    if (!app) return undefined;
+    const row = (app.smsTopups || []).find((t) => String(t._id) === req.params.topupId);
+    const done = await decideTopup(app, req.params.topupId, add, req.staff?.email);
+    if (!done) return res.status(409).json({ error: 'This request is already answered' });
+    return afterChange(req, res, app, add ? 'sms_topup_added' : 'sms_topup_declined', { sms: row.sms, amount: row.amount });
+  } catch (err) {
+    console.error('[platform/beta-apps] SMS top-up error:', err.message);
+    return res.status(500).json({ error: 'Failed to add the SMS' });
   }
 });
 

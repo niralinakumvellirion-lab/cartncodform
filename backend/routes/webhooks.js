@@ -26,6 +26,7 @@ const AdvanceCheckout = require('../models/AdvanceCheckout');
 const CodOtp = require('../models/CodOtp');
 const CodOtpInbox = require('../models/CodOtpInbox'); // W6g
 const CodOtpSettings = require('../models/CodOtpSettings');
+const SmsCharge = require('../models/SmsCharge'); // phase 179
 const FakeOrderSettings = require('../models/FakeOrderSettings');
 const SavedAddress = require('../models/SavedAddress');
 const AttributedEvent = require('../models/AttributedEvent');
@@ -117,6 +118,7 @@ const SHOP_REDACT_MODELS = [
   Signal,
   SignalConfig,
   SizeFinderConfig,
+  SmsCharge,
   StickyCartConfig,
   Store,
   StorefrontEvent,
