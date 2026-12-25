@@ -1323,6 +1323,12 @@ async function runPollerTick() {
     console.error('[cod-shopify] poller tick error:', err.message);
   }
   try {
+    // Phase 179: extra code SMS go on the stores' Shopify bills.
+    await require('./services/smsBilling').processSmsCharges();
+  } catch (err) {
+    console.error('[sms-billing] poller tick error:', err.message);
+  }
+  try {
     // Phase AR9: Partial COD checkouts left unpaid for a day lose their draft order; the Razorpay keys
     // saved before AR9 are deleted once per server start.
     await require('./services/advanceCheckout').cleanupAbandoned();

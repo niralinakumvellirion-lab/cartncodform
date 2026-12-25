@@ -16,6 +16,8 @@
  *   messaging limit and no Meta charge. Meta may leave out the sender's number (WhatsApp usernames): no proof then.
  * Phase 178 — SMS comes first; the two WhatsApp ways are the backup: MSG91 not set up or refusing, or the store's
  *   SMS for the month used up.
+ * Phase 179 — above the plan's month quota: SMS the store bought (early access), or "keep sending" on the Shopify bill
+ *   up to the seller's own limit (utils/smsExtra.js). Then the WhatsApp ways, as before.
  * Never logs phones, codes or addresses.
  */
 const crypto = require('crypto');
@@ -30,6 +32,8 @@ const WhatsAppTemplate = require('../models/WhatsAppTemplate');
 const { PLANS, tierOf } = require('./plans');
 const { checkCodPhone } = require('./codChecks');
 const { smsUp, sendOtpSms } = require('./sms');
+const { extraWay, smsFor } = require('./smsExtra');
+const { recordCharge } = require('../services/smsBilling');
 const { COD_OTP, otpComponents } = require('./whatsappTemplates');
 const { sendWhatsAppTemplate } = require('../services/whatsappSender');
 
@@ -73,11 +77,17 @@ function sanitizeSettings(input = {}) {
 
 async function getSettings(shopDomain) {
   const s = await CodOtpSettings.findOne({ shopDomain }).lean();
+  const thisMonth = !!s && s.usageMonth === monthKey();
   return {
     enabled: !!(s && s.enabled),
     mode: (s && s.mode) || DEFAULTS.mode,
     above: (s && s.above) || DEFAULTS.above,
-    used: s && s.usageMonth === monthKey() ? s.usageSent || 0 : 0,
+    used: thisMonth ? s.usageSent || 0 : 0,
+    // Phase 179
+    extraLeft: (s && s.extraLeft) || 0,
+    overOn: !!(s && s.overOn),
+    overLimit: (s && s.overLimit) || 300,
+    usedOver: thisMonth ? s.usageOver || 0 : 0,
   };
 }
 
@@ -99,9 +109,17 @@ async function whatsappOtpReady(shopDomain) {
   return !!(account && template);
 }
 
+/** Phase 179: may this store send one more SMS? The plan's, then bought ones, then the Shopify bill. */
+function smsLeft(s, store) {
+  const quota = quotaOf(store);
+  if (!quota) return false;
+  if (s.used < quota || s.extraLeft > 0) return true;
+  return s.overOn && extraWay(store) === 'shopify' && s.usedOver < smsFor(s.overLimit);
+}
+
 /** The way the code would go, switch aside (W6f: the admin shows it while off too). -> channel | null */
-async function otpWay(shopDomain, s, quota) {
-  if (smsUp() && s.used < quota) return 'sms';
+async function otpWay(shopDomain, s, store) {
+  if (smsUp() && smsLeft(s, store)) return 'sms';
   if (await whatsappOtpReady(shopDomain)) return 'whatsapp';
   if (await inboundNumber(shopDomain)) return 'whatsapp_in';
   return null;
@@ -112,15 +130,15 @@ async function otpWay(shopDomain, s, quota) {
  * else null. The seller's switch and a plan that includes OTP are needed either way; the month quota counts SMS
  * only. The app picks the way, in this order (phase 178): SMS (MSG91 set up, some left this month), the code on
  * WhatsApp (OTP template approved), the shopper sends the code to the store's WhatsApp (connected, number known), none.
+ * Phase 179: "some left" counts the extra SMS too.
  */
 async function formBoot(shopDomain) {
   try {
     const s = await getSettings(shopDomain);
     if (!s.enabled) return null;
     const store = await Store.findOne({ shopDomain }).lean();
-    const quota = quotaOf(store);
-    if (!quota) return null;
-    const channel = await otpWay(shopDomain, s, quota);
+    if (!quotaOf(store)) return null;
+    const channel = await otpWay(shopDomain, s, store);
     if (!channel) return null;
     return { mode: s.mode, above: s.mode === 'above' ? s.above : 0, channel };
   } catch (err) {
@@ -129,23 +147,31 @@ async function formBoot(shopDomain) {
   }
 }
 
-/** Takes one OTP from this month's plan quota. -> true when there was one left. */
-async function reserveOne(shopDomain, quota, now = new Date()) {
+/**
+ * Takes one SMS. -> the counter it came from: 'usageSent' (this month's plan quota), 'extraLeft' (bought, phase 179),
+ * 'usageOver' (goes on the Shopify bill, within the seller's limit), or null when none is left.
+ */
+async function reserveOne(shopDomain, store, now = new Date()) {
+  const quota = quotaOf(store);
+  if (!quota) return null;
   const month = monthKey(now);
-  const inMonth = await CodOtpSettings.findOneAndUpdate(
-    { shopDomain, enabled: true, usageMonth: month, usageSent: { $lt: quota } },
-    { $inc: { usageSent: 1 } },
-  );
-  if (inMonth) return true;
-  const fresh = await CodOtpSettings.updateOne(
-    { shopDomain, enabled: true, usageMonth: { $ne: month } },
-    { $set: { usageMonth: month, usageSent: 1 } },
-  );
-  return fresh.modifiedCount === 1;
+  const take = async (where, change) => (await CodOtpSettings.updateOne({ shopDomain, enabled: true, ...where }, change)).modifiedCount === 1;
+  const fromPlan = () => take({ usageMonth: month, usageSent: { $lt: quota } }, { $inc: { usageSent: 1 } });
+  if (await fromPlan()) return 'usageSent';
+  if (await take({ usageMonth: { $ne: month } }, { $set: { usageMonth: month, usageSent: 1, usageOver: 0 } })) return 'usageSent';
+  if (await fromPlan()) return 'usageSent'; // two codes at once in a new month: the other one started the count
+  if (await take({ extraLeft: { $gt: 0 } }, { $inc: { extraLeft: -1 } })) return 'extraLeft';
+  if (extraWay(store) !== 'shopify') return null;
+  const s = await CodOtpSettings.findOne({ shopDomain }).select('overOn overLimit').lean();
+  if (!s || !s.overOn) return null;
+  const max = smsFor(s.overLimit);
+  return await take({ overOn: true, usageMonth: month, usageOver: { $lt: max } }, { $inc: { usageOver: 1 } }) ? 'usageOver' : null;
 }
 
-async function giveBack(shopDomain) {
-  await CodOtpSettings.updateOne({ shopDomain, usageSent: { $gt: 0 } }, { $inc: { usageSent: -1 } }).catch(() => {});
+/** The SMS didn't go out: back to the counter it came from. */
+async function giveBack(shopDomain, from) {
+  const change = from === 'extraLeft' ? { filter: {}, inc: 1 } : { filter: { [from]: { $gt: 0 } }, inc: -1 };
+  await CodOtpSettings.updateOne({ shopDomain, ...change.filter }, { $inc: { [from]: change.inc } }).catch(() => {});
 }
 
 function hashCode(shopDomain, phone, code) {
@@ -246,13 +272,15 @@ async function sendCode({ shopDomain, phone: rawPhone, ip, now = new Date() }) {
     return { ok: false, code: 'TOO_MANY', error: 'Too many codes asked. You can place your order without the OTP.' };
   }
 
+  let from = null; // phase 179: the counter the SMS came from
   if (channel === 'whatsapp') {
     // Meta bills the seller for each code: cap a store's day so a bot can't run up the bill.
     const today = await CodOtp.countDocuments({ shopDomain, channel: 'whatsapp', createdAt: { $gt: new Date(now.getTime() - 24 * 60 * 60 * 1000) } });
     if (today >= WA_DAY_LIMIT) return { ok: false, code: 'TOO_MANY', channel, error: 'Too many codes asked. You can place your order without the OTP.' };
   } else {
     const store = await Store.findOne({ shopDomain }).lean();
-    if (!(await reserveOne(shopDomain, quotaOf(store), now))) {
+    from = await reserveOne(shopDomain, store, now);
+    if (!from) {
       return { ok: false, code: 'OFF', error: 'OTP is not available right now. You can place your order without it.' };
     }
   }
@@ -263,11 +291,12 @@ async function sendCode({ shopDomain, phone: rawPhone, ip, now = new Date() }) {
   });
   const sent = channel === 'whatsapp' ? await sendOtpWhatsApp(shopDomain, phone, code) : await sendOtpSms(phone, code);
   if (!sent) {
-    if (channel !== 'whatsapp') await giveBack(shopDomain);
+    if (from) await giveBack(shopDomain, from);
     await CodOtp.deleteMany({ shopDomain, phone, createdAt: now }).catch(() => {});
     if (channel === 'whatsapp') return { ok: false, code: 'SEND_FAILED', channel, error: 'We could not send the code on WhatsApp. You can place your order without it.' };
     return { ok: false, code: 'SMS_FAILED', error: 'We could not send the code. You can place your order without it.' };
   }
+  if (from === 'usageOver') await recordCharge(shopDomain, now);
   return { ok: true, resendIn: RESEND_SECONDS, channel };
 }
 

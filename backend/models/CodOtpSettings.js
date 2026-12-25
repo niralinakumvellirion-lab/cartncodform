@@ -11,6 +11,11 @@ const codOtpSettingsSchema = new mongoose.Schema({
   above: { type: Number, default: 500 },
   usageMonth: { type: String, default: '' }, // 'YYYY-MM' (UTC)
   usageSent: { type: Number, default: 0 },
+  // Phase 179: SMS above the plan's month quota.
+  extraLeft: { type: Number, default: 0 }, // early access: bought SMS still left (they don't expire)
+  overOn: { type: Boolean, default: false }, // Shopify stores: keep sending, on the Shopify bill
+  overLimit: { type: Number, default: 300 }, // rupees a month, the seller's own limit
+  usageOver: { type: Number, default: 0 }, // extra SMS on the Shopify bill in usageMonth
   updatedAt: { type: Date, default: Date.now },
 });
 

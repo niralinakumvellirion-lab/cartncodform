@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import { useCurrency, currencySymbol } from '../components/money';
+import InlineStyle from '../../components/InlineStyle';
+import { copyText } from './OrderTracking';
 
 /**
  * Phase 113 — Phone OTP & saved address (COD form). The seller turns it on and picks when to ask:
@@ -13,10 +15,19 @@ import { useCurrency, currencySymbol } from '../components/money';
  * (channel whatsapp_in): the screen shows that, the number and that it's free.
  * Phase 178 — SMS comes first and WhatsApp is the backup, so the screen shows the way in use (`way`), and the SMS
  * count also once the month's SMS are used up.
+ * Phase 179 — more SMS than the plan's (`extra`): early access stores buy a pack by UPI and we add it once the money
+ * came; Shopify stores switch on "Keep sending" with a monthly limit, on their Shopify bill. Always in rupees.
  * Renders only; rules live in backend/utils/codOtp.js.
  */
 
 const ACCENT = '#303030';
+// The QR is for a computer (scan it with the phone); on the phone itself a link opens the UPI app.
+const CSS = '.otp-open{display:none}@media (max-width:640px){.otp-qr{display:none}.otp-open{display:inline-flex}}';
+const inr = (n) => {
+  const v = Number(n) || 0;
+  return `₹${v.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`;
+};
+const count = (n) => (Number(n) || 0).toLocaleString('en-IN');
 
 function plansHref() {
   if (typeof window === 'undefined') return '/admin/plans';
@@ -47,7 +58,14 @@ export function templateLine(status, reason) {
 export function otpChanged(form, saved) {
   if (!form || !saved) return false;
   return !!form.enabled !== !!saved.enabled || form.mode !== saved.mode
-    || (form.mode === 'above' && Number(form.above) !== Number(saved.above));
+    || (form.mode === 'above' && Number(form.above) !== Number(saved.above))
+    || !!form.overOn !== !!saved.overOn || (!!form.overOn && Number(form.overLimit) !== Number(saved.overLimit));
+}
+
+/** Phase 179: the saved settings, with "Keep sending" for a store that pays on its Shopify bill. */
+function settingsOf(d) {
+  const e = d.extra;
+  return { ...d.settings, ...(e && e.way === 'shopify' ? { overOn: !!e.on, overLimit: e.limit } : null) };
 }
 
 export default function CodOtp({ shop, onBack = null }) {
@@ -56,10 +74,12 @@ export default function CodOtp({ shop, onBack = null }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [pack, setPack] = useState(null); // phase 179: the SMS pack being bought (null: not buying)
+  const [copied, setCopied] = useState(false);
 
   function apply(d) {
     setData(d);
-    setForm({ ...d.settings });
+    setForm(settingsOf(d));
   }
 
   useEffect(() => {
@@ -83,10 +103,26 @@ export default function CodOtp({ shop, onBack = null }) {
     try {
       apply(await apiSend(`/api/cod-otp/${encodeURIComponent(shop)}`, 'PUT', {
         enabled: !!values.enabled, mode: values.mode, above: Number(values.above),
+        ...(values.overOn === undefined ? null : { overOn: !!values.overOn, overLimit: Number(values.overLimit) }),
       }));
       setSaved(true);
     } catch (err) {
       setError(err.message || 'Could not save. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Phase 179: the seller paid for the pack; we check the payment and add the SMS. */
+  async function paid() {
+    setSaving(true);
+    setError('');
+    setSaved(false);
+    try {
+      setData(await apiSend(`/api/cod-otp/${encodeURIComponent(shop)}/topup`, 'POST', { sms: pack }));
+      setPack(null);
+    } catch (err) {
+      setError(err.message || 'Could not send this. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -140,12 +176,16 @@ export default function CodOtp({ shop, onBack = null }) {
     );
   }
 
-  const dirty = otpChanged(form, data.settings);
+  const dirty = otpChanged(form, settingsOf(data));
   const left = Math.max(0, data.quota - data.used);
   const tpl = templateLine(wa.template, wa.reason);
+  const extra = data.extra || null;
+  const packs = (extra && extra.packs) || [];
+  const buying = pack ? packs.find((p) => p.sms === pack) || null : null;
 
   return (
     <div style={ui.page}>
+      <InlineStyle css={CSS} />
       {back}
       {header}
       {!wa.connected && !viaSms ? (
@@ -239,17 +279,102 @@ export default function CodOtp({ shop, onBack = null }) {
             <div style={ui.bar} aria-hidden="true">
               <span style={{ ...ui.barFill, width: `${Math.min(100, Math.round((data.used / Math.max(1, data.quota)) * 100))}%` }} />
             </div>
+
+            {extra && (extra.left > 0 || extra.pending || packs.length) ? (
+              <div style={ui.extraRow} data-testid="otp-extra">
+                <span>
+                  {extra.pending
+                    ? `${count(extra.pending.sms)} SMS · ${inr(extra.pending.amount)} · checking your payment`
+                    : <><strong>{count(extra.left)}</strong> extra SMS left</>}
+                </span>
+                {packs.length && !buying ? (
+                  <button type="button" onClick={() => { setPack(packs[0].sms); setCopied(false); setError(''); }} style={ui.inlineBtn}>Get more SMS</button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {buying ? (
+              <div data-testid="otp-buy">
+                <div role="radiogroup" aria-label="How many SMS" style={{ ...ui.radios, marginTop: 14 }}>
+                  {packs.map((p) => (
+                    <label key={p.sms} style={ui.radio}>
+                      <input type="radio" name="otp-pack" checked={p.sms === buying.sms} onChange={() => setPack(p.sms)} />
+                      <span>{count(p.sms)} SMS · {inr(p.amount)}</span>
+                    </label>
+                  ))}
+                </div>
+                <div style={ui.pay}>
+                  <img className="otp-qr" src={buying.qr} alt={`UPI QR code for ${inr(buying.amount)}`} width={132} height={132} />
+                  <dl style={{ ...ui.list, flex: '1 1 220px' }}>
+                    <div style={ui.listRow}>
+                      <dt style={ui.payDt}>UPI ID</dt>
+                      <dd style={ui.dd}>
+                        {extra.upiId}
+                        <button type="button" onClick={async () => setCopied(await copyText(extra.upiId))} style={ui.inlineBtn}>{copied ? 'Copied' : 'Copy'}</button>
+                      </dd>
+                    </div>
+                    <div style={ui.listRow}><dt style={ui.payDt}>Amount</dt><dd style={ui.dd}>{inr(buying.amount)}</dd></div>
+                    <div style={ui.listRow}><dt style={ui.payDt}>Note</dt><dd style={ui.dd}>{extra.note}</dd></div>
+                  </dl>
+                  <a className="otp-open" href={buying.link} target="_top" style={ui.openUpi}>Open UPI app</a>
+                </div>
+              </div>
+            ) : null}
+
+            {extra && extra.way === 'shopify' ? (
+              <div style={{ marginTop: 16 }} data-testid="otp-over">
+                <label style={ui.switchRow}>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-checked={!!form.overOn}
+                    checked={!!form.overOn}
+                    onChange={(e) => set('overOn', e.target.checked)}
+                    style={ui.srOnly}
+                  />
+                  <span aria-hidden="true" style={{ ...ui.switchTrack, background: form.overOn ? '#29845A' : '#D1D5DB' }}>
+                    <span style={{ ...ui.switchKnob, ...(form.overOn ? { transform: 'translateX(18px)' } : null) }} />
+                  </span>
+                  <span style={ui.switchText}>Keep sending after {count(data.quota)} · about {inr(extra.price)} each on your Shopify bill</span>
+                </label>
+                {form.overOn ? (
+                  <div style={{ ...ui.radio, cursor: 'default', marginTop: 12 }}>
+                    <span>Up to</span>
+                    <span style={ui.affix}>
+                      <span style={ui.affixSign}>₹</span>
+                      <input
+                        aria-label="Monthly limit in rupees"
+                        type="number"
+                        min="60"
+                        step="1"
+                        value={form.overLimit}
+                        onChange={(e) => set('overLimit', e.target.value)}
+                        style={ui.affixInput}
+                      />
+                    </span>
+                    <span>a month</span>
+                    {extra.used > 0 ? <span style={{ color: '#6B7280' }}>{count(extra.used)} SMS, {inr(extra.used * extra.price)} so far</span> : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </section>
         ) : null}
 
-        <div style={ui.footer}>
+        {buying ? (
+          <div style={ui.footer}>
+            <button type="button" onClick={() => { setPack(null); setError(''); }} disabled={saving} style={ui.footBack}>Back</button>
+            {error ? <p role="alert" style={ui.error}>{error}</p> : null}
+            <button type="button" onClick={paid} disabled={saving} style={ui.save}>{saving ? 'Sending…' : `I have paid ${inr(buying.amount)}`}</button>
+          </div>
+        ) : <div style={ui.footer}>
           <div style={{ minHeight: 20 }}>
             {error ? <p role="alert" style={ui.error}>{error}</p> : null}
             {saved ? <p role="status" style={ui.ok}>Saved.</p> : null}
             {!error && !saved && dirty ? <p style={ui.unsaved}>Unsaved changes.</p> : null}
           </div>
           <button type="button" onClick={() => save()} disabled={saving} style={ui.save}>{saving ? 'Saving…' : 'Save'}</button>
-        </div>
+        </div>}
       </div>
     </div>
   );
@@ -289,9 +414,14 @@ const ui = {
   inlineBtn: { background: 'none', border: 'none', padding: 0, color: '#005BD3', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' },
   bar: { height: 6, background: '#F3F4F6', borderRadius: 999, overflow: 'hidden', marginTop: 8 },
   barFill: { display: 'block', height: '100%', background: '#29845A' },
+  extraRow: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginTop: 14, fontSize: 14 },
+  pay: { display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap', marginTop: 16 },
+  payDt: { width: 64, flex: '0 0 auto', color: '#6B7280', margin: 0 },
+  openUpi: { height: 38, padding: '0 16px', alignItems: 'center', borderRadius: 10, border: '1px solid #D1D5DB', color: ACCENT, fontWeight: 700, fontSize: 14, textDecoration: 'none', whiteSpace: 'nowrap' },
+  footBack: { height: 38, padding: '0 16px', borderRadius: 10, border: '1px solid #D1D5DB', background: '#fff', color: ACCENT, fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' },
   footer: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 20px', background: '#FAFAFA' },
   error: { background: '#FFF4F4', border: '1px solid #FED3D1', color: '#8E1F0B', borderRadius: 8, padding: '8px 12px', fontSize: 13.5, margin: 0 },
   ok: { color: '#0C5132', fontSize: 14, fontWeight: 600, margin: 0 },
   unsaved: { color: '#8A6116', fontSize: 13, fontWeight: 600, margin: 0 },
-  save: { height: 38, padding: '0 22px', borderRadius: 10, border: 'none', background: ACCENT, color: '#fff', fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' },
+  save: { whiteSpace: 'nowrap', height: 38, padding: '0 22px', borderRadius: 10, border: 'none', background: ACCENT, color: '#fff', fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' },
 };

@@ -326,6 +326,28 @@ async function sendCodOrderConfirmationEmail(order) {
   }
 }
 
+/** Phase 179 — to the app owner: an early access seller says they paid for extra SMS. Never throws. */
+async function sendSmsTopupEmail(to, { code, shopName, sms, amount }) {
+  try {
+    const { error } = await resend.emails.send({
+      from: FROM,
+      to,
+      subject: `${code} paid ₹${amount} for ${sms} SMS`,
+      html: shell(
+        `<h1 style="font-size:22px;margin:0 0 12px;">Check a UPI payment</h1>` +
+          `<p style="margin:0 0 20px;font-size:14px;">${escapeHtml(shopName)} (${escapeHtml(code)}) says they paid <b>₹${Number(amount)}</b> for <b>${Number(sms)} SMS</b>. ` +
+          `The payment note is <b>SMS ${escapeHtml(code)}</b>. Add the SMS once the money is in your account.</p>` +
+          button('https://admin.shopireachboost.com/beta-sellers', 'Open Beta sellers')
+      ),
+    });
+    if (error) throw new Error(error.message || 'refused');
+    return { success: true };
+  } catch (err) {
+    console.error('[email] SMS top-up email failed:', err.message);
+    return { success: false, error: err.message };
+  }
+}
+
 module.exports = {
   FROM,
   UNSUBSCRIBE_HEADERS,
@@ -334,4 +356,5 @@ module.exports = {
   sendNewCodOrderEmail,
   sendCodOrderConfirmationEmail,
   sendMarketingEmail,
+  sendSmsTopupEmail,
 };

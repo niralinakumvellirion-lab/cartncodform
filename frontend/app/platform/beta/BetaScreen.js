@@ -9,8 +9,9 @@ const INPUT =
   'rounded-lg border border-[#E1E4EA] px-3 py-2 text-sm text-[#171A22] placeholder:text-[#5A6070] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]';
 const BTN_PRIMARY =
   'min-h-[44px] rounded-lg bg-[#4F46E5] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4338CA] disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]';
+const count = (n) => Number(n || 0).toLocaleString('en-IN');
 const BTN_SMALL =
-  'rounded-lg border border-[#E1E4EA] px-3 py-1 text-xs font-semibold text-[#5A6070] hover:bg-[#F3F4F7] disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]';
+  'whitespace-nowrap rounded-lg border border-[#E1E4EA] px-3 py-1 text-xs font-semibold text-[#5A6070] hover:bg-[#F3F4F7] disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]';
 
 const EMPTY_FORM = { shopDomain: '', clientId: '', clientSecret: '', appHandle: '' };
 
@@ -76,6 +77,36 @@ function PayForm({ busy, onSave, onCancel }) {
         {busy ? 'Saving…' : 'Save payment'}
       </button>
       <button type="button" onClick={onCancel} disabled={busy} className={BTN_SMALL}>Cancel</button>
+    </form>
+  );
+}
+
+/** Phase 179: where early access sellers pay for extra SMS. Empty = extra SMS are not on sale. */
+function UpiForm({ value, onSaved }) {
+  const [upiId, setUpiId] = useState(value || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await platformFetch('/api/platform/beta-apps/upi', { method: 'PUT', body: JSON.stringify({ upiId: upiId.trim() }) });
+      setUpiId(r.upiId);
+      onSaved(r.upiId);
+    } catch (err) {
+      setError(err.message || 'Failed to save.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={save} className="mb-6 flex flex-wrap items-center gap-2">
+      <label htmlFor="upi-id" className="text-sm font-semibold text-[#171A22]">UPI ID for extra SMS</label>
+      <input id="upi-id" value={upiId} onChange={(e) => setUpiId(e.target.value)} placeholder="name@bank"
+        autoComplete="off" spellCheck={false} className={`${INPUT} w-56`} />
+      <button type="submit" disabled={busy || upiId.trim() === (value || '')} className={`${BTN_SMALL} py-2`}>{busy ? 'Saving…' : 'Save'}</button>
+      {error && <span role="alert" className="text-xs text-[#B3261E]">{error}</span>}
     </form>
   );
 }
@@ -171,6 +202,11 @@ export default function BetaScreen() {
 
   async function savePayment(app, body) {
     if (await patchApp(app, body, { method: 'POST', path: '/payments' })) setPayFor(null);
+  }
+
+  /** Phase 179: the seller says they paid for extra SMS; add them, or the money never came. */
+  async function answerTopup(app, add) {
+    await patchApp(app, { add }, { method: 'POST', path: `/sms-topups/${app.smsTopup.id}` });
   }
 
   async function extendTrial(app) {
@@ -273,6 +309,28 @@ export default function BetaScreen() {
           <p>Next: deploy the app ({`shopify app deploy`} with its config) and send the seller the install link.
             The status changes to Installed once they install it.</p>
         </div>
+      )}
+
+      {data && <UpiForm value={data.upiId} onSaved={(upiId) => setData((d) => ({ ...d, upiId }))} />}
+
+      {/* Phase 179: above the table, so the owner sees it on a phone too. */}
+      {apps.filter((a) => a.smsTopup).length > 0 && (
+        <ul className="mb-6 divide-y divide-[#E1E4EA] rounded-xl border border-[#E1E4EA] bg-white">
+          {apps.filter((a) => a.smsTopup).map((app) => (
+            <li key={app.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+              <span className="text-sm text-[#171A22]">
+                <b>{app.code}</b> {app.shopName || app.shopDomain} paid ₹{count(app.smsTopup.amount)}? · {relativeTime(app.smsTopup.at)}
+              </span>
+              <span className="flex gap-1.5">
+                <button onClick={() => answerTopup(app, false)} disabled={rowBusy === app.id} className={BTN_SMALL}>Not paid</button>
+                <button onClick={() => answerTopup(app, true)} disabled={rowBusy === app.id}
+                  className="whitespace-nowrap rounded-lg bg-[#1F8A5B] px-3 py-1 text-xs font-semibold text-white hover:bg-[#17704A] disabled:opacity-60">
+                  Add {count(app.smsTopup.sms)} SMS
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
 
       {loadError ? (

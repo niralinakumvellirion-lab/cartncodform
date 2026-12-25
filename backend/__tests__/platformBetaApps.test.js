@@ -9,6 +9,7 @@ jest.mock('../models/AuditLog');
 jest.mock('../models/Staff');
 jest.mock('../models/FestivalQueue');
 jest.mock('../models/BetaApp');
+jest.mock('../models/PlatformSetting', () => ({ findOne: jest.fn(() => ({ lean: async () => null })) })); // phase 179
 jest.mock('../services/storeSuspension');
 
 const mongoose = require('mongoose');

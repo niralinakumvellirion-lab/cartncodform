@@ -40,6 +40,17 @@ const betaAppSchema = new mongoose.Schema(
         by: { type: String }, // staff email
       },
     ],
+    // Phase 179: extra SMS the seller says they paid for by UPI. The owner confirms -> the SMS are added.
+    smsTopups: [
+      {
+        sms: { type: Number, min: 1 },
+        amount: { type: Number, min: 0 }, // rupees
+        status: { type: String, enum: ['pending', 'added', 'declined'], default: 'pending' },
+        at: { type: Date },
+        decidedAt: { type: Date, default: null },
+        by: { type: String, default: '' }, // staff email
+      },
+    ],
   },
   { timestamps: true }
 );

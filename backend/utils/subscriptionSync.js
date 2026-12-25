@@ -214,4 +214,4 @@ async function recheckPaidPlans({ limit = 10, now = new Date() } = {}) {
   return { checked: due.length, changed, failed };
 }
 
-module.exports = { syncActiveSubscription, syncCodButton, refreshPlan, recheckPaidPlans, planCheckIsStale, PLAN_STALE_MS, PLAN_RECHECK_MS };
+module.exports = { ensureShopGid, syncActiveSubscription, syncCodButton, refreshPlan, recheckPaidPlans, planCheckIsStale, PLAN_STALE_MS, PLAN_RECHECK_MS };
