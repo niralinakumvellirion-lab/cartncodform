@@ -182,6 +182,32 @@ async function ensureTemplate(shopDomain, key) {
   return row;
 }
 
+/**
+ * Switch automatic messages on or off: { orderConfirmation?, abandonedCart?, ... }. A message switched on needs
+ * its template in the seller's WABA, so it is created now and Meta's review starts; a failure is saved on the
+ * template row and shown on the screen. -> the account's messages, or null when the shop is not connected.
+ */
+async function setMessages(shopDomain, changes) {
+  const shop = lower(shopDomain);
+  const set = { updatedAt: new Date() };
+  for (const [k, on] of Object.entries(changes)) set[`messages.${k}`] = on;
+  const account = await WhatsAppAccount.findOneAndUpdate(
+    { shopDomain: shop, status: 'connected' },
+    { $set: set },
+    { new: true, projection: { messages: 1 } }
+  ).lean();
+  if (!account) return null;
+  for (const def of Object.values(T.TEMPLATES)) {
+    if (changes[def.setting] !== true) continue;
+    try {
+      await module.exports.ensureTemplate(shop, def.key);
+    } catch (err) {
+      console.error(`[whatsapp-cloud] template create failed for ${shop}: ${err.message}`);
+    }
+  }
+  return account.messages || {};
+}
+
 async function ensureOne(shop, def) {
   const key = def.key;
   const existing = await WhatsAppTemplate.findOne({ shopDomain: shop, key }).lean();
@@ -680,6 +706,7 @@ async function processWhatsAppOutbox(now = new Date(), overrides = {}) {
 module.exports = {
   CART_DELAY_MS,
   ensureTemplate,
+  setMessages,
   resetTemplates,
   syncTemplates,
   applyTemplateStatusEvent,

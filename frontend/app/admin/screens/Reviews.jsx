@@ -409,7 +409,7 @@ export default function Reviews({ shop }) {
             </ol>
           </section>
 
-          <section style={ui.card} aria-label="Reviews">
+          <section style={ui.card} aria-label="Reviews" data-tour="reviews">
             <h2 className="rv-cardtitle" style={{ marginBottom: 12 }}>Reviews</h2>
             <ReviewsManage shop={shop} onCounts={onCounts} onOpenSettings={() => setSection('who')} />
           </section>

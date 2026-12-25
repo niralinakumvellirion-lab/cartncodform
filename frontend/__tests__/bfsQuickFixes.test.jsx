@@ -74,15 +74,15 @@ describe('4.2.3 embed status from app.extensions()', () => {
     window.shopify = { app: { extensions: () => Promise.resolve(ext('active')) } };
     const { container } = render(<SetupGuideCard shop="demo.myshopify.com" />);
     await waitFor(() => expect(onboarding.saveOnboardingStep).toHaveBeenCalledWith('demo.myshopify.com', 'embed', true));
-    expect(container.textContent).not.toMatch(/Turn on the storefront block/);
+    expect(container.textContent).not.toMatch(/Switch the app on in your theme/);
   });
 
   it('embed off → the card and the manual button stay', async () => {
     onboarding.saveOnboardingStep.mockClear();
     window.shopify = { app: { extensions: () => Promise.resolve(ext('available')) } };
     render(<SetupGuideCard shop="demo.myshopify.com" />);
-    expect(await screen.findByText('Turn on the storefront block')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "I've turned it on" })).toBeInTheDocument();
+    expect(await screen.findByText('Switch the app on in your theme')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "I pressed Save" })).toBeInTheDocument();
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     expect(onboarding.saveOnboardingStep).not.toHaveBeenCalled();
   });
@@ -91,14 +91,14 @@ describe('4.2.3 embed status from app.extensions()', () => {
     onboarding.getOnboarding.mockResolvedValueOnce({ steps: { embed: true } });
     window.shopify = { app: { extensions: () => Promise.resolve(ext('available')) } };
     render(<SetupGuideCard shop="demo.myshopify.com" />);
-    expect(await screen.findByText('Turn on the storefront block')).toBeInTheDocument();
+    expect(await screen.findByText('Switch the app on in your theme')).toBeInTheDocument();
   });
 
   it('Shopify cannot tell → the saved tick counts', async () => {
     onboarding.getOnboarding.mockResolvedValueOnce({ steps: { embed: true } });
     const { container } = render(<SetupGuideCard shop="demo.myshopify.com" />);
     await act(async () => {});
-    expect(container.textContent).not.toMatch(/Turn on the storefront block/);
+    expect(container.textContent).not.toMatch(/Switch the app on in your theme/);
   });
 
   it('switched on while the page is open → the card goes away on coming back, and the step is recorded', async () => {
@@ -106,10 +106,10 @@ describe('4.2.3 embed status from app.extensions()', () => {
     let status = 'available';
     window.shopify = { app: { extensions: () => Promise.resolve(ext(status)) } };
     render(<SetupGuideCard shop="demo.myshopify.com" />);
-    await screen.findByText('Turn on the storefront block');
+    await screen.findByText('Switch the app on in your theme');
     status = 'active';
     await act(async () => { window.dispatchEvent(new Event('focus')); });
-    await waitFor(() => expect(screen.queryByText('Turn on the storefront block')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Switch the app on in your theme')).toBeNull());
     expect(onboarding.saveOnboardingStep).toHaveBeenCalledWith('demo.myshopify.com', 'embed', true);
   });
 });

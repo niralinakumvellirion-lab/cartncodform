@@ -1,5 +1,6 @@
 /**
- * Phase 157 — the new Dashboard: results in plain words, and the first visit of a new store.
+ * Phase 157 — the new Dashboard: results in plain words. Phase 180: a new store gets the setup guide first
+ * (setupGuide.test.jsx), then this page with its setup on it.
  * Mocks: __mocks__/api.js, next/navigation.
  */
 import React from 'react';
@@ -8,7 +9,7 @@ import { apiGet, apiSend } from '../../../lib/api';
 
 const push = jest.fn();
 const replace = jest.fn();
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push, replace }), useSearchParams: () => new URLSearchParams(window.location.search) }));
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push, replace }), usePathname: () => '/admin/dashboard', useSearchParams: () => new URLSearchParams(window.location.search) }));
 
 jest.mock('../__mocks__/ChannelCards', () => ({ ChannelDrawer: jest.fn(() => null) }));
 
@@ -17,6 +18,7 @@ import DashboardHome, { jobsFor, whenText } from '../app/admin/dashboard/Dashboa
 import DashboardDetailsPage from '../app/admin/dashboard/details/page';
 import { niceStep } from '../app/admin/dashboard/ResultsChart';
 import { monthKey } from '../app/admin/dashboard/MoneyCard';
+import { NEW_GUIDE } from './guideFixture';
 
 const SHOP = 'demo.myshopify.com';
 const metric = (total, prevTotal, changePct) => ({ total, prevTotal, changePct, days: [0, total], prevDays: [0, prevTotal, prevTotal] });
@@ -28,21 +30,20 @@ const DATA = (over = {}) => ({
     { id: '1', shopper: 'Priya S.', order: '#1001', product: 'Lehenga choli', feature: 'cart', amount: 2499, ts: new Date().toISOString() },
     { id: '2', shopper: null, order: '#1000', product: null, feature: 'price_drop', amount: 899, ts: '2026-01-05T10:00:00Z' },
   ],
-  signals: [{ type: 'cart_abandon', count: 12 }], starters: { cart: true, popup: false, cod: { on: false, seen: false } }, ...over,
+  codOrders: 3, showGuide: false, signals: [{ type: 'cart_abandon', count: 12 }], starters: { cart: true, popup: false, cod: { on: false, seen: false } }, ...over,
 });
 const NEW = (over = {}) => DATA({
   hasActivity: false, recentOrders: [], byFeature: [], signals: [],
   metrics: { sales: metric(0, 0, null), orders: metric(0, 0, null), sent: metric(0, 0, null), subscribers: metric(0, 0, null) }, ...over,
 });
-const EVENTS = { enabled: true, rows: [{ key: 'cart_abandon', on: true, when: 'after', minutes: 60 }, { key: 'checkout_abandon', on: true, when: 'best', minutes: 60 }, { key: 'price_drop', on: true }] };
 
-function serve({ home = DATA(), embed = true, reminder = null, festivals = [] } = {}) {
+function serve({ home = DATA(), embed = true, reminder = null, festivals = [], guide = NEW_GUIDE({ done: ['theme'] }) } = {}) {
   apiGet.mockImplementation(async (url) => {
     if (url.includes('/home?')) { if (home instanceof Error) throw home; return home; }
+    if (url.endsWith('/guide')) { if (guide instanceof Error) throw guide; return guide; }
     if (url.startsWith('/api/onboarding/')) return { steps: { embed } };
     if (url.includes('festival-reminder')) return { reminder };
     if (url === '/api/push/festivals') return festivals;
-    if (url.includes('/events')) return EVENTS;
     return { items: [] };
   });
 }
@@ -153,9 +154,19 @@ describe('with results', () => {
     } finally { jest.useRealTimers(); }
   });
 
+  test('apps on and goals to add show here too; the setup only for a store that picked something', async () => {
+    const { unmount } = await open();
+    expect(await screen.findByRole('heading', { level: 2, name: /^4 apps on\./ })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Add more' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Your setup' })).toBeNull();
+    unmount();
+    await open({ guide: NEW_GUIDE({ goals: ['back'], picked: true, done: ['theme', 'back'] }) });
+    expect(await screen.findByRole('region', { name: 'Your setup' })).toBeInTheDocument();
+  });
+
   test('the theme switch is off → the setup card shows here too', async () => {
     await open({ embed: false });
-    expect(await screen.findByRole('button', { name: /Turn on in theme editor/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Open my theme/ })).toBeInTheDocument();
   });
 
   test('a load error says so and can be tried again', async () => {
@@ -167,68 +178,46 @@ describe('with results', () => {
   });
 });
 
-describe('first visit', () => {
-  test('welcome, setup steps, and the theme opens with the switch on', async () => {
-    await open({ home: NEW(), embed: false });
-    expect(await screen.findByRole('heading', { name: 'Welcome to ShopiReachBoost' })).toBeInTheDocument();
-    expect(screen.getByText('2 of 3 done')).toBeInTheDocument();
-    expect(screen.getByText(/^One small step/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Open my theme' }));
-    expect(window.open.mock.calls[0][0]).toContain('context=apps');
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'I pressed Save' })); });
-    expect(apiSend).toHaveBeenCalledWith(`/api/onboarding/${SHOP}/steps/embed`, 'PUT', { done: true });
-    // The last step opens the normal Dashboard right away.
-    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
-    expect(screen.queryByText('Set up your store')).toBeNull();
+describe('a new store', () => {
+  test('the setup guide covers the page; skipped → Home, and it stays away', async () => {
+    apiSend.mockResolvedValue(NEW_GUIDE({ closed: true }));
+    await open({ home: NEW({ showGuide: true }), guide: NEW_GUIDE(), embed: false });
+    expect(await screen.findByRole('heading', { name: /What do you want/ })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Your setup' })).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Skip' })); });
+    expect(apiSend).toHaveBeenCalledWith(`/api/onboarding/${SHOP}/guide/close`, 'POST', {});
+    expect(await screen.findByRole('heading', { name: 'All 21 apps are yours. Pick one to start.' })).toBeInTheDocument();
   });
 
-  test('setup finished earlier, nothing sent yet → the normal Dashboard, at zero', async () => {
-    await open({ home: NEW({ setupDone: true }) });
+  test('nothing sent yet: apps on, three numbers, the setup and three goals to add', async () => {
+    const guide = NEW_GUIDE({ goals: ['cod', 'wa', 'back'], picked: true, closed: true, done: ['theme', 'cod'], whatsapp: { connected: true, waiting: true }, status: { cod: true, whatsapp: true } });
+    await open({ home: NEW(), guide });
+    expect(await screen.findByRole('heading', { name: '2 apps on. 19 more when you need them.' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Results' })).toHaveTextContent('Earned₹0COD orders3Messages0');
+    const setup = within(screen.getByRole('region', { name: 'Your setup' }));
+    expect(setup.getAllByRole('listitem').map((l) => l.textContent)).toEqual(['App switched on', 'Take COD orders', 'WhatsApp messagesWaiting for Meta', 'Bring shoppers backFinish']);
+    const more = within(screen.getByRole('region', { name: 'Add more' }));
+    expect(more.getAllByRole('button').map((b) => b.textContent)).toEqual(['Stop fake orders', 'Get prepaid orders', 'Sell more per order']);
+    fireEvent.click(setup.getByRole('button', { name: 'Finish: Bring shoppers back' }));
+    expect(screen.getByRole('heading', { name: /Bring back shoppers/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('region', { name: 'Your setup' })).toBeInTheDocument();
+  });
+
+  test('switched off again in the theme → the card says so; never done → only the setup list does', async () => {
+    const { unmount } = await open({ home: NEW(), embed: false });
+    expect(await screen.findByRole('button', { name: 'Open my theme' })).toBeInTheDocument();
+    unmount();
+    await open({ home: NEW(), embed: false, guide: NEW_GUIDE() });
+    expect(await screen.findByRole('button', { name: 'Finish: App switched on' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open my theme' })).toBeNull();
+  });
+
+  test('the guide can’t load → the normal Dashboard, at zero', async () => {
+    await open({ home: NEW({ showGuide: true }), guide: new Error('down') });
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
-    expect(screen.queryByText('Welcome to ShopiReachBoost')).toBeNull();
     expect(screen.getByRole('button', { name: /Messages sent/ })).toHaveTextContent('0');
     expect(screen.getByText(/^No messages went out in December yet/)).toBeInTheDocument();
-  });
-
-  test('first feature switched on: opens only after it is saved; a failed save stays here', async () => {
-    const off = { cart: false, popup: false, cod: { on: false, seen: false } };
-    await open({ home: NEW({ starters: off }) });
-    const popup = await screen.findByRole('switch', { name: 'Welcome popup' });
-    apiSend.mockRejectedValueOnce(new Error('down'));
-    await act(async () => { fireEvent.click(popup); });
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not save');
-    await act(async () => { fireEvent.click(popup); });
-    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
-  });
-
-  test('switches show the real state and save; the cart reminder keeps its send time', async () => {
-    await open({ home: NEW(), embed: false });
-    const cart = await screen.findByRole('switch', { name: 'Cart reminders' });
-    expect(cart).toHaveAttribute('aria-checked', 'true');
-    await act(async () => { fireEvent.click(cart); });
-    expect(apiSend).toHaveBeenCalledWith(`/api/automation/${SHOP}/events`, 'PUT', { rows: [
-      { key: 'cart_abandon', on: false, when: 'after', minutes: 60 }, { key: 'checkout_abandon', on: false, when: 'best', minutes: 60 }] });
-    await act(async () => { fireEvent.click(screen.getByRole('switch', { name: 'Welcome popup' })); });
-    expect(apiSend).toHaveBeenCalledWith(`/api/profiles/${SHOP}/popup`, 'PATCH', { enabled: true });
-  });
-
-  test('COD form not on the store yet → Set up, not a switch; live → a switch', async () => {
-    const { unmount } = await open({ home: NEW(), embed: false });
-    fireEvent.click(await screen.findByRole('link', { name: 'Set up the cash on delivery form' }));
-    expect(push).toHaveBeenCalledWith(`/admin/cod?shop=${SHOP}&host=abc`);
-    unmount();
-    await open({ home: NEW({ starters: { cart: true, popup: true, cod: { on: true, seen: true } } }), embed: false });
-    await act(async () => { fireEvent.click(await screen.findByRole('switch', { name: 'Cash on delivery form' })); });
-    expect(apiSend).toHaveBeenCalledWith(`/api/cod/${SHOP}/switch`, 'PUT', { on: false });
-  });
-
-  test('a failed save puts the switch back and says so', async () => {
-    await open({ home: NEW(), embed: false });
-    const popup = await screen.findByRole('switch', { name: 'Welcome popup' });
-    apiSend.mockRejectedValue(new Error('down'));
-    await act(async () => { fireEvent.click(popup); });
-    expect(popup).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not save');
   });
 });
 

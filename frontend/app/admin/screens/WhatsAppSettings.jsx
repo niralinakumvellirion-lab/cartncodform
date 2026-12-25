@@ -6,17 +6,12 @@
 // The backend decides everything (routes/whatsappCloud.js);
 // this file only fetches and renders. Hidden unless the backend says `available` (beta shops).
 import InlineStyle from '../../components/InlineStyle';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Banner, Button } from '@shopify/polaris';
 import { apiGet, apiSend } from '../../../lib/api';
 import { CustomMessageEditor, customStatusText, CUSTOM_CSS } from './WhatsAppCustomMessage';
-import {
-  buildSignupUrl, newState, parseSigninReply, parseSignupMessage, tokenExpiryNote, waitFor,
-} from '../lib/whatsappEmbeddedSignup';
-
-// How long to wait for the popup's session info after FB.login returns the code. Without it the server
-// reads the account from the sign-in, so this only needs to cover a message that is a little late.
-const SESSION_INFO_WAIT_MS = 3000;
+import { tokenExpiryNote } from '../lib/whatsappEmbeddedSignup';
+import { useNumberCode, useWhatsAppConnect } from '../lib/useWhatsAppConnect';
 
 export const WA_MESSAGE_TYPES = [
   {
@@ -173,59 +168,13 @@ const CSS =
   '.wa-verify{margin:0 0 12px}' +
   '.wa-inline .wa-flex{margin:0}';
 
-// Phase W4c: when "Resend code" shows after a code was sent (the backend allows one per 30 s).
-const RESEND_AFTER_MS = 30 * 1000;
-
 /**
  * Phase W4c: Meta's popup did not verify the number. `verify` comes from the backend: { phone (masked),
  * codeSent, codeSentAt }. Before a code is sent: Send code. After: the code field, Verify, and Resend code
  * once 30 s have passed. `onDone` reloads the status (Connected after a right code).
  */
 export function VerifyNumber({ shop, verify, onDone }) {
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState('');
-  const [err, setErr] = useState('');
-  const sentAt = verify && verify.codeSent && verify.codeSentAt ? new Date(verify.codeSentAt).getTime() : 0;
-  const [canResend, setCanResend] = useState(false);
-
-  useEffect(() => {
-    const left = sentAt ? RESEND_AFTER_MS - (Date.now() - sentAt) : 0;
-    if (left <= 0) {
-      setCanResend(true);
-      return undefined;
-    }
-    setCanResend(false);
-    const t = setTimeout(() => setCanResend(true), left);
-    return () => clearTimeout(t);
-  }, [sentAt]);
-
-  async function send() {
-    if (busy) return;
-    setBusy('send');
-    setErr('');
-    try {
-      await apiSend(`${base(shop)}/resend-code`, 'POST', {});
-      setCode('');
-    } catch (e) {
-      setErr(e.message || 'Could not send the code. Try again.');
-    }
-    setBusy('');
-    if (onDone) await onDone();
-  }
-
-  async function check(e) {
-    e.preventDefault();
-    if (busy) return;
-    setBusy('verify');
-    setErr('');
-    try {
-      await apiSend(`${base(shop)}/verify-code`, 'POST', { code });
-    } catch (e2) {
-      setErr(e2.message || 'Could not check the code. Try again.');
-    }
-    setBusy('');
-    if (onDone) await onDone();
-  }
+  const { code, setCode, busy, err, canResend, send, check } = useNumberCode({ shop, verify, onDone });
 
   if (!verify.codeSent) {
     return (
@@ -265,10 +214,6 @@ export function VerifyNumber({ shop, verify, onDone }) {
   );
 }
 
-// After the sign-in window closes without a reply, how long a reply already on its way may still take.
-const CLOSED_GRACE_MS = 1500;
-const CLOSED_TEXT = 'The WhatsApp setup was closed before the end. Nothing changed.';
-
 /**
  * Phase W4: the Connect WhatsApp button. Opens Meta's Embedded Signup window itself (our configuration,
  * returning to our fixed page app/whatsapp-connected with a random state), takes the code from that page's
@@ -276,95 +221,7 @@ const CLOSED_TEXT = 'The WhatsApp setup was closed before the end. Nothing chang
  * swaps the code for a token and checks it all with Meta.
  */
 export function ConnectWhatsAppButton({ shop, config, label = 'Connect WhatsApp', primary = true, onDone }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const session = useRef(null);
-  const attempt = useRef(null); // { state, popup, done } for the latest click
-  const timer = useRef(null);
-  const ready = !!(config && config.redirectUri);
-
-  async function finish(code) {
-    // Meta's popup message names the account and number. It does not come when the seller continues with
-    // earlier settings: then the server reads both from the sign-in.
-    const info = await waitFor(() => (session.current && session.current.kind === 'finish' ? session.current : null), SESSION_INFO_WAIT_MS);
-    try {
-      await apiSend(`${base(shop)}/connect-embedded`, 'POST', {
-        code,
-        wabaId: (info && info.wabaId) || '',
-        phoneNumberId: (info && info.phoneNumberId) || '',
-        flow: (info && info.flow) || 'cloud',
-      });
-    } catch (e) {
-      setErr(e.message || 'Could not connect. Try again.');
-    }
-    setBusy(false);
-    if (onDone) await onDone();
-  }
-  const finishRef = useRef(finish);
-  finishRef.current = finish;
-
-  useEffect(() => {
-    function onMessage(event) {
-      const info = parseSignupMessage(event.origin, event.data);
-      if (info) {
-        session.current = info;
-        return;
-      }
-      const a = attempt.current;
-      if (!a || a.done) return;
-      const reply = parseSigninReply(event.origin, event.data, { expectedOrigin: window.location.origin, state: a.state });
-      if (!reply) return;
-      a.done = true;
-      clearInterval(timer.current);
-      if (reply.kind === 'code') {
-        setErr('');
-        setBusy(true);
-        finishRef.current(reply.code);
-        return;
-      }
-      setErr(reply.kind === 'cancel' ? CLOSED_TEXT : `Meta stopped the setup${reply.message ? `: ${reply.message}` : '.'}`);
-      setBusy(false);
-    }
-    window.addEventListener('message', onMessage);
-    return () => {
-      window.removeEventListener('message', onMessage);
-      clearInterval(timer.current);
-    };
-  }, []);
-
-  function start() {
-    if (!ready || busy) return;
-    const state = newState();
-    // Opened straight from the click, or the browser blocks it.
-    const popup = window.open(buildSignupUrl({ ...config, state }), 'srb_wa_signin', 'popup,width=640,height=780');
-    if (!popup) {
-      setErr('Your browser blocked the Meta window. Allow pop-ups for this page, then click Connect WhatsApp again.');
-      return;
-    }
-    const a = { state, popup, done: false };
-    attempt.current = a;
-    session.current = null;
-    setErr('');
-    setBusy(true);
-    clearInterval(timer.current);
-    timer.current = setInterval(() => {
-      let closed = false;
-      try {
-        closed = a.popup.closed;
-      } catch {
-        closed = false;
-      }
-      if (!closed || a.done) return;
-      clearInterval(timer.current);
-      setTimeout(() => {
-        // Still accepted if the reply comes later (a.done stays false): this only stops the spinner.
-        if (attempt.current !== a || a.done) return;
-        const s = session.current;
-        setErr(s && s.kind === 'error' && s.message ? `Meta stopped the setup: ${s.message}` : CLOSED_TEXT);
-        setBusy(false);
-      }, CLOSED_GRACE_MS);
-    }, 500);
-  }
+  const { start, busy, err, ready } = useWhatsAppConnect({ shop, config, onDone });
 
   return (
     <div>

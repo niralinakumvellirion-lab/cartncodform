@@ -4,7 +4,7 @@ import { Suspense, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 /**
- * /admin opens the Dashboard. A new store gets its welcome and setup steps there (dashboard/FirstVisit.jsx,
+ * /admin opens the Dashboard. A new store gets its welcome and setup steps there (guide/Guide.jsx,
  * phase 157), so there is one first screen. Shop, host and any other params are kept.
  */
 function AdminHomeContent() {

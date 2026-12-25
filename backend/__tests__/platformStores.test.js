@@ -255,6 +255,15 @@ describe('GET /api/platform/stores (list)', () => {
     expect(stores.find(s => s.shopDomain === 'gamma.myshopify.com').status).toBe('suspended');
   });
 
+  test('phase 180: what the seller said they want, only since the current install', async () => {
+    mockStaff();
+    const guide = (pickedAt) => ({ onboarding: { guide: { goals: ['prepaid', 'cod'], other: 'Loyalty points', pickedAt } } });
+    mockListQuery([{ ...STORE_A, ...guide(new Date('2026-01-02')) }, { ...STORE_B, ...guide(new Date('2026-01-01')) }, STORE_C]);
+    const r = await get('/api/platform/stores', authHeader());
+    expect(r.body.stores.map((s) => s.goals)).toEqual([['cod', 'prepaid'], [], []]);
+    expect(JSON.stringify(r.body)).not.toContain('onboarding');
+  });
+
   test('phase 161: each store has the name of its plan', async () => {
     mockStaff();
     mockListQuery([
@@ -390,6 +399,13 @@ describe('GET /api/platform/stores/:shopDomain (detail)', () => {
     expect(r.body.stats.dataWindowDays).toBe(90);
     expect(r.body.recentFailures[0]).toMatchObject({ channel: 'push', origin: 'automated', error: 'timeout' });
     expect(r.body.recentFailures[0]).toHaveProperty('at');
+  });
+
+  test('phase 180: the setup picks, with their own words', async () => {
+    mockStaff();
+    mockDetailQueries();
+    const r = await get(`/api/platform/stores/${SHOP}`, authHeader());
+    expect(r.body.setup).toEqual({ goals: [], other: '', picked: false, done: [], closed: false });
   });
 
   test('no forbidden keys in response', async () => {

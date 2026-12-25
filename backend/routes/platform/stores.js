@@ -20,6 +20,7 @@ const { suspendStore, unsuspendStore } = require('../../services/storeSuspension
 const { maskEmail, maskPhone, anonymousLabel } = require('../../utils/maskContact');
 const { safeStr }   = require('../../utils/safeStr');
 const { PLAN_FIELDS, planNameOf } = require('../../utils/plans');
+const { picksOf } = require('../../utils/onboarding');
 
 const router = express.Router();
 
@@ -44,10 +45,10 @@ const SHOP_DOMAIN_RE  = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
 const VALID_REASONS   = ['spam', 'policy', 'payment', 'request', 'other'];
 
 // Allow-list projections — defined once, used in every query on Store.
-const LIST_PROJECTION   = `shopDomain shopName ${PLAN_FIELDS} installedAt needsReauth suspended`;
+const LIST_PROJECTION   = `shopDomain shopName ${PLAN_FIELDS} installedAt needsReauth suspended onboarding.guide`;
 const DETAIL_PROJECTION = `shopDomain shopName ownerEmail ${PLAN_FIELDS} subscriptionStatus planUpdatedAt ` +
                           'timezone installedAt lastSignalRunAt needsReauth pushStats ' +
-                          'suspended suspendedAt suspendedReason suspendedNote suspendedBy';
+                          'suspended suspendedAt suspendedReason suspendedNote suspendedBy onboarding';
 
 function escapeRegex(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -160,6 +161,7 @@ router.get('/', requireStaff, async (req, res) => {
         sent7d:      sentMap[s.shopDomain]       ?? 0,
         failed7d:    failedMap[s.shopDomain]     ?? 0,
         lastActive:  lastActiveMap[s.shopDomain] ?? s.installedAt,
+        goals:       picksOf(s).goals, // phase 180: what the seller said they want
       };
     });
 
@@ -250,6 +252,7 @@ router.get('/:shopDomain', requireStaff, async (req, res) => {
       suspendedReason: store.suspendedReason,
       suspendedNote:   store.suspendedNote,
       suspendedBy:     store.suspendedBy,
+      setup:           picksOf(store), // phase 180: { goals, other, picked, done, closed }
     };
 
     return res.json({

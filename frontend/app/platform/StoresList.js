@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { platformFetch } from '../../lib/platformApi';
 import Link from 'next/link';
 import { platformHref } from '../../lib/platformPaths';
+import Wants from './components/Wants';
 import { fmtNumber, relativeTime, fmtDate, statusLabel, statusDotClass } from '../../lib/platformFmt';
 
 const LIMIT = 25;
@@ -42,7 +43,7 @@ function StatusCell({ status }) {
 function SkeletonRow() {
   return (
     <tr className="animate-pulse">
-      {[55, 40, 35, 20, 20, 20, 30, 12].map((w, i) => (
+      {[55, 40, 35, 50, 20, 20, 20, 30, 12].map((w, i) => (
         <td key={i} className="px-4 py-3">
           <div className="h-4 rounded bg-[#E1E4EA]" style={{ width: `${w}%` }} />
         </td>
@@ -171,7 +172,7 @@ export default function StoresList() {
           <table className="min-w-full text-sm">
             <thead>
               <tr className="border-b border-[#E1E4EA] bg-[#F3F4F7]">
-                {['Store', 'Plan', 'Status', 'Shoppers', 'Sent 7d', 'Failed 7d', 'Last active', ''].map(h => (
+                {['Store', 'Plan', 'Status', 'Wants', 'Shoppers', 'Sent 7d', 'Failed 7d', 'Last active', ''].map(h => (
                   <th key={h} scope="col"
                     className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold text-[#5A6070]">
                     {h}
@@ -184,7 +185,7 @@ export default function StoresList() {
 
               {!loading && loadErr && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center">
+                  <td colSpan={9} className="px-4 py-10 text-center">
                     <p className="mb-3 text-sm text-[#B3261E]">{loadErr}</p>
                     <button
                       onClick={() => {
@@ -208,7 +209,7 @@ export default function StoresList() {
 
               {!loading && !loadErr && data?.stores?.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-sm text-[#5A6070]">
+                  <td colSpan={9} className="px-4 py-10 text-center text-sm text-[#5A6070]">
                     No store matches. Try another filter or search.
                   </td>
                 </tr>
@@ -225,6 +226,7 @@ export default function StoresList() {
                   </td>
                   <td className="px-4 py-3"><PlanChip plan={s.plan} name={s.planName} /></td>
                   <td className="px-4 py-3 text-sm"><StatusCell status={s.status} /></td>
+                  <td className="px-4 py-3 text-sm"><Wants goals={s.goals} /></td>
                   <td className="px-4 py-3 tabular-nums text-right text-[#171A22]">{fmtNumber(s.shoppers)}</td>
                   <td className="px-4 py-3 tabular-nums text-right text-[#171A22]">{fmtNumber(s.sent7d)}</td>
                   <td className={[

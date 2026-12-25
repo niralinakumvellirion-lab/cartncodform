@@ -11,6 +11,7 @@
 
 const AbandonedCustomer = require('../models/AbandonedCustomer');
 const AttributedEvent = require('../models/AttributedEvent');
+const CodOrder = require('../models/CodOrder');
 const Profile = require('../models/Profile');
 const ScheduledJob = require('../models/ScheduledJob');
 const Signal = require('../models/Signal');
@@ -18,7 +19,7 @@ const Store = require('../models/Store');
 const WhatsAppMessage = require('../models/WhatsAppMessage');
 const { loadEvents } = require('../utils/automationEvents');
 const { moneySummary, monthRange, featureOf } = require('./moneySummary');
-const { onboardingState } = require('../utils/onboarding');
+const { onboardingState, picksOf } = require('../utils/onboarding');
 
 const DAY = 24 * 60 * 60 * 1000;
 const RECENT = 5;
@@ -125,7 +126,7 @@ async function whatsappWaiting(shop) {
 
 async function dashboardHome(shop, { month, now = new Date() } = {}) {
   const r = monthRange(month, now);
-  const [money, purchases, subs, sent, recent, signals, waiting, everSent, everSold, store, automation] = await Promise.all([
+  const [money, purchases, subs, sent, recent, signals, waiting, everSent, everSold, store, automation, codOrders] = await Promise.all([
     moneySummary(shop, { month, now }),
     AttributedEvent.find({ shopDomain: shop, eventType: 'purchase', ts: { $gte: r.prevStart, $lt: r.end } }, 'ts meta.orderTotal').lean(),
     newSubscribers(shop, r.prevStart, r.end),
@@ -137,6 +138,7 @@ async function dashboardHome(shop, { month, now = new Date() } = {}) {
     AttributedEvent.exists({ shopDomain: shop, eventType: 'purchase' }),
     Store.findOne({ shopDomain: shop }).select('codFormSeenAt codFormOff popup.enabled onboarding installedAt').lean(),
     loadEvents(shop),
+    CodOrder.countDocuments({ shopDomain: shop, status: { $ne: 'cancelled' }, createdAt: { $gte: r.start, $lt: r.end } }),
   ]);
 
   // This month's line stops today; a finished month and last month are whole.
@@ -166,6 +168,11 @@ async function dashboardHome(shop, { month, now = new Date() } = {}) {
     cod: { on: !!(store && store.codFormSeenAt && !store.codFormOff), seen: !!(store && store.codFormSeenAt) },
   };
 
+  const hasActivity = !!(everSent || everSold);
+  // The setup steps are done (switched on in the theme, one feature on): the normal Dashboard opens, at zero.
+  const setupDone = onboardingState(store).steps.embed && (starters.cart || starters.popup || starters.cod.on);
+  const picks = picksOf(store);
+
   return {
     month: r.key,
     currency: money.currency,
@@ -181,9 +188,11 @@ async function dashboardHome(shop, { month, now = new Date() } = {}) {
     recentOrders: recent,
     signals: signals.map((s) => ({ type: s._id, count: s.count })),
     whatsappWaiting: waiting,
-    hasActivity: !!(everSent || everSold),
-    // The setup steps are done (switched on in the theme, one feature on): the normal Dashboard opens, at zero.
-    setupDone: onboardingState(store).steps.embed && (starters.cart || starters.popup || starters.cod.on),
+    codOrders, // this month, not counting cancelled ones
+    hasActivity,
+    setupDone,
+    // Phase 180: open the setup guide by itself. Never for a store that sent or sold something, or was set up before it.
+    showGuide: !picks.closed && !hasActivity && (picks.picked || !setupDone),
     starters,
   };
 }

@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const FILES = ['DashboardScreen.jsx', 'MoneyCard.jsx', 'ChannelCards.jsx', 'PushUsersPanel.jsx', 'DashboardHome.jsx', 'FirstVisit.jsx', 'FestivalEditor.jsx', 'ResultsChart.jsx', 'homeParts.jsx'];
+const FILES = ['DashboardScreen.jsx', 'MoneyCard.jsx', 'ChannelCards.jsx', 'PushUsersPanel.jsx', 'DashboardHome.jsx', 'FestivalEditor.jsx', 'ResultsChart.jsx', 'homeParts.jsx'];
 
 describe('Dashboard look', () => {
   for (const f of FILES) {

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiGet } from '../../../lib/api';
 import InlineStyle from '../../components/InlineStyle';
+import { displayFont, landingFont } from '../../components/landing/font';
 import SetupGuideCard from '../components/SetupGuideCard';
 import { getDateRange } from '../components/DateRangeFilter';
 import { money } from '../components/money';
@@ -11,15 +12,18 @@ import { monthKey } from './MoneyCard';
 import { getUpcomingFestivals } from './festivals';
 import { ChannelDrawer } from './ChannelCards';
 import FestivalEditor from './FestivalEditor';
-import FirstVisit from './FirstVisit';
+import Guide from '../guide/Guide';
+import { getGuide } from '../guide/guideApi';
+import { Hero, NextGoals, Setup } from '../guide/HomeTop';
+import { startTour } from '../guide/Tour';
 import ResultsChart from './ResultsChart';
 import { Head, HOME_CSS, HomeSkeleton, Icon, IconBox } from './homeParts';
 
 const METRICS = [
-  { key: 'sales', name: 'Sales from our messages', text: 'People who bought after getting a message' },
-  { key: 'orders', name: 'Orders', text: 'How many orders those sales came from' },
-  { key: 'sent', name: 'Messages sent', text: 'Push, email and WhatsApp together' },
-  { key: 'subscribers', name: 'New subscribers', text: 'Shoppers who said yes to messages' },
+  { key: 'sales', name: 'Sales from our messages' },
+  { key: 'orders', name: 'Orders' },
+  { key: 'sent', name: 'Messages sent' },
+  { key: 'subscribers', name: 'New subscribers' },
 ];
 
 // One plain name per message type (backend: services/moneySummary.js FEATURES).
@@ -85,10 +89,14 @@ function Change({ pct }) {
   return <span className={pct > 0 ? 'dh-up' : 'dh-down'}><span aria-hidden="true">{pct > 0 ? '↑' : '↓'}</span><span style={{ position: 'absolute', clip: 'rect(0 0 0 0)' }}>{pct > 0 ? 'up' : 'down'}</span> {Math.abs(pct)}%</span>;
 }
 
+/** The empty chart of a store without results: only its shape. */
+const BARS = [34, 46, 40, 58, 52, 66, 61, 74, 70, 86, 80, 94];
+
 /**
- * /admin/dashboard (phase 157): what the app earned this month, in plain words. A store that has not
- * finished its setup, with nothing sent or sold yet, gets the first visit instead (FirstVisit.jsx). Channel lists, ads and custom dates are on "More details"
- * (DashboardScreen.jsx). All numbers: GET /api/dashboard/:shop/home.
+ * /admin/dashboard (phase 157): what the app earned this month, in plain words. A new store first gets the setup
+ * guide over the whole page (phase 180, ../guide/Guide.jsx), then this page with its setup on it; the tables come
+ * with the first message or sale. Channel lists, ads and custom dates are on "More details" (DashboardScreen.jsx).
+ * All numbers: GET /api/dashboard/:shop/home; the setup: GET /api/onboarding/:shop/guide.
  */
 export default function DashboardHome({ shop }) {
   const router = useRouter();
@@ -102,7 +110,9 @@ export default function DashboardHome({ shop }) {
   const [festivals, setFestivals] = useState([]);
   const [festival, setFestival] = useState(null); // its message popup is open
   const [whatsapp, setWhatsapp] = useState(null); // the WhatsApp list is open: its dates
-  const [setupDone, setSetupDone] = useState(false); // finished just now, on this page
+  const [guide, setGuide] = useState(undefined); // the setup guide's state; null: could not be loaded
+  const [guideOpen, setGuideOpen] = useState(''); // opened from this page: 'add' or one goal's id
+  const [guideLeft, setGuideLeft] = useState(false); // the first setup was finished or skipped just now
   const [onEmail, setOnEmail] = useState(false); // the popup starts on Email (link with &channel=email)
 
   // Links: ?festival=<name> opens that festival's message, ?open=whatsapp the WhatsApp list. Once each.
@@ -133,6 +143,15 @@ export default function DashboardHome({ shop }) {
     return () => { live = false; };
   }, [shop, which, retry]);
 
+  const latest = useRef(guide);
+  latest.current = guide;
+
+  // Without the guide the page still shows every number.
+  const loadGuide = () => getGuide(shop)
+    .then((g) => setGuide((old) => (g && Array.isArray(g.goals) ? g : old || null)))
+    .catch(() => setGuide((old) => old || null));
+  useEffect(() => { if (shop) loadGuide(); }, [shop]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Extras: the page is complete without them, so a failure only leaves its row out.
   useEffect(() => {
     if (!shop) return undefined;
@@ -160,15 +179,15 @@ export default function DashboardHome({ shop }) {
   );
 
   const frame = (children) => (
-    <div className="dh"><InlineStyle css={HOME_CSS} /><div className="dh-in">{children}</div></div>
+    <div className={`dh ${landingFont.className} ${displayFont.variable}`}><InlineStyle css={HOME_CSS} /><div className="dh-in">{children}</div></div>
   );
 
-  if (!data) {
+  if (!data || guide === undefined) {
     return frame(
       <>
         <h1>Dashboard</h1>
         {failed && !loading ? (
-          <section className="dh-card" role="alert" style={{ padding: 20 }}>
+          <section className="dh-card" role="alert" style={{ padding: 22 }}>
             <h2>We could not load your numbers</h2>
             <p className="dh-sub" style={{ margin: '4px 0 14px' }}>Your store is fine. Please check your internet and try again.</p>
             <button type="button" className="dh-btn is-pri" onClick={() => setRetry((n) => n + 1)}>Try again</button>
@@ -182,9 +201,8 @@ export default function DashboardHome({ shop }) {
   const show = (key, n) => (key === 'sales' ? money(n, cur) : count(n));
   const kpi = (m) => (
     <>
-      <span style={{ fontWeight: 500 }}>{m.name}</span>
+      <span>{m.name}</span>
       <span className="n"><span>{show(m.key, data.metrics[m.key].total)}</span><Change pct={data.metrics[m.key].changePct} /></span>
-      <small>{m.text}</small>
     </>
   );
 
@@ -202,9 +220,45 @@ export default function DashboardHome({ shop }) {
     </>
   );
 
-  if (!data.hasActivity && !data.setupDone && !setupDone) {
-    return <>{frame(<FirstVisit shop={shop} starters={data.starters} link={link} onDone={() => setSetupDone(true)}
-      results={METRICS.map((m) => <div className="dh-kpi" key={m.key}>{kpi(m)}</div>)} />)}{popups}</>;
+  const first = !!data.showGuide && !guideLeft;
+  if (guide && (guideOpen || first)) {
+    return (
+      <Guide key={guideOpen || 'first'} shop={shop} guide={guide} setGuide={setGuide} mode={guideOpen || 'first'}
+        onEnd={(finished) => {
+          if (first) { setGuideLeft(true); if (finished) startTour(latest.current); }
+          setGuideOpen('');
+          loadGuide();
+        }} />
+    );
+  }
+  // Not twice: "Your setup" (when it shows) has the same step while it was never done.
+  const offCard = (setupShows) => (setupShows && !guide.done.includes('theme') ? null : <SetupGuideCard shop={shop} />);
+  const band = (slim) => <Hero guide={guide} slim={slim} as={slim ? 'h2' : 'h1'} onTour={() => startTour(guide)} onAdd={() => setGuideOpen('add')} />;
+
+  if (guide && !data.hasActivity) {
+    return (
+      <>
+        {frame(
+          <>
+            {band(false)}
+            {offCard(true)}
+            <div className="dh-first">
+              <section className="dh-card dh-res" aria-label="Results" data-tour="results">
+                <div className="dh-kp3">
+                  <div>Earned<b>{show('sales', data.metrics.sales.total)}</b></div>
+                  <div>COD orders<b>{count(data.codOrders)}</b></div>
+                  <div>Messages<b>{show('sent', data.metrics.sent.total)}</b></div>
+                </div>
+                <div className="dh-bars" aria-hidden="true">{BARS.map((h) => <i key={h} style={{ height: `${h}%` }} />)}</div>
+              </section>
+              <Setup guide={guide} onFinish={setGuideOpen} />
+            </div>
+            <NextGoals guide={guide} onPick={setGuideOpen} />
+          </>
+        )}
+        {popups}
+      </>
+    );
   }
 
   const [y, mo] = data.month.split('-').map(Number);
@@ -217,37 +271,35 @@ export default function DashboardHome({ shop }) {
   const page = frame(
     <>
       <div className="dh-top">
-        <div><h1>Dashboard</h1><p className="dh-sub" style={{ marginTop: 2 }}>What the app earned for your store in {monthName}</p></div>
+        <h1>Dashboard</h1>
         <div role="group" aria-label="Month" className="dh-seg">
           <button type="button" aria-pressed={which === 'this'} onClick={() => setWhich('this')}>This month</button>
           <button type="button" aria-pressed={which === 'last'} onClick={() => setWhich('last')}>Last month</button>
         </div>
       </div>
-      <div style={{ margin: '-16px -20px 0' }}><SetupGuideCard shop={shop} /></div>
-      {failed ? <p role="alert" style={{ color: '#8E1F0B' }}>Could not load that month. Please try again.</p> : null}
+      {guide ? band(true) : null}
+      {offCard(!!guide && guide.picked)}
+      {failed ? <p role="alert" style={{ color: '#B91C1C' }}>Could not load that month. Please try again.</p> : null}
 
-      <section className="dh-card" aria-label="Results" aria-busy={loading} style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
+      <section className="dh-card" aria-label="Results" data-tour="results" aria-busy={loading} style={{ opacity: loading ? 0.6 : 1, transition: 'opacity .15s' }}>
         <div className="dh-kpis">
           {METRICS.map((m) => <button type="button" className="dh-kpi" key={m.key} aria-pressed={metric === m.key} onClick={() => setMetric(m.key)}>{kpi(m)}</button>)}
         </div>
         <ResultsChart metric={data.metrics[metric]} days={data.daysInMonth} month={data.month} isCurrent={data.isCurrent} name={sel.name}
           format={(n) => show(metric, n)} tick={(n) => compact(n, metric === 'sales' ? cur || 'INR' : null)} />
-        <p className="dh-sub" style={{ padding: '0 20px 16px', fontSize: 12 }}>
-          ↑ and ↓ compare with {data.isCurrent ? 'the same days of last month' : 'the month before'}.
-        </p>
       </section>
 
       <div className="dh-row">
         <div className="dh-main">
           <section className="dh-card" aria-label="Orders we brought back">
-            <Head title="Orders we brought back" sub="These shoppers left, got a message, then came back and bought.">
+            <Head title="Orders we brought back">
               {orders > 0 ? link(`/admin/activity?type=purchase&from=${encodeURIComponent(`${data.month}-01T00:00:00.000Z`)}&to=${encodeURIComponent(monthEnd)}`, `See all ${count(orders)}`) : null}
             </Head>
             {data.recentOrders.length ? (
               <table className="dh-t">
                 <thead><tr>
                   <th scope="col">Shopper</th><th scope="col" className="dh-wide">Why they came back</th>
-                  <th scope="col" className="dh-wide" style={{ width: '20%' }}>When</th><th scope="col" className="r" style={{ width: '24%' }}>Order</th>
+                  <th scope="col" className="dh-wide" style={{ width: '20%' }}>When</th><th scope="col" className="r dh-amt">Order</th>
                 </tr></thead>
                 <tbody>
                   {data.recentOrders.map((o) => {
@@ -256,7 +308,7 @@ export default function DashboardHome({ shop }) {
                       <tr key={o.id}>
                         <th scope="row"><span style={{ fontWeight: 500 }}>{o.shopper || (o.order ? `Order ${o.order}` : 'A shopper')}</span>
                           {o.product ? <small>{o.product}</small> : null}<small className="dh-ph">After: {why}</small></th>
-                        <td className="dh-wide"><span className="dh-chip"><Icon name={icon} color="#616161" size={16} />{why}</span></td>
+                        <td className="dh-wide"><span className="dh-chip"><Icon name={icon} color="#57534E" size={16} />{why}</span></td>
                         <td className="dh-wide">{whenText(o.ts)}</td>
                         <td className="r"><b>{money(o.amount, cur)}</b><small className="dh-ph">{whenText(o.ts)}</small></td>
                       </tr>
@@ -268,14 +320,14 @@ export default function DashboardHome({ shop }) {
           </section>
 
           <section className="dh-card" aria-label="Which message sells the most">
-            <Head title="Which message sells the most" sub="Turn on more of what works for your store." />
+            <Head title="Which message sells the most" />
             {data.byFeature.length ? (
               <table className="dh-t">
                 <thead><tr><th scope="col" style={{ width: '44%' }}>Message</th><th scope="col" className="r dh-wide">Sent</th><th scope="col" className="r">Orders</th><th scope="col" className="r">Sales</th></tr></thead>
                 <tbody>
                   {data.byFeature.map((f) => (
                     <tr key={f.key}>
-                      <th scope="row"><span className="dh-chip"><Icon name={messageOf(f.key)[0]} color="#616161" size={16} /><b>{messageOf(f.key)[1]}</b></span></th>
+                      <th scope="row"><span className="dh-chip"><Icon name={messageOf(f.key)[0]} color="#57534E" size={16} /><b>{messageOf(f.key)[1]}</b></span></th>
                       <td className="r dh-wide">{count(f.sent)}</td><td className="r">{count(f.orders)}</td><td className="r"><b>{money(f.revenue, cur)}</b></td>
                     </tr>
                   ))}
@@ -286,9 +338,10 @@ export default function DashboardHome({ shop }) {
         </div>
 
         <aside className="dh-side">
-          <section className="dh-card" aria-label="To do" style={{ padding: '16px 16px 4px' }}>
+          {guide && guide.picked ? <Setup guide={guide} onFinish={setGuideOpen} /> : null}
+          <section className="dh-card" aria-label="To do" style={{ padding: '18px 22px 6px' }}>
             <h2>To do</h2>
-            <p className="dh-sub" style={{ paddingBottom: jobs.length ? 0 : 12 }}>{jobs.length ? `${jobs.length} ${jobs.length === 1 ? 'thing needs' : 'things need'} you.` : 'Nothing needs you right now. The app is working by itself.'}</p>
+            {jobs.length ? null : <p className="dh-sub" style={{ padding: '2px 0 14px' }}>Nothing needs you right now.</p>}
             <ul className="dh-jobs">
               {jobs.map((j, i) => (
                 <li key={j.title}><IconBox name={j.icon} />
@@ -299,8 +352,8 @@ export default function DashboardHome({ shop }) {
             </ul>
           </section>
           {festivals.length ? (
-            <section className="dh-card" aria-label="Next festivals" style={{ padding: '16px 16px 4px' }}>
-              <h2>Next festivals</h2><p className="dh-sub" style={{ marginBottom: 10 }}>Send a wish or an offer to your shoppers.</p>
+            <section className="dh-card" aria-label="Next festivals" style={{ padding: '18px 22px 6px' }}>
+              <h2 style={{ marginBottom: 4 }}>Next festivals</h2>
               <ul className="dh-fest">
                 {festivals.map((f) => (
                   <li key={f.name}><span><span style={{ fontWeight: 500 }}>{f.name}</span><small>{f.fDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })}</small></span>
@@ -309,11 +362,12 @@ export default function DashboardHome({ shop }) {
               </ul>
             </section>
           ) : null}
-          <section className="dh-card" aria-label="More details" style={{ padding: '10px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <span className="dh-sub">Each channel, ads and other dates</span>{link('/admin/dashboard/details', 'More details')}
+          <section className="dh-card" aria-label="More details" style={{ padding: '10px 22px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <span className="dh-sub">Channels and ads</span>{link('/admin/dashboard/details', 'More details')}
           </section>
         </aside>
       </div>
+      {guide ? <NextGoals guide={guide} onPick={setGuideOpen} /> : null}
     </>
   );
 

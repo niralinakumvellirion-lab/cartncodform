@@ -208,7 +208,7 @@ export default function CodOrders({ shop, onOrders }) {
         </div>
       </section>
 
-      <section className="co-card co-orders" aria-label="Orders">
+      <section className="co-card co-orders" aria-label="Orders" data-tour="cod">
         <div className="co-ordershead">
           <h2 className="co-title">Orders</h2>
           {orders.length > 0 && (

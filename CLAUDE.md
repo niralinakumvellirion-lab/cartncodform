@@ -56,6 +56,7 @@ Flow builder · campaigns · email editor · segments UI · multi-store · SMS (
 - `backend/services/orderTracking.js` + `backend/utils/orderTracking.js` — order tracking page at `/apps/cartncodform/track`: public lookup by order number and phone with its limits (every miss answers the same), and the seller's shipped orders; the page itself is `backend/utils/trackingPage.js` (phase 144)
 - `backend/models/` — one file per model
 - `frontend/app/admin/page.js` — current admin (being split per screen in Phase G)
-- `backend/services/dashboardHome.js` + `frontend/app/admin/dashboard/DashboardHome.jsx` — the Dashboard in one call (`GET /api/dashboard/:shop/home`); a store with nothing sent or sold sees `FirstVisit.jsx` (welcome + setup). Channels, ads and custom dates: "More details" (`DashboardScreen.jsx` at `/admin/dashboard/details`) (phase 157)
+- `backend/services/dashboardHome.js` + `frontend/app/admin/dashboard/DashboardHome.jsx` — the Dashboard in one call (`GET /api/dashboard/:shop/home`); a new store gets the setup guide first (phase 180). Channels, ads and custom dates: "More details" (`DashboardScreen.jsx` at `/admin/dashboard/details`) (phase 157)
+- `frontend/app/admin/guide/` + `backend/services/setupGuide.js` — the setup guide: asks what the seller wants from the app, sets up only that, then walks through the real pages (`Tour.jsx` in the admin layout; the part to light up has `data-tour`). Its goals, steps and apps are in `guideData.js`, its look (the website's) in `styles.js`. Picks are in `Store.onboarding.guide` and show in the owner panel's Stores (phase 180)
 - `frontend/lib/api.js` — session-token fetch helper; use it for every admin call
 - `extensions/cartncodform-embed/blocks/push-notifications.liquid` — storefront tracking + prompt

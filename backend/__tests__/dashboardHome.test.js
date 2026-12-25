@@ -12,6 +12,7 @@ jest.mock('../middleware/requireOwner', () => ({
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const AttributedEvent = require('../models/AttributedEvent');
+const CodOrder = require('../models/CodOrder');
 const ScheduledJob = require('../models/ScheduledJob');
 const Store = require('../models/Store');
 const Profile = require('../models/Profile');
@@ -193,6 +194,39 @@ describe('setupDone: the normal Dashboard opens after the setup steps', () => {
     await Store.create({ ...ticked(day('2026-11-11')), popup: { enabled: false } });
     await require('../utils/automationEvents').saveEvents(SHOP, [{ key: 'cart_abandon', on: false }]);
     expect(await setup()).toBe(false);
+  });
+});
+
+describe('phase 180: the setup guide and COD orders', () => {
+  const store = (over = {}) => ({ shopDomain: SHOP, accessToken: 'shpat_x', installedAt: day('2026-11-10'), ...over });
+  const shows = async () => (await dashboardHome(SHOP, { now: NOW })).showGuide;
+  const embed = { steps: [{ id: 'embed', done: true, doneAt: day('2026-11-11') }] };
+
+  test('a new store sees it; skipped or finished → not again', async () => {
+    await Store.create(store());
+    expect(await shows()).toBe(true);
+    await Store.updateOne({ shopDomain: SHOP }, { $set: { 'onboarding.guide.closedAt': day('2026-11-12') } });
+    expect(await shows()).toBe(false);
+  });
+
+  test('picked but not finished: it goes on where it was left, also with the theme step done', async () => {
+    await Store.create(store({ onboarding: { ...embed, guide: { goals: ['cod'], pickedAt: day('2026-11-12') } } }));
+    expect(await shows()).toBe(true);
+  });
+
+  test('a store set up before the guide, or one that sent something, never sees it by itself', async () => {
+    await Store.create(store({ onboarding: embed }));
+    expect(await shows()).toBe(false);
+    await Store.updateOne({ shopDomain: SHOP }, { $unset: { 'onboarding.steps': 1 } });
+    expect(await shows()).toBe(true);
+    await ScheduledJob.collection.insertOne({ shopDomain: SHOP, status: 'sent', sentAt: day('2026-11-12') });
+    expect(await shows()).toBe(false);
+  });
+
+  test('COD orders of this month, without cancelled ones and other stores', async () => {
+    const o = (over) => ({ shopDomain: SHOP, status: 'new', createdAt: day('2026-11-15'), ...over });
+    await CodOrder.collection.insertMany([o(), o(), o({ status: 'cancelled' }), o({ createdAt: day('2026-10-05') }), o({ shopDomain: 'other.myshopify.com' })]);
+    expect((await dashboardHome(SHOP, { now: NOW })).codOrders).toBe(2);
   });
 });
 
