@@ -22,7 +22,7 @@ export const WA_MESSAGE_TYPES = [
   {
     key: 'abandonedCart',
     label: 'Abandoned cart',
-    help: 'One reminder 5 minutes after a customer leaves checkout.',
+    help: 'One reminder after a customer leaves checkout.',
   },
   {
     key: 'backInStock',

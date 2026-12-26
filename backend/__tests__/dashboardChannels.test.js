@@ -138,7 +138,7 @@ describe('GET /:shopDomain/channels', () => {
     const cartType = data.push.types.find((t) => t.type === 'cart_abandon');
     expect(cartType).toBeDefined();
     expect(cartType.sent).toBe(5);
-    expect(cartType.label).toBe('Cart reminder');
+    expect(cartType.label).toBe('Cart left behind');
     expect(cartType.preview).toMatchObject({ title: 'Come back!' });
   });
 
@@ -324,7 +324,7 @@ describe('GET /:shopDomain/channels/:channel/items', () => {
     expect(data.items).toHaveLength(1);
     const item = data.items[0];
     expect(item.type).toBe('cart_abandon');
-    expect(item.label).toBe('Cart reminder');
+    expect(item.label).toBe('Cart left behind');
     expect(item.preview.title).toBe('Come back');
     expect(item.preview.body).toBe('You left something.');
     expect(item.outcome).toBe('clicked');
@@ -353,7 +353,7 @@ describe('GET /:shopDomain/channels/:channel/items', () => {
     const item = data.items[0];
     expect(item.preview.subject).toBe('We miss you');
     expect(item.preview.body).toBe('Come back soon.');
-    expect(item.label).toBe('Going quiet');
+    expect(item.label).toBe('Away for 21 days');
   });
 
   test('i4. WhatsApp pending items come from Profile records, not ScheduledJob', async () => {

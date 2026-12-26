@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { apiGet, BACKEND_URL } from '../../../lib/api';
+import { MESSAGE_NAMES } from '../components/messageNames';
 
 const FG = '#303030';
 const BG = '#F1F1F1';
@@ -13,15 +14,7 @@ const CHANNEL_REVISIT_SOURCE = { push: 'a notification', email: 'an email', what
 const WA_TYPES = ['followup', 'order'];
 
 const TYPE_LABELS = {
-  cart_abandon:      'Cart reminder',
-  browse_abandon:    'Browse reminder',
-  price_drop:        'Price drop',
-  back_in_stock:     'Back in stock',
-  high_intent:       'High intent',
-  lapsing:           'Going quiet',
-  email_capture:     'Email capture',
-  cod_to_prepaid:    'Prepaid upgrade',
-  winback:           'Win back',
+  ...MESSAGE_NAMES,
   welcome:           'Welcome',
   email_broadcast:   'Email campaign',
   followup:          'Follow-up',

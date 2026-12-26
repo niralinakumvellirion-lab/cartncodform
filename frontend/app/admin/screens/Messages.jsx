@@ -6,6 +6,7 @@ import DateRangeFilter, { getDateRange, matchDatePreset, DATE_FILTERS } from '..
 import { DS, getCustomerEmail } from './customerShared';
 import { money, useMoney } from '../components/money';
 import EmptyState from '../components/EmptyState';
+import { MESSAGE_NAMES } from '../components/messageNames';
 
 // Phase 66: the shared simple-design tokens (same as Customers).
 
@@ -28,21 +29,7 @@ function PageHeader({ title, subtitle, action }) {
   );
 }
 
-const SIGNAL_LABELS = {
-  cart_abandon: 'Cart left behind',
-  checkout_abandon: 'Checkout left behind',
-  browse_abandon: "Looked, didn't add",
-  high_intent: 'Keeps coming back',
-  price_hesitation: 'Stopped at the price',
-  price_drop: 'Price dropped on a saved item',
-  back_in_stock: 'Back in stock',
-  post_purchase_d3: 'Three days after buying',
-  lapsing: 'Going quiet',
-  email_capture: 'Ask for an email',
-  cod_to_prepaid: 'Offer prepaid on COD',
-  winback: 'Been a while',
-  birthday: 'Birthday offer',
-};
+const SIGNAL_LABELS = { ...MESSAGE_NAMES, birthday: 'Birthday offer' };
 
 function formatMessageTime(date) {
   const d = new Date(date);

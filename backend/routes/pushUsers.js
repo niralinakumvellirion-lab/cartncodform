@@ -24,18 +24,10 @@ const FestivalQueue = require('../models/FestivalQueue');
 const AttributedEvent = require('../models/AttributedEvent');
 const Profile = require('../models/Profile');
 const CustomerPushSubscription = require('../models/CustomerPushSubscription');
+const { EVENTS } = require('../utils/automationEvents');
 
 const SIGNAL_LABELS = {
-  cart_abandon: 'Cart reminder',
-  browse_abandon: 'Browse reminder',
-  checkout_abandon: 'Checkout reminder',
-  high_intent: 'High intent',
-  price_hesitation: 'Price hesitation',
-  post_purchase_d3: 'Post-purchase',
-  lapsing: 'Going quiet',
-  email_capture: 'Email capture',
-  cod_to_prepaid: 'Prepaid upgrade',
-  winback: 'Win back',
+  ...Object.fromEntries(EVENTS.map((e) => [e.key, e.label])), // the names on the Automation page
   welcome: 'Welcome',
   festival: 'Campaign',
   manual: 'Manual send',

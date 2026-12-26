@@ -29,6 +29,7 @@ const { EVENTS, toRows, MIN_MINUTES, MAX_MINUTES } = require('../utils/automatio
 const { waysOn, waysPatch } = require('../utils/signalChannels');
 const { widgetSeenAt } = require('../utils/widgetSeen');
 const { resolveQuietWindow } = require('../utils/timezone');
+const { storeLook } = require('../utils/emailSender');
 const { isAvailable } = require('../utils/whatsappBeta');
 const { peekCopies } = require('./aiService');
 const auto = require('./automaticMessages');
@@ -119,6 +120,7 @@ function whatsappView(m, account, custom, templates, linked) {
     imageUrl: now.header === 'offer' ? now.offerImageUrl : null,
     buttons: c.buttons,
     mine: !!c.sending,
+    latest: waiting && ['PENDING', 'IN_APPEAL', 'REJECTED', 'CREATE_FAILED'].includes(waiting.status) ? waiting.text : null,
     // Meta has to approve the words before they go out: the first ones, and every change after that.
     checking: !!(waiting && ['PENDING', 'IN_APPEAL'].includes(waiting.status)),
     refused: waiting && ['REJECTED', 'CREATE_FAILED'].includes(waiting.status) ? waiting.reason || 'Meta did not approve these words.' : null,
@@ -166,7 +168,7 @@ async function messagesOf(storeDoc, only = null) {
     return {
       id: m.id,
       group: m.group,
-      name: m.name || event.label,
+      name: (m.name || event.label).replace("'", '’'),
       says: m.says,
       cart: !!m.cart,
       timing: event && event.delayField ? { when: row.when, minutes: row.minutes } : null,
@@ -252,8 +254,8 @@ async function page(storeDoc, { month = 'now', now = new Date() } = {}) {
   const shop = store.shopDomain;
   const current = monthRange(null, now);
   const range = month === 'last' ? { start: current.prevStart, end: current.start } : current;
-  const [set, counted, isNew] = await Promise.all([
-    messagesOf(storeDoc), numbersOf(shop, range.start, range.end), nothingSentYet(shop),
+  const [set, counted, isNew, look] = await Promise.all([
+    messagesOf(storeDoc), numbersOf(shop, range.start, range.end), nothingSentYet(shop), storeLook(shop),
   ]);
   const last = new Date(Math.min(range.end - 1, now));
   return {
@@ -262,6 +264,7 @@ async function page(storeDoc, { month = 'now', now = new Date() } = {}) {
     dayCount: last.getUTCDate(),
     enabled: set.enabled,
     isNew,
+    store: { name: look.name, logoUrl: look.logoUrl },
     whatsapp: { available: isAvailable(shop), connected: set.linked },
     limits: limitsOf(store),
     messages: set.messages.map((m) => ({ ...m, numbers: counted.numbers[m.id] || {} })),
@@ -274,8 +277,14 @@ async function words(storeDoc, id) {
   const m = BY_ID[id];
   if (!m) return null;
   const store = plain(storeDoc);
-  if (!m.alert) await Promise.all(m.ways.map((w) => auto.wordsFor(store, id, w)));
-  return (await messagesOf(storeDoc, id)).messages[0];
+  const written = m.alert ? [] : await Promise.all(m.ways.map((w) => auto.wordsFor(store, id, w)));
+  const message = (await messagesOf(storeDoc, id)).messages[0];
+  // The AI did not answer: our own words go out, so show those.
+  written.forEach((x, i) => {
+    const way = message.ways[m.ways[i]];
+    if (!way.ready) Object.assign(way, wayOf(way.on, x));
+  });
+  return message;
 }
 
 // ---------------------------------------------------------------------------

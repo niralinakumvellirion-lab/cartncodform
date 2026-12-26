@@ -1,0 +1,16 @@
+// What each automatic message is called, the same on every screen as on the Automation page
+// (backend/utils/automationEvents.js has the same names).
+export const MESSAGE_NAMES = {
+  cart_abandon: 'Cart left behind',
+  checkout_abandon: 'Checkout left behind',
+  browse_abandon: 'Looked, didn’t add',
+  high_intent: 'Viewed 3 times',
+  price_hesitation: 'Stopped at the price',
+  price_drop: 'Price dropped',
+  back_in_stock: 'Back in stock',
+  post_purchase_d3: '3 days after buying',
+  lapsing: 'Away for 21 days',
+  email_capture: 'No email yet',
+  cod_to_prepaid: 'Ordered with COD',
+  winback: 'Away for 60 days',
+};

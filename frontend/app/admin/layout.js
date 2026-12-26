@@ -7,7 +7,8 @@ import InlineStyle from '../components/InlineStyle';
 
 // The shopify-api-key meta, the App Bridge script and the Inter font now go in <head> from the root layout
 // (app/components/AdminHead.js, phase 78 — Built for Shopify 3.1.1). The key is per store (phase 84a).
-// Phase 110: one 6-group menu + group tabs for every admin page (components/AdminNav.jsx).
+// Phase 110: one 6-group menu + the group's pages for every admin page (components/AdminNav.jsx). .ad-b makes room
+// for that list (components/navStyles.js).
 // Phase 180: the walkthrough (guide/Tour.jsx) stays open here while it moves from page to page.
 // Phase 172: a button's text stays on one line, whatever is next to it. Only buttons and button-like links that hold
 // plain text (with or without an icon): cards and rows hold elements and wrap as before. :where() adds no weight, so
@@ -21,7 +22,7 @@ export default function AdminLayout({ children }) {
       <InlineStyle css={BUTTON_CSS} />
       <PlanGate>
         <Suspense fallback={null}><AdminNav /></Suspense>
-        {children}
+        <div className="ad-b">{children}</div>
         <Tour />
       </PlanGate>
     </SuspendedGate>

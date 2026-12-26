@@ -5,6 +5,7 @@ const path = require('path');
 const GREEN = '#29845A';
 const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
   const p = path.join(dir, e.name);
+  if (e.name === 'automation') return []; // phase 184: its switch is in styles.js, checked in adminLook.test.js
   if (e.name === 'guide') return []; // phase 180: the setup guide is a full-screen page in the website's colours
   return e.isDirectory() ? files(p) : /\.jsx$/.test(e.name) ? [p] : [];
 });

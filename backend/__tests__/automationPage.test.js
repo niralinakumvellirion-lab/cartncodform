@@ -61,6 +61,7 @@ describe('a new store', () => {
   test('every message is there, on, with the words that really go out', async () => {
     const p = await page();
     expect(p).toMatchObject({ enabled: true, isNew: true, month: 'now', dayCount: 26, days: [], whatsapp: { connected: false } });
+    expect(p.store).toEqual({ name: 'Jaipur Threads', logoUrl: null });
     expect(p.limits).toEqual({ perDay: 2, quiet: { start: 22, end: 8 }, orderUpdates: 'always' });
     expect(p.messages.map((m) => m.id)).toEqual([
       'browse_abandon', 'high_intent', 'price_hesitation', 'email_capture', 'cart_abandon', 'checkout_abandon', 'order_placed',
@@ -203,16 +204,22 @@ describe('words', () => {
     expect((kept.expiresAt - kept.createdAt) / 86400000).toBeGreaterThan(29);
   });
 
+  test('the AI does not answer: our own words show, the ones that would go out', async () => {
+    process.env.LLM_API_KEY = 'k';
+    jest.spyOn(global, 'fetch').mockResolvedValue({ ok: false, status: 500, json: async () => ({}), text: async () => '' });
+    expect((await P.words(store, 'cart_abandon')).ways.push).toMatchObject({ ready: true, title: PUSH.cart_abandon.title });
+  });
+
   test('WhatsApp words go to Meta; the old message shows until they are approved', async () => {
     await connect();
     cloud.uploadTemplateMedia.mockResolvedValue('4::handle');
     cloud.createTemplate.mockResolvedValue({ id: 't9', status: 'PENDING', category: 'UTILITY' });
     const body = 'Hello {Customer name}, we got your order {Order number}. Thank you!';
     const r = await save('order_placed', { words: { way: 'whatsapp', body } });
-    expect(r.message.ways.whatsapp).toMatchObject({ checking: true, mine: false });
+    expect(r.message.ways.whatsapp).toMatchObject({ checking: true, mine: false, latest: body });
     expect(r.message.ways.whatsapp.body).toContain('your order is confirmed');
     await WhatsAppCustomTemplate.updateOne({ shopDomain: SHOP }, { status: 'APPROVED' });
-    expect((await one('order_placed')).ways.whatsapp).toMatchObject({ body, mine: true, checking: false, photo: true });
+    expect((await one('order_placed')).ways.whatsapp).toMatchObject({ body, mine: true, checking: false, photo: true, latest: null });
   });
 });
 

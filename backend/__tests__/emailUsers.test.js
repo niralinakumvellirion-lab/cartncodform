@@ -166,7 +166,7 @@ describe('GET /users', () => {
   test('includeVia=1 returns what each person came back from', async () => {
     const { users } = (await get('/users?includeVia=1')).body;
     const via = byName(users, 'Alice').cameBackVia.map((v) => `${v.label}:${v.count}`).sort();
-    expect(via).toEqual(['Campaign:1', 'Cart reminder:1']);
+    expect(via).toEqual(['Campaign:1', 'Cart left behind:1']);
     expect(byName(users, 'Bob').cameBackVia.map((v) => v.label)).toEqual(['Email campaign']);
     expect(byName(users, 'Dave').cameBackVia).toEqual([]);
   });
@@ -291,7 +291,7 @@ describe('GET /revisited', () => {
     expect(r.body.users.map((u) => u.name).sort()).toEqual(['Alice', 'Bob']);
     const alice = byName(r.body.users, 'Alice');
     expect(alice.revisits).toBe(2);
-    expect(alice.cameBackVia.map((v) => v.label).sort()).toEqual(['Campaign', 'Cart reminder']);
+    expect(alice.cameBackVia.map((v) => v.label).sort()).toEqual(['Campaign', 'Cart left behind']);
     expect(byName(r.body.users, 'Bob').cameBackVia[0].label).toBe('Email campaign');
   });
 

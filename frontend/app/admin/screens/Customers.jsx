@@ -10,6 +10,7 @@ import DateRangeFilter, { getDateRange, matchDatePreset } from '../components/Da
 import FilterDropdown from '../components/FilterDropdown';
 import { useMoney, useCurrency, currencySymbol } from '../components/money';
 import EmptyState from '../components/EmptyState';
+import { MESSAGE_NAMES } from '../components/messageNames';
 
 function PageHeader({ title, subtitle, action }) {
   return (
@@ -127,20 +128,7 @@ const FILTER_TABS = [
   { key: 'whatsapp_captured', label: 'WhatsApp' },
 ];
 
-const SIGNAL_LABELS = {
-  cart_abandon: 'Cart left behind',
-  checkout_abandon: 'Reached checkout',
-  browse_abandon: "Looked, didn't add",
-  high_intent: 'Keeps coming back',
-  price_hesitation: 'Stopped at the price',
-  price_drop: 'Price dropped on a saved item',
-  back_in_stock: 'Back in stock',
-  post_purchase_d3: 'Three days after buying',
-  lapsing: 'Going quiet',
-  email_capture: 'Ask for an email',
-  cod_to_prepaid: 'Offer prepaid on COD',
-  winback: 'Win back',
-};
+const SIGNAL_LABELS = MESSAGE_NAMES;
 
 // ── Export panel chip styles ──────────────────────────────────────────────────
 const chipSelected   = { background: '#F1F1F1', color: '#303030', border: '1px solid #8A8A8A', borderRadius: 20, padding: '6px 14px', fontSize: 13, fontWeight: 500, cursor: 'pointer', minHeight: 36, lineHeight: '1.4' };

@@ -70,14 +70,14 @@ describe('PushUsersPanel with channel="whatsapp"', () => {
     await screen.findByText('Asha');
     expect(screen.getByRole('option', { name: 'Follow-up' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Order message' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: 'Cart reminder' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Cart left behind' })).not.toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Email campaign' })).not.toBeInTheDocument();
   });
 
   it('push and email filters do not show WhatsApp types', async () => {
     apiGet.mockResolvedValue({ total: 0, users: [] });
     const { unmount } = render(<PushUsersPanel shop={SHOP} from={FROM} to={TO} />);
-    await screen.findByRole('option', { name: 'Cart reminder' });
+    await screen.findByRole('option', { name: 'Cart left behind' });
     expect(screen.queryByRole('option', { name: 'Follow-up' })).not.toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Order message' })).not.toBeInTheDocument();
     unmount();
