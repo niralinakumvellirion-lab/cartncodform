@@ -7,13 +7,10 @@ import { NavMenu } from '@shopify/app-bridge-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { apiGet } from '../../../lib/api';
 import InlineStyle from '../../components/InlineStyle';
-import { landingFont } from '../../components/landing/font';
+import { displayFont, landingFont } from '../../components/landing/font';
 import PagesMenu from './PagesMenu';
 import { NAV_GROUPS, tabFor, keepParams, visibleTabs } from './navGroups';
 import { NAV_CSS } from './navStyles';
-
-// Pages without a widest size: the list needs room beside them on every screen.
-const FULL_WIDTH = new Set(['/admin/email-templates']);
 
 // Is WhatsApp sending on for this store? Asked only while the Messages group is open (false until known).
 export function useWhatsAppAvailable(shop) {
@@ -50,15 +47,15 @@ export default function AdminNav() {
       {here && tabs.length > 1 ? (
         <>
           <InlineStyle css={NAV_CSS} />
-          <nav className={`pg ${landingFont.className}${FULL_WIDTH.has(here.tab) ? ' is-wide' : ''}`} aria-label={here.group.label}>
+          <nav className={`pg ${landingFont.className}`} aria-label={here.group.label}>
             {tabs.map(([path, label]) => (
               <Link key={path} href={keepParams(path, search)} className={here.tab === path ? 'is-on' : ''} aria-current={here.tab === path ? 'page' : undefined}>{label}</Link>
             ))}
           </nav>
           {/* The Automation page opens this menu from its own title. */}
           {here.tab === '/admin/automation' ? null : (
-            <div className={`pg-m ${landingFont.className}`}>
-              <PagesMenu label={here.group.label} group={here.group.label} tabs={tabs} current={here.tab} search={search} />
+            <div className={`pg-m ${landingFont.className} ${displayFont.variable}`}>
+              <PagesMenu label={(tabs.find(([path]) => path === here.tab) || [])[1] || here.group.label} group={here.group.label} tabs={tabs} current={here.tab} search={search} />
             </div>
           )}
         </>

@@ -10,6 +10,7 @@ const ROOT = path.join(__dirname, '..', 'app', 'admin');
 // Files that draw the seller's store / emails, or were already in the Shopify style.
 const EXCLUDE = [
   /[\\/]lib[\\/]/, /emailStudio[\\/]/, /Preview\.jsx$/, /SizeFinder\.jsx$/, /StoreTypePicker\.jsx$/,
+  /admin[\\/]look[\\/]/, // phase 191: the look every page shares
   /guide[\\/]/, // phase 180: the setup guide has the website's colours
   /automation[\\/]styles\.js$/, /navStyles\.js$/, // phase 184: so do the Automation page and the page list
   /Prepaid(Tour|Locked|Offer)\.jsx$/, /Plans\.jsx$/, /EmailPreviewFrame\.jsx$/,

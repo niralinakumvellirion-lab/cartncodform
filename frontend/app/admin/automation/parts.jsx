@@ -112,13 +112,14 @@ function Tracking({ store, photo, product, money, ticket: t }) {
   );
 }
 
-/** What the customer sees. `words` null: the AI is writing them. link: the words of the email's link, when it has its own. */
-export function Phone({ m, way, words, store, product, money, off, ticket, link }) {
+/** What the customer sees. `words` null: the AI is writing them. link: the words of the email's link, when it has its own.
+ *  given: this photo (or null for none) instead of the product's. */
+export function Phone({ m, way, words, store, product, money, off, ticket, link, photo: given }) {
   const [today] = useState(() => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^(\w+) /, '$1, '));
   const shown = { ...store, letter: (store.name || 'S').trim().charAt(0).toUpperCase() };
   const w = m.ways.whatsapp;
   const image = product && product.imageUrl;
-  const photo = way === 'whatsapp' ? (w.photo ? image : w.imageUrl) : hasPhoto(m) ? image : null;
+  const photo = given !== undefined ? given : way === 'whatsapp' ? (w.photo ? image : w.imageUrl) : hasPhoto(m) ? image : null;
   return (
     <div className={`fo${off ? ' is-no' : ''}`} role="img" aria-label={`What your customer sees: ${words ? [words.title, words.body].filter(Boolean).join('. ') : 'being written'}`}>
       <div className="sc" aria-hidden="true">

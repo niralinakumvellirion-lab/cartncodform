@@ -2,34 +2,17 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { apiGet } from '../../../lib/api';
-import DateRangeFilter, { getDateRange, matchDatePreset, DATE_FILTERS } from '../components/DateRangeFilter';
-import { DS, getCustomerEmail } from './customerShared';
+import { getDateRange, matchDatePreset, DATE_FILTERS } from '../components/DateRangeFilter';
+import { getCustomerEmail } from './customerShared';
 import { money, useMoney } from '../components/money';
-import EmptyState from '../components/EmptyState';
 import { MESSAGE_NAMES } from '../components/messageNames';
-
-// Phase 66: the shared simple-design tokens (same as Customers).
-
-function PageHeader({ title, subtitle, action }) {
-  return (
-    <div style={{ marginBottom: 20, padding: '4px 2px 0' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between',
-                    alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
-        <div>
-          <h1 style={DS.pageTitle}>{title}</h1>
-          {subtitle && (
-            <p style={DS.pageSubtitle}>{subtitle}</p>
-          )}
-        </div>
-        {action && (
-          <div style={{ flexShrink: 0, marginTop: 2 }}>{action}</div>
-        )}
-      </div>
-    </div>
-  );
-}
+import InlineStyle from '../../components/InlineStyle';
+import { Button, Empty, Icon, Loading, MessagePhone, Note, Page, Pick, Side, Window } from '../look';
 
 const SIGNAL_LABELS = { ...MESSAGE_NAMES, birthday: 'Birthday offer' };
+const WA_PURPOSE_LABELS = { followup: 'Cart follow-up', order: 'Order message' };
+const WAY = { push: ['push', 't-look'], email: ['mail', 't-cart'], whatsapp: ['wa', 't-done'] };
+const wayOf = (m) => (WAY[m.channel] ? m.channel : 'push');
 
 function formatMessageTime(date) {
   const d = new Date(date);
@@ -49,111 +32,37 @@ function formatMessageTime(date) {
   return `${days[d.getDay()]} ${time}`;
 }
 
-function getStatusConfig(status, outcome, revenue, fmt = money, skipReason = '') {
-  if (outcome === 'converted')
-    return {
-      label: `converted · ${fmt(revenue || 0)}`,
-      bg: '#dcfce7',
-      color: '#16a34a',
-      bold: true,
-    };
-  if (outcome === 'clicked')
-    return {
-      label: 'clicked',
-      bg: '#eaf4ff',
-      color: '#00527c',
-      bold: false,
-    };
-  if (status === 'skipped')
-    return {
-      label: skipReason ? `skipped · ${skipReason}` : 'skipped',
-      bg: '#f1f1f1',
-      color: '#616161',
-      bold: false,
-    };
-  if (status === 'failed')
-    return {
-      label: 'failed',
-      bg: '#fee2e2',
-      color: '#dc2626',
-      bold: false,
-    };
-  if (status === 'pending') {
-    return {
-      label: 'scheduled',
-      bg: '#fef9c3',
-      color: '#ca8a04',
-      bold: false,
-      scheduled: true,
-    };
-  }
-  const outcomeMap = {
-    opened: { label: 'opened', bg: '#eaf4ff', color: '#00527c' },
-  };
-  return (
-    outcomeMap[outcome] || {
-      label: status === 'sent' ? 'delivered' : status,
-      bg: '#f3f4f6',
-      color: '#374151',
-      bold: false,
-    }
-  );
+/** What happened to a message: { label, tone, why }. tone: a chip's class in look/styles.js. */
+export function resultOf(m, fmt = money) {
+  if (m.outcome === 'converted') return { label: m.recoveredRevenue ? `Bought · ${fmt(m.recoveredRevenue)}` : 'Bought', tone: 'is-ok' };
+  if (m.outcome === 'clicked') return { label: 'Tapped', tone: 'is-tap' };
+  if (m.outcome === 'opened') return { label: 'Opened', tone: 'is-tap' };
+  if (m.status === 'skipped' || m.status === 'cancelled') return { label: 'Not sent', tone: '', why: m.skipReason || '' };
+  if (m.status === 'failed') return { label: 'Failed', tone: 'is-bad' };
+  if (m.status === 'pending') return { label: 'Waiting', tone: 'is-wait' };
+  return { label: m.channel === 'whatsapp' ? 'Sent by you' : 'Delivered', tone: '' };
 }
 
-const WA_PURPOSE_LABELS = {
-  followup: 'Cart follow-up',
-  order:    'Order message',
-};
+const nameOf = (m) => (m.channel === 'whatsapp' ? WA_PURPOSE_LABELS[m.purpose] || 'WhatsApp message' : SIGNAL_LABELS[m.signalType] || m.reason || 'Message');
+const whoOf = (m) => getCustomerEmail(m.profileId) || m.profileId?.identifiers?.phones?.[0] || (m.cartToken ? `Anonymous #${m.cartToken.slice(-4)}` : 'Anonymous');
+const whenOf = (m) => formatMessageTime(m.status === 'pending' && m.runAt ? m.runAt : m.sentAt || m.createdAt || m.updatedAt);
 
 const FILTER_TABS = [
-  { key: 'all',       label: 'All' },
-  { key: 'push',      label: 'Push' },
-  { key: 'email',     label: 'Email' },
-  { key: 'whatsapp',  label: 'WhatsApp (you send)' },
-  { key: 'converted', label: 'Led to a sale' },
+  { key: 'all', label: 'All', icon: 'near' },
+  { key: 'push', label: 'Notifications', icon: 'push', tone: 'look' },
+  { key: 'email', label: 'Emails', icon: 'mail', tone: 'cart' },
+  { key: 'whatsapp', label: 'WhatsApp (you send)', icon: 'wa', tone: 'done' },
+  { key: 'converted', label: 'Led to a sale', icon: 'done', tone: 'done' },
 ];
 
-function BellIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-      stroke="#005BD3" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-      aria-hidden="true" style={{ display: 'block', flexShrink: 0 }}>
-      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-      <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-    </svg>
-  );
-}
-
-function EnvelopeIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-      stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-      aria-hidden="true" style={{ display: 'block', flexShrink: 0 }}>
-      <rect width="20" height="16" x="2" y="4" rx="2"/>
-      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
-    </svg>
-  );
-}
-
-function WhatsAppIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-      stroke="#25D366" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-      aria-hidden="true" style={{ display: 'block', flexShrink: 0 }}>
-      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-    </svg>
-  );
-}
-
-// Phase 110b: one grid for the header and every row; channel in a tinted square.
-const ROW_COLUMNS = '104px minmax(0, 220px) minmax(0, 1fr) 180px';
-const CHANNEL_NAMES = { push: 'Push', email: 'Email', whatsapp: 'WhatsApp' };
-const CHANNEL_TINT = { push: '#eaf4ff', email: '#f1f1f1', whatsapp: '#e8f8ee' };
-
-function ChannelIcon({ channel }) {
-  if (channel === 'email') return <EnvelopeIcon />;
-  if (channel === 'whatsapp') return <WhatsAppIcon />;
-  return <BellIcon />;
+/** The message as the customer got it. */
+function Seen({ m, store }) {
+  const p = m.payload || {};
+  const way = wayOf(m);
+  const title = way === 'email' ? p.subject || p.title : p.title;
+  const body = way === 'whatsapp' ? m.messageText : p.body;
+  if (!title && !body) return <div className="ms-no"><b>{nameOf(m)}</b><p>The words of this message were not kept.</p></div>;
+  return <MessagePhone way={way} title={title} body={body} photo={p.imageUrl} store={store} />;
 }
 
 export default function Messages({ shop, initialChannel, initialStatus, initialFrom, initialTo }) {
@@ -191,21 +100,22 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
     initialPreset || (initialFrom ? 'custom' : '7d')
   );
 
-  const [isMobileView, setIsMobileView] = useState(false);
+  const [phone, setPhone] = useState(false);
   useEffect(() => {
-    const check = () => setIsMobileView(window.innerWidth <= 768);
+    const check = () => setPhone(window.innerWidth < 760);
     check();
     window.addEventListener('resize', check);
     return () => window.removeEventListener('resize', check);
   }, []);
 
-  const [preview, setPreview] = useState(null);
+  const [picked, setPicked] = useState(null); // a phone opens it in a window, elsewhere it stands on the right
+  const [store, setStore] = useState({ name: shop ? shop.split('.')[0] : '' });
   useEffect(() => {
-    if (!preview) return;
-    const onKey = (e) => { if (e.key === 'Escape') setPreview(null); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [preview]);
+    if (!shop) return;
+    apiGet(`/api/profiles/${encodeURIComponent(shop)}/settings`)
+      .then((d) => { if (d && d.shopName) setStore({ name: d.shopName, logoUrl: d.logoUrl || null }); })
+      .catch(() => {});
+  }, [shop]);
 
   const load = useCallback(async () => {
     if (!shop) return;
@@ -243,538 +153,61 @@ export default function Messages({ shop, initialChannel, initialStatus, initialF
     ? messages.filter((m) => m.outcome === 'converted')
     : messages;
 
+  const now = filteredMessages.find((m) => m._id === picked) || (phone ? null : filteredMessages[0]);
+  const range = dateFilter !== 'custom' ? [] : [['custom', initialFrom && initialTo
+    ? [initialFrom, initialTo].map((d) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })).join(' to ') : 'Custom dates']];
+
+  const seen = now ? <Seen m={now} store={store} /> : null;
   return (
-    <div style={DS.page}>
-      <PageHeader
-        title="Sent messages"
-        subtitle="Every message the app sent, and what happened next"
-      />
-
-      {error && (
-        <div
-          style={{
-            background: DS.dangerLight,
-            border: '1px solid #fecaca',
-            borderRadius: '10px',
-            padding: '12px 16px',
-            marginBottom: '16px',
-            fontSize: '13px',
-            color: '#b91c1c',
-          }}
-        >
-          {error}
-        </div>
-      )}
-
-      {/* Date range filter + status context badge */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '8px',
-          marginBottom: '12px',
-        }}
-      >
-        <DateRangeFilter
-          value={dateFilter}
-          onChange={setDateFilter}
-          customLabel={
-            dateFilter === 'custom' && initialFrom && initialTo
-              ? `${new Date(initialFrom).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} – ${new Date(initialTo).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}`
-              : undefined
-          }
-        />
-        {statusParam && (
-          <span
-            style={{
-              fontSize: 12,
-              color: '#6b7280',
-              background: '#f3f4f6',
-              borderRadius: 20,
-              padding: '4px 12px',
-              flexShrink: 0,
-            }}
-          >
-            {statusParam === 'sent' ? 'Sent only' : statusParam}
-          </span>
-        )}
-      </div>
-
-      {/* Channel / outcome tabs — horizontally scrollable on mobile */}
-      <div
-        style={{
-          display: 'flex',
-          gap: '8px',
-          marginBottom: '16px',
-          overflowX: 'auto',
-          paddingBottom: '4px',
-          WebkitOverflowScrolling: 'touch',
-        }}
-      >
-        {FILTER_TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setFilter(tab.key)}
-            style={{
-              padding: '6px 14px',
-              fontSize: '13px',
-              fontWeight: filter === tab.key ? '600' : '400',
-              color: filter === tab.key ? '#111827' : '#6b7280',
-              background: '#fff',
-              border:
-                filter === tab.key ? '2px solid #111827' : '1px solid #e5e7eb',
-              borderRadius: '20px',
-              cursor: 'pointer',
-              flexShrink: 0,
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Message list */}
-      <div
-        data-tour="sent"
-        style={{ ...DS.card, padding: 0, overflow: 'hidden' }}
-      >
-        {loading ? (
-          [1, 2, 3, 4, 5].map((i) => (
-            <div
-              key={i}
-              style={{
-                height: '56px',
-                borderBottom: '1px solid #f3f4f6',
-                display: 'flex',
-                alignItems: 'center',
-                padding: '0 20px',
-                gap: '16px',
-              }}
-            >
-              <div
-                style={{
-                  width: '80px',
-                  height: '12px',
-                  background: '#f3f4f6',
-                  borderRadius: '4px',
-                }}
-              />
-              <div
-                style={{
-                  width: '120px',
-                  height: '12px',
-                  background: '#f3f4f6',
-                  borderRadius: '4px',
-                }}
-              />
-              <div
-                style={{
-                  flex: 1,
-                  height: '12px',
-                  background: '#f3f4f6',
-                  borderRadius: '4px',
-                }}
-              />
-            </div>
-          ))
-        ) : filteredMessages.length === 0 ? (
-          <div
-            style={{
-              padding: filter === 'all' ? 0 : '40px',
-              textAlign: 'center',
-              color: '#9ca3af',
-              fontSize: '14px',
-            }}
-          >
-            {filter === 'all' ? (
-              <EmptyState
-                title="No messages in this period"
-                text="Messages the app sends by itself show up here, with who opened them and who bought after."
-                action={{ label: 'Set up Automation', href: '/admin/automation' }}
-              />
-            ) : filter === 'whatsapp' ? 'No WhatsApp messages in this period.' : 'No messages of this kind in this period.'}
-          </div>
-        ) : (
-          <>
-          {!isMobileView && (
-            <div role="row" style={{ display: 'grid', gridTemplateColumns: ROW_COLUMNS, gap: '16px', padding: '10px 20px',
-              background: '#f7f7f7', borderBottom: '1px solid #ebebeb', fontSize: '12px', fontWeight: 600, color: '#616161' }}>
-              <span>When</span><span>Customer</span><span>Message</span><span style={{ justifySelf: 'end' }}>Result</span>
-            </div>
-          )}
-          {filteredMessages.map((m, i) => {
-            const profile = m.profileId;
-            const identifier =
-              getCustomerEmail(profile) ||
-              profile?.identifiers?.phones?.[0] ||
-              `Anonymous #${m.cartToken?.slice(-4) || '????'}`;
-            const signalLabel = m.channel === 'whatsapp'
-              ? (WA_PURPOSE_LABELS[m.purpose] || 'WhatsApp message')
-              : (SIGNAL_LABELS[m.signalType] || m.reason || '—');
-            const timeStr = formatMessageTime(
-              m.sentAt || m.createdAt || m.updatedAt
-            );
-            let statusCfg = getStatusConfig(
-              m.status,
-              m.outcome,
-              m.recoveredRevenue || 0,
-              fmt,
-              m.skipReason
-            );
-            if (m.channel === 'whatsapp' && statusCfg.label === 'delivered') {
-              statusCfg = { ...statusCfg, label: 'opened in WhatsApp' };
-            }
-            const msgText = m.channel === 'whatsapp'
-              ? (m.messageText || '—')
-              : (m.payload?.body || m.payload?.title || signalLabel || '—');
-
-            if (isMobileView) {
+    <Page
+      title="Sent messages" data-tour="sent"
+      beside={statusParam ? <span className="lo-ch">{statusParam === 'sent' ? 'Sent only' : statusParam}</span> : null}
+      right={<Pick label="Dates" value={dateFilter} list={[...range, ...DATE_FILTERS.map((d) => [d.key, d.label])]} onChange={setDateFilter} />}
+      note={error ? <Note bad action={<Button small onClick={load}>Try again</Button>}>{error}</Note> : null}
+      tabs={FILTER_TABS.map((t) => ({ id: t.key, name: t.label, icon: t.icon, tone: t.tone }))} tab={filter} onTab={setFilter}
+      side={phone || loading || !now ? null : <Side>{seen}</Side>}
+    >
+      <InlineStyle css={CSS} />
+      {loading ? <Loading label="Loading your messages" /> : !filteredMessages.length ? (
+        filter === 'all'
+          ? <Empty title="No messages in this period" action={<Button href="/admin/automation">Set up Automation</Button>}>Messages the app sends by itself show up here, with who opened them and who bought after.</Empty>
+          : <Empty title={filter === 'whatsapp' ? 'No WhatsApp messages in this period' : 'None of this kind in this period'} />
+      ) : (
+        <>
+          <div className="lo-hd ms"><span>Customer</span><span>Message</span><span>When</span><span>Result</span></div>
+          <ul>
+            {filteredMessages.map((m) => {
+              const r = resultOf(m, fmt);
+              const [icon, tone] = WAY[wayOf(m)];
+              const on = !phone && now && now._id === m._id;
               return (
-                <div
-                  key={m._id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setPreview(m)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPreview(m); } }}
-                  style={{
-                    padding: '14px 16px',
-                    borderBottom:
-                      i < filteredMessages.length - 1
-                        ? '1px solid #f9fafb'
-                        : 'none',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {/* Row 1: time + status */}
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      marginBottom: '6px',
-                    }}
-                  >
-                    <span style={{ fontSize: '11px', color: '#9ca3af' }}>
-                      {timeStr}
-                    </span>
-                    <span
-                      style={{
-                        padding: '2px 8px',
-                        borderRadius: '20px',
-                        fontSize: '11px',
-                        fontWeight: statusCfg.bold ? '600' : '400',
-                        fontStyle: statusCfg.italic ? 'italic' : 'normal',
-                        background: statusCfg.bg,
-                        color: statusCfg.color,
-                      }}
-                    >
-                      {statusCfg.scheduled && m.runAt
-                        ? `scheduled · ${formatMessageTime(m.runAt)}`
-                        : statusCfg.label}
-                    </span>
+                <li key={m._id} className={`lo-ro${on ? ' is-now' : ''}`}>
+                  <div className="lo-rw ms">
+                    <span className={`lo-sq ${tone}`}><Icon name={icon} /></span>
+                    <button type="button" className="lo-nm" title={whoOf(m)} aria-pressed={phone ? undefined : !!on} onClick={() => setPicked(m._id)}>{whoOf(m)}<small>{nameOf(m)}</small></button>
+                    <span className="ms-m">{nameOf(m)}{r.why ? `, ${r.why}` : ''}</span>
+                    <span className="lo-co">{whenOf(m)}</span>
+                    <span className="ms-r"><span className={`lo-ch ${r.tone}`}>{r.label}</span></span>
                   </div>
-                  {/* Row 2: customer + signal */}
-                  <div style={{ marginBottom: '4px' }}>
-                    <span
-                      style={{
-                        fontSize: '13px',
-                        fontWeight: '500',
-                        color: '#111827',
-                      }}
-                    >
-                      {identifier}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: '11px',
-                        color: '#005BD3',
-                        marginLeft: '8px',
-                      }}
-                    >
-                      {signalLabel}
-                    </span>
-                  </div>
-                  {/* Row 3: channel icon + message copy */}
-                  <div
-                    style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}
-                  >
-                    <span style={{ lineHeight: 0, flexShrink: 0 }}>
-                      <ChannelIcon channel={m.channel} />
-                    </span>
-                    <span
-                      style={{ fontSize: '12px', color: '#6b7280', lineHeight: '1.4' }}
-                    >
-                      {msgText}
-                    </span>
-                  </div>
-                </div>
+                </li>
               );
-            }
-
-            return (
-              <div
-                key={m._id}
-                role="button"
-                tabIndex={0}
-                onClick={() => setPreview(m)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPreview(m); } }}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: ROW_COLUMNS,
-                  alignItems: 'center',
-                  gap: '16px',
-                  padding: '12px 20px',
-                  borderBottom:
-                    i < filteredMessages.length - 1
-                      ? '1px solid #f9fafb'
-                      : 'none',
-                  cursor: 'pointer',
-                }}
-              >
-                {/* Time */}
-                <div
-                  style={{
-                    fontSize: '12px',
-                    color: '#616161',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {timeStr}
-                </div>
-
-                {/* Customer + signal — Phase 110b: long emails cut with "…" */}
-                <div style={{ minWidth: 0 }}>
-                  <div
-                    title={identifier}
-                    style={{
-                      fontSize: '13px',
-                      fontWeight: '550',
-                      color: '#303030',
-                      marginBottom: '2px',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {identifier}
-                  </div>
-                  <div style={{ fontSize: '12px', color: '#616161', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {signalLabel}
-                  </div>
-                </div>
-
-                {/* Channel + message copy */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                  <span title={CHANNEL_NAMES[m.channel] || 'Push'} style={{ width: 28, height: 28, borderRadius: 8, flexShrink: 0,
-                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                    background: CHANNEL_TINT[m.channel] || CHANNEL_TINT.push }}>
-                    <ChannelIcon channel={m.channel} />
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '13px',
-                      color: '#303030',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                      minWidth: 0,
-                    }}
-                  >
-                    {msgText}
-                  </span>
-                </div>
-
-                {/* Status badge */}
-                <div
-                  style={{
-                    justifySelf: 'end',
-                    padding: '3px 10px',
-                    background: statusCfg.bg,
-                    color: statusCfg.color,
-                    borderRadius: '20px',
-                    fontSize: '12px',
-                    fontWeight: statusCfg.bold ? '600' : '400',
-                    fontStyle: statusCfg.italic ? 'italic' : 'normal',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {statusCfg.scheduled && m.runAt
-                    ? `scheduled · ${formatMessageTime(m.runAt)}`
-                    : statusCfg.label}
-                </div>
-              </div>
-            );
-          })}
-          </>
-        )}
-      </div>
-
-      {/* Notification preview modal */}
-      {preview && (() => {
-        const p = preview.profileId;
-        const modalId = getCustomerEmail(p)
-          || p?.identifiers?.phones?.[0]
-          || `Anonymous #${preview.cartToken?.slice(-4) || '????'}`;
-        const modalSignal = SIGNAL_LABELS[preview.signalType] || preview.reason || '';
-        let modalStatus = getStatusConfig(preview.status, preview.outcome, 0, fmt, preview.skipReason);
-        if (preview.channel === 'whatsapp' && modalStatus.label === 'delivered') {
-          modalStatus = { ...modalStatus, label: 'opened in WhatsApp' };
-        }
-        const modalTime = formatMessageTime(preview.sentAt || preview.createdAt || preview.updatedAt);
-        const hasCopy = Boolean(
-          preview.payload?.title || preview.payload?.body || preview.payload?.subject
-          || (preview.channel === 'whatsapp' && preview.messageText)
-        );
-
-        return (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Notification preview"
-            style={{
-              position: 'fixed', inset: 0,
-              background: 'rgba(0,0,0,0.45)',
-              zIndex: 1000,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              padding: '20px',
-            }}
-            onClick={() => setPreview(null)}
-          >
-            <div
-              style={{
-                background: '#fff', borderRadius: 16, padding: '24px',
-                width: '100%', maxWidth: 400, position: 'relative',
-                maxHeight: '85vh', overflowY: 'auto',
-                boxShadow: '0 20px 60px rgba(0,0,0,0.25)',
-              }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Close button */}
-              <button
-                autoFocus
-                onClick={() => setPreview(null)}
-                aria-label="Close preview"
-                style={{
-                  position: 'absolute', top: 14, right: 14,
-                  background: 'none', border: 'none', cursor: 'pointer',
-                  fontSize: 22, color: '#9ca3af', lineHeight: 1, padding: '2px 6px',
-                  borderRadius: 6,
-                }}
-              >×</button>
-
-              {/* Title */}
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#111827', marginBottom: 12, paddingRight: 28 }}>
-                Notification Preview
-              </div>
-
-              {/* Meta */}
-              <div style={{ fontSize: 12, color: '#6b7280', lineHeight: '1.9', marginBottom: 16 }}>
-                <div><span style={{ color: '#9ca3af' }}>To: </span>{modalId}</div>
-                {modalSignal && <div><span style={{ color: '#9ca3af' }}>Signal: </span>{modalSignal}</div>}
-                <div><span style={{ color: '#9ca3af' }}>Channel: </span>{preview.channel === 'email' ? 'Email' : preview.channel === 'whatsapp' ? 'WhatsApp' : 'Push'}</div>
-                <div>
-                  <span style={{ color: '#9ca3af' }}>Status: </span>
-                  <span style={{ color: modalStatus.color, fontWeight: modalStatus.bold ? 600 : 400 }}>
-                    {modalStatus.label}
-                  </span>
-                </div>
-                <div><span style={{ color: '#9ca3af' }}>Sent: </span>{modalTime}</div>
-              </div>
-
-              <div style={{ height: 1, background: '#f3f4f6', marginBottom: 16 }} />
-
-              {/* Preview content */}
-              {!hasCopy ? (
-                /* Historical automated row — content was never saved */
-                <div style={{ textAlign: 'center', padding: '12px 0' }}>
-                  <div style={{ fontSize: 28, marginBottom: 10 }}>
-                    {preview.channel === 'email' ? '✉️' : preview.channel === 'whatsapp' ? '💬' : '🔔'}
-                  </div>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: '#374151', marginBottom: 6 }}>
-                    {modalSignal || '(no signal)'}
-                  </div>
-                  <div style={{ fontSize: 12, color: '#9ca3af', fontStyle: 'italic' }}>
-                    Content wasn&apos;t recorded for this notification.
-                  </div>
-                </div>
-              ) : preview.channel === 'email' ? (
-                /* Email preview */
-                <div style={{ border: '1px solid #e5e7eb', borderRadius: 10, overflow: 'hidden', fontSize: 13 }}>
-                  <div style={{ background: '#f9fafb', padding: '10px 14px', borderBottom: '1px solid #e5e7eb' }}>
-                    <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 2 }}>Subject</div>
-                    <div style={{ fontWeight: 700, color: '#111827' }}>
-                      {preview.payload?.subject || '(no subject)'}
-                    </div>
-                  </div>
-                  <div style={{
-                    padding: '12px 14px', color: '#374151',
-                    lineHeight: '1.6', whiteSpace: 'pre-wrap', fontSize: 13,
-                  }}>
-                    {preview.payload?.body || '(no body)'}
-                  </div>
-                </div>
-              ) : preview.channel === 'whatsapp' ? (
-                /* WhatsApp preview */
-                <div style={{ border: '1px solid #e5e7eb', borderRadius: 10, overflow: 'hidden', fontSize: 13 }}>
-                  <div style={{ background: '#f0fdf4', padding: '10px 14px', borderBottom: '1px solid #e5e7eb' }}>
-                    <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 2 }}>Purpose</div>
-                    <div style={{ fontWeight: 600, color: '#111827' }}>
-                      {WA_PURPOSE_LABELS[preview.purpose] || 'WhatsApp message'}
-                    </div>
-                  </div>
-                  <div style={{
-                    padding: '12px 14px', color: '#374151',
-                    lineHeight: '1.6', whiteSpace: 'pre-wrap', fontSize: 13,
-                  }}>
-                    {preview.messageText || '(no message text recorded)'}
-                  </div>
-                </div>
-              ) : (
-                /* Push notification preview */
-                <div>
-                  <div style={{
-                    border: '1px solid #e5e7eb', borderRadius: 12,
-                    padding: '12px 14px', background: '#f9fafb',
-                    display: 'flex', gap: 10, alignItems: 'flex-start',
-                  }}>
-                    <div style={{ fontSize: 20, flexShrink: 0 }}>🔔</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#111827', marginBottom: 3 }}>
-                        {preview.payload?.title}
-                      </div>
-                      <div style={{ fontSize: 12, color: '#374151', lineHeight: '1.5', whiteSpace: 'pre-wrap' }}>
-                        {preview.payload?.body}
-                      </div>
-                    </div>
-                  </div>
-                  {preview.payload?.imageUrl ? (
-                    <img
-                      src={preview.payload.imageUrl}
-                      alt=""
-                      style={{
-                        width: '100%', borderRadius: 8, marginTop: 8,
-                        objectFit: 'cover', maxHeight: 180, display: 'block',
-                      }}
-                    />
-                  ) : null}
-                  {preview.payload?.url ? (
-                    <div style={{
-                      fontSize: 11, color: '#9ca3af', marginTop: 8,
-                      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                    }}>
-                      {preview.payload.url}
-                    </div>
-                  ) : null}
-                </div>
-              )}
-            </div>
-          </div>
-        );
-      })()}
-    </div>
+            })}
+          </ul>
+          {total > messages.length && filter !== 'converted' ? <p className="ms-x">The latest {messages.length} of {total}</p> : null}
+        </>
+      )}
+      {phone && now ? <Window title={nameOf(now)} onClose={() => setPicked(null)}><div className="ms-w"><Side>{seen}</Side></div></Window> : null}
+    </Page>
   );
 }
+
+const CSS = `
+.ms .lo-nm{flex:0 1 250px}.ms .lo-nm small{display:none}.ms-m{flex:1;min-width:0;color:#57534E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ms>.lo-co{width:112px}.ms-r{width:158px;flex:none;display:flex}
+.lo-hd.ms>:nth-child(1){flex:0 1 294px}.lo-hd.ms>:nth-child(2){flex:1}.lo-hd.ms>:nth-child(3){width:112px}.lo-hd.ms>:nth-child(4){width:158px}
+.ms-x{padding:14px 12px 6px;font-size:13.5px;color:#6B6560}
+.ms-no{margin:auto;text-align:center}.ms-no b{font:600 19px/26px var(--disp);letter-spacing:-.025em}.ms-no p{margin-top:4px;color:rgba(255,255,255,.66)}
+.ms-w .lo-dk{margin:0;height:430px;min-height:0}
+@media (max-width:1619px){.ms .lo-nm{flex:1}.ms .lo-nm small{display:block}.ms-m,.lo-hd.ms>:nth-child(2){display:none}.lo-hd.ms>:nth-child(1){flex:1}.ms-r,.lo-hd.ms>:nth-child(4){width:132px}}
+@media (max-width:1099px){.lo-hd.ms{display:none}.ms>.lo-co{width:auto;font-size:13px}.ms-r{width:auto}}
+@media (max-width:480px){.ms>.lo-co{display:none}}
+`;

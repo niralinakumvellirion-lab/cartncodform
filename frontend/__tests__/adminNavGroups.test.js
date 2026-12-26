@@ -46,9 +46,8 @@ test('Phase 184: Messages opens on Automation; list has a header and cut-off lon
   expect(NAV_GROUPS.find((g) => g.id === 'messages').tabs.map((t) => t[1]))
     .toEqual(['Automation', 'Sent messages', 'Queue', 'WhatsApp', 'Email templates', 'Activity']);
   const src = fs.readFileSync(path.join(ADMIN, 'screens/Messages.jsx'), 'utf8');
-  expect(src).toContain('<span>When</span><span>Customer</span><span>Message</span>');
-  expect(src).toMatch(/title=\{identifier\}[\s\S]{0,300}textOverflow: 'ellipsis'/);
-  expect(src).not.toContain("italic: true");
+  expect(src).toContain('<span>Customer</span><span>Message</span><span>When</span><span>Result</span>');
+  expect(src).toContain('className="lo-nm" title={whoOf(m)}');
 });
 
 test('WhatsApp tab shows only when sending is on for the store, or when you are on it (phase AR4)', () => {
@@ -89,7 +88,7 @@ test('Phase 116d: gallery thumbs centre the button words and each border frame h
 
 test('Phase 184: the open group is a list beside the sidebar, with room for it, and a menu where there is none', () => {
   const src = (p) => fs.readFileSync(path.join(ADMIN, p), 'utf8');
-  expect(src('layout.js')).toContain('<div className="ad-b">{children}</div>');
+  expect(src('layout.js')).toMatch(/<div className=\{`ad-b [^`]+`\}>\{children\}<\/div>/);
   expect(src('components/navStyles.js')).toContain('.pg~.ad-b{padding-left:160px}');
   expect(src('components/navStyles.js')).toContain('.pg-m{display:none}');
   expect(src('components/AdminNav.jsx')).not.toContain('role="tablist"');
