@@ -141,6 +141,12 @@ describe('hero tagline', () => {
     expect(h1.textContent).toContain('₹0.115');
   });
 
+  it('phase 189: says the free OTP SMS in the headline, with the SMS the shopper really gets', () => {
+    const hero = render(<HeroSection />).container;
+    expect(hero.querySelector('h1').textContent).toContain('500 free OTP SMS / month');
+    expect(hero.textContent).toContain('482913 is your ShopiReachBoost code to verify your mobile number for Cash on Delivery.');
+  });
+
   it('compares like with like: the top of other apps’ order update price against Meta’s order update rate', () => {
     expect(THEIR_UPDATE).toBe(`₹${TYPICAL_RATE.utility[1].toFixed(2)}`);
     expect(OUR_UPDATE).toBe(`₹${META_RATE.utility}`);
@@ -513,15 +519,15 @@ describe('early access, not the App Store', () => {
     const text = render(<PricingSection />).container.textContent;
     expect(text).toContain(`${EARLY_ACCESS.emailsPerMonth.toLocaleString('en-IN')} emails a month`);
     expect(text).toContain('Meta bills WhatsApp, no markup');
-    expect(renderAll().textContent).toContain('for one store, with 10,000 emails and 500 SMS codes a month.');
+    expect(renderAll().textContent).toContain('for one store, with 10,000 emails and 500 OTP SMS a month.');
   });
 
   it('phase 188: the SMS codes in the price are the ones the app gives, and the price of an extra one is the app’s', () => {
     const { PLANS, ALL_IN_ONE } = require('../../backend/utils/plans');
     expect(SMS_PER_MONTH).toBe(PLANS[ALL_IN_ONE].otpPerMonth);
     expect(read('backend/utils/smsExtra.js')).toContain(`const PAISE = ${EXTRA_SMS * 100};`);
-    expect(render(<PricingSection />).container.textContent).toContain('500 SMS codes a month, then\u00a0₹0.60\u00a0each');
-    expect(render(<FaqSection />).container.textContent).toContain('SMS codes after that cost ₹0.60 each.');
+    expect(render(<PricingSection />).container.textContent).toContain('500 free OTP SMS a month, then\u00a0₹0.60\u00a0each');
+    expect(render(<FaqSection />).container.textContent).toContain('OTP SMS after that cost ₹0.60 each.');
   });
 
   it('names no competitor app', () => {

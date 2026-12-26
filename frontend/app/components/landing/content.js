@@ -4,6 +4,8 @@
 export const PRICE_MONTHLY = 2000; // early access, ₹ per month (founder, 2026-12-21)
 export const EMAILS_PER_MONTH = 10000; // early access limit, same as EARLY_ACCESS in backend/utils/plans.js (founder, 2026-12-23)
 export const SMS_PER_MONTH = 500; // code SMS in the plan, same as otpPerMonth in backend/utils/plans.js
+// The code SMS as the shopper gets it: the text approved on Jio's DLT, sender name SHRBAI.
+export const OTP_SMS = { from: 'SHRBAI', code: '482913', text: 'is your ShopiReachBoost code to verify your mobile number for Cash on Delivery. It is valid for 10 minutes. Do not share it with anyone.' };
 export const EXTRA_SMS = 0.6; // ₹ for each one after that, same as PRICE in backend/utils/smsExtra.js (founder, 2026-12-25)
 
 // Meta's India rates per delivered message, before 18% GST (docs/whatsapp-competitor-pricing.md, checked 2026-12-21).
@@ -178,6 +180,6 @@ export const PLAN_POINTS = [
   `All ${LIVE_APPS.length} apps, nothing locked`,
   'Meta bills WhatsApp, no markup',
   `${EMAILS_PER_MONTH.toLocaleString('en-IN')} emails a month`,
-  `${SMS_PER_MONTH} SMS codes a month, then\u00a0${inr(EXTRA_SMS, 2)}\u00a0each`, // on a phone it breaks after the comma
+  `${SMS_PER_MONTH} free OTP SMS a month, then\u00a0${inr(EXTRA_SMS, 2)}\u00a0each`, // on a phone it breaks after the comma
   'Set up with you on a call',
 ];

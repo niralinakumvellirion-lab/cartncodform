@@ -3,7 +3,7 @@ import AppIcon from './AppIcon';
 import Icon from './icons';
 import { WA_MESSAGES, WA_FOOTER } from './WhatsAppChat';
 import { WhatsAppIcon } from './whatsapp';
-import { ALL_APPS, LIVE_APPS, META_RATE, TYPICAL_RATE, PRICE_MONTHLY, EXAMPLE, inr } from './content';
+import { ALL_APPS, LIVE_APPS, META_RATE, TYPICAL_RATE, PRICE_MONTHLY, SMS_PER_MONTH, OTP_SMS, EXAMPLE, inr } from './content';
 
 export const HERO_CTA_ID = 'hero-cta';
 
@@ -105,6 +105,20 @@ function AdminWindow() {
           <span className="font-display text-[22px] font-semibold tracking-[-0.02em] text-[#4ADE80]">₹0</span>
         </div>
       </div>
+
+      {/* The code SMS, as it lands on the shopper's phone. Below 1280 px there is no room beside the WhatsApp card. */}
+      <div className="absolute -bottom-16 -right-10 hidden w-[250px] rounded-2xl bg-[#15142B] p-3.5 text-white shadow-[0_30px_60px_-24px_rgba(0,0,0,0.7)] ring-1 ring-[#818CF8]/40 xl:block">
+        <div className="flex items-center gap-2">
+          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#4F46E5]">
+            <Icon name="lock" className="h-3.5 w-3.5" />
+          </span>
+          <span className="text-[12px] font-medium">SMS · {OTP_SMS.from}</span>
+          <span className="ml-auto text-[11px] text-white/45">now</span>
+        </div>
+        <p className="mt-2 line-clamp-2 text-[12px] leading-relaxed text-white/75">
+          <span className="font-semibold text-white">{OTP_SMS.code}</span> {OTP_SMS.text}
+        </p>
+      </div>
     </div>
   );
 }
@@ -178,6 +192,10 @@ export default function HeroSection() {
                 <span className="sr-only">, you pay</span>{' '}
                 <span className="bg-gradient-to-r from-[#4ADE80] to-[#22C55E] bg-clip-text text-transparent">{OUR_UPDATE}</span>
               </span>
+            </span>
+            <span className="mt-2 block whitespace-nowrap text-[28px] tracking-[-0.03em] min-[380px]:text-[30px] sm:text-[38px] lg:text-[42px]">
+              <span className="bg-gradient-to-r from-[#C7D2FE] to-[#818CF8] bg-clip-text text-transparent">{SMS_PER_MONTH} free OTP SMS</span>{' '}
+              <span className="text-[16px] font-normal tracking-normal text-white/55 lg:text-[19px]">/ month</span>
             </span>
           </h1>
           <p className="mt-7 max-w-[540px] text-[17px] leading-relaxed text-white/65 lg:text-[19px]">
