@@ -130,9 +130,14 @@ textarea.lo-i{height:auto;min-height:92px;padding:9px 14px;resize:vertical}selec
 }
 @media (min-width:1620px) and (max-height:960px){.lo-b.has-side{min-height:704px}.lo-dk{height:680px}.lo-dk.is-auto{height:auto;min-height:680px}}
 
+/* On a computer Shopify's "Work with Sidekick" bar floats over the bottom 62 px of the app: a foot that stays in view stands above it, the sheet's white below it */
+@media (min-width:760px){
+.lo-foot.is-stick{bottom:72px}.lo-b:has(.lo-foot.is-stick){overflow:clip;border-radius:0 0 22px 22px}.lo-foot.is-stick::after{content:"";position:absolute;z-index:-1;left:0;right:0;top:calc(100% - 22px);height:94px;background:#fff}
+.lo-mb{padding-bottom:76px}.lo-md{max-height:calc(100vh - 96px)}
+}
 /* Sidekick open beside the page, a tablet, a phone: AdminNav's menu stands right over the title */
 @media (max-width:1099px){
-.lo-in{padding:14px 18px 60px}.lo-top{flex-wrap:wrap;gap:10px 14px;margin-bottom:12px}
+.lo-in{padding:14px 18px 96px}.lo-top{flex-wrap:wrap;gap:10px 14px;margin-bottom:12px}
 .pg-m:has(~.ad-b .lo-top){position:absolute;z-index:6;left:18px;top:14px;padding:0}.pg-m:has(~.ad-b .lo-top.is-sub){display:none}.pg-m~.ad-b .lo-top:not(.is-sub) h1{padding-right:33px;opacity:0;pointer-events:none}
 .lo-b.has-side{grid-template-columns:minmax(0,1fr) 304px}.lo-dk{padding:16px 12px 20px}.lo-pc{gap:0 12px}
 .lo-tb{padding:0 13px 0 12px}
