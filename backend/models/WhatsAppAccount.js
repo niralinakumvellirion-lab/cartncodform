@@ -53,6 +53,7 @@ const WhatsAppAccountSchema = new mongoose.Schema({
     orderShipped: { type: Boolean, default: false }, // phase 185
     orderArriving: { type: Boolean, default: false },
     orderDelivered: { type: Boolean, default: false },
+    offers: { type: Boolean, default: false }, // phase 186: on with the store's first offer
     backInStock: { type: Boolean, default: false },
   },
   connectedAt: { type: Date, default: null },

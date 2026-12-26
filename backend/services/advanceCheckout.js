@@ -238,6 +238,7 @@ async function handleAdvanceOrder(shopDomain, order, now = new Date()) {
       },
       createdAt: now,
     });
+    if (doc.discount && doc.discount.source === 'code') await require('./orderOffers').usedOnCodForm(shop, doc.discount.code, doc.total, now);
     await AdvanceCheckout.updateOne({ _id: claimed._id }, { $set: { codOrderId: doc._id, order: null, phone: '', email: '' } });
     console.log(`[advance] ${shop}: checkout ${claimed._id} -> COD order ${doc._id} (${claimed.mode}, advance ${paid > 0 ? 'paid' : 'not paid'})`);
     notifySeller(doc);

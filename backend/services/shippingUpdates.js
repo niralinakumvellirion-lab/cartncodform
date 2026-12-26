@@ -31,6 +31,7 @@ const { getNationalNumber, normalizePhone } = require('../utils/phone');
 const { refreshAccessTokenIfNeeded } = require('../utils/shopify');
 const { shopifyGraphQLPartial } = require('../utils/shopifyGraphQL');
 const { isQuietNow, resolveTz } = require('../utils/timezone');
+const offers = require('./orderOffers');
 const whatsapp = require('./whatsappAutomation');
 
 const MIN = 60 * 1000;
@@ -182,16 +183,19 @@ function arrivalText(estimate, now, tz) {
 
 /* ---------- telling the customer ---------- */
 
-async function tell(row, update, found, store, now) {
+async function tell(row, update, found, store, now, offer = null) {
   const shop = row.shopDomain;
   if (!(await auto.sendsAutomatically(shop))) return;
+  // Phase 186: the customer has an offer coming with this order, so the notification or email says so.
+  const instead = offer ? await offers.tellWithNews(offer, now) : false;
+  if (instead) return; // the offer itself went out on WhatsApp
   if (row.phone && row.values) {
     await whatsapp.queueOrderUpdate(shop, update.key, {
       orderId: row.orderId, phone: row.phone, productId: row.productId,
       values: { ...row.values, arriving: arrivalText(found.estimate, now, store.timezone) },
     });
   }
-  if (!row.profileId) return;
+  if (!row.profileId || offer) return;
   const [config, profile] = await Promise.all([
     auto.configOf(shop, update.key),
     Profile.findOne({ _id: row.profileId, shopDomain: shop }).select('channels identifiers suppressed').lean(),
@@ -214,7 +218,7 @@ async function tell(row, update, found, store, now) {
 }
 
 /** One order as Shopify has it now. -> the stage told, or null */
-async function look(row, order, store, now) {
+async function look(row, order, store, now, deps) {
   const found = order && !order.cancelledAt ? stageOf(order) : null;
   const gone = !order || order.cancelledAt || now - (row.shippedAt || row.createdAt) > WATCH_MS;
   const set = { nextCheckAt: nextLook(found, now) };
@@ -223,8 +227,11 @@ async function look(row, order, store, now) {
   if (gone || (found && found.stage === 'delivered')) Object.assign(set, { done: true, phone: null, values: null });
   // The stage is taken first, so two runs at once can't both tell it.
   const res = await Shipment.updateOne({ _id: row._id, stage: row.stage || null }, { $set: set });
-  if (!isNew || !res.modifiedCount || !isNews(found, !!row.stage, now, store.timezone)) return null;
-  await tell(row, UPDATES.find((u) => u.stage === found.stage), found, store, now);
+  if (!isNew || !res.modifiedCount) return null;
+  const news = isNews(found, !!row.stage, now, store.timezone);
+  const offer = await offers.reached(row.shopDomain, row.orderId, found.stage, { store, now, news, deps: deps.offers });
+  if (!news) return null;
+  await tell(row, UPDATES.find((u) => u.stage === found.stage), found, store, now, offer);
   return found.stage;
 }
 
@@ -251,7 +258,7 @@ async function processShop(shop, now, deps) {
   for (const row of rows) {
     const order = nodes.find((n) => n && n.id === `gid://shopify/Order/${row.orderId}`) || null;
     try {
-      if (await look(row, order, store, now)) told += 1;
+      if (await look(row, order, store, now, deps)) told += 1;
     } catch (err) {
       console.error(`[shipping] ${shop}: update failed: ${err.message}`);
     }

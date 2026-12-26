@@ -16,25 +16,27 @@ const { generateCopy } = require('./aiService');
 const { fallbackCopy } = require('../utils/signalCopy');
 const { isWayOn } = require('../utils/signalChannels');
 const { KEYS } = require('../utils/automationEvents');
-const { KEYS: SHIPPING, isOrderUpdate } = require('../utils/orderUpdates');
+const { KEYS: SHIPPING } = require('../utils/orderUpdates');
+const { NEWS_TYPES, isOfferMessage } = require('../utils/orderOffers');
 
 const DAY = 24 * 60 * 60 * 1000;
-const DEFAULT_CAPS = { perDay: 2, perWeek: 5 };
+const DEFAULT_CAPS = { perDay: 2, perWeek: 5, offersPerWeek: 1 };
 // WhatsApp messages by kind. Reminders always count; order updates only when the seller chose that.
-const REMINDERS = ['abandoned_cart'];
-const ORDER_UPDATES = ['order_confirmation', ...SHIPPING];
+const REMINDERS = ['abandoned_cart', 'offer_reminder', 'offer_last'];
+const ORDER_UPDATES = ['order_confirmation', ...SHIPPING, 'offer_open'];
+const NEWS = [...SHIPPING, ...NEWS_TYPES]; // notifications and emails about an order, with an offer in them or not
 
 /** The most messages one customer may get, and whether order updates are part of it. */
 function capsOf(store) {
   const caps = (store && store.caps) || {};
   const pick = (k) => (Number.isFinite(caps[k]) && caps[k] >= 0 ? caps[k] : DEFAULT_CAPS[k]);
-  return { perDay: pick('perDay'), perWeek: pick('perWeek'), countOrderUpdates: caps.countOrderUpdates === true };
+  return { perDay: pick('perDay'), perWeek: pick('perWeek'), offersPerWeek: pick('offersPerWeek'), countOrderUpdates: caps.countOrderUpdates === true };
 }
 
 async function countSince(shopDomain, who, since) {
   const kinds = who.countOrderUpdates ? [...REMINDERS, ...ORDER_UPDATES] : REMINDERS;
   const jobs = [];
-  const news = who.countOrderUpdates ? {} : { signalType: { $nin: SHIPPING } };
+  const news = who.countOrderUpdates ? {} : { signalType: { $nin: NEWS } };
   if (who.profileId) jobs.push({ profileId: who.profileId });
   if (who.cartTokens.length) jobs.push({ cartToken: { $in: who.cartTokens } });
   if (who.customerId) jobs.push({ customerId: who.customerId });
@@ -81,8 +83,12 @@ const configOf = (shopDomain, signalType) => SignalConfig.findOne({ shopDomain, 
 /** Why a due job must not go out, or null. A message the seller scheduled or sent by hand ignores the switches. */
 async function blockReason(job, store, now = new Date()) {
   const byHand = job.origin === 'manual' || job.origin === 'scheduled';
-  const news = isOrderUpdate(job.signalType);
-  if (!byHand && (news || KEYS.includes(job.signalType))) {
+  const news = NEWS.includes(job.signalType);
+  if (isOfferMessage(job.signalType)) { // phase 186: its own switches are looked at when it is planned
+    if (!(await sendsAutomatically(job.shopDomain))) return 'switched_off';
+    const over = await require('./orderOffers').overReason(job, now);
+    if (over) return over;
+  } else if (!byHand && (news || KEYS.includes(job.signalType))) {
     const [on, config] = await Promise.all([sendsAutomatically(job.shopDomain), configOf(job.shopDomain, job.signalType)]);
     if (!on || !isWayOn(config, job.channel === 'email' ? 'email' : 'push', job.signalType)) return 'switched_off';
   }
@@ -110,4 +116,4 @@ async function wordsFor(store, signalType, way) {
   return generateCopy(store, signalType, null, way).catch(() => fallbackCopy(signalType, way));
 }
 
-module.exports = { capsOf, overLimit, sendsAutomatically, configOf, blockReason, ownWords, wordsFor };
+module.exports = { REMINDERS, capsOf, overLimit, sendsAutomatically, configOf, blockReason, ownWords, wordsFor };

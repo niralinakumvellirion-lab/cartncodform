@@ -26,9 +26,11 @@ const Profile = require('../models/Profile');
 const CustomerPushSubscription = require('../models/CustomerPushSubscription');
 const { EVENTS } = require('../utils/automationEvents');
 const { UPDATES } = require('../utils/orderUpdates');
+const { STEPS } = require('../utils/orderOffers');
 
 const SIGNAL_LABELS = {
   ...Object.fromEntries([...EVENTS, ...UPDATES].map((e) => [e.key, e.label])), // the names on the Automation page
+  ...Object.fromEntries(STEPS.map((s) => [s.type, `Offer, ${s.name.toLowerCase()}`])), // phase 186
   welcome: 'Welcome',
   festival: 'Campaign',
   manual: 'Manual send',

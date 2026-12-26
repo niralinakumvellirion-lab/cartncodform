@@ -115,6 +115,12 @@ export default function PrivacyPage() {
               delivered. The name, number, and order details are removed once the order has arrived.
             </li>
             <li>
+              <strong>Offers after an order</strong> — when the merchant gives an offer with an order: the
+              shopper&apos;s first name, their WhatsApp number if they agreed to messages, what they
+              ordered, their discount code, and whether they used it. The name and number are removed
+              once the offer is over.
+            </li>
+            <li>
               <strong>Browsing and cart activity</strong> — page views, product views, cart events,
               checkout steps, and the ad or link that first brought the shopper to the store, recorded
               to determine the best time and content for messages.
@@ -409,6 +415,9 @@ export default function PrivacyPage() {
             <li>
               <strong>90 days:</strong> storefront events, message attribution, scheduled message
               records, WhatsApp delivery records, and Play &amp; win game rounds.
+            </li>
+            <li>
+              <strong>1 year:</strong> records of offers after an order.
             </li>
             <li>
               <strong>180 days:</strong> stock and price alert requests.

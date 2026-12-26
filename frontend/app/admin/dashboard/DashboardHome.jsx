@@ -30,7 +30,7 @@ const METRICS = [
 const MESSAGE = {
   cart: ['cart', 'Cart reminder'], back_in_stock: ['bell', 'Back in stock alert'], price_drop: ['tag', 'Price drop alert'],
   browse: ['eye', 'Browsing reminder'], cod_to_prepaid: ['cod', 'Pay online offer'], winback: ['user', 'Follow-up message'],
-  birthday: ['mail', 'Birthday offer'], campaigns: ['mail', 'Message you sent'], other: ['mail', 'Other message'],
+  offers: ['tag', 'Offer after an order'], birthday: ['mail', 'Birthday offer'], campaigns: ['mail', 'Message you sent'], other: ['mail', 'Other message'],
 };
 const messageOf = (key) => MESSAGE[key] || MESSAGE.other;
 

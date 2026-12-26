@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { WHATSAPP_WAIT, hasPhoto, iconPath, isAlert, isShipping, perDayChoices, quietChoices, quietKey, timeChoices } from './model';
+import { WHATSAPP_WAIT, hasPhoto, iconPath, isAlert, isShipping, perChoices, quietChoices, quietKey, timeChoices } from './model';
 
 export function Icon({ name }) {
   const { d, filled } = iconPath(name);
@@ -67,7 +67,7 @@ function WhatsApp({ store, words, photo, buttons }) {
   );
 }
 
-function Email({ m, store, words, photo, product, money }) {
+function Email({ m, store, words, photo, product, money, link }) {
   const price = Number(product && product.price) || 0;
   return (
     <>
@@ -82,7 +82,7 @@ function Email({ m, store, words, photo, product, money }) {
             {isAlert(m) && photo ? <img src={photo} alt="" /> : null}
             {words ? <p>{words.body}</p> : <Writing />}
             {m.cart && product ? <div className="it">{photo ? <img src={photo} alt="" /> : null}<span>{product.title}</span><span>{price ? money(price) : ''}</span></div> : null}
-            {m.cart ? <span className="go">Complete your order</span> : isAlert(m) ? <span className="go is-s">Shop now</span> : <span className="ln">{isShipping(m) ? 'Track your order' : 'Visit the store'}</span>}
+            {m.cart ? <span className="go">Complete your order</span> : isAlert(m) ? <span className="go is-s">Shop now</span> : <span className="ln">{link || (isShipping(m) ? 'Track your order' : 'Visit the store')}</span>}
           </div>
           <small>Unsubscribe</small>
         </div>
@@ -91,8 +91,29 @@ function Email({ m, store, words, photo, product, money }) {
   );
 }
 
-/** What the customer sees. `words` null: the AI is writing them. */
-export function Phone({ m, way, words, store, product, money, off }) {
+/** The order's tracking page with the offer on it. ticket: ticketOf() in offerModel.js. */
+function Tracking({ store, photo, product, money, ticket: t }) {
+  const price = Number(product.price) || 0;
+  return (
+    <>
+      <Bar />
+      <div className="tr">
+        <header>{store.name}</header>
+        <h3>{t.head}</h3>
+        <p>Order #1002</p>
+        <ol className={`p${t.at}`}><li /><li /><li /><li /></ol>
+        <div className="it">{photo ? <img src={photo} alt="" /> : null}<span><b>{product.title}</b>{price ? `${money(price)}, cash on delivery` : 'Cash on delivery'}</span></div>
+        <div className={`tk-o${t.open ? ' is-open' : ''}`}>
+          <span className="gi"><Icon name={t.open ? 'gift' : 'lock'} /></span><b>{t.big}</b><span>{t.on}</span>
+          <div className="cu">{t.open ? <><em>{t.code}</em><small>Use it by {t.last}</small></> : <small>{t.when}</small>}</div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** What the customer sees. `words` null: the AI is writing them. link: the words of the email's link, when it has its own. */
+export function Phone({ m, way, words, store, product, money, off, ticket, link }) {
   const [today] = useState(() => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^(\w+) /, '$1, '));
   const shown = { ...store, letter: (store.name || 'S').trim().charAt(0).toUpperCase() };
   const w = m.ways.whatsapp;
@@ -103,7 +124,8 @@ export function Phone({ m, way, words, store, product, money, off }) {
       <div className="sc" aria-hidden="true">
         {way === 'push' ? <Notification store={shown} words={words} photo={photo} today={today} /> : null}
         {way === 'whatsapp' ? <WhatsApp store={shown} words={words} photo={photo} buttons={w.buttons} /> : null}
-        {way === 'email' ? <Email m={m} store={shown} words={words} photo={photo} product={product} money={money} /> : null}
+        {way === 'email' ? <Email m={m} store={shown} words={words} photo={photo} product={product} money={money} link={link} /> : null}
+        {ticket ? <Tracking store={shown} photo={photo} product={product} money={money} ticket={ticket} /> : null}
       </div>
     </div>
   );
@@ -176,7 +198,8 @@ export function Limits({ limits, phone, onSave }) {
         <>
           {phone ? null : <div className="lm-x" onClick={() => setOpen(false)} />}
           <div className="lm-p">
-            <label>Messages<Choice label="Messages" value={String(limits.perDay)} list={perDayChoices(limits.perDay)} onChange={(v) => onSave({ perDay: Number(v) })} /></label>
+            <label>Messages<Choice label="Messages" value={String(limits.perDay)} list={perChoices(limits.perDay, 'day')} onChange={(v) => onSave({ perDay: Number(v) })} /></label>
+            <label>Offers<Choice label="Offers" value={String(limits.offers)} list={perChoices(limits.offers, 'week')} onChange={(v) => onSave({ offers: Number(v) })} /></label>
             <label>Quiet time<Choice label="Quiet time" value={quietKey(limits.quiet)} list={quietChoices(limits.quiet)} onChange={(v) => { const [start, end] = v.split('-').map(Number); onSave({ quiet: { start, end } }); }} /></label>
             <label>Order updates<Choice label="Order updates" value={limits.orderUpdates} list={[['always', 'Always go out'], ['count', 'Count as messages']]} onChange={(v) => onSave({ orderUpdates: v })} /></label>
           </div>

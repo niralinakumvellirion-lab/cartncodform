@@ -32,7 +32,7 @@ const MESSAGES = () => [
 ];
 const PAGE = (extra = {}) => ({
   month: 'now', monthStart: '2026-12-01T00:00:00.000Z', dayCount: 26, enabled: true, isNew: false, store: { name: 'Aarohi', logoUrl: '' },
-  whatsapp: { available: true, connected: true }, limits: { perDay: 2, quiet: { start: 22, end: 8 }, orderUpdates: 'always' },
+  whatsapp: { available: true, connected: true }, limits: { perDay: 2, offers: 1, quiet: { start: 22, end: 8 }, orderUpdates: 'always' },
   messages: MESSAGES(), days: [{ day: 3, id: 'cart_abandon', way: 'push', sent: 5, earned: 1500 }], ...extra,
 });
 let page;
@@ -229,11 +229,12 @@ test('limits and the main switch are saved', async () => {
   await setup();
   fireEvent.click(screen.getByRole('button', { name: 'Max 2 a day per customer' }));
   fireEvent.change(screen.getByRole('combobox', { name: 'Messages' }), { target: { value: '1' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Offers' }), { target: { value: '2' } });
   fireEvent.change(screen.getByRole('combobox', { name: 'Quiet time' }), { target: { value: '0-0' } });
   fireEvent.change(screen.getByRole('combobox', { name: 'Order updates' }), { target: { value: 'count' } });
   await act(async () => flip('Send automatically'));
   expect(sent()).toEqual([
-    ['/page', 'PATCH', { perDay: 1 }], ['/page', 'PATCH', { quiet: { start: 0, end: 0 } }], ['/page', 'PATCH', { orderUpdates: 'count' }], ['/page', 'PATCH', { enabled: false }],
+    ['/page', 'PATCH', { perDay: 1 }], ['/page', 'PATCH', { offers: 2 }], ['/page', 'PATCH', { quiet: { start: 0, end: 0 } }], ['/page', 'PATCH', { orderUpdates: 'count' }], ['/page', 'PATCH', { enabled: false }],
   ]);
 });
 
@@ -287,6 +288,9 @@ describe('words and sums', () => {
     const news = fs.readFileSync(path.join(__dirname, '../../backend/utils/orderUpdates.js'), 'utf8'); // phase 185
     [...news.matchAll(/key: '(\w+)'.*?label: '(.*?)'/g)].forEach((x) => { server[x[1]] = x[2]; });
     expect(Object.keys(server)).toHaveLength(15);
+    const offers = fs.readFileSync(path.join(__dirname, '../../backend/utils/orderOffers.js'), 'utf8'); // phase 186
+    [...offers.matchAll(/type: '(offer_\w+)', name: '(.*?)'/g)].forEach((x) => { server[x[1]] = `Offer, ${x[2].toLowerCase()}`; });
+    expect(Object.keys(server)).toHaveLength(21);
     expect(MESSAGE_NAMES).toEqual(server);
   });
 });

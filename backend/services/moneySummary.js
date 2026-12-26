@@ -12,6 +12,7 @@
 const AttributedEvent = require('../models/AttributedEvent');
 const ScheduledJob = require('../models/ScheduledJob');
 const Store = require('../models/Store');
+const { TYPES: OFFER_TYPES } = require('../utils/orderOffers');
 const { PLANS, PLAN_FIELDS, EARLY_ACCESS, tierOf, isEarlyAccess } = require('../utils/plans');
 
 const FEATURES = [
@@ -21,6 +22,7 @@ const FEATURES = [
   { key: 'browse', label: 'Browsing reminders', types: ['browse_abandon', 'high_intent', 'price_hesitation', 'page_visit'] },
   { key: 'cod_to_prepaid', label: 'COD → Prepaid', types: ['cod_to_prepaid'] },
   { key: 'winback', label: 'Win-back & follow-ups', types: ['lapsing', 'winback', 'post_purchase_d3', 'email_capture'] },
+  { key: 'offers', label: 'Offers after an order', types: OFFER_TYPES }, // phase 186
   { key: 'birthday', label: 'Birthday offers', types: ['birthday'] },
   { key: 'campaigns', label: 'Campaigns & manual sends', types: ['manual', 'email_broadcast', 'festival', 'broadcast'] },
 ];

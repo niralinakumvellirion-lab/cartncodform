@@ -80,6 +80,7 @@ const ALERT_TEXT = { push: ['pushTitle', 'pushBody'], email: ['emailSubject', 'e
 const WA_KIND = { order_confirmation: 'order_placed', abandoned_cart: 'checkout_abandon', ...Object.fromEntries(SHIPPING.map((k) => [k, k])) };
 const MAX = { push: { title: 65, body: 160 }, email: { title: 90, body: 1200 } };
 const LIMIT_MAX = 10;
+const OFFERS_MAX = 3;
 
 const plain = (store) => (store && typeof store.toObject === 'function' ? store.toObject() : store);
 const token = (key) => `{${key}}`;
@@ -252,6 +253,7 @@ function limitsOf(store) {
   const { start, end } = resolveQuietWindow(store.quietHours);
   return {
     perDay: auto.capsOf(store).perDay,
+    offers: auto.capsOf(store).offersPerWeek, // phase 186: a week
     quiet: { start, end },
     orderUpdates: store.caps && store.caps.countOrderUpdates === true ? 'count' : 'always',
   };
@@ -433,6 +435,10 @@ async function savePage(storeDoc, body) {
   if (b.perDay !== undefined) {
     if (!Number.isInteger(b.perDay) || b.perDay < 1 || b.perDay > LIMIT_MAX) return bad(`Choose between 1 and ${LIMIT_MAX} messages a day.`);
     set['caps.perDay'] = b.perDay;
+  }
+  if (b.offers !== undefined) {
+    if (!Number.isInteger(b.offers) || b.offers < 1 || b.offers > OFFERS_MAX) return bad(`Choose between 1 and ${OFFERS_MAX} offers a week.`);
+    set['caps.offersPerWeek'] = b.offers;
   }
   if (b.quiet !== undefined) {
     const ok = (h) => Number.isInteger(h) && h >= 0 && h <= 23;

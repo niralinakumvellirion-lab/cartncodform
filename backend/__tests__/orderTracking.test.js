@@ -391,6 +391,35 @@ describe('routes', () => {
     expect(body.order.parcels.map((p) => p.items[0].title)).toEqual(['Kurta', 'Juttis']);
   });
 
+  test('phase 186: the offer that came with the order, sealed until it opens', async () => {
+    const OfferGrant = require('../models/OfferGrant');
+    await turnOn();
+    use({ orders: [order(1042)] });
+    const orderId = order(1042).id.split('/').pop();
+    const terms = { give: { kind: 'amount', value: 200 }, target: { kind: 'next' }, opens: 'done', days: 10, text: '₹200 off your next order', big: '₹200 off', on: 'your next order' };
+    const g = await OfferGrant.create({ shopDomain: SHOP, orderId, offerId: '0'.repeat(24), terms, state: 'waiting', nextAt: new Date() });
+    const seen = async () => (await look({ order: '1042', phone: PHONE })).body.order.offer;
+    expect(await seen()).toEqual({ open: false, big: '₹200 off', on: 'your next order', opens: 'Opens when this arrives' });
+    await OfferGrant.updateOne({ _id: g._id }, { state: 'open', code: 'PRIYA200-K7QD', lastDay: '7 January', endsAt: new Date(Date.now() + 1e6) });
+    expect(await seen()).toMatchObject({ open: true, code: 'PRIYA200-K7QD', lastDay: '7 January', url: expect.stringContaining('/apps/cartncodform/offer?k=') });
+    await OfferGrant.updateOne({ _id: g._id }, { state: 'used' });
+    expect(await seen()).toBeUndefined();
+  });
+
+  test('phase 186: the offer is a ticket on the page, a link once it is open', () => {
+    const { JSDOM } = require('jsdom');
+    const ticket = (offer) => {
+      const o = { state: 'shipped', title: 'On its way', name: '#1042', cash: null, parcels: [], waiting: [], steps: [], items: [], total: '₹799', offer };
+      return new JSDOM(P.previewDocument({ storeName: 'Demo', order: o }), { runScripts: 'dangerously', pretendToBeVisual: true }).window.document.querySelector('.ccft-offer');
+    };
+    const shut = ticket({ open: false, big: '₹200 off', on: 'your next order', opens: 'Opens when this arrives' });
+    expect([shut.tagName, shut.textContent]).toEqual(['DIV', '₹200 offyour next orderOpens when this arrives']);
+    const url = 'https://demo.myshopify.com/apps/cartncodform/offer?k=abc';
+    const open = ticket({ open: true, big: '<b>₹200 off', on: 'your next order', code: 'PRIYA200-K7QD', lastDay: '7 January', url });
+    expect([open.tagName, open.getAttribute('href'), open.querySelector('em').textContent, open.textContent]).toEqual(['A', url, 'PRIYA200-K7QD', expect.stringContaining('<b>₹200 off')]);
+    expect(ticket(undefined)).toBeNull();
+  });
+
   test('turned off, never set up or uninstalled: the page and the lookup both refuse, and Shopify is not asked', async () => {
     const page = () => fetch(`${base}/apps/cartncodform/track?${new URLSearchParams(signed())}`);
     const refused = async () => {

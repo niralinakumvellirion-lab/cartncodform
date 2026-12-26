@@ -12,7 +12,8 @@ const WhatsAppTemplateSchema = new mongoose.Schema({
   key: {
     type: String,
     enum: ['order_confirmation', 'order_confirmation_image', 'abandoned_cart', 'abandoned_cart_image', 'order_confirmation_library', 'cod_otp',
-      'order_shipped', 'order_arriving', 'order_delivered'], // phase 185
+      'order_shipped', 'order_arriving', 'order_delivered', // phase 185
+      'offer_open', 'offer_reminder', 'offer_last'], // phase 186
     required: true,
   },
   name: { type: String, required: true },

@@ -25,6 +25,8 @@ const ICONS = {
   bag: '<path d="M5 8h14l1 12H4zM9 8a3 3 0 0 1 6 0"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  gift: '<path d="M4 11h16v9H4zM3 7.5h18V11H3zM12 7.5V20M12 7.5S11 3 8.3 3a2.2 2.2 0 0 0 0 4.5zM12 7.5S13 3 15.7 3a2.2 2.2 0 0 1 0 4.5z"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
 };
 const icon = (n) => `<svg class="ccft-ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
@@ -99,7 +101,21 @@ const CSS = `
 .ccft .ccft-copy .ccft-ic{width:18px;height:18px}
 .ccft .ccft-cta{display:grid;gap:10px}
 .ccft .ccft-hist{display:none}
-.ccft .ccft-sum{grid-area:sum;padding-top:24px;border-top:1px solid var(--line)}
+.ccft .ccft-side{grid-area:sum;display:grid;gap:22px;align-content:start;min-width:0}
+.ccft .ccft-sum{padding-top:24px;border-top:1px solid var(--line)}
+.ccft .ccft-offer{position:relative;display:grid;justify-items:center;padding:22px 16px 0;border-radius:min(calc(var(--r) + 8px),20px);overflow:hidden;background:radial-gradient(90% 80% at 80% 0,#6D63F5,transparent 70%),#1B1740;color:#fff;text-align:center;text-decoration:none}
+.ccft .ccft-offer.is-open{background:radial-gradient(90% 80% at 80% 0,#F472B6,transparent 70%),#9D174D}
+.ccft .ccft-offer:hover,.ccft .ccft-offer:focus{color:#fff;text-decoration:none}
+.ccft .ccft-offer:focus-visible{outline:2px solid currentColor;outline-offset:-5px}
+.ccft .ccft-gift{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.14)}
+.ccft .ccft-offer>b{margin-top:10px;font-size:32px;font-weight:600;line-height:1.15;letter-spacing:-.02em;overflow-wrap:anywhere}
+.ccft .ccft-offer>span:not(.ccft-gift):not(.ccft-stub){color:rgba(255,255,255,.84);overflow-wrap:anywhere}
+.ccft .ccft-stub{position:relative;display:grid;justify-items:center;gap:8px;justify-self:stretch;margin:18px -16px 0;padding:16px;border-top:2px dashed rgba(255,255,255,.3)}
+.ccft .ccft-stub::before,.ccft .ccft-stub::after{content:"";position:absolute;top:-10px;width:18px;height:18px;border-radius:50%;background:var(--pg,#fff)}
+.ccft .ccft-stub::before{left:-9px}
+.ccft .ccft-stub::after{right:-9px}
+.ccft .ccft-stub em{padding:7px 18px;border-radius:10px;background:#fff;color:#1A1A1A;font-size:18px;font-style:normal;font-weight:600;line-height:1.4;letter-spacing:.03em}
+.ccft .ccft-stub small{font-size:15px;font-weight:500}
 .ccft .ccft-item{display:grid;grid-template-columns:60px 1fr auto;gap:14px;align-items:center}
 .ccft .ccft-item+.ccft-item{margin-top:14px}
 .ccft .ccft-pic{display:grid;place-items:center;width:60px;height:72px;overflow:hidden;border-radius:8px;background:var(--line);color:var(--mut)}
@@ -194,6 +210,7 @@ function client(IC, sample) {
     while (el && !page) { page = rgb(getComputedStyle(el).backgroundColor); el = el.parentElement; }
     root.classList.toggle('is-dark', light(rgb(ink)) > 140);
     root.style.setProperty('--ink', ink);
+    if (page) root.style.setProperty('--pg', 'rgb(' + page.join(',') + ')');
     root.style.setProperty('--hf', getComputedStyle(root.querySelector('h1')).fontFamily);
     if (root.getAttribute('data-look') !== 'store') return;
     var theme = probe('button button--primary btn btn--primary'), bare = probe('');
@@ -247,6 +264,12 @@ function client(IC, sample) {
         (over ? '' : steps(p.steps, linkOf(p)) + courier(p, false)) + '</section>';
     }).join('') + (o.waiting.length ? '<section class="ccft-par"><div class="ccft-phead"><h2 class="ccft-h2">Not shipped yet</h2><p>' + names(o.waiting) + '</p></div></section>' : '') + '</div>';
   }
+  /* the offer that came with this order: sealed until it opens, then a link that uses it */
+  function ticket(f) {
+    var url = f.open ? web(f.url) : '', tag = url ? 'a' : 'div';
+    return '<' + tag + ' class="ccft-offer' + (f.open ? ' is-open' : '') + '"' + (url ? ' href="' + esc(url) + '"' : '') + '><span class="ccft-gift">' + ic(f.open ? 'gift' : 'lock') + '</span><b>' + esc(f.big) + '</b><span>' + esc(f.on) + '</span>' +
+      '<span class="ccft-stub">' + (f.open ? '<em>' + esc(f.code) + '</em><small>Use it by ' + esc(f.lastDay) + '</small>' : '<small>' + esc(f.opens) + '</small>') + '</span></' + tag + '>';
+  }
   function result(o) {
     var many = o.parcels.length > 1 || o.waiting.length > 0, one = !many && o.parcels[0], cour = one ? courier(one, true) : '';
     return '<div class="ccft-res is-' + esc(o.state) + (many ? ' is-many' : '') + (o.cash ? '' : ' no-cash') + (cour ? '' : ' no-cour') + '">' +
@@ -254,11 +277,11 @@ function client(IC, sample) {
       (o.cash ? '<div class="ccft-cash">' + ic('cash') + '<span>' + esc(o.cash.title) + '</span>' + (o.cash.amount ? '<b>' + esc(o.cash.amount) + '</b>' : '') + '</div>' : '') +
       (many ? parcels(o) : steps(o.steps, one ? linkOf(one) : '')) +
       (cour ? '<section class="ccft-cour">' + cour + '</section>' : '') +
-      '<section class="ccft-sum">' + o.items.map(function (i) {
+      '<div class="ccft-side"><section class="ccft-sum">' + o.items.map(function (i) {
         return '<div class="ccft-item"><span class="ccft-pic">' + (web(i.image) ? '<img src="' + esc(i.image) + '" alt="">' : ic('bag')) + '</span><span><b>' + esc(i.title) + '</b><small>' + esc(i.meta) + '</small></span><span>' + esc(i.price) + '</span></div>';
       }).join('') +
       (o.shipping ? '<div class="ccft-row is-first"><span>Shipping</span><span>' + esc(o.shipping) + '</span></div>' : '') +
-      '<div class="ccft-row is-total' + (o.shipping ? '' : ' is-first') + '"><span>Total</span><span>' + esc(o.total) + '</span></div></section>' +
+      '<div class="ccft-row is-total' + (o.shipping ? '' : ' is-first') + '"><span>Total</span><span>' + esc(o.total) + '</span></div></section>' + (o.offer ? ticket(o.offer) : '') + '</div>' +
       (only ? '' : '<button type="button" class="ccft-link ccft-again">Track another order</button>') + '</div>';
   }
   function show(o, quiet) {

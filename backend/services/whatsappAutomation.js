@@ -40,6 +40,7 @@ const fs = require('fs');
 const path = require('path');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
 const WhatsAppTemplate = require('../models/WhatsAppTemplate');
+const OfferGrant = require('../models/OfferGrant');
 const WhatsAppOutbox = require('../models/WhatsAppOutbox');
 const AbandonedCustomer = require('../models/AbandonedCustomer');
 const Profile = require('../models/Profile');
@@ -56,7 +57,7 @@ const orderLink = require('../utils/orderLink');
 const sender = require('./whatsappSender');
 const custom = require('./whatsappCustom');
 const AutomationConfig = require('../models/AutomationConfig');
-const { capsOf, overLimit, sendsAutomatically } = require('./automaticMessages');
+const { REMINDERS, capsOf, overLimit, sendsAutomatically } = require('./automaticMessages');
 
 const CART_DELAY_MS = 5 * 60 * 1000; // abandoned cart: 5 minutes after the last checkout update, unless the seller chose a wait
 const MAX_QUEUE_AGE_MS = 24 * 60 * 60 * 1000; // never send a message a day after its time (the server was down)
@@ -345,6 +346,7 @@ async function templateSummary(shopDomain) {
   const rows = await WhatsAppTemplate.find({ shopDomain: lower(shopDomain) }).select('key status reason category').lean();
   const out = {};
   for (const def of Object.values(T.TEMPLATES)) {
+    if (def.offer) continue; // phase 186: not a switch on the WhatsApp page
     // W8: an approved library version sends while ours waits for Meta.
     const lib = def.libraryKey && T.defFor(def.libraryKey) ? rows.find((x) => x.key === def.libraryKey && x.status === 'APPROVED') : null;
     const r = lib || rows.find((x) => x.key === def.key);
@@ -603,7 +605,10 @@ async function cancelCartReminders(shopDomain, tokens) {
 
 // ---------------------------------------------------------------- sender (poller)
 
+const orderOf = (row) => String(row.refId).split('-')[0]; // an offer that opened late waits as "<order>-late" (services/orderOffers)
+
 async function finish(row, status, reason, extra = {}) {
+  if (status !== 'sent' && T.TEMPLATES[row.kind].offer) await require('./orderOffers').notOnWhatsapp(row);
   await WhatsAppOutbox.updateOne(
     { _id: row._id, status: 'sending' },
     { $set: { status, reason: reason || null, updatedAt: new Date(), ...extra } }
@@ -657,7 +662,7 @@ async function productPhoto(row, deps) {
 
 // Phase 182: the end of the address behind this order's buttons, or null.
 function linkCodeOf(row) {
-  return orderLink.sign({ shop: row.shopDomain, orderId: row.refId, productId: row.productId });
+  return orderLink.sign({ shop: row.shopDomain, orderId: orderOf(row), productId: row.productId });
 }
 
 // W7: v2 with the product's photo as its header, or null (v2 not approved, no usable photo). The order message
@@ -726,8 +731,13 @@ async function sendOne(row, now, deps) {
     if (deps.isQuietNow(store, now)) return defer(row, QUIET_RETRY_MS, 'quiet_hours', now, { refundAttempt: true });
     if (imageTemplateDue(ready.imageRow, now)) await askForImageTemplate(row.shopDomain, deps);
   }
+  // Phase 186: an offer that was used or stopped while its message waited; never at night.
+  if (T.TEMPLATES[row.kind].offer) {
+    if (!(await OfferGrant.exists({ shopDomain: row.shopDomain, orderId: orderOf(row), state: 'open', endsAt: { $gt: now } }))) return finish(row, 'skipped', 'offer_over');
+    if (deps.isQuietNow(store, now)) return defer(row, QUIET_RETRY_MS, 'quiet_hours', now, { refundAttempt: true });
+  }
   // Phase 184: the customer's message limit. Order updates go out regardless, unless the seller counts them.
-  if (row.kind === 'abandoned_cart' || capsOf(store).countOrderUpdates) {
+  if (REMINDERS.includes(row.kind) || capsOf(store).countOrderUpdates) {
     const over = await overLimit({ shopDomain: row.shopDomain, store, phone: row.phone, cartToken: row.cartToken, now });
     if (over) return finish(row, 'skipped', over);
   }

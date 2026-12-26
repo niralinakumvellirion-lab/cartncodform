@@ -43,6 +43,8 @@ const auto = require('./services/automaticMessages');
 const { isWayOn } = require('./utils/signalChannels');
 const { KEYS: AUTOMATIC } = require('./utils/automationEvents');
 const { isOrderUpdate } = require('./utils/orderUpdates');
+const { isOfferMessage, isOrderNews } = require('./utils/orderOffers');
+const orderOffers = require('./services/orderOffers');
 const { checkUnopenedThreshold, updateDeliveredRate } = require('./services/pushHygiene');
 const { computeWeights } = require('./services/weightsService');
 const { isQuietNow } = require('./utils/timezone');
@@ -220,6 +222,7 @@ app.use('/apps/cartncodform/sticky-cart', require('./routes/stickyCartProxy'));
 app.use('/apps/cartncodform/reels', require('./routes/reelsProxy'));
 app.use('/apps/cartncodform/pincode-checker', require('./routes/pincodeCheckerProxy'));
 app.use('/apps/cartncodform/track', require('./routes/orderTrackingProxy'));
+app.use('/apps/cartncodform/offer', require('./routes/orderOfferProxy')); // Phase 186: "Use my offer"
 app.use('/apps/cartncodform', proxyRouter);
 app.use('/api/size-finder', require('./routes/sizeFinder'));
 app.use('/api/restock', require('./routes/restock'));
@@ -271,13 +274,19 @@ async function recordProfileMessage(job) {
   });
 }
 
+/** The words of a due message: an offer has its own (phase 186), all others are one set per message. */
+const wordsOf = (job, jobStore, way) => (isOfferMessage(job.signalType)
+  ? orderOffers.wordsFor(job, way)
+  : auto.wordsFor(jobStore, job.signalType || 'cart_abandon', way));
+
 /** Phase 158 — an automatic email that is not about a cart. Same result shape as sendAbandonedCartEmail. */
 async function sendPlainSignalEmail(to, subject, body, job) {
   const cart = isCartSignal(job.signalType);
-  const news = isOrderUpdate(job.signalType) && job.payload && job.payload.url; // phase 185: the order's tracking page
+  const offer = isOfferMessage(job.signalType); // phase 186
+  const news = (offer || isOrderUpdate(job.signalType)) && job.payload && job.payload.url; // phase 185: the order's tracking page
   const page = news || `https://${job.shopDomain}/${cart ? 'cart' : ''}`;
   const url = `${page}${page.includes('?') ? '&' : '?'}ccf_src=email&ccf_job=${job._id}`;
-  const label = news ? 'Track your order' : cart ? 'Open your cart' : undefined;
+  const label = offer && page.includes('/cartncodform/offer') ? 'Use my offer' : news ? 'Track your order' : cart ? 'Open your cart' : undefined;
   const r = await sendMarketingEmail(
     to, subject || fallbackCopy(job.signalType, 'email').subject, plainEmailHtml(body, url, label), job.shopDomain, job.profileId || null,
     ...(news ? [{ about: 'order' }] : [])
@@ -315,7 +324,7 @@ async function alsoByEmail(job, store, jobStore) {
   if (!news) {
     const profile = await Profile.findById(profileId).select('messages').lean();
     const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
-    if (((profile && profile.messages) || []).some((m) => m.channel === 'email' && m.sentAt && new Date(m.sentAt) > dayAgo && !isOrderUpdate(m.type))) return;
+    if (((profile && profile.messages) || []).some((m) => m.channel === 'email' && m.sentAt && new Date(m.sentAt) > dayAgo && !isOrderNews(m.type))) return;
   }
   if ((!news || auto.capsOf(store).countOrderUpdates) && await auto.overLimit({ shopDomain, store, profileId, cartToken, customerId })) return;
 
@@ -507,6 +516,7 @@ async function processScheduledJobs() {
           { _id: job._id, status: 'pending' },
           { status: 'skipped', error: blocked }
         );
+        await orderOffers.notSent(job);
         console.log(`[automation] Job ${job._id} skipped — ${blocked}`);
         continue;
       }
@@ -563,7 +573,7 @@ async function processScheduledJobs() {
           // Only brain-scheduled jobs (job.profileId set) get AI copy.
           // Legacy rule-scheduled jobs (profileId unset) keep their frozen payload.
           if (job.profileId) {
-            const copy = await auto.wordsFor(jobStore, job.signalType || 'cart_abandon', 'push');
+            const copy = await wordsOf(job, jobStore, 'push');
             payload.title = copy.title || payload.title;
             payload.body = copy.body || payload.body;
             // Birthday: append code to body
@@ -645,6 +655,7 @@ async function processScheduledJobs() {
           if (result.noDevice) {
             // Phase 158: no device left to send to. Push is now off for this shopper, so it does not fail again.
             await ScheduledJob.findByIdAndUpdate(job._id, { status: 'skipped', error: 'no_live_device' });
+            await orderOffers.notSent(job);
             console.log(`[automation] Job ${job._id} skipped — no live device`);
           } else if (!result.success || result.sent === 0) {
             await ScheduledJob.findByIdAndUpdate(job._id, {
@@ -768,13 +779,14 @@ async function processScheduledJobs() {
           const { skip, customer, hasCart } = await resolveJobEmail(job);
           if (skip) {
             await ScheduledJob.findByIdAndUpdate(job._id, { status: 'skipped', error: skip });
+            await orderOffers.notSent(job);
             console.log(`[automation] Job ${job._id} skipped — ${skip}`);
           } else {
             // Only brain-scheduled jobs (job.profileId set) get AI copy.
             // Legacy rule-scheduled jobs (profileId unset) keep their frozen payload.
             let copy = {};
             if (job.profileId) {
-              copy = await auto.wordsFor(jobStore, job.signalType || 'cart_abandon', 'email');
+              copy = await wordsOf(job, jobStore, 'email');
               await ScheduledJob.findByIdAndUpdate(job._id, {
                 $set: {
                   'payload.subject': copy.subject || payload.subject || '',
@@ -1228,6 +1240,12 @@ async function runPollerTick() {
     await require('./services/shippingUpdates').processShipments();
   } catch (err) {
     console.error('[shipping] poller tick error:', err.message);
+  }
+  try {
+    // Phase 186: offers after an order: open what is due, remind, say "ends tomorrow", tidy up.
+    await orderOffers.processOffers();
+  } catch (err) {
+    console.error('[offers] poller tick error:', err.message);
   }
   try {
     // WhatsApp order confirmations and cart reminders (phase W3) from the seller's own number.

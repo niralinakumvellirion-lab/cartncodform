@@ -4,7 +4,7 @@ const SignalConfig = require('../models/SignalConfig');
 const ScheduledJob = require('../models/ScheduledJob');
 const Store = require('../models/Store');
 const { waysOn } = require('../utils/signalChannels');
-const { isOrderUpdate } = require('../utils/orderUpdates');
+const { isOrderNews } = require('../utils/orderOffers');
 const {
   DEFAULT_TZ, resolveTz, zonedParts, zonedTimeToUtc, resolveQuietWindow, isQuietHour,
 } = require('../utils/timezone');
@@ -201,7 +201,7 @@ async function runBrainForProfile(profileId, shopDomain, cfg = null) {
   const now = Date.now();
   // Phase 185: news about an order on its way is not a reminder, unless the seller counts it as one.
   const msgs = (Array.isArray(profile.messages) ? profile.messages : [])
-    .filter((m) => caps.countOrderUpdates === true || !isOrderUpdate(m.type));
+    .filter((m) => caps.countOrderUpdates === true || !isOrderNews(m.type));
   const sentSince = (ms) =>
     msgs.filter((m) => m.sentAt && now - new Date(m.sentAt).getTime() < ms);
 

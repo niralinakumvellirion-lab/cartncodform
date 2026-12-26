@@ -1,7 +1,7 @@
 const CustomerPushSubscription = require('../models/CustomerPushSubscription');
 const Profile = require('../models/Profile');
 const Store = require('../models/Store');
-const { isOrderUpdate } = require('../utils/orderUpdates');
+const { isOrderNews } = require('../utils/orderOffers');
 
 /**
  * Layer 5 support — push channel hygiene (Phase F).
@@ -109,7 +109,7 @@ async function checkUnopenedThreshold(profileId, shopDomain) {
   let clickedCount = 0;
   let oldestSentAt = null;
   for (const m of Array.isArray(profile.messages) ? profile.messages : []) {
-    if (m.channel !== 'push' || isOrderUpdate(m.type)) continue; // order news is often just read (phase 185)
+    if (m.channel !== 'push' || isOrderNews(m.type)) continue; // order news is often just read (phase 185)
     if (m.outcome === 'clicked' || m.outcome === 'converted') {
       clickedCount += 1;
     } else if (m.outcome === 'sent') {

@@ -168,8 +168,8 @@ describe('the OTP template', () => {
         { type: 'buttons', buttons: [{ type: 'otp', otp_type: 'copy_code', text: 'Copy code' }] },
       ],
     });
-    expect(Object.keys(T.TEMPLATES)).toEqual(['order_confirmation', 'abandoned_cart', 'order_shipped', 'order_arriving', 'order_delivered']);
-    expect(Object.keys(T.ALL_TEMPLATES)).toEqual(['order_confirmation', 'abandoned_cart', 'order_shipped', 'order_arriving', 'order_delivered', 'order_confirmation_image', 'abandoned_cart_image', 'cod_otp']); // W7, 182: with photo
+    expect(Object.keys(T.TEMPLATES)).toEqual(['order_confirmation', 'abandoned_cart', 'order_shipped', 'order_arriving', 'order_delivered', 'offer_open', 'offer_reminder', 'offer_last']);
+    expect(Object.keys(T.ALL_TEMPLATES)).toEqual(['order_confirmation', 'abandoned_cart', 'order_shipped', 'order_arriving', 'order_delivered', 'offer_open', 'offer_reminder', 'offer_last', 'order_confirmation_image', 'abandoned_cart_image', 'cod_otp']); // W7, 182: with photo
     // The other templates keep their own create body.
     expect(T.createBody(T.TEMPLATES.order_confirmation).category).toBe('UTILITY');
   });

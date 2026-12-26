@@ -15,6 +15,7 @@ const FOOTER = 'Reply STOP to unsubscribe';
 const TRACK = { text: 'Track order', url: `${LINK_BASE}/track/` };
 const ITEM = { text: 'View product', url: `${LINK_BASE}/item/` };
 const ORDER_BUTTONS = [TRACK, ITEM];
+const USE_OFFER = { text: 'Use my offer', url: `${LINK_BASE}/offer/` }; // phase 186
 // The picture Meta reviews with every photo template (backend/assets/whatsapp).
 const HEADER_EXAMPLE = { file: 'cart-image-example.jpg', type: 'image/jpeg' };
 
@@ -26,6 +27,13 @@ const shippingTemplate = (key, setting, picture, button, body, fields, example) 
   key, setting, name: `srb_${key}_v1`, language: 'en', category: 'UTILITY', header: 'IMAGE', body, fields, example,
   buttons: [button], imageKey: key, headerExample: HEADER_EXAMPLE, fallbackImage: `${PUBLIC_URL}/wa/${picture}.jpg`, // backend/public/wa
 });
+
+/** Phase 186: an offer after an order (services/orderOffers). Selling, so Meta counts it as marketing. */
+const offerTemplate = (key, body, fields) => ({
+  ...shippingTemplate(key, 'offers', 'order-offer', USE_OFFER, body, fields, fields.map((k) => OFFER_EXAMPLE[k])),
+  category: 'MARKETING', offer: true, // three templates behind one switch, which offersPage turns on with the first offer
+});
+const OFFER_EXAMPLE = { customer_name: 'Priya', offer: '₹200 off your next order', code: 'PRIYA200-K7QD', last_day: '7 January' };
 
 const TEMPLATES = {
   order_confirmation: {
@@ -71,6 +79,21 @@ const TEMPLATES = {
     'Hi {{1}}, your order has arrived ✅\n\n*{{2}}*\nOrder: {{3}}\n\nWe hope you love it. If anything is wrong, {{4}} is happy to help.',
     ['customer_name', 'items', 'order_number', 'store_name'],
     ['Priya', 'Blue Cotton Kurta', '#1001', 'Demo Store']
+  ),
+  offer_open: offerTemplate(
+    'offer_open',
+    'Hi {{1}}, your order has arrived 🎁\n\nHere is {{2}}, as promised.\n\n*{{3}}*\nUse it by {{4}}, just tap below.',
+    ['customer_name', 'offer', 'code', 'last_day']
+  ),
+  offer_reminder: offerTemplate(
+    'offer_reminder',
+    'Hi {{1}}, a quick reminder: {{2}} is still yours.\n\n*{{3}}*\nUse it by {{4}}, just tap below.',
+    ['customer_name', 'offer', 'code', 'last_day']
+  ),
+  offer_last: offerTemplate(
+    'offer_last',
+    'Hi {{1}}, your offer ends tomorrow.\n\n{{2}} with the code\n*{{3}}*\n\nTap below to use it.',
+    ['customer_name', 'offer', 'code']
   ),
 };
 
@@ -411,6 +434,9 @@ const FIELDS = {
   items: { label: 'Items', example: 'Blue Cotton Kurta' },
   cart_link: { label: 'Cart link', example: 'https://demo-store.myshopify.com/cart' },
   arriving: { label: 'Arrival date', example: 'Monday, 28 December' }, // phase 185
+  offer: { label: 'Offer', example: '₹200 off your next order' }, // phase 186, ready-made messages only
+  code: { label: 'Code', example: 'PRIYA200-K7QD' },
+  last_day: { label: 'Last day', example: '7 January' },
 };
 // The fields a seller may put in each message, in the order the editor offers them.
 const CUSTOM_FIELDS = {

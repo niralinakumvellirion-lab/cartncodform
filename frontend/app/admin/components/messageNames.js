@@ -16,4 +16,11 @@ export const MESSAGE_NAMES = {
   order_shipped: 'Shipped',
   order_arriving: 'Out for delivery',
   order_delivered: 'Delivered',
+  // backend/utils/orderOffers.js
+  offer_placed: 'Offer, order placed',
+  offer_shipped: 'Offer, shipped',
+  offer_arriving: 'Offer, out for delivery',
+  offer_delivered: 'Offer, delivered',
+  offer_reminder: 'Offer, reminder',
+  offer_last: 'Offer, ends tomorrow',
 };

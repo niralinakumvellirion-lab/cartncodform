@@ -184,7 +184,31 @@ describe('COD form page', () => {
     const boot = JSON.parse(/var BOOT = (\{.*?\});\n/s.exec(html)[1]);
     expect(boot.currency).toBe('USD');
     expect(html).not.toContain("'\\u20b9' +");
-    expect(html).toContain("localStorage.getItem('ccf_claimed_discount')");
+    expect(html).toContain("'ccf_claimed_discount'");
+  });
+
+  it('phase 186: the offer from an earlier order counts, also an amount off, only on its product, and only when it saves more', async () => {
+    const { JSDOM } = require('jsdom');
+    const html = await (await fetch(`${base}/apps/cartncodform/cod-form?${new URLSearchParams({ shop: SHOP, signature: 'valid', productName: 'Choli', productId: '55', price: '1000', quantity: '1' })}`)).text();
+    const exp = Date.now() + 1000000;
+    const total = (offer, popup) => {
+      const dom = new JSDOM(html, {
+        runScripts: 'dangerously', url: 'https://store.example/apps/cartncodform/cod-form',
+        beforeParse(w) {
+          w.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+          if (offer) w.localStorage.setItem('ccf_order_offer', JSON.stringify({ exp, ...offer }));
+          if (popup) w.localStorage.setItem('ccf_claimed_discount', JSON.stringify({ exp, ...popup }));
+        },
+      });
+      const text = dom.window.document.body.textContent;
+      dom.window.close();
+      return [/800\.00/.test(text), /900\.00/.test(text), /200(\.00)? off/.test(text)];
+    };
+    expect(total({ code: 'PRIYA200-K7QD', amt: 200, pid: '55' })).toEqual([true, false, true]);
+    expect(total({ code: 'PRIYA200-K7QD', amt: 200, pid: '56' })).toEqual([false, false, false]);
+    expect(total({ code: 'PRIYA200-K7QD', amt: 200 }, { code: 'POPUP10', pct: 10 })).toEqual([true, false, true]);
+    expect(total({ code: 'PRIYA50-K7QD', amt: 50 }, { code: 'POPUP10', pct: 10 })).toEqual([false, true, false]);
+    expect(total({ code: 'PRIYA200-K7QD', amt: 200, exp: 1 })).toEqual([false, false, false]);
   });
 
   it('embed=1 (inside the popup): no page background or outer card; checkout opens in the whole window', async () => {

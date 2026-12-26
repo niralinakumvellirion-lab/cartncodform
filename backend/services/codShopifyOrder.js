@@ -305,7 +305,7 @@ async function finishEdit(order, o, now, currency) {
   try {
     const total = o.totalPriceSet && o.totalPriceSet.shopMoney ? o.totalPriceSet.shopMoney.amount : null;
     const advance = Number(order.advance && order.advance.amount) || 0;
-    await require('./whatsappAutomation').queueOrderConfirmation(order.shopDomain, {
+    const sold = {
       id: String(o.legacyResourceId || (order.shopify && order.shopify.orderNumber) || ''),
       name: String(o.name || ''),
       phone: order.phone,
@@ -315,7 +315,10 @@ async function finishEdit(order, o, now, currency) {
       // Phase 182: what the message shows and links to.
       line_items: [{ title: order.productName, product_id: digits(order.productId) || null }],
       cod_payment: { paid: advance, due: Math.max(0, round2(codTotal(order) - advance)) },
-    });
+      tags: 'cartncodform', // isCodFormOrder
+    };
+    await require('./whatsappAutomation').queueOrderConfirmation(order.shopDomain, sold);
+    await require('./orderOffers').start(order.shopDomain, sold, now); // phase 186
   } catch (_) { /* never stops the order */ }
   return result;
 }

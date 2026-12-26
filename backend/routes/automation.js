@@ -5,6 +5,7 @@ const { requireAuth, requireStoreOwner } =
 const AutomationConfig = require('../models/AutomationConfig');
 const { loadEvents, saveEvents, cleanRows } = require('../utils/automationEvents');
 const automationPage = require('../services/automationPage');
+const offersPage = require('../services/offersPage');
 
 // GET /api/automation/:shopDomain
 router.get('/:shopDomain', requireAuth, requireStoreOwner,
@@ -71,6 +72,16 @@ router.get('/:shopDomain/messages/:id', requireAuth, requireStoreOwner, answer(a
   return message && { message };
 }, 'message'));
 router.patch('/:shopDomain/messages/:id', requireAuth, requireStoreOwner, answer((req) => automationPage.saveMessage(req.store, req.params.id, req.body), 'message'));
+
+// Phase 186, offers after an order (services/offersPage.js).
+// GET   /:shopDomain/offers?month=now|last    { offers, ideas, days, currency }
+// POST  /:shopDomain/offers                   a new offer -> { offer }
+// POST  /:shopDomain/offers/test              { offer, step }: that email to the store's own address
+// PATCH /:shopDomain/offers/:id               { enabled } or the whole offer -> { offer }
+router.get('/:shopDomain/offers', requireAuth, requireStoreOwner, answer((req) => offersPage.list(req.store, { month: req.query.month }), 'offers'));
+router.post('/:shopDomain/offers/test', requireAuth, requireStoreOwner, answer((req) => offersPage.test(req.store, req.body), 'offer test'));
+router.post('/:shopDomain/offers', requireAuth, requireStoreOwner, answer((req) => offersPage.save(req.store, null, req.body), 'offers'));
+router.patch('/:shopDomain/offers/:id', requireAuth, requireStoreOwner, answer((req) => offersPage.save(req.store, req.params.id, req.body), 'offer'));
 
 // PATCH /api/automation/:shopDomain
 router.patch('/:shopDomain', requireAuth, requireStoreOwner,

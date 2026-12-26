@@ -14,9 +14,11 @@ import { LIST } from '../components/navStyles';
 import useEmbedSetup from '../components/useEmbedSetup';
 import { useWhatsAppConnect } from '../lib/useWhatsAppConnect';
 import { WAYS, WHATSAPP_WAIT, chartOf, fill, firstRow, firstWay, iconOf, inTab, laterText, samplesFor, sells, sumOf, tabsOf, waysOf } from './model';
+import { OfferDesk, OfferList, OfferSheet, OfferSide, sheetName } from './Offers';
 import { Chart, Choice, Fields, Icon, Limits, Phone, Switch, Timing } from './parts';
 import { AUTO_CSS } from './styles';
 import useAutomation from './useAutomation';
+import useOffers from './useOffers';
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 const PAGE = '/admin/automation';
@@ -49,7 +51,8 @@ function useProduct(shop) {
 
 /**
  * Automation (phase 184): every automatic message, by event or by platform, with the message itself on a phone.
- * Drawing approved by the user 2026-12-26; words and sums in model.js, data in useAutomation.js.
+ * Drawing approved by the user 2026-12-26; words and sums in model.js, data in useAutomation.js. The Offers tab
+ * (phase 186) is in Offers.jsx; while it is open the last message stays picked behind it.
  */
 export default function AutomationScreen({ shop }) {
   const size = useSize();
@@ -74,6 +77,8 @@ export default function AutomationScreen({ shop }) {
   const linked = !!page && page.whatsapp.connected;
   const rows = useMemo(() => inTab(messages, by, tab), [messages, by, tab]);
   const m = messages.find((x) => x.id === row) || rows[0];
+  const offering = by === 'event' && tab === 'offer';
+  const of = useOffers(shop, { active: offering, month, linked, onError: setError });
   const way = m && m.ways[view.way] ? view.way : m && firstWay(m);
 
   // ?event=cart_abandon opens that message.
@@ -109,9 +114,9 @@ export default function AutomationScreen({ shop }) {
   // Changed words that are not saved: ask before leaving them, also when a link on the page is pressed.
   const now = m && m.ways[way];
   const kept = now ? { title: now.title, body: way === 'whatsapp' && now.latest ? now.latest : now.body } : null;
-  const changed = !!draft && !!kept && (draft.title !== kept.title || draft.body !== kept.body);
+  const changed = offering ? of.changed : !!draft && !!kept && (draft.title !== kept.title || draft.body !== kept.body);
   const guard = (go) => () => (changed ? setLeaving(() => go) : go());
-  const stopEditing = () => { setDraft(null); setRefused(''); setLeaving(null); };
+  const stopEditing = () => { setDraft(null); setRefused(''); setLeaving(null); of.reset(); };
   useEffect(() => {
     if (!changed) return undefined;
     const onLink = (e) => {
@@ -130,7 +135,7 @@ export default function AutomationScreen({ shop }) {
   const closeSheet = guard(() => { stopEditing(); setSheet(false); });
   const closeRef = useRef(closeSheet);
   closeRef.current = closeSheet;
-  const shown = phone && sheet;
+  const shown = phone && (offering ? !!of.make : sheet);
   const box = useRef(null);
   useEffect(() => {
     if (!shown) return undefined;
@@ -176,6 +181,7 @@ export default function AutomationScreen({ shop }) {
   const openRow = (x, more = {}) => guard(() => { stopEditing(); setView((v) => ({ ...v, row: x.id, way: byEvent ? firstWay(x) : tab, ...more })); });
   const openTab = (next, id) => guard(() => {
     stopEditing();
+    if (id === 'offer') { setView((v) => ({ ...v, by: next, tab: id })); return; }
     const first = firstRow(inTab(messages, next, id), next, id);
     if (first) setView({ by: next, tab: id, row: first.id, way: next === 'event' ? firstWay(first) : id });
   });
@@ -285,25 +291,27 @@ export default function AutomationScreen({ shop }) {
     </ul>
   );
 
-  const same = !changed || !draft.body.trim() || (way !== 'whatsapp' && !draft.title.trim());
+  const same = !editing || !changed || !draft.body.trim() || (way !== 'whatsapp' && !draft.title.trim());
   const fields = editing ? (
     <>
       <Fields m={m} way={way} draft={draft} fields={now.fields} onChange={(d) => { setDraft(d); setRefused(''); }} />
       {refused ? <p className="er" role="alert">{refused}</p> : null}
     </>
   ) : null;
-  const foot = (cls) => (leaving ? (
-    <div className={`${cls} is-q`}>
+  const ask = leaving ? (
+    <>
       <p>Leave without saving?</p>
       <button type="button" className="bt is-l" onClick={() => { const go = leaving; stopEditing(); go(); }}>Leave</button>
       <button type="button" className="bt" onClick={() => setLeaving(null)}>Stay</button>
-    </div>
-  ) : (
+    </>
+  ) : null;
+  const foot = (cls) => (ask ? <div className={`${cls} is-q`}>{ask}</div> : (
     <div className={cls}>
       <button type="button" className="bt is-l" onClick={stopEditing}>Cancel</button>
       <button type="button" className="bt" disabled={same || saving} onClick={save}>Save</button>
     </div>
   ));
+  const x = { of, page, messages, nums, product, money, size, phone, isNew, linked, connect, link, guard, ask };
 
   // The one thing to do next, most important first.
   const problem = error || connect.err;
@@ -316,6 +324,8 @@ export default function AutomationScreen({ shop }) {
   ) : askLink ? (
     <div className="nx"><Icon name="wa" /><p><b>Notifications and emails are on.</b> <span>Connect WhatsApp to send there too.</span></p>
       <button type="button" className="bt" disabled={connect.busy} onClick={link}>Connect</button></div>
+  ) : offering && of.data && of.data.whatsapp.checking ? (
+    <div className="nx"><Icon name="wa" /><p><b>Meta is checking your offer messages.</b> <span>Until then they go out as notifications or emails.</span></p></div>
   ) : waiting ? (
     <div className="nx"><Icon name="wa" /><p><b>WhatsApp is connected.</b> <span>Meta checks the messages first, up to 24 hours.</span></p></div>
   ) : null;
@@ -336,6 +346,10 @@ export default function AutomationScreen({ shop }) {
     </div>
   );
 
+  const wait = of.failed
+    ? <div className="nx is-bad" role="alert"><Icon name="price" /><p>{of.failed}</p><button type="button" className="bt" onClick={of.load}>Try again</button></div>
+    : <div className="of-w" role="status" aria-label="Loading your offers"><div className="wr" /><div className="wr" /><div className="wr" /></div>;
+
   if (phone) {
     return (
       <>
@@ -343,20 +357,22 @@ export default function AutomationScreen({ shop }) {
           <>
             <div className="au-top">{title}{all}</div>
             {next}{seg}
-            <div className="wk">{tabRow}<div className="pl" data-tour="auto">{list}</div></div>
+            <div className="wk">{tabRow}<div className="pl" data-tour="auto">{!offering ? list : of.data ? <OfferList x={x} /> : wait}</div></div>
             {limits}
           </>
         )}
         {shown ? (
           <div className={`au is-ph ${landingFont.className} ${displayFont.variable}${isNew ? ' is-new' : ''}`} style={{ '--body': landingFont.style && landingFont.style.fontFamily, minHeight: 0 }}>
             <div className="sh-b" onClick={closeSheet} />
-            <section className="sh-s" role="dialog" aria-modal="true" aria-label={m.name} tabIndex={-1} ref={box} style={{ outline: 0 }}>
-              <div className="sh-h"><h2>{m.name}{editing ? <small>{WAYS[way].name}</small> : null}</h2><button type="button" aria-label="Close" onClick={closeSheet}><Icon name="close" /></button></div>
+            <section className="sh-s" role="dialog" aria-modal="true" aria-label={offering ? sheetName(x) : m.name} tabIndex={-1} ref={box} style={{ outline: 0 }}>
+              <div className="sh-h"><h2>{offering ? sheetName(x) : m.name}{editing ? <small>{WAYS[way].name}</small> : null}</h2><button type="button" aria-label="Close" onClick={closeSheet}><Icon name="close" /></button></div>
+              {offering ? <OfferSheet x={x} /> : (
               <div className="sh-c">
                 <div className={`dk is-${way}`}>{preview}</div>
                 {editing ? <div className="fd">{fields}</div> : <>{places}{stats}{lines(isNew && m.timing ? 'Timing' : `When ${m.says}`)}</>}
               </div>
-              {editing ? foot('sh-f') : m.setup || joinFirst || written ? <div className="sh-f is-r">{m.setup ? <Link className="bt" href={adminHref(m.setup)}>Set up</Link>
+              )}
+              {offering ? null : editing ? foot('sh-f') : m.setup || joinFirst || written ? <div className="sh-f is-r">{m.setup ? <Link className="bt" href={adminHref(m.setup)}>Set up</Link>
                 : joinFirst ? <button type="button" className="bt" disabled={connect.busy} onClick={link}>Connect WhatsApp</button>
                   : <button type="button" className="bt" onClick={edit}>Edit message</button>}</div> : null}
             </section>
@@ -379,7 +395,7 @@ export default function AutomationScreen({ shop }) {
         {tabRow}
         <div className="wk-b">
           <div className="wk-l">
-            {editing ? <div className="fd"><h2>{m.name}<small>{WAYS[way].name}</small></h2>{fields}{foot('ft')}</div> : (
+            {offering ? (of.data ? <OfferDesk x={x} /> : wait) : editing ? <div className="fd"><h2>{m.name}<small>{WAYS[way].name}</small></h2>{fields}{foot('ft')}</div> : (
               <>
                 {isNew ? <div className="hd"><span>Message</span><span>Goes out when</span></div>
                   : <div className="hd"><span>Message</span><span>Sent</span><span>Tapped</span><span>Orders</span><span>Earned</span></div>}
@@ -388,7 +404,8 @@ export default function AutomationScreen({ shop }) {
               </>
             )}
           </div>
-          <div className="dk" data-tour="auto"><div className="dl">{places}{stats}</div>{preview}{main}</div>
+          {offering ? (of.data ? <OfferSide x={x} /> : <div className="dk" />)
+            : <div className="dk" data-tour="auto"><div className="dl">{places}{stats}</div>{preview}{main}</div>}
         </div>
       </div>
     </>

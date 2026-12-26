@@ -62,7 +62,7 @@ describe('a new store', () => {
     const p = await page();
     expect(p).toMatchObject({ enabled: true, isNew: true, month: 'now', dayCount: 26, days: [], whatsapp: { connected: false } });
     expect(p.store).toEqual({ name: 'Jaipur Threads', logoUrl: null });
-    expect(p.limits).toEqual({ perDay: 2, quiet: { start: 22, end: 8 }, orderUpdates: 'always' });
+    expect(p.limits).toEqual({ perDay: 2, offers: 1, quiet: { start: 22, end: 8 }, orderUpdates: 'always' });
     expect(p.messages.map((m) => m.id)).toEqual([
       'browse_abandon', 'high_intent', 'price_hesitation', 'email_capture', 'cart_abandon', 'checkout_abandon', 'order_placed',
       'order_shipped', 'order_arriving', 'order_delivered',
@@ -227,7 +227,9 @@ describe('words', () => {
 describe('the page itself', () => {
   test('limits and the main switch', async () => {
     expect(await P.savePage(store, { enabled: false, perDay: 1, quiet: { start: 0, end: 0 }, orderUpdates: 'count' }))
-      .toEqual({ status: 200, enabled: false, limits: { perDay: 1, quiet: { start: 0, end: 0 }, orderUpdates: 'count' } });
+      .toEqual({ status: 200, enabled: false, limits: { perDay: 1, offers: 1, quiet: { start: 0, end: 0 }, orderUpdates: 'count' } });
+    expect((await P.savePage(store, { offers: 3 })).limits.offers).toBe(3);
+    expect((await P.savePage(store, { offers: 4 })).error).toContain('offers a week');
     const s = await Store.findOne({ shopDomain: SHOP }).lean();
     expect(s.caps).toMatchObject({ perDay: 1, perWeek: 5, countOrderUpdates: true });
   });

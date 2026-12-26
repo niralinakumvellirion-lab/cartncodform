@@ -10,13 +10,15 @@ export const WAYS = {
 export const ORDER = ['whatsapp', 'push', 'email'];
 
 export const GROUPS = [['look', 'Just looking', 'look'], ['cart', 'Left the cart', 'cart'], ['done', 'After they order', 'done'], ['back', 'Bring them back', 'back']];
+// Phase 186: offers after an order have a tab of their own (Offers.jsx).
+export const OFFERS = ['offer', 'Offers', 'gift'];
 
 // The icon of each message, and whether it carries the product's photo.
 const LOOKS = {
   browse_abandon: ['look', true], high_intent: ['again', true], price_hesitation: ['price', true], email_capture: ['mail', false],
   cart_abandon: ['cart', true], checkout_abandon: ['checkout', true], order_placed: ['done', true],
   order_shipped: ['truck', true], order_arriving: ['near', true], order_delivered: ['home', true], cod_to_prepaid: ['cod', false],
-  post_purchase_d3: ['days', false], price_drop: ['drop', true], back_in_stock: ['stock', true], lapsing: ['clock', false], winback: ['moon', false],
+  post_purchase_d3: ['days', false], price_drop: ['drop', true], back_in_stock: ['stock', true], lapsing: ['clock', false], winback: ['moon', false], offer: ['gift', true],
 };
 export const iconOf = (m) => (LOOKS[m.id] || ['push'])[0];
 export const hasPhoto = (m) => !!(LOOKS[m.id] || [])[1];
@@ -45,7 +47,7 @@ export const withoutWhatsApp = (messages) => messages
   .filter((m) => Object.keys(m.ways).length);
 
 export const tabsOf = (by, whatsapp) => (by === 'event'
-  ? GROUPS.map(([id, name, icon]) => ({ id, name, icon, tone: `c-${id}` }))
+  ? [...GROUPS, OFFERS].map(([id, name, icon]) => ({ id, name, icon, tone: `c-${id}` }))
   : ORDER.filter((w) => whatsapp || w !== 'whatsapp').map((w) => ({ id: w, name: WAYS[w].many, icon: WAYS[w].icon, tone: WAYS[w].tone })));
 export const inTab = (messages, by, tab) => messages.filter((m) => (by === 'event' ? m.group === tab : m.ways[tab]));
 
@@ -72,7 +74,7 @@ export function quietChoices(q) {
   if (!list.some(([v]) => v === quietKey(q))) list.unshift([quietKey(q), `${hour(q.start)} to ${hour(q.end)}`]);
   return list;
 }
-export const perDayChoices = (n) => [...new Set([1, 2, 3, n])].sort((a, b) => a - b).map((v) => [String(v), `${v} a day`]);
+export const perChoices = (n, what) => [...new Set([1, 2, 3, n])].sort((a, b) => a - b).map((v) => [String(v), `${v} a ${what}`]);
 
 /** {Customer name} -> Priya. A name we have no sample for stays as it is. */
 export function fill(text, samples) {
@@ -143,6 +145,10 @@ const PATHS = {
   more: 'M12 5h.01M12 12h.01M12 19h.01',
   bin: 'M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13',
   close: 'M6 6l12 12M18 6L6 18',
+  gift: 'M4 11h16v9.500H4zM3 7h18v4H3zM12 7v13.500M12 7C10 3.500 6.500 3.500 7 6c.2 1 2.500 1 5 1zM12 7c2-3.500 5.500-3.500 5-1-.2 1-2.500 1-5 1z',
+  sand: 'M6.500 3.500h11M6.500 20.500h11M8 3.500c0 5 8 6 8 10.500 0 3-1 5-1 6.500M16 3.500c0 5-8 6-8 10.500 0 3 1 5 1 6.500',
+  lock: 'M5.500 11h13v9.500h-13zM8.500 11V7.500a3.500 3.500 0 017 0V11',
+  next: 'M9 5.500l6.500 6.500L9 18.500',
 };
 const FILLED = { wa: 'M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.03-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.21 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.42.25-.7.25-1.29.17-1.42-.07-.12-.27-.2-.57-.35zM12.05 21.5h-.01a9.4 9.4 0 01-4.79-1.31l-.34-.2-3.56.93.95-3.47-.22-.36a9.4 9.4 0 01-1.44-5.01c0-5.19 4.23-9.42 9.43-9.42 2.52 0 4.88.98 6.66 2.76a9.36 9.36 0 012.76 6.67c0 5.2-4.23 9.42-9.43 9.42zm8.02-17.44A11.27 11.27 0 0012.05.75C5.8.75.72 5.83.72 12.08c0 2 .52 3.95 1.52 5.66L.62 23.25l5.64-1.48a11.3 11.3 0 005.79 1.47h.01c6.25 0 11.33-5.08 11.33-11.33 0-3.03-1.18-5.87-3.32-8.01z' };
 export const iconPath = (name) => (FILLED[name] ? { d: FILLED[name], filled: true } : { d: PATHS[name] || PATHS.push, filled: false });

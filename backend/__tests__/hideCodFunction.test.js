@@ -45,6 +45,15 @@ describe('hide-cod-advance function', () => {
     expect(run(input({ lines: [{ merchandise: { __typename: 'CustomProduct', title: 'Gift wrap' } }] }))).toEqual({ operations: [] });
   });
 
+  it('phase 186, an offer for the next order paid online: hides it too, but never the only way to pay', () => {
+    const cart = { advanceAttr: null, lines: [productLine], discountApplications: [{ payOnline: null }, { payOnline: { value: 'true' } }] };
+    expect(hidden(run(input(cart)))).toEqual([COD.id]);
+    expect(run(input(cart, [COD]))).toEqual({ operations: [] });
+    expect(run(input({ ...cart, discountApplications: [{ payOnline: { value: 'false' } }, {}] }))).toEqual({ operations: [] });
+    expect(query).toContain('metafield(namespace: "cartncodform", key: "pay-online")');
+    expect(require('../services/orderOffers').PAY_ONLINE).toEqual({ namespace: 'cartncodform', key: 'pay-online' });
+  });
+
   it.each([
     ['Cash on Delivery (COD)'], ['Cash on delivery'], ['COD'], ['Pay by COD'], ['cash  on  delivery'],
   ])('hides "%s"', (name) => {
