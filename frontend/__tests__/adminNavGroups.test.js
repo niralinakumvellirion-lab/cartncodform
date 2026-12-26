@@ -88,7 +88,7 @@ test('Phase 116d: gallery thumbs centre the button words and each border frame h
 test('Phase 184: the open group is a list beside the sidebar, with room for it, and a menu where there is none', () => {
   const src = (p) => fs.readFileSync(path.join(ADMIN, p), 'utf8');
   expect(src('layout.js')).toMatch(/<div className=\{`ad-b [^`]+`\}>\{children\}<\/div>/);
-  expect(src('components/navStyles.js')).toContain('.pg~.ad-b{padding-left:160px}');
+  expect(src('components/navStyles.js')).toMatch(/\.pg~\.ad-b[^{]*\{padding-left:160px\}/);
   expect(src('components/navStyles.js')).toContain('.pg-m{display:none}');
   expect(src('components/AdminNav.jsx')).not.toContain('role="tablist"');
 });

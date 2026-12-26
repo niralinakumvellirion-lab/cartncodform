@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import InlineStyle from '../../components/InlineStyle';
+import { Button, Field, Icon, Option, Seg } from '../look';
 
 const MONTH_ABBR = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
@@ -16,8 +18,8 @@ function shortDateLabel(localDateTimeStr) {
 }
 
 /**
- * "Schedule multiple dates" control — shared by DashboardScreen.jsx's
- * festival editor (creating new items) and QueueScreen.jsx's edit modal
+ * "Send it on more dates": shared by the Dashboard's festival editor
+ * (creating new items) and the Queue's edit form
  * (adding dates to an existing item's group). See audits/
  * multi-date-festival-audit.txt design (a) and audits/queue-multi-date-
  * audit.txt for how each caller wires the result into its own save call.
@@ -35,14 +37,11 @@ function shortDateLabel(localDateTimeStr) {
  * (possibly empty — the caller is expected to block submission on an
  * empty array, same as the zero-date validation below shows inline).
  */
-export default function MultiDateScheduler({
-  firstDate, timezone, onDatesChange,
-  individualHint = 'The date above is the first notification. Add as many more as you need.',
-}) {
+export default function MultiDateScheduler({ firstDate, onDatesChange }) {
   const [multiDateMode, setMultiDateMode] = useState(false);
   const [multiDateSubMode, setMultiDateSubMode] = useState('individual'); // 'individual' | 'range'
   // Individual mode: firstDate is the first date; these are the rest.
-  const [extraDates, setExtraDates] = useState([]);
+  const [extraDates, setExtraDates] = useState(['']);
   // Range mode: date-only start/end, a shared time-of-day, and the
   // interval in days between occurrences.
   const [rangeStart, setRangeStart] = useState('');
@@ -88,132 +87,46 @@ export default function MultiDateScheduler({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [multiDateMode, multiDateSubMode, firstDate, JSON.stringify(extraDates), rangeStart, rangeEnd, rangeTime, rangeIntervalDays]);
 
+  const setExtra = (i, v) => setExtraDates((all) => all.map((d, n) => (n === i ? v : d)));
   return (
-    <div style={{ marginBottom: 20 }}>
-      <button
-        type="button"
-        onClick={() => setMultiDateMode(v => !v)}
-        style={{
-          background: 'none', border: 'none', padding: 0,
-          color: '#005BD3', fontSize: 12, fontWeight: 600,
-          cursor: 'pointer', textDecoration: 'underline',
-        }}
-      >
-        {multiDateMode ? '− Schedule a single date instead' : '+ Schedule multiple dates'}
-      </button>
-
-      {multiDateMode && (
-        <div style={{
-          marginTop: 12, padding: 12, borderRadius: 8,
-          border: '1px solid #e5e7eb', background: '#fafafa',
-        }}>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-            {[['individual', 'Individual dates'], ['range', 'Start / end / every N days']].map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setMultiDateSubMode(key)}
-                style={{
-                  borderRadius: 7, padding: '6px 12px', fontSize: 12, fontWeight: 600,
-                  cursor: 'pointer', border: 'none',
-                  background: multiDateSubMode === key ? '#303030' : '#fff',
-                  color: multiDateSubMode === key ? '#fff' : '#6b7280',
-                }}
-              >{label}</button>
-            ))}
-          </div>
-
+    <div className="md">
+      <InlineStyle css={CSS} />
+      <Option type="checkbox" checked={multiDateMode} onChange={(e) => setMultiDateMode(e.target.checked)}>Send it on more dates too</Option>
+      {multiDateMode ? (
+        <>
+          <Seg label="More dates" value={multiDateSubMode} list={[['individual', 'Pick the dates'], ['range', 'Every few days']]} onChange={setMultiDateSubMode} />
           {multiDateSubMode === 'individual' ? (
-            <div>
-              <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 8 }}>
-                {individualHint}
-              </div>
+            <div className="md-l">
               {extraDates.map((d, i) => (
-                <div key={i} style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
-                  <input
-                    type="datetime-local"
-                    value={d || ''}
-                    onChange={e => setExtraDates(prev => prev.map((v, vi) => vi === i ? e.target.value : v))}
-                    style={{ flex: 1, padding: '7px 10px', borderRadius: 7,
-                             border: '1px solid #e5e7eb', fontSize: 12, boxSizing: 'border-box' }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setExtraDates(prev => prev.filter((_, vi) => vi !== i))}
-                    style={{
-                      padding: '0 10px', borderRadius: 7, border: '1px solid #e5e7eb',
-                      background: '#fff', color: '#dc2626', fontSize: 12, cursor: 'pointer',
-                    }}
-                    aria-label="Remove date"
-                  >×</button>
+                <div key={i}>
+                  <input type="datetime-local" className="lo-i" aria-label={`Date ${i + 1}`} value={d || ''} onChange={(e) => setExtra(i, e.target.value)} />
+                  <button type="button" className="lo-xx" aria-label="Remove this date" onClick={() => setExtraDates((all) => all.filter((_, n) => n !== i))}><Icon name="close" /></button>
                 </div>
               ))}
-              <button
-                type="button"
-                onClick={() => setExtraDates(prev => [...prev, ''])}
-                style={{
-                  padding: '6px 12px', borderRadius: 7, border: '1px dashed #d1d5db',
-                  background: '#fff', color: '#005BD3', fontSize: 12, fontWeight: 600, cursor: 'pointer',
-                }}
-              >+ Add date</button>
+              <Button kind="l" small onClick={() => setExtraDates((all) => [...all, ''])}>Add a date</Button>
             </div>
           ) : (
-            <div>
-              <div style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-                <div style={{ flex: 1, minWidth: 120 }}>
-                  <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 4 }}>Start</div>
-                  <input type="date" value={rangeStart} onChange={e => setRangeStart(e.target.value)}
-                    style={{ width: '100%', padding: '7px 10px', borderRadius: 7,
-                             border: '1px solid #e5e7eb', fontSize: 12, boxSizing: 'border-box' }} />
-                </div>
-                <div style={{ flex: 1, minWidth: 120 }}>
-                  <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 4 }}>End</div>
-                  <input type="date" value={rangeEnd} onChange={e => setRangeEnd(e.target.value)}
-                    style={{ width: '100%', padding: '7px 10px', borderRadius: 7,
-                             border: '1px solid #e5e7eb', fontSize: 12, boxSizing: 'border-box' }} />
-                </div>
-                <div style={{ flex: 1, minWidth: 90 }}>
-                  <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 4 }}>Time ({timezone || 'Asia/Kolkata'})</div>
-                  <input type="time" value={rangeTime} onChange={e => setRangeTime(e.target.value)}
-                    style={{ width: '100%', padding: '7px 10px', borderRadius: 7,
-                             border: '1px solid #e5e7eb', fontSize: 12, boxSizing: 'border-box' }} />
-                </div>
-              </div>
-              {/* Interval sits with the end date, not before it — it has
-                  nothing to apply to until both ends of the range exist. */}
-              {rangeEnd && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 12, color: '#374151' }}>Every</span>
-                  <input
-                    type="number" min="1" value={rangeIntervalDays}
-                    onChange={e => setRangeIntervalDays(e.target.value)}
-                    style={{ width: 56, padding: '6px 8px', borderRadius: 7,
-                             border: '1px solid #e5e7eb', fontSize: 12, boxSizing: 'border-box' }}
-                  />
-                  <span style={{ fontSize: 12, color: '#374151' }}>day(s)</span>
-                </div>
-              )}
+            <div className="md-r">
+              <Field label="First day"><input type="date" className="lo-i" value={rangeStart} onChange={(e) => setRangeStart(e.target.value)} /></Field>
+              <Field label="Last day"><input type="date" className="lo-i" value={rangeEnd} onChange={(e) => setRangeEnd(e.target.value)} /></Field>
+              <Field label="Time"><input type="time" className="lo-i" value={rangeTime} onChange={(e) => setRangeTime(e.target.value)} /></Field>
+              <Field label="Every"><span className="lo-ix"><input type="number" min="1" className="lo-i" value={rangeIntervalDays} onChange={(e) => setRangeIntervalDays(e.target.value)} /><span>{Number(rangeIntervalDays) === 1 ? 'day' : 'days'}</span></span></Field>
             </div>
           )}
-
-          {/* Live preview — exactly what will be created. */}
-          {multiDateEmpty ? (
-            <div style={{ marginTop: 10, fontSize: 12, color: '#dc2626' }}>
-              This produces no dates — check the start, end and interval.
-            </div>
-          ) : multiDatePreview.length > 0 && (
-            <div style={{ marginTop: 10, fontSize: 12, color: '#374151' }}>
-              {multiDatePreview.length} notification{multiDatePreview.length !== 1 ? 's' : ''}:{' '}
-              {multiDatePreview.map(shortDateLabel).join(', ')}
-              {multiDatePreview.length > 10 && (
-                <div style={{ marginTop: 4, color: '#d97706' }}>
-                  That's {multiDatePreview.length} notifications — double check that's what you want.
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+          {/* Exactly what will be created. */}
+          <p className="lo-q" role="status">
+            {multiDateEmpty ? (multiDateSubMode === 'range' && rangeStart && rangeEnd ? 'No dates fit. Check the first and the last day.' : 'Pick at least one date.')
+              : `${multiDatePreview.length} notification${multiDatePreview.length !== 1 ? 's' : ''}: ${multiDatePreview.map(shortDateLabel).join(', ')}`}
+          </p>
+          {multiDatePreview.length > 10 ? <p className="lo-er">That is {multiDatePreview.length} notifications. Please check that you want this many.</p> : null}
+        </>
+      ) : null}
     </div>
   );
 }
+
+const CSS = `
+.md{display:grid;gap:14px;justify-items:start}.md p{margin:0}
+.md-l{display:grid;gap:8px;justify-items:start}.md-l>div{display:flex;align-items:center;gap:4px}.md-l .lo-i{width:230px}
+.md-r{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;width:100%}
+`;

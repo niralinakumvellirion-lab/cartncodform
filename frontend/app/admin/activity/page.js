@@ -1,9 +1,7 @@
 'use client';
 import { Suspense } from 'react';
-import { AppProvider } from '@shopify/polaris';
 import { useSearchParams } from 'next/navigation';
 import ActivityScreen from './ActivityScreen';
-import '@shopify/polaris/build/esm/styles.css';
 
 function ActivityContent() {
   const searchParams = useSearchParams();
@@ -15,11 +13,7 @@ function ActivityContent() {
   const type = searchParams.get('type') || '';
   const from = searchParams.get('from') || '';
   const to = searchParams.get('to') || '';
-  return (
-    <AppProvider i18n={{}}>
-      <ActivityScreen shop={shop} initialType={type} initialFrom={from} initialTo={to} />
-    </AppProvider>
-  );
+  return <ActivityScreen shop={shop} initialType={type} initialFrom={from} initialTo={to} />;
 }
 
 export default function ActivityPage() {

@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import InlineStyle from '../../components/InlineStyle';
 import { apiGet } from '../../../lib/api';
+import { Button, Seg } from '../look';
 
 const DEBOUNCE_MS = 300;
 
@@ -26,6 +28,7 @@ export function ProductPicker({ shop, value, onChange }) {
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState('');
   const debounceRef = useRef(null);
+  const [changing, setChanging] = useState(false); // the list is open again although a product is picked
 
   function loadProducts() {
     setProductsLoading(true);
@@ -42,8 +45,8 @@ export function ProductPicker({ shop, value, onChange }) {
   }
 
   // Load the full product list once, the first time this picker is
-  // switched into "Specific product" mode — not on mount, so opening an
-  // editor that stays on "Entire store" never hits the products endpoint.
+  // switched to "A product", not on mount, so opening an
+  // editor that stays on "Your store" never hits the products endpoint.
   useEffect(() => {
     if (targetType === 'product' && !hasLoadedRef.current && !productsLoading) {
       loadProducts();
@@ -108,9 +111,7 @@ export function ProductPicker({ shop, value, onChange }) {
       productHandle: p.handle,
       productTitle: p.title,
     });
-  }
-  function clearSelection() {
-    onChange({ targetType: 'product', productId: '', productHandle: '', productTitle: '' });
+    setChanging(false);
   }
   function retry() {
     if (isSearching) {
@@ -120,176 +121,50 @@ export function ProductPicker({ shop, value, onChange }) {
     }
   }
 
+  const picked = selectedProductId ? products.find((p) => String(p.id) === String(selectedProductId)) : null;
+  const open = targetType === 'product' && (!selectedProductId || changing);
+
   return (
-    <div style={{ marginBottom: 16 }}>
-      <label style={{ fontSize: 12, fontWeight: 600, color: '#374151',
-                      display: 'block', marginBottom: 6 }}>
-        Where should tapping the notification go?
-      </label>
-
-      {/* Segmented control — same pill pattern as the Queue screen's
-          Calendar/Planning List tabs. */}
-      <div style={{
-        display: 'inline-flex', gap: 4, padding: 4,
-        background: '#f3f4f6', borderRadius: 10, marginBottom: 10,
-      }}>
-        <button
-          type="button"
-          onClick={selectHome}
-          style={{
-            padding: '7px 16px', minHeight: 32, fontSize: 12, fontWeight: 600,
-            border: 'none', borderRadius: 7, cursor: 'pointer',
-            background: targetType === 'home' ? '#303030' : 'transparent',
-            color: targetType === 'home' ? '#fff' : '#6b7280',
-            transition: 'background 0.15s, color 0.15s',
-          }}
-        >
-          Entire store
-        </button>
-        <button
-          type="button"
-          onClick={selectProductTab}
-          style={{
-            padding: '7px 16px', minHeight: 32, fontSize: 12, fontWeight: 600,
-            border: 'none', borderRadius: 7, cursor: 'pointer',
-            background: targetType === 'product' ? '#303030' : 'transparent',
-            color: targetType === 'product' ? '#fff' : '#6b7280',
-            transition: 'background 0.15s, color 0.15s',
-          }}
-        >
-          Specific product
-        </button>
+    <div className="lo-f" role="group" aria-label="Opens">
+      <InlineStyle css={CSS} />
+      A tap opens
+      <div>
+        <Seg label="A tap opens" value={targetType} list={[['home', 'Your store'], ['product', 'A product']]}
+          onChange={(v) => { setChanging(false); if (v === 'home') selectHome(); else selectProductTab(); }} />
       </div>
-
-      {targetType === 'home' ? (
-        <div style={{ fontSize: 12, color: '#9ca3af' }}>
-          Tapping the notification opens your storefront homepage.
+      {targetType === 'product' && selectedProductId && !changing ? (
+        <div className="pk-now">
+          {picked && picked.imageUrl ? <img src={picked.imageUrl} alt="" onError={(e) => { e.target.style.display = 'none'; }} /> : null}
+          <span>{selectedProductTitle || (picked && picked.title) || 'Your product'}</span>
+          <button type="button" className="lo-a" onClick={() => setChanging(true)}>Change</button>
         </div>
-      ) : (
-        <div>
-          {/* Selected-product summary chip */}
-          {selectedProductId && (
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: 8,
-              padding: '6px 10px', marginBottom: 8,
-              background: '#F1F1F1', border: '1px solid #E3E3E3',
-              borderRadius: 8, fontSize: 12, color: '#004299', fontWeight: 600,
-            }}>
-              <span style={{
-                flex: 1, minWidth: 0, overflow: 'hidden',
-                textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-              }}>
-                {selectedProductTitle || 'Selected product'}
-              </span>
-              <button
-                type="button"
-                onClick={clearSelection}
-                aria-label="Clear selected product"
-                style={{
-                  background: 'none', border: 'none', cursor: 'pointer',
-                  color: '#004299', fontSize: 14, lineHeight: 1, padding: 0, flexShrink: 0,
-                }}
-              >
-                ✕
-              </button>
-            </div>
-          )}
-
-          {/* Search */}
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={e => setSearchTerm(e.target.value)}
-            placeholder="Search products…"
-            style={{
-              width: '100%', padding: '8px 12px', borderRadius: 8,
-              border: '1px solid #e5e7eb', fontSize: 13,
-              boxSizing: 'border-box', marginBottom: 8,
-            }}
-          />
-
-          {/* List */}
-          <div style={{
-            maxHeight: 240, overflowY: 'auto',
-            border: '1px solid #e5e7eb', borderRadius: 8,
-          }}>
-            {listLoading ? (
-              <div style={{ padding: 20, textAlign: 'center', fontSize: 12, color: '#9ca3af' }}>
-                Loading...
-              </div>
-            ) : listError ? (
-              <div style={{ padding: 20, textAlign: 'center' }}>
-                <div style={{ fontSize: 12, color: '#dc2626', marginBottom: 8 }}>
-                  Couldn't load products — try again
-                </div>
-                <button
-                  type="button"
-                  onClick={retry}
-                  style={{
-                    padding: '6px 14px', fontSize: 12, fontWeight: 600,
-                    border: '1px solid #e5e7eb', borderRadius: 8,
-                    background: '#fff', color: '#374151', cursor: 'pointer',
-                  }}
-                >
-                  Retry
-                </button>
-              </div>
-            ) : displayList.length === 0 ? (
-              <div style={{ padding: 20, textAlign: 'center', fontSize: 12, color: '#9ca3af' }}>
-                {isSearching ? 'No products match that search.' : 'No products found.'}
-              </div>
-            ) : (
-              displayList.map((p, idx) => {
-                const isSelected = String(p.id) === String(selectedProductId);
-                const isLast = idx === displayList.length - 1;
-                return (
-                  <div
-                    key={p.id}
-                    onClick={() => pickProduct(p)}
-                    onMouseEnter={e => { if (!isSelected) e.currentTarget.style.background = '#f9fafb'; }}
-                    onMouseLeave={e => { e.currentTarget.style.background = isSelected ? '#F7F7F7' : '#fff'; }}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 10,
-                      padding: '8px 10px', cursor: 'pointer',
-                      borderBottom: isLast ? 'none' : '1px solid #f3f4f6',
-                      background: isSelected ? '#F7F7F7' : '#fff',
-                      transition: 'background 0.12s',
-                    }}
-                  >
-                    {p.imageUrl && (
-                      <img
-                        src={p.imageUrl}
-                        alt=""
-                        style={{
-                          width: 36, height: 36, borderRadius: 6,
-                          objectFit: 'cover', flexShrink: 0,
-                        }}
-                        onError={e => { e.target.style.display = 'none'; }}
-                      />
-                    )}
-                    <div style={{
-                      flex: 1, minWidth: 0, fontSize: 14, color: '#111827',
-                      whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                    }}>
-                      {p.title}
-                    </div>
-                    <div style={{
-                      width: 16, height: 16, borderRadius: '50%', flexShrink: 0,
-                      border: isSelected ? 'none' : '1.5px solid #d1d5db',
-                      background: isSelected ? '#303030' : 'transparent',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    }}>
-                      {isSelected && (
-                        <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#fff' }} />
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            )}
+      ) : null}
+      {open ? (
+        <div className="pk">
+          <input type="text" aria-label="Search products" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Search products" />
+          <div className="pk-l">
+            {listLoading ? <div className="pk-w" role="status" aria-label="Loading products"><div className="lo-wr" /><div className="lo-wr" /><div className="lo-wr" /></div>
+              : listError ? <div className="pk-e"><span>Your products could not be loaded.</span><Button kind="l" small onClick={retry}>Try again</Button></div>
+                : !displayList.length ? <div className="pk-e">{isSearching ? 'No products match that search.' : 'No products found.'}</div>
+                  : displayList.map((p) => (
+                    <button type="button" key={p.id} aria-pressed={String(p.id) === String(selectedProductId)} onClick={() => pickProduct(p)}>
+                      {p.imageUrl ? <img src={p.imageUrl} alt="" onError={(e) => { e.target.style.display = 'none'; }} /> : null}
+                      <span>{p.title}</span>
+                    </button>
+                  ))}
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
+
+const CSS = `
+.pk,.pk-now{border:1px solid #D6D3CE;border-radius:12px;font-weight:400;overflow:hidden}
+.pk>input{display:block;width:100%;height:42px;padding:0 14px;border:0;border-bottom:1px solid #EFEDE9;background:none;outline-offset:-2px!important;font-size:14px}.pk>input::placeholder{color:#A8A29E}
+.pk-l{max-height:232px;overflow-y:auto}.pk-l button{display:flex;align-items:center;gap:11px;width:100%;min-height:48px;padding:6px 14px;outline-offset:-2px!important}.pk-l button:hover{background:#F4F3F0}.pk-l button span,.pk-now span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk img{flex:none;width:34px;height:34px;border-radius:9px;object-fit:cover}.pk-now img{flex:none;width:34px;height:34px;border-radius:9px;object-fit:cover}
+.pk-w{display:grid;gap:18px;padding:18px 14px}.pk-w .lo-wr{width:55%}.pk-e{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:8px 14px;color:#57534E}
+.pk-now{display:flex;align-items:center;gap:11px;min-height:48px;padding:6px 14px;font-weight:500}
+@media (max-width:759px){.pk>input{font-size:16px}}
+`;

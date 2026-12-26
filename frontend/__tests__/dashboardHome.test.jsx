@@ -231,6 +231,16 @@ describe('helpers', () => {
     expect(jobsFor({ reminder: { ...reminder, state: 'ready' }, whatsappWaiting: 0, signals: [] })).toEqual([]);
   });
 
+  test('a WhatsApp message planned for today is a job on its day only', () => {
+    const now = new Date(2026, 11, 26, 9, 0);
+    const plan = (over) => ({ channel: 'whatsapp', status: 'approved', body: 'Hi! New arrivals', scheduledAt: new Date(2026, 11, 26, 11, 30).toISOString(), ...over });
+    const jobs = (item) => jobsFor({ planned: [item], whatsappWaiting: 0, signals: [], now });
+    expect(jobs(plan())[0]).toMatchObject({ title: 'Send your WhatsApp message today', text: 'Hi! New arrivals', to: '/admin/queue' });
+    expect(jobs(plan({ status: 'draft' }))).toEqual([]);
+    expect(jobs(plan({ channel: 'push' }))).toEqual([]);
+    expect(jobs(plan({ scheduledAt: new Date(2026, 11, 27, 11, 30).toISOString() }))).toEqual([]);
+  });
+
   test('chart steps are round numbers above the top value', () => {
     expect(niceStep(48250)).toBe(20000);
     expect(niceStep(24)).toBe(10);

@@ -80,9 +80,10 @@ describe('screens', () => {
     expect(src).toContain(action);
   });
 
-  it('Customers subtitle says who is listed', () => {
+  it('Customers: every shopper is listed, and a visitor without an email says so', () => {
     const src = read('app/admin/screens/Customers.jsx');
-    expect(src).toContain('subtitle="Shoppers who visited, signed up or bought. Anonymous visitors have no email yet."');
+    expect(src).toContain('title="Customers"');
+    expect(src).toContain('Anonymous');
     expect(src).not.toContain('All push notification subscribers');
   });
 });
@@ -90,18 +91,17 @@ describe('screens', () => {
 describe('Email templates and Queue polish', () => {
   it('Email templates has a title, opens the first template, and the list wraps', () => {
     const src = read('app/admin/screens/EmailTemplates.jsx');
-    expect(src).toContain('>Email templates</h1>');
+    expect(src).toContain('title="Email templates"');
     expect(src).toMatch(/_doSelectTemplate\(templates\[0\]\)/);
     const picker = read('app/admin/screens/emailStudio/TemplatePicker.jsx');
-    expect(picker).toContain("gridTemplateColumns: 'repeat(auto-fill");
+    expect(picker).toContain('<ul data-testid="template-list">'); // one line each, down the page
     expect(picker).not.toMatch(/overflowX: 'auto'/);
     expect(picker).not.toMatch(/#4f46e5/i);
   });
 
-  it('Queue shows festival names in the cell and opens Sent notifications when there are any', () => {
-    const src = read('app/admin/queue/QueueScreen.jsx');
-    expect(src).toContain('data-testid="festival-name"');
-    expect(src).toMatch(/if \(!sentAutoOpened\.current && \(data\.total \|\| 0\) > 0\)/);
-    expect(src).toContain('Sent notifications{total > 0');
+  it('Queue shows festival names in the cell; the sent messages stand in the list at once, with their number', () => {
+    expect(read('app/admin/queue/Calendar.jsx')).toContain('data-testid="festival-name"');
+    expect(read('app/admin/queue/Automatic.jsx')).toMatch(/const \[status, setStatus\] = useState\('all'\)/);
+    expect(read('app/admin/queue/QueueScreen.jsx')).toContain("['sent', counted('Sent', auto.counts.sent)]");
   });
 });

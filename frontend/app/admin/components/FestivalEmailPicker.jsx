@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiGet } from '../../../lib/api';
 import InlineStyle from '../../components/InlineStyle';
+import { Button, Note } from '../look';
 import _eng from '../lib/emailEngine';
 import { GOOGLE_FONTS_HREF, draftFromTemplate } from '../screens/emailStudio/lib';
 import { festivalDraft, isFestivalEmail, sortForFestival, READY_DESIGNS } from '../lib/festivalEmail';
@@ -48,11 +49,10 @@ export default function FestivalEmailPicker({ festival, kind, offer, code, shop,
   return (
     <div className="fep">
       <InlineStyle css={CSS} />
-      <div className="fep-q">Pick an email template</div>
-      <p className="fep-help">Click one to open it. You can change everything there before you send.</p>
+      <div className="fep-q">Pick an email to change and send</div>
       {failed ? (
-        <p className="fep-help" role="alert">Your templates could not be loaded. <button type="button" className="fep-link" onClick={load}>Try again</button></p>
-      ) : !templates ? <p className="fep-help" role="status">Loading your templates…</p> : (
+        <Note bad action={<Button small onClick={load}>Try again</Button>}>Your templates could not be loaded.</Note>
+      ) : !templates ? <div className="fep-grid" role="status" aria-label="Loading your templates">{[0, 1, 2].map((n) => <div key={n} className="fep-wait"><div className="lo-wr" /></div>)}</div> : (
         <>
           <div className="fep-grid">
             {(all ? cards : cards.slice(0, FIRST)).map(({ t, saved, draft }) => (
@@ -62,7 +62,7 @@ export default function FestivalEmailPicker({ festival, kind, offer, code, shop,
               </button>
             ))}
           </div>
-          {!all && cards.length > FIRST ? <button type="button" className="fep-link" onClick={() => setAll(true)}>Show all {cards.length} templates</button> : null}
+          {!all && cards.length > FIRST ? <Button kind="l" small onClick={() => setAll(true)}>Show all {cards.length} templates</Button> : null}
         </>
       )}
     </div>
@@ -70,17 +70,10 @@ export default function FestivalEmailPicker({ festival, kind, offer, code, shop,
 }
 
 const CSS = `
-.fep *{box-sizing:border-box}
-.fep-q{font-size:13px;font-weight:650;color:#303030}
-.fep-help{font-size:12px;line-height:16px;color:#616161;margin:2px 0 10px}
-.fep-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
-.fep-card{display:flex;flex-direction:column;padding:0;border:1px solid #E3E3E3;border-radius:12px;background:#fff;overflow:hidden;cursor:pointer;text-align:left;font-family:inherit;transition:border-color .15s,box-shadow .15s}
-.fep-card:hover{border-color:#303030;box-shadow:0 4px 12px rgba(0,0,0,.1)}
-.fep-card:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
-.fep-mini{display:block;position:relative;height:230px;overflow:hidden;background:#F3F4F6;border-bottom:1px solid #EBEBEB}
-.fep-mini iframe{position:absolute;top:0;left:0;width:200%;height:460px;border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none}
-.fep-name{padding:10px 12px;min-width:0}
-.fep-name b{display:block;font-size:13px;line-height:18px;font-weight:600;color:#303030;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fep-name small{display:block;font-size:12px;line-height:16px;color:#616161}
-.fep-link{border:0;background:none;padding:0;margin-top:10px;font:inherit;font-size:13px;font-weight:600;color:#005BD3;cursor:pointer}
+.fep{display:grid;gap:12px;justify-items:start}.fep-q{font-weight:550;color:#1C1917}
+.fep-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;width:100%}
+.fep-card{display:flex;flex-direction:column;border-radius:14px;overflow:hidden;border:1px solid #E1DFDB;transition:border-color .16s}.fep-card:hover{border-color:#A8A29E}
+.fep-mini{display:block;position:relative;height:230px;overflow:hidden;background:#F4F3F0}.fep-mini iframe{position:absolute;top:0;left:0;width:200%;height:460px;border:0;transform:scale(.5);transform-origin:0 0;pointer-events:none}
+.fep-name{padding:10px 14px 12px;min-width:0}.fep-name b{display:block;font-weight:550;color:#0B0B12;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fep-name small{display:block;font-size:13px;line-height:18px;color:#6B6560}
+.fep-wait{display:grid;align-items:end;height:288px;padding:20px 14px;border:1px solid #E1DFDB;border-radius:14px}.fep-wait .lo-wr{width:60%}
 `;
