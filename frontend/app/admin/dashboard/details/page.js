@@ -1,9 +1,7 @@
 'use client';
 import { Suspense, useEffect } from 'react';
-import { AppProvider } from '@shopify/polaris';
 import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardScreen from '../DashboardScreen';
-import '@shopify/polaris/build/esm/styles.css';
 
 function DashboardContent() {
   const searchParams = useSearchParams();
@@ -14,11 +12,7 @@ function DashboardContent() {
   const query = searchParams.toString();
   useEffect(() => { if (moved) router.replace(`/admin/dashboard?${query}`); }, [moved, query]); // eslint-disable-line react-hooks/exhaustive-deps
   if (moved) return null;
-  return (
-    <AppProvider i18n={{}}>
-      <DashboardScreen shop={shop} />
-    </AppProvider>
-  );
+  return <DashboardScreen shop={shop} />;
 }
 
 export default function DashboardDetailsPage() {

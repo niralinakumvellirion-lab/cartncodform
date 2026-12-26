@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import InlineStyle from '../../components/InlineStyle';
+import { displayFont, landingFont } from '../../components/landing/font';
 import { planFeatures, priceLabel } from '../screens/Plans';
 
 /**
@@ -36,8 +38,8 @@ export default function PlanChooser({ offer, upgradeUrl, confirming = false }) {
   else if (busy) label = 'Opening Shopify…';
 
   return (
-    <main className="ccf-start">
-      <style dangerouslySetInnerHTML={{ __html: CSS }} />
+    <main className={`lo ccf-start ${landingFont.className} ${displayFont.variable}`}>
+      <InlineStyle css={CSS} />
       <img src="/logo.png" alt="ShopiReachBoost AI" width="48" height="48" />
       <section aria-labelledby="ccf-start-plan">
         <div className="top">
@@ -48,7 +50,7 @@ export default function PlanChooser({ offer, upgradeUrl, confirming = false }) {
           {planFeatures(offer).map((f) => <li key={f}><Tick />{f}</li>)}
         </ul>
         <div className="foot">
-          <button type="button" onClick={start} disabled={busy || confirming}>{label}</button>
+          <button type="button" className="lo-btn" onClick={start} disabled={busy || confirming}>{label}</button>
         </div>
       </section>
     </main>
@@ -63,28 +65,17 @@ const Tick = () => (
 
 // Phone: one column, full-width button. Desktop: a wider card, features in two columns, button on the right.
 const CSS = `
-.ccf-start { box-sizing: border-box; min-height: 100dvh; padding: 24px 16px; display: flex; flex-direction: column; align-items: center;
-  background: #F1F1F1; color: #303030; font-family: Inter, -apple-system, BlinkMacSystemFont, "San Francisco", "Segoe UI", Roboto, sans-serif; }
-.ccf-start img { border-radius: 12px; display: block; }
-.ccf-start section { box-sizing: border-box; width: 100%; max-width: 400px; margin: auto 0; padding: 20px; background: #fff; border-radius: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px rgba(0,0,0,.05); }
-.ccf-start h1 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 650; outline: none; }
-.ccf-start p { margin: 4px 0 0; font-size: 32px; line-height: 40px; font-weight: 650; letter-spacing: -.02em; }
-.ccf-start p span { margin-left: 4px; font-size: 14px; font-weight: 450; letter-spacing: 0; color: #616161; }
-.ccf-start ul { list-style: none; margin: 20px 0; padding: 0; display: grid; gap: 12px; }
-.ccf-start li { display: flex; align-items: center; gap: 10px; font-size: 14px; line-height: 20px; }
-.ccf-start li svg { flex: 0 0 auto; color: #29845A; }
-.ccf-start button { width: 100%; height: 44px; padding: 0 20px; border: 0; border-radius: 10px; background: #303030; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-.ccf-start button:hover { background: #1A1A1A; }
-.ccf-start button:focus-visible { outline: 2px solid #005BD3; outline-offset: 2px; }
-.ccf-start button:disabled { background: #E3E3E3; color: #616161; cursor: default; }
-@media (min-width: 720px) {
-  .ccf-start { padding: 40px 24px; }
-  .ccf-start section { max-width: 600px; padding: 28px; }
-  .ccf-start .top { display: flex; align-items: baseline; justify-content: space-between; }
-  .ccf-start h1 { font-size: 24px; line-height: 32px; }
-  .ccf-start p { margin: 0; }
-  .ccf-start ul { grid-template-columns: 1fr 1fr; gap: 14px 24px; margin: 24px 0 28px; }
-  .ccf-start .foot { display: flex; justify-content: flex-end; }
-  .ccf-start button { width: auto; height: 40px; }
+.lo.ccf-start{display:flex;flex-direction:column;align-items:center;min-height:100dvh;padding:24px 16px}
+.ccf-start img{border-radius:12px;display:block}
+.ccf-start section{width:100%;max-width:400px;margin:auto 0;padding:24px;border-radius:22px;background:#fff;box-shadow:0 0 0 1px rgba(28,25,23,.08),0 26px 40px -14px rgba(28,25,23,.12)}
+.ccf-start h1{font-family:var(--disp);font-weight:600;font-size:22px;line-height:28px;letter-spacing:-.025em;color:#0B0B12;outline:0}
+.ccf-start p{margin-top:6px;font-family:var(--disp);font-weight:600;font-size:44px;line-height:50px;letter-spacing:-.045em;color:#0B0B12}
+.ccf-start p span{margin-left:5px;font-family:var(--lo-font);font-size:14px;font-weight:500;letter-spacing:0;color:#6B6560}
+.ccf-start ul{display:grid;gap:12px;margin:22px 0}.ccf-start li{display:flex;align-items:center;gap:10px;font-weight:500}.ccf-start li svg{flex:none;color:#16A34A}
+.ccf-start .lo-btn{width:100%;height:46px}
+@media (min-width:720px){
+.lo.ccf-start{padding:40px 24px}.ccf-start section{max-width:620px;padding:32px}.ccf-start .top{display:flex;align-items:baseline;justify-content:space-between}
+.ccf-start h1{font-size:26px;line-height:34px}.ccf-start p{margin:0}.ccf-start ul{grid-template-columns:1fr 1fr;gap:15px 24px;margin:26px 0 30px;font-size:15px}
+.ccf-start .foot{display:flex;justify-content:flex-end}.ccf-start .lo-btn{width:auto;height:42px;padding:0 24px}
 }
 `;

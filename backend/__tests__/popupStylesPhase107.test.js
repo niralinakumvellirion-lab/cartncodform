@@ -158,10 +158,10 @@ describe('admin', () => {
     expect(SETTINGS_SRC).toMatch(/function PreviewInput\(\{[^}]*google = true/);
     expect(SETTINGS_SRC).toMatch(/Continue with Google/);
   });
-  // Phase 108n: "Change style" replaces the back link.
-  test('the editor goes back with Change style and has a smaller phone preview', () => {
-    expect(SETTINGS_SRC).toMatch(/Change style/);
-    expect(SETTINGS_SRC).toMatch(/maxWidth: 290, margin: '0 auto'/);
+  // Phase 191: the styles are a tab of their own, and the phone stays beside every tab about the look.
+  test('the page has tabs, so there is no way back to look for', () => {
+    expect(SETTINGS_SRC).not.toMatch(/Change style/);
+    ['Design', 'Words', 'Colours', 'Details', 'When it shows'].forEach((t) => expect(SETTINGS_SRC).toContain(`'${t}'`));
   });
   test('"Match my store" / "My own colours" switch', () => {
     expect(SETTINGS_SRC).toMatch(/label: 'Match my store'/);

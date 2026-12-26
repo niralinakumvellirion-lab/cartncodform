@@ -13,10 +13,10 @@ export const NAV_CSS = `
 @media (min-width:${LIST}px){
 .pg{position:fixed;z-index:3;left:12px;top:22px;width:144px;display:grid;gap:2px}.pg-m{display:none}
 .pg a{height:34px;padding:0 12px;border-radius:10px;color:#57534E;transition:color .16s}.pg a:hover{color:#0B0B12}.pg a.is-on{background:#fff;box-shadow:0 0 0 1px rgba(28,25,23,.08),0 1px 2px rgba(28,25,23,.05);font-weight:600;color:#0B0B12}
-.pg~.ad-b{padding-left:160px}
+.pg~.ad-b,.pg-n:has(+div .pg){padding-left:160px}
 }
 /* From here a centred page leaves room for the list by itself. */
-@media (min-width:1800px){.pg{top:30px}.pg~.ad-b{padding-left:0}}
+@media (min-width:1800px){.pg{top:30px}.pg~.ad-b,.pg-n:has(+div .pg){padding-left:0}}
 .hb{position:relative;width:fit-content}
 .hb-b{display:flex;align-items:center;gap:7px;margin:0;padding:0;border:0;background:none;font:inherit;letter-spacing:inherit;color:#0B0B12;white-space:nowrap;cursor:pointer}
 .pg-m .hb-b{height:34px;font-family:var(--font-display),"Inter Tight Fallback",sans-serif;font-size:22px;line-height:30px;font-weight:600;letter-spacing:-.025em}

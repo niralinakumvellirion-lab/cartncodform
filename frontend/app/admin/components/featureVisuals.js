@@ -93,11 +93,10 @@ const CUR = (x, y, fx, fy, d) => `<i class="cur" style="left:${x}px;top:${y}px;-
 const STORE = (inner) => `<div class="pp">${inner}</div>`;
 const orderConf = `Hi Priya, thank you for your order <b>#1042</b> from Aarna Studio. Your order total is <b>₹1,299.00</b>. We have received your order and are getting it ready.`;
 const cartMsg = `Hi Priya, you left <b>Linen kurta</b> in your cart at Aarna Studio. You can finish your order here: <span style="color:#027EB5">aarna.in/cart</span> (your items are saved).`;
-// Phone OTP (phase W6d): the shopper sends the code to the store. The form's button opens WhatsApp with this
-// message typed in; they press send and the form shows Number verified (backend/utils/codOtp.js IN_TEXT).
-const otpOut = 'Verify my number: 482913';
-const WA_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z"/></svg>';
-const outBub = (cls, time) => `<div class="bub out ${cls}">${otpOut}<span class="tm">${time}<b class="tk">✓✓</b></span></div>`;
+// Phone OTP: a code by SMS, typed into the six boxes of the COD form (phases 178 and 190).
+const smsChat = (style, cls) => `<div class="w" style="${style};padding:0;overflow:hidden"><div style="padding:8px 10px;border-bottom:1px solid #EEE;font-size:9.5px;font-weight:700">Messages</div>
+  <div style="padding:9px 9px 12px"><div class="${cls}" style="padding:7px 8px;border-radius:3px 10px 10px 10px;background:#F0F0F2;font-size:9px;line-height:1.4"><b>482913</b> is your ShopiReachBoost code to verify your mobile number for Cash on Delivery.</div></div></div>`;
+const otpBoxes = (cls) => `<div class="${cls}" style="display:flex;gap:4px">${'482913'.split('').map((n) => `<span style="flex:1;height:22px;display:flex;align-items:center;justify-content:center;border:1px solid #D4D4D8;border-radius:5px;font-size:11px;font-weight:700">${n}</span>`).join('')}</div>`;
 const typeIn = (text, steps, delay) => `<span style="display:inline-block;white-space:nowrap;animation:ccfft-typein 10s steps(${steps}) infinite both;animation-delay:${delay}s">${text}</span>`;
 
 const codForm = (extra, opts) => `
@@ -180,7 +179,7 @@ V.automation = () => `
   <div class="ar q d0"><div><b>Cart left behind</b><div class="m t10">After 30 min</div></div><i class="tg on"></i></div>
   <div class="ar q d1"><div><b>Checkout left behind</b><div class="m t10">After 1 hr</div></div><i class="tg on"></i></div>
   <div class="ar q d2"><div><b>Price dropped</b><div class="m t10">At the best time for each customer</div></div><i class="tg on"></i></div>
-  <div class="ar q d3"><div><b>Going quiet</b><div class="m t10">A buyer who hasn't visited in 21 days</div></div><i class="tg anim"></i></div>
+  <div class="ar q d3"><div><b>Shipped</b><div class="m t10">The courier has the order</div></div><i class="tg anim"></i></div>
 </div>${CUR(305, 167, 30, 40, 0)}`;
 
 V.whatsapp = () => `
@@ -346,14 +345,14 @@ V.otp = () => `
   <div class="cf-sec" style="margin-top:0">Delivery details</div>
   ${cfField('Phone number', '98765 43210')}
   <div style="position:relative;height:22px;margin-top:6px">
-    <div class="cf-b qx d3" style="position:absolute;inset:0;margin:0">${WA_IC}Verify on WhatsApp</div>
+    <div class="cf-b qx d3" style="position:absolute;inset:0;margin:0">Get code by SMS</div>
     <div class="cf-ok qf d3" style="position:absolute;inset:0">✓ Number verified</div>
   </div>
   <div class="cf-l">Full name <i>*</i></div><div class="cf-f">${typeIn('Priya Sharma', 12, 3.9)}</div>
   <div class="cf-l">Full address <i>*</i></div><div class="cf-f">${typeIn('12 MG Road, Pune', 16, 4.1)}</div>
   <div class="cf-b">Place order · Pay on delivery</div>
 </div>
-${waChat('left:196px;top:6px;width:152px;height:208px', `<div class="day q d0">Today</div>${outBub('qs d6', '10:14 am')}`)}
+${smsChat('left:200px;top:46px;width:146px', 'q d0')}
 ${CUR(70, 74, 40, 60, 0)}`;
 
 V.prepaid = () => `
@@ -662,7 +661,7 @@ S.automation = [
     <div class="wr"><span>Cart left behind</span><i class="tg on"></i></div>
     <div class="wr"><span>Checkout left behind</span><i class="tg on"></i></div>
     <div class="wr"><span>Price dropped</span><i class="tg anim"></i></div>
-    <div class="wr"><span>Going quiet</span><i class="tg"></i></div>
+    <div class="wr"><span>Shipped</span><i class="tg"></i></div>
   </div>${CUR(276, 138, 40, 50, 0.4)}`,
   () => `<div class="w" style="left:50px;top:28px;width:260px;padding:12px 14px">
     <b class="t11">Cart left behind · when to send</b>
@@ -1004,14 +1003,17 @@ S.otp = [
   () => `<div class="w cf" style="left:88px;top:20px;width:184px;padding:10px 11px">
     <div class="cf-sec" style="margin-top:0">Delivery details</div>
     <div class="cf-l">Phone number <i>*</i></div><div class="cf-f">${typeIn('98765 43210', 11, 0.3)}</div>
-    <div class="cf-b qs d5" style="margin-top:8px">${WA_IC}Verify on WhatsApp</div>
+    <div class="cf-b qs d5" style="margin-top:8px">Get code by SMS</div>
     <div class="cf-l" style="color:#A1A1AA">Full name</div><div class="cf-f" style="background:#FAFAFA"></div>
     <div class="cf-l" style="color:#A1A1AA">Full address</div><div class="cf-f" style="background:#FAFAFA"></div>
   </div>
   ${CUR(171, 86, 50, 60, 0.6)}`,
-  () => `${waChat('left:90px;top:6px;width:180px;height:208px', `<div class="day q d0">Today</div>${outBub('qs d6', '10:14 am')}`)
-    .replace('<span class="wa-in">Message</span>', `<span class="wa-in" style="position:relative"><span class="qx d2" style="color:#303030;white-space:nowrap">${otpOut}</span><span class="qf d2" style="position:absolute;left:9px">Message</span></span>`)}
-  ${CUR(244, 188, -40, -60, 0.3)}`,
+  () => `${smsChat('left:186px;top:34px;width:158px', 'q d0')}
+  <div class="w cf" style="left:16px;top:34px;width:160px;padding:11px">
+    <div class="cf-l" style="margin-top:0">Code from the SMS</div>
+    ${otpBoxes('q d3')}
+    <div class="cf-ok qs d6" style="height:20px;margin-top:8px">✓ Number verified</div>
+  </div>`,
   () => `<div class="w cf" style="left:88px;top:6px;width:184px;padding:9px 11px">
     <div class="cf-sec" style="margin-top:0">Delivery details</div>
     ${cfField('Phone number', '98765 43210')}

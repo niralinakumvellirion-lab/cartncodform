@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { apiGet } from '../../../lib/api';
+import { Empty, Loading, Note, Section, Seg } from '../look';
 
 import { money } from '../components/money';
 
@@ -13,11 +14,9 @@ export function monthKey(offset = 0, now = new Date()) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-const MONTHS = [[0, 'This month'], [-1, 'Last month']];
-
 /**
- * "Money earned": orders our messages brought back this month (or last), split by feature, compared with the
- * month before, next to what the plan costs. Data from GET /api/money/:shop?month=YYYY-MM.
+ * Orders our messages brought back this month (or last), split by message, compared with the month before, next to
+ * what the plan costs. Data from GET /api/money/:shop?month=YYYY-MM.
  */
 export default function MoneyCard({ shop }) {
   const [offset, setOffset] = useState(0);
@@ -35,104 +34,37 @@ export default function MoneyCard({ shop }) {
     return () => { cancelled = true; };
   }, [shop, offset]);
 
-  const top = data && data.byFeature && data.byFeature.length ? data.byFeature[0].revenue : 0;
+  const top = data && data.byFeature.length ? data.byFeature[0].revenue : 0;
   const up = data && data.changePct != null && data.changePct >= 0;
+  const plural = (n, w) => `${w}${n === 1 ? '' : 's'}`;
 
   return (
-    <section style={ui.card} aria-label="Money earned">
-      <div style={ui.head}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={ui.icon} aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17l6-6 4 4 8-8" /><path d="M14 7h7v7" /></svg>
-          </span>
-          <div>
-            <p style={ui.title}>Money earned</p>
-            <p style={ui.sub}>Orders our messages brought back</p>
-          </div>
-        </div>
-        <div style={ui.seg} role="group" aria-label="Month">
-          {MONTHS.map(([o, l]) => (
-            <button key={o} type="button" aria-pressed={offset === o} onClick={() => setOffset(o)} style={offset === o ? ui.segOn : ui.segOff}>{l}</button>
-          ))}
-        </div>
-      </div>
-
-      {error && <p style={ui.error} role="alert">{error}</p>}
-      {!error && !data && <p style={ui.muted}>Loading…</p>}
-
-      {data && (
+    <Section title="Sales our messages brought" aria-label="Money earned" right={<Seg label="Month" value={offset} list={[[0, 'This month'], [-1, 'Last month']]} onChange={setOffset} />}>
+      {error ? <Note bad>{error}</Note> : !data ? <Loading /> : (
         <>
-          <div style={ui.bigRow}>
-            <span style={ui.big} data-testid="money-total">{money(data.total, data.currency)}</span>
-            {data.changePct != null && (
-              <span style={{ ...ui.change, ...(up ? ui.changeUp : ui.changeDown) }} data-testid="money-change">
-                {up ? '↑' : '↓'} {Math.abs(data.changePct)}% vs last month
-              </span>
-            )}
+          <div className="dd-m">
+            <b data-testid="money-total">{money(data.total, data.currency)}</b>
+            {data.changePct ? <span className={`lo-ch ${up ? 'is-ok' : 'is-bad'}`} data-testid="money-change">{up ? '↑' : '↓'} {Math.abs(data.changePct)}% vs last month</span> : null}
+            <p>from <b>{data.orders}</b> {plural(data.orders, 'order')} · {data.sent} {plural(data.sent, 'message')} sent</p>
           </div>
-          <p style={ui.muted}>
-            from <b>{data.orders}</b> order{data.orders === 1 ? '' : 's'} · {data.sent} message{data.sent === 1 ? '' : 's'} sent
-          </p>
-
-          {data.byFeature.length === 0 ? (
-            <p style={ui.empty}>
-              No tracked sales yet {offset === 0 ? 'this month' : 'last month'}. When a shopper buys after one of our
-              messages (cart reminder, back in stock, price drop…), it shows up here.
-            </p>
-          ) : (
-            <ul style={ui.list} aria-label="Money by feature">
+          {data.byFeature.length ? (
+            <ul aria-label="Money by feature">
               {data.byFeature.map((f) => (
-                <li key={f.key} style={ui.row}>
-                  <span style={ui.rowLabel}>{f.label}</span>
-                  <span style={ui.barWrap} aria-hidden="true">
-                    <span style={{ ...ui.bar, width: `${top > 0 ? Math.max(4, Math.round((f.revenue / top) * 100)) : 0}%` }} />
-                  </span>
-                  <span style={ui.rowMoney}>{money(f.revenue, data.currency)}</span>
-                  <span style={ui.rowOrders}>{f.orders} order{f.orders === 1 ? '' : 's'}</span>
+                <li className="lo-rw" key={f.key} style={{ padding: 0 }}>
+                  <span className="lo-nm">{f.label}</span>
+                  <span className="dd-b" aria-hidden="true"><i style={{ width: `${top > 0 ? Math.max(4, Math.round((f.revenue / top) * 100)) : 0}%` }} /></span>
+                  <span className="lo-vl" style={{ minWidth: 92, textAlign: 'right' }}>{money(f.revenue, data.currency)}</span>
+                  <span className="lo-co is-r" style={{ minWidth: 72 }}>{f.orders} {plural(f.orders, 'order')}</span>
                 </li>
               ))}
             </ul>
-          )}
-
-          <div style={ui.foot}>
-            <span>
-              Your plan: <b>{data.plan.name}</b>
-              {data.plan.price > 0 ? ` · ${money(data.plan.price, data.plan.currency)}/month` : data.plan.price === 0 ? ' · free' : ''}
-            </span>
-            {data.returnMultiple != null && (
-              <span style={ui.roi} data-testid="money-roi">≈ {data.returnMultiple}× what you pay</span>
-            )}
-          </div>
+          ) : <Empty title={`No tracked sales yet ${offset === 0 ? 'this month' : 'last month'}`}>When a shopper buys after one of our messages, it shows here.</Empty>}
+          <p className="dd-m" style={{ paddingTop: 16, paddingBottom: 0 }}>
+            <span>Your plan: <b>{data.plan.name}</b>{data.plan.price > 0 ? ` · ${money(data.plan.price, data.plan.currency)}/month` : ''}</span>
+            {data.returnMultiple != null ? <span className="lo-ch is-ok" data-testid="money-roi">≈ {data.returnMultiple}× what you pay</span> : null}
+          </p>
         </>
       )}
-    </section>
+    </Section>
   );
 }
-
-const ui = {
-  card: { background: '#fff', borderRadius: 12, padding: 16, boxShadow: '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)', fontFamily: 'inherit' },
-  head: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 },
-  icon: { width: 34, height: 34, borderRadius: 10, background: '#DCFCE7', color: '#15803D', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  title: { margin: 0, fontSize: 14, lineHeight: '20px', fontWeight: 650, color: '#303030' },
-  sub: { margin: '2px 0 0', fontSize: 13, color: '#616161' },
-  seg: { display: 'inline-flex', background: '#F3F4F6', borderRadius: 8, padding: 2 },
-  segOn: { border: 'none', background: '#fff', color: '#303030', fontWeight: 600, fontSize: 12, padding: '5px 10px', borderRadius: 6, cursor: 'pointer', boxShadow: '0 1px 2px rgba(0,0,0,.1)' },
-  segOff: { border: 'none', background: 'none', color: '#616161', fontSize: 12, padding: '5px 10px', borderRadius: 6, cursor: 'pointer' },
-  bigRow: { display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' },
-  big: { fontSize: 30, fontWeight: 650, color: '#303030', letterSpacing: '-.02em', fontVariantNumeric: 'tabular-nums' },
-  change: { fontSize: 12, fontWeight: 600, padding: '2px 8px', borderRadius: 999 },
-  changeUp: { background: '#DCFCE7', color: '#166534' },
-  changeDown: { background: '#FEE2E2', color: '#991B1B' },
-  muted: { margin: '2px 0 10px', fontSize: 12.5, color: '#616161' },
-  empty: { margin: '6px 0 10px', fontSize: 12.5, color: '#616161', background: '#F9FAFB', borderRadius: 8, padding: '10px 12px' },
-  list: { listStyle: 'none', margin: '4px 0 10px', padding: 0, display: 'flex', flexDirection: 'column', gap: 7 },
-  row: { display: 'grid', gridTemplateColumns: 'minmax(110px,1.2fr) minmax(60px,2fr) auto auto', alignItems: 'center', gap: 10, fontSize: 13 },
-  rowLabel: { color: '#303030', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-  barWrap: { height: 8, background: '#F1F5F9', borderRadius: 999, overflow: 'hidden' },
-  bar: { display: 'block', height: '100%', borderRadius: 999, background: 'linear-gradient(90deg,#4ADE80,#16A34A)' },
-  rowMoney: { fontWeight: 600, color: '#303030', textAlign: 'right', fontVariantNumeric: 'tabular-nums' },
-  rowOrders: { color: '#616161', fontSize: 12, minWidth: 56, textAlign: 'right' },
-  foot: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', borderTop: '1px solid #E5E7EB', paddingTop: 10, fontSize: 12.5, color: '#4A4A4A' },
-  roi: { fontWeight: 600, color: '#15803D', background: '#DCFCE7', padding: '2px 8px', borderRadius: 999 },
-  error: { fontSize: 13, color: '#DC2626' },
-};

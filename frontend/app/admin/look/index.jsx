@@ -47,10 +47,10 @@ export const Pick = ({ label, value, list, onChange, className = '', ...more }) 
 );
 
 /** The one thing to do next, or what went wrong. */
-export const Note = ({ bad, icon, onClose, action, children }) => (
+export const Note = ({ bad, icon, onClose, closeLabel = 'Close', action, children }) => (
   <div className={`lo-nx${bad ? ' is-bad' : ''}`} role={bad ? 'alert' : undefined}>
     <Icon name={icon || (bad ? 'price' : 'done')} /><p>{children}</p>{action}
-    {onClose ? <button type="button" className="lo-xx" aria-label="Close" onClick={onClose}><Icon name="close" /></button> : null}
+    {onClose ? <button type="button" className="lo-xx" aria-label={closeLabel} onClick={onClose}><Icon name="close" /></button> : null}
   </div>
 );
 
@@ -120,7 +120,7 @@ export const MessagePhone = ({ way, title, body, photo, store, off, link, button
 
 export const Section = ({ title, note, right, children, ...more }) => (
   <section className="lo-se" {...more}>
-    {title ? <h2 className="lo-h">{title}{note ? <small>{note}</small> : null}{right}</h2> : null}
+    {title ? <h2 className="lo-h">{title}{note ? <small>{note}</small> : null}{right ? <span className="lo-r">{right}</span> : null}</h2> : null}
     {children}
   </section>
 );

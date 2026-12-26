@@ -22,14 +22,16 @@ const BUTTON_CSS = `button${ONE_LINE}, a:where([class*=btn], [style*=border-radi
 
 export default function AdminLayout({ children }) {
   return (
-    <SuspendedGate>
+    <>
       <InlineStyle css={BUTTON_CSS} />
       <InlineStyle css={LOOK} />
-      <PlanGate>
-        <Suspense fallback={null}><AdminNav /></Suspense>
-        <div className={`ad-b ${landingFont.className} ${displayFont.variable}`}>{children}</div>
-        <Tour />
-      </PlanGate>
-    </SuspendedGate>
+      <SuspendedGate>
+        <PlanGate>
+          <Suspense fallback={null}><AdminNav /></Suspense>
+          <div className={`ad-b ${landingFont.className} ${displayFont.variable}`}>{children}</div>
+          <Tour />
+        </PlanGate>
+      </SuspendedGate>
+    </>
   );
 }

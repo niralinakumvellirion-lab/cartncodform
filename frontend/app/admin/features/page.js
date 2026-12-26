@@ -1,19 +1,12 @@
 'use client';
 import { Suspense } from 'react';
-import { AppProvider } from '@shopify/polaris';
 import { useSearchParams } from 'next/navigation';
 import Features from '../screens/Features';
-import '@shopify/polaris/build/esm/styles.css';
 
-// Phase F1: every feature in one place, with How it works and a link to its screen.
+// Phase F1: every feature in one place, with how it works and a link to its page.
 function FeaturesContent() {
   const searchParams = useSearchParams();
-  const shop = searchParams.get('shop') || '';
-  return (
-    <AppProvider i18n={{}}>
-      <Features shop={shop} search={searchParams.toString()} />
-    </AppProvider>
-  );
+  return <Features shop={searchParams.get('shop') || ''} search={searchParams.toString()} />;
 }
 
 export default function FeaturesPage() {

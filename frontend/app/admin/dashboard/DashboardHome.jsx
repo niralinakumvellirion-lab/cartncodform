@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiGet } from '../../../lib/api';
+import { Seg } from '../look';
 import InlineStyle from '../../components/InlineStyle';
 import { displayFont, landingFont } from '../../components/landing/font';
 import SetupGuideCard from '../components/SetupGuideCard';
@@ -272,10 +273,7 @@ export default function DashboardHome({ shop }) {
     <>
       <div className="dh-top">
         <h1>Dashboard</h1>
-        <div role="group" aria-label="Month" className="dh-seg">
-          <button type="button" aria-pressed={which === 'this'} onClick={() => setWhich('this')}>This month</button>
-          <button type="button" aria-pressed={which === 'last'} onClick={() => setWhich('last')}>Last month</button>
-        </div>
+        <Seg label="Month" value={which} list={[['this', 'This month'], ['last', 'Last month']]} onChange={setWhich} />
       </div>
       {guide ? band(true) : null}
       {offCard(!!guide && guide.picked)}

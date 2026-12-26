@@ -144,9 +144,9 @@ describe('with results', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Plan a message for Republic Day' }));
     jest.useFakeTimers();
     try {
-      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Approve' })); });
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Schedule' })); });
       expect(apiSend).toHaveBeenCalledWith(`/api/queue/${SHOP}/festival`, 'POST', expect.objectContaining({ festival: 'Republic Day', status: 'approved' }));
-      expect(screen.getByRole('status')).toHaveTextContent('Added to queue as approved!');
+      expect(screen.getByRole('status')).toHaveTextContent('Notification scheduled');
       expect(screen.queryByRole('button', { name: 'Plan a message for Republic Day' })).toBeNull();
       act(() => { jest.advanceTimersByTime(1200); });
       expect(screen.queryByRole('status')).toBeNull();

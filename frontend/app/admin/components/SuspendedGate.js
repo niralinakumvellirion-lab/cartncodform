@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import InlineStyle from '../../components/InlineStyle';
+import { displayFont, landingFont } from '../../components/landing/font';
 
 // No support email exists in the codebase. This constant is the single place
 // to update it when a real address is confirmed.
@@ -35,111 +37,29 @@ export default function SuspendedGate({ children }) {
   }
 
   return (
-    <div style={{
-      minHeight: '100dvh',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: '#F1F0EF',
-      padding: '1rem',
-      fontFamily: 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif',
-    }}>
-      <div style={{
-        backgroundColor: '#ffffff',
-        borderRadius: '12px',
-        padding: '2.5rem 2rem',
-        maxWidth: '440px',
-        width: '100%',
-        textAlign: 'center',
-        boxShadow: '0 2px 16px rgba(0,0,0,0.08)',
-      }}>
-        {/* Pause icon — two vertical bars inside an indigo circle */}
-        <svg
-          aria-hidden="true"
-          width="56"
-          height="56"
-          viewBox="0 0 56 56"
-          fill="none"
-          style={{ marginBottom: '1.25rem' }}
-        >
-          <circle cx="28" cy="28" r="28" fill="#F1F1F1" />
-          <rect x="18" y="17" width="8" height="22" rx="2.5" fill="#005BD3" />
-          <rect x="30" y="17" width="8" height="22" rx="2.5" fill="#005BD3" />
-        </svg>
-
-        <div role="alert">
-          <h1
-            ref={headingRef}
-            tabIndex={-1}
-            style={{
-              fontSize: '1.25rem',
-              fontWeight: '700',
-              color: '#202223',
-              margin: '0 0 0.875rem',
-              outline: 'none',
-            }}
-          >
-            {paymentDue ? 'Your free trial has ended' : 'Your account is paused'}
-          </h1>
-        </div>
-
-        <p style={{
-          color: '#6D7175',
-          fontSize: '0.9375rem',
-          lineHeight: '1.6',
-          margin: '0 0 0.625rem',
-        }}>
+    <main className={`lo sg ${landingFont.className} ${displayFont.variable}`}>
+      <InlineStyle css={CSS} />
+      <img src="/logo.png" alt="ShopiReachBoost AI" width="48" height="48" />
+      <section>
+        <div role="alert"><h1 ref={headingRef} tabIndex={-1}>{paymentDue ? 'Your free trial has ended' : 'Your account is paused'}</h1></div>
+        <p>
           {paymentDue
             ? 'Sending is stopped until your plan is paid. Your settings, subscribers and data are safe, and your shop, checkout and cash-on-delivery form keep working.'
             : 'Sending is stopped for your store while it is paused. Your shop, checkout and cash-on-delivery form are not affected.'}
         </p>
-
-        <p style={{
-          color: '#6D7175',
-          fontSize: '0.9375rem',
-          lineHeight: '1.6',
-          margin: '0 0 2rem',
-        }}>
-          {paymentDue
-            ? 'Pay for your plan with the ShopiReachBoost team and we turn it back on straight away.'
-            : 'To turn it back on, contact support.'}
-        </p>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          <a
-            href={`mailto:${SUPPORT_EMAIL}`}
-            style={{
-              display: 'block',
-              backgroundColor: '#303030',
-              color: '#ffffff',
-              padding: '0.8125rem 1.5rem',
-              borderRadius: '8px',
-              textDecoration: 'none',
-              fontWeight: '600',
-              fontSize: '0.9375rem',
-            }}
-          >
-            {paymentDue ? 'Contact us to pay' : 'Contact support'}
-          </a>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            style={{
-              backgroundColor: 'transparent',
-              border: '1px solid #C9CCCF',
-              color: '#6D7175',
-              padding: '0.8125rem 1.5rem',
-              borderRadius: '8px',
-              cursor: 'pointer',
-              fontWeight: '600',
-              fontSize: '0.9375rem',
-              fontFamily: 'inherit',
-            }}
-          >
-            Check again
-          </button>
-        </div>
-      </div>
-    </div>
+        <p>{paymentDue ? 'Pay for your plan with the ShopiReachBoost team and we turn it back on straight away.' : 'To turn it back on, contact support.'}</p>
+        <footer>
+          <button type="button" className="lo-btn is-l" onClick={() => window.location.reload()}>Check again</button>
+          <a className="lo-btn" href={`mailto:${SUPPORT_EMAIL}`}>{paymentDue ? 'Contact us to pay' : 'Contact support'}</a>
+        </footer>
+      </section>
+    </main>
   );
 }
+
+const CSS = `
+.lo.sg{display:flex;flex-direction:column;align-items:center;min-height:100dvh;padding:24px 16px}.sg img{border-radius:12px}
+.sg section{width:100%;max-width:460px;margin:auto 0;padding:28px;border-radius:22px;background:#fff;box-shadow:0 0 0 1px rgba(28,25,23,.08),0 26px 40px -14px rgba(28,25,23,.12)}
+.sg h1{font-family:var(--disp);font-weight:600;font-size:24px;line-height:30px;letter-spacing:-.03em;color:#0B0B12;outline:0}.sg p{margin-top:12px;font-size:15px;line-height:23px;color:#57534E}
+.sg footer{display:flex;justify-content:space-between;gap:8px;margin-top:26px}
+`;
