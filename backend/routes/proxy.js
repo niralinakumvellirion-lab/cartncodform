@@ -836,14 +836,31 @@ ${prepaidButton.css(prepaidLook)}  /* Phase 113 — phone OTP; a correct code fi
   .ccf-otp .ccf-otp-send { margin: 0; }
   .ccf-otp.ccf-otp-inline .ccf-otp-send { min-height: 46px; border-radius: 10px; background: #fff; color: #18181b; border: 1px solid #18181b; font-size: 14.5px; }
   .ccf-otp.ccf-otp-inline .ccf-otp-send:hover:not(:disabled) { background: #f4f4f5; }
-  .ccf-otp-row { display: flex; align-items: center; gap: 8px; }
-  .ccf-otp-row input { flex: 1; min-width: 0; margin: 0; letter-spacing: 3px; font-size: 16px; }
-  .ccf-otp-row input::placeholder { letter-spacing: 0; }
+  /* Phase 190: six boxes drawn under one real field, so typing, paste and the phone's own code suggestion all work. */
+  .ccf-otp { display: flex; flex-direction: column; }
+  .ccf-otp-step { display: contents; }
+  .ccf-otp-step label { margin: 2px 0 8px; }
+  .ccf-otp-boxes { position: relative; display: flex; gap: 8px; }
+  .ccf-otp-boxes span { position: relative; flex: 1; min-width: 0; height: 54px; display: flex; align-items: center; justify-content: center; border: 1px solid #d4d4d8; border-radius: 10px;
+    background: #fff; color: #18181b; font-size: 23px; font-weight: 600; font-variant-numeric: tabular-nums; transition: border-color .15s, box-shadow .15s; }
+  .ccf-otp-boxes span.full { border-color: #71717a; }
+  .ccf-otp-boxes:focus-within span.at { border-color: #18181b; box-shadow: 0 0 0 1px #18181b; }
+  .ccf-otp-boxes:focus-within span.at:empty::after { content: ''; width: 2px; height: 24px; border-radius: 1px; background: #18181b; animation: ccf-otp-caret 1.1s step-end infinite; }
+  .ccf-otp-boxes.bad span { border-color: #b91c1c; }
+  .ccf-otp-boxes.bad span.at { border-color: #b91c1c; box-shadow: 0 0 0 1px #b91c1c; }
+  .ccf-otp-boxes input, .ccf-otp-boxes input:focus { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 10px; box-shadow: none;
+    background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: transparent; font-size: 16px; }
+  .ccf-otp-boxes input::selection { background: transparent; }
+  .ccf-otp-boxes input:-webkit-autofill { -webkit-text-fill-color: transparent; transition: background-color 99999s; }
+  @keyframes ccf-otp-caret { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .ccf-otp-boxes span.at:empty::after { animation: none; } }
+  .ccf-otp .ccf-otp-btn { order: 2; margin: 12px 0 0; }
+  .ccf-otp.ccf-otp-inline .ccf-otp-btn { min-height: 46px; border-radius: 10px; background: #fff; color: #18181b; border: 1px solid #18181b; font-size: 14.5px; }
+  .ccf-otp.ccf-otp-inline .ccf-otp-btn:hover:not(:disabled) { background: #f4f4f5; }
   .ccf-otp-links:empty, .ccf-otp-msg:empty { display: none; }
-  .ccf-otp .ccf-otp-btn { flex: none; width: auto; margin: 0; min-height: 46px; padding: 0 20px; font-size: 15px; border-radius: 10px; }
-  .ccf-otp-msg { margin: 8px 0 0; font-size: 13px; color: #52525b; }
+  .ccf-otp-msg { order: 1; margin: 8px 0 0; font-size: 13px; color: #52525b; }
   .ccf-otp-msg.bad { color: #b91c1c; }
-  .ccf-otp-links { margin: 10px 0 0; display: flex; gap: 18px; flex-wrap: wrap; }
+  .ccf-otp-links { order: 3; margin: 12px 0 0; display: flex; gap: 18px; flex-wrap: wrap; }
   .ccf-otp .ccf-otp-link { background: none; border: 0; padding: 0; width: auto; min-height: 0; margin: 0; font-size: 13px; font-weight: 600; color: #18181b; text-decoration: underline; cursor: pointer; }
   .ccf-otp .ccf-otp-link:hover:not(:disabled) { background: none; color: #52525b; }
   .ccf-otp-done { margin: 0; font-size: 14px; font-weight: 600; color: #15803d; }
@@ -930,8 +947,9 @@ ${otpIn ? `        <div id="ccf-otp-ask"><a class="ccf-otp-send ccf-otp-go" id="
             <p class="ccf-otp-waiting"><span class="ccf-otp-spin" aria-hidden="true"></span><span id="ccf-otp-waittext">Waiting for your WhatsApp message…</span></p>
           </div>
         </div>` : `        <div id="ccf-otp-ask"><button type="button" class="ccf-otp-send" id="ccf-otp-send">${otpGetLabel}</button></div>
-        <div class="ccf-otp-row" id="ccf-otp-enter" hidden>
-          <input type="text" id="ccf-otp-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="${otpCodeLabel}" aria-label="${otpCodeLabel}" />
+        <div class="ccf-otp-step" id="ccf-otp-enter" hidden>
+          <label for="ccf-otp-code">${otpCodeLabel}</label>
+          <div class="ccf-otp-boxes" id="ccf-otp-boxes">${'<span aria-hidden="true"></span>'.repeat(6)}<input type="text" id="ccf-otp-code" inputmode="numeric" autocomplete="one-time-code" aria-describedby="ccf-otp-msg" /></div>
           <button type="button" class="ccf-otp-btn" id="ccf-otp-check">Verify</button>
         </div>`}
         <p class="ccf-otp-done" id="ccf-otp-done" hidden>&#10003; Number verified</p>
@@ -1404,7 +1422,7 @@ ${fdField('city').show ? `        <div>
   var otpEls = {
     ask: document.getElementById('ccf-otp-ask'), enter: document.getElementById('ccf-otp-enter'),
     send: document.getElementById('ccf-otp-send'), check: document.getElementById('ccf-otp-check'),
-    code: document.getElementById('ccf-otp-code'), done: document.getElementById('ccf-otp-done'),
+    code: document.getElementById('ccf-otp-code'), boxes: document.getElementById('ccf-otp-boxes'), done: document.getElementById('ccf-otp-done'),
     msg: document.getElementById('ccf-otp-msg'), resend: document.getElementById('ccf-otp-resend'),
     skip: document.getElementById('ccf-otp-skip'), phone: document.getElementById('ccf-phone'),
     open: document.getElementById('ccf-otp-open'), qr: document.getElementById('ccf-otp-qr'),
@@ -1471,6 +1489,30 @@ ${fdField('city').show ? `        <div>
     otpEls.msg.className = bad ? 'ccf-otp-msg bad' : 'ccf-otp-msg';
   }
   function otpShowSkip() { otpEls.skip.hidden = false; }
+  // Phase 190: the boxes show what is in the one real field.
+  function otpDraw(bad) {
+    if (!otpEls.boxes) return;
+    var v = otpEls.code.value;
+    var spans = otpEls.boxes.getElementsByTagName('span');
+    for (var i = 0; i < spans.length; i++) {
+      spans[i].textContent = v.charAt(i);
+      spans[i].className = (v.charAt(i) ? 'full' : '') + (i === Math.min(v.length, spans.length - 1) ? ' at' : '');
+    }
+    otpEls.boxes.className = bad ? 'ccf-otp-boxes bad' : 'ccf-otp-boxes';
+    if (bad) otpEls.code.setAttribute('aria-invalid', 'true'); else otpEls.code.removeAttribute('aria-invalid');
+  }
+  function otpClear(bad) {
+    if (!otpEls.boxes) return;
+    otpEls.code.value = '';
+    otpDraw(bad);
+  }
+  function otpType() { // the sixth digit checks the code: nothing left to tap
+    var v = otpEls.code.value.replace(/[^0-9]/g, '').slice(0, 6);
+    if (v !== otpEls.code.value) otpEls.code.value = v;
+    otpDraw(false);
+    otpMsg('');
+    if (v.length === 6) otpCheck();
+  }
   function updateOtp() {
     if (!otpBox) return;
     var need = otpNeeded();
@@ -1481,7 +1523,7 @@ ${fdField('city').show ? `        <div>
     otpToken = ''; otpPhoneDone = ''; otpSkipped = false;
     if (OTP_IN) { inStop(); if (otpEls.open) otpEls.open.hidden = true; }
     otpEls.ask.hidden = false; otpEls.enter.hidden = true; otpEls.done.hidden = true;
-    otpEls.resend.hidden = true; otpEls.skip.hidden = true; otpMsg('');
+    otpEls.resend.hidden = true; otpEls.skip.hidden = true; otpMsg(''); otpClear(false);
     if (otpSkipTimer) { clearTimeout(otpSkipTimer); otpSkipTimer = null; }
   }
   function otpPost(path, body, keep) {
@@ -1502,6 +1544,7 @@ ${fdField('city').show ? `        <div>
       sendDone();
       if (r && r.ok) {
         otpEls.ask.hidden = true; otpEls.enter.hidden = false;
+        otpClear(false);
         try { otpEls.code.focus(); } catch (e) {}
         if (otpSkipTimer) clearTimeout(otpSkipTimer);
         otpSkipTimer = setTimeout(function () { otpEls.resend.hidden = false; otpShowSkip(); }, (Number(r.resendIn) || 30) * 1000);
@@ -1527,12 +1570,15 @@ ${fdField('city').show ? `        <div>
     return filled;
   }
   function otpCheck() {
+    if (otpEls.check.disabled) return; // already being checked
     var code = String(otpEls.code.value || '').split(' ').join('');
     if (!/^[0-9]{6}$/.test(code)) { otpMsg('Enter the 6-digit code from ' + OTP_WHERE + '.', true); return; }
     otpEls.check.disabled = true;
+    otpEls.check.textContent = 'Checking…';
+    function checkDone() { otpEls.check.disabled = false; otpEls.check.textContent = 'Verify'; }
     var phone = (otpEls.phone.value || '').trim();
     otpPost('verify', { phone: phone, code: code }).then(function (r) {
-      otpEls.check.disabled = false;
+      checkDone();
       if (r && r.ok) {
         otpToken = r.token; otpPhoneDone = phone;
         if (otpSkipTimer) { clearTimeout(otpSkipTimer); otpSkipTimer = null; }
@@ -1543,9 +1589,13 @@ ${fdField('city').show ? `        <div>
         return;
       }
       otpMsg((r && r.error) || 'Could not check the code.', true);
+      if (r && (r.code === 'WRONG' || r.code === 'EXPIRED' || r.code === 'TOO_MANY')) { // type it again; no answer: the digits stay for Verify
+        otpClear(true);
+        try { otpEls.code.focus(); } catch (e) {}
+      }
       if (r && (r.code === 'EXPIRED' || r.code === 'TOO_MANY')) { otpEls.resend.hidden = false; otpShowSkip(); }
     }).catch(function () {
-      otpEls.check.disabled = false;
+      checkDone();
       otpMsg('Could not check the code. You can order without it.', true);
       otpShowSkip();
     });
@@ -1792,6 +1842,8 @@ ${fdField('city').show ? `        <div>
       otpEls.send.addEventListener('click', otpSend);
       otpEls.resend.addEventListener('click', function () { otpEls.ask.hidden = true; otpSend(); });
       otpEls.check.addEventListener('click', otpCheck);
+      otpEls.code.addEventListener('input', otpType);
+      otpDraw(false);
       otpEls.code.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); otpCheck(); } });
     }
     otpEls.skip.addEventListener('click', function () {

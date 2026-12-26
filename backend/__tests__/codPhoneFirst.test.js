@@ -122,7 +122,7 @@ describe('markup', () => {
     expect(h.indexOf('id="ccf-phone"')).toBeLessThan(h.indexOf('id="ccf-name"'));
     expect(h.indexOf('id="ccf-otp"')).toBeLessThan(h.indexOf('id="ccf-rest"'));
     expect(h).toContain('>Get code on WhatsApp</button>');
-    expect(h).toContain('placeholder="Code from WhatsApp"');
+    expect(h).toContain('<label for="ccf-otp-code">Code from WhatsApp</label>');
     expect(h).toContain('>Continue without code</button>');
     expect(h).toContain('placeholder="10-digit mobile number"');
     const step = h.slice(h.indexOf('<div class="ccf-otp"'), h.indexOf('id="ccf-rest"'));
@@ -136,7 +136,7 @@ describe('markup', () => {
     await CodOtpSettings.create({ shopDomain: SHOP, enabled: true, mode: 'all' });
     const h = await page();
     expect(h).toContain('>Get code by SMS</button>');
-    expect(h).toContain('placeholder="Code from the SMS"');
+    expect(h).toContain('<label for="ccf-otp-code">Code from the SMS</label>');
   });
 });
 
@@ -177,6 +177,72 @@ describe('the phone step in a browser (jsdom)', () => {
     f.submit();
     await flush();
     expect(f.sent('/cod-order')[0].body).toMatchObject({ phone: PHONE, name: 'Asha', otpToken: token });
+  });
+
+  describe('phase 190: the six boxes', () => {
+    const boxes = (f) => [...f.$('ccf-otp-boxes').querySelectorAll('span')].map((b) => b.textContent).join('|');
+    const atCode = async (replies) => {
+      await whatsappOtp();
+      const f = await openForm({ '/otp/send': { ok: true, resendIn: 0.05, channel: 'whatsapp' }, ...replies });
+      f.type('ccf-phone', PHONE);
+      f.enter('ccf-phone');
+      await flush();
+      return f;
+    };
+
+    it('one real field the phone can fill; the boxes show its digits; the sixth digit checks the code once', async () => {
+      const f = await atCode({ '/otp/verify': { ok: true, token: 'd'.repeat(48), saved: null } });
+      expect(f.$('ccf-otp-code').getAttribute('autocomplete')).toBe('one-time-code');
+      expect(f.$('ccf-otp-code').getAttribute('maxlength')).toBeNull(); // a pasted "482 913" is not cut
+      f.type('ccf-otp-code', '482');
+      expect(boxes(f)).toBe('4|8|2|||');
+      expect(f.sent('/otp/verify')).toHaveLength(0);
+      f.type('ccf-otp-code', '482 913');
+      expect(boxes(f)).toBe('4|8|2|9|1|3');
+      expect(f.$('ccf-otp-check').textContent).toBe('Checking…');
+      f.enter('ccf-otp-code'); // Enter while it is being checked: not a second try
+      await flush();
+      expect(f.sent('/otp/verify').map((c) => c.body.code)).toEqual(['482913']);
+      expect(f.$('ccf-otp-done').hidden).toBe(false);
+      expect(f.$('ccf-rest').hidden).toBe(false);
+    });
+
+    it('wrong code: red and empty, ready to type again; typing takes the red away', async () => {
+      const f = await atCode({ '/otp/verify': { ok: false, code: 'WRONG', error: 'Wrong code. Please check WhatsApp and try again.' } });
+      f.type('ccf-otp-code', '111111');
+      await flush();
+      expect(boxes(f)).toBe('|||||');
+      expect(f.$('ccf-otp-boxes').classList.contains('bad')).toBe(true);
+      expect(f.$('ccf-otp-code').getAttribute('aria-invalid')).toBe('true');
+      expect(f.doc.activeElement.id).toBe('ccf-otp-code');
+      expect(f.$('ccf-otp-msg').textContent).toMatch(/^Wrong code/);
+      f.type('ccf-otp-code', '4');
+      expect(f.$('ccf-otp-boxes').classList.contains('bad')).toBe(false);
+      expect(f.$('ccf-otp-msg').textContent).toBe('');
+    });
+
+    it('no answer from the server: the digits stay and Verify tries again', async () => {
+      const f = await atCode({ '/otp/verify': {} });
+      f.type('ccf-otp-code', '482913');
+      await flush();
+      expect(boxes(f)).toBe('4|8|2|9|1|3');
+      expect(f.$('ccf-otp-check').textContent).toBe('Verify');
+      f.$('ccf-otp-check').click();
+      await flush();
+      expect(f.sent('/otp/verify')).toHaveLength(2);
+    });
+
+    it('a new code or another number starts with empty boxes', async () => {
+      const f = await atCode({});
+      f.type('ccf-otp-code', '48');
+      f.$('ccf-otp-resend').click();
+      await flush();
+      expect(boxes(f)).toBe('|||||');
+      f.type('ccf-otp-code', '48');
+      f.type('ccf-phone', '9825031848');
+      expect(boxes(f)).toBe('|||||');
+      expect(f.$('ccf-otp-ask').hidden).toBe(false);
+    });
   });
 
   it('no code -> "Continue without code" after the wait -> the rest opens and the order has no token', async () => {
