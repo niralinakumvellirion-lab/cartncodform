@@ -12,10 +12,11 @@ describe('template definitions follow Meta rules', () => {
     expect(def.body.trim().endsWith('}}')).toBe(false);
     expect(def.example).toHaveLength(nums.length);
     expect(def.name).toMatch(/^[a-z0-9_]+$/);
-    const body = T.createBody(def);
+    const body = T.createBody(def, { headerHandle: 'handle' });
     expect(body).toMatchObject({ name: def.name, language: 'en', category: def.category });
-    expect(body.components[0]).toEqual({ type: 'BODY', text: def.body, example: { body_text: [def.example] } });
-    expect(body.components[1]).toEqual({ type: 'FOOTER', text: 'Reply STOP to unsubscribe' });
+    const words = body.components.slice(def.header === 'IMAGE' ? 1 : 0); // a shipping message starts with its photo
+    expect(words[0]).toEqual({ type: 'BODY', text: def.body, example: { body_text: [def.example] } });
+    expect(words[1]).toEqual({ type: 'FOOTER', text: 'Reply STOP to unsubscribe' });
   });
 
   test('order confirmation is a utility message, the cart reminder is marketing', () => {
@@ -308,5 +309,26 @@ describe('Meta Template Library version (phase W8)', () => {
       name: 'srb_order_confirmation_lib', language: 'en_US', category: 'UTILITY', library_template_name: 'order_confirmation_x',
       library_template_button_inputs: T.LIBRARY.order_confirmation.buttonInputs,
     });
+  });
+});
+
+describe('messages about an order on its way (phase 185)', () => {
+  test.each([['order_shipped', 'Track order'], ['order_arriving', 'Track order'], ['order_delivered', 'View product']])('%s: news with a photo and one button', (key, button) => {
+    const def = T.TEMPLATES[key];
+    expect(def).toMatchObject({ category: 'UTILITY', header: 'IMAGE', fallbackImage: expect.stringMatching(/\/wa\/order-(shipped|arriving|delivered)\.jpg$/) });
+    const { components } = T.createBody(def, { headerHandle: 'handle' });
+    expect(components.find((c) => c.type === 'BUTTONS').buttons.map((b) => b.text)).toEqual([button]);
+    expect(T.buttonsOf(key).map((b) => b.text)).toEqual([button]);
+    // Every field has a value, so Meta never gets an empty one.
+    const values = { ...T.orderValues({ name: '#7', total_price: '10', currency: 'INR', line_items: [] }, { shopName: 'Demo' }, SHOP), arriving: 'soon' };
+    const sent = T.namedComponents(def.fields, values, { image: 'https://x.test/a.jpg', linkCode: 'code', buttons: def.buttons });
+    sent.find((c) => c.type === 'body').parameters.forEach((p) => expect(p.text).toBeTruthy());
+    expect(sent.filter((c) => c.type === 'button')).toHaveLength(1);
+    expect(require('fs').existsSync(require('path').join(__dirname, '../public/wa', def.fallbackImage.split('/').pop()))).toBe(true);
+  });
+
+  test('a Partial COD order says what is still to pay', () => {
+    const o = { currency: 'INR', total_price: '1299.00', total_outstanding: '1100.00', financial_status: 'partially_paid', payment_gateway_names: ['Cash on Delivery (COD)'] };
+    expect(T.orderValues(o, {}, SHOP).total_line).toBe('₹1,299.00 (₹199.00 paid, ₹1,100.00 on delivery)');
   });
 });

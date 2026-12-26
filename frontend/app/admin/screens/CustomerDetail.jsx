@@ -6,23 +6,9 @@ import { apiGet, apiSend, BACKEND_URL, checkSuspended } from '../../../lib/api';
 import { ShimmerBox, ShimmerCard } from '../components/Shimmer';
 import { DS, StageBadge, ReachIcons, useWhatsapp, getCustomerEmail } from './customerShared';
 import { EmailPreviewFrame } from '../components/EmailPreviewFrame';
+import { MESSAGE_NAMES } from '../components/messageNames';
 
-const SIGNAL_LABELS = {
-  cart_abandon: 'Cart left behind',
-  checkout_abandon: 'Reached checkout',
-  browse_abandon: "Looked, didn't add",
-  high_intent: 'Keeps coming back',
-  price_hesitation: 'Stopped at the price',
-  price_drop: 'Price dropped',
-  back_in_stock: 'Back in stock',
-  post_purchase_d3: 'Three days after buying',
-  lapsing: 'Going quiet',
-  email_capture: 'Ask for an email',
-  cod_to_prepaid: 'Offer prepaid on COD',
-  winback: 'Win back',
-  festival: 'Festival broadcast',
-  manual: 'Manual send',
-};
+const SIGNAL_LABELS = { ...MESSAGE_NAMES, festival: 'Festival broadcast', manual: 'Manual send' };
 
 const NOTIF_OUTCOME_COLORS = {
   clicked: '#2563eb',

@@ -387,5 +387,5 @@ module.exports = {
   withDefaults, sanitizeSettings,
   parseOrderNumber, lastTen, nameForms, isSameNumber, phoneMatches,
   dayText, whenText, money, safeLink, line,
-  activeFulfillments, isCod, owed, toShopperView, toSellerRow, sampleOrder,
+  activeFulfillments, stateOf, isCod, owed, toShopperView, toSellerRow, sampleOrder,
 };

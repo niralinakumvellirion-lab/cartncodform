@@ -190,6 +190,7 @@ test('templateSummary gives every automatic message a status', async () => {
   expect(await auto.templateSummary(SHOP)).toEqual({
     orderConfirmation: { status: 'APPROVED', reason: null, category: 'UTILITY' },
     abandonedCart: { status: 'NOT_CREATED', reason: null, category: 'MARKETING' },
+    ...Object.fromEntries(['orderShipped', 'orderArriving', 'orderDelivered'].map((k) => [k, { status: 'NOT_CREATED', reason: null, category: 'UTILITY' }])),
   });
 });
 
@@ -394,7 +395,7 @@ describe('processWhatsAppOutbox', () => {
     const now = new Date();
     await WhatsAppOutbox.create([
       { shopDomain: SHOP, kind: 'order_confirmation', refId: 'a', phone: PHONE, sendAfter: now, status: 'sending', claimedAt: new Date(now - 11 * MIN) },
-      { shopDomain: SHOP, kind: 'order_confirmation', refId: 'b', phone: PHONE, sendAfter: now, status: 'queued', createdAt: new Date(now - 25 * 60 * MIN) },
+      { shopDomain: SHOP, kind: 'order_confirmation', refId: 'b', phone: PHONE, sendAfter: new Date(now - 25 * 60 * MIN), status: 'queued' },
     ]);
     await run(now);
     expect(send).not.toHaveBeenCalled();

@@ -31,6 +31,13 @@ router.get('/track/:code', (req, res) => {
   return res.redirect(302, `https://${link.shop}/apps/cartncodform/track${link.orderId ? `?k=${req.params.code}` : ''}`);
 });
 
+// Phase 186: "Use my offer" under an offer's message.
+router.get('/offer/:code', (req, res) => {
+  const link = orderLink.verify(req.params.code);
+  if (!link) return badLink(res);
+  return res.redirect(302, `https://${link.shop}/${link.orderId ? `apps/cartncodform/offer?k=${req.params.code}` : ''}`);
+});
+
 router.get('/item/:code', async (req, res) => {
   const link = orderLink.verify(req.params.code);
   if (!link) return badLink(res);

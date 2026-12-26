@@ -25,6 +25,7 @@ const {
   registerPhone, subscribeApp, getWabaReviewStatus, getCodeVerificationStatus, getPhoneNumberStatus, WhatsAppApiError,
 } = require('../utils/whatsappCloud');
 const automation = require('./whatsappAutomation');
+const OrderOffer = require('../models/OrderOffer');
 const { TEMPLATES } = require('../utils/whatsappTemplates');
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -41,7 +42,7 @@ const BATCH = 20;
 // account_review_status values under which Meta refuses the account's numbers.
 const HELD = ['PENDING', 'DEFERRED'];
 // Settings keys that send automatically (phase W3) -> template key.
-const AUTO_KEYS = Object.fromEntries(Object.values(TEMPLATES).map((t) => [t.setting, t.key]));
+const AUTO_KEYS = Object.values(TEMPLATES).map((t) => [t.setting, t.key]);
 
 const WEBHOOK_WARNING = 'Delivery updates and STOP replies may not arrive: webhook subscription failed.';
 const REJECTED_TEXT =
@@ -120,8 +121,12 @@ async function followTemplates(shop, prevWabaId, wabaId, connected) {
     }
     if (!connected) return;
     const account = await WhatsAppAccount.findOne({ shopDomain: shop }).select('messages').lean();
-    for (const [setting, key] of Object.entries(AUTO_KEYS)) {
+    for (const [setting, key] of AUTO_KEYS) {
       if (account && account.messages && account.messages[setting]) await automation.ensureTemplate(shop, key);
+    }
+    // Phase 186: offers after an order that were set up before WhatsApp was connected.
+    if (account && !(account.messages && account.messages.offers) && await OrderOffer.exists({ shopDomain: shop, enabled: true })) {
+      await automation.setMessages(shop, { offers: true });
     }
     // W6a: the COD form OTP template, when the seller has OTP on (never throws). Lazy: utils/codOtp loads
     // whatsappAutomation lazily too.

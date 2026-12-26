@@ -9,7 +9,12 @@ const WhatsAppMessageSchema = new mongoose.Schema({
   phone: { type: String, required: true }, // recipient, E.164
   kind: {
     type: String,
-    enum: ['test', 'order_confirmation', 'abandoned_cart', 'back_in_stock', 'cod_otp', 'other'],
+    enum: [
+      'test', 'order_confirmation', 'abandoned_cart', 'back_in_stock', 'cod_otp',
+      'order_shipped', 'order_arriving', 'order_delivered', // phase 185
+      'offer_open', 'offer_reminder', 'offer_last', // phase 186
+      'other',
+    ],
     default: 'other',
   },
   templateName: { type: String, default: null },

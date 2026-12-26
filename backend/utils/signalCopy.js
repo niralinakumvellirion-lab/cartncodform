@@ -6,6 +6,8 @@
  * after an order. Factual only (App Review 1.1.4): no stock, deadline, "new arrivals" or "saved for you" claims.
  */
 
+const { paragraphs, escapeHtml } = require('./emailLook');
+
 const CART_SIGNALS = new Set(['cart_abandon', 'checkout_abandon']);
 
 const DEFAULT_PUSH = { title: 'You left something behind', body: 'Come back and complete your order.' };
@@ -27,6 +29,9 @@ const PUSH = {
   email_capture: { title: 'Get our updates by email', body: 'Visit the store and leave your email to hear from us.' },
   lapsing: { title: 'It has been a while', body: 'Come back and browse the store whenever you like.' },
   winback: { title: 'We would love to see you again', body: "Take a look around the store whenever you're ready." },
+  order_shipped: { title: 'Your order is on its way', body: 'Tap to see where it is.' },
+  order_arriving: { title: 'Arriving today', body: 'Please keep your phone close for the delivery.' },
+  order_delivered: { title: 'Your order has arrived', body: 'We hope you love it. Tell us if anything is wrong.' },
   birthday: { title: 'Happy Birthday! 🎂', body: 'Celebrate with a personal discount just for you.' },
 };
 
@@ -76,6 +81,18 @@ const EMAIL = {
     subject: 'We would love to see you again',
     body: "Hi,\n\nIt has been a while. Take a look around the store whenever you're ready.\n\nThanks",
   },
+  order_shipped: {
+    subject: 'Your order is on its way',
+    body: 'Hi,\n\nYour order is on its way. Open it any time to see where it is.\n\nThanks',
+  },
+  order_arriving: {
+    subject: 'Your order arrives today',
+    body: 'Hi,\n\nYour order is out for delivery. Please keep your phone close.\n\nThanks',
+  },
+  order_delivered: {
+    subject: 'Your order has arrived',
+    body: 'Hi,\n\nYour order has arrived. We hope you love it. Tell us if anything is wrong.\n\nThanks',
+  },
   birthday: {
     subject: 'Happy Birthday from us! 🎂',
     body: 'Wishing you a wonderful birthday!\n\nWe have a personal discount code just for you — use it on your next order.\n\nEnjoy your day!',
@@ -110,15 +127,10 @@ function isCartSignal(signalType) {
   return !signalType || CART_SIGNALS.has(signalType);
 }
 
-function escapeHtml(value) {
-  return String(value == null ? '' : value)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
 /** The body of a plain (not cart) message as email HTML, with one link to the store. */
 function plainEmailHtml(body, url, label = 'Visit the store') {
-  return `${escapeHtml(body).replace(/\n/g, '<br>')}`
-    + `<p style="margin:24px 0 0;"><a href="${escapeHtml(url)}" style="color:#1d4ed8;">${escapeHtml(label)}</a></p>`;
+  return `${paragraphs(body)}`
+    + `<p style="margin:20px 0 0;"><a href="${escapeHtml(url)}" style="color:#1d4ed8;">${escapeHtml(label)}</a></p>`;
 }
 
 module.exports = { fallbackCopy, isCartSignal, plainEmailHtml, MEANING, PUSH, EMAIL };

@@ -12,6 +12,7 @@ import { useWhatsAppAvailable } from '../components/AdminNav';
 import MoneyCard from './MoneyCard';
 import { getUpcomingFestivals } from './festivals';
 import AdVisitorsCard from './AdVisitorsCard';
+import { MESSAGE_NAMES } from '../components/messageNames';
 
 const DS = {
   page: {
@@ -288,20 +289,7 @@ const SORT_TABS = [
 
 // DATE_FILTERS and getDateRange are imported from ../components/DateRangeFilter
 
-const SIGNAL_LABELS = {
-  cart_abandon: 'Cart left behind',
-  checkout_abandon: 'Reached checkout',
-  browse_abandon: "Looked, didn't add",
-  high_intent: 'Keeps coming back',
-  price_hesitation: 'Stopped at the price',
-  price_drop: 'Price dropped on a saved item',
-  back_in_stock: 'Back in stock',
-  post_purchase_d3: 'Three days after buying',
-  lapsing: 'Going quiet',
-  email_capture: 'Ask for an email',
-  cod_to_prepaid: 'Offer prepaid on COD',
-  winback: 'Win back',
-};
+const SIGNAL_LABELS = MESSAGE_NAMES;
 
 // Used only if the /api/push/festivals fetch fails — see the
 // festivalCalendar state + useEffect in DashboardScreen below. The

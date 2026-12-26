@@ -206,6 +206,13 @@ const LOCKED = 'Too many tries. Please wait 15 minutes and try again.';
 const wait = (ms) => (ms > 0 ? new Promise((r) => { setTimeout(r, ms); }) : null);
 
 /** -> { status, body } for the page. */
+/** Phase 186: the offer that came with this order (services/orderOffers), as a ticket on the page. */
+async function withOffer(shop, id, view) {
+  if (!view || view.state === 'cancelled') return view;
+  const offer = await require('./orderOffers').cardFor(shop, id).catch(() => null);
+  return offer ? { ...view, offer } : view;
+}
+
 async function lookup(shop, { order: rawOrder, phone: rawPhone }, visitor) {
   const started = Date.now();
   const live = await liveStore(shop);
@@ -226,7 +233,7 @@ async function lookup(shop, { order: rawOrder, phone: rawPhone }, visitor) {
     const token = await refreshAccessTokenIfNeeded(live.store);
     if (!token) throw Object.assign(new Error('no_token'), { code: 'token' });
     const found = await findOrder(shop, token, typed, ten);
-    if (found) view = await readOrder(shop, token, found, live.store.timezone);
+    if (found) view = await withOffer(shop, found.id, await readOrder(shop, token, found, live.store.timezone));
   } catch (e) {
     await giveBack(shop, tries);
     console.error(`[order-tracking] ${shop}: lookup failed (${e.code || 'error'})`);
@@ -253,7 +260,7 @@ async function lookupByLink(shop, orderId) {
     if (!token) throw Object.assign(new Error('no_token'), { code: 'token' });
     const id = `gid://shopify/Order/${orderId}`;
     const cod = await CodOrder.findOne({ shopDomain: shop, 'shopify.orderId': id }).select(COD_FIELDS).lean();
-    const view = await readOrder(shop, token, { id, cod }, live.store.timezone);
+    const view = await withOffer(shop, id, await readOrder(shop, token, { id, cod }, live.store.timezone));
     if (view) return { status: 200, body: { ok: true, found: true, order: view } };
     return { status: 200, body: { ok: true, found: false, error: 'gone', message: GONE } };
   } catch (e) {

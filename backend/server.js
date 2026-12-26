@@ -29,7 +29,7 @@ const discountRouter = require('./routes/discounts');
 const ScheduledJob = require('./models/ScheduledJob');
 const FestivalQueue = require('./models/FestivalQueue');
 const Store = require('./models/Store');
-const { sendPushToCustomers, buildClickUrl } = require('./utils/pushNotification');
+const { sendPushToCustomers, sendPushToProfile, buildClickUrl } = require('./utils/pushNotification');
 const { sendAbandonedCartEmail, sendMarketingEmail } = require('./utils/email');
 const { fallbackCopy, isCartSignal, plainEmailHtml } = require('./utils/signalCopy');
 const { resolveJobEmail } = require('./services/jobEmail');
@@ -38,7 +38,13 @@ const Profile = require('./models/Profile');
 const AutomationConfig = require('./models/AutomationConfig');
 const { runNightlySignals } = require('./services/signalEngine');
 const { runBrainForShop } = require('./services/brain');
-const { generateCopy, generateEmailCopy } = require('./services/aiService');
+const { generateCopy } = require('./services/aiService');
+const auto = require('./services/automaticMessages');
+const { isWayOn } = require('./utils/signalChannels');
+const { KEYS: AUTOMATIC } = require('./utils/automationEvents');
+const { isOrderUpdate } = require('./utils/orderUpdates');
+const { isOfferMessage, isOrderNews } = require('./utils/orderOffers');
+const orderOffers = require('./services/orderOffers');
 const { checkUnopenedThreshold, updateDeliveredRate } = require('./services/pushHygiene');
 const { computeWeights } = require('./services/weightsService');
 const { isQuietNow } = require('./utils/timezone');
@@ -216,6 +222,7 @@ app.use('/apps/cartncodform/sticky-cart', require('./routes/stickyCartProxy'));
 app.use('/apps/cartncodform/reels', require('./routes/reelsProxy'));
 app.use('/apps/cartncodform/pincode-checker', require('./routes/pincodeCheckerProxy'));
 app.use('/apps/cartncodform/track', require('./routes/orderTrackingProxy'));
+app.use('/apps/cartncodform/offer', require('./routes/orderOfferProxy')); // Phase 186: "Use my offer"
 app.use('/apps/cartncodform', proxyRouter);
 app.use('/api/size-finder', require('./routes/sizeFinder'));
 app.use('/api/restock', require('./routes/restock'));
@@ -246,36 +253,6 @@ app.use((err, _req, res, _next) => {
 
 // --- Automation: scheduled job sender -----------------------------------
 /**
- * Returns true if this cartToken/customerId has already received
- * 3+ automation pushes in the last 24 hours.
- */
-async function isOverFrequencyCap(shopDomain, cartToken, customerId) {
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const orClauses = [];
-  if (cartToken) orClauses.push({ cartToken });
-  if (customerId) orClauses.push({ customerId });
-  if (!orClauses.length) return false;
-
-  const count = await ScheduledJob.countDocuments({
-    shopDomain,
-    status: 'sent',
-    sentAt: { $gte: since },
-    $or: orClauses,
-  });
-  return count >= 3;
-}
-
-// Signal types that also get a marketing email after a successful push
-// (in addition to whatever single channel brain.js already picked for the
-// job itself — see the email-send block inside processScheduledJobs()).
-const EMAIL_SIGNAL_TYPES = [
-  'cart_abandon', 'checkout_abandon', 'high_intent',
-  'lapsing', 'winback', 'post_purchase_d3',
-  'back_in_stock', 'price_drop', 'email_capture',
-  'price_hesitation', 'browse_abandon', 'cod_to_prepaid',
-];
-
-/**
  * Phase C: append a "sent" entry to the profile's message log (kept to the
  * last 20). Best-effort — a logging failure must not fail the send.
  */
@@ -297,14 +274,75 @@ async function recordProfileMessage(job) {
   });
 }
 
+/** The words of a due message: an offer has its own (phase 186), all others are one set per message. */
+const wordsOf = (job, jobStore, way) => (isOfferMessage(job.signalType)
+  ? orderOffers.wordsFor(job, way)
+  : auto.wordsFor(jobStore, job.signalType || 'cart_abandon', way));
+
 /** Phase 158 — an automatic email that is not about a cart. Same result shape as sendAbandonedCartEmail. */
 async function sendPlainSignalEmail(to, subject, body, job) {
   const cart = isCartSignal(job.signalType);
-  const url = `https://${job.shopDomain}/${cart ? 'cart' : ''}?ccf_src=email&ccf_job=${job._id}`;
+  const offer = isOfferMessage(job.signalType); // phase 186
+  const news = (offer || isOrderUpdate(job.signalType)) && job.payload && job.payload.url; // phase 185: the order's tracking page
+  const page = news || `https://${job.shopDomain}/${cart ? 'cart' : ''}`;
+  const url = `${page}${page.includes('?') ? '&' : '?'}ccf_src=email&ccf_job=${job._id}`;
+  const label = offer && page.includes('/cartncodform/offer') ? 'Use my offer' : news ? 'Track your order' : cart ? 'Open your cart' : undefined;
   const r = await sendMarketingEmail(
-    to, subject || fallbackCopy(job.signalType, 'email').subject, plainEmailHtml(body, url, cart ? 'Open your cart' : undefined), job.shopDomain, job.profileId || null
+    to, subject || fallbackCopy(job.signalType, 'email').subject, plainEmailHtml(body, url, label), job.shopDomain, job.profileId || null,
+    ...(news ? [{ about: 'order' }] : [])
   );
   return r && r.success ? { success: true } : { success: false, error: 'Email is not set up' };
+}
+
+/** The email of an automatic message: with the cart in it when there is one to show, else plain words and a link. */
+async function sendSignalEmail(job, { customer, hasCart }, words) {
+  // Phase 158: only a cart message may list the cart. Phase 159: nor may one with no cart items to list.
+  if (words.body && (!hasCart || !isCartSignal(job.signalType))) {
+    return sendPlainSignalEmail(customer.email, words.subject, words.body, job);
+  }
+  return sendAbandonedCartEmail(customer, {
+    subject: words.subject || undefined,
+    body: words.body || undefined,
+    cartUrl: `https://${job.shopDomain}/cart?ccf_src=email&ccf_job=${job._id}`,
+    profileId: job.profileId || null,
+  });
+}
+
+/**
+ * Phase 184: a message that went out as a notification also goes by email when its email switch is on: the same
+ * message, words and look as when email is the first way. Never to someone who unsubscribed, over their limit, or
+ * emailed in the last 24 hours. Runs whether or not the push arrived (an old device must not cost the email too).
+ */
+async function alsoByEmail(job, store, jobStore) {
+  const news = isOrderUpdate(job.signalType); // phase 185
+  if (!job.profileId || !(news || AUTOMATIC.includes(job.signalType))) return;
+  if (!isWayOn(await auto.configOf(job.shopDomain, job.signalType), 'email', job.signalType)) return;
+  if (store && await isAtLimit(store, 'emails')) return;
+  const to = await resolveJobEmail(job);
+  if (to.skip) return;
+  const { shopDomain, profileId, signalType, cartToken, customerId } = job;
+  if (!news) {
+    const profile = await Profile.findById(profileId).select('messages').lean();
+    const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    if (((profile && profile.messages) || []).some((m) => m.channel === 'email' && m.sentAt && new Date(m.sentAt) > dayAgo && !isOrderNews(m.type))) return;
+  }
+  if ((!news || auto.capsOf(store).countOrderUpdates) && await auto.overLimit({ shopDomain, store, profileId, cartToken, customerId })) return;
+
+  const words = await auto.wordsFor(jobStore, signalType, 'email');
+  // Its own row first: the link in the email carries this id, so a sale counts for the email and not the push.
+  const row = await ScheduledJob.create({
+    shopDomain, profileId, signalType, cartToken: cartToken || null, customerId: customerId || null,
+    channel: 'email', status: 'sent', sentAt: new Date(), runAt: new Date(),
+    payload: { subject: words.subject, body: words.body }, origin: 'automated',
+  });
+  const mail = { _id: row._id, shopDomain, profileId, signalType, channel: 'email', payload: news ? job.payload : undefined };
+  const sent = await sendSignalEmail(mail, to, words).catch((err) => ({ success: false, error: err.message }));
+  if (!sent.success) {
+    await ScheduledJob.findByIdAndUpdate(row._id, { status: 'failed', error: sent.error || 'Email send failed' });
+    return;
+  }
+  await recordProfileMessage(mail);
+  console.log('[poller] email sent for job', String(job._id), 'signal:', signalType);
 }
 
 /**
@@ -418,7 +456,7 @@ async function processScheduledJobs() {
       // (quiet hours) or skip it permanently (frequency cap).
       const Store = require('./models/Store');
       const store = await Store.findOne({ shopDomain: job.shopDomain })
-        .select(`shopDomain timezone quietHours suspended ${PLAN_FIELDS} subscriptionStatus`).lean();
+        .select(`shopDomain timezone quietHours caps suspended ${PLAN_FIELDS} subscriptionStatus`).lean();
 
       // Platform suspension: mark this job skipped immediately so it never
       // fires as a burst when the store is unsuspended. Unsuspend cleanup
@@ -471,13 +509,15 @@ async function processScheduledJobs() {
         continue; // leave pending, retry next tick
       }
 
-      const overCap = await isOverFrequencyCap(job.shopDomain, job.cartToken, job.customerId);
-      if (overCap) {
+      // Phase 184: switched off since it was planned, or this customer had the most messages for now.
+      const blocked = await auto.blockReason(job, store);
+      if (blocked) {
         await ScheduledJob.findOneAndUpdate(
           { _id: job._id, status: 'pending' },
-          { status: 'skipped', error: 'Frequency cap reached (3/24h)' }
+          { status: 'skipped', error: blocked }
         );
-        console.log(`[automation] Job ${job._id} skipped — frequency cap reached`);
+        await orderOffers.notSent(job);
+        console.log(`[automation] Job ${job._id} skipped — ${blocked}`);
         continue;
       }
 
@@ -500,15 +540,10 @@ async function processScheduledJobs() {
         const channel = job.channel || 'push';
         const payload = job.payload || {};
 
-        // Phase E — resolve copy at SEND time (cached per shop/signal/product/
-        // channel/voice). Load the store once and reuse it for both branches.
-        const jobStore = await Store.findOne({ shopDomain: job.shopDomain });
-        const voice = (jobStore && jobStore.voice) || {};
-        const product = {
-          title: payload.title || '',
-          price: '', // not stored on the job yet — blank for now
-          productId: (payload.url && payload.url.split('/products/')[1]) || null,
-        };
+        // Phase E — resolve copy at SEND time (cached per shop/signal/channel/voice).
+        // Load the store once and reuse it for both branches.
+        const storeDoc = await Store.findOne({ shopDomain: job.shopDomain });
+        const jobStore = { ...(storeDoc && storeDoc.toObject ? storeDoc.toObject() : {}), shopDomain: job.shopDomain };
 
         // Birthday jobs: generate (or reuse from a retry) the discount code
         // before channel dispatch. Never send a birthday message without a code.
@@ -538,12 +573,7 @@ async function processScheduledJobs() {
           // Only brain-scheduled jobs (job.profileId set) get AI copy.
           // Legacy rule-scheduled jobs (profileId unset) keep their frozen payload.
           if (job.profileId) {
-            const copy = await generateCopy(
-              { ...(jobStore && jobStore.toObject ? jobStore.toObject() : {}), voice },
-              job.signalType || 'cart_abandon',
-              product,
-              'push'
-            ).catch(() => fallbackCopy(job.signalType || 'cart_abandon', 'push'));
+            const copy = await wordsOf(job, jobStore, 'push');
             payload.title = copy.title || payload.title;
             payload.body = copy.body || payload.body;
             // Birthday: append code to body
@@ -606,7 +636,7 @@ async function processScheduledJobs() {
             if (productRef) {
               pushImageUrl = await fetchProductImage(
                 job.shopDomain,
-                jobStore && jobStore.accessToken,
+                storeDoc && storeDoc.accessToken, // off the document: its getter opens the sealed token
                 productRef
               ).catch(() => null);
               if (pushImageUrl) {
@@ -615,20 +645,17 @@ async function processScheduledJobs() {
               }
             }
           }
-          const result = await sendPushToCustomers(
-            job.shopDomain,
-            payload.title || 'You left something behind!',
-            payload.body || 'Come back and check it out.',
-            clickUrl,
-            pushImageUrl,
-            false,
-            job.cartToken || null,
-            false
-          );
+          const pushTitle = payload.title || 'You left something behind!';
+          const pushBody = payload.body || 'Come back and check it out.';
+          // Phase 185: without a cart token, only to this customer's own devices (it used to reach every subscriber).
+          const result = job.cartToken
+            ? await sendPushToCustomers(job.shopDomain, pushTitle, pushBody, clickUrl, pushImageUrl, false, job.cartToken, false)
+            : await sendPushToProfile(job.shopDomain, job.profileId, { title: pushTitle, body: pushBody, url: clickUrl, imageUrl: pushImageUrl });
 
           if (result.noDevice) {
             // Phase 158: no device left to send to. Push is now off for this shopper, so it does not fail again.
             await ScheduledJob.findByIdAndUpdate(job._id, { status: 'skipped', error: 'no_live_device' });
+            await orderOffers.notSent(job);
             console.log(`[automation] Job ${job._id} skipped — no live device`);
           } else if (!result.success || result.sent === 0) {
             await ScheduledJob.findByIdAndUpdate(job._id, {
@@ -673,93 +700,9 @@ async function processScheduledJobs() {
             }
           }
 
-          // Bonus email — runs regardless of whether the push above
-          // succeeded or failed (a stale/expired FCM token should not also
-          // block the email). Brain-scheduled jobs only; profileId is
-          // required to look up the profile at all. Gated on the signal
-          // type warranting an email and a 24h dedup guard against
-          // emailing the same profile twice in one day. Reuses
-          // jobStore/voice already loaded above rather than re-fetching
-          // Store.
-          if (job.profileId && EMAIL_SIGNAL_TYPES.includes(job.signalType)) {
-            try {
-              const profile = await Profile.findById(job.profileId)
-                .select('identifiers channels messages');
-
-              const emailAddr = profile?.channels?.email?.address ||
-                profile?.identifiers?.emails?.[0];
-
-              if (emailAddr && !(store && await isAtLimit(store, 'emails'))) {
-                const recentEmail = profile?.messages?.find((m) =>
-                  m.channel === 'email' &&
-                  m.sentAt && m.sentAt > new Date(Date.now() - 24 * 60 * 60 * 1000)
-                );
-
-                if (!recentEmail) {
-                  const { subject, body } = await generateEmailCopy(
-                    job.shopDomain,
-                    { type: job.signalType, strength: job.strength || 0.5 },
-                    voice,
-                    {}
-                  );
-
-                  await sendMarketingEmail(
-                    emailAddr,
-                    subject,
-                    body.replace(/\n/g, '<br>'),
-                    job.shopDomain,
-                    job.profileId
-                  );
-
-                  // Field names match the Profile.messages subdocument
-                  // schema (`type`/`outcome`) — Mongoose strict mode
-                  // silently drops any unrecognized key, so pushing
-                  // signalType/status/payload here (as a naive first
-                  // draft did) would erase job.signalType from this log
-                  // entry and defeat brain.js's per-signal 6h cooldown
-                  // check, which reads m.type. $slice caps it at 20,
-                  // matching recordProfileMessage() above.
-                  await Profile.updateOne(
-                    { _id: job.profileId },
-                    {
-                      $push: {
-                        messages: {
-                          $each: [{
-                            channel: 'email',
-                            type: job.signalType,
-                            sentAt: new Date(),
-                            outcome: 'sent',
-                            jobId: job._id,
-                          }],
-                          $slice: -20,
-                        },
-                      },
-                    }
-                  );
-
-                  // Create a ScheduledJob row for this bonus email so the
-                  // dashboard drawer can show it (Profile.messages alone is
-                  // not queried by /channels/:channel/items).
-                  await ScheduledJob.create({
-                    shopDomain: job.shopDomain,
-                    profileId: job.profileId,
-                    signalType: job.signalType,
-                    channel: 'email',
-                    status: 'sent',
-                    sentAt: new Date(),
-                    runAt: new Date(),
-                    payload: { subject, body: body.replace(/\n/g, '<br>') },
-                    origin: 'automated',
-                  }).catch((e) => console.error('[poller] bonus email job log error:', e.message));
-
-                  console.log('[poller] email sent for job', job._id, 'signal:', job.signalType);
-                }
-              }
-            } catch (emailErr) {
-              // Email errors never block push delivery.
-              console.error('[poller] email send error:', emailErr.message);
-            }
-          }
+          // Email errors never block push delivery.
+          await alsoByEmail(job, store, jobStore)
+            .catch((err) => console.error('[poller] email send error:', err.message));
         } else if (channel === 'email' && job.signalType === 'birthday') {
           // Birthday email — profile email, not an AbandonedCustomer record.
           const bdProfile = await Profile.findById(job.profileId)
@@ -783,7 +726,7 @@ async function processScheduledJobs() {
               console.log(`[automation] Birthday job ${job._id} skipped — no email`);
             } else {
               const bdCopy = await generateCopy(
-                { ...(jobStore && jobStore.toObject ? jobStore.toObject() : {}), voice },
+                jobStore,
                 'birthday',
                 null,
                 'email'
@@ -836,18 +779,14 @@ async function processScheduledJobs() {
           const { skip, customer, hasCart } = await resolveJobEmail(job);
           if (skip) {
             await ScheduledJob.findByIdAndUpdate(job._id, { status: 'skipped', error: skip });
+            await orderOffers.notSent(job);
             console.log(`[automation] Job ${job._id} skipped — ${skip}`);
           } else {
             // Only brain-scheduled jobs (job.profileId set) get AI copy.
             // Legacy rule-scheduled jobs (profileId unset) keep their frozen payload.
             let copy = {};
             if (job.profileId) {
-              copy = await generateCopy(
-                { ...(jobStore && jobStore.toObject ? jobStore.toObject() : {}), voice },
-                job.signalType || 'cart_abandon',
-                product,
-                'email'
-              ).catch(() => fallbackCopy(job.signalType || 'cart_abandon', 'email'));
+              copy = await wordsOf(job, jobStore, 'email');
               await ScheduledJob.findByIdAndUpdate(job._id, {
                 $set: {
                   'payload.subject': copy.subject || payload.subject || '',
@@ -856,18 +795,9 @@ async function processScheduledJobs() {
               });
             }
 
-            const cartUrl = `https://${job.shopDomain}/cart?ccf_src=email&ccf_job=${job._id}`;
-            // Phase 158: only a cart message may say "You forgot something" and list the cart. Everything else
-            // (a thank-you, "it has been a while"…) is a plain email with its own words and a link to the store.
-            const plainBody = copy.body || payload.body;
-            // Phase 159: a cart message with no cart items to list is plain too (no empty table, no total of 0).
-            const sendResult = plainBody && (!hasCart || !isCartSignal(job.signalType))
-              ? await sendPlainSignalEmail(customer.email, copy.subject || payload.subject, plainBody, job)
-              : await sendAbandonedCartEmail(customer, {
-              subject: copy.subject || payload.subject || undefined,
-              body: copy.body || payload.body || undefined,
-              cartUrl,
-              profileId: job.profileId || null,
+            const sendResult = await sendSignalEmail(job, { customer, hasCart }, {
+              subject: copy.subject || payload.subject,
+              body: copy.body || payload.body,
             });
             if (!sendResult.success) {
               await ScheduledJob.findByIdAndUpdate(job._id, {
@@ -1304,6 +1234,18 @@ async function runPollerTick() {
     await require('./services/priceDrop').processPriceDrops();
   } catch (err) {
     console.error('[price-drop] poller tick error:', err.message);
+  }
+  try {
+    // Phase 185: orders on their way: tell customers they were shipped, are out for delivery or have arrived.
+    await require('./services/shippingUpdates').processShipments();
+  } catch (err) {
+    console.error('[shipping] poller tick error:', err.message);
+  }
+  try {
+    // Phase 186: offers after an order: open what is due, remind, say "ends tomorrow", tidy up.
+    await orderOffers.processOffers();
+  } catch (err) {
+    console.error('[offers] poller tick error:', err.message);
   }
   try {
     // WhatsApp order confirmations and cart reminders (phase W3) from the seller's own number.

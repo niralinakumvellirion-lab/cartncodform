@@ -9,7 +9,7 @@
  * stores in WHATSAPP_BETA_SHOPS: for everyone else GET answers { available: false } and writes are 404.
  *
  *   GET  /:shopDomain                 status, message toggles, template approval, 30-day counts, STOP count
- *   PUT  /:shopDomain/messages        { orderConfirmation?, abandonedCart?, backInStock? } booleans;
+ *   PUT  /:shopDomain/messages        { orderConfirmation?, orderShipped?, abandonedCart?, ... } booleans;
  *                                     switching a message on creates its template in the seller's
  *                                     WABA (phase W3). backInStock can only be off until it ships.
  *   POST /:shopDomain/test            { phone }  one of our approved templates with sample values, 5 per hour
@@ -56,7 +56,7 @@ const { betaShops, isAvailable, isTestShop, signupIds } = require('../utils/what
 const router = express.Router();
 const guard = [requireAuth, requireStoreOwner];
 
-const MESSAGE_KEYS = ['orderConfirmation', 'abandonedCart', 'backInStock'];
+const MESSAGE_KEYS = ['orderConfirmation', 'orderShipped', 'orderArriving', 'orderDelivered', 'abandonedCart', 'backInStock'];
 const TEST_LIMIT_PER_HOUR = 5;
 const OFFER_IMAGE_MAX_BYTES = 5 * 1024 * 1024; // Meta's image limit (phase W8)
 // Meta adds this template to every new WhatsApp Business Account.
@@ -398,6 +398,9 @@ async function saveConnection(shop, { wabaId, phoneNumberId, info, accessToken, 
           updatedAt: now,
           ...set,
         },
+        // Phase 183, 185: a store's first connection starts with the messages about an order on. A seller who
+        // switched one off and connects again keeps it off.
+        $setOnInsert: Object.fromEntries(['orderConfirmation', 'orderShipped', 'orderArriving', 'orderDelivered'].map((k) => [`messages.${k}`, true])),
       },
       { upsert: true }
     );

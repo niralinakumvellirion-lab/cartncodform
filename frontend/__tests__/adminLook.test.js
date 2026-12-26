@@ -11,6 +11,7 @@ const ROOT = path.join(__dirname, '..', 'app', 'admin');
 const EXCLUDE = [
   /[\\/]lib[\\/]/, /emailStudio[\\/]/, /Preview\.jsx$/, /SizeFinder\.jsx$/, /StoreTypePicker\.jsx$/,
   /guide[\\/]/, // phase 180: the setup guide has the website's colours
+  /automation[\\/]styles\.js$/, /navStyles\.js$/, // phase 184: so do the Automation page and the page list
   /Prepaid(Tour|Locked|Offer)\.jsx$/, /Plans\.jsx$/, /EmailPreviewFrame\.jsx$/,
 ];
 // A line that holds a seller's colour (fallbacks, defaults, swatches, previews).
@@ -73,7 +74,7 @@ describe('admin look (phase 30)', () => {
 describe('switches (phase 69)', () => {
   it('every admin switch is green when on (no black or purple switches)', () => {
     const SWITCH_FILES = [
-      'automation/AutomationScreen.jsx', 'screens/BackInStock.jsx', 'screens/Discounts.jsx', 'screens/Reviews.jsx',
+      'screens/BackInStock.jsx', 'screens/Discounts.jsx', 'screens/Reviews.jsx',
       'screens/Settings.jsx', 'screens/SizeFinder.jsx', 'screens/QuantityTiers.jsx', 'screens/PrepaidOffer.jsx',
       'screens/emailStudio/ColourCard.jsx',
     ];
@@ -83,6 +84,7 @@ describe('switches (phase 69)', () => {
       expect(src).toContain("'#29845A'");
       expect(src).not.toMatch(OLD_ON);
     }
+    expect(fs.readFileSync(path.join(ROOT, 'automation/styles.js'), 'utf8')).toContain('.au-sw.on{background:#29845A}');
     expect(fs.readFileSync(path.join(ROOT, 'screens/PrepaidOffer.jsx'), 'utf8')).not.toMatch(/form.enabled ? { background: ACCENT }/);
   });
 });

@@ -36,9 +36,11 @@ async function codOrderMoney({ shop, price, quantity, productId, discountCode })
   // The code is checked with Shopify here (never trusted from the browser).
   const { lookupCodePercent, pickBestDiscount, cleanCode } = require('../utils/codDiscount');
   const askedCode = cleanCode(discountCode);
-  const codePct = askedCode ? await lookupCodePercent(shop, askedCode) : null;
+  // Phase 186: the code of an offer after an order is ours, so its own rules decide (services/orderOffers).
+  const offer = askedCode ? await require('./orderOffers').codeOnCodForm(shop, askedCode, productId).catch(() => ({ refused: true })) : null;
+  const codePct = askedCode && !offer ? await lookupCodePercent(shop, askedCode) : null;
   const best = pickBestDiscount(price, quantity, tierDiscount,
-    codePct ? { code: askedCode, percent: codePct } : null);
+    offer && !offer.refused ? { code: askedCode, ...offer } : codePct ? { code: askedCode, percent: codePct } : null);
   // The code replaces the tier (its perks too: Shopify's checkout gives one or the other).
   if (best.source === 'code') tierDiscount = { ...NO_TIER };
   return { tierDiscount, best };

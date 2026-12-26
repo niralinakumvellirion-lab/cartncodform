@@ -67,6 +67,11 @@ const WhatsAppOptOut = require('../models/WhatsAppOptOut');
 const WhatsAppOutbox = require('../models/WhatsAppOutbox');
 const WhatsAppTemplate = require('../models/WhatsAppTemplate');
 const WhatsAppCustomTemplate = require('../models/WhatsAppCustomTemplate');
+const OfferGrant = require('../models/OfferGrant');
+const OrderOffer = require('../models/OrderOffer');
+const Shipment = require('../models/Shipment'); // phase 185
+const orderOffers = require('../services/orderOffers');
+const ORDER_NEWS = [...require('../utils/orderUpdates').KEYS, ...require('../utils/orderOffers').TYPES]; // not cart reminders
 const whatsappAuto = require('../services/whatsappAutomation');
 
 // All models that hold shopDomain-scoped data and must be wiped on shop/redact.
@@ -84,6 +89,8 @@ const SHOP_REDACT_MODELS = [
   EmailTemplate,
   FestivalQueue,
   GameCode,
+  OfferGrant,
+  OrderOffer,
   Offer,
   GameConfig,
   GameRound,
@@ -119,6 +126,7 @@ const SHOP_REDACT_MODELS = [
   SignalConfig,
   SizeFinderConfig,
   SmsCharge,
+  Shipment,
   StickyCartConfig,
   Store,
   StorefrontEvent,
@@ -348,6 +356,8 @@ async function handleOrderWebhook(req, res) {
     await recordPrepaidUse(shopDomain, order);
     // "Play & win" game codes: same counting.
     await recordGameCodeUse(shopDomain, order);
+    // Phase 186: the code of an offer after an earlier order. Never throws.
+    await orderOffers.used(shopDomain, order);
 
     // A converted shopper should stop getting reminders — cancel any pending
     // job tied to this cart or customer. (Inlined here after the legacy
@@ -359,7 +369,7 @@ async function handleOrderWebhook(req, res) {
       if (customerId) cancelOr.push({ customerId });
       if (cancelOr.length) {
         await ScheduledJob.updateMany(
-          { shopDomain, status: 'pending', $or: cancelOr },
+          { shopDomain, status: 'pending', signalType: { $nin: ORDER_NEWS }, $or: cancelOr },
           { status: 'cancelled', error: 'order placed' }
         ).catch((err) => console.error('[webhook:order] cancel-on-order error:', err.message));
       }
@@ -502,7 +512,9 @@ async function handleOrderWebhook(req, res) {
       $inc: orderInc,
       'orders.lastOrderAt': new Date(),
       lastSeenAt: new Date(),
-    }).catch((err) => console.error('[profile] upsert error:', err.message));
+    }).catch((err) => console.error('[profile] upsert error:', err.message))
+      // Phase 186: then this order may start an offer (services/codShopifyOrder does it for a held Partial COD order).
+      .then(() => (advance.held ? null : orderOffers.start(shopDomain, order)));
 
     return res.status(200).json({ received: true });
   } catch (err) {
@@ -1003,6 +1015,12 @@ async function runCustomersRedact(cr) {
       await WhatsAppOptOut.deleteMany({ shopDomain, phone: phoneIn });
       await WhatsAppOutbox.deleteMany({ shopDomain, phone: phoneIn });
     }
+    // Phase 185: their orders on the way.
+    const shipmentOr = [];
+    if (waPhones.size) shipmentOr.push({ phone: { $in: [...waPhones] } });
+    if (profileIds.length) shipmentOr.push({ profileId: { $in: profileIds } });
+    if (shipmentOr.length) await Shipment.deleteMany({ shopDomain, $or: shipmentOr });
+    await orderOffers.redactCustomer(shopDomain, { phones: [...waPhones], profileIds }); // phase 186
 
     await ComplianceRequest.updateOne(
       { _id: cr._id },
@@ -1164,6 +1182,7 @@ async function handleOrderCancelledWebhook(req, res) {
     const gid = body.admin_graphql_api_id || (body.id != null ? `gid://shopify/Order/${body.id}` : '');
     const n = await require('../services/codShopifyOrder').markCancelledFromShopify(shopDomain, gid);
     if (n) console.log(`[webhook:order-cancelled] ${shopDomain}: COD form order cancelled from Shopify`);
+    await orderOffers.stop(shopDomain, body.id, 'order_cancelled'); // phase 186, never throws
     return res.status(200).json({ received: true });
   } catch (err) {
     console.error('[webhook:order-cancelled] error:', err.message);
@@ -1171,6 +1190,22 @@ async function handleOrderCancelledWebhook(req, res) {
   }
 }
 router.post('/order-cancelled', (req, res) => handleOrderCancelledWebhook(req, res));
+
+/**
+ * Phase 185 — orders/updated. Shopify sends it for any change to an order; only one with a parcel matters here
+ * (services/shippingUpdates). HMAC verified; nothing of the order is logged.
+ */
+async function handleOrderUpdatedWebhook(req, res) {
+  if (!verifyWebhookHmac(req.rawBody || '', req.get('X-Shopify-Hmac-Sha256'), req.get('X-Shopify-Shop-Domain'))) {
+    console.warn('[webhook:order-updated] Rejected — invalid or missing HMAC header');
+    return res.status(401).json({ error: 'Unauthorized: webhook HMAC verification failed' });
+  }
+  const order = req.body || {};
+  if (['refunded', 'voided'].includes(order.financial_status)) await orderOffers.stop(req.get('X-Shopify-Shop-Domain'), order.id, 'order_refunded'); // phase 186
+  await require('../services/shippingUpdates').noteOrder(req.get('X-Shopify-Shop-Domain'), order); // never throws
+  return res.status(200).json({ received: true });
+}
+router.post('/order-updated', (req, res) => handleOrderUpdatedWebhook(req, res));
 
 /**
  * Billing state webhooks.

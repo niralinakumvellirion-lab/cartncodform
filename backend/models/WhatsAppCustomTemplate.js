@@ -7,7 +7,7 @@ const mongoose = require('mongoose');
 // shopper data).
 const WhatsAppCustomTemplateSchema = new mongoose.Schema({
   shopDomain: { type: String, required: true, lowercase: true, trim: true },
-  message: { type: String, enum: ['order_confirmation', 'abandoned_cart'], required: true },
+  message: { type: String, enum: ['order_confirmation', 'abandoned_cart', 'order_shipped', 'order_arriving', 'order_delivered'], required: true },
   rev: { type: Number, required: true },
   name: { type: String, required: true },
   language: { type: String, default: 'en' },
@@ -15,7 +15,7 @@ const WhatsAppCustomTemplateSchema = new mongoose.Schema({
   text: { type: String, required: true }, // the seller's words with {Field} names
   fields: { type: [String], default: [] }, // value name for each {{n}}
   header: { type: String, enum: ['none', 'product', 'offer'], default: 'none' },
-  buttons: { type: Boolean, default: false }, // phase 182: made with the Track order and View product buttons
+  buttons: { type: Boolean, default: false }, // phase 182: made with the message's buttons (Track order, View product)
   offerImageUrl: { type: String, default: null }, // header 'offer': our Cloudinary copy of the seller's image
   metaTemplateId: { type: String, default: null },
   status: { type: String, default: 'NOT_CREATED' }, // Meta's status, or NOT_CREATED / CREATE_FAILED

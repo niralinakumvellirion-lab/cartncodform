@@ -21,7 +21,7 @@ Product plan: `docs/cartncodform-v2-product-plan.md`. Target UI: `docs/cartncodf
 - No `localStorage` in the admin (iframe). Storefront `localStorage` is fine.
 - LLM calls go through `backend/utils/ai.js`, are cached in Mongo, and are never made per-customer at send time.
 - Message copy resolves in the poller at send time, not when the job is scheduled.
-- Admin UI is Polaris. Match the prototype screens.
+- Admin UI is Polaris. Match the prototype screens. The setup guide, Home and Automation use the website's look instead.
 - One phase per prompt. Branch `phase-<x>-<slug>`. Don't start the next phase.
 - Audit files go in `/audits/`. Pre-audit before edits, self-audit after. Stop after writing the self-audit.
 
@@ -59,5 +59,10 @@ Flow builder · campaigns · email editor · segments UI · multi-store · SMS (
 - `frontend/app/admin/page.js` — current admin (being split per screen in Phase G)
 - `backend/services/dashboardHome.js` + `frontend/app/admin/dashboard/DashboardHome.jsx` — the Dashboard in one call (`GET /api/dashboard/:shop/home`); a new store gets the setup guide first (phase 180). Channels, ads and custom dates: "More details" (`DashboardScreen.jsx` at `/admin/dashboard/details`) (phase 157)
 - `frontend/app/admin/guide/` + `backend/services/setupGuide.js` — the setup guide: asks what the seller wants from the app, sets up only that, then walks through the real pages (`Tour.jsx` in the admin layout; the part to light up has `data-tour`). Its goals, steps and apps are in `guideData.js`, its look (the website's) in `styles.js`. Picks are in `Store.onboarding.guide` and show in the owner panel's Stores (phase 180)
+- `backend/services/automaticMessages.js` — one rule for every automatic message: may it go out, on which ways, in whose words, is the customer over the store's limit. `SignalConfig` holds the seller's switches and words per message (phase 184)
+- `backend/services/shippingUpdates.js` — Shipped, Out for delivery and Delivered: the `orders/updated` webhook notes an order in `Shipment`, the poller asks Shopify about open ones every few hours and tells the customer each stage once, only while it is news. Names, words and defaults: `utils/orderUpdates.js`, `utils/signalCopy.js` (never the AI's), `utils/whatsappTemplates.js` (phase 185)
+- `backend/services/orderOffers.js` — offers after an order: orders/create promises one (`OfferGrant`), it opens right away, when it ships or on delivery, reminds halfway and the day before it ends, and stops when used, cancelled or refunded. The one-time Shopify code is made when it opens. What an offer may be, its steps and words: `utils/orderOffers.js`; the Offers tab: `services/offersPage.js` + `automation/Offers.jsx`, `offerModel.js`, `useOffers.js`; the link that applies the code: `routes/orderOfferProxy.js` (`/go/offer/…` in WhatsApp messages, for good) (phase 186)
+- `backend/services/automationPage.js` + `frontend/app/admin/automation/` — the Automation page: every automatic message by event or platform with its words, timing, ways, limits and numbers (`/api/automation/:shop/page`, `/messages/:id`). Its look (the website's) is in `styles.js`, words and sums in `model.js`. Price drop and Back in stock keep their own settings and senders; the page edits those
+- `frontend/app/admin/components/AdminNav.jsx` + `navStyles.js` — the open menu item's pages as a slim list beside Shopify's sidebar, or a menu at the top below 1100 px. Shopify's own menu can't nest (phase 184)
 - `frontend/lib/api.js` — session-token fetch helper; use it for every admin call
 - `extensions/cartncodform-embed/blocks/push-notifications.liquid` — storefront tracking + prompt

@@ -25,7 +25,7 @@ jest.mock('../services/pushHygiene', () => ({
 
 const CustomerPushSubscription = require('../models/CustomerPushSubscription');
 const { handleStaleToken } = require('../services/pushHygiene');
-const { sendPushToCustomers, sendPushToStore } = require('../utils/pushNotification');
+const { sendPushToCustomers, sendPushToProfile, sendPushToStore } = require('../utils/pushNotification');
 
 function tokensNamed(n, prefix = 't') {
   return Array.from({ length: n }, (_, i) => `${prefix}${i}`);
@@ -129,5 +129,29 @@ describe('sendPushToStore — same batching helper', () => {
 
     expect(mockSendEachForMulticast).toHaveBeenCalledTimes(2);
     expect(result).toEqual({ success: true, sent: 600 });
+  });
+});
+
+describe('sendPushToProfile — one customer, never the whole store (phase 185)', () => {
+  const Profile = require('../models/Profile');
+  const profile = (identifiers) => jest.spyOn(Profile, 'findOne').mockReturnValue({ select: () => ({ lean: async () => (identifiers ? { identifiers } : null) }) });
+  const send = () => sendPushToProfile('shop.myshopify.com', 'p1', { title: 'T', body: 'B' });
+  afterEach(() => jest.restoreAllMocks());
+
+  test('goes to their newest device, and to the older one when that is dead', async () => {
+    profile({ pushTokens: ['old', 'new'] });
+    mockAllSucceedAcrossBatches(['new', 'old'], new Set([0]));
+    expect(await send()).toEqual({ success: true, sent: 1, tokensFound: 2 });
+    expect(mockSendEachForMulticast.mock.calls.map(([m]) => m.tokens)).toEqual([['new'], ['old']]);
+    expect(CustomerPushSubscription.find).not.toHaveBeenCalled();
+  });
+
+  test('no device, or no such customer: nobody gets it', async () => {
+    profile({ pushTokens: [], cartTokens: [] });
+    expect(await send()).toMatchObject({ sent: 0, noDevice: true });
+    profile(null);
+    expect(await send()).toMatchObject({ sent: 0, noDevice: true });
+    expect(mockSendEachForMulticast).not.toHaveBeenCalled();
+    expect(CustomerPushSubscription.find).not.toHaveBeenCalled();
   });
 });

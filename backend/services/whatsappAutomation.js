@@ -30,6 +30,9 @@
  * (utils/orderLink). It goes out once Meta approved it as a utility message; until then v1 does. Sellers who had
  * the message on before get v2 from the poller (addMissingPhotoTemplates).
  *
+ * Phase 185: Shipped, Out for delivery and Delivered go through the same queue (queueOrderUpdate). They have one
+ * template each, with a photo; one Meta files as marketing is not sent.
+ *
  * Never logs phone numbers, names, links or tokens.
  */
 
@@ -37,6 +40,7 @@ const fs = require('fs');
 const path = require('path');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
 const WhatsAppTemplate = require('../models/WhatsAppTemplate');
+const OfferGrant = require('../models/OfferGrant');
 const WhatsAppOutbox = require('../models/WhatsAppOutbox');
 const AbandonedCustomer = require('../models/AbandonedCustomer');
 const Profile = require('../models/Profile');
@@ -52,9 +56,11 @@ const T = require('../utils/whatsappTemplates');
 const orderLink = require('../utils/orderLink');
 const sender = require('./whatsappSender');
 const custom = require('./whatsappCustom');
+const AutomationConfig = require('../models/AutomationConfig');
+const { REMINDERS, capsOf, overLimit, sendsAutomatically } = require('./automaticMessages');
 
-const CART_DELAY_MS = 5 * 60 * 1000; // abandoned cart: 5 minutes after the last checkout update
-const MAX_QUEUE_AGE_MS = 24 * 60 * 60 * 1000; // never send a reminder about something a day old
+const CART_DELAY_MS = 5 * 60 * 1000; // abandoned cart: 5 minutes after the last checkout update, unless the seller chose a wait
+const MAX_QUEUE_AGE_MS = 24 * 60 * 60 * 1000; // never send a message a day after its time (the server was down)
 const STUCK_MS = 10 * 60 * 1000; // a row left in `sending` this long is failed, never resent
 const QUIET_RETRY_MS = 15 * 60 * 1000;
 const RETRY_MS = 5 * 60 * 1000;
@@ -180,7 +186,7 @@ async function ensureTemplate(shopDomain, key) {
   const row = await ensureOne(lower(shopDomain), def);
   // W7 photo version, W8 library version (only while configured, and not needed once ours is approved: phase 177).
   const libraryKey = row && row.status === 'APPROVED' ? null : def.libraryKey;
-  for (const extra of [def.imageKey, libraryKey].map((k) => k && T.defFor(k)).filter(Boolean)) {
+  for (const extra of [def.imageKey, libraryKey].filter((k) => k !== def.key).map((k) => k && T.defFor(k)).filter(Boolean)) {
     try {
       await ensureOne(lower(shopDomain), extra);
     } catch (err) {
@@ -340,6 +346,7 @@ async function templateSummary(shopDomain) {
   const rows = await WhatsAppTemplate.find({ shopDomain: lower(shopDomain) }).select('key status reason category').lean();
   const out = {};
   for (const def of Object.values(T.TEMPLATES)) {
+    if (def.offer) continue; // phase 186: not a switch on the WhatsApp page
     // W8: an approved library version sends while ours waits for Meta.
     const lib = def.libraryKey && T.defFor(def.libraryKey) ? rows.find((x) => x.key === def.libraryKey && x.status === 'APPROVED') : null;
     const r = lib || rows.find((x) => x.key === def.key);
@@ -385,6 +392,7 @@ async function testTemplate(shopDomain) {
   const rich = await richTest(shop, rows);
   if (rich) return rich;
   for (const def of Object.values(T.TEMPLATES)) {
+    if (def.fields) continue; // a shipping message (phase 185) says something that hasn't happened
     const libDef = def.libraryKey ? T.defFor(def.libraryKey) : null;
     const own = rows.find((r) => r.key === def.key);
     const row = own || (libDef && rows.find((r) => r.key === libDef.key));
@@ -425,7 +433,7 @@ async function readyFor(shopDomain, kind) {
     custom.activeCustom(shopDomain, kind),
   ]);
   const approved = (key) => rows.find((r) => r.key === key && r.status === 'APPROVED') || null;
-  const template = approved(kind);
+  const template = def.fields ? null : approved(kind); // phase 185: a shipping message has only its photo version
   const imageTemplate = (def.imageKey && rows.find((r) => r.key === def.imageKey && usable(r, T.defFor(def.imageKey)))) || null;
   const libraryRow = libDef ? approved(libDef.key) : null;
   if (!template && !imageTemplate && !libraryRow && !mine) return null;
@@ -508,9 +516,39 @@ async function queueOrderConfirmation(shopDomain, order) {
 }
 
 /**
+ * Phase 185: tell the customer their order was shipped, is out for delivery or has arrived (services/shippingUpdates
+ * decides when). Never throws. -> { queued, reason }
+ */
+async function queueOrderUpdate(shopDomain, kind, { orderId, phone, values, productId }) {
+  try {
+    const shop = lower(shopDomain);
+    if (!(await readyFor(shop, kind))) return { queued: false, reason: 'not_ready' };
+    if (!phone || !(await hasConsent(shop, phone))) return { queued: false, reason: 'no_consent' };
+    const now = new Date();
+    const res = await WhatsAppOutbox.updateOne(
+      { shopDomain: shop, kind, refId: String(orderId) },
+      { $setOnInsert: { phone, values, productId: productId || null, sendAfter: now, status: 'queued', attempts: 0, createdAt: now, updatedAt: now } },
+      { upsert: true }
+    );
+    return { queued: res.upsertedCount === 1, reason: res.upsertedCount === 1 ? null : 'already_queued' };
+  } catch (err) {
+    if (err && err.code === 11000) return { queued: false, reason: 'already_queued' };
+    console.error(`[whatsapp-auto] queue ${kind} failed: ${err.message}`);
+    return { queued: false, reason: 'error' };
+  }
+}
+
+/**
  * checkouts/create|update: queue (or push back) the one abandoned-cart reminder for this checkout.
  * A reminder already sent or skipped is never queued again. Never throws. -> { queued, reason }
  */
+/** How long after the last checkout update the reminder goes: the wait chosen on the Automation page, else 5 minutes. */
+async function cartDelay(shop) {
+  const cfg = await AutomationConfig.findOne({ shopDomain: shop }).select('realtimeTriggers.checkout_abandon checkoutAbandonDelay').lean();
+  const minutes = cfg && cfg.realtimeTriggers && cfg.realtimeTriggers.checkout_abandon === true ? Number(cfg.checkoutAbandonDelay) : 0;
+  return minutes > 0 ? minutes * 60 * 1000 : CART_DELAY_MS;
+}
+
 async function queueAbandonedCart(shopDomain, checkout) {
   try {
     const shop = lower(shopDomain);
@@ -534,7 +572,7 @@ async function queueAbandonedCart(shopDomain, checkout) {
           vars: T.cartVars(checkout, store, shop),
           values: T.cartValues(checkout, store, shop), // W8
           productId: T.cartProductId(checkout), // W7: its photo is looked up at send time
-          sendAfter: new Date(now.getTime() + CART_DELAY_MS),
+          sendAfter: new Date(now.getTime() + await cartDelay(shop)),
           updatedAt: now,
         },
         $setOnInsert: { attempts: 0, createdAt: now },
@@ -567,7 +605,10 @@ async function cancelCartReminders(shopDomain, tokens) {
 
 // ---------------------------------------------------------------- sender (poller)
 
+const orderOf = (row) => String(row.refId).split('-')[0]; // an offer that opened late waits as "<order>-late" (services/orderOffers)
+
 async function finish(row, status, reason, extra = {}) {
+  if (status !== 'sent' && T.TEMPLATES[row.kind].offer) await require('./orderOffers').notOnWhatsapp(row);
   await WhatsAppOutbox.updateOne(
     { _id: row._id, status: 'sending' },
     { $set: { status, reason: reason || null, updatedAt: new Date(), ...extra } }
@@ -621,7 +662,7 @@ async function productPhoto(row, deps) {
 
 // Phase 182: the end of the address behind this order's buttons, or null.
 function linkCodeOf(row) {
-  return orderLink.sign({ shop: row.shopDomain, orderId: row.refId, productId: row.productId });
+  return orderLink.sign({ shop: row.shopDomain, orderId: orderOf(row), productId: row.productId });
 }
 
 // W7: v2 with the product's photo as its header, or null (v2 not approved, no usable photo). The order message
@@ -634,7 +675,7 @@ async function photoTemplate(row, ready, deps) {
   const linkCode = def.buttons ? linkCodeOf(row) : null;
   if (def.buttons && !linkCode) return null;
   const components = def.fields
-    ? T.namedComponents(def.fields, row.values, { image, linkCode })
+    ? T.namedComponents(def.fields, row.values, { image, linkCode, buttons: def.buttons })
     : T.sendComponents(row.vars, { image });
   return components ? { name: ready.imageTemplate.name, language: ready.imageTemplate.language, components } : null;
 }
@@ -648,7 +689,7 @@ async function customTemplate(row, mine, deps) {
   if (mine.header !== 'none' && !image) return null;
   const linkCode = mine.buttons ? linkCodeOf(row) : null;
   if (mine.buttons && !linkCode) return null;
-  const components = T.namedComponents(mine.fields, row.values, { image, linkCode });
+  const components = T.namedComponents(mine.fields, row.values, { image, linkCode, buttons: T.buttonsOf(row.kind) });
   return components ? { name: mine.name, language: mine.language, components } : null;
 }
 
@@ -675,9 +716,10 @@ async function pickTemplate(row, ready, deps) {
 
 async function sendOne(row, now, deps) {
   const store = await Store.findOne({ shopDomain: row.shopDomain })
-    .select(`timezone quietHours suspended subscriptionStatus ${PLAN_FIELDS}`)
+    .select(`timezone quietHours caps suspended subscriptionStatus ${PLAN_FIELDS}`)
     .lean();
   if (!store || store.suspended || !hasActivePlan(store)) return finish(row, 'skipped', 'store_inactive');
+  if (!(await sendsAutomatically(row.shopDomain))) return finish(row, 'skipped', 'switched_off'); // phase 184
   const ready = await readyFor(row.shopDomain, row.kind);
   if (!ready) return finish(row, 'skipped', 'switched_off_or_not_approved');
   if (!(await hasConsent(row.shopDomain, row.phone))) return finish(row, 'skipped', 'no_consent');
@@ -688,6 +730,16 @@ async function sendOne(row, now, deps) {
     if (recovered) return finish(row, 'skipped', 'order_placed');
     if (deps.isQuietNow(store, now)) return defer(row, QUIET_RETRY_MS, 'quiet_hours', now, { refundAttempt: true });
     if (imageTemplateDue(ready.imageRow, now)) await askForImageTemplate(row.shopDomain, deps);
+  }
+  // Phase 186: an offer that was used or stopped while its message waited; never at night.
+  if (T.TEMPLATES[row.kind].offer) {
+    if (!(await OfferGrant.exists({ shopDomain: row.shopDomain, orderId: orderOf(row), state: 'open', endsAt: { $gt: now } }))) return finish(row, 'skipped', 'offer_over');
+    if (deps.isQuietNow(store, now)) return defer(row, QUIET_RETRY_MS, 'quiet_hours', now, { refundAttempt: true });
+  }
+  // Phase 184: the customer's message limit. Order updates go out regardless, unless the seller counts them.
+  if (REMINDERS.includes(row.kind) || capsOf(store).countOrderUpdates) {
+    const over = await overLimit({ shopDomain: row.shopDomain, store, phone: row.phone, cartToken: row.cartToken, now });
+    if (over) return finish(row, 'skipped', over);
   }
   // Only image versions approved and no usable image: an image template never goes out without its header.
   const template = await pickTemplate(row, ready, deps);
@@ -758,7 +810,7 @@ async function processWhatsAppOutbox(now = new Date(), overrides = {}) {
     { $set: { status: 'failed', reason: 'interrupted', updatedAt: now } }
   );
   await WhatsAppOutbox.updateMany(
-    { status: 'queued', createdAt: { $lt: new Date(now.getTime() - MAX_QUEUE_AGE_MS) } },
+    { status: 'queued', sendAfter: { $lt: new Date(now.getTime() - MAX_QUEUE_AGE_MS) } },
     { $set: { status: 'skipped', reason: 'expired', updatedAt: now } }
   );
   try {
@@ -798,6 +850,7 @@ module.exports = {
   templateSummary,
   testTemplate,
   queueOrderConfirmation,
+  queueOrderUpdate,
   queueAbandonedCart,
   cancelCartReminders,
   processWhatsAppOutbox,
@@ -805,4 +858,6 @@ module.exports = {
   _internals: { readyFor, consentedPhone, imageTemplateDue, TRANSIENT_CODES },
   // W8: for services/whatsappCustom (loaded lazily there).
   _shared: { connectedAccount, tokenOf, markTokenInvalid, plainReason, exampleBytes },
+  /** Phase 185: the number of this order's customer that agreed to WhatsApp messages, or null. */
+  shopperPhone: (shop, order) => consentedPhone(lower(shop), phonesOf(order), countryOf(order)),
 };

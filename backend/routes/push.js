@@ -1,7 +1,7 @@
 const express = require('express');
 const PushSubscription = require('../models/PushSubscription');
 const CustomerPushSubscription = require('../models/CustomerPushSubscription');
-const { sendPushToStore, sendPushToCustomers, buildClickUrl } = require('../utils/pushNotification');
+const { sendPushToStore, sendPushToCustomers, sendPushToProfile, buildClickUrl } = require('../utils/pushNotification');
 const { isUsableToken } = require('../utils/webPush');
 const { sendAbandonedCartEmail, buildEmailHtml } = require('../utils/email');
 const { sendFromStore, EMAIL_LIMIT } = require('../utils/emailSender');
@@ -405,9 +405,10 @@ async function sendJourneyPush(shopDomain, { profileId, title, body, url, imageU
   }
 
   const cartToken = profile.identifiers?.cartTokens?.slice(-1)[0] || null;
-  const result = await sendPushToCustomers(
-    shop, title, body, url, imageUrl || null, false, cartToken
-  );
+  // Phase 185: without a cart token this went to every subscriber.
+  const result = cartToken
+    ? await sendPushToCustomers(shop, title, body, url, imageUrl || null, false, cartToken)
+    : await sendPushToProfile(shop, profile._id, { title, body, url, imageUrl: imageUrl || null });
 
   // Log ScheduledJob rows for dashboard visibility.
   try {

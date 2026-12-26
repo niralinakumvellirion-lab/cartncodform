@@ -10,6 +10,31 @@ const { PUBLIC_URL, LINK_BASE } = require('./orderLink');
 
 const FOOTER = 'Reply STOP to unsubscribe';
 
+// Phase 182: the buttons under an order message. Meta fills only the end of the address: a code signed by
+// utils/orderLink.js, which routes/messageLinks.js turns into the seller's own pages.
+const TRACK = { text: 'Track order', url: `${LINK_BASE}/track/` };
+const ITEM = { text: 'View product', url: `${LINK_BASE}/item/` };
+const ORDER_BUTTONS = [TRACK, ITEM];
+const USE_OFFER = { text: 'Use my offer', url: `${LINK_BASE}/offer/` }; // phase 186
+// The picture Meta reviews with every photo template (backend/assets/whatsapp).
+const HEADER_EXAMPLE = { file: 'cart-image-example.jpg', type: 'image/jpeg' };
+
+/**
+ * Phase 185: a message about an order on its way: the product's photo (or a picture of ours), what was ordered and
+ * one button. It has no plain version: `imageKey` is the template itself. Its values come by name (`fields`).
+ */
+const shippingTemplate = (key, setting, picture, button, body, fields, example) => ({
+  key, setting, name: `srb_${key}_v1`, language: 'en', category: 'UTILITY', header: 'IMAGE', body, fields, example,
+  buttons: [button], imageKey: key, headerExample: HEADER_EXAMPLE, fallbackImage: `${PUBLIC_URL}/wa/${picture}.jpg`, // backend/public/wa
+});
+
+/** Phase 186: an offer after an order (services/orderOffers). Selling, so Meta counts it as marketing. */
+const offerTemplate = (key, body, fields) => ({
+  ...shippingTemplate(key, 'offers', 'order-offer', USE_OFFER, body, fields, fields.map((k) => OFFER_EXAMPLE[k])),
+  category: 'MARKETING', offer: true, // three templates behind one switch, which offersPage turns on with the first offer
+});
+const OFFER_EXAMPLE = { customer_name: 'Priya', offer: '₹200 off your next order', code: 'PRIYA200-K7QD', last_day: '7 January' };
+
 const TEMPLATES = {
   order_confirmation: {
     key: 'order_confirmation',
@@ -36,6 +61,40 @@ const TEMPLATES = {
     example: ['Priya', 'Blue Cotton Kurta', 'Demo Store', 'https://demo-store.myshopify.com/cart'],
     imageKey: 'abandoned_cart_image', // phase W7: the same reminder with the product photo on top
   },
+  order_shipped: shippingTemplate(
+    'order_shipped', 'orderShipped', 'order-shipped', TRACK,
+    'Hi {{1}}, your order is on its way 🚚\n\n*{{2}}*\nOrder: {{3}}\nArriving: {{4}}\n\nTap below to see where it is.',
+    ['customer_name', 'items', 'order_number', 'arriving'],
+    ['Priya', 'Blue Cotton Kurta', '#1001', 'Monday, 28 December']
+  ),
+  order_arriving: shippingTemplate(
+    'order_arriving', 'orderArriving', 'order-arriving', TRACK,
+    'Hi {{1}}, your order arrives today 📦\n\n*{{2}}*\nOrder: {{3}}\nTotal: {{4}}\n\nPlease keep your phone close for the delivery.',
+    ['customer_name', 'items', 'order_number', 'total_line'],
+    ['Priya', 'Blue Cotton Kurta', '#1001', '₹1,299.00 (cash on delivery)']
+  ),
+  // Not "Reply here": a number that is only on the Cloud API has no inbox, so nobody would read the reply.
+  order_delivered: shippingTemplate(
+    'order_delivered', 'orderDelivered', 'order-delivered', ITEM,
+    'Hi {{1}}, your order has arrived ✅\n\n*{{2}}*\nOrder: {{3}}\n\nWe hope you love it. If anything is wrong, {{4}} is happy to help.',
+    ['customer_name', 'items', 'order_number', 'store_name'],
+    ['Priya', 'Blue Cotton Kurta', '#1001', 'Demo Store']
+  ),
+  offer_open: offerTemplate(
+    'offer_open',
+    'Hi {{1}}, your order has arrived 🎁\n\nHere is {{2}}, as promised.\n\n*{{3}}*\nUse it by {{4}}, just tap below.',
+    ['customer_name', 'offer', 'code', 'last_day']
+  ),
+  offer_reminder: offerTemplate(
+    'offer_reminder',
+    'Hi {{1}}, a quick reminder: {{2}} is still yours.\n\n*{{3}}*\nUse it by {{4}}, just tap below.',
+    ['customer_name', 'offer', 'code', 'last_day']
+  ),
+  offer_last: offerTemplate(
+    'offer_last',
+    'Hi {{1}}, your offer ends tomorrow.\n\n{{2}} with the code\n*{{3}}*\n\nTap below to use it.',
+    ['customer_name', 'offer', 'code']
+  ),
 };
 
 const KEYS = Object.keys(TEMPLATES);
@@ -52,15 +111,8 @@ const CART_IMAGE = {
   header: 'IMAGE',
   body: TEMPLATES.abandoned_cart.body,
   example: TEMPLATES.abandoned_cart.example,
-  headerExample: { file: 'cart-image-example.jpg', type: 'image/jpeg' },
+  headerExample: HEADER_EXAMPLE,
 };
-
-// Phase 182: the buttons under the order message. Meta fills only the end of the address: a code signed by
-// utils/orderLink.js, which routes/messageLinks.js turns into the seller's own pages.
-const ORDER_BUTTONS = [
-  { text: 'Track order', url: `${LINK_BASE}/track/` },
-  { text: 'View product', url: `${LINK_BASE}/item/` },
-];
 
 // Phase 182: the order confirmation shoppers get: the product photo, what was ordered, the total and the buttons.
 // Not in TEMPLATES (it rides on the orderConfirmation switch, like CART_IMAGE on its own). While Meta reviews it,
@@ -78,7 +130,7 @@ const ORDER_IMAGE = {
   fields: ['customer_name', 'items', 'order_number', 'total_line', 'store_name'],
   example: ['Priya', 'Blue Cotton Kurta', '#1001', '₹1,299.00 (cash on delivery)', 'Demo Store'],
   buttons: ORDER_BUTTONS,
-  headerExample: { file: 'cart-image-example.jpg', type: 'image/jpeg' },
+  headerExample: HEADER_EXAMPLE,
   fallbackImage: `${PUBLIC_URL}/wa/order-confirmed.jpg`, // backend/public/wa
 };
 
@@ -113,6 +165,12 @@ const LIBRARY = {
     params: ['customer_name', 'order_number'],
   },
 };
+
+/** The buttons under a message, whoever's words it carries ([] for none). */
+function buttonsOf(message) {
+  if (message === 'order_confirmation') return ORDER_BUTTONS;
+  return (TEMPLATES[message] && TEMPLATES[message].buttons) || [];
+}
 
 /** The library template definition for `key` ('order_confirmation_library'), or null while LIBRARY has none. */
 function libraryDef(key) {
@@ -272,10 +330,17 @@ function paymentNote(order) {
     return `${formatMoney(cod.paid, o.currency)} paid, ${formatMoney(cod.due, o.currency)} on delivery`;
   }
   if (o.financial_status === 'paid') return 'paid';
-  if (o.financial_status && o.financial_status !== 'pending') return '';
   const gateways = [].concat(o.payment_gateway_names || [], o.gateway || []).join(' ');
   const tags = String(o.tags || '').split(',').map((t) => t.trim());
-  return /\bcash on delivery\b|\bcod\b/i.test(gateways) || tags.includes('COD') ? 'cash on delivery' : '';
+  const cash = /\bcash on delivery\b|\bcod\b/i.test(gateways) || tags.includes('COD');
+  // Phase 185: a Partial COD order after its advance, as Shopify tells it.
+  const due = Number(o.total_outstanding);
+  const total = Number(o.current_total_price || o.total_price);
+  if (cash && o.financial_status === 'partially_paid' && due > 0 && total > due) {
+    return `${formatMoney(total - due, o.currency)} paid, ${formatMoney(due, o.currency)} on delivery`;
+  }
+  if (o.financial_status && o.financial_status !== 'pending') return '';
+  return cash ? 'cash on delivery' : '';
 }
 
 /** Phase W8: the same values by name, for a seller's own message and library templates. */
@@ -346,13 +411,13 @@ function headerImageUrl(raw) {
 
 /**
  * Cloud API `components` for a send. `image`: the header photo link of an IMAGE header template (W7).
- * `linkCode`: the end of the address of both order buttons (phase 182).
+ * `linkCode`: the end of the address of every button in `buttons` (phase 182).
  */
-function sendComponents(vars, { image, linkCode } = {}) {
+function sendComponents(vars, { image, linkCode, buttons = ORDER_BUTTONS } = {}) {
   const out = [{ type: 'body', parameters: (vars || []).map((text) => ({ type: 'text', text: String(text) })) }];
   if (image) out.unshift({ type: 'header', parameters: [{ type: 'image', image: { link: String(image) } }] });
   if (linkCode) {
-    ORDER_BUTTONS.forEach((_, i) => {
+    buttons.forEach((_, i) => {
       out.push({ type: 'button', sub_type: 'url', index: String(i), parameters: [{ type: 'text', text: String(linkCode) }] });
     });
   }
@@ -368,11 +433,18 @@ const FIELDS = {
   store_name: { label: 'Store name', example: 'Demo Store' },
   items: { label: 'Items', example: 'Blue Cotton Kurta' },
   cart_link: { label: 'Cart link', example: 'https://demo-store.myshopify.com/cart' },
+  arriving: { label: 'Arrival date', example: 'Monday, 28 December' }, // phase 185
+  offer: { label: 'Offer', example: '₹200 off your next order' }, // phase 186, ready-made messages only
+  code: { label: 'Code', example: 'PRIYA200-K7QD' },
+  last_day: { label: 'Last day', example: '7 January' },
 };
 // The fields a seller may put in each message, in the order the editor offers them.
 const CUSTOM_FIELDS = {
   order_confirmation: ['customer_name', 'items', 'order_number', 'total', 'store_name'],
   abandoned_cart: ['customer_name', 'items', 'total', 'store_name', 'cart_link'],
+  order_shipped: ['customer_name', 'items', 'order_number', 'arriving', 'total', 'store_name'],
+  order_arriving: ['customer_name', 'items', 'order_number', 'total', 'store_name'],
+  order_delivered: ['customer_name', 'items', 'order_number', 'store_name'],
 };
 const CUSTOM_MAX_CHARS = 900; // Meta's body limit is 1024 with the values filled in
 const CUSTOM_MAX_FIELDS = 10;
@@ -431,7 +503,7 @@ function customDef(row) {
     language: row.language,
     category: row.category,
     ...(row.header !== 'none' ? { header: 'IMAGE' } : {}),
-    ...(row.buttons ? { buttons: ORDER_BUTTONS } : {}), // phase 182
+    ...(row.buttons ? { buttons: buttonsOf(row.message) } : {}), // phase 182
     body: parsed.body,
     example: parsed.example,
   };
@@ -456,11 +528,11 @@ function plainRejection(reason) {
 }
 
 /** Send components from named values: one per field in order; null when a value is missing (an old queued row). */
-function namedComponents(fields, values, { image, linkCode } = {}) {
+function namedComponents(fields, values, { image, linkCode, buttons } = {}) {
   const v = values || {};
   const vars = (fields || []).map((k) => (v[k] != null && String(v[k]).trim() ? String(v[k]) : null));
   if (vars.some((x) => x == null)) return null;
-  return sendComponents(vars, { image, linkCode });
+  return sendComponents(vars, { image, linkCode, buttons });
 }
 
 /** Cloud API `components` for the OTP: the code goes in the body and in the copy-code button. */
@@ -479,6 +551,7 @@ module.exports = {
   CART_IMAGE,
   ORDER_IMAGE,
   ORDER_BUTTONS,
+  buttonsOf,
   COD_OTP,
   ALL_TEMPLATES,
   cartProductId,

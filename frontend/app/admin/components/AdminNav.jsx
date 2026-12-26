@@ -1,11 +1,19 @@
 'use client';
-// Phase 110: one menu for every admin page (6 groups) plus the group's tabs.
+// Phase 110: one menu for every admin page (6 groups). Phase 184: the open group's pages are a slim list beside
+// Shopify's sidebar (Shopify's menu cannot hold a second level), or a menu at the top where there is no room.
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { NavMenu } from '@shopify/app-bridge-react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { apiGet } from '../../../lib/api';
+import InlineStyle from '../../components/InlineStyle';
+import { landingFont } from '../../components/landing/font';
+import PagesMenu from './PagesMenu';
 import { NAV_GROUPS, tabFor, keepParams, visibleTabs } from './navGroups';
+import { NAV_CSS } from './navStyles';
+
+// Pages without a widest size: the list needs room beside them on every screen.
+const FULL_WIDTH = new Set(['/admin/email-templates']);
 
 // Is WhatsApp sending on for this store? Asked only while the Messages group is open (false until known).
 export function useWhatsAppAvailable(shop) {
@@ -40,24 +48,20 @@ export default function AdminNav() {
         ))}
       </NavMenu>
       {here && tabs.length > 1 ? (
-        <nav aria-label={here.group.label} style={{ maxWidth: 1200, margin: '0 auto', padding: '16px 20px 0',
-          fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: '#616161', marginBottom: 8 }}>{here.group.label}</div>
-          <div role="tablist" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', borderBottom: '1px solid #e3e3e3' }}>
-            {tabs.map(([path, label]) => {
-              const on = here.tab === path;
-              return (
-                <Link key={path} href={keepParams(path, search)} role="tab" aria-selected={on}
-                  aria-current={on ? 'page' : undefined}
-                  style={{ padding: '10px 12px', fontSize: 14, fontWeight: on ? 650 : 500, textDecoration: 'none',
-                    color: on ? '#303030' : '#616161', borderBottom: on ? '2px solid #303030' : '2px solid transparent',
-                    marginBottom: -1, minHeight: 44, boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center' }}>
-                  {label}
-                </Link>
-              );
-            })}
-          </div>
-        </nav>
+        <>
+          <InlineStyle css={NAV_CSS} />
+          <nav className={`pg ${landingFont.className}${FULL_WIDTH.has(here.tab) ? ' is-wide' : ''}`} aria-label={here.group.label}>
+            {tabs.map(([path, label]) => (
+              <Link key={path} href={keepParams(path, search)} className={here.tab === path ? 'is-on' : ''} aria-current={here.tab === path ? 'page' : undefined}>{label}</Link>
+            ))}
+          </nav>
+          {/* The Automation page opens this menu from its own title. */}
+          {here.tab === '/admin/automation' ? null : (
+            <div className={`pg-m ${landingFont.className}`}>
+              <PagesMenu label={here.group.label} group={here.group.label} tabs={tabs} current={here.tab} search={search} />
+            </div>
+          )}
+        </>
       ) : null}
     </>
   );

@@ -6,10 +6,11 @@ const { buildCacheKey } = CopyCache;
 // AI-written copy is a Growth/Pro feature (utils/plans.js). Other plans get the built-in templates.
 const { aiCopyAllowed } = require('../utils/planUsage');
 const { fallbackCopy, isCartSignal, MEANING, PUSH, EMAIL } = require('../utils/signalCopy');
+const { isOrderUpdate } = require('../utils/orderUpdates');
 
 /**
  * Layer 4 — AI. Narrow, cached use of the Anthropic API for:
- *   - generateCopy()             message title/body/subject (cached 24h)
+ *   - generateCopy()             message title/body/subject (cached COPY_DAYS)
  *   - generateWeeklyNarrative()  one paragraph for the merchant
  *   - generateInsights()         one sentence per deterministic insight
  *
@@ -17,6 +18,10 @@ const { fallbackCopy, isCartSignal, MEANING, PUSH, EMAIL } = require('../utils/s
  * every function returns a graceful fallback and NEVER throws (the poller
  * depends on this).
  */
+
+// A message keeps its words this long (or until the seller changes the store's voice), so what the seller reads on
+// the Automation page is what customers get. It was a day, with new words every morning (phase 184).
+const COPY_DAYS = 30;
 
 const API_URL = 'https://api.anthropic.com/v1/messages';
 const MODEL = process.env.LLM_MODEL || 'claude-sonnet-4-6';
@@ -80,6 +85,28 @@ function parseJsonBlock(text) {
   return JSON.parse(match ? match[0] : text);
 }
 
+const voiceHashOf = (voice) => crypto.createHash('md5').update(JSON.stringify(voice || {})).digest('hex');
+
+/**
+ * Phase 184: the words generateCopy would answer now, for many messages at once and without ever asking the AI.
+ * `pairs` [{ signalType, channel }] -> the same order; null = the AI writes this one on its first send (or when the
+ * seller opens it, automaticMessages.wordsFor).
+ */
+async function peekCopies(store, pairs) {
+  const shopDomain = (store && store.shopDomain) || '';
+  const builtIn = (p) => ({ ...fallbackCopy(p.signalType, p.channel) });
+  if (!(await aiCopyAllowed(shopDomain))) return pairs.map(builtIn);
+  const hash = voiceHashOf(store.voice);
+  const keys = pairs.map((p) => buildCacheKey(shopDomain, p.signalType, null, p.channel, hash));
+  const hits = await CopyCache.find({ cacheKey: { $in: keys } }).lean();
+  return pairs.map((p, i) => {
+    if (isOrderUpdate(p.signalType)) return builtIn(p); // phase 185: never the AI's words
+    const hit = hits.find((h) => h.cacheKey === keys[i]);
+    if (hit) return factualOr({ title: hit.title || '', body: hit.body || '', subject: hit.subject || '' }, builtIn(p), p.signalType);
+    return hasKey() ? null : builtIn(p);
+  });
+}
+
 // ---------------------------------------------------------------------------
 // generateCopy
 // ---------------------------------------------------------------------------
@@ -89,13 +116,13 @@ async function generateCopy(store, signalType, product, channel) {
   const voice = (store && store.voice) || {};
   const productId = product && product.productId ? String(product.productId) : null;
 
-  // 0. plan without AI copy -> built-in template (cached AI copy is not reused either)
-  if (!(await aiCopyAllowed(shopDomain))) {
+  // 0. news about an order (phase 185) or a plan without AI copy -> built-in template (cached AI copy is not
+  // reused either)
+  if (isOrderUpdate(signalType) || !(await aiCopyAllowed(shopDomain))) {
     return { ...fallback };
   }
 
-  const voiceHash = crypto.createHash('md5').update(JSON.stringify(voice)).digest('hex');
-  const cacheKey = buildCacheKey(shopDomain, signalType, productId, channel, voiceHash);
+  const cacheKey = buildCacheKey(shopDomain, signalType, productId, channel, voiceHashOf(voice));
 
   // 1. cache
   try {
@@ -176,7 +203,7 @@ async function generateCopy(store, signalType, product, channel) {
       body: result.body,
       subject: result.subject,
       promptTokens,
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      expiresAt: new Date(Date.now() + COPY_DAYS * 24 * 60 * 60 * 1000),
     });
   } catch (err) {
     if (!err || err.code !== 11000) console.warn('[ai] cache save failed:', err.message);
@@ -523,7 +550,7 @@ async function generateTemplateCopy(shopDomain, shopName, type, productTitle, vo
 }
 
 module.exports = {
-  generateCopy, generateEmailCopy, generateWeeklyNarrative, generateInsights, generateTemplateCopy,
+  generateCopy, peekCopies, generateEmailCopy, generateWeeklyNarrative, generateInsights, generateTemplateCopy,
   // Built-in copy, exported for the factual-copy tests (App Review 1.1.4).
   _builtInCopy: { SIGNAL_EMAIL_TEMPLATES, PUSH, EMAIL, FALLBACK_TEMPLATE, SYSTEM_PROMPT },
 };

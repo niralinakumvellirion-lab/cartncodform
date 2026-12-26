@@ -199,14 +199,18 @@ describe('GET status', () => {
       connectWithToken: true,
       embeddedSignup: null,
       account: { status: 'disconnected' },
-      messages: { orderConfirmation: false, abandonedCart: false, backInStock: false },
+      messages: { orderConfirmation: false, abandonedCart: false, backInStock: false, orderShipped: false, orderArriving: false, orderDelivered: false },
       templates: {
       orderConfirmation: { status: 'NOT_CREATED', reason: null, category: 'UTILITY' },
       abandonedCart: { status: 'NOT_CREATED', reason: null, category: 'MARKETING' },
+      ...Object.fromEntries(['orderShipped', 'orderArriving', 'orderDelivered'].map((k) => [k, { status: 'NOT_CREATED', reason: null, category: 'UTILITY' }])),
       },
       custom: { // W8: no own versions yet
         orderConfirmation: expect.objectContaining({ sending: null, latest: null, fields: ['Customer name', 'Items', 'Order number', 'Total', 'Store name'], readyMadeHeader: 'product', buttons: ['Track order', 'View product'] }),
         abandonedCart: expect.objectContaining({ sending: null, latest: null, fields: ['Customer name', 'Items', 'Total', 'Store name', 'Cart link'], readyMadeHeader: 'none', buttons: [] }),
+        orderShipped: expect.objectContaining({ fields: ['Customer name', 'Items', 'Order number', 'Arrival date', 'Total', 'Store name'], readyMadeHeader: 'product', buttons: ['Track order'] }),
+        orderArriving: expect.objectContaining({ readyMadeHeader: 'product', buttons: ['Track order'] }),
+        orderDelivered: expect.objectContaining({ readyMadeHeader: 'product', buttons: ['View product'] }),
       },
       stats: { sent: 0, delivered: 0, read: 0, failed: 0 },
       failures: [],
@@ -238,7 +242,7 @@ describe('GET status', () => {
     const { json, text } = await call('GET', SHOP);
     expect(json.stats).toEqual({ sent: 3, delivered: 2, read: 1, failed: 1 });
     expect(json.optOuts).toBe(1);
-    expect(json.messages).toEqual({ orderConfirmation: false, abandonedCart: true, backInStock: false });
+    expect(json.messages).toEqual({ orderConfirmation: false, abandonedCart: true, backInStock: false, orderShipped: false, orderArriving: false, orderDelivered: false });
     expect(json.account).toMatchObject({ status: 'connected', displayPhoneNumber: '+1 555-645-8925', phoneNumberId: PNID });
     expect(text).not.toContain('accessTokenEnc');
     expect(text).not.toContain(TOKEN);
@@ -262,7 +266,7 @@ describe('PUT messages', () => {
     await connectedAccount({ messages: { abandonedCart: true } });
     const r = await call('PUT', `${SHOP}/messages`, { orderConfirmation: true });
     expect(r.status).toBe(200);
-    expect(r.json.messages).toEqual({ orderConfirmation: true, abandonedCart: true, backInStock: false });
+    expect(r.json.messages).toEqual({ orderConfirmation: true, abandonedCart: true, backInStock: false, orderShipped: false, orderArriving: false, orderDelivered: false });
     const saved = await WhatsAppAccount.findOne({ shopDomain: SHOP }).lean();
     expect(saved.messages).toMatchObject({ orderConfirmation: true, abandonedCart: true });
   });
@@ -322,7 +326,7 @@ describe('PUT messages', () => {
     expect(createTemplate.mock.calls.map((c) => c[0].body.name)).toEqual(['srb_abandoned_cart_v1', 'srb_abandoned_cart_v2']);
     expect(uploadTemplateMedia.mock.calls[0][0]).toMatchObject({ appId: APP_ID, accessToken: TOKEN });
     // The screen still shows one cart reminder.
-    expect(Object.keys(r.json.templates)).toEqual(['orderConfirmation', 'abandonedCart']);
+    expect(Object.keys(r.json.templates)).toEqual(['orderConfirmation', 'abandonedCart', 'orderShipped', 'orderArriving', 'orderDelivered']);
     expect(r.json.templates.abandonedCart).toEqual({ status: 'PENDING', reason: null, category: 'MARKETING' });
     expect(r.text).not.toContain(TOKEN);
   });
@@ -569,6 +573,24 @@ describe('POST connect-embedded (phase W4)', () => {
     expect(status.json.account).toMatchObject({ status: 'connected', connectedVia: 'embedded_signup', tokenExpiresAt: ENDS.toISOString() });
     expect(status.text).not.toContain('registrationPinEnc');
     expect(status.text).not.toContain(pin);
+  });
+
+  test('phase 183, 185: the first connection starts with the messages about an order on and sends them to Meta', async () => {
+    setUpMeta();
+    expect((await call('POST', `${SHOP}/connect-embedded`, body)).json).toMatchObject({ connected: true });
+    expect((await call('GET', SHOP)).json.messages).toEqual({
+      orderConfirmation: true, orderShipped: true, orderArriving: true, orderDelivered: true, abandonedCart: false, backInStock: false,
+    });
+    const names = createTemplate.mock.calls.map((c) => c[0].body.name);
+    expect(names).toEqual(expect.arrayContaining(['srb_order_confirmation_v1', 'srb_order_confirmation_v2', 'srb_order_shipped_v1', 'srb_order_arriving_v1', 'srb_order_delivered_v1']));
+    expect(names.some((x) => x.includes('abandoned_cart'))).toBe(false);
+  });
+
+  test('phase 183: a seller who switched the order message off keeps it off after connecting again', async () => {
+    setUpMeta();
+    await WhatsAppAccount.create({ shopDomain: SHOP, wabaId: WABA, status: 'disconnected', messages: { orderConfirmation: false, abandonedCart: true } });
+    expect((await call('POST', `${SHOP}/connect-embedded`, body)).json).toMatchObject({ connected: true });
+    expect((await call('GET', SHOP)).json.messages).toMatchObject({ orderConfirmation: false, abandonedCart: true });
   });
 
   test('phase 176: a number its old store disconnected moves here with the PIN Meta knows', async () => {

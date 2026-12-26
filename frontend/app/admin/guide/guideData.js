@@ -102,7 +102,7 @@ export function tourStops(guide) {
   return [
     { path: '/admin/dashboard', mark: 'results', h: ['What you earn', 'shows here.'] },
     has('cod', 'fake', 'prepaid') && { path: '/admin/cod', mark: 'cod', h: ['Every COD order,', 'also in Shopify.'] },
-    has('back', 'wa') && { path: '/admin/messages', mark: 'sent', h: ['Who opened,', 'who came back to buy.'] },
+    has('back', 'wa') && { path: '/admin/automation', mark: 'auto', h: ['Cart left behind?', 'We remind them for you.'] },
     has('more') && { path: '/admin/discounts?tab=tiers', mark: 'offers', h: ['Your offers,', 'on or off any time.'] },
     has('trust') && { path: '/admin/reviews', mark: 'reviews', h: ['New reviews', 'land here.'] },
     { path: '/admin/features', mark: 'features', h: [`All ${APPS.length} apps,`, 'in one place.'] },

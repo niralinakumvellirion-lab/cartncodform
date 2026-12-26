@@ -1122,12 +1122,26 @@ ${fdField('city').show ? `        <div>
 
   // Phase 36 — the shopper's popup code (saved by ccf-push.js on this store) and ONE discount: whichever
   // saves more, the quantity tier or the code. The server checks the code with Shopify and decides again.
+  // Phase 186: or the offer from an earlier order (routes/orderOfferProxy.js), which may be an amount off or for
+  // one product only. With both, the one that saves more.
   function ccfClaim() {
-    try {
-      var c = JSON.parse(localStorage.getItem('ccf_claimed_discount') || 'null');
-      if (c && c.code && Number(c.exp) > Date.now() && Number(c.pct) > 0) return c;
-    } catch (e) {}
-    return null;
+    var best = null;
+    ['ccf_claimed_discount', 'ccf_order_offer'].forEach(function (k) {
+      try {
+        var c = JSON.parse(localStorage.getItem(k) || 'null');
+        if (!c || !c.code || !(Number(c.exp) > Date.now()) || !(Number(c.pct) > 0 || Number(c.amt) > 0)) return;
+        if (c.pid && String(c.pid) !== String(BOOT.productId || '')) return;
+        var one = Math.round((Number(BOOT.price) || 0) * 100);
+        if (!best || ccfCodeOff(one, c) > ccfCodeOff(one, best)) best = c;
+      } catch (e) {}
+    });
+    return best;
+  }
+  // What a code saves, in cents. Rounded down, like Shopify's cart (same rule as backend/utils/codDiscount).
+  function ccfCodeOff(subC, c) {
+    if (!c) return 0;
+    if (Number(c.pct) > 0) return Math.floor((subC * Number(c.pct)) / 100 + 1e-9);
+    return Math.min(subC, Math.round(Number(c.amt) * 100));
   }
   var CLAIM = ccfClaim();
   var chosenCode = '';
@@ -1158,14 +1172,13 @@ ${fdField('city').show ? `        <div>
     var tier = QT.enabled ? qtPickTier(QT.tiers, qty) : null;
     var subC = Math.round(price * 100) * qty;
     var tierOffC = tier ? subC - Math.round(qtTotal(price, qty, tier) * 100) : 0;
-    // Rounded down to the cent, like Shopify's cart (same rule as backend/utils/codDiscount).
-    var codeOffC = CLAIM ? Math.floor((subC * Number(CLAIM.pct)) / 100 + 1e-9) : 0;
+    var codeOffC = ccfCodeOff(subC, CLAIM);
     chosenCode = '';
     if (codeOffC > 0 && codeOffC > tierOffC) {
       chosenCode = CLAIM.code;
       priceLine.innerHTML = '';
       priceLine.appendChild(document.createTextNode(
-        qty + ' \u00d7 ' + qtFmtRs(price) + ' = ' + qtFmtRs((subC - codeOffC) / 100) + ' \u2014 ' + CLAIM.pct + '% off'));
+        qty + ' \u00d7 ' + qtFmtRs(price) + ' = ' + qtFmtRs((subC - codeOffC) / 100) + ' \u2014 ' + (Number(CLAIM.pct) > 0 ? CLAIM.pct + '%' : ccfMoney(codeOffC / 100, true)) + ' off'));
       var cs = document.createElement('span');
       cs.style.cssText = 'display:block;font-size:12px;color:#16a34a;margin-top:2px;';
       cs.textContent = 'Your code ' + CLAIM.code + ' applied \u00b7 You save ' + qtFmtRs(codeOffC / 100);
@@ -1309,7 +1322,7 @@ ${fdField('city').show ? `        <div>
     var tier = QT.enabled ? qtPickTier(QT.tiers, qty) : null;
     var subC = Math.round(price * 100) * qty;
     var tierOffC = tier ? subC - Math.round(qtTotal(price, qty, tier) * 100) : 0;
-    var codeOffC = CLAIM ? Math.floor((subC * Number(CLAIM.pct)) / 100 + 1e-9) : 0;
+    var codeOffC = ccfCodeOff(subC, CLAIM);
     return (subC - Math.max(tierOffC, codeOffC)) / 100;
   }
   function pcAdvance(total) {
@@ -2344,6 +2357,7 @@ router.post('/cod-order', async (req, res) => {
       variantId: /^\d{1,20}$/.test(String(req.body.variantId || '')) ? String(req.body.variantId) : '',
       shopify: { status: 'pending', nextTryAt: new Date() },
     });
+    if (best.source === 'code') await require('../services/orderOffers').usedOnCodForm(shop, best.code, best.total); // phase 186
     // Phase 113: a verified phone keeps its delivery details for next time on this store.
     if (verified) {
       codOtp.saveAddress({ shopDomain: shop, phone, name, email: cleanEmail, address, city: order.city, pincode: contact.pincode });

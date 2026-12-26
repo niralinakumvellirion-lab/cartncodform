@@ -3,6 +3,11 @@ query CartPaymentMethodsTransformRunInput {
     advanceAttr: attribute(key: "_ccf_advance") {
       value
     }
+    discountApplications {
+      payOnline: metafield(namespace: "cartncodform", key: "pay-online") {
+        value
+      }
+    }
     lines {
       merchandise {
         __typename

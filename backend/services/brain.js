@@ -3,6 +3,8 @@ const Signal = require('../models/Signal');
 const SignalConfig = require('../models/SignalConfig');
 const ScheduledJob = require('../models/ScheduledJob');
 const Store = require('../models/Store');
+const { waysOn } = require('../utils/signalChannels');
+const { isOrderNews } = require('../utils/orderOffers');
 const {
   DEFAULT_TZ, resolveTz, zonedParts, zonedTimeToUtc, resolveQuietWindow, isQuietHour,
 } = require('../utils/timezone');
@@ -55,9 +57,10 @@ function rateFromMap(mapLike, key) {
 
 function selectChannel(signalType, config, profile) {
   const ch = profile.channels || {};
+  const on = waysOn(config, signalType); // phase 184: the ways the seller left on
   const avail = {
-    push: !!(ch.push && ch.push.subscribed === true),
-    email: !!(ch.email && ch.email.address),
+    push: on.includes('push') && !!(ch.push && ch.push.subscribed === true),
+    email: on.includes('email') && !!(ch.email && ch.email.address),
   };
 
   let preferred;
@@ -71,6 +74,24 @@ function selectChannel(signalType, config, profile) {
   if (avail[preferred]) return preferred;
   if (avail[other]) return other;
   return null;
+}
+
+/**
+ * Where a planned message leads and the photo it shows; its words are resolved when it goes out. A cart message
+ * shows the product left in the cart, any other one the product the customer looked at (looked up at send time).
+ */
+async function messagePayload(shop, signalType, productId, cartToken) {
+  let imageUrl = '';
+  if (['cart_abandon', 'checkout_abandon'].includes(signalType) && cartToken) {
+    try {
+      const AbandonedCustomer = require('../models/AbandonedCustomer');
+      const cart = await AbandonedCustomer.findOne({ sessionId: cartToken }).select('productImageUrl').lean();
+      imageUrl = cart?.productImageUrl || '';
+    } catch (err) {
+      console.warn('[brain] product image lookup failed:', err.message);
+    }
+  }
+  return { title: '', body: '', url: productId ? `https://${shop}/products/${productId}` : `https://${shop}`, imageUrl };
 }
 
 // --- send time ---------------------------------------------------------
@@ -178,7 +199,9 @@ async function runBrainForProfile(profileId, shopDomain, cfg = null) {
 
   // --- fatigue: daily + weekly caps from the profile's message log ---
   const now = Date.now();
-  const msgs = Array.isArray(profile.messages) ? profile.messages : [];
+  // Phase 185: news about an order on its way is not a reminder, unless the seller counts it as one.
+  const msgs = (Array.isArray(profile.messages) ? profile.messages : [])
+    .filter((m) => caps.countOrderUpdates === true || !isOrderNews(m.type));
   const sentSince = (ms) =>
     msgs.filter((m) => m.sentAt && now - new Date(m.sentAt).getTime() < ms);
 
@@ -220,6 +243,8 @@ async function runBrainForProfile(profileId, shopDomain, cfg = null) {
       (m) => m.type === s.type && m.sentAt && now - new Date(m.sentAt).getTime() < 6 * HOUR
     );
     if (tooSoon) continue;
+    // Phase 184: no way left to reach them with this one; the next message may have one.
+    if (!selectChannel(s.type, config, profile)) continue;
 
     winner = s;
     winnerConfig = config;
@@ -270,22 +295,6 @@ async function runBrainForProfile(profileId, shopDomain, cfg = null) {
   const strengthStr = Number(winner.strength).toFixed(2);
   const reason = `${winner.type} strength=${strengthStr}`;
 
-  // Fetch product image for cart/checkout abandon signals — lets the
-  // eventual push notification show the actual abandoned product's photo
-  // instead of the generic fallback icon (see audits/push-image-audit.txt).
-  let imageUrl = '';
-  if (['cart_abandon', 'checkout_abandon'].includes(winner.type) && cartToken) {
-    try {
-      const AbandonedCustomer = require('../models/AbandonedCustomer');
-      const abandoned = await AbandonedCustomer.findOne({
-        sessionId: cartToken,
-      }).select('productImageUrl').lean();
-      imageUrl = abandoned?.productImageUrl || '';
-    } catch (err) {
-      console.warn('[brain] product image lookup failed:', err.message);
-    }
-  }
-
   try {
     await ScheduledJob.create({
       shopDomain: shop,
@@ -293,14 +302,7 @@ async function runBrainForProfile(profileId, shopDomain, cfg = null) {
       signalType: winner.type,
       channel,
       reason,
-      payload: {
-        title: '', // resolved at send time by AI (Phase E)
-        body: '',  // resolved at send time by AI (Phase E)
-        url: winner.productId
-          ? `https://${shop}/products/${winner.productId}`
-          : `https://${shop}`,
-        imageUrl, // '' unless resolved above for cart/checkout abandon
-      },
+      payload: await messagePayload(shop, winner.type, winner.productId, cartToken),
       cartToken,
       ruleId: null,
       stepIndex: 0,
@@ -369,4 +371,4 @@ async function runBrainForShop(shopDomain) {
   return { scheduled, skipped };
 }
 
-module.exports = { runBrainForProfile, runBrainForShop, computeRunAt };
+module.exports = { runBrainForProfile, runBrainForShop, computeRunAt, selectChannel, messagePayload };

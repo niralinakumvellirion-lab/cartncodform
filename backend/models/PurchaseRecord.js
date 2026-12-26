@@ -1,7 +1,8 @@
 const mongoose = require('mongoose');
 
 /**
- * Which products a customer bought, kept only to decide "verified buyer" for reviews.
+ * Which products a customer bought: decides "verified buyer" for reviews and, since phase 186, counts what is bought
+ * together for the offer ideas (services/offersPage).
  * Written from the orders/create webhook. No name, address or raw email.
  */
 const purchaseRecordSchema = new mongoose.Schema({

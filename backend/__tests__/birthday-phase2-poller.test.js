@@ -50,6 +50,7 @@ jest.mock('../utils/email', () => ({
   sendAbandonedCartEmail: jest.fn(),
   sendMarketingEmail: jest.fn().mockResolvedValue({ success: true }),
 }));
+jest.mock('../services/automaticMessages', () => require('./helpers/noMessageRules'));
 jest.mock('../services/aiService', () => ({
   generateCopy: jest.fn().mockResolvedValue({ title: 'Happy Birthday!', body: 'A gift for you.' }),
   generateEmailCopy: jest.fn(),

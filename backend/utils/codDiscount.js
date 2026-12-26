@@ -74,7 +74,7 @@ const cents = (n) => Math.round(Number(n) * 100);
  * @param {number} price unit price
  * @param {number} qty
  * @param {{percent:number, amount:number}} tier  the quantity-tier saving (amount 0 = none)
- * @param {{code:string, percent:number}|null} code
+ * @param {{code:string, percent?:number, amount?:number}|null} code
  * @returns {{ source:'tier'|'code'|'', code:string, percent:number, amount:number, total:number }}
  * Tie → the tier (it may carry free shipping / a gift).
  */
@@ -83,10 +83,12 @@ function pickBestDiscount(price, qty, tier, code) {
   const tierC = Math.min(subtotalC, Math.max(0, cents((tier && tier.amount) || 0)));
   // Rounded DOWN to the cent, like Shopify's cart and checkout (15% of 41.58 = 6.237 → 6.23), so the COD
   // total matches the store's own cart to the cent.
-  const codeC = code && code.percent > 0 ? Math.floor((subtotalC * code.percent) / 100 + 1e-9) : 0;
+  // Phase 186: the code of an offer after an order may be a fixed amount off, never more than the order.
+  const codeC = code && code.percent > 0 ? Math.floor((subtotalC * code.percent) / 100 + 1e-9)
+    : code && code.amount > 0 ? Math.min(subtotalC, cents(code.amount)) : 0;
   let pick = { source: '', code: '', percent: 0, offC: 0 };
   if (tierC > 0) pick = { source: 'tier', code: '', percent: Number(tier.percent) || 0, offC: tierC };
-  if (codeC > pick.offC) pick = { source: 'code', code: code.code, percent: code.percent, offC: codeC };
+  if (codeC > pick.offC) pick = { source: 'code', code: code.code, percent: code.percent || 0, offC: codeC };
   return {
     source: pick.source,
     code: pick.code,

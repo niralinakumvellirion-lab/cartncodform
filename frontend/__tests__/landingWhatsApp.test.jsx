@@ -17,7 +17,7 @@ const fill = (body, vars) => body.replace(/\{\{(\d)\}\}/g, (_, n) => vars[Number
 
 describe('WhatsApp messages on the landing page', () => {
   it('match the real template wording and footer', () => {
-    expect(Object.keys(WA_MESSAGES).sort()).toEqual(Object.keys(TEMPLATES).sort());
+    expect(Object.keys(TEMPLATES)).toEqual(expect.arrayContaining(Object.keys(WA_MESSAGES)));
     for (const [key, m] of Object.entries(WA_MESSAGES)) {
       expect(m.text).toBe(fill(TEMPLATES[key].body, m.vars));
     }

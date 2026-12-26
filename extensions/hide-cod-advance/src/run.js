@@ -5,7 +5,11 @@
  *
  * An advance checkout is a draft order made by backend/services/advanceCheckout.js. It carries the cart
  * attribute _ccf_advance (edit and Plus deposit drafts), and the edit draft has one custom line titled
- * ADVANCE_TITLE. Every other checkout is left alone.
+ * ADVANCE_TITLE.
+ *
+ * Phase 186 — an offer "for the next order, paid online" (backend/services/orderOffers.js) marks its discount with
+ * the metafield cartncodform.pay-online: with that code on the cart, Cash on Delivery is hidden too, but only while
+ * another way to pay is left. Every other checkout is left alone.
  */
 
 // Keep in sync with backend/services/advanceCheckout.js (ATTR) and backend/services/codShopifyOrder.js (ADVANCE_TITLE).
@@ -21,18 +25,25 @@ function isAdvanceCheckout(cart) {
     && l.merchandise.__typename === 'CustomProduct' && l.merchandise.title === ADVANCE_TITLE);
 }
 
+function isOnlineOffer(cart) {
+  return !!cart && (cart.discountApplications || []).some((d) => d && d.payOnline && d.payOnline.value === 'true');
+}
+
 function run(input) {
-  if (!input || !isAdvanceCheckout(input.cart)) return { operations: [] };
-  const operations = (input.paymentMethods || [])
-    .filter((m) => m && m.id && COD_NAME.test(String(m.name || '')))
-    .map((m) => ({ paymentMethodHide: { paymentMethodId: m.id } }));
-  return { operations };
+  const cart = input && input.cart;
+  const advance = isAdvanceCheckout(cart);
+  if (!advance && !isOnlineOffer(cart)) return { operations: [] };
+  const methods = (input.paymentMethods || []).filter((m) => m && m.id);
+  const cod = methods.filter((m) => COD_NAME.test(String(m.name || '')));
+  if (!advance && cod.length === methods.length) return { operations: [] };
+  return { operations: cod.map((m) => ({ paymentMethodHide: { paymentMethodId: m.id } })) };
 }
 
 // 'run' for Jest tests, the camelCase name for the CLI entry point.
 module.exports = {
   run,
   isAdvanceCheckout,
+  isOnlineOffer,
   ADVANCE_TITLE,
   COD_NAME,
   cartPaymentMethodsTransformRun: run,
