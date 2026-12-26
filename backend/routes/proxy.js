@@ -2404,7 +2404,7 @@ router.post('/cod-order', async (req, res) => {
       total: best.total,
       phoneVerified,
       status: 'pending',
-      // Phase AR8: the poller makes it a real Shopify order (services/codShopifyOrder.js).
+      // Phase AR8: it becomes a real Shopify order (services/codShopifyOrder.js).
       productId: /^\d{1,20}$/.test(String(req.body.productId || '')) ? String(req.body.productId) : '',
       variantId: /^\d{1,20}$/.test(String(req.body.variantId || '')) ? String(req.body.variantId) : '',
       shopify: { status: 'pending', nextTryAt: new Date() },
@@ -2417,6 +2417,9 @@ router.post('/cod-order', async (req, res) => {
 
     console.log(`[proxy] New COD order for ${order.shopDomain} — orderId: ${order._id}`);
     await linkProfile();
+    // Phase 194: at once, and the shopper's thank-you doesn't wait for it. After linkProfile, so that the
+    // WhatsApp yes is saved before Shopify's orders/create asks for it.
+    require('../services/codShopifyOrder').pushNow(order._id);
 
     // Notify the store owner — same fire-and-forget notifications as
     // routes/cod.js POST /order.

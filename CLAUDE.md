@@ -44,10 +44,10 @@ Flow builder · campaigns · email editor · segments UI · multi-store · SMS (
 - `backend/services/whatsappSender.js` — the only WhatsApp Cloud API send path (opt-out + connection gates)
 - `backend/routes/whatsappWebhook.js` — Meta webhook: delivery status, STOP/START, disconnect
 - `backend/routes/whatsappCloud.js` — seller WhatsApp settings API (every store since W9; pasting a token: `WHATSAPP_BETA_SHOPS` only); UI in `frontend/app/admin/screens/WhatsAppSettings.jsx`
-- `backend/services/whatsappAutomation.js` — automatic WhatsApp messages: templates in the seller's WABA, `WhatsAppOutbox` queue, poller sender
+- `backend/services/whatsappAutomation.js` — automatic WhatsApp messages: templates in the seller's WABA, `WhatsAppOutbox` queue, poller sender; the order message goes out at once (`confirmOrder`, phase 194)
 - `backend/services/whatsappCustom.js` — the seller's own wording/image per automatic WhatsApp message (Meta review, switch-over on approval; phase W8)
 - `backend/utils/orderLink.js` + `backend/routes/messageLinks.js` — Track order and View product under the WhatsApp order message: `https://api.shopireachboost.com/go/…` with a signed code, sent on to the seller's store. The address (and `/wa/order-confirmed.jpg`) is inside templates Meta approved in sellers' accounts, so it has to keep working for good (phase 182)
-- `backend/services/codShopifyOrder.js` — COD form orders become real Shopify orders (draft order completed as payment pending, poller; phase AR8); Partial COD advance orders are edited there (phase AR9)
+- `backend/services/codShopifyOrder.js` — COD form orders become real Shopify orders (draft order completed as payment pending, at once with `pushNow`, the poller takes what is left; phases AR8, 194); Partial COD advance orders are edited there (phase AR9)
 - `backend/services/advanceCheckout.js` — Partial COD advance paid at Shopify checkout: draft order (Plus: deposit), orders/create link, unpaid clean-up (phase AR9)
 - `extensions/hide-cod-advance/` + `backend/services/hideCodCustomization.js` — payment customization function that hides Cash on Delivery on the advance checkout; the app turns it on per store (phase AR9d)
 - `backend/utils/prepaidButton.js` — the prepaid offer on the COD form: look, movement, words and the only discount rule, used by the form, the server and the admin preview; after an edit run `npm run sync:prepaid` in `frontend/` (phase 162)

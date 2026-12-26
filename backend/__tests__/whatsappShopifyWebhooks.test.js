@@ -7,6 +7,10 @@ jest.mock('../utils/pushNotification', () => ({ sendPushToStore: jest.fn(), send
 jest.mock('../utils/productImage', () => ({ fetchProductImage: jest.fn() }));
 jest.mock('../services/profileService', () => ({ upsertProfile: jest.fn(() => Promise.resolve(null)) }));
 jest.mock('../services/signalEngine', () => ({ computeSignalsForProfile: jest.fn() }));
+jest.mock('../services/whatsappSender', () => ({
+  ...jest.requireActual('../services/whatsappSender'),
+  sendWhatsAppTemplate: jest.fn(async () => ({ sent: true, wamid: 'wamid.1' })), // never Meta
+}));
 jest.mock('../utils/subscriptionEvents', () => ({ recordSubscriptionEvent: jest.fn() }));
 
 const express = require('express');
@@ -19,6 +23,7 @@ const WhatsAppAccount = require('../models/WhatsAppAccount');
 const WhatsAppTemplate = require('../models/WhatsAppTemplate');
 const WhatsAppOutbox = require('../models/WhatsAppOutbox');
 const { encryptSecret } = require('../utils/appCredentials');
+const { sendWhatsAppTemplate } = require('../services/whatsappSender');
 
 const SHOP = 'hooks-wa.myshopify.com';
 const PHONE = '+919876543210';
@@ -75,7 +80,7 @@ const checkout = {
   abandoned_checkout_url: `https://${SHOP}/1/checkouts/chk_9/recover?key=k`,
 };
 
-test('checkouts/update queues the cart reminder; orders/create cancels it and queues the confirmation', async () => {
+test('checkouts/update queues the cart reminder; orders/create cancels it and sends the confirmation at once (phase 194)', async () => {
   expect((await post('checkout', 'checkouts/update', checkout)).status).toBe(200);
   let rows = await WhatsAppOutbox.find({ shopDomain: SHOP }).lean();
   expect(rows).toHaveLength(1);
@@ -86,10 +91,13 @@ test('checkouts/update queues the cart reminder; orders/create cancels it and qu
     customer: { first_name: 'Priya' }, total_price: '999.00', currency: 'INR', line_items: [],
   };
   expect((await post('order', 'orders/create', order)).status).toBe(200);
-  // Shopify retries the same order: still one confirmation.
+  // Shopify retries the same order: still one confirmation, sent once.
   expect((await post('order', 'orders/create', order)).status).toBe(200);
+  for (let i = 0; i < 100 && !(await WhatsAppOutbox.exists({ status: 'sent' })); i += 1) await new Promise((r) => setTimeout(r, 20));
   rows = await WhatsAppOutbox.find({ shopDomain: SHOP }).sort({ kind: 1 }).lean();
-  expect(rows.map((r) => `${r.kind}:${r.status}`)).toEqual(['abandoned_cart:skipped', 'order_confirmation:queued']);
+  expect(rows.map((r) => `${r.kind}:${r.status}`)).toEqual(['abandoned_cart:skipped', 'order_confirmation:sent']);
+  expect(sendWhatsAppTemplate).toHaveBeenCalledTimes(1);
+  expect(sendWhatsAppTemplate).toHaveBeenCalledWith(expect.objectContaining({ shopDomain: SHOP, to: PHONE, kind: 'order_confirmation' }));
   expect(rows[1]).toMatchObject({ refId: '777', phone: PHONE, vars: ['Priya', '#1001', 'Hooks Store', '₹999.00'] });
 });
 

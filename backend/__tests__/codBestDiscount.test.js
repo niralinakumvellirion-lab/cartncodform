@@ -18,6 +18,9 @@ jest.mock('../utils/email', () => ({
   sendNewCodOrderEmail: jest.fn(),
 }));
 
+// The order's own way to Shopify is codShopifyOrder.test.js; here Shopify is only asked about codes.
+jest.mock('../services/codShopifyOrder', () => ({ ...jest.requireActual('../services/codShopifyOrder'), pushNow: jest.fn(async () => 'later') }));
+
 const express = require('express');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');

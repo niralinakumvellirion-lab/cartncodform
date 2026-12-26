@@ -375,13 +375,13 @@ async function handleOrderWebhook(req, res) {
       }
     }
 
-    // WhatsApp (phase W3): the shopper bought, so drop the cart reminder; queue the order
+    // WhatsApp (phase W3): the shopper bought, so drop the cart reminder; send the order
     // confirmation (consented numbers only; Shopify retries never send twice). Never throws.
     await whatsappAuto.cancelCartReminders(shopDomain, [order.checkout_token, order.cart_token]);
     // Phase AR9: a Partial COD advance paid at Shopify checkout becomes its COD order here. While the advance
     // line still has to be swapped for the product, the confirmation waits for that edit. Never throws.
     const advance = await require('../services/advanceCheckout').handleAdvanceOrder(shopDomain, order);
-    if (!advance.held) await whatsappAuto.queueOrderConfirmation(shopDomain, order);
+    if (!advance.held) await whatsappAuto.confirmOrder(shopDomain, order);
 
     const isTestOrder = order.test === true;
 
