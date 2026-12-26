@@ -92,3 +92,11 @@ describe('switches (phase 69)', () => {
     expect(fs.readFileSync(path.join(ROOT, 'screens/PrepaidOffer.jsx'), 'utf8')).not.toMatch(/form.enabled ? { background: ACCENT }/);
   });
 });
+
+// Phase 192: Shopify's "Work with Sidekick" bar floats over the bottom 62 px of the app on a computer and hid Save.
+test('on a computer, Save and the windows stand above the Sidekick bar', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../app/admin/look/styles.js'), 'utf8');
+  const big = css.split('@media (min-width:760px){')[1].split('\n}')[0];
+  expect(Number(/\.lo-foot\.is-stick\{bottom:(\d+)px\}/.exec(big)[1])).toBeGreaterThanOrEqual(66);
+  expect(Number(/\.lo-mb\{padding-bottom:(\d+)px\}/.exec(big)[1])).toBeGreaterThanOrEqual(66);
+});
