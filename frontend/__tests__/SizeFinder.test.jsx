@@ -29,21 +29,14 @@ async function renderScreen() {
 }
 
 
-// Phase 48: four sections (Size charts · Button and text · Shopper extras · Where it shows), one open at a time.
-function openSection(name) {
-  fireEvent.click(screen.getByRole('button', { name }));
+// Phase 191: four tabs (Size charts · Button · Words · Extras); the store's own chart is open at first.
+const tabs = () => within(screen.getByRole('group', { name: 'Find my size' }));
+function openTab(name) {
+  fireEvent.click(tabs().getByRole('button', { name }));
 }
-// Open the store's own chart (clothing Women / Men) inside "Size charts".
-function openChart(name = 'Clothing chart') {
-  if (!screen.queryByRole('button', { name })) openSection('Size charts');
-  fireEvent.click(screen.getByRole('button', { name }));
-}
-// Open the button section with its shopper text fields.
-function openWords() {
-  if (!screen.queryByRole('button', { name: /Shopper text/ })) openSection('Button and text');
-  const t = screen.getByRole('button', { name: /Shopper text/ });
-  if (t.getAttribute('aria-expanded') !== 'true') fireEvent.click(t);
-}
+const chartHead = (name) => screen.getByRole('button', { name }).closest('li');
+const openChart = () => openTab('Size charts');
+const openWords = () => openTab('Words');
 const previewMode = (name) => fireEvent.click(within(screen.getByRole('group', { name: 'What shoppers see' })).getByRole('button', { name }));
 
 async function saved() {
@@ -67,15 +60,15 @@ describe('SizeFinder screen', () => {
 
   it('tag and button text are saved', async () => {
     await renderScreen();
-    openSection('Where it shows');
+    openTab('Button');
     fireEvent.change(screen.getByLabelText('Product tag'), { target: { value: 'size-finder' } });
-    openSection('Button and text');
+    openTab('Button');
     fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Which size am I?' } });
     const s = await saved();
     expect(s.enabled).toBe(true);
     expect(s.productTag).toBe('size-finder');
     expect(s.buttonText).toBe('Which size am I?');
-    expect(await screen.findByText('✓ Saved')).toBeInTheDocument();
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
   });
 
@@ -95,7 +88,7 @@ describe('SizeFinder screen', () => {
     openChart();
     fireEvent.click(screen.getByRole('button', { name: 'Man (1)' }));
     expect(screen.getByLabelText('Row 1 size')).toHaveValue('M');
-    fireEvent.click(screen.getByRole('button', { name: '+ Add a size' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a size' }));
     fireEvent.change(screen.getByLabelText('Row 2 size'), { target: { value: 'L' } });
     fireEvent.change(screen.getByLabelText('Row 2 Chest'), { target: { value: '102' } });
     fireEvent.change(screen.getByLabelText('Row 2 Waist'), { target: { value: '88' } });
@@ -109,7 +102,7 @@ describe('SizeFinder screen', () => {
       ? Promise.resolve({ size: 'M', reasons: [] })
       : Promise.reject(new Error('Row 1: chest must be 40–200 cm'))));
     await renderScreen();
-    openSection('Button and text');
+    openTab('Button');
     fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Size?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Row 1: chest must be 40–200 cm');
@@ -126,64 +119,60 @@ describe('SizeFinder screen', () => {
 });
 
 describe('simple page (phase 48)', () => {
-  it('a setup checklist, four sections with a plain summary, all closed at first', async () => {
+  it('four tabs; the size chart is open and the button to add to the page is one line', async () => {
     await renderScreen();
-    const checklist = screen.getByRole('region', { name: 'Setup checklist' });
-    expect(within(checklist).getByText('Set up in 3 steps')).toBeInTheDocument();
-    expect(checklist).toHaveTextContent('Add your size chart (done)');
-    expect(checklist).toHaveTextContent('Turn on Find my size (done)');
-    expect(within(checklist).getByText('Add the button to your product page')).toBeInTheDocument();
-    const heads = ['Size charts', 'Button and text', 'Shopper extras', 'Where it shows'].map((n) => screen.getByRole('button', { name: n }));
-    heads.forEach((h) => expect(h).toHaveAttribute('aria-expanded', 'false'));
-    expect(heads[0]).toHaveTextContent('Clothing · 3 sizes');
-    expect(heads[1]).toHaveTextContent('“Find my size” · Filled · Pill');
-    expect(heads[2]).toHaveTextContent('4 of 4 extras on');
-    expect(heads[3]).toHaveTextContent('All products that have sizes');
-    expect(screen.queryByRole('tab')).toBeNull();
+    expect(tabs().getAllByRole('button').map((x) => x.textContent)).toEqual(['Size charts', 'Button', 'Words', 'Extras']);
+    expect(tabs().getByRole('button', { name: 'Size charts' })).toHaveAttribute('aria-pressed', 'true');
+    expect(chartHead('Clothing chart')).toHaveTextContent('3 sizes');
+    expect(screen.getByRole('button', { name: 'Clothing chart' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Add the Find my size button to your product page.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add to product page' })).toHaveAttribute('href', expect.stringContaining('/themes/current/editor?template=product'));
   });
 
-  it('one section open at a time; Edit / Close', async () => {
+  it('seen on the store: no note, one line on the Button tab', async () => {
+    apiGet.mockResolvedValue({ settings: JSON.parse(JSON.stringify(SETTINGS)), seenAt: new Date().toISOString() });
     await renderScreen();
-    openSection('Button and text');
-    expect(screen.getByRole('button', { name: 'Button and text' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByLabelText('Button text')).toBeInTheDocument();
-    openSection('Where it shows');
+    expect(screen.queryByRole('link', { name: 'Add to product page' })).toBeNull();
+    openTab('Button');
+    expect(screen.getByText('On your product page')).toBeInTheDocument();
+  });
+
+  it('every setting is on one of the tabs', async () => {
+    await renderScreen();
+    expect(screen.getByRole('group', { name: 'Unit' })).toBeInTheDocument();
+    openTab('Button');
+    ['Button text', 'Caption under the button', 'Button colour hex', 'Product tag'].forEach((n) => expect(screen.getByLabelText(n)).toBeInTheDocument());
+    ['Button style', 'Button corners'].forEach((n) => expect(screen.getByRole('group', { name: n })).toBeInTheDocument());
+    openTab('Words');
     expect(screen.queryByLabelText('Button text')).toBeNull();
-    expect(screen.getByLabelText('Product tag')).toBeInTheDocument();
-    openSection('Where it shows');
-    expect(screen.queryByLabelText('Product tag')).toBeNull();
+    ['Panel title', 'Privacy note', 'Step 1 heading', 'Step 1 small text', 'Woman label', 'Man label', 'Step 2 heading', 'Step 2 small text',
+      'Step 3 heading', 'Step 3 small text', 'Creating heading', 'Result heading', 'Add to cart button'].forEach((n) => expect(screen.getByLabelText(n)).toBeInTheDocument());
+    openTab('Extras');
+    expect(screen.getAllByRole('switch', { name: /^Show / }).map((x) => x.getAttribute('aria-label')))
+      .toEqual(['Show Likely size', 'Show Remember my size', 'Show Add to cart button', 'Show View size chart link']);
   });
 
-  it('an empty chart: the checklist step is open and Start opens the charts', async () => {
+  it('an empty chart: the page says to add sizes, and the button opens the charts', async () => {
     apiGet.mockResolvedValue({ settings: { ...SETTINGS, charts: { women: [], men: [] } } });
     await renderScreen();
-    const checklist = screen.getByRole('region', { name: 'Setup checklist' });
-    expect(checklist).not.toHaveTextContent('Add your size chart (done)');
-    fireEvent.click(within(checklist).getByRole('button', { name: 'Start' }));
-    expect(screen.getByRole('button', { name: 'Size charts' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: 'Size charts' })).toHaveTextContent('Clothing · no sizes yet');
+    expect(chartHead('Clothing chart')).toHaveTextContent('No sizes yet');
+    openTab('Words');
+    expect(screen.getByText('Add your size chart.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add sizes' }));
+    expect(screen.getByRole('button', { name: 'Clothing chart' })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('unsaved changes bar: appears after a change; Discard puts the saved settings back', async () => {
     await renderScreen();
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
-    openSection('Button and text');
+    openTab('Button');
     fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Size help' } });
     expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(screen.getByLabelText('Button text')).toHaveValue('Find my size');
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
     expect(apiSend.mock.calls.some(([, m]) => m === 'PUT')).toBe(false);
-  });
-
-  it('shopper text is closed until the seller asks for it', async () => {
-    await renderScreen();
-    openSection('Button and text');
-    expect(screen.queryByLabelText('Panel title')).toBeNull();
-    expect(screen.getByRole('button', { name: /Shopper text/ })).toHaveTextContent('The default words already work well.');
-    openWords();
-    expect(screen.getByLabelText('Panel title')).toBeInTheDocument();
   });
 });
 
@@ -205,7 +194,7 @@ describe('live preview (view only)', () => {
     const rows = Array.from(screen.getByTestId('preview-frame').querySelectorAll('.sfp-size')).map((r) => r.textContent);
     expect(rows).toEqual(['SFits close', 'MRecommended']);
 
-    openSection('Button and text');
+    openTab('Button');
     fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Which size?' } });
     expect(screen.getByTestId('preview-card')).toHaveTextContent('Which size?');
   });
@@ -213,7 +202,6 @@ describe('live preview (view only)', () => {
   it('one simple preview: What shoppers see · Button / Questions / Result; nothing inside can be clicked', async () => {
     await renderScreen();
     await screen.findByLabelText('Recommended size');
-    expect(screen.getByText('What shoppers see')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Sample shopper' })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Preview screen' })).toBeNull();
     const frame = screen.getByTestId('preview-frame');
@@ -247,24 +235,24 @@ describe('live preview (view only)', () => {
     const row = () => container.querySelector('.sfp-qsteps');
     expect(row()).toHaveAttribute('aria-hidden', 'true');
     expect(row().style.visibility).toBe('hidden');
-    openSection('Shopper extras');
+    openTab('Extras');
     fireEvent.mouseDown(screen.getByRole('switch', { name: 'Show Remember my size' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Show Remember my size' }));
     expect(row()).not.toHaveAttribute('aria-hidden');
     expect(screen.getByRole('group', { name: 'Question' })).toBeInTheDocument();
-    // One short line above the preview: the "Editing" note replaces the usual line.
-    expect(screen.getByTestId('preview-editing')).toHaveTextContent('Editing: Remember my size');
-    expect(screen.queryByText('Updates as you edit. Your store changes after you save.')).toBeNull();
   });
 
-  it('opening a section shows its part: button section → the button, charts → the result', async () => {
+  it('a tab shows its part: Button → the button, Words → the questions, Size charts → the result', async () => {
     await renderScreen();
     await screen.findByLabelText('Recommended size');
-    openSection('Button and text');
-    expect(screen.getByRole('button', { name: 'Button' })).toHaveAttribute('aria-pressed', 'true');
+    openTab('Button');
+    const mode = (name) => within(screen.getByRole('group', { name: 'What shoppers see' })).getByRole('button', { name });
+    expect(mode('Button')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('preview-card')).toBeInTheDocument();
-    openSection('Size charts');
-    expect(screen.getByRole('button', { name: 'Result' })).toHaveAttribute('aria-pressed', 'true');
+    openTab('Words');
+    expect(mode('Questions')).toHaveAttribute('aria-pressed', 'true');
+    openTab('Size charts');
+    expect(mode('Result')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('preview-frame')).toBeInTheDocument();
   });
 
@@ -294,7 +282,7 @@ describe('live preview (view only)', () => {
   it('both charts empty → explains shoppers will not see the button', async () => {
     apiGet.mockResolvedValue({ settings: { ...SETTINGS, charts: { women: [], men: [] } } });
     await renderScreen();
-    openSection('Button and text');
+    openTab('Button');
     expect(await screen.findByText(/Both size charts are empty/)).toBeInTheDocument();
   });
 });
@@ -302,7 +290,7 @@ describe('live preview (view only)', () => {
 describe('button on the product page', () => {
   it('button text and caption are edited in the admin, shown in the preview and saved', async () => {
     await renderScreen();
-    openSection('Button and text');
+    openTab('Button');
     expect(screen.queryByLabelText('Card heading')).toBeNull(); // the reel-style button has no heading
     fireEvent.change(screen.getByLabelText('Caption under the button'), { target: { value: 'Answer 3 questions' } });
     fireEvent.change(screen.getByLabelText('Button text'), { target: { value: 'Check size' } });
@@ -316,7 +304,7 @@ describe('button on the product page', () => {
 
   it('empty fields show the default words in the preview', async () => {
     await renderScreen();
-    openSection('Button and text');
+    openTab('Button');
     fireEvent.change(screen.getByLabelText('Button text'), { target: { value: '' } });
     fireEvent.change(screen.getByLabelText('Caption under the button'), { target: { value: '' } });
     const card = screen.getByTestId('preview-card');
@@ -326,7 +314,7 @@ describe('button on the product page', () => {
 
   it('button style and three corner choices: shown in the preview and saved', async () => {
     await renderScreen();
-    openSection('Button and text');
+    openTab('Button');
     const cta = () => screen.getByTestId('preview-card').querySelector('.sfp-trigger');
     const corners = within(screen.getByRole('group', { name: 'Button corners' }));
     expect(cta().style.borderRadius).toBe('999px');
@@ -339,7 +327,7 @@ describe('button on the product page', () => {
     expect(cta().className).toMatch(/is-soft/);
     fireEvent.click(corners.getByRole('button', { name: 'Square' }));
     expect(cta().style.borderRadius).toBe('0px');
-    expect(screen.getByRole('button', { name: 'Button and text' })).toHaveTextContent('Soft · Square');
+    expect(corners.getByRole('button', { name: 'Square' })).toHaveAttribute('aria-pressed', 'true');
     const s = await saved();
     expect(s.buttonStyle).toBe('soft');
     expect(s.buttonRadius).toBe(0);
@@ -348,10 +336,10 @@ describe('button on the product page', () => {
   it('an older custom corner value is kept and named plainly', async () => {
     apiGet.mockResolvedValue({ settings: { ...SETTINGS, buttonRadius: 12 } });
     await renderScreen();
-    expect(screen.getByRole('button', { name: 'Button and text' })).toHaveTextContent('12 px corners');
-    openSection('Button and text');
+    openTab('Button');
     const corners = within(screen.getByRole('group', { name: 'Button corners' }));
     ['Square', 'Rounded', 'Pill'].forEach((n) => expect(corners.getByRole('button', { name: n })).toHaveAttribute('aria-pressed', 'false'));
+    expect(screen.getByText('12 px corners')).toBeInTheDocument();
     expect(screen.getByTestId('preview-card').querySelector('.sfp-trigger').style.borderRadius).toBe('12px');
   });
 
@@ -421,8 +409,6 @@ describe('size advisor words and options', () => {
     fireEvent.focus(screen.getByLabelText('Man label'));
     fireEvent.change(screen.getByLabelText('Man label'), { target: { value: 'Gents' } });
     expect(frame()).toHaveTextContent('Gents');
-    expect(screen.getByRole('button', { name: /Shopper text/ })).toHaveTextContent('1 line changed');
-    expect(screen.getByRole('button', { name: 'Button and text' })).toHaveTextContent('shopper text edited');
     openChart();
     expect(screen.getByRole('button', { name: 'Gents (1)' })).toBeInTheDocument(); // chart tab follows
     openWords();
@@ -445,12 +431,11 @@ describe('size advisor words and options', () => {
   it('on/off extras hide them in the preview and are saved', async () => {
     const { container } = render(<SizeFinderScreen shop={SHOP} />);
     await screen.findByLabelText('Recommended size');
-    openSection('Shopper extras');
+    openTab('Extras');
     fireEvent.click(screen.getByRole('switch', { name: 'Show Likely size' }));
     expect(container.querySelector('.sfp-live')).toBeNull();
     fireEvent.click(screen.getByRole('switch', { name: 'Show Add to cart button' }));
     expect(screen.getByTestId('preview-frame')).toHaveTextContent('Select size M');
-    expect(screen.getByRole('button', { name: 'Shopper extras' })).toHaveTextContent('2 of 4 extras on');
     const s = await saved();
     expect(s.options).toMatchObject({ liveEstimate: false, addToBag: false, rememberSize: true, sizeChart: true });
   });
@@ -468,25 +453,26 @@ describe('size advisor words and options', () => {
 });
 
 describe('on / off', () => {
-  it('Off: no settings and no preview, only a message; turning it on shows everything', async () => {
+  it('Off: no settings, only a message and the button shoppers would see; turning it on shows everything', async () => {
     apiGet.mockResolvedValue({ settings: { ...JSON.parse(JSON.stringify(SETTINGS)), enabled: false } });
-    const { container } = render(<SizeFinderScreen shop={SHOP} />);
+    render(<SizeFinderScreen shop={SHOP} />);
     await screen.findByText('Find my size is off');
-    expect(screen.queryByRole('region', { name: 'Settings' })).toBeNull();
-    expect(screen.queryByLabelText('Live preview')).toBeNull();
-    expect(container.querySelector('.sf-side')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Turn on Find my size' }));
-    expect(screen.getByRole('region', { name: 'Settings' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Live preview')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Size charts' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Find my size' })).toBeNull(); // no tabs
+    expect(screen.queryByRole('group', { name: 'What shoppers see' })).toBeNull();
+    expect(screen.getByTestId('preview-card')).toHaveTextContent('Find my size'); // the button it would add
+    fireEvent.click(screen.getByRole('switch', { name: 'Turn on Find my size' }));
+    expect(screen.getByRole('group', { name: 'Size charts' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'What shoppers see' })).toBeInTheDocument();
     const s = await saved();
     expect(s.enabled).toBe(true);
   });
 
-  it('switching Off hides everything and saves enabled: false', async () => {
+  it('switching Off hides the settings and saves enabled: false', async () => {
     await renderScreen();
     fireEvent.click(screen.getByRole('switch', { name: 'Turn on Find my size' }));
-    expect(screen.queryByRole('region', { name: 'Settings' })).toBeNull();
-    expect(screen.queryByLabelText('Live preview')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Size charts' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'What shoppers see' })).toBeNull();
     const s = await saved();
     expect(s.enabled).toBe(false);
   });
@@ -495,21 +481,18 @@ describe('on / off', () => {
 describe('preview highlights the field being edited', () => {
   const lit = () => Array.from(document.querySelectorAll('.sfp .is-hl'));
 
-  it('nothing at first; each field lights up its own part, with an "Editing" note', async () => {
+  it('nothing at first; each field lights up its own part', async () => {
     await renderScreen();
     await screen.findByLabelText('Recommended size');
     expect(lit()).toHaveLength(0);
-    expect(screen.queryByTestId('preview-editing')).toBeNull();
 
-    openSection('Button and text');
+    openTab('Button');
     fireEvent.focus(screen.getByLabelText('Caption under the button'));
     expect(lit().map((e) => e.className)).toEqual([expect.stringContaining('sfp-caption')]);
-    expect(screen.getByTestId('preview-editing')).toHaveTextContent('Editing: Caption under the button');
 
     fireEvent.mouseDown(screen.getByRole('button', { name: 'Outline' }));
     expect(lit()).toHaveLength(1);
     expect(lit()[0].className).toContain('sfp-trigger');
-    expect(screen.getByTestId('preview-editing')).toHaveTextContent('Button style');
 
     // Woman label → only the Woman row on the avatar base screen
     openWords();
@@ -528,7 +511,7 @@ describe('preview highlights the field being edited', () => {
     await renderScreen();
     await screen.findByLabelText('Recommended size');
 
-    openSection('Shopper extras');
+    openTab('Extras');
     fireEvent.mouseDown(screen.getByRole('switch', { name: 'Show Remember my size' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Show Remember my size' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Show Remember my size' })); // back on
@@ -538,23 +521,22 @@ describe('preview highlights the field being edited', () => {
     fireEvent.focus(screen.getByLabelText('Row 1 Chest'));
     await screen.findByLabelText('Recommended size'); // jumped to the result
     expect(lit().map((e) => e.className.split(' ')[0])).toEqual(['sfp-sizes']);
-    expect(screen.getByTestId('preview-editing')).toHaveTextContent('Size chart');
 
     fireEvent.mouseDown(screen.getByRole('button', { name: 'in' }));
     expect(lit().every((e) => e.className.includes('sfp-units'))).toBe(true);
     expect(lit()).toHaveLength(2);
 
-    openSection('Where it shows');
+    openTab('Button');
     fireEvent.focus(screen.getByLabelText('Product tag')); // the whole product-page block
     expect(lit()[0].className).toContain('sfp-page');
   });
 });
 
 describe('preview design', () => {
-  it('Desktop / Mobile, inches and pounds on the height & weight screen', async () => {
+  it('Desktop / Phone, inches and pounds on the height & weight screen', async () => {
     const { container } = render(<SizeFinderScreen shop={SHOP} />);
     await screen.findByLabelText('Recommended size');
-    fireEvent.click(screen.getByRole('button', { name: 'Mobile' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Phone' }));
     expect(container.querySelector('.sfp-stage').className).toMatch(/is-mobile/);
     previewMode('Questions');
     expect(Array.from(container.querySelectorAll('.sfp-fval')).map((e) => e.textContent)).toEqual(['162 cm', '60 kg']);
@@ -568,7 +550,7 @@ describe('preview design', () => {
     const { container } = render(<SizeFinderScreen shop={SHOP} />);
     await screen.findByLabelText('Recommended size');
     expect(container.querySelector('.sfp-device.is-desktop .sfp-url')).toHaveTextContent('yourstore.com/products/floral-cotton-kurti');
-    fireEvent.click(screen.getByRole('button', { name: 'Mobile' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Phone' }));
     expect(container.querySelector('.sfp-device.is-mobile .sfp-phonebar')).not.toBeNull();
     expect(screen.getByTestId('preview-frame')).toHaveAttribute('inert');
   });
@@ -586,8 +568,8 @@ describe('pinned preview', () => {
     const { container } = render(<SizeFinderScreen shop={SHOP} />);
     await screen.findByRole('switch', { name: 'Turn on Find my size' });
     const css = Array.from(container.querySelectorAll('style')).map((s) => s.textContent).join('');
-    expect(css).toMatch(/\.sf-side\{position:sticky;top:16px/);
-    expect(css).not.toMatch(/\.sf-side\{[^}]*overflow(-y)?:(auto|scroll)/);
+    expect(container.querySelector('.lo-dk .sf-side')).not.toBeNull(); // the page's dark side stays on screen
+    expect(css).not.toMatch(/\.(sf-side|sf-fit)\{[^}]*overflow(-y)?:(auto|scroll)/);
     expect(container.querySelector('.sf-fit')).not.toBeNull();
   });
 });

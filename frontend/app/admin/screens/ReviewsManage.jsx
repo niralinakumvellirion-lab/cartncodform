@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
+import InlineStyle from '../../components/InlineStyle';
 import EmptyState from '../components/EmptyState';
+import { Button, Icon, Loading, Note } from '../look';
 
 const TABS = [
   { key: 'pending', label: 'Pending' },
@@ -12,11 +14,7 @@ const TABS = [
 ];
 
 const STATUS_LABEL = { pending: 'Pending', approved: 'Approved', hidden: 'Hidden' };
-const STATUS_STYLE = {
-  pending: { background: '#FFEB78', color: '#4F4700' },
-  approved: { background: '#CDFEE1', color: '#0C5132' },
-  hidden: { background: '#E3E3E3', color: '#303030' },
-};
+const STATUS_TONE = { pending: ' is-wait', approved: ' is-ok', hidden: '' };
 
 const EMPTY_TEXT = {
   pending: 'No reviews are waiting for you.',
@@ -25,13 +23,10 @@ const EMPTY_TEXT = {
   all: 'No reviews yet. When a customer writes one on a product page, it will show up here.',
 };
 
-function Stars({ count }) {
-  return (
-    <span aria-label={`${count} out of 5 stars`} style={{ color: '#F59E0B', letterSpacing: 1 }}>
-      {'★'.repeat(count)}{'☆'.repeat(5 - count)}
-    </span>
-  );
-}
+const STAR = 'M12 2.5l2.94 5.96 6.58.96-4.76 4.64 1.12 6.55L12 17.52l-5.88 3.09 1.12-6.55L2.48 9.42l6.58-.96z';
+const Stars = ({ count }) => (
+  <span className="rm-st" role="img" aria-label={`${count} out of 5 stars`}>{[1, 2, 3, 4, 5].map((n) => <svg key={n} viewBox="0 0 24 24" aria-hidden="true" className={n <= count ? 'is-on' : ''}><path d={STAR} /></svg>)}</span>
+);
 
 function formatDate(value) {
   const d = new Date(value);
@@ -39,64 +34,49 @@ function formatDate(value) {
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-function ReviewCard({ review, busy, onSetStatus, onDelete }) {
+function ReviewCard({ review, busy, showStatus, onSetStatus, onDelete }) {
   const [confirming, setConfirming] = useState(false);
   const r = review;
   return (
-    <article style={ui.card} aria-label={`Review by ${r.authorName}`}>
-      <div style={ui.cardTop}>
-        <div style={ui.who}>
-          <span style={ui.name}>{r.authorName}</span>
-          {r.verified ? <span style={ui.verified}>✓ Verified buyer</span> : null}
-          <span style={{ ...ui.chip, ...STATUS_STYLE[r.status] }}>{STATUS_LABEL[r.status]}</span>
-        </div>
-        <span style={ui.date}>{formatDate(r.createdAt)}</span>
-      </div>
-
-      <div style={ui.meta}>
-        {typeof r.rating === 'number' ? <Stars count={r.rating} /> : <span style={{ color: '#616161' }}>No rating</span>}
-        <span style={ui.dot}>·</span>
-        <span>{r.productHandle ? `Product: ${r.productHandle}` : `Product ID ${r.productId}`}</span>
-        {r.helpfulCount > 0 ? <><span style={ui.dot}>·</span><span>👍 {r.helpfulCount} helpful</span></> : null}
-      </div>
-
-      {r.title ? <div style={ui.title}>{r.title}</div> : null}
-      <p style={ui.body}>{r.body}</p>
-
-      {r.photos.length > 0 ? (
-        <div style={ui.photos} aria-label={`${r.photos.length} photos`}>
-          {r.photos.map((url) => (
-            <a key={url} href={url} target="_blank" rel="noopener noreferrer" style={ui.thumbLink}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt="Customer photo" style={ui.thumb} loading="lazy" />
-            </a>
-          ))}
-        </div>
-      ) : null}
-
-      <div style={ui.actions}>
-        {r.status !== 'approved' ? (
-          <button type="button" disabled={busy} onClick={() => onSetStatus(r, 'approved')} style={{ ...ui.btn, ...ui.btnPrimary }}>
-            Approve
-          </button>
+    <article className="rm-c" aria-label={`Review by ${r.authorName}`}>
+      <div>
+        <p className="rm-by">
+          {typeof r.rating === 'number' ? <Stars count={r.rating} /> : <span>No rating</span>}
+          <strong>{r.authorName}</strong>
+          {r.verified ? <span className="lo-ch is-ok">Verified buyer</span> : null}
+          {showStatus ? <span className={`lo-ch${STATUS_TONE[r.status]}`}>{STATUS_LABEL[r.status]}</span> : null}
+        </p>
+        {r.title ? <h3>{r.title}</h3> : null}
+        <p className="rm-tx">{r.body}</p>
+        {r.photos.length > 0 ? (
+          <div className="rm-ph" role="group" aria-label={`${r.photos.length} photos`}>
+            {r.photos.map((url) => (
+              <a key={url} href={url} target="_blank" rel="noopener noreferrer">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={url} alt="Customer photo" loading="lazy" />
+              </a>
+            ))}
+          </div>
         ) : null}
-        {r.status !== 'hidden' ? (
-          <button type="button" disabled={busy} onClick={() => onSetStatus(r, 'hidden')} style={{ ...ui.btn, ...ui.btnGhost }}>
-            Hide
-          </button>
-        ) : null}
-        {confirming ? (
-          <span style={ui.confirm} role="group" aria-label="Confirm delete">
-            <span>Delete this review for good?</span>
-            <button type="button" disabled={busy} onClick={() => onDelete(r)} style={{ ...ui.btn, ...ui.btnDanger }}>Yes, delete</button>
-            <button type="button" disabled={busy} onClick={() => setConfirming(false)} style={{ ...ui.btn, ...ui.btnGhost }}>Keep</button>
-          </span>
-        ) : (
-          <button type="button" disabled={busy} onClick={() => setConfirming(true)} style={{ ...ui.btn, ...ui.btnLink }}>
-            Delete
-          </button>
-        )}
+        <p className="rm-me">
+          <span>{r.productHandle || `Product ID ${r.productId}`}</span>
+          <span>{formatDate(r.createdAt)}</span>
+          {r.helpfulCount > 0 ? <span>{r.helpfulCount} found it helpful</span> : null}
+        </p>
       </div>
+      {confirming ? (
+        <div className="rm-ac" role="group" aria-label="Confirm delete">
+          <span>Delete this review for good?</span>
+          <Button kind="l" small disabled={busy} onClick={() => setConfirming(false)}>Keep</Button>
+          <Button kind="bad" small disabled={busy} onClick={() => onDelete(r)}>Yes, delete</Button>
+        </div>
+      ) : (
+        <div className="rm-ac">
+          {r.status !== 'approved' ? <Button small disabled={busy} onClick={() => onSetStatus(r, 'approved')}>Approve</Button> : null}
+          {r.status !== 'hidden' ? <Button kind="l" small disabled={busy} onClick={() => onSetStatus(r, 'hidden')}>Hide</Button> : null}
+          <button type="button" className="lo-xx" aria-label="Delete" title="Delete" disabled={busy} onClick={() => setConfirming(true)}><Icon name="bin" /></button>
+        </div>
+      )}
     </article>
   );
 }
@@ -170,90 +150,57 @@ export default function ReviewsManage({ shop, onOpenSettings, onCounts }) {
   const items = (data && data.items) || [];
 
   return (
-    <div>
-      <div role="tablist" aria-label="Review status" style={ui.tabs}>
+    <div className="rm">
+      <InlineStyle css={CSS} />
+      <div role="tablist" aria-label="Review status" className="lo-seg rm-tb">
         {TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.key}
-            onClick={() => changeTab(t.key)}
-            style={{ ...ui.tab, ...(tab === t.key ? ui.tabOn : null) }}
-          >
-            {t.label}
-            <span style={{ ...ui.count, ...(t.key === 'pending' && counts.pending > 0 ? ui.countAlert : null) }}>{counts[t.key]}</span>
+          <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'on' : ''} onClick={() => changeTab(t.key)}>
+            {t.label} <small>{counts[t.key]}</small>
           </button>
         ))}
       </div>
 
-      {actionError ? <div style={ui.error} role="alert">{actionError}</div> : null}
+      {actionError ? <Note bad>{actionError}</Note> : null}
 
-      {loading && !data ? (
-        <div style={ui.empty} role="status">Loading reviews…</div>
-      ) : error ? (
-        <div style={ui.error} role="alert">{error}</div>
-      ) : items.length === 0 ? (
+      {loading && !data ? <Loading label="Loading reviews" /> : error ? <Note bad>{error}</Note> : items.length === 0 ? (
         tab === 'all' || tab === 'pending' ? (
-          <div style={{ ...ui.empty, padding: 0 }}>
-            <EmptyState
-              title={tab === 'all' ? 'No reviews yet' : 'No reviews are waiting for you'}
-              text="When a customer writes a review on a product page, it shows up here for you to approve or hide."
-              action={onOpenSettings ? { label: 'Review settings', onClick: onOpenSettings } : undefined}
-            />
-          </div>
-        ) : (
-          <div style={ui.empty}>{EMPTY_TEXT[tab]}</div>
-        )
+          <EmptyState
+            title={tab === 'all' ? 'No reviews yet' : 'No reviews are waiting for you'}
+            text="When a customer writes a review on a product page, it shows up here for you to approve or hide."
+            action={onOpenSettings ? { label: 'Review settings', onClick: onOpenSettings } : undefined}
+          />
+        ) : <EmptyState title={EMPTY_TEXT[tab]} />
       ) : (
-        <div style={{ ...ui.list, opacity: loading ? 0.6 : 1 }}>
+        <div style={{ opacity: loading ? 0.6 : 1 }}>
           {items.map((r) => (
-            <ReviewCard key={r.id} review={r} busy={busyId === r.id} onSetStatus={setStatus} onDelete={remove} />
+            <ReviewCard key={r.id} review={r} busy={busyId === r.id} showStatus={tab === 'all'} onSetStatus={setStatus} onDelete={remove} />
           ))}
         </div>
       )}
 
       {data && data.pages > 1 ? (
-        <nav style={ui.pager} aria-label="Pages">
-          <button type="button" style={{ ...ui.btn, ...ui.btnGhost }} disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>Previous</button>
-          <span style={{ fontSize: 13, color: '#616161' }}>Page {data.page} of {data.pages}</span>
-          <button type="button" style={{ ...ui.btn, ...ui.btnGhost }} disabled={page >= data.pages || loading} onClick={() => setPage((p) => p + 1)}>Next</button>
+        <nav className="rm-pg" aria-label="Pages">
+          <Button kind="l" small disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>Previous</Button>
+          <span>Page {data.page} of {data.pages}</span>
+          <Button kind="l" small disabled={page >= data.pages || loading} onClick={() => setPage((p) => p + 1)}>Next</Button>
         </nav>
       ) : null}
     </div>
   );
 }
 
-const ACCENT = '#303030';
-const ui = {
-  tabs: { display: 'inline-flex', flexWrap: 'wrap', gap: 2, background: '#F1F1F1', borderRadius: 8, padding: 2, marginBottom: 12 },
-  tab: { display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px', borderRadius: 6, border: 0, background: 'transparent', color: '#616161', fontSize: 13, fontWeight: 550, cursor: 'pointer', fontFamily: 'inherit' },
-  tabOn: { background: '#fff', color: '#303030', boxShadow: '0 1px 0 rgba(26,26,26,.07), 0 0 0 1px #E3E3E3' },
-  count: { minWidth: 18, padding: '0 6px', borderRadius: 999, background: '#E3E3E3', color: '#303030', fontSize: 11.5, lineHeight: '18px', textAlign: 'center' },
-  countAlert: { background: '#FFD6A4', color: '#5E4200' },
-  list: { display: 'flex', flexDirection: 'column' },
-  card: { borderTop: '1px solid #EBEBEB', padding: '14px 2px' },
-  cardTop: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' },
-  who: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 },
-  name: { fontSize: 13.5, fontWeight: 650, color: '#303030' },
-  verified: { fontSize: 12, fontWeight: 550, color: '#0C5132', background: '#CDFEE1', borderRadius: 8, padding: '1px 8px' },
-  chip: { fontSize: 12, fontWeight: 550, borderRadius: 8, padding: '1px 8px' },
-  date: { fontSize: 12, color: '#616161' },
-  meta: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12.5, color: '#616161', marginTop: 4 },
-  dot: { color: '#B5B5B5' },
-  title: { fontSize: 13.5, fontWeight: 650, color: '#303030', marginTop: 8, overflowWrap: 'anywhere' },
-  body: { fontSize: 13.5, color: '#303030', lineHeight: 1.5, margin: '2px 0 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
-  photos: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 },
-  thumbLink: { display: 'inline-block', borderRadius: 8, overflow: 'hidden', border: '1px solid #E3E3E3' },
-  thumb: { width: 64, height: 64, objectFit: 'cover', display: 'block' },
-  actions: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 },
-  btn: { height: 30, padding: '0 12px', borderRadius: 8, fontSize: 13, fontWeight: 550, cursor: 'pointer', border: 0, fontFamily: 'inherit' },
-  btnPrimary: { background: ACCENT, color: '#fff', boxShadow: '0 1px 0 rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.12)' },
-  btnGhost: { background: '#fff', color: '#303030', boxShadow: '0 1px 0 #E3E3E3, inset 0 -1px 0 #B5B5B5, 0 0 0 1px #E3E3E3' },
-  btnDanger: { background: '#C70A24', color: '#fff' },
-  btnLink: { background: 'transparent', color: '#8E1F0B', padding: '0 6px' },
-  confirm: { display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 13, color: '#303030' },
-  empty: { border: '1px dashed #D4D4D4', borderRadius: 12, padding: '28px 20px', textAlign: 'center', color: '#616161', fontSize: 13.5 },
-  error: { background: '#FEE9E8', color: '#8E1F0B', borderRadius: 8, padding: '8px 12px', fontSize: 13, margin: '0 0 12px' },
-  pager: { display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 14, marginTop: 12 },
-};
+const CSS = `
+.rm{display:flex;flex-direction:column}.rm-tb{align-self:flex-start;margin:4px 12px 8px}.rm-tb small{margin-left:3px;font-size:12.5px;font-weight:500;color:#78716C;font-variant-numeric:tabular-nums}
+.rm .lo-nx{margin:4px 12px 12px;border-radius:14px}
+.rm-c{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 24px;padding:16px 12px 18px}.rm-c+.rm-c{border-top:1px solid #EFEDE9}
+.rm-st{display:inline-flex;gap:1px}.rm-st svg{width:16px;height:16px;fill:#E1DFDB}.rm-st .is-on{fill:#F59E0B}
+.rm-by{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:24px;color:#6B6560}.rm-by strong{font-weight:600;color:#0B0B12}
+.rm-c h3{margin-top:8px;font-size:15px;line-height:22px;font-weight:600;color:#0B0B12;overflow-wrap:anywhere}.rm-tx{margin-top:4px;color:#292524;white-space:pre-wrap;overflow-wrap:anywhere}.rm-c h3+.rm-tx{margin-top:2px}
+.rm-ph{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.rm-ph img{display:block;width:64px;height:64px;border-radius:10px;object-fit:cover}
+.rm-me{display:flex;flex-wrap:wrap;gap:2px 18px;margin-top:8px;font-size:13px;line-height:18px;color:#6B6560}
+.rm-ac{display:flex;align-items:center;gap:8px;align-self:start}.rm-ac>span{margin-right:6px;font-weight:550;color:#0B0B12}.rm-ac .lo-xx .lo-ic{width:17px;height:17px}
+.rm-ac[role=group]{grid-column:1/-1;justify-content:flex-end}
+.rm-pg{display:flex;align-items:center;justify-content:center;gap:16px;padding:16px 12px 6px;border-top:1px solid #EFEDE9;color:#57534E}
+@media (max-width:1099px){.rm-c{grid-template-columns:minmax(0,1fr)}.rm-ac .lo-xx{margin-left:auto}}
+@media (max-width:759px){.rm-tb{display:flex;align-self:stretch;margin:4px 4px 6px}.rm-tb button{flex:1;padding:0 4px;text-align:center}.rm-c{padding:14px 8px 16px}.rm-ac[role=group]{flex-wrap:wrap;justify-content:flex-start}.rm-ac[role=group]>span{flex:1 0 100%}}
+`;

@@ -55,8 +55,14 @@ export const Note = ({ bad, icon, onClose, closeLabel = 'Close', action, childre
 );
 
 function Tabs({ tabs, tab, onTab, label }) {
+  // Phones: the tabs scroll sideways. A link that opens the last one has to show it.
+  const row = useRef(null);
+  useEffect(() => {
+    const el = row.current; const on = el && el.querySelector('.on');
+    if (on && el.scrollWidth > el.clientWidth) el.scrollLeft = Math.max(0, on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2);
+  }, [tab]);
   return (
-    <div className="lo-tabs" role="group" aria-label={label}>
+    <div className="lo-tabs" ref={row} role="group" aria-label={label}>
       {tabs.map((t) => (
         <button type="button" key={t.id} className={`lo-tb${t.tone ? ` t-${t.tone}` : ''}${t.id === tab ? ' on' : ''}`} aria-pressed={t.id === tab} onClick={() => onTab(t.id)}>
           {t.icon ? <Icon name={t.icon} /> : null}{t.name}{t.count != null ? <small>{t.count}</small> : null}

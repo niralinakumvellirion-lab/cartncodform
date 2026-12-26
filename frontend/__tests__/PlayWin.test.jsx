@@ -55,6 +55,11 @@ async function renderScreen() {
   await screen.findByRole('heading', { name: 'Play & win' });
 }
 
+// Phase 191: tabs (Game · Look · Prizes · Results); what the dark side shows is chosen under it.
+const openTab = (name) => fireEvent.click(within(screen.getByRole('group', { name: 'Play & win' })).getByRole('button', { name }));
+const show = (name) => fireEvent.click(within(screen.getByRole('group', { name: 'What shoppers see' })).getByRole('button', { name }));
+const isOn = () => screen.getByRole('switch', { name: 'Turn on Play & win' }).getAttribute('aria-checked') === 'true';
+
 test('helpers: strip title, top prize, summary, checks', () => {
   expect(stripTitle('Play & win extra off', 10)).toBe('Play & win extra 10% off');
   expect(stripTitle('Win 15% today', 10)).toBe('Win 15% today');
@@ -67,23 +72,23 @@ test('helpers: strip title, top prize, summary, checks', () => {
   expect(prizeProblem([{ minScore: 100, percent: 31 }])).toMatch(/1 to 30%/);
 });
 
-test('on: badge, checklist with theme link, sections, results and preview', async () => {
+test('on: the switch, one note with the theme link, tabs, results and preview', async () => {
   await renderScreen();
-  expect(screen.getByText('On')).toBeTruthy();
-  const checklist = screen.getByRole('region', { name: 'Setup checklist' });
-  expect(within(checklist).getByText('Add to product page ↗').getAttribute('href')).toContain('template=product');
-  expect(screen.getByRole('button', { name: 'Game look' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Prizes' })).toBeTruthy();
-  const results = screen.getByRole('region', { name: 'Results' });
-  await within(results).findByRole('table', { name: 'Results by prize' });
-  expect(results.textContent).toContain('12');
-  expect(results.textContent).toContain('2 paid online · 1 COD');
+  expect(isOn()).toBe(true);
+  expect(screen.getByText('Add Play & win to your product page.')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Add to product page' }).getAttribute('href')).toContain('template=product');
+  expect(within(screen.getByRole('group', { name: 'Play & win' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Game', 'Look', 'Prizes', 'Results']);
   expect(screen.getByTestId('pwp-strip').textContent).toContain('Play & win extra 10% off');
+  openTab('Results');
+  const results = screen.getByRole('region', { name: 'Results' });
+  const prize = await within(results).findByRole('table', { name: 'Results by prize' });
+  expect(within(results).getByText('Plays', { selector: 'dt' }).nextSibling).toHaveTextContent('12');
+  expect(within(prize).getAllByRole('row').pop().textContent).toBe('All5360%21₹2,400'); // 5 codes, 3 used, 2 paid online, 1 COD
 });
 
 test('edit look: item and colour update the preview; save sends the settings', async () => {
   await renderScreen();
-  fireEvent.click(screen.getByRole('button', { name: 'Game look' }));
+  openTab('Look');
   fireEvent.click(screen.getByRole('radio', { name: /Shoe/ }));
   expect(screen.getByTestId('pwp-strip').textContent).toContain('👟');
   fireEvent.change(screen.getByLabelText('Colour hex'), { target: { value: '#22AA66' } });
@@ -99,11 +104,11 @@ test('edit look: item and colour update the preview; save sends the settings', a
 
 test('prizes: edit, add, remove, bad levels block saving; preview shows the prize card', async () => {
   await renderScreen();
-  fireEvent.click(screen.getByRole('button', { name: 'Prizes' }));
+  openTab('Prizes');
   expect(screen.getByTestId('pwp-prize').textContent).toContain('Extra 10% off');
   fireEvent.click(screen.getByRole('button', { name: 'Remove level 3' }));
   expect(screen.getByTestId('pwp-prize').textContent).toContain('Extra 7% off');
-  fireEvent.click(screen.getByRole('button', { name: '+ Add a level' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add a level' }));
   expect(screen.getByLabelText('Level 3 score').value).toBe('350');
   fireEvent.change(screen.getByLabelText('Level 3 discount'), { target: { value: '6' } });
   expect(screen.getAllByRole('alert')[0].textContent).toMatch(/bigger discount/);
@@ -116,14 +121,16 @@ test('prizes: edit, add, remove, bad levels block saving; preview shows the priz
   expect(apiSend.mock.calls[0][2]).toMatchObject({ codeDays: 14, prizes: [{ minScore: 150, percent: 5 }, { minScore: 250, percent: 7 }, { minScore: 350, percent: 12 }] });
 });
 
-test('off: turn-on card; discard brings back the saved settings', async () => {
+test('off: the switch turns it on; discard brings back the saved settings', async () => {
   mockApi(payload({}, { ...SETTINGS, enabled: false }));
   await renderScreen();
-  expect(screen.getByText('Play & win is off')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Turn on Play & win' }));
-  expect(screen.getByText('On')).toBeTruthy();
+  expect(await screen.findByText(/^Play & win is off/)).toBeTruthy();
+  expect(screen.queryByRole('group', { name: 'Play & win' })).toBeNull(); // no settings while it is off
+  fireEvent.click(screen.getByRole('switch', { name: 'Turn on Play & win' }));
+  expect(isOn()).toBe(true);
+  expect(screen.getByRole('radiogroup', { name: 'Games' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
-  expect(screen.getByText('Play & win is off')).toBeTruthy();
+  expect(await screen.findByText(/^Play & win is off/)).toBeTruthy();
 });
 
 test('Free plan: locked card with a link to plans, no switch', async () => {
@@ -136,9 +143,10 @@ test('Free plan: locked card with a link to plans, no switch', async () => {
 
 test('results (55d): by prize, day by day (active days only, newest first), period switch, empty and error', async () => {
   await renderScreen();
+  openTab('Results');
   const results = screen.getByRole('region', { name: 'Results' });
   const prize = await within(results).findByRole('table', { name: 'Results by prize' });
-  const prizeRows = within(prize).getAllByRole('row').slice(1).map((r) => r.textContent);
+  const prizeRows = within(prize).getAllByRole('row').slice(1, 3).map((r) => r.textContent);
   expect(prizeRows[0]).toMatch(/^5% off2150%10/);
   expect(prizeRows[1]).toMatch(/^10% off3267%11/);
   const days = within(results).getByRole('table', { name: 'Results day by day' });
@@ -148,8 +156,7 @@ test('results (55d): by prize, day by day (active days only, newest first), peri
 
   reportFor = () => ({ ...REPORT, days: 7, byDay: REPORT.byDay.map((d) => ({ ...d, plays: 0, codesGiven: 0, orders: 0 })), byPrize: [], totals: { plays: 0, players: 0, wins: 0, codesGiven: 0, orders: 0, revenue: 0 } });
   fireEvent.click(within(results).getByRole('button', { name: '7 days' }));
-  await within(results).findByText('No plays in the last 7 days yet. Once shoppers play, each day shows here.');
-  expect(within(results).getByText('No codes given in the last 7 days yet.')).toBeTruthy();
+  await within(results).findByText('No plays in the last 7 days');
   expect(apiGet).toHaveBeenCalledWith(`/api/play-win/${SHOP}/report?days=7`);
 
   apiGet.mockImplementation((url) => (url.includes('/report') ? Promise.reject(new Error('x')) : Promise.resolve(payload())));
@@ -158,7 +165,7 @@ test('results (55d): by prize, day by day (active days only, newest first), peri
 });
 
 test('preview modes and honest copy', () => {
-  // Phase 83: the Game tab runs the real game in preview mode (no server, no real codes).
+  // Phase 83: "Play it" runs the real game in preview mode (no server, no real codes).
   render(<PlayWinPreview settings={SETTINGS} mode="game" shopName="demo" />);
   const doc = screen.getByTestId('pwp-play').getAttribute('srcdoc');
   expect(doc).toContain('data-demo="1"');
@@ -179,13 +186,13 @@ test('Play & win is in the admin menu (Store widgets tab)', () => {
 // Phase 83a — game picker; luck games hide the score.
 test('Game section: pick Spin the wheel; prizes drop the score; preview shows the wheel; Save sends the game', async () => {
   await renderScreen();
-  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  openTab('Game');
   const group = screen.getByRole('radiogroup', { name: 'Games' });
   expect(within(group).getByTestId('pw-game-catch')).toHaveAttribute('aria-checked', 'true');
   fireEvent.click(within(group).getByTestId('pw-game-wheel'));
   expect(within(group).getByTestId('pw-game-wheel')).toHaveAttribute('aria-checked', 'true');
   expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;wheel&quot;');
-  fireEvent.click(screen.getByRole('button', { name: 'Prizes' }));
+  openTab('Prizes');
   expect(screen.queryByLabelText('Level 1 score')).toBeNull();
   expect(screen.getByText(/Every spin wins one of these/)).toBeInTheDocument();
   expect(prizeSummary(SETTINGS.prizes, true)).toBe('5%, 7%, 10% off');
@@ -196,7 +203,7 @@ test('Game section: pick Spin the wheel; prizes drop the score; preview shows th
 
 test('Scratch card: in the picker; preview shows the card; strip says Scratch to win', async () => {
   await renderScreen();
-  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  openTab('Game');
   fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-scratch'));
   expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;scratch&quot;');
   render(<PlayWinPreview settings={{ ...SETTINGS, game: 'scratch' }} mode="strip" />);
@@ -205,17 +212,18 @@ test('Scratch card: in the picker; preview shows the card; strip says Scratch to
 
 test('Pick a gift box: in the picker; texts say "box"; preview runs it', async () => {
   await renderScreen();
-  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  openTab('Game');
   fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-gift'));
-  expect(screen.getByText(/every box wins/)).toBeInTheDocument();
   expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;gift&quot;');
+  openTab('Prizes');
+  expect(screen.getByText(/Every box wins one of these/)).toBeInTheDocument();
 });
 
 test('Find the product: seller sets Easy / Normal / Hard and the small card; checks; Save sends them', async () => {
   await renderScreen();
-  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  openTab('Game');
   fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-cards'));
-  fireEvent.click(screen.getByRole('button', { name: 'Prizes' }));
+  openTab('Prizes');
   expect(screen.getByLabelText('Easy discount')).toHaveValue(5);
   expect(screen.getByLabelText('Hard discount')).toHaveValue(15);
   expect(screen.getByLabelText('Small card discount')).toHaveValue(3);
@@ -224,7 +232,7 @@ test('Find the product: seller sets Easy / Normal / Hard and the small card; che
   expect(screen.getByRole('alert')).toHaveTextContent('Easy < Normal < Hard');
   fireEvent.change(screen.getByLabelText('Normal discount'), { target: { value: '12' } });
   fireEvent.change(screen.getByLabelText('Hard discount'), { target: { value: '18' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Game' })); // the preview's Game tab
+  show('Play it');
   expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;cardLevels&quot;:{&quot;easy&quot;:5,&quot;normal&quot;:12,&quot;hard&quot;:18}');
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(apiSend).toHaveBeenCalled());
@@ -233,12 +241,11 @@ test('Find the product: seller sets Easy / Normal / Hard and the small card; che
 
 test('Tap the product: in the picker; 20-second texts; preview runs it', async () => {
   await renderScreen();
-  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  openTab('Game');
   fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-tap'));
-  expect(screen.getByText(/A 20-second game on your product page/)).toBeInTheDocument();
   expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;tap&quot;');
-  fireEvent.click(screen.getByRole('button', { name: 'Prizes' }));
-  expect(screen.getByText(/10 per product tapped, 30 per star, and lose 20 per bomb in 20 seconds/)).toBeInTheDocument();
+  openTab('Prizes');
+  expect(screen.getByText(/10 points per product tapped, 30 per star, 20 less per bomb, in 20 seconds/)).toBeInTheDocument();
 });
 
 test('wheelSlices: smallest prize on more slices', () => {
@@ -257,7 +264,7 @@ test('the admin copy of the game is the storefront game (run npm run sync:game a
 // Phase 83g — ready-made colour boxes in Game look.
 test('Game look: colour boxes set the colour in one click; the chosen one is marked', async () => {
   await renderScreen();
-  fireEvent.click(screen.getByRole('button', { name: 'Game look' }));
+  openTab('Look');
   const group = screen.getByRole('radiogroup', { name: 'Ready-made colours' });
   const boxes = within(group).getAllByRole('radio');
   expect(boxes).toHaveLength(8);
@@ -285,14 +292,13 @@ test('flyProblem / flySummary: same checks as the server', () => {
 
 test('Fly the bag: in the picker; seller sets gaps → discount (up to 4); checks; Save sends them', async () => {
   await renderScreen();
-  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  openTab('Game');
   fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-fly'));
-  expect(screen.getByText(/A tap-to-fly game on your product page/)).toBeInTheDocument();
   expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;fly&quot;');
-  fireEvent.click(screen.getByRole('button', { name: 'Prizes' }));
+  openTab('Prizes');
   expect(screen.getByLabelText('Level 4 gaps')).toHaveValue(20);
   expect(screen.getByLabelText('Level 4 discount')).toHaveValue(20);
-  expect(screen.queryByText('+ Add a level')).toBeNull(); // 4 is the most
+  expect(screen.queryByText('Add a level')).toBeNull(); // 4 is the most
   fireEvent.change(screen.getByLabelText('Level 2 discount'), { target: { value: '3' } });
   expect(screen.getByRole('alert')).toHaveTextContent('More gaps must give a bigger discount.');
   fireEvent.change(screen.getByLabelText('Level 2 discount'), { target: { value: '8' } });
@@ -324,11 +330,10 @@ test('Deliver the order: truckProblem / truckSummary match the server', () => {
 
 test('Deliver the order: in the picker; seller sets the 3 stop discounts; checks; Save sends them', async () => {
   await renderScreen();
-  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  openTab('Game');
   fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-truck'));
-  expect(screen.getByText(/A driving game on your product page/)).toBeInTheDocument();
   expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;truck&quot;');
-  fireEvent.click(screen.getByRole('button', { name: 'Prizes' }));
+  openTab('Prizes');
   expect(screen.getByLabelText('Warehouse discount')).toHaveValue(15);
   fireEvent.change(screen.getByLabelText('Half way discount'), { target: { value: '4' } });
   expect(screen.getByRole('alert')).toHaveTextContent('First stop < Half way < Warehouse');
@@ -361,11 +366,10 @@ test('Pop & pick: popProblem / popSummary match the server', () => {
 
 test('Pop & pick: in the picker; seller sets the 3 discounts; checks; Save sends them', async () => {
   await renderScreen();
-  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  openTab('Game');
   fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-pop'));
-  expect(screen.getByText(/A bubble game on your product page/)).toBeInTheDocument();
   expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;pop&quot;');
-  fireEvent.click(screen.getByRole('button', { name: 'Prizes' }));
+  openTab('Prizes');
   expect(screen.getByLabelText('All 6 products discount')).toHaveValue(15);
   fireEvent.change(screen.getByLabelText('4 products discount'), { target: { value: '3' } });
   expect(screen.getByRole('alert')).toHaveTextContent('2 < 4 < 6');
@@ -389,7 +393,7 @@ test('Pop & pick preview: strip text and the top discount', () => {
 
 test('Lantern pop: a luck game in the picker; uses the luck prizes; preview text', async () => {
   await renderScreen();
-  fireEvent.click(screen.getByRole('button', { name: 'Choose a game' }));
+  openTab('Game');
   fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Games' })).getByTestId('pw-game-lantern'));
   expect(screen.getByTestId('pwp-play').getAttribute('srcdoc')).toContain('&quot;game&quot;:&quot;lantern&quot;');
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -403,10 +407,14 @@ test('Lantern pop preview: strip says "Pop a lantern to win"', () => {
 });
 
 // Phase 168: the step stayed open for ever, although shoppers were already playing.
-test('the theme step gets its tick once the game was seen on the store', async () => {
+test('the theme step goes away once the game was seen on the store; a quiet line keeps the link', async () => {
   mockApi(payload({ seenAt: new Date().toISOString() }));
   await renderScreen();
-  const checklist = screen.getByRole('region', { name: 'Setup checklist' });
-  expect(within(checklist).getByText(/On your store · seen today/)).toBeTruthy();
-  expect(within(checklist).queryByText('Add to product page ↗')).toBeNull();
+  expect(screen.queryByText('Add Play & win to your product page.')).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Add to product page' })).toBeNull();
+  openTab('Look');
+  expect(screen.getByText('Seen today')).toBeTruthy();
+  const href = screen.getByRole('link', { name: 'Open theme editor' }).getAttribute('href');
+  expect(href).toContain('template=product');
+  expect(href).not.toContain('addAppBlockId'); // it would add the block a second time
 });

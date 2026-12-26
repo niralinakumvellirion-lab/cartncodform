@@ -64,8 +64,8 @@ describe('every linked block exists in the theme extension', () => {
   it('handles used by the admin screens match block files (a typo would open the editor without the block)', () => {
     const handles = [
       ...[...src('app/admin/screens/Discounts.jsx').matchAll(/addProductBlockUrl\([^,]+,\s*'([\w-]+)'/g)].map((m) => m[1]),
-      ...[...src('app/admin/screens/QuantityTiers.jsx').matchAll(/handle="([\w-]+)"/g)].map((m) => m[1]),
-      ...[...src('app/admin/screens/Reviews.jsx').matchAll(/handle="([\w-]+)"/g)].map((m) => m[1]),
+      ...[...src('app/admin/screens/QuantityTiers.jsx').matchAll(/addProductBlockUrl\([^,]+,\s*'([\w-]+)'/g)].map((m) => m[1]),
+      ...[...src('app/admin/screens/Reviews.jsx').matchAll(/addProductBlockUrl\([^,]+,\s*'([\w-]+)'/g)].map((m) => m[1]),
       // Phase 112: the COD button setup (theme editor / Canvas) holds the cod-button link.
       ...[...src('app/admin/components/CodButtonSetup.jsx').matchAll(/addProductBlockUrl\([^,]+,\s*'([\w-]+)'/g)].map((m) => m[1]),
       src('lib/themeEditor.js').match(/activateEmbedUrl\(shop, handle = '([\w-]+)'/)[1],
@@ -128,6 +128,7 @@ describe('screens', () => {
         onSaveComplete={() => {}}
       />
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Add to product page' })); // phase 191: the line opens in place
     expect(screen.getByRole('link', { name: /Add to product page/ })).toHaveAttribute('href', blockUrl('quantity-tiers'));
     expect(screen.getByText('under the price and size picker', { exact: false })).toBeInTheDocument();
   });

@@ -2,6 +2,9 @@
 
 import InlineStyle from '../../components/InlineStyle';
 import { useState } from 'react';
+import { Places } from '../look';
+import { SAMPLE_PRODUCT } from './StickyCartPreview';
+import { States } from './widgetParts';
 
 // Mirrors backend/utils/restock.js TEXT_DEFAULTS / TEXT_MAX and the storefront look (ccf-restock.js).
 export const RESTOCK_TEXT_DEFAULTS = {
@@ -43,7 +46,6 @@ export function delayLabel(minutes) {
   return m === 60 ? '1 hour' : `${m / 60} hours`;
 }
 export const SAMPLE = { product: 'Cotton Kurta', size: 'M', price: '₹1,299' };
-const BASE_SAMPLE = SAMPLE;
 // Price drop: mirrors backend/utils/priceDrop.js TEXT_DEFAULTS / TEXT_MAX.
 export const PRICE_TEXT_DEFAULTS = {
   triggerText: 'Notify me if the price drops',
@@ -91,7 +93,6 @@ export function restockRadius(v) {
 
 const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 
-
 const CHAT = <path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5z" />;
 const MAIL = <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>;
 function Icon({ children, size = 14 }) {
@@ -104,9 +105,30 @@ function Icon({ children, size = 14 }) {
 export function boxViews(channels, waPct) {
   const ch = channels || {};
   if (ch.whatsapp && ch.email) {
-    return [['closed', 'Button'], ['form', 'Open · 0%'], ['wa', `WhatsApp · ${waPct}%`], ['em', `Email · ${100 - waPct}%`], ['done', 'Both · 100%']];
+    return [['closed', 'Button'], ['form', 'Opened'], ['wa', `WhatsApp ${waPct}%`], ['em', `Email ${100 - waPct}%`], ['done', 'Both 100%']];
   }
-  return [['closed', 'Button'], ['form', 'Open · 0%'], ['done', 'Done · 100%']];
+  return [['closed', 'Button'], ['form', 'Opened'], ['done', 'Done']];
+}
+
+/** The store's own product, and prices in its currency; the drawn sample until it has one. */
+export function sampleOf(product, money) {
+  const price = product && product.price ? product.price : 0;
+  const rs = (n, sample) => (money ? money(n) : sample);
+  return {
+    ...SAMPLE,
+    product: product ? product.title : SAMPLE.product,
+    price: rs(price || 1299, SAMPLE.price),
+    before: rs(price || 1499, PRICE_SAMPLE.before),
+    after: rs(price ? Math.round(price * 0.8) : 1199, PRICE_SAMPLE.after),
+  };
+}
+
+/** The words of one message as the shopper gets it: way = push | whatsapp | email. */
+export function alertWords(kind, settings, way, sample) {
+  const D = kind === 'price' ? PRICE_TEXT_DEFAULTS : RESTOCK_TEXT_DEFAULTS;
+  const t = (k) => restockText(settings.texts, k, sample, { price: sample.after, oldPrice: sample.before }, D);
+  if (way === 'whatsapp') return { title: '', body: t('whatsappMessage') };
+  return way === 'email' ? { title: t('emailSubject'), body: t('emailBody') } : { title: t('pushTitle'), body: t('pushBody') };
 }
 
 function Ring({ pct }) {
@@ -133,27 +155,24 @@ function Bell() {
 }
 
 /**
- * Live, view-only preview: the "Notify me" box on the product page, the push notification and the
- * email. `show` = 'box' | 'messages' | 'both' (follows the section being edited); `highlight.key`
- * outlines the part the field being edited changes.
+ * Live, view-only preview for the dark side: the "Notify me" box on the store's product page. `highlight.key`
+ * outlines the part the field being edited changes; `boxView` is the state shown (boxViews above).
  */
-export default function BackInStockPreview({ product = null, kind = 'restock', settings, show = 'both', onShowBoth, highlight = null, boxView: boxViewProp, onBoxViewChange, simple = false, toolbar = null }) {
-  // Phase 139: the store's own product name and photo (sizes and prices stay the sample's).
-  const SAMPLE = product ? { ...BASE_SAMPLE, product: product.title } : BASE_SAMPLE;
-  const thumb = product
-    ? <img className="bp-thumb" src={`${product.image}${product.image.indexOf('?') === -1 ? '?' : '&'}width=120`} alt="" />
-    : <span className="bp-thumb" />;
+export default function BackInStockPreview({ product = null, kind = 'restock', settings, shopName = 'Your store', money, highlight = null, boxView: boxViewProp, onBoxViewChange }) {
+  // Phase 139: the store's own product name and photo (the sizes stay the sample's).
+  const SAMPLE = sampleOf(product, money);
+  const pic = (w) => (product ? `${product.image}${product.image.indexOf('?') === -1 ? '?' : '&'}width=${w}` : SAMPLE_PRODUCT.image);
+  const thumb = <img className="bp-thumb" src={pic(120)} alt="" />;
   const [ownView, setOwnView] = useState('form');
   const boxView = boxViewProp || ownView;
   const setBoxView = onBoxViewChange || setOwnView;
-  const [device, setDevice] = useState('desktop');
+  const [device, setDevice] = useState('mobile'); // most shoppers are on a phone
   const accent = HEX_RE.test(settings.accentColor || '') ? settings.accentColor : '#111827';
   const radius = restockRadius(settings.buttonRadius);
   const isPrice = kind === 'price';
   const D = isPrice ? PRICE_TEXT_DEFAULTS : RESTOCK_TEXT_DEFAULTS;
-  // Box words: {price} is today's price. Messages (tm): {price} is the lower price, {oldPrice} the old one.
-  const t = (k) => restockText(settings.texts, k, SAMPLE, { time: delayLabel(settings.emailDelayMinutes), price: PRICE_SAMPLE.before }, D);
-  const tm = (k) => restockText(settings.texts, k, SAMPLE, { time: delayLabel(settings.emailDelayMinutes) }, D);
+  // Box words: {price} is today's price. In the messages (alertWords) it is the lower one.
+  const t = (k) => restockText(settings.texts, k, SAMPLE, { time: delayLabel(settings.emailDelayMinutes), price: SAMPLE.before }, D);
   const hl = (...keys) => (highlight && keys.includes(highlight.key) ? ' is-hl' : '');
   const ch = settings.channels || { push: true, email: true, whatsapp: false };
   const waPct = whatsappPercent(settings.whatsappPercent);
@@ -169,7 +188,7 @@ export default function BackInStockPreview({ product = null, kind = 'restock', s
   const isOpen = view !== 'closed';
   // In the "open" state show WhatsApp picked (its field visible) to show the round selectors at work.
   const picked = view === 'form' ? { whatsapp: ch.whatsapp, email: !ch.whatsapp && ch.email } : {};
-  const tx = (k) => restockText(settings.texts, k, SAMPLE, { price: PRICE_SAMPLE.before,
+  const tx = (k) => restockText(settings.texts, k, SAMPLE, { price: SAMPLE.before,
     time: delayLabel(settings.emailDelayMinutes), next: got.whatsapp ? 'email' : 'WhatsApp', percent: pct,
   }, D);
 
@@ -184,7 +203,7 @@ export default function BackInStockPreview({ product = null, kind = 'restock', s
           {badge && !done && <span className="bp-badge">{badge}</span>}
           {done
             ? <span className="bp-chip bp-added">Added</span>
-            : <span className={`bp-chip${kind === 'em' ? ' bp-chip-em' : ''}${hl('whatsappPercent')}`}>{PCT[channel] < 100 ? `+${PCT[channel]}%` : ''}</span>}
+            : <span className={PCT[channel] < 100 ? `bp-chip${kind === 'em' ? ' bp-chip-em' : ''}${hl('whatsappPercent')}` : 'bp-nochip'}>{PCT[channel] < 100 ? `+${PCT[channel]}%` : ''}</span>}
           <span className="bp-radio">{done ? '✓' : null}</span>
         </div>
         {on && (
@@ -240,141 +259,45 @@ export default function BackInStockPreview({ product = null, kind = 'restock', s
   );
 
   return (
-    <section className={`bp${simple ? ' is-simple' : ''}`} style={{ '--bp-accent': accent }} aria-label="Live preview">
+    <section className="bp" style={{ '--bp-accent': accent }} aria-label="Live preview">
       <InlineStyle css={CSS} />
-      <div className="bp-top">
-        <div>
-          <p className="bp-label">{simple ? 'What shoppers see' : 'Live preview'}</p>
-          <p className="bp-muted">
-            {highlight && highlight.label ? <span className="bp-editing" data-testid="preview-editing"><i aria-hidden="true" />Editing: {highlight.label}</span> : null}
-            {highlight && highlight.label && !simple ? ' · ' : null}
-            {simple ? (highlight && highlight.label ? null : 'Updates as you edit. Your store changes after you save.')
-              : show === 'box' ? 'Showing the box you are editing' : show === 'messages' ? 'Showing the messages you are editing' : 'View only · updates as you edit, before you save'}
-            {show !== 'both' && onShowBoth && <> · <button type="button" className="bp-both" onClick={onShowBoth}>Show all</button></>}
-          </p>
-        </div>
-        <div className="bp-seg" role="group" aria-label="Preview size">
-          {[['desktop', 'Desktop'], ['mobile', 'Mobile']].map(([v, l]) => (
-            <button key={v} type="button" aria-pressed={device === v} onClick={() => setDevice(v)}>{l}</button>
-          ))}
+      <Places label="Preview size" value={device} list={[['mobile', 'Phone'], ['desktop', 'Desktop']]} onChange={setDevice} />
+      <div className={`lo-win bp-win is-${device}`}>
+        <p className="bp-shop">{shopName}</p>
+        <div className="bp-page bp-static" data-testid="preview-box" {...{ inert: '' }}>
+          <img className="bp-photo" src={pic(700)} alt="" />
+          <div>
+            <b className="bp-prod">{SAMPLE.product}</b>
+            <span className="bp-price">{isPrice ? SAMPLE.before : SAMPLE.price}</span>
+            <div className={`bp-sizes${isPrice ? ' is-price' : ''}`} aria-hidden="true">
+              {['S', 'M', 'L', 'XL'].map((s) => <span key={s} className={s === SAMPLE.size ? 'on' : ''}>{s}</span>)}
+            </div>
+            {isPrice ? <>
+              <span className="bp-addcart">Add to cart</span>
+              <span className="bp-buynow">Buy it now</span>
+            </> : <>
+              <span className="bp-soldout">Sold out</span>
+              {settings.replaceBuyNow === false && <span className="bp-buynow">Buy it now</span>}
+            </>}
+            {box}
+          </div>
         </div>
       </div>
-      {toolbar}
-
-      <div className={`bp-stage${device === 'mobile' ? ' is-mobile' : ''}`}>
-        {show !== 'messages' && (
-          <div className="bp-block">
-            <div className="bp-blockhead">
-              {!simple && <p className="bp-blocktitle"><span>1</span>Box on the product page</p>}
-              <div className="bp-seg" role="group" aria-label="Box state">
-                {views.map(([v, l]) => (
-                  <button key={v} type="button" aria-pressed={view === v} onClick={() => setBoxView(v)}>{l}</button>
-                ))}
-              </div>
-            </div>
-            <div className="bp-page bp-static" data-testid="preview-box" {...{ inert: '' }}>
-              <div className="bp-prod">
-                {thumb}
-                <span><b>{SAMPLE.product}</b><small>{isPrice ? PRICE_SAMPLE.before : SAMPLE.price}</small></span>
-              </div>
-              <div className={`bp-sizes${isPrice ? ' is-price' : ''}`} aria-hidden="true">
-                {['S', 'M', 'L', 'XL'].map((s) => <span key={s} className={s === SAMPLE.size ? 'on' : s === 'XL' && !isPrice ? 'out' : ''}>{s}</span>)}
-              </div>
-              {isPrice ? <>
-                <span className="bp-addcart">Add to cart</span>
-                <span className="bp-buynow">Buy it now</span>
-              </> : <>
-                <span className="bp-soldout">Sold out</span>
-                {settings.replaceBuyNow === false && <span className="bp-buynow">Buy it now</span>}
-              </>}
-              {box}
-            </div>
-          </div>
-        )}
-
-        {show !== 'box' && (
-          <div className="bp-block">
-            {!simple && <p className="bp-blocktitle"><span>2</span>{isPrice ? 'Message when the price drops' : 'Message when it’s back'}</p>}
-            <div className="bp-static" data-testid="preview-messages" {...{ inert: '' }}>
-              {ch.push && (
-                <div className="bp-push">
-                  <p className="bp-sub">Push notification</p>
-                  <div className="bp-notif">
-                    <span className="bp-app">🛍</span>
-                    <span className="bp-ncopy">
-                      <span className="bp-nmeta">your-store.com · now</span>
-                      <span className={`bp-ntitle${hl('pushTitle')}`}>{tm('pushTitle')}</span>
-                      <span className={`bp-nbody${hl('pushBody')}`}>{tm('pushBody')}</span>
-                    </span>
-                    <span className="bp-nimg" />
-                  </div>
-                </div>
-              )}
-              {ch.whatsapp && (
-                <div className="bp-wa">
-                  <p className="bp-sub">WhatsApp · you send it</p>
-                  <div className="bp-chat">
-                    <span className={`bp-bubble${hl('whatsappMessage')}`}>{tm('whatsappMessage')}<small>now ✓✓</small></span>
-                  </div>
-                </div>
-              )}
-              {ch.email && (
-                <div className="bp-mail">
-                  <p className="bp-sub">Email</p>
-                  <div className="bp-envelope">
-                    <p className={`bp-subject${hl('emailSubject')}`}>{tm('emailSubject')}</p>
-                    <div className="bp-mailbody">
-                      <span className="bp-mailimg" />
-                      <p className={`bp-mailtext${hl('emailBody')}`}>{tm('emailBody')}</p>
-                      <span className={`bp-mailbtn${hl('accentColor')}`}>Shop now</span>
-                      <p className="bp-unsub">Unsubscribe</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-      <p className="bp-sample">{isPrice
-        ? `Sample: ${SAMPLE.product}, size ${SAMPLE.size}, ${PRICE_SAMPLE.before} → ${PRICE_SAMPLE.after}.`
-        : `Sample: ${SAMPLE.product}, size ${SAMPLE.size} sold out.`}</p>
+      <States label="Box state" value={view} list={views} onChange={setBoxView} />
     </section>
   );
 }
 
 const CSS = `
-.bp{font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased;background:#fff;border:1px solid #E3E3E3;border-radius:14px;padding:16px;color:#1A1A1A;box-shadow:0 1px 3px rgba(0,0,0,.05)}
-.bp *{box-sizing:border-box}
+.bp{display:contents}
+.bp-win{font:14px/1.45 Inter,sans-serif;color:#1A1A1A;-webkit-font-smoothing:antialiased}.bp-win.is-mobile{width:min(100%,336px)}
+.bp-shop{height:40px;border-bottom:1px solid #EFEFEF;text-align:center;font-weight:650;font-size:14px;line-height:40px}
+.bp-page{padding:14px}.bp-win.is-desktop .bp-page{display:grid;grid-template-columns:38% minmax(0,1fr);gap:16px;padding:16px}
+.bp-photo{display:block;width:100%;height:150px;margin-bottom:12px;border-radius:10px;object-fit:cover;object-position:50% 30%;background:#EFEBE4}.bp-win.is-desktop .bp-photo{height:auto;aspect-ratio:4/5;margin:0}
+.bp-prod{display:block;font-size:15px;line-height:20px;font-weight:650}.bp-price{display:block;margin-bottom:10px;color:#6B6B6B}
 .bp p{margin:0}
-.bp button{font-family:inherit}
-.bp-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
-.bp-label{font-weight:600;font-size:14px}
-.bp-muted{font-size:12px;color:#6B6B6B}
-.bp-both{background:none;border:none;padding:0;color:#4338CA;font-size:12px;font-weight:600;cursor:pointer;text-decoration:underline}
-.bp-editing{display:inline-flex;align-items:center;gap:5px;color:#4338CA;font-weight:600}
-.bp-editing i{width:7px;height:7px;border-radius:50%;background:#4F46E5;box-shadow:0 0 0 3px rgba(79,70,229,.2)}
-.bp-seg{display:inline-flex;background:#F1F1F1;border-radius:8px;padding:2px}
-.bp-modes{display:flex;background:#F1F1F1;border-radius:10px;padding:3px;margin:0 0 12px}
-.bp-modes button{flex:1;border:0;background:transparent;border-radius:8px;height:32px;font-size:13px;font-weight:600;color:#616161;cursor:pointer;font-family:inherit}
-.bp-modes button[aria-pressed="true"]{background:#fff;color:#303030;box-shadow:0 1px 0 rgba(26,26,26,.07),0 0 0 1px #E3E3E3}
-.bp-modes button:focus-visible,.bp-seg button:focus-visible{outline:2px solid #005BD3;outline-offset:1px}
-.bp.is-simple .bp-blockhead{justify-content:center}
-.bp-seg button{border:none;background:none;padding:5px 10px;font-size:12px;border-radius:6px;cursor:pointer;color:#4A4A4A}
-.bp-seg button[aria-pressed=true]{background:#fff;color:#1A1A1A;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.1)}
-.bp-stage{display:flex;flex-direction:column;gap:14px}
-.bp-stage.is-mobile .bp-page,.bp-stage.is-mobile .bp-static{max-width:360px;margin:0 auto;width:100%}
-.bp-block{background:#F6F5F2;border-radius:12px;padding:12px}
-.bp-blockhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
-.bp-blocktitle{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;color:#303030;margin-bottom:10px!important}
-.bp-blockhead .bp-blocktitle{margin-bottom:0!important}
-.bp-blocktitle span{width:20px;height:20px;border-radius:50%;background:#303030;color:#fff;font-size:11px;display:inline-flex;align-items:center;justify-content:center}
 .bp-static{pointer-events:none;user-select:none}
-.bp-page{background:#fff;border-radius:10px;padding:14px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
-.bp-prod{display:flex;gap:10px;align-items:center;margin-bottom:10px}
 .bp-thumb{width:40px;height:40px;border-radius:8px;background:linear-gradient(135deg,#E9E4DA,#D8D0C2);object-fit:cover;flex:none;display:block}
-.bp-prod b{display:block;font-size:13px}
-.bp-prod small{font-size:12px;color:#6B6B6B}
 .bp-sizes{display:flex;gap:6px;margin-bottom:8px}
 .bp-sizes span{min-width:34px;text-align:center;padding:6px 8px;border:1px solid #D4D4D4;border-radius:6px;font-size:12px}
 .bp-sizes span.on{border-color:#1A1A1A;box-shadow:inset 0 0 0 1px #1A1A1A;text-decoration:line-through;color:#8A8A8A}
@@ -413,65 +336,24 @@ const CSS = `
 .bp-cc{display:flex;align-items:center;padding:0 8px;font-size:12px;font-weight:600;color:#3F3F46;background:#FAFAFA;border-right:1px solid #E4E4E7}
 .bp-inputwrap .bp-input{border:none;border-radius:0}
 .bp-submit{display:block;text-align:center;margin-top:10px;padding:10px;border-radius:999px;background:var(--bp-accent);color:#fff;font-size:13px;font-weight:650}
-.bp-head{display:flex;gap:10px;align-items:center}
-.bp-icon{width:36px;height:36px;border-radius:10px;background:color-mix(in srgb,var(--bp-accent) 8%,#fff);color:var(--bp-accent);display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.bp-meter{margin-top:11px}
-.bp-meterrow{display:flex;justify-content:space-between;align-items:baseline;font-size:11.5px;font-weight:600;color:#3F3F46}
-.bp-pct{font-size:12.5px;font-weight:750;color:#15803D}
-.bp-bar{height:7px;margin-top:5px;border-radius:999px;background:#F1F1EF;overflow:hidden}
-.bp-fill{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#4ADE80,#16A34A);transition:width .5s cubic-bezier(.2,.8,.2,1)}
-.bp-box.is-full .bp-fill{background:linear-gradient(90deg,#22C55E,#15803D);box-shadow:0 0 8px rgba(34,197,94,.45)}
-.bp-card{border:1px solid #EAEAEA;border-radius:10px;background:#FCFCFB;padding:10px;display:flex;flex-direction:column;gap:7px}
-.bp-cardhead{display:flex;align-items:center;gap:7px}
 .bp-chan{width:24px;height:24px;border-radius:7px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .bp-chan-wa{background:#E7F8EE;color:#15803D}
 .bp-chan-em{background:color-mix(in srgb,var(--bp-accent) 8%,#fff);color:var(--bp-accent)}
-.bp-cardtitle{font-size:12.5px;font-weight:600}
 .bp-chip{margin-left:auto;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;border:1px solid #BBF7D0;background:#F0FDF4;color:#15803D}
 .bp-chip-em{border-color:#E2E8F0;background:#F8FAFC;color:#475569}
-.bp-pushlink{align-self:center;display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--bp-accent)}
+.bp-nochip{margin-left:auto}
+.bp-pushlink{display:flex;justify-content:center;margin-top:9px;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--bp-accent)}
 .bp-partial{border:1px solid #BBF7D0}
-.bp-copy{display:flex;flex-direction:column;gap:1px;min-width:0}
-.bp-title{font-size:13.5px;font-weight:600}
 .bp-text{font-size:12px;color:#6B6B6B}
-.bp-body{margin-top:10px;display:flex;flex-direction:column;gap:7px}
-.bp-form .bp-btn{flex-shrink:0}
-.bp-btn{display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 12px;background:var(--bp-accent);color:#fff;border:1px solid var(--bp-accent);font-size:13px;font-weight:600}
-.bp-or{display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#8A8A8A}
-.bp-or::before,.bp-or::after{content:"";flex:1;height:1px;background:#E5E5E5}
-.bp-form{display:flex;gap:6px}
 .bp-input{flex:1;min-width:0;padding:9px 10px;border:1px solid #D4D4D4;background:#fff;font-size:12.5px;color:#9A9A9A}
-.bp-btn2{flex-shrink:0;background:#fff;color:var(--bp-accent)}
-.bp-form.is-only .bp-btn2{background:var(--bp-accent);color:#fff}
 .bp-opt{display:flex;flex-direction:column;gap:5px}
-.bp-optlabel{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600}
 .bp-badge{font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:999px;background:#DCFCE7;color:#166534}
 .bp-hint{font-size:11px;color:#6B6B6B}
-.bp-wabtn{flex-shrink:0;background:#1FA855;border-color:#1FA855;color:#fff}
-.bp-ghost{background:#fff;color:var(--bp-accent)}
-.bp-wa{margin-bottom:12px}
-.bp-chat{background:#EFE7DD;border-radius:10px;padding:12px;display:flex;justify-content:flex-end}
-.bp-bubble{max-width:88%;background:#D9FDD3;border-radius:9px 2px 9px 9px;padding:8px 10px;font-size:12px;line-height:1.45;color:#111B21;box-shadow:0 1px 1px rgba(0,0,0,.08)}
-.bp-bubble small{display:block;text-align:right;font-size:10px;color:#667781;margin-top:2px}
 .bp-done{display:flex;gap:8px;align-items:center;margin-top:10px;padding:9px 10px;border-radius:9px;background:#ECFDF5;color:#065F46;font-size:12.5px;font-weight:500}
-.bp-sub{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#303030;margin:0 0 6px!important}
-.bp-push{margin-bottom:12px}
-.bp-notif{display:flex;gap:10px;align-items:flex-start;background:rgba(255,255,255,.96);border-radius:14px;padding:10px 12px;box-shadow:0 6px 20px rgba(0,0,0,.12)}
-.bp-app{width:30px;height:30px;border-radius:8px;background:#F1F1F1;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
-.bp-ncopy{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0}
-.bp-nmeta{font-size:10.5px;color:#8A8A8A}
-.bp-ntitle{font-size:13px;font-weight:600}
-.bp-nbody{font-size:12px;color:#4A4A4A}
-.bp-nimg{width:42px;height:42px;border-radius:8px;background:linear-gradient(135deg,#E9E4DA,#D8D0C2);flex-shrink:0}
-.bp-envelope{background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.06)}
-.bp-subject{font-size:13px;font-weight:600;padding:10px 12px;border-bottom:1px solid #EEE}
-.bp-mailbody{padding:14px 12px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
-.bp-mailimg{width:72px;height:72px;border-radius:8px;background:linear-gradient(135deg,#E9E4DA,#D8D0C2)}
-.bp-mailtext{font-size:12.5px;color:#303030;line-height:1.5}
-.bp-mailbtn{display:inline-block;background:var(--bp-accent);color:#fff;padding:8px 16px;border-radius:7px;font-size:12.5px;font-weight:600}
-.bp-unsub{font-size:10.5px;color:#9CA3AF;text-decoration:underline}
-.bp-sample{font-size:11.5px;color:#8A8A8A;margin-top:10px!important}
 .bp .is-hl{outline:1px dashed #A5B4FC;outline-offset:2px;border-radius:6px;animation:bp-hl 1.2s ease-in-out infinite}
 @keyframes bp-hl{0%,100%{outline-color:#4F46E5}50%{outline-color:#C7D2FE}}
 @media (prefers-reduced-motion:reduce){.bp .is-hl{animation:none}}
+@media (min-width:1100px) and (max-width:1619px){.bp-win.is-desktop .bp-page{zoom:.8}}
+@media (max-width:1099px){.bp>.lo-pc{display:none}.bp-win.is-desktop .bp-page{display:block;padding:14px}.bp-win.is-desktop .bp-photo{height:120px;aspect-ratio:auto;margin-bottom:12px}}
+@media (min-width:760px) and (max-width:1099px){.bp-win .bp-page{zoom:.86}}
 `;

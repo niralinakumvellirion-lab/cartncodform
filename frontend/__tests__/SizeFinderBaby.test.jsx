@@ -43,8 +43,7 @@ async function savedSettings() {
 }
 
 function openBabyChart() {
-  fireEvent.click(screen.getByRole('button', { name: 'Size charts' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Baby & kids clothes chart' }));
+  expect(screen.getByRole('button', { name: 'Baby & kids clothes chart' })).toHaveAttribute('aria-expanded', 'true'); // its own chart is open
 }
 
 describe('baby & kids clothes', () => {
@@ -54,13 +53,13 @@ describe('baby & kids clothes', () => {
     fireEvent.change(await screen.findByRole('combobox', { name: 'Search what your store sells' }), { target: { value: 'onesie' } });
     fireEvent.click(within(screen.getByRole('listbox', { name: 'Matches' })).getByRole('option'));
     expect(await screen.findByRole('region', { name: 'Your store type' })).toHaveTextContent('Baby & kids clothes');
-    expect(screen.getByRole('button', { name: 'Size charts' })).toHaveTextContent('Baby & kids clothes · 2 sizes');
+    expect(screen.getByRole('button', { name: 'Baby & kids clothes chart' }).closest('li')).toHaveTextContent('2 sizes');
     openBabyChart();
     const table = screen.getByRole('table', { name: 'Size chart' });
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent))
       .toEqual(['Size', 'Up to length (cm)', 'Up to weight (kg)', 'Up to age (months)', '']);
     expect(screen.getByLabelText('Row 2 Up to weight (kg)')).toHaveValue(8);
-    fireEvent.click(screen.getByRole('button', { name: 'Button and text' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Find my size' })).getByRole('button', { name: 'Button' }));
     expect(screen.getByLabelText('Caption under the button')).toHaveValue('Baby’s size in 20 seconds');
     expect(await savedSettings()).toMatchObject({ storeType: 'baby', enabled: true, cardText: 'Baby’s size in 20 seconds' });
   });
@@ -70,7 +69,7 @@ describe('baby & kids clothes', () => {
     render(<SizeFinderScreen shop={SHOP} />);
     await screen.findByRole('button', { name: 'Size charts' });
     openBabyChart();
-    fireEvent.click(screen.getByRole('button', { name: '+ Add a size' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a size' }));
     fireEvent.change(screen.getByLabelText('Row 3 size'), { target: { value: '6-9 M' } });
     fireEvent.change(screen.getByLabelText('Row 3 Up to length (cm)'), { target: { value: '74' } });
     fireEvent.change(screen.getByLabelText('Row 3 Up to weight (kg)'), { target: { value: '9.5' } });

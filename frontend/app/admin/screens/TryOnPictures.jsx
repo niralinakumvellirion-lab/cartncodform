@@ -3,6 +3,7 @@
 import InlineStyle from '../../components/InlineStyle';
 import { useEffect, useRef, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
+import { Button, Icon, Note, Section } from '../look';
 
 /**
  * Try-on pictures (phase 47): the seller uploads their own Slim / Average / Curvy photos of a product.
@@ -44,7 +45,7 @@ export async function shrinkPhoto(file) {
   }
 }
 
-export default function TryOnPictures({ shop, cardStyle }) {
+export default function TryOnPictures({ shop }) {
   const [products, setProducts] = useState([]);
   const [max, setMax] = useState(50);
   const [current, setCurrent] = useState(null); // { productId, productTitle }
@@ -103,7 +104,7 @@ export default function TryOnPictures({ shop, cardStyle }) {
       const image = await shrinkPhoto(file);
       await apiSend(`/api/size-finder/${shop}/tryon/${current.productId}/${body}`, 'PUT', { image, productTitle: current.productTitle });
       setImages((m) => ({ ...m, [body]: image }));
-      setNotice('Saved. Shoppers see it in Find my size.');
+      setNotice('Saved');
       loadList();
     } catch (e) {
       setError(e.message || 'Could not save the picture. Try again.');
@@ -121,7 +122,7 @@ export default function TryOnPictures({ shop, cardStyle }) {
     try {
       await apiSend(`/api/size-finder/${shop}/tryon/${current.productId}/${body}`, 'DELETE');
       setImages((m) => { const n = { ...m }; delete n[body]; return n; });
-      setNotice('Picture deleted.');
+      setNotice('Picture deleted');
       loadList();
     } catch (e) {
       setError(e.message || 'Could not delete the picture. Try again.');
@@ -131,111 +132,75 @@ export default function TryOnPictures({ shop, cardStyle }) {
   }
 
   const count = Object.keys(images).length;
+  const nameOf = (p) => p.productTitle || `Product ${p.productId}`;
+  // A product that was just chosen stands on top until its first picture puts it in the list.
+  const isListed = !current || products.some((p) => p.productId === current.productId);
+  const rows = isListed ? products : [{ ...current, bodies: [] }, ...products];
 
   return (
-    <section style={cardStyle} aria-label="Try-on pictures">
+    <section aria-label="Try-on pictures">
       <InlineStyle css={CSS} />
-      <div className="ton-head">
-        <div>
-          <h2 className="ton-title">Try-on pictures</h2>
-          <p className="ton-text">
-            Show shoppers your product on a model like them. Upload photos of the product on a slim, an average and a curvy
-            model. Each shopper sees the closest one in Find my size. Products without pictures show the drawn avatar.
-          </p>
-        </div>
-        <button type="button" className="ton-btn ton-primary" onClick={chooseProduct}>Choose product</button>
-      </div>
-
-      {products.length > 0 && (
-        <div className="ton-list" aria-label="Products with try-on pictures">
-          {products.map((p) => (
-            <button key={p.productId} type="button" onClick={() => open(p)}
-              className={`ton-chip${current && current.productId === p.productId ? ' is-on' : ''}`}>
-              <span className="ton-chipname">{p.productTitle || `Product ${p.productId}`}</span>
-              <span className="ton-chipcount">{p.bodies.length}/3</span>
-            </button>
-          ))}
-          <span className="ton-limit">{products.length} of {max} products</span>
-        </div>
-      )}
-
-      {error && <div className="ton-msg is-error" role="alert">{error}</div>}
-      {notice && !error && <div className="ton-msg" role="status">{notice}</div>}
-
-      {current && (
-        <div className="ton-edit">
-          <div className="ton-prod">
-            {current.productTitle || `Product ${current.productId}`}
-            <span className="ton-sub">{busy === 'load' ? 'Loading…' : `${count} of 3 pictures`}</span>
-          </div>
-          <div className="ton-slots">
-            {BODIES.map((b) => {
-              const img = images[b.id];
-              const working = busy === b.id;
+      <Section title="Try-on pictures" note={products.length > 0 ? <span>{products.length} of {max} products</span> : null}
+        right={<Button kind="l" small onClick={chooseProduct}>Choose product</Button>}>
+        <p className="lo-q">Your own photos of a product on a slim, an average and a curvy model. Shoppers see the one closest to them.</p>
+        {error && <Note bad>{error}</Note>}
+        {rows.length > 0 && (
+          <ul className="ton-l" aria-label="Products with try-on pictures">
+            {rows.map((p) => {
+              const isOpen = !!current && current.productId === p.productId;
               return (
-                <div key={b.id} className="ton-slot">
-                  <div className="ton-slotname">{b.label}</div>
-                  <div className={`ton-pic${img ? '' : ' is-empty'}`}>
-                    {img ? <img src={img} alt={`${b.label} model wearing ${current.productTitle || 'the product'}`} />
-                      : <span>No picture</span>}
-                    {working && <span className="ton-busy">Saving…</span>}
+                <li key={p.productId} className={`lo-ro${isOpen ? ' is-now' : ''}`}>
+                  <div className="lo-rw">
+                    <button type="button" className="lo-nm" aria-expanded={isOpen} onClick={() => (isOpen ? setCurrent(null) : open(p))}>{nameOf(p)}</button>
+                    {isOpen && notice && !error ? <span className="lo-ch is-ok" role="status">{notice}</span> : null}
+                    <span className="lo-co">{!isOpen ? `${p.bodies.length} of 3 pictures` : busy === 'load' ? 'Loading…' : `${count} of 3 pictures`}</span>
+                    <span className="sf-ar" aria-hidden="true"><Icon name="next" /></span>
                   </div>
-                  <input ref={(el) => { inputs.current[b.id] = el; }} type="file" accept="image/jpeg,image/png,image/webp"
-                    className="ton-file" aria-label={`Upload ${b.label} picture`} disabled={!!busy}
-                    onChange={(e) => upload(b.id, e.target.files && e.target.files[0])} />
-                  <div className="ton-actions">
-                    <button type="button" className="ton-btn" disabled={!!busy}
-                      onClick={() => inputs.current[b.id] && inputs.current[b.id].click()}>{img ? 'Replace' : 'Upload'}</button>
-                    {img && (
-                      <button type="button" className="ton-btn ton-danger" disabled={!!busy}
-                        onClick={() => remove(b.id)} aria-label={`Delete ${b.label} picture`}>Delete</button>
-                    )}
-                  </div>
-                </div>
+                  {isOpen && (
+                    <div className="ton-bd">
+                      <div className="ton-slots">
+                        {BODIES.map((b) => {
+                          const img = images[b.id];
+                          return (
+                            <div key={b.id}>
+                              <div className={`ton-pic${img ? '' : ' is-empty'}`}>
+                                {img ? <img src={img} alt={`${b.label} model wearing ${current.productTitle || 'the product'}`} /> : <Icon name="look" />}
+                                {busy === b.id && <span className="ton-busy">Saving…</span>}
+                              </div>
+                              <input ref={(el) => { inputs.current[b.id] = el; }} type="file" accept="image/jpeg,image/png,image/webp"
+                                className="ton-file" aria-label={`Upload ${b.label} picture`} disabled={!!busy}
+                                onChange={(e) => upload(b.id, e.target.files && e.target.files[0])} />
+                              <div className="ton-ac">
+                                <b>{b.label}</b>
+                                {img && <button type="button" className="lo-xx" disabled={!!busy} onClick={() => remove(b.id)} aria-label={`Delete ${b.label} picture`}><Icon name="bin" /></button>}
+                                <Button kind="l" small disabled={!!busy} onClick={() => inputs.current[b.id] && inputs.current[b.id].click()}>{img ? 'Replace' : 'Upload'}</Button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <p className="lo-q">Tall, full-length photos work best. Only one picture? Upload it as Average and every shopper sees it.</p>
+                    </div>
+                  )}
+                </li>
               );
             })}
-          </div>
-          <ul className="ton-tips">
-            <li>Full-length photo, standing straight, plain background, tall (portrait) shape.</li>
-            <li>Only one picture? Upload it as Average — every shopper sees it.</li>
-            <li>JPG, PNG or WebP. Big photos are made smaller for you.</li>
           </ul>
-        </div>
-      )}
+        )}
+      </Section>
     </section>
   );
 }
 
 const CSS = `
-.ton-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
-.ton-title{font-size:14px;font-weight:650;margin:0 0 4px;color:#303030}
-.ton-text{font-size:13px;color:#616161;margin:0;max-width:560px;line-height:1.45}
-.ton-btn{font:inherit;font-size:13px;font-weight:550;padding:6px 12px;border-radius:8px;border:1px solid #D4D4D4;background:#fff;color:#303030;cursor:pointer;white-space:nowrap}
-.ton-btn:hover:not(:disabled){background:#F7F7F7}
-.ton-btn:disabled{opacity:.5;cursor:default}
-.ton-btn:focus-visible,.ton-chip:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
-.ton-primary{background:#303030;border-color:#303030;color:#fff}
-.ton-primary:hover:not(:disabled){background:#1a1a1a}
-.ton-danger{color:#B42318}
-.ton-list{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
-.ton-chip{font:inherit;display:inline-flex;align-items:center;gap:8px;max-width:280px;padding:6px 10px;border-radius:999px;border:1px solid #E3E3E3;background:#FAFAFA;cursor:pointer;font-size:12.5px;color:#303030}
-.ton-chip.is-on{border-color:#303030;background:#fff}
-.ton-chipname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ton-chipcount{font-size:11px;font-weight:650;color:#616161;background:#EFEFEF;border-radius:999px;padding:1px 6px}
-.ton-limit{font-size:12px;color:#8A8A8A}
-.ton-msg{margin-top:12px;font-size:13px;padding:8px 12px;border-radius:8px;background:#EAF8EF;color:#14532D}
-.ton-msg.is-error{background:#FEE9E7;color:#8E1F0B}
-.ton-edit{margin-top:16px;border-top:1px solid #EBEBEB;padding-top:16px}
-.ton-prod{font-size:13.5px;font-weight:600;color:#303030;display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-bottom:12px}
-.ton-sub{font-size:12px;font-weight:400;color:#616161}
-.ton-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.ton-slotname{font-size:12.5px;font-weight:600;color:#303030;margin-bottom:6px}
-.ton-pic{position:relative;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:#F1F1F1;border:1px solid #E3E3E3}
+.ton-l{margin:10px -12px 0}.ton-l>li:not(.is-now){box-shadow:none}.ton-l .lo-co{color:#6B6560}
+.ton-bd{display:grid;gap:14px;padding:2px 12px 18px;animation:lo-in .26s var(--ease)}
+.ton-slots{display:grid;grid-template-columns:repeat(3,minmax(0,190px));gap:14px}
+.ton-pic{position:relative;aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:#F4F3F0}
 .ton-pic img{width:100%;height:100%;object-fit:cover;object-position:50% 12%;display:block}
-.ton-pic.is-empty{display:flex;align-items:center;justify-content:center;border-style:dashed;color:#8A8A8A;font-size:12px}
-.ton-busy{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.75);font-size:12px;font-weight:600;color:#303030}
+.ton-pic.is-empty{display:grid;place-items:center;color:#C9C4BC}.ton-pic.is-empty .lo-ic{width:26px;height:26px}
+.ton-busy{position:absolute;inset:0;display:grid;place-items:center;background:rgba(255,255,255,.75);font-size:13px;font-weight:600}
 .ton-file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.ton-actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-.ton-tips{margin:14px 0 0;padding-left:18px;font-size:12.5px;color:#616161;line-height:1.6}
-@media (max-width:560px){.ton-head{flex-direction:column}.ton-slots{gap:8px}.ton-btn{padding:5px 9px;font-size:12px}}
+.ton-ac{display:flex;align-items:center;gap:4px;margin-top:8px;min-height:34px}.ton-ac b{flex:1;font-weight:600}.ton-ac .lo-xx .lo-ic{width:17px;height:17px}
+@media (max-width:759px){.ton-slots{gap:8px}.ton-ac{flex-wrap:wrap}.ton-ac b{flex:1 0 100%}}
 `;

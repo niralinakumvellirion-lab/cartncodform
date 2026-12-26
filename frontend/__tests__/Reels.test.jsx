@@ -3,8 +3,6 @@
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { AppProvider } from '@shopify/polaris';
-import en from '@shopify/polaris/locales/en.json';
 import { apiGet, apiSend } from '../../../lib/api';
 import ReelsScreen, { fileProblem } from '../app/admin/screens/Reels';
 import { failText } from '../app/admin/screens/ReelSources';
@@ -18,11 +16,13 @@ const REEL = {
 const LIST = { reels: [REEL], config: { enabled: true, layout: 'stories', title: 'Watch & shop' }, limit: 5, maxProducts: 3 };
 
 function chooseUpload() {
-  fireEvent.click(screen.getAllByRole('button', { name: 'Add reel' })[0]);
   fireEvent.click(screen.getByRole('button', { name: 'Upload a video' }));
 }
+// Phase 191: a reel's pages, products, order and Delete open under it; the look is on its own tab.
+const openReel = (name = 'New drop') => fireEvent.click(screen.getByRole('button', { name }));
+const openLook = () => fireEvent.click(within(screen.getByRole('group', { name: 'Reels' })).getByRole('button', { name: 'Look' }));
 
-const show = () => render(<AppProvider i18n={en}><ReelsScreen shop={SHOP} /></AppProvider>);
+const show = () => render(<ReelsScreen shop={SHOP} />);
 
 let xhrs;
 class FakeXHR {
@@ -49,17 +49,37 @@ test('fileProblem refuses non-videos, big and long files', () => {
   expect(fileProblem({ type: 'video/mp4', size: 1000 }, 30)).toBe('');
 });
 
-test('without a limit one reel is "1 reel" (phase 174)', async () => {
+test('the note asks for the Reels block only on pages that need it, and the Look tab offers the rest', async () => {
+  apiGet.mockResolvedValue({ ...LIST, seen: { home: false, product: false } });
+  show();
+  expect(await screen.findByText('Add the Reels block to your home page.')).toBeInTheDocument();
+  expect(screen.getAllByRole('link', { name: 'Add to home page' })).toHaveLength(1);
+  openLook();
+  expect(screen.getAllByRole('link', { name: 'Add to home page' })).toHaveLength(1);
+  expect(screen.getByRole('link', { name: 'Add to product page' })).toBeInTheDocument();
+});
+
+test('once the block is seen on the store the note goes and the page says so', async () => {
+  apiGet.mockResolvedValue({ ...LIST, seen: { home: true, product: false } });
+  show();
+  await screen.findByText('Linen kurta');
+  expect(screen.queryByRole('link', { name: 'Add to home page' })).toBeNull();
+  openLook();
+  expect(screen.getByText('Added')).toBeInTheDocument();
+});
+
+test('without a limit the number of reels stands in the tab, once (phase 174)', async () => {
   apiGet.mockResolvedValue({ ...LIST, limit: null });
   show();
-  expect(await screen.findByText('1 reel')).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: /^Your reels\s*1$/ })).toBeInTheDocument();
+  expect(screen.queryByText(/1 reels?$/)).toBeNull();
 });
 
 test('lists reels with products, stats and status', async () => {
   show();
   expect(await screen.findByText('Linen kurta')).toBeInTheDocument();
   expect(screen.getByText('12 views · 3 product taps · 1 added to cart')).toBeInTheDocument();
-  expect(screen.getByText('Showing')).toBeInTheDocument();
+  expect(screen.getByRole('switch', { name: 'Show New drop' })).toHaveAttribute('aria-checked', 'true');
   expect(screen.getByText('1 of 5 reels')).toBeInTheDocument();
   expect(apiGet).toHaveBeenCalledWith(`/api/reels/${SHOP}`);
 });
@@ -100,7 +120,7 @@ test('missing permission shows the approve banner', async () => {
   await screen.findByText('Linen kurta');
   chooseUpload();
   fireEvent.change(screen.getByTestId('reel-file'), { target: { files: [new File(['x'], 'a.mp4', { type: 'video/mp4' })] } });
-  expect(await screen.findByText('Approve permission to save videos')).toBeInTheDocument();
+  expect(await screen.findByText('Approve permission to save videos.')).toBeInTheDocument();
   expect(xhrs).toHaveLength(0);
 });
 
@@ -108,11 +128,12 @@ test('hide, pages and delete call the API', async () => {
   apiSend.mockImplementation((path, method, body) => Promise.resolve(method === 'DELETE' ? { ok: true } : { reel: { ...REEL, ...body } }));
   show();
   await screen.findByText('Linen kurta');
-  fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+  fireEvent.click(screen.getByRole('switch', { name: 'Show New drop' }));
   await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/reels/${SHOP}/r1`, 'PATCH', { enabled: false }));
+  openReel();
   fireEvent.click(screen.getByLabelText('Product pages'));
   await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/reels/${SHOP}/r1`, 'PATCH', { pages: ['home', 'product'] }));
-  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete reel' }));
   const dialog = await screen.findByRole('dialog');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
   await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/reels/${SHOP}/r1`, 'DELETE'));
@@ -122,6 +143,7 @@ test('hide, pages and delete call the API', async () => {
 test('the last page cannot be unticked', async () => {
   show();
   await screen.findByText('Linen kurta');
+  openReel();
   fireEvent.click(screen.getByLabelText('Home page'));
   expect(await screen.findByText('A reel needs at least one page. Hide it instead.')).toBeInTheDocument();
   expect(apiSend).not.toHaveBeenCalled();
@@ -131,7 +153,8 @@ test('settings save the layout', async () => {
   apiSend.mockResolvedValue({ config: { enabled: true, layout: 'carousel', title: 'Watch & shop' } });
   show();
   await screen.findByText('Linen kurta');
-  fireEvent.click(screen.getByLabelText('Carousel'));
+  openLook();
+  fireEvent.click(screen.getByRole('radio', { name: 'Carousel' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/reels/${SHOP}/config`, 'PUT', { enabled: true, layout: 'carousel', title: 'Watch & shop' }));
 });
@@ -139,7 +162,8 @@ test('settings save the layout', async () => {
 test('at the plan limit, upload is off', async () => {
   apiGet.mockResolvedValue({ ...LIST, limit: 1 });
   show();
-  expect(await screen.findByText('Your plan allows 1 reels')).toBeInTheDocument();
+  expect(await screen.findByText('Your plan allows 1 reel.')).toBeInTheDocument();
+  ['From Instagram', 'Paste a link', 'Upload a video'].forEach((name) => expect(screen.getByRole('button', { name })).toBeDisabled());
 });
 
 
@@ -148,29 +172,28 @@ describe('phase 127: link and Instagram', () => {
     apiSend.mockResolvedValue({ reel: { ...REEL, id: 'r9', source: 'embed', permalink: 'https://www.instagram.com/reel/ABCDE12/', caption: '' } });
     show();
     await screen.findByText('Linen kurta');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Add reel' })[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Paste a link' }));
     const dialog = await screen.findByRole('dialog', { name: 'Paste a reel link' });
     fireEvent.change(within(dialog).getByLabelText('Link'), { target: { value: 'https://www.instagram.com/reel/ABCDE12/' } });
     expect(within(dialog).getByText(/plays in Instagram’s own player/)).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Pick products' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add products' }));
     await within(dialog).findByText('Silk saree');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add reel' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/reels/${SHOP}/from-link`, 'POST',
       { url: 'https://www.instagram.com/reel/ABCDE12/', productIds: ['7'], pages: ['home', 'product'], caption: '' }, 120000));
     expect(await screen.findByText('Instagram link')).toBeInTheDocument();
+    openReel('Linen kurta'); // the new one has no caption
     expect(screen.getByRole('link', { name: 'View on Instagram' })).toBeInTheDocument();
   });
 
   test('an account link is explained and cannot be saved', async () => {
     show();
     await screen.findByText('Linen kurta');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Add reel' })[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Paste a link' }));
     const dialog = await screen.findByRole('dialog', { name: 'Paste a reel link' });
     fireEvent.change(within(dialog).getByLabelText('Link'), { target: { value: 'https://www.instagram.com/mystore/' } });
     expect(within(dialog).getByText(/That is an account link/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Add reel' })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(dialog).getByRole('button', { name: 'Add reel' })).toBeDisabled();
   });
 
   test('Instagram connected: pick reels and add them', async () => {
@@ -185,16 +208,15 @@ describe('phase 127: link and Instagram', () => {
     apiSend.mockResolvedValue({ reel: { ...REEL, id: 'r11', source: 'instagram', status: 'processing', caption: 'Diwali drop' } });
     show();
     await screen.findByText('Linen kurta');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Add reel' })[0]);
-    fireEvent.click(screen.getByRole('button', { name: 'From my Instagram' }));
+    fireEvent.click(screen.getByRole('button', { name: 'From Instagram' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add reels from Instagram' });
     expect(await within(dialog).findByText('Diwali drop')).toBeInTheDocument();
     expect(within(dialog).getByText('Added')).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByLabelText('Add'));
+    fireEvent.click(within(dialog).getByLabelText(/^Add /));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add 1 reel' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/reels/${SHOP}/instagram/import`, 'POST',
       { mediaId: '11', productIds: [], pages: ['home', 'product'], caption: '' }, 120000));
-    expect(await screen.findByText('From Instagram')).toBeInTheDocument();
+    expect(await screen.findByText('From Instagram', { selector: 'span' })).toBeInTheDocument();
     expect(screen.getByText('1 reel added from Instagram.')).toBeInTheDocument();
   });
 
@@ -203,8 +225,7 @@ describe('phase 127: link and Instagram', () => {
       ? Promise.resolve({ configured: false, connected: false, username: '' }) : Promise.resolve(LIST)));
     show();
     await screen.findByText('Linen kurta');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Add reel' })[0]);
-    fireEvent.click(screen.getByRole('button', { name: 'From my Instagram' }));
+    fireEvent.click(screen.getByRole('button', { name: 'From Instagram' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add reels from Instagram' });
     expect(await within(dialog).findByText(/coming soon/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Paste a link' }));
@@ -217,8 +238,7 @@ describe('phase 132: Connect Instagram', () => {
   async function openInstagram() {
     show();
     await screen.findByText('Linen kurta');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Add reel' })[0]);
-    fireEvent.click(screen.getByRole('button', { name: 'From my Instagram' }));
+    fireEvent.click(screen.getByRole('button', { name: 'From Instagram' }));
     return screen.findByRole('dialog', { name: 'Add reels from Instagram' });
   }
 
@@ -259,7 +279,7 @@ describe('phase 132: Connect Instagram', () => {
     });
     apiSend.mockRejectedValue(new Error('We could not reach ShopiReachBoost. Check your connection and try again.'));
     const dialog = await openInstagram();
-    fireEvent.click(await within(dialog).findByLabelText('Add'));
+    fireEvent.click(await within(dialog).findByLabelText(/^Add /));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add 1 reel' }));
     expect(await within(dialog).findByText(/Check your connection/)).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Add 1 reel' })).toBeInTheDocument();
@@ -288,7 +308,7 @@ describe('phase 132: Connect Instagram', () => {
         return Promise.resolve({ ...LIST, limit: 25 });
       });
       const dialog = await openInstagram();
-      (await within(dialog).findAllByLabelText('Add')).forEach((box) => fireEvent.click(box));
+      (await within(dialog).findAllByLabelText(/^Add /)).forEach((box) => fireEvent.click(box));
       fireEvent.click(within(dialog).getByRole('button', { name: 'Add 3 reels' }));
       return dialog;
     }
@@ -298,7 +318,7 @@ describe('phase 132: Connect Instagram', () => {
       const finish = [];
       apiSend.mockImplementation((_p, _m, b) => new Promise((r) => { finish.push(() => r(added(b.mediaId))); }));
       const dialog = await pickThree();
-      expect(await within(dialog).findByRole('button', { name: 'Adding 1 of 3…' })).toHaveAttribute('aria-disabled', 'true');
+      expect(await within(dialog).findByRole('button', { name: 'Adding 1 of 3…' })).toBeDisabled();
       expect(sentIds()).toEqual(['11']);
       finish[0]();
       await within(dialog).findByRole('button', { name: 'Adding 2 of 3…' });
@@ -346,7 +366,7 @@ describe('phase 132: Connect Instagram', () => {
       await within(dialog).findByRole('button', { name: 'Adding 1 of 3…' });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
       finish();
-      expect(await screen.findByText('From Instagram')).toBeInTheDocument();
+      expect(await screen.findByText('From Instagram', { selector: 'span' })).toBeInTheDocument();
       await new Promise((r) => setTimeout(r, 50));
       expect(sentIds()).toEqual(['11']);
     });
@@ -357,12 +377,12 @@ describe('phase 128: previews', () => {
   test('Watch opens the player with the video and tagged products', async () => {
     show();
     await screen.findByText('Linen kurta');
-    fireEvent.click(screen.getByRole('button', { name: 'Watch' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Watch this reel' }));
     const dialog = await screen.findByRole('dialog', { name: 'Preview' });
     const video = within(dialog).getByTestId('reel-preview-stage').querySelector('video');
     expect(video.getAttribute('src')).toBe('https://cdn/v.mp4');
     expect(within(dialog).getAllByText('Linen kurta').length).toBeGreaterThan(0);
-    expect(within(dialog).getByRole('button', { name: 'Add to cart' })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(dialog).getByRole('button', { name: 'Add to cart' })).toBeDisabled();
   });
 
   test('an Instagram link reel plays in Instagram’s player', async () => {
@@ -380,9 +400,10 @@ describe('phase 128: previews', () => {
     const phone = screen.getByTestId('section-preview');
     expect(within(phone).getByText('Watch & shop')).toBeInTheDocument();
     expect(within(phone).getByRole('button', { name: 'Preview: New drop' })).toBeInTheDocument();
+    openLook();
     fireEvent.change(screen.getByLabelText('Title above the reels'), { target: { value: 'Shop the look' } });
     expect(within(phone).getByText('Shop the look')).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText('Carousel'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Carousel' }));
     expect(within(phone).getByRole('button', { name: 'Preview: New drop' }).style.width).toBe('96px');
     expect(apiSend).not.toHaveBeenCalled();
     // Phase 153: the switch saves on its own and leaves the unsaved title alone.
