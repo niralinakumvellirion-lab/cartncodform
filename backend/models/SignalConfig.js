@@ -18,6 +18,13 @@ const signalConfigSchema = new mongoose.Schema({
   },
   enabled: { type: Boolean, default: true },
   channelOverride: { type: String, enum: ['push', 'email', null], default: null },
+  // Phase 184: the ways the seller switched off for this message. Empty: every way is on.
+  offChannels: { type: [{ type: String, enum: ['push', 'email'] }], default: [] },
+  // Phase 184: the seller's own words. Not set: our words, or the AI's where the plan has it.
+  words: {
+    push: { title: { type: String, default: null }, body: { type: String, default: null } },
+    email: { subject: { type: String, default: null }, body: { type: String, default: null } },
+  },
   maxSteps: { type: Number, default: 1 },
   updatedAt: { type: Date, default: Date.now },
 });

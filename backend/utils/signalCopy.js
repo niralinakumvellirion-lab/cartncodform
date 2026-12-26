@@ -6,6 +6,8 @@
  * after an order. Factual only (App Review 1.1.4): no stock, deadline, "new arrivals" or "saved for you" claims.
  */
 
+const { paragraphs, escapeHtml } = require('./emailLook');
+
 const CART_SIGNALS = new Set(['cart_abandon', 'checkout_abandon']);
 
 const DEFAULT_PUSH = { title: 'You left something behind', body: 'Come back and complete your order.' };
@@ -110,15 +112,10 @@ function isCartSignal(signalType) {
   return !signalType || CART_SIGNALS.has(signalType);
 }
 
-function escapeHtml(value) {
-  return String(value == null ? '' : value)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
 /** The body of a plain (not cart) message as email HTML, with one link to the store. */
 function plainEmailHtml(body, url, label = 'Visit the store') {
-  return `${escapeHtml(body).replace(/\n/g, '<br>')}`
-    + `<p style="margin:24px 0 0;"><a href="${escapeHtml(url)}" style="color:#1d4ed8;">${escapeHtml(label)}</a></p>`;
+  return `${paragraphs(body)}`
+    + `<p style="margin:20px 0 0;"><a href="${escapeHtml(url)}" style="color:#1d4ed8;">${escapeHtml(label)}</a></p>`;
 }
 
 module.exports = { fallbackCopy, isCartSignal, plainEmailHtml, MEANING, PUSH, EMAIL };

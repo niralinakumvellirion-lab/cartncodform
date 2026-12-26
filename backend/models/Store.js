@@ -96,6 +96,7 @@ const storeSchema = new mongoose.Schema({
     perDay: { type: Number, default: 2 },
     perWeek: { type: Number, default: 5 },
     maxUnopenedPush: { type: Number, default: 5 }, // Phase F: suppress push after N unopened
+    countOrderUpdates: { type: Boolean, default: false }, // Phase 184: order updates count too (they always go out else)
   },
   quietHours: {
     start: { type: Number, default: 22 }, // hour 0-23

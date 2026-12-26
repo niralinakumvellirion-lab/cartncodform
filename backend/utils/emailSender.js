@@ -43,6 +43,23 @@ async function storeDisplayName(shopDomain, shopName) {
   return cleanName(shopDomain);
 }
 
+/** What an email shows of the store: { name, logoUrl, currency }. Phase 184. Never throws. */
+async function storeLook(shopDomain) {
+  let store = null;
+  try {
+    if (shopDomain && mongoose.connection.readyState === 1) {
+      store = await require('../models/Store').findOne({ shopDomain }).select('shopName logoUrl currencyCode').lean();
+    }
+  } catch (err) {
+    console.warn('[email] store lookup skipped:', err.message);
+  }
+  return {
+    name: cleanName(store && store.shopName) || cleanName(shopDomain),
+    logoUrl: (store && store.logoUrl) || null,
+    currency: (store && store.currencyCode) || null,
+  };
+}
+
 /** "Store name <our address>". Without a name: FROM as it is. */
 function fromFor(name, from = FROM) {
   const clean = cleanName(name);
@@ -74,4 +91,4 @@ async function sendFromStore(resend, message, storeName, shopDomain) {
   return result;
 }
 
-module.exports = { FROM, EMAIL_LIMIT, addressOf, cleanName, storeDisplayName, fromFor, sendFromStore };
+module.exports = { FROM, EMAIL_LIMIT, addressOf, cleanName, storeDisplayName, storeLook, fromFor, sendFromStore };

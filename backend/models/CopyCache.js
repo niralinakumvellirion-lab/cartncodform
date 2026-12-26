@@ -3,7 +3,7 @@ const crypto = require('crypto');
 
 /**
  * Phase E — resolved message copy, cached per
- * (shopDomain, signalType, productId, channel, voiceHash) for 24h.
+ * (shopDomain, signalType, productId, channel, voiceHash) until expiresAt (services/aiService COPY_DAYS).
  * One LLM call per product per signal per channel per voice, not per customer.
  */
 const copyCacheSchema = new mongoose.Schema({
@@ -16,7 +16,7 @@ const copyCacheSchema = new mongoose.Schema({
   subject: { type: String, default: '' }, // email subject
   promptTokens: { type: Number, default: 0 },
   createdAt: { type: Date, default: Date.now },
-  expiresAt: { type: Date, required: true }, // 24h TTL
+  expiresAt: { type: Date, required: true },
 });
 
 copyCacheSchema.index({ cacheKey: 1 }, { unique: true });

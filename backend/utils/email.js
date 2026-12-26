@@ -1,7 +1,12 @@
 const { Resend } = require('resend');
 const { renderEmailDocument } = require('./emailEngine');
 const { buildUnsubscribeHeaders, buildUnsubscribeUrl } = require('./unsubscribeToken');
-const { FROM, storeDisplayName, sendFromStore } = require('./emailSender');
+const { FROM, storeLook, sendFromStore } = require('./emailSender');
+const look = require('./emailLook');
+const { fallbackCopy } = require('./signalCopy');
+const { formatMoney: priceText } = require('./whatsappTemplates');
+
+const CART_BUTTON = 'Complete your order';
 
 // The Resend constructor throws if the key is falsy, which would crash server
 // startup when RESEND_API_KEY is unset. Fall back to a placeholder so the app
@@ -27,14 +32,6 @@ function escapeHtml(value) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
-}
-
-function money(n) {
-  const num = Number(n) || 0;
-  return num.toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 }
 
 function button(href, label) {
@@ -120,29 +117,9 @@ async function sendAbandonedCartEmail(customer, options = {}) {
       return { success: false, error: 'no customer email' };
     }
 
-    const items = Array.isArray(customer.cartItems) ? customer.cartItems : [];
-    const rows = items
-      .map((i) => {
-        const qty = i.quantity || 1;
-        const line = (Number(i.price) || 0) * qty;
-        return (
-          `<tr>` +
-          `<td style="padding:6px 0;">${escapeHtml(i.title || 'Item')} &times; ${qty}</td>` +
-          `<td style="padding:6px 0;text-align:right;">${money(line)}</td>` +
-          `</tr>`
-        );
-      })
-      .join('');
-
-    // Optional overrides (per automation step / test send).
-    const subject = options.subject || 'You left something behind! 🛒';
-    const introHtml = options.body
-      ? `<p style="margin:0 0 16px;color:#111827;">${escapeHtml(options.body)}</p>`
-      : '';
-    const cta = options.cartUrl || process.env.FRONTEND_URL || '#';
-
     const shopDomain = customer.shopDomain || '';
-    const storeName = await storeDisplayName(shopDomain);
+    const store = await storeLook(shopDomain);
+    const storeName = store.name;
     const profileId = options.profileId ? String(options.profileId) : null;
     const unsubUrl = (shopDomain && profileId)
       ? buildUnsubscribeUrl(shopDomain, profileId)
@@ -151,22 +128,21 @@ async function sendAbandonedCartEmail(customer, options = {}) {
       ? buildUnsubscribeHeaders(shopDomain, profileId)
       : UNSUBSCRIBE_HEADERS;
 
-    const html = shell(
-      `<h1 style="font-size:22px;margin:0 0 12px;">You forgot something!</h1>` +
-        `<p style="margin:0 0 16px;color:#4b5563;">Here's what's still waiting in your cart:</p>` +
-        `${introHtml}` +
-        `<table style="width:100%;border-collapse:collapse;font-size:14px;">` +
-        `${rows || '<tr><td style="padding:6px 0;color:#6b7280;">Your saved items</td></tr>'}` +
-        `<tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-weight:700;">Total</td>` +
-        `<td style="padding:10px 0;border-top:1px solid #e5e7eb;text-align:right;font-weight:700;">` +
-        `${money(customer.cartValue)}</td></tr>` +
-        `</table>` +
-        `<p style="margin:24px 0;">${button(cta, 'Complete Your Order')}</p>` +
-        `<p style="margin:32px 0 0;font-size:12px;color:#9ca3af;">` +
-        `This reminder was sent by ${escapeHtml(storeName || 'the store')}</p>` +
-        `<p style="margin:6px 0 0;font-size:12px;color:#9ca3af;">` +
-        `Don't want these emails? <a href="${escapeHtml(unsubUrl)}" style="color:#6b7280;">Unsubscribe</a></p>`
-    );
+    // Optional overrides (per automation step / test send); else the built-in words.
+    const words = fallbackCopy('cart_abandon', 'email');
+    const subject = options.subject || words.subject;
+    const html = look.emailPage({
+      storeName,
+      logoUrl: store.logoUrl,
+      body: look.paragraphs(options.body || words.body)
+        + look.itemRows(customer.cartItems, {
+          imageUrl: customer.productImageUrl,
+          money: (n) => priceText(n, store.currency),
+        })
+        + look.button(options.cartUrl || process.env.FRONTEND_URL || '#', CART_BUTTON),
+      footer: `This reminder was sent by ${escapeHtml(storeName || 'the store')}.<br>`
+        + `Don't want these emails? <a href="${escapeHtml(unsubUrl)}" style="color:#78716c;">Unsubscribe</a>`,
+    });
 
     const { error } = await sendFromStore(resend, {
       to: customer.email,
@@ -270,33 +246,21 @@ async function sendMarketingEmail(to, subject, htmlBody, shopDomain, profileId) 
   const headers = (shopDomain && profileId)
     ? buildUnsubscribeHeaders(shopDomain, String(profileId))
     : UNSUBSCRIBE_HEADERS;
-  const storeName = await storeDisplayName(shopDomain);
+  const store = await storeLook(shopDomain);
+  const storeName = store.name;
 
   // Reuse the shared client above (already guarded against a missing key)
   // rather than constructing a second Resend SDK instance per call.
   const { data, error } = await sendFromStore(resend, {
     to,
     subject,
-    html: `
-      <div style="font-family:-apple-system,BlinkMacSystemFont,
-        sans-serif;max-width:600px;margin:0 auto;
-        padding:32px 24px;background:#f9fafb">
-        <div style="background:#fff;border-radius:16px;
-          border:1px solid #e5e7eb;padding:32px">
-          <div style="font-size:16px;color:#111827;
-            line-height:1.6">
-            ${htmlBody}
-          </div>
-          <hr style="margin:24px 0;border:none;
-            border-top:1px solid #f3f4f6">
-          <p style="font-size:12px;color:#9ca3af;margin:0">
-            You received this because you subscribed to
-            notifications from ${escapeHtml(storeName || 'this store')}.
-            <br><a href="${escapeHtml(unsubUrl)}" style="color:#9ca3af;">Unsubscribe</a>
-          </p>
-        </div>
-      </div>
-    `,
+    html: look.emailPage({
+      storeName,
+      logoUrl: store.logoUrl,
+      body: htmlBody,
+      footer: `You received this because you subscribed to notifications from ${escapeHtml(storeName || 'this store')}.<br>`
+        + `<a href="${escapeHtml(unsubUrl)}" style="color:#78716c;">Unsubscribe</a>`,
+    }),
     headers,
   }, storeName);
 

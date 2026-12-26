@@ -5,7 +5,10 @@ const WORDS = {
   store_suspended: 'app is paused',
   no_active_plan: 'no active plan',
   plan_limit: 'monthly limit reached',
-  'Frequency cap reached (3/24h)': 'already got 3 today',
+  'Frequency cap reached (3/24h)': 'already got 3 today', // rows from before phase 184
+  daily_limit: 'already had the most for a day',
+  weekly_limit: 'already had the most for a week',
+  switched_off: 'this message is switched off',
   profile_suppressed: 'customer opted out',
   push_consent_withdrawn: 'push turned off',
   no_push_token: 'no device for push',

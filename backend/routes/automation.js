@@ -4,6 +4,7 @@ const { requireAuth, requireStoreOwner } =
   require('../middleware/requireOwner');
 const AutomationConfig = require('../models/AutomationConfig');
 const { loadEvents, saveEvents, cleanRows } = require('../utils/automationEvents');
+const automationPage = require('../services/automationPage');
 
 // GET /api/automation/:shopDomain
 router.get('/:shopDomain', requireAuth, requireStoreOwner,
@@ -48,6 +49,28 @@ router.put('/:shopDomain/events', requireAuth, requireStoreOwner, async (req, re
     return res.status(500).json({ error: 'Could not save your automations' });
   }
 });
+
+// Phase 184, the Automation page (services/automationPage.js).
+// GET   /:shopDomain/page?month=now|last      everything it shows
+// PATCH /:shopDomain/page                     { enabled?, perDay?, quiet?, orderUpdates? } -> { enabled, limits }
+// GET   /:shopDomain/messages/:id             one message, its words written now if the AI hasn't yet
+// PATCH /:shopDomain/messages/:id             { ways?, timing?, words? } -> { message }
+const answer = (fn, what) => async (req, res) => {
+  try {
+    const { status = 200, ...body } = (await fn(req)) || { status: 404, error: 'This message does not exist.' };
+    return res.status(status).json(body);
+  } catch (err) {
+    console.error(`[automation] ${req.method} ${what} error:`, err.message);
+    return res.status(500).json({ error: req.method === 'GET' ? 'Could not load your messages' : 'Could not save. Please try again.' });
+  }
+};
+router.get('/:shopDomain/page', requireAuth, requireStoreOwner, answer((req) => automationPage.page(req.store, { month: req.query.month }), 'page'));
+router.patch('/:shopDomain/page', requireAuth, requireStoreOwner, answer((req) => automationPage.savePage(req.store, req.body), 'page'));
+router.get('/:shopDomain/messages/:id', requireAuth, requireStoreOwner, answer(async (req) => {
+  const message = await automationPage.words(req.store, req.params.id);
+  return message && { message };
+}, 'message'));
+router.patch('/:shopDomain/messages/:id', requireAuth, requireStoreOwner, answer((req) => automationPage.saveMessage(req.store, req.params.id, req.body), 'message'));
 
 // PATCH /api/automation/:shopDomain
 router.patch('/:shopDomain', requireAuth, requireStoreOwner,

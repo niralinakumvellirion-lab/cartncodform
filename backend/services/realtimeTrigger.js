@@ -1,7 +1,9 @@
 const AutomationConfig = require('../models/AutomationConfig');
 const ScheduledJob = require('../models/ScheduledJob');
 const Profile = require('../models/Profile');
-const { generateCopy } = require('./aiService');
+const Signal = require('../models/Signal');
+const SignalConfig = require('../models/SignalConfig');
+const { selectChannel, messagePayload } = require('./brain');
 
 const SIGNAL_DELAY_FIELD = {
   cart_abandon: 'cartAbandonDelay',
@@ -27,12 +29,14 @@ const SIGNAL_DELAY_FIELD = {
  */
 async function maybeScheduleRealtime(shopDomain, profileId, signalType) {
   try {
-    const [config, profile] = await Promise.all([
+    const [config, profile, signalConfig] = await Promise.all([
       AutomationConfig.findOne({ shopDomain }).lean(),
       Profile.findById(profileId)
-        .select('channels identifiers')
+        .select('channels identifiers suppressed')
         .lean(),
+      SignalConfig.findOne({ shopDomain, signalType }).lean(),
     ]);
+    if (!profile || profile.suppressed) return;
 
     // Default config if none exists
     const cfg = config || {
@@ -55,10 +59,9 @@ async function maybeScheduleRealtime(shopDomain, profileId, signalType) {
     const signalEnabled = cfg.enabledSignals?.[signalType] !== false;
     if (!signalEnabled) return;
 
-    // Check if profile has push or email
-    const hasPush = profile?.channels?.push?.subscribed === true;
-    const hasEmail = !!profile?.channels?.email?.address;
-    if (!hasPush && !hasEmail) return;
+    // Phase 184: the same choice of way as the nightly brain, so a switched-off way stays off here too.
+    const channel = selectChannel(signalType, signalConfig, profile);
+    if (!channel) return;
 
     // Get delay for this signal
     const delayField = SIGNAL_DELAY_FIELD[signalType];
@@ -74,15 +77,9 @@ async function maybeScheduleRealtime(shopDomain, profileId, signalType) {
     });
     if (existing) return; // already scheduled
 
-    // Generate copy
-    const store = { shopDomain, voice: {} };
-    const channel = hasPush ? 'push' : 'email';
-    const { title, body } = await generateCopy(
-      store, signalType, '', channel
-    );
-
     const cartToken = profile?.identifiers?.cartTokens?.slice(-1)[0]
       || null;
+    const signal = await Signal.findOne({ shopDomain, profileId, type: signalType }).select('productId').lean();
 
     await ScheduledJob.create({
       shopDomain,
@@ -91,7 +88,8 @@ async function maybeScheduleRealtime(shopDomain, profileId, signalType) {
       channel,
       cartToken,
       runAt,
-      payload: { title, body, imageUrl: '' },
+      payload: await messagePayload(shopDomain, signalType, signal && signal.productId, cartToken), // words: at send time
+      origin: 'automated',
       reason: `Realtime trigger: ${signalType} (delay: ${delayMinutes}m)`,
     });
 
@@ -100,6 +98,7 @@ async function maybeScheduleRealtime(shopDomain, profileId, signalType) {
       `runAt: ${runAt.toISOString()}`
     );
   } catch (err) {
+    if (err && err.code === 11000) return; // planned by the nightly brain in the same moment
     console.error('[realtime] maybeScheduleRealtime error:', err.message);
   }
 }

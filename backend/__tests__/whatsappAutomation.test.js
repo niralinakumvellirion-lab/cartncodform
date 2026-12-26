@@ -394,7 +394,7 @@ describe('processWhatsAppOutbox', () => {
     const now = new Date();
     await WhatsAppOutbox.create([
       { shopDomain: SHOP, kind: 'order_confirmation', refId: 'a', phone: PHONE, sendAfter: now, status: 'sending', claimedAt: new Date(now - 11 * MIN) },
-      { shopDomain: SHOP, kind: 'order_confirmation', refId: 'b', phone: PHONE, sendAfter: now, status: 'queued', createdAt: new Date(now - 25 * 60 * MIN) },
+      { shopDomain: SHOP, kind: 'order_confirmation', refId: 'b', phone: PHONE, sendAfter: new Date(now - 25 * 60 * MIN), status: 'queued' },
     ]);
     await run(now);
     expect(send).not.toHaveBeenCalled();

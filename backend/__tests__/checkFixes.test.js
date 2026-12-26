@@ -41,7 +41,7 @@ describe('built-in words', () => {
   });
   it('the plain email is escaped and links to the store', () => {
     const html = plainEmailHtml('Hi <b>\n\nThanks', 'https://check.myshopify.com/?a=1&b=2');
-    expect(html).toContain('Hi &lt;b&gt;<br><br>Thanks');
+    expect(html).toMatch(/<p [^>]*>Hi &lt;b&gt;<\/p><p [^>]*>Thanks<\/p>/);
     expect(html).toContain('href="https://check.myshopify.com/?a=1&amp;b=2"');
   });
 });

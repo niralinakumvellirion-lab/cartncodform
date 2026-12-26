@@ -52,6 +52,7 @@ jest.mock('../utils/email', () => ({
   sendAbandonedCartEmail: jest.fn(),
   sendMarketingEmail: jest.fn().mockResolvedValue({ success: true }),
 }));
+jest.mock('../services/automaticMessages', () => require('./helpers/noMessageRules'));
 jest.mock('../services/aiService', () => ({ generateCopy: jest.fn(), generateEmailCopy: jest.fn() }));
 jest.mock('../services/pushHygiene', () => ({
   checkUnopenedThreshold: jest.fn().mockResolvedValue(undefined),

@@ -52,9 +52,11 @@ const T = require('../utils/whatsappTemplates');
 const orderLink = require('../utils/orderLink');
 const sender = require('./whatsappSender');
 const custom = require('./whatsappCustom');
+const AutomationConfig = require('../models/AutomationConfig');
+const { capsOf, overLimit, sendsAutomatically } = require('./automaticMessages');
 
-const CART_DELAY_MS = 5 * 60 * 1000; // abandoned cart: 5 minutes after the last checkout update
-const MAX_QUEUE_AGE_MS = 24 * 60 * 60 * 1000; // never send a reminder about something a day old
+const CART_DELAY_MS = 5 * 60 * 1000; // abandoned cart: 5 minutes after the last checkout update, unless the seller chose a wait
+const MAX_QUEUE_AGE_MS = 24 * 60 * 60 * 1000; // never send a message a day after its time (the server was down)
 const STUCK_MS = 10 * 60 * 1000; // a row left in `sending` this long is failed, never resent
 const QUIET_RETRY_MS = 15 * 60 * 1000;
 const RETRY_MS = 5 * 60 * 1000;
@@ -511,6 +513,13 @@ async function queueOrderConfirmation(shopDomain, order) {
  * checkouts/create|update: queue (or push back) the one abandoned-cart reminder for this checkout.
  * A reminder already sent or skipped is never queued again. Never throws. -> { queued, reason }
  */
+/** How long after the last checkout update the reminder goes: the wait chosen on the Automation page, else 5 minutes. */
+async function cartDelay(shop) {
+  const cfg = await AutomationConfig.findOne({ shopDomain: shop }).select('realtimeTriggers.checkout_abandon checkoutAbandonDelay').lean();
+  const minutes = cfg && cfg.realtimeTriggers && cfg.realtimeTriggers.checkout_abandon === true ? Number(cfg.checkoutAbandonDelay) : 0;
+  return minutes > 0 ? minutes * 60 * 1000 : CART_DELAY_MS;
+}
+
 async function queueAbandonedCart(shopDomain, checkout) {
   try {
     const shop = lower(shopDomain);
@@ -534,7 +543,7 @@ async function queueAbandonedCart(shopDomain, checkout) {
           vars: T.cartVars(checkout, store, shop),
           values: T.cartValues(checkout, store, shop), // W8
           productId: T.cartProductId(checkout), // W7: its photo is looked up at send time
-          sendAfter: new Date(now.getTime() + CART_DELAY_MS),
+          sendAfter: new Date(now.getTime() + await cartDelay(shop)),
           updatedAt: now,
         },
         $setOnInsert: { attempts: 0, createdAt: now },
@@ -675,9 +684,10 @@ async function pickTemplate(row, ready, deps) {
 
 async function sendOne(row, now, deps) {
   const store = await Store.findOne({ shopDomain: row.shopDomain })
-    .select(`timezone quietHours suspended subscriptionStatus ${PLAN_FIELDS}`)
+    .select(`timezone quietHours caps suspended subscriptionStatus ${PLAN_FIELDS}`)
     .lean();
   if (!store || store.suspended || !hasActivePlan(store)) return finish(row, 'skipped', 'store_inactive');
+  if (!(await sendsAutomatically(row.shopDomain))) return finish(row, 'skipped', 'switched_off'); // phase 184
   const ready = await readyFor(row.shopDomain, row.kind);
   if (!ready) return finish(row, 'skipped', 'switched_off_or_not_approved');
   if (!(await hasConsent(row.shopDomain, row.phone))) return finish(row, 'skipped', 'no_consent');
@@ -688,6 +698,11 @@ async function sendOne(row, now, deps) {
     if (recovered) return finish(row, 'skipped', 'order_placed');
     if (deps.isQuietNow(store, now)) return defer(row, QUIET_RETRY_MS, 'quiet_hours', now, { refundAttempt: true });
     if (imageTemplateDue(ready.imageRow, now)) await askForImageTemplate(row.shopDomain, deps);
+  }
+  // Phase 184: the customer's message limit. Order updates go out regardless, unless the seller counts them.
+  if (row.kind === 'abandoned_cart' || capsOf(store).countOrderUpdates) {
+    const over = await overLimit({ shopDomain: row.shopDomain, store, phone: row.phone, cartToken: row.cartToken, now });
+    if (over) return finish(row, 'skipped', over);
   }
   // Only image versions approved and no usable image: an image template never goes out without its header.
   const template = await pickTemplate(row, ready, deps);
@@ -758,7 +773,7 @@ async function processWhatsAppOutbox(now = new Date(), overrides = {}) {
     { $set: { status: 'failed', reason: 'interrupted', updatedAt: now } }
   );
   await WhatsAppOutbox.updateMany(
-    { status: 'queued', createdAt: { $lt: new Date(now.getTime() - MAX_QUEUE_AGE_MS) } },
+    { status: 'queued', sendAfter: { $lt: new Date(now.getTime() - MAX_QUEUE_AGE_MS) } },
     { $set: { status: 'skipped', reason: 'expired', updatedAt: now } }
   );
   try {

@@ -50,6 +50,7 @@ jest.mock('../utils/email', () => ({
   sendAbandonedCartEmail: jest.fn(),
   sendMarketingEmail:     jest.fn(),
 }));
+jest.mock('../services/automaticMessages', () => require('./helpers/noMessageRules'));
 jest.mock('../services/aiService', () => ({
   generateCopy:      jest.fn(),
   generateEmailCopy: jest.fn(),

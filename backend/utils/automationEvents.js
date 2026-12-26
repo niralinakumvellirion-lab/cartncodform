@@ -17,6 +17,7 @@
 const AutomationConfig = require('../models/AutomationConfig');
 const SignalConfig = require('../models/SignalConfig');
 const Signal = require('../models/Signal');
+const { waysOn } = require('./signalChannels');
 
 const EMAIL_FIRST = new Set(['lapsing', 'winback', 'post_purchase_d3', 'email_capture', 'cod_to_prepaid']);
 
@@ -25,15 +26,15 @@ const EVENTS = [
   { key: 'cart_abandon', label: 'Cart left behind', desc: 'Added to cart, did not check out.', delayField: 'cartAbandonDelay' },
   { key: 'checkout_abandon', label: 'Checkout left behind', desc: 'Reached checkout, did not order.', delayField: 'checkoutAbandonDelay' },
   { key: 'browse_abandon', label: "Looked, didn't add", desc: 'Viewed a product, added nothing.', delayField: 'browseAbandonDelay' },
-  { key: 'high_intent', label: 'Keeps coming back', desc: 'Same product viewed 3+ times in 7 days, never carted.' },
+  { key: 'high_intent', label: 'Viewed 3 times', desc: 'Same product viewed 3+ times in 7 days, never carted.' },
   { key: 'price_hesitation', label: 'Stopped at the price', desc: 'Stayed on the price, then left without adding.' },
   { key: 'price_drop', label: 'Price dropped', desc: 'A product they viewed got cheaper.' },
   { key: 'back_in_stock', label: 'Back in stock', desc: 'A product they viewed is available again.' },
-  { key: 'cod_to_prepaid', label: 'Offer prepaid on COD', desc: 'Nudge a COD buyer to pay online.' },
-  { key: 'post_purchase_d3', label: 'Three days after buying', desc: 'Care tips and a thank you, no selling.' },
-  { key: 'email_capture', label: 'Ask for an email', desc: 'Push-only visitor at a high-value moment.' },
-  { key: 'lapsing', label: 'Going quiet', desc: "A buyer who hasn't visited in 21 days." },
-  { key: 'winback', label: 'Been a while', desc: "A buyer who hasn't visited in 60 days." },
+  { key: 'cod_to_prepaid', label: 'Ordered with COD', desc: 'Nudge a COD buyer to pay online.' },
+  { key: 'post_purchase_d3', label: '3 days after buying', desc: 'Care tips and a thank you, no selling.' },
+  { key: 'email_capture', label: 'No email yet', desc: 'Push-only visitor at a high-value moment.' },
+  { key: 'lapsing', label: 'Away for 21 days', desc: "A buyer who hasn't visited in 21 days." },
+  { key: 'winback', label: 'Away for 60 days', desc: "A buyer who hasn't visited in 60 days." },
 ];
 const KEYS = EVENTS.map((e) => e.key);
 const BY_KEY = Object.fromEntries(EVENTS.map((e) => [e.key, e]));
@@ -51,7 +52,7 @@ function channelNote(key, override) {
 function toRows(cfg, signalConfigs = [], waiting = {}) {
   const sc = Object.fromEntries((signalConfigs || []).map((c) => [c.signalType, c]));
   return EVENTS.map((e) => {
-    const on = (cfg?.enabledSignals?.[e.key] !== false) && (sc[e.key]?.enabled !== false);
+    const on = (cfg?.enabledSignals?.[e.key] !== false) && waysOn(sc[e.key]).length > 0;
     const row = {
       key: e.key,
       label: e.label,
@@ -135,10 +136,12 @@ async function saveEvents(shop, rows, enabled) {
   }
   if (rows.length) {
     const now = new Date();
+    // Phase 184: a message switched on again with every way off would still send nothing: all ways come back.
+    const silent = new Set((await SignalConfig.find({ shopDomain: shop, 'offChannels.1': { $exists: true } }).select('signalType').lean()).map((c) => c.signalType));
     await SignalConfig.bulkWrite(rows.map((r) => ({
       updateOne: {
         filter: { shopDomain: shop, signalType: r.key },
-        update: { $set: { enabled: r.on, updatedAt: now }, $setOnInsert: { shopDomain: shop, signalType: r.key } },
+        update: { $set: { enabled: r.on, updatedAt: now, ...(r.on && silent.has(r.key) ? { offChannels: [] } : {}) }, $setOnInsert: { shopDomain: shop, signalType: r.key } },
         upsert: true,
       },
     })));
@@ -146,4 +149,4 @@ async function saveEvents(shop, rows, enabled) {
   return loadEvents(shop);
 }
 
-module.exports = { EVENTS, KEYS, toRows, cleanRows, toAutomationSet, loadEvents, saveEvents, channelNote };
+module.exports = { EVENTS, KEYS, MIN_MINUTES, MAX_MINUTES, toRows, cleanRows, toAutomationSet, loadEvents, saveEvents, channelNote };
