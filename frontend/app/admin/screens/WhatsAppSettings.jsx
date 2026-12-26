@@ -19,6 +19,9 @@ export const WA_MESSAGE_TYPES = [
     label: 'Order confirmation',
     help: 'Right after an order is placed, with the order number and total.',
   },
+  { key: 'orderShipped', label: 'Shipped', help: 'When you ship an order, with a button to track it.' }, // phase 185
+  { key: 'orderArriving', label: 'Out for delivery', help: 'When the courier takes it out for delivery.' },
+  { key: 'orderDelivered', label: 'Delivered', help: 'When the courier delivers it.' },
   {
     key: 'abandonedCart',
     label: 'Abandoned cart',
@@ -92,7 +95,12 @@ export function useWhatsAppStatus(shop) {
 const CAPTURE_PHRASES = {
   orderConfirmation: 'order confirmations for orders placed at Shopify checkout',
   abandonedCart: 'cart reminders',
+  orderShipped: 'delivery updates',
+  orderArriving: 'delivery updates',
+  orderDelivered: 'delivery updates',
 };
+/** "a, b and c", each once. */
+const listed = (words) => [...new Set(words)].join(', ').replace(/, ([^,]*)$/, ' and $1');
 
 /**
  * Help under Discounts > Popup > "Collect WhatsApp number in the popup": what happens to the numbers
@@ -113,7 +121,7 @@ export function whatsappCaptureHelp(data) {
   if (!sending.length) {
     return `${lead} No automatic WhatsApp message is sending yet: see Messages, WhatsApp. Until then, message them yourself from Customers.`;
   }
-  return `${lead} Those who agree get ${sending.join(' and ')} on WhatsApp automatically. You can also message them yourself from Customers.`;
+  return `${lead} Those who agree get ${listed(sending)} on WhatsApp automatically. You can also message them yourself from Customers.`;
 }
 
 /** One-line summary for the Settings section header. */

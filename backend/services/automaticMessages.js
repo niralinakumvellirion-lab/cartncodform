@@ -16,12 +16,13 @@ const { generateCopy } = require('./aiService');
 const { fallbackCopy } = require('../utils/signalCopy');
 const { isWayOn } = require('../utils/signalChannels');
 const { KEYS } = require('../utils/automationEvents');
+const { KEYS: SHIPPING, isOrderUpdate } = require('../utils/orderUpdates');
 
 const DAY = 24 * 60 * 60 * 1000;
 const DEFAULT_CAPS = { perDay: 2, perWeek: 5 };
 // WhatsApp messages by kind. Reminders always count; order updates only when the seller chose that.
 const REMINDERS = ['abandoned_cart'];
-const ORDER_UPDATES = ['order_confirmation'];
+const ORDER_UPDATES = ['order_confirmation', ...SHIPPING];
 
 /** The most messages one customer may get, and whether order updates are part of it. */
 function capsOf(store) {
@@ -33,11 +34,12 @@ function capsOf(store) {
 async function countSince(shopDomain, who, since) {
   const kinds = who.countOrderUpdates ? [...REMINDERS, ...ORDER_UPDATES] : REMINDERS;
   const jobs = [];
+  const news = who.countOrderUpdates ? {} : { signalType: { $nin: SHIPPING } };
   if (who.profileId) jobs.push({ profileId: who.profileId });
   if (who.cartTokens.length) jobs.push({ cartToken: { $in: who.cartTokens } });
   if (who.customerId) jobs.push({ customerId: who.customerId });
   const [a, b] = await Promise.all([
-    jobs.length ? ScheduledJob.countDocuments({ shopDomain, status: 'sent', sentAt: { $gte: since }, $or: jobs }) : 0,
+    jobs.length ? ScheduledJob.countDocuments({ shopDomain, status: 'sent', sentAt: { $gte: since }, ...news, $or: jobs }) : 0,
     who.phone ? WhatsAppMessage.countDocuments({
       shopDomain, phone: who.phone, kind: { $in: kinds }, status: { $ne: 'failed' }, createdAt: { $gte: since },
     }) : 0,
@@ -79,10 +81,12 @@ const configOf = (shopDomain, signalType) => SignalConfig.findOne({ shopDomain, 
 /** Why a due job must not go out, or null. A message the seller scheduled or sent by hand ignores the switches. */
 async function blockReason(job, store, now = new Date()) {
   const byHand = job.origin === 'manual' || job.origin === 'scheduled';
-  if (!byHand && KEYS.includes(job.signalType)) {
+  const news = isOrderUpdate(job.signalType);
+  if (!byHand && (news || KEYS.includes(job.signalType))) {
     const [on, config] = await Promise.all([sendsAutomatically(job.shopDomain), configOf(job.shopDomain, job.signalType)]);
-    if (!on || !isWayOn(config, job.channel === 'email' ? 'email' : 'push')) return 'switched_off';
+    if (!on || !isWayOn(config, job.channel === 'email' ? 'email' : 'push', job.signalType)) return 'switched_off';
   }
+  if (news && !capsOf(store).countOrderUpdates) return null;
   const { shopDomain, profileId, cartToken, customerId } = job;
   return overLimit({ shopDomain, store, profileId, cartToken, customerId, now, week: !byHand });
 }

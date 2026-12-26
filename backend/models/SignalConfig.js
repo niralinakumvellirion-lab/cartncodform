@@ -14,6 +14,7 @@ const signalConfigSchema = new mongoose.Schema({
       'cart_abandon', 'checkout_abandon', 'browse_abandon',
       'high_intent', 'price_hesitation', 'price_drop', 'back_in_stock',
       'post_purchase_d3', 'lapsing', 'winback', 'email_capture', 'cod_to_prepaid',
+      'order_shipped', 'order_arriving', 'order_delivered', // phase 185
     ],
   },
   enabled: { type: Boolean, default: true },

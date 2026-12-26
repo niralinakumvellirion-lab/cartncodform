@@ -4,6 +4,7 @@ const SignalConfig = require('../models/SignalConfig');
 const ScheduledJob = require('../models/ScheduledJob');
 const Store = require('../models/Store');
 const { waysOn } = require('../utils/signalChannels');
+const { isOrderUpdate } = require('../utils/orderUpdates');
 const {
   DEFAULT_TZ, resolveTz, zonedParts, zonedTimeToUtc, resolveQuietWindow, isQuietHour,
 } = require('../utils/timezone');
@@ -56,7 +57,7 @@ function rateFromMap(mapLike, key) {
 
 function selectChannel(signalType, config, profile) {
   const ch = profile.channels || {};
-  const on = waysOn(config); // phase 184: the ways the seller left on
+  const on = waysOn(config, signalType); // phase 184: the ways the seller left on
   const avail = {
     push: on.includes('push') && !!(ch.push && ch.push.subscribed === true),
     email: on.includes('email') && !!(ch.email && ch.email.address),
@@ -198,7 +199,9 @@ async function runBrainForProfile(profileId, shopDomain, cfg = null) {
 
   // --- fatigue: daily + weekly caps from the profile's message log ---
   const now = Date.now();
-  const msgs = Array.isArray(profile.messages) ? profile.messages : [];
+  // Phase 185: news about an order on its way is not a reminder, unless the seller counts it as one.
+  const msgs = (Array.isArray(profile.messages) ? profile.messages : [])
+    .filter((m) => caps.countOrderUpdates === true || !isOrderUpdate(m.type));
   const sentSince = (ms) =>
     msgs.filter((m) => m.sentAt && now - new Date(m.sentAt).getTime() < ms);
 

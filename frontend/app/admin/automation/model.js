@@ -14,19 +14,22 @@ export const GROUPS = [['look', 'Just looking', 'look'], ['cart', 'Left the cart
 // The icon of each message, and whether it carries the product's photo.
 const LOOKS = {
   browse_abandon: ['look', true], high_intent: ['again', true], price_hesitation: ['price', true], email_capture: ['mail', false],
-  cart_abandon: ['cart', true], checkout_abandon: ['checkout', true], order_placed: ['done', true], cod_to_prepaid: ['cod', false],
+  cart_abandon: ['cart', true], checkout_abandon: ['checkout', true], order_placed: ['done', true],
+  order_shipped: ['truck', true], order_arriving: ['near', true], order_delivered: ['home', true], cod_to_prepaid: ['cod', false],
   post_purchase_d3: ['days', false], price_drop: ['drop', true], back_in_stock: ['stock', true], lapsing: ['clock', false], winback: ['moon', false],
 };
 export const iconOf = (m) => (LOOKS[m.id] || ['push'])[0];
 export const hasPhoto = (m) => !!(LOOKS[m.id] || [])[1];
+/** News about an order the customer placed: its email links to the order's tracking page. */
+export const isShipping = (m) => ['order_shipped', 'order_arriving', 'order_delivered'].includes(m.id);
 export const isAlert = (m) => m.id === 'price_drop' || m.id === 'back_in_stock';
 
 /** The message a tab opens on: the first one that goes out. */
 export const firstRow = (rows, by, tab) => rows.find((m) => (by === 'event' ? ORDER : [tab]).some((w) => m.ways[w] && m.ways[w].on)) || rows[0];
 export const waysOf = (m) => ORDER.filter((w) => m.ways[w]);
 export const firstWay = (m) => waysOf(m).find((w) => m.ways[w].on) || waysOf(m)[0];
-/** Can this message bring an order we can trace to it? WhatsApp only tells us sent and read. */
-export const sells = (m, ways) => m.id !== 'email_capture' && ways.some((w) => w !== 'whatsapp');
+/** Is this message meant to bring an order, and can we trace one to it? WhatsApp only tells us sent and read. */
+export const sells = (m, ways) => m.id !== 'email_capture' && !isShipping(m) && ways.some((w) => w !== 'whatsapp');
 
 const ZERO = { sent: 0, tapped: 0, orders: 0, earned: 0 };
 export function sumOf(numbers, ways) {
@@ -76,6 +79,13 @@ export function fill(text, samples) {
   return String(text || '').replace(/\{([^{}]+)\}/g, (all, name) => samples[name.trim().toLowerCase()] || all);
 }
 
+/** An arrival date for the preview, as the message writes it: "Monday, 28 December". */
+function inTwoDays() {
+  const d = new Date(Date.now() + 2 * 86400000);
+  const part = (o) => d.toLocaleDateString('en-GB', o);
+  return `${part({ weekday: 'long' })}, ${part({ day: 'numeric' })} ${part({ month: 'long' })}`;
+}
+
 /** What the fields in a message stand for in the preview, with the store's own name and one of its products. */
 export function samplesFor(m, way, { store, product, money, shop }) {
   const price = Number(product && product.price) || 0;
@@ -87,7 +97,8 @@ export function samplesFor(m, way, { store, product, money, shop }) {
   if (store.name) out['store name'] = store.name;
   if (out['cart link']) out['cart link'] = `https://${shop}/cart`;
   if (product) out.items = product.title;
-  if (price) out.total = m.id === 'order_placed' ? `${money(price)} (cash on delivery)` : money(price);
+  if (price) out.total = m.group === 'done' ? `${money(price)} (cash on delivery)` : money(price);
+  if (out['arrival date']) out['arrival date'] = inTwoDays();
   return out;
 }
 
@@ -118,6 +129,9 @@ const PATHS = {
   checkout: 'M3.500 6h17v12h-17zM3.500 10.200h17M7 14.600h3.500',
   done: 'M5.500 8h13l1 12.500h-15zM9 10.500V7a3 3 0 016 0v3.500M9.300 15.200l2 2 3.600-3.800',
   cod: 'M3 7h18v10H3zM12 14.500a2.500 2.500 0 100-5 2.500 2.500 0 000 5zM6 10.500v3M18 10.500v3',
+  truck: 'M2.500 6.500h11v10h-11zM13.500 10h4l3.500 3.500v3h-7.500M7 19a1.800 1.800 0 100-3.600A1.800 1.800 0 007 19zM17 19a1.800 1.800 0 100-3.600 1.800 1.800 0 000 3.600z',
+  near: 'M12 21s6.500-6 6.500-11a6.500 6.500 0 10-13 0c0 5 6.500 11 6.500 11zM12 12.300a2.300 2.300 0 100-4.600 2.300 2.300 0 000 4.600z',
+  home: 'M4 11l8-7 8 7v9.500H4zM9 14.800l2.200 2.200 4-4.200',
   days: 'M4.500 6h15v14h-15zM4.500 10.500h15M8.500 3.500v4M15.500 3.500v4',
   back: 'M4.500 9.500h10a5 5 0 010 10H9M8.500 5l-4.500 4.500L8.500 14',
   drop: 'M4 7l6 6 3.500-3.500L20 16M20 11.500V16h-4.500',

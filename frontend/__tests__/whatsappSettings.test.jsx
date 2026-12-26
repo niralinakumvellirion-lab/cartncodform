@@ -54,7 +54,7 @@ describe('whatsappSummary', () => {
     expect(whatsappSummary(null)).toBe('');
     expect(whatsappSummary({ available: false })).toBe('');
     // Back in stock is not counted until it sends automatically (phase W3b).
-    expect(whatsappSummary(CONNECTED)).toBe('Connected · +1 555-645-8925 · 1 of 2 messages on');
+    expect(whatsappSummary(CONNECTED)).toBe('Connected · +1 555-645-8925 · 1 of 5 messages on');
     expect(whatsappSummary(NOT_CONNECTED)).toBe('Not connected · send from your own WhatsApp Business number');
     expect(whatsappSummary({ available: true, account: { status: 'error' } })).toBe('Needs attention · connect again');
     expect(whatsappSummary({ available: true, account: { status: 'in_review' } })).toBe('Meta is reviewing your WhatsApp account');

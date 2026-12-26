@@ -230,7 +230,7 @@ async function sendNewCodOrderEmail(order, ownerEmail, opts = {}) {
 //    subject/body — see backend/services/aiService.js generateEmailCopy())
 // ---------------------------------------------------------------------------
 
-async function sendMarketingEmail(to, subject, htmlBody, shopDomain, profileId) {
+async function sendMarketingEmail(to, subject, htmlBody, shopDomain, profileId, { about } = {}) {
   if (!process.env.RESEND_API_KEY) {
     console.warn('[email] RESEND_API_KEY not set — skipping');
     return { skipped: true };
@@ -258,7 +258,7 @@ async function sendMarketingEmail(to, subject, htmlBody, shopDomain, profileId) 
       storeName,
       logoUrl: store.logoUrl,
       body: htmlBody,
-      footer: `You received this because you subscribed to notifications from ${escapeHtml(storeName || 'this store')}.<br>`
+      footer: `You received this because you ${about === 'order' ? 'ordered' : 'subscribed to notifications'} from ${escapeHtml(storeName || 'this store')}.<br>`
         + `<a href="${escapeHtml(unsubUrl)}" style="color:#78716c;">Unsubscribe</a>`,
     }),
     headers,

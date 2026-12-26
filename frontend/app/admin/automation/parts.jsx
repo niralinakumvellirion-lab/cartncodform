@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { WHATSAPP_WAIT, hasPhoto, iconPath, isAlert, perDayChoices, quietChoices, quietKey, timeChoices } from './model';
+import { WHATSAPP_WAIT, hasPhoto, iconPath, isAlert, isShipping, perDayChoices, quietChoices, quietKey, timeChoices } from './model';
 
 export function Icon({ name }) {
   const { d, filled } = iconPath(name);
@@ -82,7 +82,7 @@ function Email({ m, store, words, photo, product, money }) {
             {isAlert(m) && photo ? <img src={photo} alt="" /> : null}
             {words ? <p>{words.body}</p> : <Writing />}
             {m.cart && product ? <div className="it">{photo ? <img src={photo} alt="" /> : null}<span>{product.title}</span><span>{price ? money(price) : ''}</span></div> : null}
-            {m.cart ? <span className="go">Complete your order</span> : isAlert(m) ? <span className="go is-s">Shop now</span> : <span className="ln">Visit the store</span>}
+            {m.cart ? <span className="go">Complete your order</span> : isAlert(m) ? <span className="go is-s">Shop now</span> : <span className="ln">{isShipping(m) ? 'Track your order' : 'Visit the store'}</span>}
           </div>
           <small>Unsubscribe</small>
         </div>

@@ -8,7 +8,7 @@ const STATUSES = ['queued', 'sending', 'sent', 'skipped', 'failed'];
 
 const WhatsAppOutboxSchema = new mongoose.Schema({
   shopDomain: { type: String, required: true, lowercase: true, trim: true },
-  kind: { type: String, enum: ['order_confirmation', 'abandoned_cart'], required: true },
+  kind: { type: String, enum: ['order_confirmation', 'abandoned_cart', 'order_shipped', 'order_arriving', 'order_delivered'], required: true },
   refId: { type: String, required: true }, // order id, or checkout token for abandoned carts
   cartToken: { type: String, default: null }, // abandoned carts: lets orders/create cancel the reminder
   productId: { type: String, default: null }, // first item's product: its photo heads the message (W7 cart, W8 order)

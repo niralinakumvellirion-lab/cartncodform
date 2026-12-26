@@ -29,6 +29,9 @@ const PUSH = {
   email_capture: { title: 'Get our updates by email', body: 'Visit the store and leave your email to hear from us.' },
   lapsing: { title: 'It has been a while', body: 'Come back and browse the store whenever you like.' },
   winback: { title: 'We would love to see you again', body: "Take a look around the store whenever you're ready." },
+  order_shipped: { title: 'Your order is on its way', body: 'Tap to see where it is.' },
+  order_arriving: { title: 'Arriving today', body: 'Please keep your phone close for the delivery.' },
+  order_delivered: { title: 'Your order has arrived', body: 'We hope you love it. Tell us if anything is wrong.' },
   birthday: { title: 'Happy Birthday! 🎂', body: 'Celebrate with a personal discount just for you.' },
 };
 
@@ -77,6 +80,18 @@ const EMAIL = {
   winback: {
     subject: 'We would love to see you again',
     body: "Hi,\n\nIt has been a while. Take a look around the store whenever you're ready.\n\nThanks",
+  },
+  order_shipped: {
+    subject: 'Your order is on its way',
+    body: 'Hi,\n\nYour order is on its way. Open it any time to see where it is.\n\nThanks',
+  },
+  order_arriving: {
+    subject: 'Your order arrives today',
+    body: 'Hi,\n\nYour order is out for delivery. Please keep your phone close.\n\nThanks',
+  },
+  order_delivered: {
+    subject: 'Your order has arrived',
+    body: 'Hi,\n\nYour order has arrived. We hope you love it. Tell us if anything is wrong.\n\nThanks',
   },
   birthday: {
     subject: 'Happy Birthday from us! 🎂',

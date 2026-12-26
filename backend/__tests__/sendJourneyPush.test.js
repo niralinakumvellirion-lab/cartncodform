@@ -13,6 +13,7 @@ jest.mock('../models/Profile', () => ({
 jest.mock('../utils/pushNotification', () => ({
   sendPushToStore: jest.fn(),
   sendPushToCustomers: jest.fn(),
+  sendPushToProfile: jest.fn(),
 }));
 
 const Profile = require('../models/Profile');
@@ -80,7 +81,7 @@ test('e. sendPushToCustomers reports failure -> 500', async () => {
   Profile.findOne.mockResolvedValue({
     _id: 'p1',
     channels: { push: { subscribed: true } },
-    identifiers: { cartTokens: [] },
+    identifiers: { cartTokens: ['cart-123'] },
   });
   sendPushToCustomers.mockResolvedValue({ success: false, error: 'Firebase Admin not configured' });
 
@@ -88,4 +89,16 @@ test('e. sendPushToCustomers reports failure -> 500', async () => {
 
   expect(r.status).toBe(500);
   expect(r.payload.error).toBe('Firebase Admin not configured');
+});
+
+test('phase 185: a customer without a cart gets it on their own devices, never the whole store', async () => {
+  const { sendPushToProfile } = require('../utils/pushNotification');
+  Profile.findOne.mockResolvedValue({ _id: 'p1', channels: { push: { subscribed: true } }, identifiers: { cartTokens: [] } });
+  sendPushToProfile.mockResolvedValue({ success: true, sent: 1 });
+
+  const r = await sendJourneyPush(SHOP, { profileId: 'p1', title: 'Hi', body: 'there', url: 'https://demo.myshopify.com' });
+
+  expect(r.status).toBe(200);
+  expect(sendPushToProfile).toHaveBeenCalledWith(SHOP, 'p1', { title: 'Hi', body: 'there', url: 'https://demo.myshopify.com', imageUrl: null });
+  expect(sendPushToCustomers).not.toHaveBeenCalled();
 });

@@ -34,6 +34,9 @@ const automationConfigSchema = new mongoose.Schema({
     price_drop: { type: Boolean, default: true },
     back_in_stock: { type: Boolean, default: true },
     cod_to_prepaid: { type: Boolean, default: true },
+    order_shipped: { type: Boolean, default: true }, // phase 185
+    order_arriving: { type: Boolean, default: true },
+    order_delivered: { type: Boolean, default: true },
     page_visit: { type: Boolean, default: true },
   },
 

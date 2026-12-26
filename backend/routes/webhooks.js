@@ -67,6 +67,8 @@ const WhatsAppOptOut = require('../models/WhatsAppOptOut');
 const WhatsAppOutbox = require('../models/WhatsAppOutbox');
 const WhatsAppTemplate = require('../models/WhatsAppTemplate');
 const WhatsAppCustomTemplate = require('../models/WhatsAppCustomTemplate');
+const Shipment = require('../models/Shipment'); // phase 185
+const { KEYS: ORDER_NEWS } = require('../utils/orderUpdates');
 const whatsappAuto = require('../services/whatsappAutomation');
 
 // All models that hold shopDomain-scoped data and must be wiped on shop/redact.
@@ -119,6 +121,7 @@ const SHOP_REDACT_MODELS = [
   SignalConfig,
   SizeFinderConfig,
   SmsCharge,
+  Shipment,
   StickyCartConfig,
   Store,
   StorefrontEvent,
@@ -359,7 +362,7 @@ async function handleOrderWebhook(req, res) {
       if (customerId) cancelOr.push({ customerId });
       if (cancelOr.length) {
         await ScheduledJob.updateMany(
-          { shopDomain, status: 'pending', $or: cancelOr },
+          { shopDomain, status: 'pending', signalType: { $nin: ORDER_NEWS }, $or: cancelOr },
           { status: 'cancelled', error: 'order placed' }
         ).catch((err) => console.error('[webhook:order] cancel-on-order error:', err.message));
       }
@@ -1003,6 +1006,11 @@ async function runCustomersRedact(cr) {
       await WhatsAppOptOut.deleteMany({ shopDomain, phone: phoneIn });
       await WhatsAppOutbox.deleteMany({ shopDomain, phone: phoneIn });
     }
+    // Phase 185: their orders on the way.
+    const shipmentOr = [];
+    if (waPhones.size) shipmentOr.push({ phone: { $in: [...waPhones] } });
+    if (profileIds.length) shipmentOr.push({ profileId: { $in: profileIds } });
+    if (shipmentOr.length) await Shipment.deleteMany({ shopDomain, $or: shipmentOr });
 
     await ComplianceRequest.updateOne(
       { _id: cr._id },
@@ -1171,6 +1179,20 @@ async function handleOrderCancelledWebhook(req, res) {
   }
 }
 router.post('/order-cancelled', (req, res) => handleOrderCancelledWebhook(req, res));
+
+/**
+ * Phase 185 — orders/updated. Shopify sends it for any change to an order; only one with a parcel matters here
+ * (services/shippingUpdates). HMAC verified; nothing of the order is logged.
+ */
+async function handleOrderUpdatedWebhook(req, res) {
+  if (!verifyWebhookHmac(req.rawBody || '', req.get('X-Shopify-Hmac-Sha256'), req.get('X-Shopify-Shop-Domain'))) {
+    console.warn('[webhook:order-updated] Rejected — invalid or missing HMAC header');
+    return res.status(401).json({ error: 'Unauthorized: webhook HMAC verification failed' });
+  }
+  await require('../services/shippingUpdates').noteOrder(req.get('X-Shopify-Shop-Domain'), req.body || {}); // never throws
+  return res.status(200).json({ received: true });
+}
+router.post('/order-updated', (req, res) => handleOrderUpdatedWebhook(req, res));
 
 /**
  * Billing state webhooks.

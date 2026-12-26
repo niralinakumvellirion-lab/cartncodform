@@ -1,5 +1,5 @@
 // What each automatic message is called, the same on every screen as on the Automation page
-// (backend/utils/automationEvents.js has the same names).
+// (backend/utils/automationEvents.js and orderUpdates.js have the same names).
 export const MESSAGE_NAMES = {
   cart_abandon: 'Cart left behind',
   checkout_abandon: 'Checkout left behind',
@@ -13,4 +13,7 @@ export const MESSAGE_NAMES = {
   email_capture: 'No email yet',
   cod_to_prepaid: 'Ordered with COD',
   winback: 'Away for 60 days',
+  order_shipped: 'Shipped',
+  order_arriving: 'Out for delivery',
+  order_delivered: 'Delivered',
 };

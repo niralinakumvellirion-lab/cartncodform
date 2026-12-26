@@ -32,6 +32,11 @@ api_version = "2026-10"
   topics = ["orders/cancelled"]
   uri = "https://api.shopireachboost.com/api/webhooks/order-cancelled"
 
+  # Shipped, out for delivery and delivered messages (phase 185).
+  [[webhooks.subscriptions]]
+  topics = ["orders/updated"]
+  uri = "https://api.shopireachboost.com/api/webhooks/order-updated"
+
   [[webhooks.subscriptions]]
   topics = ["app/uninstalled"]
   uri = "https://api.shopireachboost.com/api/webhooks/app-uninstalled"

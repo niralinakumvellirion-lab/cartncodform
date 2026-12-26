@@ -6,6 +6,7 @@ const ScheduledJob = require('../models/ScheduledJob');
 const Profile = require('../models/Profile');
 const AttributedEvent = require('../models/AttributedEvent');
 const { EVENTS } = require('../utils/automationEvents');
+const { UPDATES } = require('../utils/orderUpdates');
 
 // Furthest-event priority for WhatsApp outcome chips (higher index = better outcome).
 const WA_EVENT_PRIORITY = ['revisit', 'add_to_cart', 'checkout_start', 'purchase'];
@@ -18,7 +19,7 @@ const WA_OUTCOME_CHIP = {
 
 // Human-readable labels for signalType / purpose values.
 const SIGNAL_LABELS = {
-  ...Object.fromEntries(EVENTS.map((e) => [e.key, e.label])), // the names on the Automation page
+  ...Object.fromEntries([...EVENTS, ...UPDATES].map((e) => [e.key, e.label])), // the names on the Automation page
   welcome: 'Welcome',
   festival: 'Campaign',
   manual: 'Manual send',

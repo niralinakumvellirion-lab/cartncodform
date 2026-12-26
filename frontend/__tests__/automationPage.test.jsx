@@ -7,7 +7,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
 import AutomationScreen, { sizeOf } from '../app/admin/automation/AutomationScreen';
-import { chartOf, fill, laterText, quietChoices, samplesFor, sumOf, tabsOf, timeChoices, withoutWhatsApp } from '../app/admin/automation/model';
+import { chartOf, fill, laterText, quietChoices, samplesFor, sells, sumOf, tabsOf, timeChoices, withoutWhatsApp } from '../app/admin/automation/model';
 import { MESSAGE_NAMES } from '../app/admin/components/messageNames';
 
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }), useSearchParams: () => new URLSearchParams(window.location.search), usePathname: () => '/admin/automation' }));
@@ -274,6 +274,9 @@ describe('words and sums', () => {
     expect(chartOf(data, [{ id: 'a' }], 'platform', 'whatsapp')).toMatchObject({ count: true, values: [3, 0], month: 'Dec' });
     expect(chartOf(data, [{ id: 'a' }], 'event', 'cart')).toMatchObject({ count: false, values: [0, 10], bars: [0, 88] });
     expect(withoutWhatsApp(MESSAGES()).map((m) => m.id)).not.toContain('order_placed');
+    // News about an order: how many went out, never "₹0".
+    expect(sells({ id: 'order_shipped' }, ['push'])).toBe(false);
+    expect(sells({ id: 'browse_abandon' }, ['push'])).toBe(true);
     expect(tabsOf('platform', false).map((t) => t.id)).toEqual(['push', 'email']);
   });
 
@@ -281,6 +284,9 @@ describe('words and sums', () => {
     const src = fs.readFileSync(path.join(__dirname, '../../backend/utils/automationEvents.js'), 'utf8');
     const server = Object.fromEntries([...src.matchAll(/key: '(\w+)', label: (["'])(.*?)\2,/g)].map((x) => [x[1], x[3].replace("'", '’')]));
     expect(Object.keys(server)).toHaveLength(12);
+    const news = fs.readFileSync(path.join(__dirname, '../../backend/utils/orderUpdates.js'), 'utf8'); // phase 185
+    [...news.matchAll(/key: '(\w+)'.*?label: '(.*?)'/g)].forEach((x) => { server[x[1]] = x[2]; });
+    expect(Object.keys(server)).toHaveLength(15);
     expect(MESSAGE_NAMES).toEqual(server);
   });
 });

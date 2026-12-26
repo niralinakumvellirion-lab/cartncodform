@@ -65,6 +65,7 @@ describe('a new store', () => {
     expect(p.limits).toEqual({ perDay: 2, quiet: { start: 22, end: 8 }, orderUpdates: 'always' });
     expect(p.messages.map((m) => m.id)).toEqual([
       'browse_abandon', 'high_intent', 'price_hesitation', 'email_capture', 'cart_abandon', 'checkout_abandon', 'order_placed',
+      'order_shipped', 'order_arriving', 'order_delivered',
       'cod_to_prepaid', 'post_purchase_d3', 'price_drop', 'back_in_stock', 'lapsing', 'winback',
     ]);
     const cart = p.messages.find((m) => m.id === 'cart_abandon');

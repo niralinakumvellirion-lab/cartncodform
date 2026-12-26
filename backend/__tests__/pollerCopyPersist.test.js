@@ -115,7 +115,7 @@ function brainPushJob(over = {}) {
     profileId: 'profile001',
     signalType: 'cart_abandon',
     channel: 'push',
-    cartToken: null,
+    cartToken: 'cart_1',
     customerId: null,
     status: 'pending',
     runAt: new Date(Date.now() - 60_000), // 1 min ago

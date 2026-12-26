@@ -50,6 +50,9 @@ const WhatsAppAccountSchema = new mongoose.Schema({
   messages: {
     orderConfirmation: { type: Boolean, default: false },
     abandonedCart: { type: Boolean, default: false },
+    orderShipped: { type: Boolean, default: false }, // phase 185
+    orderArriving: { type: Boolean, default: false },
+    orderDelivered: { type: Boolean, default: false },
     backInStock: { type: Boolean, default: false },
   },
   connectedAt: { type: Date, default: null },

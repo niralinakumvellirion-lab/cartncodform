@@ -407,4 +407,29 @@ async function sendPushToTokens(shopDomain, tokens, { title, body, url, imageUrl
   }
 }
 
-module.exports = { sendPushToStore, sendPushToCustomers, sendPushToTokens, buildClickUrl, buildCustomerSubscriptionQuery };
+/**
+ * Phase 185 — a notification for ONE customer when the message carries no cart token: by the profile's own cart, else
+ * to their own devices, newest first, until one takes it. sendPushToCustomers without a cart token is for everyone,
+ * so a personal message must never go there. Same answer shape as sendPushToCustomers.
+ */
+async function sendPushToProfile(shopDomain, profileId, { title, body, url, imageUrl } = {}) {
+  const Profile = require('../models/Profile');
+  const shop = String(shopDomain || '').trim().toLowerCase();
+  const profile = profileId
+    ? await Profile.findOne({ _id: profileId, shopDomain: shop }).select('identifiers.pushTokens identifiers.cartTokens').lean()
+    : null;
+  const ids = (profile && profile.identifiers) || {};
+  const cartToken = (ids.cartTokens || []).filter(Boolean).slice(-1)[0];
+  if (cartToken) return sendPushToCustomers(shop, title, body, url, imageUrl, false, cartToken, false);
+  const tokens = [...new Set((ids.pushTokens || []).filter(Boolean))].reverse();
+  let error = null;
+  for (const token of tokens) {
+    const r = await sendPushToTokens(shop, [token], { title, body, url, imageUrl });
+    if (r.success && r.sent) return { success: true, sent: 1, tokensFound: tokens.length };
+    error = r.error || null;
+  }
+  if (error) return { success: false, error, sent: 0, tokensFound: tokens.length };
+  return { success: true, sent: 0, tokensFound: tokens.length, noDevice: true };
+}
+
+module.exports = { sendPushToStore, sendPushToCustomers, sendPushToTokens, sendPushToProfile, buildClickUrl, buildCustomerSubscriptionQuery };

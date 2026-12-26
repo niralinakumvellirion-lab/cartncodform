@@ -1,18 +1,24 @@
 'use strict';
 
+const { isOrderUpdate } = require('./orderUpdates');
+
 /**
  * Phase 184 — which ways (push, email) an automatic message may use. `config` is the shop's SignalConfig row for
  * it; none saved = every way is on. WhatsApp has its own switches (WhatsAppAccount.messages).
+ * Phase 185: shipping emails start off, because Shopify already emails those itself.
  */
 const WAYS = ['push', 'email'];
 
-function waysOn(config) {
+/** The ways that are off until the seller switches them on. */
+const offAtFirst = (type) => (isOrderUpdate(type) ? ['email'] : []);
+
+function waysOn(config, type) {
   if (config && config.enabled === false) return [];
-  const off = (config && config.offChannels) || [];
+  const off = config ? config.offChannels || [] : offAtFirst(type);
   return WAYS.filter((w) => !off.includes(w));
 }
 
-const isWayOn = (config, way) => waysOn(config).includes(way);
+const isWayOn = (config, way, type) => waysOn(config, type).includes(way);
 
 /** The SignalConfig $set that makes exactly these ways on. */
 function waysPatch(ways) {
@@ -22,4 +28,4 @@ function waysPatch(ways) {
     : { enabled: false, offChannels: [] };
 }
 
-module.exports = { WAYS, waysOn, isWayOn, waysPatch };
+module.exports = { WAYS, waysOn, isWayOn, waysPatch, offAtFirst };

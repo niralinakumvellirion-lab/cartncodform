@@ -26,7 +26,8 @@ const WhatsAppMessage = require('../models/WhatsAppMessage');
 const priceDrop = require('../utils/priceDrop');
 const restock = require('../utils/restock');
 const { EVENTS, toRows, MIN_MINUTES, MAX_MINUTES } = require('../utils/automationEvents');
-const { waysOn, waysPatch } = require('../utils/signalChannels');
+const { waysOn, waysPatch, offAtFirst } = require('../utils/signalChannels');
+const { UPDATES, KEYS: SHIPPING } = require('../utils/orderUpdates');
 const { widgetSeenAt } = require('../utils/widgetSeen');
 const { resolveQuietWindow } = require('../utils/timezone');
 const { storeLook } = require('../utils/emailSender');
@@ -50,6 +51,9 @@ const MESSAGES = [
   { id: 'cart_abandon', group: 'cart', says: 'a customer fills a cart but doesn’t order', ways: BOTH, cart: true },
   { id: 'checkout_abandon', group: 'cart', says: 'a customer reaches checkout and leaves', ways: BOTH, cart: true, whatsapp: 'abandonedCart' },
   { id: 'order_placed', group: 'done', name: 'Order placed', says: 'a customer places an order', ways: [], whatsapp: 'orderConfirmation' },
+  { id: 'order_shipped', group: 'done', says: 'you ship an order', ways: BOTH, whatsapp: 'orderShipped' },
+  { id: 'order_arriving', group: 'done', says: 'the courier takes it out for delivery', ways: BOTH, whatsapp: 'orderArriving' },
+  { id: 'order_delivered', group: 'done', says: 'the courier delivers the order', ways: BOTH, whatsapp: 'orderDelivered' },
   { id: 'cod_to_prepaid', group: 'done', says: 'a customer orders with cash on delivery', ways: BOTH },
   { id: 'post_purchase_d3', group: 'done', says: '3 days have passed since an order', ways: BOTH },
   { id: 'price_drop', group: 'back', says: 'a product they asked about gets cheaper', ways: BOTH, alert: 'price_drop' },
@@ -58,7 +62,7 @@ const MESSAGES = [
   { id: 'winback', group: 'back', says: 'a buyer hasn’t visited for 60 days', ways: BOTH },
 ];
 const BY_ID = Object.fromEntries(MESSAGES.map((m) => [m.id, m]));
-const EVENT = Object.fromEntries(EVENTS.map((e) => [e.key, e]));
+const EVENT = Object.fromEntries([...EVENTS, ...UPDATES].map((e) => [e.key, e]));
 
 // Price drop and Back in stock: sent to shoppers who pressed "Notify me", with settings on their own pages.
 const ALERTS = {
@@ -73,7 +77,7 @@ const ALERTS = {
 };
 const ALERT_TEXT = { push: ['pushTitle', 'pushBody'], email: ['emailSubject', 'emailBody'] };
 
-const WA_KIND = { order_confirmation: 'order_placed', abandoned_cart: 'checkout_abandon' };
+const WA_KIND = { order_confirmation: 'order_placed', abandoned_cart: 'checkout_abandon', ...Object.fromEntries(SHIPPING.map((k) => [k, k])) };
 const MAX = { push: { title: 65, body: 160 }, email: { title: 90, body: 1200 } };
 const LIMIT_MAX = 10;
 
@@ -103,6 +107,9 @@ function alertView(m, doc, signalOn, store) {
   return { ways, setup };
 }
 
+// Phase 185: our own words were refused, or filed as an ad (seven times the price, so they don't go out).
+const stopped = (t, m) => SHIPPING.includes(m.id) && (['REJECTED', 'DISABLED'].includes(t.status) || (t.status === 'APPROVED' && t.category === 'MARKETING'));
+
 function whatsappView(m, account, custom, templates, linked) {
   const c = custom[m.whatsapp];
   const t = templates[m.whatsapp] || {};
@@ -123,7 +130,8 @@ function whatsappView(m, account, custom, templates, linked) {
     latest: waiting && ['PENDING', 'IN_APPEAL', 'REJECTED', 'CREATE_FAILED'].includes(waiting.status) ? waiting.text : null,
     // Meta has to approve the words before they go out: the first ones, and every change after that.
     checking: !!(waiting && ['PENDING', 'IN_APPEAL'].includes(waiting.status)),
-    refused: waiting && ['REJECTED', 'CREATE_FAILED'].includes(waiting.status) ? waiting.reason || 'Meta did not approve these words.' : null,
+    refused: waiting && ['REJECTED', 'CREATE_FAILED'].includes(waiting.status) ? waiting.reason || 'Meta did not approve these words.'
+      : on && !c.sending && stopped(t, m) ? 'Meta did not approve this message. Write it in your own words to send it again.' : null,
     waiting: on && !c.sending && ['PENDING', 'IN_APPEAL', 'NOT_CREATED'].includes(t.status),
   };
 }
@@ -161,7 +169,7 @@ async function messagesOf(storeDoc, only = null) {
     if (m.alert) {
       ({ ways, setup } = alertView(m, alertDocs[m.alert], signalOn, storeDoc));
     } else if (m.ways.length) {
-      const on = signalOn ? waysOn(configOf[m.id]) : [];
+      const on = signalOn ? waysOn(configOf[m.id], m.id) : [];
       ways = Object.fromEntries(m.ways.map((w) => [w, wayOf(on.includes(w), wordsNow(m.id, w), { mine: !!auto.ownWords(configOf[m.id], w) })]));
     }
     if (m.whatsapp) ways = { whatsapp: whatsappView(m, account, custom, templates, linked), ...ways };
@@ -341,7 +349,7 @@ async function saveSignal(store, m, { ways, timing, words: w }) {
     const [cfg, config] = await Promise.all([
       AutomationConfig.findOne({ shopDomain: shop }).select(`enabledSignals.${m.id}`).lean(), auto.configOf(shop, m.id),
     ]);
-    const now = cfg?.enabledSignals?.[m.id] === false ? [] : waysOn(config);
+    const now = cfg?.enabledSignals?.[m.id] === false ? [] : waysOn(config, m.id);
     const next = m.ways.filter((x) => (x in ways ? ways[x] : now.includes(x)));
     Object.assign(signalSet, waysPatch(next));
     cfgSet[`enabledSignals.${m.id}`] = next.length > 0;
@@ -355,9 +363,11 @@ async function saveSignal(store, m, { ways, timing, words: w }) {
     await AutomationConfig.updateOne({ shopDomain: shop }, { $set: cfgSet, $setOnInsert: { shopDomain: shop } }, { upsert: true, runValidators: true });
   }
   if (Object.keys(signalSet).length) {
+    // A first row for new words only: the ways that start off stay off (phase 185).
+    const start = 'offChannels' in signalSet ? {} : { offChannels: offAtFirst(m.id) };
     await SignalConfig.updateOne(
       { shopDomain: shop, signalType: m.id },
-      { $set: { ...signalSet, updatedAt: new Date() }, $setOnInsert: { shopDomain: shop, signalType: m.id } },
+      { $set: { ...signalSet, updatedAt: new Date() }, $setOnInsert: { shopDomain: shop, signalType: m.id, ...start } },
       { upsert: true, runValidators: true }
     );
   }

@@ -109,6 +109,12 @@ export default function PrivacyPage() {
               received via Shopify webhooks when a shopper places an order.
             </li>
             <li>
+              <strong>Orders on their way</strong> — after an order is shipped, the shopper&apos;s first
+              name, their WhatsApp number if they agreed to messages, what they ordered, and the
+              delivery status from Shopify, to tell them when it is shipped, out for delivery, and
+              delivered. The name, number, and order details are removed once the order has arrived.
+            </li>
+            <li>
               <strong>Browsing and cart activity</strong> — page views, product views, cart events,
               checkout steps, and the ad or link that first brought the shopper to the store, recorded
               to determine the best time and content for messages.
@@ -408,6 +414,9 @@ export default function PrivacyPage() {
               <strong>180 days:</strong> stock and price alert requests.
             </li>
             <li>
+              <strong>60 days:</strong> records of orders on their way.
+            </li>
+            <li>
               <strong>14 days:</strong> WhatsApp messages waiting to be sent.
             </li>
             <li>
@@ -444,7 +453,8 @@ export default function PrivacyPage() {
               notification subscriptions, push click records, attribution events, shopper profile
               (including push token, email, phone, birthday, size, and order history), Signal records
               linked to the profile, saved delivery details, one-time phone codes, stock and price
-              alerts, product reviews and purchase records, and WhatsApp message records.
+              alerts, product reviews and purchase records, records of orders on their way, and WhatsApp
+              message records.
             </li>
             <li>
               <strong>Anonymised (not deleted):</strong> scheduled notification records (merchant

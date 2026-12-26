@@ -29,7 +29,7 @@ const discountRouter = require('./routes/discounts');
 const ScheduledJob = require('./models/ScheduledJob');
 const FestivalQueue = require('./models/FestivalQueue');
 const Store = require('./models/Store');
-const { sendPushToCustomers, buildClickUrl } = require('./utils/pushNotification');
+const { sendPushToCustomers, sendPushToProfile, buildClickUrl } = require('./utils/pushNotification');
 const { sendAbandonedCartEmail, sendMarketingEmail } = require('./utils/email');
 const { fallbackCopy, isCartSignal, plainEmailHtml } = require('./utils/signalCopy');
 const { resolveJobEmail } = require('./services/jobEmail');
@@ -42,6 +42,7 @@ const { generateCopy } = require('./services/aiService');
 const auto = require('./services/automaticMessages');
 const { isWayOn } = require('./utils/signalChannels');
 const { KEYS: AUTOMATIC } = require('./utils/automationEvents');
+const { isOrderUpdate } = require('./utils/orderUpdates');
 const { checkUnopenedThreshold, updateDeliveredRate } = require('./services/pushHygiene');
 const { computeWeights } = require('./services/weightsService');
 const { isQuietNow } = require('./utils/timezone');
@@ -273,9 +274,13 @@ async function recordProfileMessage(job) {
 /** Phase 158 — an automatic email that is not about a cart. Same result shape as sendAbandonedCartEmail. */
 async function sendPlainSignalEmail(to, subject, body, job) {
   const cart = isCartSignal(job.signalType);
-  const url = `https://${job.shopDomain}/${cart ? 'cart' : ''}?ccf_src=email&ccf_job=${job._id}`;
+  const news = isOrderUpdate(job.signalType) && job.payload && job.payload.url; // phase 185: the order's tracking page
+  const page = news || `https://${job.shopDomain}/${cart ? 'cart' : ''}`;
+  const url = `${page}${page.includes('?') ? '&' : '?'}ccf_src=email&ccf_job=${job._id}`;
+  const label = news ? 'Track your order' : cart ? 'Open your cart' : undefined;
   const r = await sendMarketingEmail(
-    to, subject || fallbackCopy(job.signalType, 'email').subject, plainEmailHtml(body, url, cart ? 'Open your cart' : undefined), job.shopDomain, job.profileId || null
+    to, subject || fallbackCopy(job.signalType, 'email').subject, plainEmailHtml(body, url, label), job.shopDomain, job.profileId || null,
+    ...(news ? [{ about: 'order' }] : [])
   );
   return r && r.success ? { success: true } : { success: false, error: 'Email is not set up' };
 }
@@ -300,16 +305,19 @@ async function sendSignalEmail(job, { customer, hasCart }, words) {
  * emailed in the last 24 hours. Runs whether or not the push arrived (an old device must not cost the email too).
  */
 async function alsoByEmail(job, store, jobStore) {
-  if (!job.profileId || !AUTOMATIC.includes(job.signalType)) return;
-  if (!isWayOn(await auto.configOf(job.shopDomain, job.signalType), 'email')) return;
+  const news = isOrderUpdate(job.signalType); // phase 185
+  if (!job.profileId || !(news || AUTOMATIC.includes(job.signalType))) return;
+  if (!isWayOn(await auto.configOf(job.shopDomain, job.signalType), 'email', job.signalType)) return;
   if (store && await isAtLimit(store, 'emails')) return;
   const to = await resolveJobEmail(job);
   if (to.skip) return;
   const { shopDomain, profileId, signalType, cartToken, customerId } = job;
-  const profile = await Profile.findById(profileId).select('messages').lean();
-  const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
-  if (((profile && profile.messages) || []).some((m) => m.channel === 'email' && m.sentAt && new Date(m.sentAt) > dayAgo)) return;
-  if (await auto.overLimit({ shopDomain, store, profileId, cartToken, customerId })) return;
+  if (!news) {
+    const profile = await Profile.findById(profileId).select('messages').lean();
+    const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    if (((profile && profile.messages) || []).some((m) => m.channel === 'email' && m.sentAt && new Date(m.sentAt) > dayAgo && !isOrderUpdate(m.type))) return;
+  }
+  if ((!news || auto.capsOf(store).countOrderUpdates) && await auto.overLimit({ shopDomain, store, profileId, cartToken, customerId })) return;
 
   const words = await auto.wordsFor(jobStore, signalType, 'email');
   // Its own row first: the link in the email carries this id, so a sale counts for the email and not the push.
@@ -318,7 +326,7 @@ async function alsoByEmail(job, store, jobStore) {
     channel: 'email', status: 'sent', sentAt: new Date(), runAt: new Date(),
     payload: { subject: words.subject, body: words.body }, origin: 'automated',
   });
-  const mail = { _id: row._id, shopDomain, profileId, signalType, channel: 'email' };
+  const mail = { _id: row._id, shopDomain, profileId, signalType, channel: 'email', payload: news ? job.payload : undefined };
   const sent = await sendSignalEmail(mail, to, words).catch((err) => ({ success: false, error: err.message }));
   if (!sent.success) {
     await ScheduledJob.findByIdAndUpdate(row._id, { status: 'failed', error: sent.error || 'Email send failed' });
@@ -627,16 +635,12 @@ async function processScheduledJobs() {
               }
             }
           }
-          const result = await sendPushToCustomers(
-            job.shopDomain,
-            payload.title || 'You left something behind!',
-            payload.body || 'Come back and check it out.',
-            clickUrl,
-            pushImageUrl,
-            false,
-            job.cartToken || null,
-            false
-          );
+          const pushTitle = payload.title || 'You left something behind!';
+          const pushBody = payload.body || 'Come back and check it out.';
+          // Phase 185: without a cart token, only to this customer's own devices (it used to reach every subscriber).
+          const result = job.cartToken
+            ? await sendPushToCustomers(job.shopDomain, pushTitle, pushBody, clickUrl, pushImageUrl, false, job.cartToken, false)
+            : await sendPushToProfile(job.shopDomain, job.profileId, { title: pushTitle, body: pushBody, url: clickUrl, imageUrl: pushImageUrl });
 
           if (result.noDevice) {
             // Phase 158: no device left to send to. Push is now off for this shopper, so it does not fail again.
@@ -1218,6 +1222,12 @@ async function runPollerTick() {
     await require('./services/priceDrop').processPriceDrops();
   } catch (err) {
     console.error('[price-drop] poller tick error:', err.message);
+  }
+  try {
+    // Phase 185: orders on their way: tell customers they were shipped, are out for delivery or have arrived.
+    await require('./services/shippingUpdates').processShipments();
+  } catch (err) {
+    console.error('[shipping] poller tick error:', err.message);
   }
   try {
     // WhatsApp order confirmations and cart reminders (phase W3) from the seller's own number.

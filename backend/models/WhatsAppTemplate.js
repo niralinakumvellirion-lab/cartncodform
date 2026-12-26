@@ -11,7 +11,8 @@ const WhatsAppTemplateSchema = new mongoose.Schema({
   // order_confirmation_library: W8, Meta Template Library version (only while utils/whatsappTemplates LIBRARY has one).
   key: {
     type: String,
-    enum: ['order_confirmation', 'order_confirmation_image', 'abandoned_cart', 'abandoned_cart_image', 'order_confirmation_library', 'cod_otp'],
+    enum: ['order_confirmation', 'order_confirmation_image', 'abandoned_cart', 'abandoned_cart_image', 'order_confirmation_library', 'cod_otp',
+      'order_shipped', 'order_arriving', 'order_delivered'], // phase 185
     required: true,
   },
   name: { type: String, required: true },

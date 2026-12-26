@@ -30,6 +30,9 @@
  * (utils/orderLink). It goes out once Meta approved it as a utility message; until then v1 does. Sellers who had
  * the message on before get v2 from the poller (addMissingPhotoTemplates).
  *
+ * Phase 185: Shipped, Out for delivery and Delivered go through the same queue (queueOrderUpdate). They have one
+ * template each, with a photo; one Meta files as marketing is not sent.
+ *
  * Never logs phone numbers, names, links or tokens.
  */
 
@@ -182,7 +185,7 @@ async function ensureTemplate(shopDomain, key) {
   const row = await ensureOne(lower(shopDomain), def);
   // W7 photo version, W8 library version (only while configured, and not needed once ours is approved: phase 177).
   const libraryKey = row && row.status === 'APPROVED' ? null : def.libraryKey;
-  for (const extra of [def.imageKey, libraryKey].map((k) => k && T.defFor(k)).filter(Boolean)) {
+  for (const extra of [def.imageKey, libraryKey].filter((k) => k !== def.key).map((k) => k && T.defFor(k)).filter(Boolean)) {
     try {
       await ensureOne(lower(shopDomain), extra);
     } catch (err) {
@@ -387,6 +390,7 @@ async function testTemplate(shopDomain) {
   const rich = await richTest(shop, rows);
   if (rich) return rich;
   for (const def of Object.values(T.TEMPLATES)) {
+    if (def.fields) continue; // a shipping message (phase 185) says something that hasn't happened
     const libDef = def.libraryKey ? T.defFor(def.libraryKey) : null;
     const own = rows.find((r) => r.key === def.key);
     const row = own || (libDef && rows.find((r) => r.key === libDef.key));
@@ -427,7 +431,7 @@ async function readyFor(shopDomain, kind) {
     custom.activeCustom(shopDomain, kind),
   ]);
   const approved = (key) => rows.find((r) => r.key === key && r.status === 'APPROVED') || null;
-  const template = approved(kind);
+  const template = def.fields ? null : approved(kind); // phase 185: a shipping message has only its photo version
   const imageTemplate = (def.imageKey && rows.find((r) => r.key === def.imageKey && usable(r, T.defFor(def.imageKey)))) || null;
   const libraryRow = libDef ? approved(libDef.key) : null;
   if (!template && !imageTemplate && !libraryRow && !mine) return null;
@@ -505,6 +509,29 @@ async function queueOrderConfirmation(shopDomain, order) {
   } catch (err) {
     if (err && err.code === 11000) return { queued: false, reason: 'already_queued' };
     console.error(`[whatsapp-auto] queue order confirmation failed: ${err.message}`);
+    return { queued: false, reason: 'error' };
+  }
+}
+
+/**
+ * Phase 185: tell the customer their order was shipped, is out for delivery or has arrived (services/shippingUpdates
+ * decides when). Never throws. -> { queued, reason }
+ */
+async function queueOrderUpdate(shopDomain, kind, { orderId, phone, values, productId }) {
+  try {
+    const shop = lower(shopDomain);
+    if (!(await readyFor(shop, kind))) return { queued: false, reason: 'not_ready' };
+    if (!phone || !(await hasConsent(shop, phone))) return { queued: false, reason: 'no_consent' };
+    const now = new Date();
+    const res = await WhatsAppOutbox.updateOne(
+      { shopDomain: shop, kind, refId: String(orderId) },
+      { $setOnInsert: { phone, values, productId: productId || null, sendAfter: now, status: 'queued', attempts: 0, createdAt: now, updatedAt: now } },
+      { upsert: true }
+    );
+    return { queued: res.upsertedCount === 1, reason: res.upsertedCount === 1 ? null : 'already_queued' };
+  } catch (err) {
+    if (err && err.code === 11000) return { queued: false, reason: 'already_queued' };
+    console.error(`[whatsapp-auto] queue ${kind} failed: ${err.message}`);
     return { queued: false, reason: 'error' };
   }
 }
@@ -643,7 +670,7 @@ async function photoTemplate(row, ready, deps) {
   const linkCode = def.buttons ? linkCodeOf(row) : null;
   if (def.buttons && !linkCode) return null;
   const components = def.fields
-    ? T.namedComponents(def.fields, row.values, { image, linkCode })
+    ? T.namedComponents(def.fields, row.values, { image, linkCode, buttons: def.buttons })
     : T.sendComponents(row.vars, { image });
   return components ? { name: ready.imageTemplate.name, language: ready.imageTemplate.language, components } : null;
 }
@@ -657,7 +684,7 @@ async function customTemplate(row, mine, deps) {
   if (mine.header !== 'none' && !image) return null;
   const linkCode = mine.buttons ? linkCodeOf(row) : null;
   if (mine.buttons && !linkCode) return null;
-  const components = T.namedComponents(mine.fields, row.values, { image, linkCode });
+  const components = T.namedComponents(mine.fields, row.values, { image, linkCode, buttons: T.buttonsOf(row.kind) });
   return components ? { name: mine.name, language: mine.language, components } : null;
 }
 
@@ -813,6 +840,7 @@ module.exports = {
   templateSummary,
   testTemplate,
   queueOrderConfirmation,
+  queueOrderUpdate,
   queueAbandonedCart,
   cancelCartReminders,
   processWhatsAppOutbox,
@@ -820,4 +848,6 @@ module.exports = {
   _internals: { readyFor, consentedPhone, imageTemplateDue, TRANSIENT_CODES },
   // W8: for services/whatsappCustom (loaded lazily there).
   _shared: { connectedAccount, tokenOf, markTokenInvalid, plainReason, exampleBytes },
+  /** Phase 185: the number of this order's customer that agreed to WhatsApp messages, or null. */
+  shopperPhone: (shop, order) => consentedPhone(lower(shop), phonesOf(order), countryOf(order)),
 };

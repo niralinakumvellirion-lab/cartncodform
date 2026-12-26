@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Phase W8: the seller's own version of an automatic WhatsApp message (order confirmation, cart reminder).
+ * Phase W8: the seller's own version of an automatic WhatsApp message (order messages, cart reminder).
  *
  * Submitting creates a new template in the seller's WABA at once (`srb_<message>_c<rev>`) and Meta reviews it.
  * The ready-made message (or the seller's last approved version) keeps sending until Meta approves the new one;
@@ -30,7 +30,6 @@ const POLL_EVERY_MS = 10 * 60 * 1000;
 const POLL_SHOPS = 20;
 const IN_REVIEW = ['PENDING', 'IN_APPEAL'];
 const OFFER_MAX_BYTES = 5 * 1024 * 1024; // Meta's image limit
-const CATEGORY = { order_confirmation: 'UTILITY', abandoned_cart: 'MARKETING' };
 // The settings API speaks in switch names (orderConfirmation), the queue in template keys (order_confirmation).
 const MESSAGE_OF_SETTING = Object.fromEntries(
   Object.values(T.TEMPLATES).filter((t) => T.CUSTOM_FIELDS[t.key]).map((t) => [t.setting, t.key])
@@ -84,9 +83,9 @@ async function fetchOfferImage(url) {
   return { bytes, type };
 }
 
-// Phase 182: the order message keeps its Track order and View product buttons in the seller's own words.
+// Phase 182: an order message keeps its buttons (Track order, View product) in the seller's own words.
 function hasButtons(message) {
-  return message === 'order_confirmation';
+  return T.buttonsOf(message).length > 0;
 }
 
 function view(row) {
@@ -112,7 +111,7 @@ async function customSummary(shopDomain) {
       examples: Object.fromEntries(T.CUSTOM_FIELDS[message].map((k) => [T.FIELDS[k].label, T.FIELDS[k].example])), // preview
       readyMade: T.readyMadeText(message),
       readyMadeHeader: hasButtons(message) ? 'product' : 'none', // where a first edit starts
-      buttons: hasButtons(message) ? T.ORDER_BUTTONS.map((b) => b.text) : [], // phase 182, for the preview
+      buttons: T.buttonsOf(message).map((b) => b.text), // phase 182, for the preview
       sending: active ? view(active) : null,
       latest: latest && latest !== active ? { ...view(latest), status: latest.status, reason: latest.reason || null } : null,
     };
@@ -163,7 +162,7 @@ async function submitCustom(shopDomain, setting, input, overrides = {}) {
       rev,
       name: `srb_${message}_c${rev}`,
       language: 'en',
-      category: CATEGORY[message],
+      category: T.TEMPLATES[message].category,
       text: parsed.text,
       fields: parsed.fields,
       header,

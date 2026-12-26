@@ -190,6 +190,7 @@ test('templateSummary gives every automatic message a status', async () => {
   expect(await auto.templateSummary(SHOP)).toEqual({
     orderConfirmation: { status: 'APPROVED', reason: null, category: 'UTILITY' },
     abandonedCart: { status: 'NOT_CREATED', reason: null, category: 'MARKETING' },
+    ...Object.fromEntries(['orderShipped', 'orderArriving', 'orderDelivered'].map((k) => [k, { status: 'NOT_CREATED', reason: null, category: 'UTILITY' }])),
   });
 });
 

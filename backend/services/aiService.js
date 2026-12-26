@@ -6,6 +6,7 @@ const { buildCacheKey } = CopyCache;
 // AI-written copy is a Growth/Pro feature (utils/plans.js). Other plans get the built-in templates.
 const { aiCopyAllowed } = require('../utils/planUsage');
 const { fallbackCopy, isCartSignal, MEANING, PUSH, EMAIL } = require('../utils/signalCopy');
+const { isOrderUpdate } = require('../utils/orderUpdates');
 
 /**
  * Layer 4 — AI. Narrow, cached use of the Anthropic API for:
@@ -99,6 +100,7 @@ async function peekCopies(store, pairs) {
   const keys = pairs.map((p) => buildCacheKey(shopDomain, p.signalType, null, p.channel, hash));
   const hits = await CopyCache.find({ cacheKey: { $in: keys } }).lean();
   return pairs.map((p, i) => {
+    if (isOrderUpdate(p.signalType)) return builtIn(p); // phase 185: never the AI's words
     const hit = hits.find((h) => h.cacheKey === keys[i]);
     if (hit) return factualOr({ title: hit.title || '', body: hit.body || '', subject: hit.subject || '' }, builtIn(p), p.signalType);
     return hasKey() ? null : builtIn(p);
@@ -114,8 +116,9 @@ async function generateCopy(store, signalType, product, channel) {
   const voice = (store && store.voice) || {};
   const productId = product && product.productId ? String(product.productId) : null;
 
-  // 0. plan without AI copy -> built-in template (cached AI copy is not reused either)
-  if (!(await aiCopyAllowed(shopDomain))) {
+  // 0. news about an order (phase 185) or a plan without AI copy -> built-in template (cached AI copy is not
+  // reused either)
+  if (isOrderUpdate(signalType) || !(await aiCopyAllowed(shopDomain))) {
     return { ...fallback };
   }
 
