@@ -47,7 +47,7 @@ test('COD button preview and save', async () => {
     design: expect.objectContaining({ codButton: expect.objectContaining({ label: 'Buy with COD' }) }),
   })));
   expect(await screen.findByRole('status')).toHaveTextContent('Saved');
-  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
 });
 
 test('a bad colour blocks Save; a failed save says so', async () => {

@@ -8,8 +8,8 @@ import { addProductBlockUrl } from '../../../lib/themeEditor';
 import SizeFinderPreview, { ADVISOR_TEXT_DEFAULTS, ADVISOR_TEXT_MAX, ADVISOR_OPTION_DEFAULTS } from './SizeFinderPreview';
 import StoreTypePicker, { StoreTypeCard, NotNeededCard, TypeIcon } from './StoreTypePicker';
 import TryOnPictures from './TryOnPictures';
-import { Button, Empty, Field, Icon, Loading, Note, Option, Page, Section, Seg, Side, Switch } from '../look';
-import { AddToPage, Colour, Line, OnPage, OnStore, SaveFoot, States, WidgetStyle } from './widgetParts';
+import { Button, Empty, Field, Icon, Loading, Note, Option, Page, SaveBar, Section, Seg, Side, Switch } from '../look';
+import { AddToPage, Colour, Line, OnPage, OnStore, States, WidgetStyle } from './widgetParts';
 
 const CM_PER_IN = 2.54;
 const CLOTHING_CAPTION = '3 quick questions · takes 20 seconds';
@@ -548,7 +548,10 @@ export default function SizeFinderScreen({ shop }) {
   const live = isOn && !showPicker;
   const on = live && !!settings.enabled;
   const noChart = ownCount + lehengaCount === 0;
-  const note = !on ? null : (
+  // On top: the last step in the theme. In the sheet: what only the open tab is about (phase 193).
+  const note = on && !editKind && !noChart && !seenAt && themeHref
+    ? <AddToPage href={themeHref} what="the Find my size button" where="Put it under the size picker" quiet={dirty} /> : null;
+  const tabNote = !on ? null : (
     <>
       {editKind && tab !== 'chart' ? (
         <div role="status" aria-label="Editing other products">
@@ -556,7 +559,7 @@ export default function SizeFinderScreen({ shop }) {
         </div>
       ) : noChart ? (
         <Note icon="stock" action={tab === 'chart' ? null : <Button small onClick={() => openTab('chart')}>Add sizes</Button>}><b>Add your size chart.</b> Shoppers see the button once it has sizes.</Note>
-      ) : !seenAt && themeHref ? <AddToPage href={themeHref} what="the Find my size button" where="Put it under the size picker" quiet={dirty} /> : null}
+      ) : null}
     </>
   );
 
@@ -611,6 +614,7 @@ export default function SizeFinderScreen({ shop }) {
     >
       <WidgetStyle />
       <InlineStyle css={CSS} />
+      {tabNote}
       {showPicker ? (
         <StoreTypePicker
           catalog={meta.storeTypes}
@@ -625,7 +629,7 @@ export default function SizeFinderScreen({ shop }) {
             : <Empty title="Find my size is off">Shoppers answer a few quick questions and get the right size from your chart, so fewer orders come back.</Empty>}
         </>
       )}
-      {storeType !== '' && !choosing ? <SaveFoot dirty={dirty} saving={saving} error={error} onSave={() => save()} onDiscard={discard} /> : null}
+      {storeType !== '' && !choosing ? <SaveBar dirty={dirty} saving={saving} error={error} onSave={() => save()} onDiscard={discard} /> : null}
     </Page>
   );
 }

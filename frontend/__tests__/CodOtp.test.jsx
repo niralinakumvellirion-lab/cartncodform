@@ -374,13 +374,13 @@ describe('extra SMS (phase 179)', () => {
     const over = await screen.findByRole('switch', { name: 'Keep sending after 500 · about ₹0.60 each on your Shopify bill' });
     expect(screen.queryByLabelText('Monthly limit in rupees')).toBeNull();
     fireEvent.click(over);
-    expect(screen.getByText('Unsaved changes.')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Monthly limit in rupees'), { target: { value: '600' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/cod-otp/${SHOP}`, 'PUT', { enabled: true, mode: 'all', above: 500, overOn: true, overLimit: 600 }));
     expect(await screen.findByText('Saved.')).toBeInTheDocument();
     expect(screen.getByTestId('otp-over')).toHaveTextContent('70 SMS, ₹42 so far');
-    expect(screen.queryByText('Unsaved changes.')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
   });
 
   it('the COD page opens the tab with the extra SMS left', async () => {

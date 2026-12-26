@@ -6,7 +6,7 @@ import QuietHoursWarning, { formatLocalDateTimeInput } from '../components/Quiet
 import { ImageUploadPair } from '../components/ImageUploadPair';
 import { ProductPicker } from '../components/ProductPicker';
 import MultiDateScheduler from '../components/MultiDateScheduler';
-import { Button, Field, Foot, MessagePhone, Note, Option, Places, Section, Side } from '../look';
+import { Button, Field, MessagePhone, Note, Option, Places, SaveBar, Section, Side, leaveFirst } from '../look';
 import { dayOf, shortDay, timeOf, zoneNote } from './dates';
 import { DesktopNotification, EmailSeen, SEGMENT_OPTS, WAYS } from './parts';
 
@@ -25,17 +25,24 @@ export function canSave(d, counts) {
   return !!d.body && d.body.length <= 300;
 }
 
-/** d: the message being written. x: { set, save, cancel, saving, error, templates, counts, pushCount, manageHref, retryTemplates } */
+/** What a planned notification can be changed in, as it is saved now. */
+export const fieldsOf = (item) => ({
+  title: item.title || '', body: item.body || '', mobileImageUrl: item.mobileImageUrl || '', desktopImageUrl: item.desktopImageUrl || '',
+  scheduledAt: item.scheduledAt || '', targetType: item.targetType || 'home', productId: item.productId || '', productHandle: item.productHandle || '', productTitle: item.productTitle || '',
+});
+
+/** d: the message being written. x: { set, save, cancel (close it), saving, error, templates, counts, pushCount, manageHref, retryTemplates } */
 export function WriteForm({ d, day, x }) {
   const { set } = x;
   const photo = (key, name) => (dataUri) => {
     if (dataUri && dataUri.length > TOO_BIG) set({ photoError: `The ${name} photo is over 1 MB. Please pick a smaller one.` });
     else set({ photoError: '', [key]: dataUri });
   };
+  const typed = ['title', 'body', 'subject', 'templateId', 'mobileImageUrl', 'desktopImageUrl'].some((k) => d[k]);
   const time = <Field label={d.channel === 'whatsapp' ? 'Remind me at' : 'Time'}><input type="time" className="lo-i qu-ti" value={d.time} onChange={(e) => set({ time: e.target.value })} /></Field>;
   return (
     <div className="qu-fm">
-      <Section title={`${d.channel === 'whatsapp' ? 'WhatsApp message' : WAYS[d.channel].name} for ${shortDay(day)}`}>
+      <Section title={`${d.channel === 'whatsapp' ? 'WhatsApp message' : WAYS[d.channel].name} for ${shortDay(day)}`} back={{ label: 'your messages', onClick: () => leaveFirst(x.cancel) }}>
         <div className="qu-fs">
           {d.channel === 'push' ? (
             <>
@@ -74,11 +81,7 @@ export function WriteForm({ d, day, x }) {
           ) : null}
         </div>
       </Section>
-      <Foot stick>
-        <Button kind="l" onClick={x.cancel}>Cancel</Button>
-        {x.error ? <p className="lo-er" role="alert">{x.error}</p> : null}
-        <Button onClick={x.save} disabled={!canSave(d, x.counts) || x.saving}>{x.saving ? 'Saving' : 'Save as draft'}</Button>
-      </Foot>
+      <SaveBar dirty={typed} saving={x.saving} disabled={!canSave(d, x.counts)} error={x.error} onSave={x.save} onDiscard={x.cancel} />
     </div>
   );
 }
@@ -96,15 +99,16 @@ export function WriteSide({ d, place, onPlace, store }) {
   );
 }
 
-/** e: the notification as changed so far, e.item: as it was saved. x: { shop, set, save, cancel, saving, settings, siblings, remove, removing, asking } */
+/** e: the notification as changed so far, e.item: as it was saved. x: { shop, set, save, cancel (close it), discard, saving, settings, siblings, remove, removing, asking } */
 export function EditForm({ e, x }) {
   const { set, settings } = x;
   const { item } = e;
   const tz = settings.timezone;
+  const dirty = e.moreDates !== null || Object.entries(fieldsOf(item)).some(([k, v]) => e[k] !== v);
   const noDates = e.moreDates !== null && e.moreDates.length === 0;
   return (
     <div className="qu-fm">
-      <Section title={`${item.festival || 'Notification'}, ${shortDay(dayOf(item.scheduledAt, tz))}`}>
+      <Section title={`${item.festival || 'Notification'}, ${shortDay(dayOf(item.scheduledAt, tz))}`} back={{ label: 'your messages', onClick: () => leaveFirst(x.cancel) }}>
         <div className="qu-fs">
           <Field label="Title"><input type="text" className="lo-i" value={e.title} onChange={(ev) => set({ title: ev.target.value })} /></Field>
           <Field label="Message"><textarea className="lo-i" rows={4} value={e.body} onChange={(ev) => set({ body: ev.target.value })} /></Field>
@@ -131,14 +135,11 @@ export function EditForm({ e, x }) {
               </ul>
             </div>
           ) : null}
-          <MultiDateScheduler key={item._id} firstDate="" onDatesChange={x.setMoreDates} />
+          <MultiDateScheduler key={`${item._id} ${e.n}`} firstDate="" onDatesChange={x.setMoreDates} />
           {item.groupId ? <Option type="checkbox" checked={e.applyToGroup} hint="Dates that already went out stay as they were." onChange={(ev) => set({ applyToGroup: ev.target.checked })}>Change the title, message and photo on all its dates</Option> : null}
         </div>
       </Section>
-      <Foot stick>
-        <Button kind="l" onClick={x.cancel} disabled={x.saving}>Cancel</Button>
-        <Button onClick={x.save} disabled={x.saving || noDates}>{x.saving ? 'Saving' : 'Save'}</Button>
-      </Foot>
+      <SaveBar dirty={dirty} saving={x.saving} disabled={noDates} onSave={x.save} onDiscard={x.discard} />
     </div>
   );
 }

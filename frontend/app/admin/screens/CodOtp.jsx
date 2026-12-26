@@ -5,9 +5,9 @@ import { apiGet, apiSend } from '../../../lib/api';
 import { useStoreProduct } from '../../../lib/storeProduct';
 import { useCurrency, currencySymbol } from '../components/money';
 import InlineStyle from '../../components/InlineStyle';
-import { Button, Foot, Loading, Note, Option, Page, Section, Side, Switch } from '../look';
+import { Button, Foot, Loading, Note, Option, Page, SaveBar, Section, Side, Switch, TabSwitch } from '../look';
 import { FormPreview } from './CodFormDesign';
-import { CodStyle, Off, OnOff, PlanNote, SaveFoot, TITLE, useFormDesign } from './CodParts';
+import { CodStyle, Off, PlanNote, TITLE, useFormDesign } from './CodParts';
 import { copyText } from './OrderTracking';
 
 /**
@@ -137,6 +137,12 @@ export default function CodOtp({ shop, frame = {}, onSaved = null }) {
     }
   }
 
+  function discard() {
+    setForm(settingsOf(data));
+    setError('');
+    setSaved(false);
+  }
+
   /** Phase 179: the seller paid for the pack; we check the payment and add the SMS. */
   async function paid() {
     setSaving(true);
@@ -154,8 +160,8 @@ export default function CodOtp({ shop, frame = {}, onSaved = null }) {
 
   if (!data || !form) {
     return (
-      <Page title={TITLE} {...frame} side={<Side />} note={error ? <Note bad>{error}</Note> : null}>
-        <CodStyle />{error ? null : <Loading label="Loading the OTP settings" />}
+      <Page title={TITLE} {...frame} side={<Side />}>
+        <CodStyle />{error ? <Note bad>{error}</Note> : <Loading label="Loading the OTP settings" />}
       </Page>
     );
   }
@@ -179,8 +185,8 @@ export default function CodOtp({ shop, frame = {}, onSaved = null }) {
 
   if (!data.allowed) {
     return (
-      <Page title={TITLE} {...frame} note={<PlanNote name="Phone OTP" data={data} />} side={<Side><Preview way="sms" shop={shop} /></Side>}>
-        <CodStyle /><InlineStyle css={CSS} />{off}
+      <Page title={TITLE} {...frame} side={<Side><Preview way="sms" shop={shop} /></Side>}>
+        <CodStyle /><InlineStyle css={CSS} /><PlanNote name="Phone OTP" data={data} />{off}
       </Page>
     );
   }
@@ -200,18 +206,16 @@ export default function CodOtp({ shop, frame = {}, onSaved = null }) {
     <Page
       title={TITLE}
       {...frame}
-      right={(
-        <OnOff status={!enabledNow || on ? '' : waiting ? 'Waiting for Meta' : paused ? 'Paused' : 'Not live yet'}
-          on={form.enabled} disabled={saving} onChange={(v) => save({ ...form, enabled: v })}
-          name={showSms ? 'Ask shoppers to verify their phone with an OTP' : 'Ask for a WhatsApp code before COD orders'}>Ask for a phone OTP</OnOff>
-      )}
-      note={!wa.connected && !viaSms ? (
-        <Note icon="wa" action={<Button small href="/admin/whatsapp">Connect WhatsApp</Button>}>WhatsApp is not connected.</Note>
-      ) : null}
       side={<Side><Preview shop={shop} way={!form.enabled ? '' : inbound ? 'whatsapp_in' : viaSms || (smsUsedUp && !wa.connected) ? 'sms' : 'whatsapp'} /></Side>}
     >
       <CodStyle />
       <InlineStyle css={CSS} />
+      {!wa.connected && !viaSms ? (
+        <Note icon="wa" action={<Button small href="/admin/whatsapp">Connect WhatsApp</Button>}>WhatsApp is not connected.</Note>
+      ) : null}
+      <TabSwitch status={!enabledNow || on ? '' : waiting ? 'Waiting for Meta' : paused ? 'Paused' : 'Not live yet'}
+        on={form.enabled} disabled={saving} onChange={(v) => save({ ...form, enabled: v })}
+        name={showSms ? 'Ask shoppers to verify their phone with an OTP' : 'Ask for a WhatsApp code before COD orders'}>Ask for a phone OTP</TabSwitch>
       {form.enabled ? (
         <Section title="When to ask">
           <div role="radiogroup" aria-label="When to ask for the OTP" className="cf-ops is-col">
@@ -323,7 +327,7 @@ export default function CodOtp({ shop, frame = {}, onSaved = null }) {
           {error ? <p role="alert" className="lo-er">{error}</p> : null}
           <Button onClick={paid} disabled={saving}>{saving ? 'Sending…' : `I have paid ${inr(buying.amount)}`}</Button>
         </Foot>
-      ) : <SaveFoot error={error} saved={saved} dirty={dirty} saving={saving} onSave={() => save()} />}
+      ) : <SaveBar error={error} saved={saved} dirty={dirty} saving={saving} onSave={() => save()} onDiscard={discard} />}
     </Page>
   );
 }

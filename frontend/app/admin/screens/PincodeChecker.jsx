@@ -14,8 +14,8 @@ import { apiGet, apiSend } from '../../../lib/api';
 import { useStoreProduct } from '../../../lib/storeProduct';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
 import { useMoney } from '../components/money';
-import { Button, Empty, Icon as LookIcon, Loading, Note, Page, Section, Side, Switch } from '../look';
-import { AddToPage, Line, OnStore, SaveFoot, ShopPage, WidgetStyle, useStoreFace } from './widgetParts';
+import { Button, Empty, Icon as LookIcon, Loading, Note, Page, SaveBar, Section, Side, Switch } from '../look';
+import { AddToPage, Line, OnStore, ShopPage, WidgetStyle, useStoreFace } from './widgetParts';
 
 const WEEK = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
 const NEW_AREA = { places: [], days: 5, cod: true, deliver: true };
@@ -426,7 +426,7 @@ export default function PincodeCheckerScreen({ shop }) {
           {blockUrl && !justOn ? <Section><Line name="On your product page"><Button kind="l" small href={blockUrl} external>Add to product page</Button></Line></Section> : null}
         </>
       ) : <Empty title="Pincode checker is off">Shoppers type their pincode on the product page and see the delivery date, and whether they can pay cash on delivery.</Empty>}
-      <SaveFoot dirty={dirty} saving={saving} error={error} onSave={() => save()} onDiscard={discard} />
+      <SaveBar dirty={dirty} saving={saving} error={error} onSave={() => save()} onDiscard={discard} />
     </Page>
   );
 }

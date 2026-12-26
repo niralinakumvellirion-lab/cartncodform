@@ -84,7 +84,7 @@ describe('switches (phase 69)', () => {
     for (const rel of SWITCH_FILES) {
       const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
       // Since phase 191 most pages use the shared switch, which is green in look/styles.js (checked below).
-      if (!/\b(Switch|OnStore|OnOff)\b[^;]*from '((\.\.\/)+look|\.\/widgetParts|\.\/CodParts)'/.test(src)) expect(src).toContain("'#29845A'");
+      if (!/\b(Switch|TabSwitch|OnStore)\b[^;]*from '((\.\.\/)+look|\.\/widgetParts|\.\/CodParts)'/.test(src)) expect(src).toContain("'#29845A'");
       expect(src).not.toMatch(OLD_ON);
     }
     expect(fs.readFileSync(path.join(ROOT, 'automation/styles.js'), 'utf8')).toContain('.au-sw.on{background:#29845A}');

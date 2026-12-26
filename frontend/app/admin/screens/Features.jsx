@@ -178,8 +178,8 @@ export default function Features({ shop, search = '' }) {
 }
 
 const CSS = `
-.ft-q{display:flex;align-items:center;gap:9px;width:300px;height:38px;padding:0 16px 0 14px;border-radius:99px;background:#fff;color:#78716C;box-shadow:0 0 0 1px rgba(28,25,23,.1)}.ft-q:focus-within{box-shadow:0 0 0 2px var(--ac)}.ft-q svg{display:block;width:16px;height:16px}
-.ft-q input{flex:1;min-width:0;border:0;outline:0!important;background:none;color:#0B0B12;font-size:14px}.ft-q input::placeholder{color:#78716C}.ft-on{color:#57534E;font-weight:500;white-space:nowrap}
+.ft-q{display:flex;align-items:center;gap:9px;width:300px;height:38px;padding:0 16px 0 14px;border-radius:99px;background:#fff;color:#6B6560;box-shadow:0 0 0 1px rgba(28,25,23,.1)}.ft-q:focus-within{box-shadow:0 0 0 2px var(--ac)}.ft-q svg{display:block;width:16px;height:16px}
+.ft-q input{flex:1;min-width:0;border:0;outline:0!important;background:none;color:#0B0B12;font-size:14px}.ft-q input::placeholder{color:#6B6560}.ft-on{color:#57534E;font-weight:500;white-space:nowrap}
 .lo-sq>svg{width:17px;height:17px}.lo [data-id] mark{border-radius:3px;background:#FFEF9D;color:inherit}.lo-hd b{font-weight:550;color:#0B0B12}
 .ft-try{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:6px}.ft-try .lo-ch{line-height:32px;padding:0 14px}
 .lo-dk .ccf-ft{width:100%}.ccf-ft .ft-stg{position:relative;overflow:hidden;aspect-ratio:360/220;border-radius:16px;background:linear-gradient(180deg,#FAFAF9,#F1F0ED);box-shadow:0 0 0 1px rgba(255,255,255,.16),0 40px 80px -20px rgba(0,0,0,.75)}

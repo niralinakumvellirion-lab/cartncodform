@@ -351,17 +351,17 @@ describe('every change shows in the preview before saving', () => {
     expect(colour()).toBe('#16A34A');
   });
 
-  it('"Unsaved changes" shows after an edit and goes after saving', async () => {
+  it('Save and Discard show after an edit and go after saving', async () => {
     apiGet.mockResolvedValue(reply());
     apiSend.mockResolvedValue(reply({ settings: { ...SETTINGS, value: 8 } }));
     render(<PrepaidOffer shop={SHOP} />);
     await screen.findByRole('switch');
-    expect(screen.queryByText(/Unsaved changes/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Discount (%)'), { target: { value: '8' } });
-    expect(screen.getByText(/Unsaved changes/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Saved.')).toBeInTheDocument();
-    expect(screen.queryByText(/Unsaved changes/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull();
   });
 
   it('helpers: changes compare numbers typed as text; the saving explained for each case', () => {

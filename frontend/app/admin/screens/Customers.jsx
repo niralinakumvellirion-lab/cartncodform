@@ -503,7 +503,7 @@ const CSS = `
 .cu-bar .lo-hd{border-bottom:1px solid #EFEDE9;height:36px;margin-bottom:4px}
 .cu{display:grid;column-gap:16px;grid-template-columns:32px minmax(0,1fr) 112px 104px 126px 108px 52px 88px}.cu>*{min-width:0}.cu .is-r{text-align:right}.cu-1{grid-column:span 2}
 .cu .cu-b,.cu .cu-p{display:none}.cu-x{color:#57534E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cu-av{border-radius:50%;font-weight:600}.cu .is-an{color:#57534E}
+.cu-av{border-radius:50%;font-weight:600;color:color-mix(in srgb,var(--c) 68%,#000)}.cu .is-an{color:#57534E}
 .cu-re{display:flex;gap:4px;margin-left:-6px}.cu-rc{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:9px;color:var(--c)}.cu-rc .lo-ic{width:17px;height:17px}.cu-rc.is-off{color:#D3D0CB}
 button.cu-rc{position:relative;z-index:1;background:color-mix(in srgb,var(--c) 11%,#fff)}button.cu-rc:hover{background:color-mix(in srgb,var(--c) 20%,#fff)}
 .cu-more{padding:14px 12px 6px;font-size:13.5px;color:#6B6560}

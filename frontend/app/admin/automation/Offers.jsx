@@ -7,7 +7,7 @@ import {
 } from './offerModel';
 import { Chart, Choice, Fields, Icon, Phone, Switch } from './parts';
 
-// Every piece gets the same `x`: { of (useOffers), page, messages, nums, product, money, size, phone, isNew, linked, connect, link, guard, ask }.
+// Every piece gets the same `x`: { of (useOffers), page, messages, nums, product, money, size, phone, isNew, linked, connect, link, guard, ask, barred }.
 
 /** The store's offers, then what its own orders suggest. */
 export function OfferList({ x }) {
@@ -190,22 +190,23 @@ export const OfferFields = ({ x }) => {
   return <Fields m={{ id: 'offer' }} way={of.place} draft={of.draft} fields={FIELDS(of.make.now, of.step)} onChange={of.setDraft} />;
 };
 
-/** Back and Start offer (or Save), or Cancel and Save while words change, or the question before leaving. */
+/** Back and Start offer, or Cancel and Done while words change, or the question before leaving. A running offer is saved in
+ *  Shopify's bar (phase 193), so only Back stands here. */
 export function OfferFoot({ x, cls }) {
-  const { of, guard, ask } = x;
+  const { of, guard, ask, barred } = x;
   if (ask) return <div className={`${cls} is-q`}>{ask}</div>;
   if (of.draft) {
     return (
       <div className={cls}>
         <button type="button" className="bt is-l" onClick={() => of.setDraft(null)}>Cancel</button>
-        <button type="button" className="bt" disabled={!of.wordsChanged || !of.draft.title.trim() || !of.draft.body.trim()} onClick={of.keepWords}>Save</button>
+        <button type="button" className="bt" disabled={!of.wordsReady} onClick={of.keepWords}>Done</button>
       </div>
     );
   }
   return (
     <div className={cls}>
       <button type="button" className="bt is-l" onClick={guard(of.reset)}>Back</button>
-      <button type="button" className="bt" disabled={of.busy || (!!of.make.id && of.unchanged)} onClick={of.save}>{of.make.id ? 'Save' : 'Start offer'}</button>
+      {barred ? null : <button type="button" className="bt" disabled={of.busy || (!!of.make.id && of.unchanged)} onClick={of.save}>{of.make.id ? 'Save' : 'Start offer'}</button>}
     </div>
   );
 }

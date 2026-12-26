@@ -10,10 +10,10 @@ import InlineStyle from '../../components/InlineStyle';
 import { PHONE_CSS } from '../automation/styles';
 import { useQuietHoursSettings, formatLocalDateTimeInput } from '../components/QuietHoursWarning';
 import { textFor } from '../components/FestivalMessagePicker';
-import { Button, Icon, Loading, MessagePhone, Note, Page, Pick, Side, Window } from '../look';
+import { Button, Icon, Loading, MessagePhone, Note, Page, Pick, Side, Window, leaveFirst } from '../look';
 import { DayList, MonthGrid } from './Calendar';
 import { AutomaticList, JobSeen, useAutomatic } from './Automatic';
-import { EditForm, WriteForm, WriteSide } from './MessageForm';
+import { EditForm, WriteForm, WriteSide, fieldsOf } from './MessageForm';
 import { MessageRow, Seen, WAYS, nameOf, wayOf } from './parts';
 import { addDaysStr, byDay, dateOf, dayOf, farOff, longDay, nextFestival, shortDay, timeOf } from './dates';
 import { FESTIVAL_CALENDAR_FALLBACK } from './festivalCalendar';
@@ -238,7 +238,7 @@ export default function QueueScreen({ shop }) {
 
   /* ---- changing a planned notification ---- */
 
-  const [edit, setEdit] = useState(null); // { item, in: the tab it was opened in, …the fields }
+  const [edit, setEdit] = useState(null); // { item, in: the tab it was opened in, n: goes up when it starts again, …the fields }
   const [editSaving, setEditSaving] = useState(false);
   const [asking, setAsking] = useState(null);
   const [removing, setRemoving] = useState(null);
@@ -246,12 +246,11 @@ export default function QueueScreen({ shop }) {
   function openEdit(item) {
     say(null);
     setAsking(null);
-    setEdit({
-      item, in: tab, title: item.title || '', body: item.body || '', mobileImageUrl: item.mobileImageUrl || '', desktopImageUrl: item.desktopImageUrl || '',
-      scheduledAt: item.scheduledAt || '', targetType: item.targetType || 'home', productId: item.productId || '', productHandle: item.productHandle || '', productTitle: item.productTitle || '',
+    setEdit((e) => ({
+      item, in: tab, n: e ? e.n + 1 : 0, ...fieldsOf(item),
       applyToGroup: false, // only this date, unless the seller asks for all of them
       moreDates: null, // new dates to add: null while that is off, else a list (an empty one can't be saved)
-    });
+    }));
   }
 
   // Every date of the same campaign.
@@ -357,7 +356,7 @@ export default function QueueScreen({ shop }) {
   const escapes = tab === 'calendar' && !edit && !resend && (writing || !!chosenDay);
   useEffect(() => {
     if (!escapes) return undefined;
-    const onKey = (e) => { if (e.key !== 'Escape') return; if (writing) setWriting(false); else goTo(null); };
+    const onKey = (e) => { if (e.key !== 'Escape') return; if (writing) leaveFirst(() => setWriting(false)); else goTo(null); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [escapes, writing]);
@@ -399,7 +398,7 @@ export default function QueueScreen({ shop }) {
   }
 
   const counted = (name, n) => (n ? `${name} (${n.toLocaleString('en-IN')})` : name);
-  const right = formOpen ? null : tab === 'planned' ? (
+  const show = tab === 'planned' ? (
     <Pick label="Show" value={plan} onChange={setPlan} list={[['scheduled', 'Not sent yet'], ['sent', counted('Sent', items.filter((i) => i.status === 'sent').length)], ['all', counted('All', items.length)]]} />
   ) : tab === 'automatic' ? (
     <>
@@ -472,29 +471,29 @@ export default function QueueScreen({ shop }) {
     if (edit && edit.in === tab) {
       const set = (more) => setEdit((e) => (e ? { ...e, ...more } : e));
       return (
-        <EditForm e={edit} x={{ shop, settings, siblings, asking, removing, set, setMoreDates: (moreDates) => set({ moreDates }), remove: removeSibling, save: saveEdit, saving: editSaving, cancel: () => setEdit(null) }} />
+        <EditForm e={edit} x={{ shop, settings, siblings, asking, removing, set, setMoreDates: (moreDates) => set({ moreDates }), remove: removeSibling, save: saveEdit, saving: editSaving, cancel: () => setEdit(null), discard: () => openEdit(edit.item) }} />
       );
     }
     if (inForm) {
       return (
-        <WriteForm d={draft} day={day} x={{ set: (more) => setDraft((d) => ({ ...d, ...more })), save, saving, error: saveError, cancel: () => setWriting(false), templates, counts, pushCount, manageHref: MANAGE_TEMPLATES, retryTemplates: readTemplates }} />
+        <WriteForm d={draft} day={day} x={{ set: (more) => setDraft((d) => ({ ...d, ...more })), save, saving, error: saveError, cancel: () => { setWriting(false); setDraft(BLANK); }, templates, counts, pushCount, manageHref: MANAGE_TEMPLATES, retryTemplates: readTemplates }} />
       );
     }
-    if (tab === 'planned') return planList();
-    if (tab === 'automatic') return <AutomaticList a={{ ...auto, see: () => setSeen(<JobSeen job={jobNow} store={store} />) }} now={jobNow} phone={phone} />;
+    if (tab === 'planned') return <><div className="qu-sh">{show}</div>{planList()}</>;
+    if (tab === 'automatic') return <><div className="qu-sh">{show}</div><AutomaticList a={{ ...auto, see: () => setSeen(<JobSeen job={jobNow} store={store} />) }} now={jobNow} phone={phone} /></>;
     return calendar();
   }
 
   return (
     <Page
-      title="Queue" right={right}
+      title="Queue"
       note={note ? <Note bad={note.bad} onClose={() => say(null)}>{note.text}</Note> : null}
       tabs={[
         { id: 'calendar', name: 'Calendar', icon: 'days', tone: 'offer' },
         { id: 'planned', name: 'Planned by you', icon: 'clock', tone: 'look', count: loading ? null : waiting.length },
         { id: 'automatic', name: 'Automatic', icon: 'again', tone: 'done', count: auto.counts.pending || null },
       ]}
-      tab={tab} onTab={(t) => { setTab(t); say(null); }} side={sideOf()}
+      tab={tab} onTab={(t) => leaveFirst(() => setTab(t))} side={sideOf()}
     >
       <InlineStyle css={(seen ? PHONE_CSS : '') + QUEUE_CSS} />
       <div className="qu" ref={sheet}>{work()}</div>

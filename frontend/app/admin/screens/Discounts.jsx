@@ -6,7 +6,7 @@ import { useState, useEffect } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import Offers from './Offers';
 import PriceEditor from './PriceEditor';
-import { Button, Empty, Field, Foot, Icon, Loading, Note, Page, Places, Seg, Side, Switch } from '../look';
+import { Button, Empty, Field, Icon, Loading, Note, Page, Places, SaveBar, Seg, Side, Switch, TabSwitch, leaveFirst } from '../look';
 import { Colours, Fold, Group, Hex, Num, PARTS_CSS, Shop, Tone, Words } from './discountParts';
 import { useMoney } from '../components/money';
 import { resolvePostOrderColors } from '../lib/postOrderColors';
@@ -516,21 +516,6 @@ const PO_BG_PRESETS = [
 const named = (list) => list.map((hex) => ({ name: '', hex }));
 const LOW = 'Low contrast: the button text is hard to read on this colour.';
 
-/** Discard and Save under a tab, only while there is something to save. */
-function SaveBar({ dirty, saving, success, error, onSave, onDiscard }) {
-  if (!dirty && !error && !success && !saving) return null;
-  const open = dirty || saving;
-  return (
-    <div data-testid="disc-savebar" className="ds-fo" role={open ? 'region' : 'status'} aria-label={open ? 'Unsaved changes' : undefined}>
-      <Foot stick>
-        {open ? <Button kind="l" onClick={onDiscard} disabled={saving}>Discard</Button> : null}
-        <p className={error ? 'lo-er' : ''} role={error ? 'alert' : undefined}>{error || (open ? '' : 'Saved')}</p>
-        {open ? <Button onClick={onSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button> : null}
-      </Foot>
-    </div>
-  );
-}
-
 export default function Discounts({ shop }) {
   const fmt = useMoney();
   const wa = useWhatsAppStatus(shop); // for the WhatsApp number help: what is really sent
@@ -692,7 +677,8 @@ export default function Discounts({ shop }) {
     setError('');
   }
 
-  function changeTab(next) {
+  const changeTab = (next) => leaveFirst(() => showTab(next));
+  function showTab(next) {
     setTab(next);
     setSuccess(false);
     if (typeof window !== 'undefined' && window.history && window.history.replaceState) {
@@ -838,16 +824,14 @@ export default function Discounts({ shop }) {
     <>
       {css}
       {settings && (loading || !baseCfg && error) ? (
-        <Page {...frame} note={error ? <Note bad>{error}</Note> : null}>{loading ? <Loading label="Loading your discounts" /> : <Empty title="Your discounts did not load" />}</Page>
+        <Page {...frame}>{loading ? <Loading label="Loading your discounts" /> : <><Note bad>{error}</Note><Empty title="Your discounts did not load" /></>}</Page>
       ) : settings ? (
         <Page
           {...frame}
-          right={tab === 'popup'
-            ? <span className="lo-on" id="pop-offer-title">Give a discount<Switch on={popOn} label="Give a discount in the popup" data-testid="pop-switch" disabled={saving} onChange={togglePopOffer} /></span>
-            : <span className="lo-on" id="bd-collect-title">Send a birthday gift<Switch on={bdCollectOn} label="Send a birthday gift" data-testid="bd-collect-switch" disabled={saving} onChange={toggleBdCollect} /></span>}
           side={<Side auto>{tab === 'popup' ? popupSeen : birthdaySeen[bdShown]()}</Side>}
         >
           <div className="ds-p" role="tabpanel" id="disc-panel-popup" aria-label="Popup offer" hidden={tab !== 'popup'}>
+            <TabSwitch on={popOn} name="Give a discount in the popup" data-testid="pop-switch" disabled={saving} onChange={togglePopOffer}>Give a discount</TabSwitch>
             {popOn ? (
               <ul className="ds-l" data-testid="pop-ways">
                 {DISCOUNT_ITEMS.map((item) => {
@@ -928,10 +912,11 @@ export default function Discounts({ shop }) {
                 </div>
               </Fold>
             </ul>
-            <SaveBar dirty={dirtyPopup} saving={saving} success={success && savedTab === 'popup'} error={savedTab === 'popup' ? error : ''} onSave={() => saveTab('popup')} onDiscard={() => discardTab('popup')} />
+            <SaveBar data-testid="disc-savebar" dirty={dirtyPopup} saving={saving} saved={success && savedTab === 'popup'} error={savedTab === 'popup' ? error : ''} onSave={() => saveTab('popup')} onDiscard={() => discardTab('popup')} />
           </div>
 
           <div className="ds-p" role="tabpanel" id="disc-panel-birthday" aria-label="Birthday gift" hidden={tab !== 'birthday'}>
+            <TabSwitch on={bdCollectOn} data-testid="bd-collect-switch" disabled={saving} onChange={toggleBdCollect}>Send a birthday gift</TabSwitch>
             {bdCollectOn ? (<>
               <ul className="ds-l">
                 <Fold id="gift" data-testid="bd-gift-card" icon="gift" tone="offer" name="The gift" value={`${giftPct}% off, ${days(giftLead)} before`} open={bdRow} onOpen={setBdRow}>
@@ -999,7 +984,7 @@ export default function Discounts({ shop }) {
             </>) : (
               <Empty title="Birthday gift is off">Turn it on to ask shoppers for their birthday and send each one a discount code a few days before.</Empty>
             )}
-            <SaveBar dirty={dirtyBirthday} saving={saving} success={success && savedTab === 'birthday'} error={savedTab === 'birthday' ? error : ''} onSave={() => saveTab('birthday')} onDiscard={() => discardTab('birthday')} />
+            <SaveBar data-testid="disc-savebar" dirty={dirtyBirthday} saving={saving} saved={success && savedTab === 'birthday'} error={savedTab === 'birthday' ? error : ''} onSave={() => saveTab('birthday')} onDiscard={() => discardTab('birthday')} />
           </div>
         </Page>
       ) : null}

@@ -9,8 +9,8 @@ import { seenLabel } from '../components/CodButtonSetup';
 import { useCurrency, useMoney } from '../components/money';
 import { Phone } from '../automation/parts';
 import InlineStyle from '../../components/InlineStyle';
-import { Button, Empty, Field, Icon, Loading, Note, Numbers, Page, Section, Seg, Side, Switch } from '../look';
-import { AddToPage, Colour, HEX, Line, OnPage, OnStore, SaveFoot, WidgetStyle, useBigScreen, useStoreFace } from './widgetParts';
+import { Button, Empty, Field, Icon, Loading, Note, Numbers, Page, SaveBar, Section, Seg, Side, Switch, leaveFirst } from '../look';
+import { AddToPage, Colour, HEX, Line, OnPage, OnStore, WidgetStyle, useBigScreen, useStoreFace } from './widgetParts';
 import BackInStockPreview, { alertWords, sampleOf, RESTOCK_TEXT_DEFAULTS, RESTOCK_TEXT_MAX, PRICE_TEXT_DEFAULTS, PRICE_TEXT_MAX, EMAIL_DELAYS, whatsappPercent } from './BackInStockPreview';
 
 /** Corner value 0–24 (24 = round); the default is 8. */
@@ -172,7 +172,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
     apiSend(`${K.api}/${shop}/whatsapp/${id}/sent`, 'POST', {}).catch(() => {});
   }
   function openCustomer(profileId) {
-    router.push(`/admin/customers/${encodeURIComponent(profileId)}?shop=${encodeURIComponent(shop)}`);
+    leaveFirst(() => router.push(`/admin/customers/${encodeURIComponent(profileId)}?shop=${encodeURIComponent(shop)}`));
   }
 
   // Unsaved changes: the settings differ from what was last loaded or saved.
@@ -361,7 +361,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
       <InlineStyle css={CSS} />
       {!enabled ? (asked ? list : <Empty title={`${K.title} is off`}>{K.off}</Empty>)
         : tab === 'button' ? button : tab === 'alerts' ? alerts : list}
-      <SaveFoot dirty={dirty} saving={saving} error={error} onSave={() => save()} onDiscard={discard} />
+      <SaveBar dirty={dirty} saving={saving} error={error} onSave={() => save()} onDiscard={discard} />
     </Page>
   );
 }

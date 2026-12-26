@@ -9,8 +9,8 @@ import PrepaidButtonDesign, { Radios } from './PrepaidButtonDesign';
 import InlineStyle from '../../components/InlineStyle';
 import CORE from '../../../lib/prepaidButton';
 import { useCurrency, currencySymbol, money as shopMoney } from '../components/money';
-import { Loading, Note, Numbers, Page, Section, Side } from '../look';
-import { Amount, CodStyle, OnOff, SaveFoot, TITLE, Try } from './CodParts';
+import { Loading, Note, Numbers, Page, SaveBar, Section, Side, TabSwitch } from '../look';
+import { Amount, CodStyle, TITLE, Try } from './CodParts';
 
 const ACCENT = '#4F46E5'; // the button colour of a store that never picked one
 const SAMPLE_PRICE = 999;
@@ -130,10 +130,17 @@ export default function PrepaidOffer({ shop, initialData = null, frame = {}, onS
     }
   }
 
+  function discard() {
+    setForm(data.settings);
+    keepColours(data.settings);
+    setError('');
+    setSaved(false);
+  }
+
   if (!data || !form) {
     return (
-      <Page title={TITLE} {...frame} side={<Side />} note={error ? <Note bad>{error}</Note> : null}>
-        <CodStyle />{error ? null : <Loading label="Loading the prepaid offer" />}
+      <Page title={TITLE} {...frame} side={<Side />}>
+        <CodStyle />{error ? <Note bad>{error}</Note> : <Loading label="Loading the prepaid offer" />}
       </Page>
     );
   }
@@ -152,10 +159,6 @@ export default function PrepaidOffer({ shop, initialData = null, frame = {}, onS
     <Page
       title={TITLE}
       {...frame}
-      right={(
-        <OnOff on={form.enabled} disabled={saving} onChange={(v) => save({ ...form, enabled: v })}
-          name="Show the offer on the COD form">Show on COD form</OnOff>
-      )}
       side={(
         <Side auto role="complementary" aria-label="Preview" data-testid="preview-sticky">
           <Try label="Order amount" name="Sample order amount" sign={sym} value={sample} onChange={setSample} />
@@ -166,6 +169,8 @@ export default function PrepaidOffer({ shop, initialData = null, frame = {}, onS
     >
       <CodStyle />
       <InlineStyle css={CSS} />
+      <TabSwitch on={form.enabled} disabled={saving} onChange={(v) => save({ ...form, enabled: v })}
+        name="Show the offer on the COD form">Show on COD form</TabSwitch>
       <Section title="This month">
         <Numbers items={[
           { name: 'Chose to pay online', value: st.offersTaken || 0 },
@@ -197,7 +202,7 @@ export default function PrepaidOffer({ shop, initialData = null, frame = {}, onS
 
       <PrepaidButtonDesign form={form} shown={shown} set={change} />
 
-      <SaveFoot error={error} saved={saved} dirty={dirty} saving={saving} onSave={() => save()} />
+      <SaveBar error={error} saved={saved} dirty={dirty} saving={saving} onSave={() => save()} onDiscard={discard} />
     </Page>
   );
 }

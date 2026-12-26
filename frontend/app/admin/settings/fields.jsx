@@ -244,7 +244,7 @@ export function TimezoneCombobox({ value, onChange }) {
 }
 
 export const FIELD_CSS = `
-.st-un{display:contents}.lo-foot .st-er{margin:0 auto 0 8px;font-weight:500;color:#B42318;overflow-wrap:anywhere}
+.lo-foot p.lo-er{overflow-wrap:anywhere}
 .st-ln{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:54px;padding:6px 0;font-weight:550;color:#1C1917}.st-ln>div{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0;font-weight:400}
 .st-li{padding:4px 12px}.st-li>.st-ln+.st-ln{border-top:1px solid #EFEDE9}.st-ln .lo-i{width:300px}.st-ln b{font-weight:550;color:#0B0B12}
 .st-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.st-w{grid-column:1/-1}.st-g+.st-sw{margin-top:10px}

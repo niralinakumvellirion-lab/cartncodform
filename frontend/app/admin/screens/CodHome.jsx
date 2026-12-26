@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import CodButtonSetup from '../components/CodButtonSetup';
-import { Button, Note, Page, Switch, Window } from '../look';
+import { Button, Note, Page, Switch, Window, leaveFirst } from '../look';
 import CodOrders from './CodOrders';
 import PrepaidOffer from './PrepaidOffer';
 import PartialCod from './PartialCod';
@@ -14,7 +14,8 @@ import { CodStyle, TITLE, TabName } from './CodParts';
 
 /**
  * The Cash on delivery page. Phase 191: one page with a tab for the orders and for each part of the COD form. A tab
- * shows whether its part is on (a dot after its name); its switch stands at the end of the title line.
+ * shows whether its part is on (a dot after its name). Phase 193: the title line and the note under it are the same on
+ * every tab; a part's own switch is the first line of its tab.
  */
 /** Phase F1: a link can open one part directly (?view=prepaid|partial|otp|fake|design), e.g. from Features. */
 export function initialView() {
@@ -100,9 +101,10 @@ export default function CodHome({ shop }) {
 
   function go(next) {
     if (next === tab) return;
-    if (PARTS[tab]) load(...PARTS[tab]);
-    setCodSwitchMsg(null);
-    setTab(next);
+    leaveFirst(() => {
+      if (PARTS[tab]) load(...PARTS[tab]);
+      setTab(next);
+    });
   }
 
   // Phase 129: a store that can't send a code (available: false) doesn't get the Phone OTP tab.
@@ -121,19 +123,18 @@ export default function CodHome({ shop }) {
   ].filter(([id]) => id !== 'otp' || !noOtp).map(([id, name, tone]) => ({
     id, tone, count: id === 'home' ? orderCount : null, name: <TabName id={id} open={id === view} state={state[id]}>{name}</TabName>,
   }));
-  const frame = { tabs, tab: view, onTab: go };
   const openSetup = () => setSetup(true);
 
   const formSwitch = codOn === null ? null : (
     <span className="lo-on">COD form on your store<Switch on={codOn} label="COD form on your store" onChange={toggleCod} /></span>
   );
-  // One line at a time: what the switch just did, then the next step of setting the page up.
+  // One line at a time: what the switch just did, else (with the orders) the next step of setting the page up.
   const switchNote = codSwitchMsg ? (
     <div role="status"><Note icon={codSwitchMsg.ok ? 'done' : 'price'} onClose={() => setCodSwitchMsg(null)}>{codSwitchMsg.text}</Note></div>
   ) : codOn === false ? (
     <Note icon="price"><b>The COD form is off.</b> Customers don’t see the COD button.</Note>
   ) : null;
-  const nextNote = partial && !liveSeen ? (
+  const nextNote = switchNote ? null : partial && !liveSeen ? (
     <Note icon="home" action={<Button small aria-label="Set up the COD button" onClick={openSetup}>Set up</Button>}>
       <b>Add the COD button to your product page.</b> Customers can order with cash on delivery as soon as it is there.
     </Note>
@@ -142,17 +143,19 @@ export default function CodHome({ shop }) {
       <b>Offer a discount for paying online.</b> Prepaid orders are rarely refused at the door, and you are paid sooner.
     </Note>
   ) : null;
+  const frame = { tabs, tab: view, onTab: go, right: formSwitch, note: switchNote };
 
   return (
     <>
       {view === 'partial' ? <PartialCod shop={shop} frame={frame} onSaved={setPartial} onSetupButton={openSetup} />
         : view === 'otp' ? <CodOtp shop={shop} frame={frame} onSaved={setOtpInfo} />
-          : view === 'design' ? <CodFormDesign shop={shop} frame={{ ...frame, right: formSwitch, note: switchNote }} seenAt={liveSeen} onSetupButton={openSetup} />
+          : view === 'design' ? <CodFormDesign shop={shop} frame={frame} seenAt={liveSeen} onSetupButton={openSetup} />
             : view === 'fake' ? <FakeOrderCheck shop={shop} frame={frame} onSaved={setFakeInfo} />
               : view === 'prepaid' ? <PrepaidOffer shop={shop} initialData={offer} frame={frame} onSaved={setOffer} />
                 : (
-                  <Page title={TITLE} {...frame} right={formSwitch} note={switchNote || nextNote}>
+                  <Page title={TITLE} {...frame}>
                     <CodStyle />
+                    {nextNote}
                     <CodOrders shop={shop} live={!!liveSeen} onOrders={(list) => setOrderCount(list.length)} />
                   </Page>
                 )}

@@ -74,6 +74,6 @@ export default function FestivalMessagePicker({ festival, kind, onKind, offer, c
 
 const CSS = `
 .fmk{display:grid;gap:12px}.fmk-q{font-weight:550;color:#1C1917}
-.fmk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}.fmk-card>span{flex:1}.fmk-card>svg{color:#78716C}
+.fmk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}.fmk-card>span{flex:1}.fmk-card>svg{color:#6B6560}
 .fmk-offer{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 14px}.fmk-offer p{grid-column:1/-1;margin:0;font-size:13px;line-height:18px;color:#6B6560}
 `;

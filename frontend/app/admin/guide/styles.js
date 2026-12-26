@@ -139,12 +139,12 @@ export const GUIDE_CSS = `
 .gd-chat header .g-svg{width:15px;height:15px;margin-left:auto;opacity:.85}
 .gd-chat p{margin:12px;background:#fff;border-radius:4px 12px 12px;padding:9px 12px;font-size:12.5px}
 .gd-pad{padding:15px 17px}
-.gd-pad s{color:#78716C;margin-right:7px}
+.gd-pad s{color:#6B6560;margin-right:7px}
 .gd-big{display:block;font-family:var(--disp);font-weight:600;font-size:26px;line-height:1.1;letter-spacing:-.03em}
 .gd-pad em{display:block;font-style:normal;color:#15803D;font-weight:600}
 .gd-otp i{display:inline-grid;place-items:center;width:28px;height:36px;margin:9px 5px 0 0;border-radius:9px;background:#F4F4F5;font-family:var(--disp);font-weight:600;font-size:18px;font-style:normal}
 .gd-join .gd-big{font-size:18px;letter-spacing:-.02em}
-.gd-join u{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:9px;border-radius:99px;background:#F4F4F5;text-decoration:none;color:#78716C;padding:5px 5px 5px 13px;font-size:12px}.gd-join u b{background:#18181B;color:#fff;border-radius:99px;padding:6px 12px;font-weight:500}
+.gd-join u{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:9px;border-radius:99px;background:#F4F4F5;text-decoration:none;color:#6B6560;padding:5px 5px 5px 13px;font-size:12px}.gd-join u b{background:#18181B;color:#fff;border-radius:99px;padding:6px 12px;font-weight:500}
 .gd-edit p{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;font-weight:600}
 .gd-edit p+p{border-top:1px solid #E7E5E4}
 .gd-edit p>span{display:flex;align-items:center;gap:9px}.gd-edit img{width:24px;height:24px;border-radius:7px}

@@ -12,7 +12,7 @@ import { apiGet, apiSend } from '../../../lib/api';
 import { useStoreProduct, formatMoney } from '../../../lib/storeProduct';
 import { LiveStatus } from '../components/CodButtonSetup';
 import { useMoney } from '../components/money';
-import { Button, Field, Foot, Loading, Note, Option, Page, Places, Section, Side, Switch } from '../look';
+import { Button, Field, Loading, Note, Option, Page, Places, SaveBar, Section, Side, Switch } from '../look';
 import { CodStyle, Colour, HEX, TITLE } from './CodParts';
 
 // Mirrors backend/utils/codFormDesign.js DEFAULTS / TEXT_MAX / BUTTON_MAX.
@@ -159,8 +159,8 @@ export default function CodFormDesign({ shop, frame = {}, onSetupButton = null, 
 
   if (!d) {
     return (
-      <Page title={TITLE} {...frame} side={<Side />} note={loadError ? <Note bad>{loadError}</Note> : frame.note}>
-        <CodStyle />{loadError ? null : <Loading label="Loading the COD form design" />}
+      <Page title={TITLE} {...frame} side={<Side />}>
+        <CodStyle />{loadError ? <Note bad>{loadError}</Note> : <Loading label="Loading the COD form design" />}
       </Page>
     );
   }
@@ -185,7 +185,7 @@ export default function CodFormDesign({ shop, frame = {}, onSetupButton = null, 
         setSaved(x); setD(x); setSaving(false);
         setMsg({ ok: true, late: !!r && r.synced === false, text: r && r.synced === false
           ? 'Saved. The COD form is updated. The COD button updates when the app can reach your store; try saving again later.'
-          : 'Saved on your store.' });
+          : '' });
       })
       .catch(() => { setSaving(false); setMsg({ ok: false, text: 'Could not save. Please try again.' }); });
   }
@@ -198,7 +198,6 @@ export default function CodFormDesign({ shop, frame = {}, onSetupButton = null, 
     <Page
       title={TITLE}
       {...frame}
-      note={msg && msg.late ? <Note onClose={() => setMsg(null)}><span role="status">{msg.text}</span></Note> : frame.note}
       side={(
         <Side auto role="complementary" aria-label="Preview">
           <Places label="Preview" value={view === 'soldout' ? 'button' : view} list={VIEWS} onChange={setView} />
@@ -212,6 +211,7 @@ export default function CodFormDesign({ shop, frame = {}, onSetupButton = null, 
     >
       <CodStyle />
       <InlineStyle css={CSS} />
+      {msg && msg.late ? <Note onClose={() => setMsg(null)}><span role="status">{msg.text}</span></Note> : null}
       <Section title="Words">
         <div className="lo-g cfd-g">
           {TEXTS.map(([k, label, max]) => (
@@ -257,11 +257,8 @@ export default function CodFormDesign({ shop, frame = {}, onSetupButton = null, 
         </div>
       </Section>
 
-      <Foot stick>
-        <Button kind="l" disabled={!dirty || saving} onClick={() => { setD(saved); setMsg(null); }}>Discard</Button>
-        {msg && !msg.late && !(msg.ok && dirty) ? <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'cf-ok' : 'lo-er'}>{msg.text}</p> : dirty ? <p>Unsaved changes.</p> : null}
-        <Button disabled={!dirty || saving || badColor} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>
-      </Foot>
+      <SaveBar dirty={dirty} saving={saving} disabled={badColor} error={msg && !msg.ok ? msg.text : ''} saved={!!msg && msg.ok && !msg.late}
+        onSave={save} onDiscard={() => { setD(saved); setMsg(null); }} />
     </Page>
   );
 }

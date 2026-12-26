@@ -14,15 +14,16 @@ export const QUEUE_CSS = `
 .qu-cb{position:absolute!important;inset:3px 1px;border-radius:11px;transition:background .16s}.qu-cb:hover{background:rgba(28,25,23,.035)}
 .qu-c.is-now .qu-cb{box-shadow:inset 0 0 0 1px var(--c)}.qu-c.is-over .qu-cb{background:#F1F0ED;box-shadow:inset 0 0 0 1px #0B0B12}.is-drag .qu-c.is-past{opacity:.4}
 .qu-c>b{display:grid;align-items:center;align-self:flex-start;height:22px;padding:0 6px;border-radius:99px;font-weight:550;font-size:13px;line-height:1;font-variant-numeric:tabular-nums;color:#0B0B12}
-.qu-c.is-past>b,.qu-c.is-out>b{font-weight:400;color:#8A8580}.qu-c.is-today>b{justify-items:center;min-width:22px;padding:0 4px;background:#0B0B12;color:#fff;font-weight:600}
-.qu-f{padding:0 4px 0 6px;margin-right:-2px;font-size:11.5px;line-height:13px;letter-spacing:-.01em;font-weight:550;color:color-mix(in srgb,var(--c) 82%,#000);overflow-wrap:break-word}.is-out .qu-f,.is-past .qu-f{opacity:.6}
+.qu-c.is-past>b,.qu-c.is-out>b{font-weight:400;color:#6B6560}.qu-c.is-today>b{justify-items:center;min-width:22px;padding:0 4px;background:#0B0B12;color:#fff;font-weight:600}
+.qu-f{padding:0 4px 0 6px;margin-right:-2px;font-size:11.5px;line-height:13px;letter-spacing:-.01em;font-weight:550;color:color-mix(in srgb,var(--c) 82%,#000);overflow-wrap:break-word}.is-out .qu-f,.is-past .qu-f{color:#6B6560}
 .qu-is{display:flex;flex-wrap:wrap;gap:3px;padding:0 5px}
 .qu-i{display:flex;align-items:center;gap:5px;min-width:0;height:20px;padding:0 4px;border-radius:7px;background:color-mix(in srgb,var(--c) 11%,#fff);color:color-mix(in srgb,var(--c) 82%,#000);cursor:grab}.qu-i .lo-ic{width:12px;height:12px;stroke-width:2}.qu-i i{display:none;font-style:normal}
-.qu-i.is-done{background:#F1F0ED;color:#78716C}.qu-i.is-off,.qu-ro.is-off{opacity:.4}
+.qu-i.is-done{background:#F1F0ED;color:#6B6560}.qu-i.is-off,.qu-ro.is-off{opacity:.4}
 
 /* the picked day */
 .qu-day{padding:14px 0 6px;border-top:1px solid #EFEDE9}.qu-day .lo-h{margin:0;padding:0 12px 8px;word-spacing:.08em}
 .qu-ro[draggable=true] .lo-nm{cursor:grab}.qu-w,.qu-t{display:none}.qu-en{display:flex;flex:none;align-items:center;justify-content:flex-end;gap:12px}.qu-ro .lo-nm small{text-overflow:ellipsis}
+.qu-sh{display:flex;justify-content:flex-end;align-items:center;gap:18px;min-height:36px;padding:4px 14px 0 12px}
 .qu-ac{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:2px 14px 12px 56px;animation:lo-in .26s var(--ease)}.qu-ac .is-bad{margin-left:auto}
 .qu-add{display:flex;align-items:center;gap:8px;min-height:54px;padding:0 14px 0 12px}.qu-add>b{margin:0 auto 0 4px;font-weight:500;color:#57534E;white-space:nowrap}.qu-none{padding:10px 12px;color:#6B6560}
 

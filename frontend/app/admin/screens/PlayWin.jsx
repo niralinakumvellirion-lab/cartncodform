@@ -7,9 +7,9 @@ import { useStoreProduct } from '../../../lib/storeProduct';
 import InlineStyle from '../../components/InlineStyle';
 import { seenLabel } from '../components/CodButtonSetup';
 import { useCurrency, useMoney } from '../components/money';
-import { Button, Empty, Field, Icon, Loading, Note, Numbers, Page, Section, Seg, Side } from '../look';
+import { Button, Empty, Field, Icon, Loading, Note, Numbers, Page, SaveBar, Section, Seg, Side } from '../look';
 import { shopMoney } from './BackInStock';
-import { AddToPage, Choices, Colour, Dots, Line, OnPage, OnStore, Percent, SaveFoot, States, WidgetStyle, useStoreFace } from './widgetParts';
+import { AddToPage, Choices, Colour, Dots, Line, OnPage, OnStore, Percent, States, WidgetStyle, useStoreFace } from './widgetParts';
 import PlayWinPreview, { ITEMS, topPercent, GAMES, isLuck, luckWord, isCards, cardLevelsOf, cardSmallOf, skillSeconds, isFly, flyPrizesOf, flyTop, isTruck, truckPrizesOf, isPop, popPrizesOf } from './PlayWinPreview';
 
 /** Phase 83d — same checks as the server for the card game's discounts. '' = fine. */
@@ -330,7 +330,7 @@ export default function PlayWinScreen({ shop }) {
         </Empty>
       ) : !enabled ? (played ? results : <Empty title="Play & win is off">{OFF}</Empty>)
         : tab === 'look' ? look : tab === 'prizes' ? prizes : tab === 'results' ? results : game}
-      <SaveFoot dirty={dirty} saving={saving} error={error === problem ? '' : error} onSave={() => save()} onDiscard={discard} />
+      <SaveBar dirty={dirty} saving={saving} error={error === problem ? '' : error} onSave={() => save()} onDiscard={discard} />
     </Page>
   );
 }

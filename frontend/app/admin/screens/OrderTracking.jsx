@@ -12,7 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import InlineStyle from '../../components/InlineStyle';
 import { apiGet, apiSend } from '../../../lib/api';
 import { formatMoney, useStoreProduct } from '../../../lib/storeProduct';
-import { Button, Empty, Field, Foot, Loading, Note, Option, Page, Pick, Places, Section, Seg, Side, Switch, Window } from '../look';
+import { Button, Empty, Field, Loading, Note, Option, Page, Pick, Places, SaveBar, Section, Seg, Side, Switch, Window } from '../look';
 import { Hex } from './discountParts';
 
 const CORNERS = [[0, 'Square'], [10, 'Rounded'], [26, 'Pill']];
@@ -315,7 +315,7 @@ export default function OrderTracking({ shop }) {
               <Button kind="l" small href={`https://${shop}/admin/menus`} onClick={copyLink}>Add to menu</Button>
             </div>
           </Section>
-          <Section title="Look">
+          <Section title="Look" right={!wide && preview ? <Button kind="l" small onClick={() => setSheet(true)}>Preview</Button> : null}>
             <div className="otx-lk" role="radiogroup" aria-label="Look">
               {[['store', 'Match my store'], ['own', 'My own colours']].map(([id, label]) => (
                 <Option key={id} box name="otx-look" checked={settings.look === id} onChange={() => change({ look: id })}>{label}</Option>
@@ -332,15 +332,7 @@ export default function OrderTracking({ shop }) {
             ) : null}
           </Section>
         </>)}
-      {onPage || dirty ? (
-        <div className="otx-bar" role="region" aria-label="Save changes">
-          <Foot stick>
-            {dirty ? <Button kind="l" disabled={saving} onClick={() => { setSettings(config.settings); setError(''); }}>Discard</Button>
-              : onPage && !wide && preview ? <Button kind="l" onClick={() => setSheet(true)}>Preview</Button> : null}
-            <Button disabled={!dirty || saving} onClick={() => save(settings)}>{saving ? 'Saving…' : justSaved && !dirty ? 'Saved' : 'Save'}</Button>
-          </Foot>
-        </div>
-      ) : null}
+      <SaveBar dirty={dirty} saving={saving} saved={justSaved} onSave={() => save(settings)} onDiscard={() => { setSettings(config.settings); setError(''); }} />
       {sheet && preview ? (
         <Window title="Preview" wide onClose={() => setSheet(false)}>
           <div className="otx-lg"><Side auto>{devices}<Fit device={device} url={url} big>{preview}</Fit></Side></div>
@@ -351,7 +343,6 @@ export default function OrderTracking({ shop }) {
 }
 
 const CSS = `
-.otx-bar{display:contents}
 .otx-top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 12px 14px}
 .otx-it{max-width:340px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.otx-more{padding:14px 12px 6px;text-align:center}
 .otx-0{display:flex;flex-direction:column;align-items:center;padding:72px 0 48px}.otx-0 .lo-no{flex:none;min-height:0;padding-top:22px}

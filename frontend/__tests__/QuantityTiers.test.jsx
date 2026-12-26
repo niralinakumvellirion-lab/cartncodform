@@ -79,8 +79,7 @@ describe('on/off switch', () => {
     const { onBack } = renderTiers(false, null);
     expect(sw()).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument(); // nothing saved to go back to
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to your offers' }));
     expect(onBack).toHaveBeenCalled();
   });
 
@@ -103,7 +102,7 @@ describe('saving', () => {
     expect(body.enabled).toBe(true);
     expect(body.name).toBe('Main offer');
     expect(body.target).toEqual({ mode: 'all' });
-    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    expect(await screen.findByText('Saved.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 'o1', enabled: true }));
   });
@@ -144,7 +143,7 @@ describe('saving', () => {
 
   it('Back returns to the list', () => {
     const { onBack } = renderTiers(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to your offers' }));
     expect(onBack).toHaveBeenCalled();
   });
 });

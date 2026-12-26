@@ -12,9 +12,9 @@ import { apiGet, apiSend } from '../../../lib/api';
 import CORE from '../../../lib/stickyCartCore';
 import { useMoney } from '../components/money';
 import useEmbedSetup from '../components/useEmbedSetup';
-import { Button, Field, Loading, Note, Option, Page, Places, Section, Seg, Side, Switch } from '../look';
+import { Button, Field, Loading, Note, Option, Page, Places, SaveBar, Section, Seg, Side, Switch } from '../look';
 import StickyCartPreview from './StickyCartPreview';
-import { Choices, Colour, Line, OnStore, SaveFoot, States, WidgetStyle, useStoreFace } from './widgetParts';
+import { Choices, Colour, Line, OnStore, States, WidgetStyle, useStoreFace } from './widgetParts';
 
 
 export const STYLE_OPTIONS = [
@@ -288,7 +288,7 @@ export default function StickyCart({ shop }) {
       <WidgetStyle />
       <InlineStyle css={CSS} />
       {tab === 'look' ? look : tab === 'move' ? move : tab === 'content' ? content : where}
-      <SaveFoot dirty={dirty} saving={saving} onSave={() => save()} onDiscard={discard} />
+      <SaveBar dirty={dirty} saving={saving} onSave={() => save()} onDiscard={discard} />
     </Page>
   );
 }

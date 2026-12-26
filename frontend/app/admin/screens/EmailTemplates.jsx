@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { apiGet, apiSend } from '../../../lib/api';
 import InlineStyle from '../../components/InlineStyle';
-import { Button, Empty, Field, Icon, Loading, Note, Option, Page, Section, Seg, Side } from '../look';
+import { Button, Empty, Field, Icon, Loading, Note, Option, Page, SaveBar, Section, Seg, Side, leaveFirst, useShopifyBar } from '../look';
 import { adminHref } from '../components/EmptyState';
 import { GOOGLE_FONTS_HREF, SEGMENTS, TYPE_LABELS, VALID_TYPES, EMPTY_DRAFT, draftFromTemplate } from './emailStudio/lib';
 import { LAYOUT_INFO } from './emailStudio/layoutWires';
@@ -85,6 +85,7 @@ export default function EmailTemplatesScreen() {
     !!savedDraft && JSON.stringify(draft) !== JSON.stringify(savedDraft),
   [draft, savedDraft]);
 
+  const shopifyBar = useShopifyBar(); // it asks by itself before unsaved words are left
   const [pendingNav, setPendingNav] = useState(null);
 
   // Save
@@ -285,7 +286,8 @@ export default function EmailTemplatesScreen() {
   }
 
   function tryNavigate(action) {
-    if (dirty || uploading) { setPendingNav(() => action); }
+    if (dirty && shopifyBar) leaveFirst(action);
+    else if (dirty || uploading) { setPendingNav(() => action); }
     else { action(); }
   }
 
@@ -478,7 +480,10 @@ export default function EmailTemplatesScreen() {
   }
 
   function discard() {
-    setDraft(savedDraft); setSaveError(null); setSaveOk(false); setFestivalKind(''); festivalWords.current = {};
+    // A new one was never saved: back to the list.
+    if (isNew) { setFestival(null); setIsNew(false); setDraft(EMPTY_DRAFT); setSavedDraft(null); }
+    else setDraft(savedDraft);
+     setSaveError(null); setSaveOk(false); setFestivalKind(''); festivalWords.current = {};
   }
 
   const showEditor   = isNew || !!selectedId;
@@ -501,13 +506,7 @@ export default function EmailTemplatesScreen() {
       </div>
     );
   } else if (unsaved || (showEditor && !['templates', 'send'].includes(at))) {
-    foot = (
-      <div className="lo-foot is-stick" role="region" aria-label={unsaved ? 'Unsaved changes' : 'Save'}>
-        {dirty ? <Button kind="l" disabled={saving} onClick={discard}>Discard</Button> : <i />}
-        {problem ? <span className="es-no" role="alert">{problem}</span> : saved}
-        <Button onClick={saveTemplate} disabled={saving || uploading || !unsaved}>{saving ? 'Saving…' : isNew ? 'Create' : 'Save'}</Button>
-      </div>
-    );
+    foot = <SaveBar dirty={unsaved} saving={saving} disabled={uploading} error={problem || ''} saved={saveOk} onSave={saveTemplate} onDiscard={discard} />;
   } else if (at === 'send' && broadcastConfirm) {
     foot = (
       <div className="lo-foot is-stick">
@@ -636,7 +635,7 @@ export default function EmailTemplatesScreen() {
     <Page
       title="Email templates"
       back={back}
-      beside={showEditor && at !== 'templates' ? <span className="es-nm">{draft.name || 'New template'}</span> : null}
+      beside={showEditor ? <span className="es-nm">{draft.name || 'New template'}</span> : null}
       right={<Button kind="l" small onClick={startNew}>New template</Button>}
       note={notes.length ? notes : null}
       tabs={showEditor || waiting ? TABS : TABS.slice(0, 1)}
@@ -672,7 +671,7 @@ const CSS = `
 .es-de{display:flex;align-items:center;gap:8px;min-height:50px;padding:0 9px 0 16px}.es-de b{flex:1;font-weight:550;color:#0B0B12}
 .es-ws{display:grid;gap:18px}.es-ws>.lo-seg{justify-self:start}.es-go{display:flex;align-items:center;gap:8px}.es-go>.lo-i{flex:1;min-width:0}.es-cf{padding-top:4px}.es-cf b{flex:1;font-weight:550}
 .es-wo{grid-template-columns:repeat(2,minmax(0,1fr))}.es-wo [data-field=body]{grid-column:1/-1}.es-wo textarea{min-height:120px;max-height:320px;field-sizing:content}.es-lb{display:flex;justify-content:space-between}.es-lb i{font-style:normal;font-weight:400;color:#6B6560;font-variant-numeric:tabular-nums}
-.es-ph{display:grid;gap:14px}.es-dr{display:grid;justify-items:center;align-content:center;gap:4px;min-height:240px;padding:24px;border-radius:14px;border:1.5px dashed #C9C6C1!important;text-align:center!important;transition:border-color .16s}.es-dr:hover,.es-dr.on{border-color:var(--ac)!important}.es-dr .lo-ic{width:30px;height:30px;margin-bottom:8px;color:#78716C}.es-dr b{font-weight:600;color:#0B0B12}.es-dr small{font-size:13px;line-height:18px;color:#6B6560}
+.es-ph{display:grid;gap:14px}.es-dr{display:grid;justify-items:center;align-content:center;gap:4px;min-height:240px;padding:24px;border-radius:14px;border:1.5px dashed #C9C6C1!important;text-align:center!important;transition:border-color .16s}.es-dr:hover,.es-dr.on{border-color:var(--ac)!important}.es-dr .lo-ic{width:30px;height:30px;margin-bottom:8px;color:#6B6560}.es-dr b{font-weight:600;color:#0B0B12}.es-dr small{font-size:13px;line-height:18px;color:#6B6560}
 .es-im{position:relative;border-radius:14px;overflow:hidden;background:repeating-conic-gradient(#EFEDE9 0 25%,#fff 0 50%) 0 0/16px 16px}.es-im img{display:block;width:100%;height:320px;object-fit:contain}.es-im span{position:absolute;inset:0;display:grid;place-items:center;background:rgba(255,255,255,.8);font-weight:600;color:#0B0B12}.es-pa{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.es-pa .lo-co{margin-left:8px}
 .es-ps{display:flex;flex-wrap:wrap;gap:8px}.es-ps i{width:10px;height:10px;border-radius:50%}
 .es-ly{--card:#fff;display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px}.es-ly .lo-rd{flex-direction:column;align-items:stretch;gap:10px;padding:12px}.es-ly svg{width:72px;height:54px;margin:0 auto;color:#A8A29E}.es-ly .lo-rd:has(input:checked) svg{color:#44403C}.es-ln{display:flex;align-items:center;gap:8px;font-size:13.5px;white-space:nowrap}.es-ln input{margin:0!important}

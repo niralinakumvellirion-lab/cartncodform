@@ -6,9 +6,9 @@ import { useStoreProduct } from '../../../lib/storeProduct';
 import { LiveStatus } from '../components/CodButtonSetup';
 import { money, currencySymbol } from '../components/money';
 import InlineStyle from '../../components/InlineStyle';
-import { Button, Loading, Note, Page, Section, Seg, Side } from '../look';
+import { Button, Loading, Note, Page, SaveBar, Section, Seg, Side, TabSwitch } from '../look';
 import { FormPreview } from './CodFormDesign';
-import { Amount, CodStyle, Off, OnOff, PlanNote, SaveFoot, TITLE, Try, useFormDesign } from './CodParts';
+import { Amount, CodStyle, Off, PlanNote, TITLE, Try, useFormDesign } from './CodParts';
 
 const SAMPLE_TOTAL = 1000;
 
@@ -120,10 +120,16 @@ export default function PartialCod({ shop, frame = {}, onSaved = null, onSetupBu
     }
   }
 
+  function discard() {
+    setForm({ ...data.settings });
+    setError('');
+    setSaved(false);
+  }
+
   if (!data || !form) {
     return (
-      <Page title={TITLE} {...frame} side={<Side />} note={error ? <Note bad>{error}</Note> : null}>
-        <CodStyle />{error ? null : <Loading label="Loading Partial COD" />}
+      <Page title={TITLE} {...frame} side={<Side />}>
+        <CodStyle />{error ? <Note bad>{error}</Note> : <Loading label="Loading Partial COD" />}
       </Page>
     );
   }
@@ -133,9 +139,8 @@ export default function PartialCod({ shop, frame = {}, onSaved = null, onSetupBu
   );
   if (!data.allowed) {
     return (
-      <Page title={TITLE} {...frame} note={<PlanNote name="Partial COD" data={data} />}
-        side={<Side><Preview s={{ ...form, enabled: true }} total={SAMPLE_TOTAL} currency={data.currency} shop={shop} /></Side>}>
-        <CodStyle /><InlineStyle css={CSS} />{off}
+      <Page title={TITLE} {...frame} side={<Side><Preview s={{ ...form, enabled: true }} total={SAMPLE_TOTAL} currency={data.currency} shop={shop} /></Side>}>
+        <CodStyle /><InlineStyle css={CSS} /><PlanNote name="Partial COD" data={data} />{off}
       </Page>
     );
   }
@@ -150,10 +155,6 @@ export default function PartialCod({ shop, frame = {}, onSaved = null, onSetupBu
     <Page
       title={TITLE}
       {...frame}
-      right={(
-        <OnOff on={form.enabled} disabled={saving} onChange={(v) => save({ ...form, enabled: v })}
-          name="Ask for a small advance on COD orders">Ask for an advance</OnOff>
-      )}
       side={(
         <Side>
           {form.enabled ? <Try label="Order total" name="Sample order total" sign={sign} value={sample} onChange={setSample} /> : null}
@@ -164,6 +165,8 @@ export default function PartialCod({ shop, frame = {}, onSaved = null, onSetupBu
     >
       <CodStyle />
       <InlineStyle css={CSS} />
+      <TabSwitch on={form.enabled} disabled={saving} onChange={(v) => save({ ...form, enabled: v })}
+        name="Ask for a small advance on COD orders">Ask for an advance</TabSwitch>
       {/* Phase 111c: the details show only while the switch is on. */}
       {form.enabled ? (
         <Section title="How much" right={(
@@ -204,7 +207,7 @@ export default function PartialCod({ shop, frame = {}, onSaved = null, onSetupBu
         </div>
       </Section>
 
-      <SaveFoot error={error} saved={saved} dirty={dirty} saving={saving} onSave={() => save()} />
+      <SaveBar error={error} saved={saved} dirty={dirty} saving={saving} onSave={() => save()} onDiscard={discard} />
     </Page>
   );
 }

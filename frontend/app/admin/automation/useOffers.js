@@ -59,6 +59,7 @@ export default function useOffers(shop, { active, month, linked, onError }) {
 
   const reset = useCallback(() => { setMake(null); setDraft(null); setRefused(''); setTested(''); }, []);
   const open = (o, id) => { const now = bare(o); setMake({ id: id || null, was: now, now }); setStep(0); setPlace('track'); setDraft(null); setRefused(''); setTested(''); };
+  const undo = () => { setMake((m) => ({ ...m, now: m.was })); setDraft(null); setRefused(''); setTested(''); };
   const edit = (now) => { setMake((m) => ({ ...m, now })); setRefused(''); setTested(''); };
   const picking = useRef(false); // Shopify queues its product list: typing "cho" in the choice would open it three times
   const set = async (key, value) => {
@@ -78,17 +79,21 @@ export default function useOffers(shop, { active, month, linked, onError }) {
 
   const kept = make && shown && (place === 'push' || place === 'email') ? wordsOf(make.now, step, place, { texts: shown, messages: [] }) : null;
   const wordsChanged = !!draft && !!kept && (draft.title !== kept.title || draft.body !== kept.body);
-  const keepWords = () => {
+  const wordsReady = wordsChanged && !!draft.title.trim() && !!draft.body.trim();
+  /** The offer with the words being changed in it. */
+  const withWords = () => {
+    if (!wordsReady) return make.now;
     const { key } = STEPS[step];
-    edit({ ...make.now, words: { ...make.now.words, [key]: { ...make.now.words[key], [place]: { title: draft.title.trim(), body: draft.body.trim() } } } });
-    setDraft(null);
+    return { ...make.now, words: { ...make.now.words, [key]: { ...make.now.words[key], [place]: { title: draft.title.trim(), body: draft.body.trim() } } } };
   };
+  const keepWords = () => { edit(withWords()); setDraft(null); };
 
   const save = async () => {
     setBusy(true);
     setRefused('');
     try {
-      const { offer } = make.id ? await apiSend(`${base}/${make.id}`, 'PATCH', make.now) : await apiSend(base, 'POST', make.now);
+      const now = withWords();
+      const { offer } = make.id ? await apiSend(`${base}/${make.id}`, 'PATCH', now) : await apiSend(base, 'POST', now);
       put(offer);
       setRow(offer.id);
       reset();
@@ -112,8 +117,8 @@ export default function useOffers(shop, { active, month, linked, onError }) {
   const unchanged = !!make && same(make.now, make.was);
   return {
     data: shown, failed, load: () => load(month), row, setRow, turn,
-    make, open, reset, set, step, go, flip, place, setPlace: (p) => { setPlace(p); setTested(''); },
-    kept, draft, setDraft: (d) => { setDraft(d); setRefused(''); }, wordsChanged, keepWords,
+    make, open, reset, undo, set, step, go, flip, place, setPlace: (p) => { setPlace(p); setTested(''); },
+    kept, draft, setDraft: (d) => { setDraft(d); setRefused(''); }, wordsChanged, wordsReady, keepWords,
     save, test, busy, tested, refused, unchanged, changed: wordsChanged || (!!make && !unchanged),
   };
 }

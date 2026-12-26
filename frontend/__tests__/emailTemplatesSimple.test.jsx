@@ -62,11 +62,11 @@ it('the kinds shorten the list; another template shows on the right', async () =
 
 it('Save waits for a change, sends the whole draft and says so', async () => {
   await open('Words');
-  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Last day' } });
   const bar = screen.getByRole('region', { name: 'Unsaved changes' });
   fireEvent.click(within(bar).getByRole('button', { name: 'Save' }));
-  await screen.findByText('✓ Saved');
+  await screen.findByText('Saved.');
   expect(apiSend).toHaveBeenCalledWith('/api/email-templates/t1', 'PATCH', expect.objectContaining({ subject: 'Last day', body: 'Hello' }));
 });
 
@@ -87,7 +87,9 @@ it('another template or a new one asks before it throws changes away', async () 
   press('New template');
   press('Discard');
   expect(screen.getByLabelText('Subject')).toHaveValue('');
-  expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  press('Discard'); // a new one that was never saved: back to the list
+  expect(screen.queryByLabelText('Subject')).toBeNull();
 });
 
 it('Send waits for the save, and customers only get it after a second press', async () => {

@@ -1,8 +1,9 @@
 /**
- * Phase 142: every feature of the COD page has its On/Off switch; since phase 191 on the title line of its own tab.
+ * Phase 142: every feature of the COD page has its On/Off switch; since phase 193 it is the first line of its own tab,
+ * and the title line (with the form's switch) is the same on all of them.
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { apiGet, apiSend } from '../__mocks__/api';
 import CodHome from '../app/admin/screens/CodHome';
 
@@ -28,14 +29,16 @@ const TABS = [
 ];
 const tab = (name) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
 
-test('every tab has the one switch of its feature on the title line', async () => {
+test('every tab has the one switch of its feature; the title line stays the same', async () => {
   setup();
   render(<CodHome shop={SHOP} />);
   for (const [name, label] of TABS) {
     fireEvent.click(tab(name));
     expect(tab(name)).toHaveAttribute('aria-pressed', 'true');
     const sw = await screen.findByRole('switch', { name: new RegExp(`${label}|WhatsApp code before COD orders`) });
-    expect(sw.closest('header, .lo-top')).not.toBeNull();
+    expect(!!sw.closest('.lo-top')).toBe(label === TABS[0][1]);
+    expect(document.querySelector('.lo-top')).toHaveTextContent(/^Cash on delivery\s*COD form on your store$/);
+    expect(within(document.querySelector('.lo-top')).getByRole('switch', { name: TABS[0][1] })).toBeChecked();
     expect(screen.getAllByRole('switch', { name: sw.getAttribute('aria-label') })).toHaveLength(1);
   }
 });
@@ -67,7 +70,7 @@ test('a locked feature has no switch and its tab names the plan; a failed save s
   await waitFor(() => expect(tab('Prepaid offer')).toHaveAccessibleName('Prepaid offer (All-in-one plan)'));
   fireEvent.click(tab('Prepaid offer'));
   await screen.findByRole('dialog', { name: 'How the Prepaid offer works' });
-  expect(screen.queryByRole('switch')).toBeNull();
+  expect(screen.getAllByRole('switch')).toHaveLength(1); // only the form's own
   fireEvent.click(tab('Phone OTP'));
   fireEvent.click(await screen.findByRole('switch', { name: /before COD orders/ }));
   expect(await screen.findByRole('alert')).toHaveTextContent('All-in-one plan');

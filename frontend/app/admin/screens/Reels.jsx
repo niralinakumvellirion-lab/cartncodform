@@ -10,10 +10,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import { addHomeBlockUrl, addProductBlockUrl } from '../../../lib/themeEditor';
 import InlineStyle from '../../components/InlineStyle';
-import { Button, Empty, Field, Icon, Loading, Note, Option, Page, Section, Side, Switch, Window } from '../look';
+import { Button, Empty, Field, Icon, Loading, Note, Option, Page, SaveBar, Section, Side, Switch, Window } from '../look';
 import { ReelPlayerModal, SectionPreview, thumbOf } from './ReelPreview';
 import { AddWays, InstagramReelsModal, LinkReelModal, ReelDetails, openProductPicker } from './ReelSources';
-import { Choices, Line, OnStore, SaveFoot, WidgetStyle, useStoreFace } from './widgetParts';
+import { Choices, Line, OnStore, WidgetStyle, useStoreFace } from './widgetParts';
 
 const MAX_MB = 100;
 const MAX_SECONDS = 60;
@@ -434,7 +434,7 @@ export default function ReelsScreen({ shop }) {
             </Section>
           </>
         )}
-        <SaveFoot dirty={!!configChanged} saving={savingConfig} error={configError} onSave={saveConfig} onDiscard={() => { setConfig(savedConfig); setConfigError(''); }} />
+        <SaveBar dirty={!!configChanged} saving={savingConfig} error={configError} onSave={saveConfig} onDiscard={() => { setConfig(savedConfig); setConfigError(''); }} />
       </Page>
 
       <ReelPlayerModal reels={reels} startId={previewId} onClose={() => setPreviewId(null)} />

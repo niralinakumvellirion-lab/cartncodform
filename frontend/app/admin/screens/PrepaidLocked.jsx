@@ -42,13 +42,6 @@ export default function PrepaidLocked({ data, frame = {} }) {
     <Page
       title={TITLE}
       {...frame}
-      note={(
-        <div role="status">
-          <Note icon="lock" action={<Button kind="l" small onClick={() => setTour({ open: true, start: 6 })}>See what is included</Button>}>
-            <b>Included in the {planName} plan.</b> You are on the {data.planName} plan.
-          </Note>
-        </div>
-      )}
       side={(
         <Side>
           <div className="lo-win cf-win pl-win" role="img" aria-label="Locked preview">
@@ -64,6 +57,11 @@ export default function PrepaidLocked({ data, frame = {} }) {
     >
       <CodStyle />
       <InlineStyle css={CSS} />
+      <div role="status">
+        <Note icon="lock" action={<Button kind="l" small onClick={() => setTour({ open: true, start: 6 })}>See what is included</Button>}>
+          <b>Included in the {planName} plan.</b> You are on the {data.planName} plan.
+        </Note>
+      </div>
       <Section title="Turn COD orders into prepaid orders">
         <ul className="pl-l">
           {BENEFITS.map((b) => <li key={b.title}><Icon d="M6 12.500l4 4 8-9" /><span><b>{b.title}</b>{b.text}</span></li>)}

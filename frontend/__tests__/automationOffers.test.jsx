@@ -193,7 +193,7 @@ describe('writing an offer', () => {
     click('Notification');
     click('Edit message');
     fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Thank you' } });
-    click('Save');
+    click('Done');
     expect(seen()).toContain('Thank you.');
     await act(async () => click('Save'));
     const [[url, method, body]] = sent();

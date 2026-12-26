@@ -43,18 +43,6 @@ export const OnStore = ({ name, on, onChange, disabled, children = 'Show on stor
   <span className="lo-on is-q">{children}<Switch on={on} label={`Turn on ${name}`} disabled={disabled} onChange={onChange} /></span>
 );
 
-/** Discard on the left, Save on the right, under the settings while something is not saved yet. */
-export function SaveFoot({ dirty, saving, error, onSave, onDiscard }) {
-  if (!dirty) return error ? <div className="lo-foot is-stick wg-foot"><p className="lo-er" role="alert">{error}</p></div> : null; // the switch could not be saved
-  return (
-    <div className="lo-foot is-stick wg-foot" role="region" aria-label="Unsaved changes">
-      {error ? <p className="lo-er" role="alert">{error}</p> : null}
-      <Button kind="l" onClick={onDiscard} disabled={saving}>Discard</Button>
-      <Button onClick={() => onSave()} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
-    </div>
-  );
-}
-
 /** Until the widget was seen on the store: the one step in the theme editor. where: "Put it under Add to cart". */
 export const AddToPage = ({ href, what, where, quiet }) => (
   <Note icon="home" action={href ? <Button kind={quiet ? 'l' : ''} small href={href} external>Add to product page</Button> : null}>
@@ -127,7 +115,7 @@ export const ShopPage = ({ name, product, price, after, children }) => (
 export const WidgetStyle = () => <InlineStyle css={CSS} />;
 
 const CSS = `
-.lo-foot.wg-foot{flex-wrap:wrap}.wg-foot .lo-er{flex:1 0 100%;color:#B42318;font-weight:500}
+
 .wg-li{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:40px;font-weight:550;color:#1C1917}.wg-li small{display:block;font-size:13px;line-height:18px;font-weight:400;color:#6B6560}.wg-li+.wg-li:not(p){margin-top:10px}.lo-g+.wg-li,.wg-li+.lo-g{margin-top:14px}
 .wg-co>input[type=color]{flex:none;width:26px;height:26px;margin-left:8px;padding:0;border:0;border-radius:8px;background:none;cursor:pointer}.wg-co>input[type=color]::-webkit-color-swatch-wrapper{padding:0}.wg-co>input[type=color]::-webkit-color-swatch{border:1px solid rgba(11,11,18,.14);border-radius:8px}.wg-co>.lo-i{padding-left:10px}
 .wg-pc{width:78px}.wg-pc>.lo-i{padding:0 2px 0 12px;text-align:right;appearance:textfield;-moz-appearance:textfield}.wg-pc>.lo-i::-webkit-inner-spin-button{display:none}.wg-pc>.lo-i{height:38px}.wg-pc>span:last-child{padding:0 12px 0 2px}

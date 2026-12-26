@@ -3,7 +3,7 @@
 import InlineStyle from '../../components/InlineStyle';
 import { useState, useEffect, useRef, useId } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
-import { Button, Empty, Field, Foot, Icon as LookIcon, Loading, Note, Option, Page, Places, Section, Side, Switch } from '../look';
+import { Button, Empty, Field, Icon as LookIcon, Loading, Note, Option, Page, Places, SaveBar, Section, Side, Switch } from '../look';
 import { ColorRow, FIELD_CSS, FocusRow, ImageRow, PictureRow, PillsRow, RadiusRow, SelectRow, SwitchRow, TextRow } from '../settings/fields';
 import { ChannelsTab, GENERAL_CSS, MessageSide, OftenTab, SETTINGS_TABS, VoiceTab } from '../settings/general';
 import BehaviourTab, { BEHAVIOUR_CSS, VisitSide, useBehaviour } from './PopupBehaviourCard';
@@ -2869,15 +2869,6 @@ export default function Settings({ shop, mode = 'settings' }) {
     setSuccess(false);
   }
   const failed = error || moments.error;
-  const foot = changed ? (
-    <div className="st-un" role="region" aria-label="Unsaved changes">
-      <Foot stick>
-        <Button kind="l" onClick={discard} disabled={busy}>Discard</Button>
-        {failed ? <p className="st-er" role="alert">{failed.startsWith('Cannot reach the backend') ? 'Not saved: the app can’t be reached. Try again in a moment.' : failed}</p> : null}
-        <Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
-      </Foot>
-    </div>
-  ) : null;
 
   const loading = !!shop && baseline === null;
   const off = popupMode && !loading && !popupOn; // Phase 101c: the designs show only while the popup is on.
@@ -2915,7 +2906,8 @@ export default function Settings({ shop, mode = 'settings' }) {
       {loading ? <Loading label={popupMode ? 'Loading your popup' : 'Loading your settings'} />
         : off ? <Empty title="The popup is off">Turn it on to choose a design.</Empty>
           : <div className="st-t t-look">{view}</div>}
-      {foot}
+      <SaveBar dirty={changed} saving={busy} onSave={save} onDiscard={discard}
+        error={!changed || !failed ? '' : failed.startsWith('Cannot reach the backend') ? 'Not saved: the app can’t be reached. Try again in a moment.' : failed} />
     </Page>
   );
 }

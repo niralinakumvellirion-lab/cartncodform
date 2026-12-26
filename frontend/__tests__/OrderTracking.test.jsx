@@ -64,7 +64,7 @@ test('messages to shoppers are not on this screen yet', async () => {
 
 test('own colours open in place; Discard puts them back, Save sends them', async () => {
   await open();
-  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   expect(screen.queryByLabelText('Button')).toBeNull();
   fireEvent.click(screen.getByLabelText('My own colours'));
   fireEvent.change(screen.getByLabelText('Button'), { target: { value: '#b42318' } });
@@ -74,7 +74,7 @@ test('own colours open in place; Discard puts them back, Save sends them', async
   expect(screen.getByLabelText('Button')).toHaveValue('#0f766e');
   fireEvent.change(screen.getByLabelText('Corners'), { target: { value: '26' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await screen.findByRole('button', { name: 'Saved' });
+  await screen.findByText('Saved.');
   expect(apiSend.mock.calls[0][2].settings).toEqual({ ...SETTINGS, look: 'own', corners: 26 });
 });
 
@@ -238,21 +238,18 @@ test('phone: the Preview sheet has both sizes too', async () => {
   expect(sheet.getByTitle('Tracking page preview').closest('.otx-dvc')).toHaveClass('is-mobile');
 });
 
-test('Save is always there, stays in view at the foot of the sheet, and can be pressed only when something changed', async () => {
+test('Save and Discard come with the first change and go once it is saved, on both tabs', async () => {
   await open();
-  const bar = screen.getByRole('region', { name: 'Save changes' });
-  expect(bar.querySelector('.lo-foot')).toHaveClass('is-stick'); // the shared footer that stays in view
-  expect(within(bar).getByRole('button', { name: 'Save' })).toBeDisabled();
-  expect(within(bar).queryByRole('button', { name: 'Discard' })).toBeNull();
+  const bar = () => screen.queryByRole('region', { name: 'Unsaved changes' });
+  expect(bar()).toBeNull();
   fireEvent.click(screen.getByLabelText('My own colours'));
-  expect(within(bar).getByRole('button', { name: 'Discard' })).toBeEnabled();
-  fireEvent.click(within(bar).getByRole('button', { name: 'Save' }));
-  await within(bar).findByRole('button', { name: 'Saved' });
-  expect(within(bar).getByRole('button', { name: 'Saved' })).toBeDisabled();
-  expect(within(bar).queryByRole('button', { name: 'Discard' })).toBeNull();
-  // An edit left on the page can be saved from the orders too.
+  expect(bar()).toHaveClass('is-stick'); // stays in view
+  expect(within(bar()).getByRole('button', { name: 'Discard' })).toBeEnabled();
   openOrders();
-  expect(screen.queryByRole('region', { name: 'Save changes' })).toBeNull();
+  expect(bar()).not.toBeNull(); // an edit left on the page can be saved from the orders too
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Save' }));
+  await screen.findByText('Saved.');
+  expect(bar()).toBeNull();
 });
 
 test('settings that do not load: says so, with Try again', async () => {
