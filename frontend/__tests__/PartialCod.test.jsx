@@ -105,7 +105,7 @@ describe('Partial COD screen', () => {
     apiGet.mockResolvedValue(reply());
     apiSend.mockRejectedValue(new Error('Could not save Partial COD'));
     render(<PartialCod shop={SHOP} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    fireEvent.click(await screen.findByRole('switch'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save Partial COD');
   });
 });

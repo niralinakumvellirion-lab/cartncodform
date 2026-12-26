@@ -72,7 +72,7 @@ test('Phase 116: no unreachable pages; widget pages keep full width when off; Po
   expect(st).not.toContain("clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>Popup</h1>");
   expect(st).toContain('ps.value?.subscribers');
   // Phase 116c: popup switch is in the title row, no separate "Popup is on" card.
-  expect(st).toMatch(/title=\{popupMode \? 'Popup' : 'Settings'\}[\s\S]{0,200}right=\{popupMode \? <span className="lo-on">Show on store<Switch on=\{popupOn\}/);
+  expect(st).toMatch(/title=\{popupMode \? 'Popup' : 'Settings'\}[\s\S]{0,200}right=\{popupMode \? <span className="lo-on is-q">Show on store<Switch on=\{popupOn\}/);
   expect(st).not.toContain('popupSwitchCard');
   expect(st).not.toContain('reachable browsers');
   expect(fs.readFileSync(path.join(ADMIN, 'activity/ActivityScreen.jsx'), 'utf8')).toContain('comes back after one of your messages');

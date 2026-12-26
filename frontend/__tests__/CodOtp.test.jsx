@@ -65,7 +65,7 @@ describe('settings page', () => {
     expect(screen.queryByRole('switch')).toBeNull();
   });
 
-  it('no WhatsApp and no SMS: one line with a Connect WhatsApp link, still lets the seller save (W6c)', async () => {
+  it('no WhatsApp and no SMS: one line with a Connect WhatsApp link, the switch still works (W6c)', async () => {
     apiGet.mockResolvedValue(reply({ smsReady: false, channel: null, whatsapp: { connected: false, template: 'NOT_CREATED' } }, { enabled: true }));
     render(<CodOtp shop={SHOP} />);
     expect(await screen.findByText(/WhatsApp is not connected/)).toBeInTheDocument();
@@ -73,7 +73,8 @@ describe('settings page', () => {
     expect(screen.getByText('Not live yet')).toBeInTheDocument();
     expect(screen.queryByTestId('otp-usage')).toBeNull();
     expect(screen.getByRole('switch', { name: 'Ask for a WhatsApp code before COD orders' })).toBeChecked();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Ask for a WhatsApp code before COD orders' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull(); // nothing changed; the switch saves by itself
   });
 });
 
@@ -344,7 +345,6 @@ describe('extra SMS (phase 179)', () => {
     expect(await screen.findByText(/1,000 SMS · ₹600 · checking your payment/)).toBeInTheDocument();
     expect(screen.queryByTestId('otp-buy')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Get more SMS' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
   it('early access: Back closes it; an error stays on the payment', async () => {

@@ -32,15 +32,14 @@ export const OnOff = ({ status, name, on, disabled, onChange, children }) => (
   </>
 );
 
-/** Save, and what happened to the last one. */
-export const SaveFoot = ({ error, saved, dirty, saving, onSave }) => (
+/** Save, only while there is something to save, and what happened to the last one (the switch saves by itself). */
+export const SaveFoot = ({ error, saved, dirty, saving, onSave }) => (dirty || error || saved ? (
   <Foot stick>
     {error ? <p role="alert" className="lo-er">{error}</p>
-      : saved ? <p role="status" className="cf-ok">Saved.</p>
-        : dirty ? <p>Unsaved changes.</p> : null}
-    <Button onClick={() => onSave()} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+      : saved ? <p role="status" className="cf-ok">Saved.</p> : <p>Unsaved changes.</p>}
+    {dirty ? <Button onClick={() => onSave()} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button> : null}
   </Foot>
-);
+) : null);
 
 /** Something the store's plan does not have. */
 export const PlanNote = ({ name, data }) => (
