@@ -289,7 +289,7 @@ export default function OrderTracking({ shop }) {
   return (
     <Page
       title="Order tracking"
-      right={<span className="lo-on">Show tracking page<Switch on={settings.enabled} label="Show tracking page" disabled={saving} onChange={(enabled) => save({ ...settings, enabled })} /></span>}
+      right={<span className="lo-on is-q">Show tracking page<Switch on={settings.enabled} label="Show tracking page" disabled={saving} onChange={(enabled) => save({ ...settings, enabled })} /></span>}
       note={problem}
       tabs={[
         { id: 'page', name: 'Tracking page', icon: 'near', tone: 'look' },

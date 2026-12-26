@@ -1,6 +1,6 @@
 module.exports = {
   // Only activate transforms for frontend JSX files and ESM JS files under
-  // frontend/app/admin/lib/; plain CJS backend tests get no transformation.
+  // frontend/app/admin/{lib,components,automation,look}/; plain CJS backend tests get no transformation.
   overrides: [
     {
       test: /\.jsx$/,
@@ -8,7 +8,7 @@ module.exports = {
       plugins: ['@babel/plugin-transform-modules-commonjs'],
     },
     {
-      test: /frontend[\\/]app[\\/]admin[\\/](lib|components)[\\/].+\.js$/,
+      test: /frontend[\\/]app[\\/]admin[\\/](lib|components|automation|look)[\\/].+\.js$/,
       plugins: ['@babel/plugin-transform-modules-commonjs'],
     },
     {

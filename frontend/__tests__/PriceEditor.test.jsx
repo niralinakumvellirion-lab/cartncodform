@@ -29,7 +29,7 @@ test('one price is applied to the picked products after confirming', async () =>
   apiSend.mockResolvedValue({ updatedProducts: 2, updatedVariants: 3, results: [{ productId: '1' }, { productId: '2' }] });
   show();
   fireEvent.click(screen.getByRole('button', { name: 'Pick products' }));
-  await screen.findByText('Shoe');
+  await screen.findByRole('button', { name: 'Remove Shoe' });
   fireEvent.change(screen.getByLabelText('Price'), { target: { value: '499' } });
   fireEvent.click(screen.getByRole('button', { name: 'Apply price' }));
   expect(screen.getByText('Change the price of 2 products (3 variants)?')).toBeInTheDocument();
@@ -52,10 +52,10 @@ test('All products sends allProducts without picking', async () => {
 test('compare-at lower than the price blocks Apply', async () => {
   show();
   fireEvent.click(screen.getByRole('button', { name: 'Pick products' }));
-  await screen.findByText('Shoe');
+  await screen.findByRole('button', { name: 'Remove Shoe' });
   fireEvent.change(screen.getByLabelText('Price'), { target: { value: '499' } });
   fireEvent.change(screen.getByLabelText('Compare-at price (optional)'), { target: { value: '100' } });
-  expect(screen.getByRole('button', { name: 'Apply price' })).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByRole('button', { name: 'Apply price' })).toBeDisabled();
   expect(screen.getByText('Must be more than the price, or 0 to remove it')).toBeInTheDocument();
 });
 

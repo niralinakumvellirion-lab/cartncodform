@@ -155,7 +155,7 @@ const CSS = `
 .wa-c dl{margin:22px 0 24px}.wa-c dl>div{display:flex;gap:18px;padding:12px 0;border-top:1px solid #EFEDE9}.wa-c dt{flex:0 0 190px;font-weight:550;color:#0B0B12}.wa-c dd{flex:1;color:#57534E}
 .wa-c>p{margin:12px 0 0;color:#57534E}.wa-c form{display:grid;gap:14px;margin-top:20px}
 @media (max-width:1619px){.wa-l .lo-nm{flex:1}.wa-l .lo-nm small{display:block}.wa-sy,.wa-hd>:nth-child(2){display:none}.wa-hd>:nth-child(1){flex:1}.wa-c h2{font-size:26px;line-height:32px}.wa-ch{width:88px}.wa-hd>:nth-child(3){width:136px}}
-@media (max-width:759px){.wa-c{padding:18px 12px 24px}.wa-c dl>div{display:block}.wa-l .lo-sub{padding:0 10px 8px 12px}.wa-l .lo-sub>li{display:block}.wa-b{margin-top:10px}.wa-t .lo-i{flex:1}.wa-num{display:none}}
+@media (max-width:759px){.wa-l .lo-nm small{white-space:normal}.wa-c{padding:18px 12px 24px}.wa-c dl>div{display:block}.wa-l .lo-sub{padding:0 10px 8px 12px}.wa-l .lo-sub>li{display:block}.wa-b{margin-top:10px}.wa-t .lo-i{flex:1}.wa-num{display:none}}
 `;
 
 /**

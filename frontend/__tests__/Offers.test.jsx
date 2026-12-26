@@ -43,17 +43,20 @@ describe('list', () => {
     render(<Offers shopDomain={SHOP} />);
     expect(await screen.findByText('Store-wide')).toBeInTheDocument();
     expect(apiGet).toHaveBeenCalledWith(`/api/offers/${SHOP}`);
-    expect(screen.getByText('Buy more, save more · All products')).toBeInTheDocument();
-    expect(screen.getByText('Buy more, save more · 2 products')).toBeInTheDocument();
+    expect(screen.getByText('All products · Buy 2, 10% off · Buy 3, 15% off')).toBeInTheDocument();
+    expect(screen.getByText('2 products · Buy 2, 10% off · Buy 3, 15% off')).toBeInTheDocument();
     expect(screen.getByText('Shopify sync failed: Token expired')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Turn off Store-wide' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Turn on Kurtas' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Turn off Store-wide' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('switch', { name: 'Turn on Kurtas' })).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('empty: explains and offers to create one', async () => {
+  it('empty: every template to start from, and one button that opens the first', async () => {
     apiGet.mockResolvedValue({ offers: [], limits: { maxOffers: 10 } });
     render(<Offers shopDomain={SHOP} />);
-    expect(await screen.findByText('No offers yet')).toBeInTheDocument();
+    expect(await screen.findByText('Create your first offer')).toBeInTheDocument();
+    for (const t of TEMPLATES) expect(screen.getByRole('button', { name: `Use template: ${t.title}` })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Create offer' }));
+    expect(screen.getByLabelText('Offer name')).toHaveValue(TEMPLATES[0].offer.name);
   });
 
   it('load error: shows it with a retry', async () => {
@@ -64,11 +67,13 @@ describe('list', () => {
     expect(await screen.findByText('Store-wide')).toBeInTheDocument();
   });
 
-  it('at the limit, Create offer is disabled', async () => {
+  it('at the limit, no template can be used and it says why', async () => {
     apiGet.mockResolvedValue({ offers: [ALL], limits: { maxOffers: 1 } });
     render(<Offers shopDomain={SHOP} />);
     await screen.findByText('Store-wide');
-    expect(screen.getByRole('button', { name: 'Create offer' })).toBeDisabled();
+    for (const t of TEMPLATES) expect(screen.getByRole('button', { name: `Use template: ${t.title}` })).toBeDisabled();
+    expect(screen.getByText('You have 1 offers, the most allowed. Delete one to add another.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create offer' })).not.toBeInTheDocument();
   });
 });
 
@@ -76,15 +81,15 @@ describe('actions', () => {
   it('turn on sends enabled and shows the new state', async () => {
     apiSend.mockResolvedValue({ synced: true, offer: { ...KURTAS, enabled: true } });
     render(<Offers shopDomain={SHOP} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Turn on Kurtas' }));
+    fireEvent.click(await screen.findByRole('switch', { name: 'Turn on Kurtas' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/offers/${SHOP}/k1`, 'PATCH', { enabled: true }));
-    expect(await screen.findByRole('button', { name: 'Turn off Kurtas' })).toBeInTheDocument();
+    expect(await screen.findByRole('switch', { name: 'Turn off Kurtas' })).toBeInTheDocument();
   });
 
   it('a refused change shows the reason', async () => {
     apiSend.mockRejectedValue(new Error('Only one offer can be on for all products, and "Store-wide" is already on. Turn it off first.'));
     render(<Offers shopDomain={SHOP} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Turn on Kurtas' }));
+    fireEvent.click(await screen.findByRole('switch', { name: 'Turn on Kurtas' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('is already on');
   });
 
@@ -107,21 +112,30 @@ describe('actions', () => {
     expect(screen.getByText('Kurtas')).toBeInTheDocument();
   });
 
-  it('Edit and Create offer open the editor; back returns to the list', async () => {
+  it('an offer in the list and a template open the editor; back returns to the list', async () => {
     render(<Offers shopDomain={SHOP} />);
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Edit' }))[1]);
+    // Phase 191: pressing an offer shows it on the dark side, where Open offer opens it.
+    fireEvent.click(await screen.findByRole('button', { name: /^Kurtas/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open offer' }));
     expect(screen.getByLabelText('Offer name')).toHaveValue('Kurtas');
-    fireEvent.click(screen.getByRole('button', { name: '← All upsell offers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByText('Store-wide')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Create offer' }));
-    // Phase 86: Create offer opens the template gallery first
     fireEvent.click(screen.getByRole('button', { name: 'Use template: Volume discount' }));
     expect(screen.getByLabelText('Offer name')).toHaveValue('Volume discount');
   });
 
-  it('the gallery offers every template, fills the editor, and goes back to the list', async () => {
+  it('on a phone, where the dark side is not there, pressing an offer opens it', async () => {
+    const wide = window.innerWidth;
+    window.innerWidth = 390;
     render(<Offers shopDomain={SHOP} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Create offer' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Kurtas/ }));
+    expect(screen.getByLabelText('Offer name')).toHaveValue('Kurtas');
+    window.innerWidth = wide;
+  });
+
+  it('the list offers every template, fills the editor, and comes back', async () => {
+    render(<Offers shopDomain={SHOP} />);
+    await screen.findByText('Store-wide');
     for (const t of TEMPLATES) {
       expect(screen.getByRole('button', { name: `Use template: ${t.title}` })).toBeInTheDocument();
     }
@@ -129,9 +143,7 @@ describe('actions', () => {
     expect(screen.getByLabelText('Offer name')).toHaveValue('Buy 1, get 1 free');
     expect(screen.getByLabelText('Tier 2 buy quantity')).toHaveValue(2);
     expect(screen.getByLabelText('Tier 2 free quantity')).toHaveValue(3);
-    fireEvent.click(screen.getByRole('button', { name: '← All upsell offers' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Create offer' }));
-    fireEvent.click(screen.getByRole('button', { name: '← All upsell offers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByText('Store-wide')).toBeInTheDocument();
   });
 

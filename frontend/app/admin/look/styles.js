@@ -143,7 +143,7 @@ textarea.lo-i{height:auto;min-height:92px;padding:9px 14px;resize:vertical}selec
 .lo-tb,.lo-tb.on{flex:none;height:40px;padding:0 14px;border-radius:99px;background:#fff;filter:none;clip-path:none;box-shadow:0 0 0 1px rgba(28,25,23,.09)}.lo-tb.on{box-shadow:0 0 0 1px #4F46E5}.lo-tb .lo-ic,.lo-tb.on::before,.lo-tb.on::after{display:none}
 .lo-wk{--h:50px}.is-first>.lo-bg b,.lo-bg b{border-radius:20px}.lo-b{padding:6px}.lo-tabs~.lo-b,.lo-b.has-side{min-height:0}.lo-b.has-side{display:block}
 .lo-dk,.lo-dk.is-auto{position:relative;top:0;height:auto;min-height:420px;margin-top:10px}.lo-dk:has(.lo-fo){height:520px}
-.lo-btn{height:42px}.lo-btn.is-s{height:36px}.lo-i{font-size:16px;height:44px}.lo-rw{min-height:56px;padding:0 10px 0 8px}.lo-hd{display:none}
+.lo-btn{height:42px}.lo-btn.is-s{height:36px}.lo-i{font-size:16px;height:44px}.lo-rw{min-height:56px;padding:8px 10px 8px 8px}.lo-hd{display:none}.lo-top .lo-on.is-q{gap:0;font-size:0}
 .lo-nx{flex-wrap:wrap;padding:12px 12px 12px 14px}.lo-nx>.lo-ic{display:none}
 .lo-foot{padding:12px 8px 8px}.lo-foot.is-stick,.has-side .lo-foot.is-stick{margin:auto -6px -6px;padding:12px 14px;border-radius:0 0 20px 20px}.lo-se{padding:16px 10px 18px}.lo-nu{gap:14px 28px}
 .lo-mb{padding:24px 0 0;place-items:end stretch}.lo-md{max-width:none;max-height:calc(100vh - 24px);border-radius:26px 26px 0 0}

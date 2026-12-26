@@ -385,13 +385,13 @@ export function SavingsBannerPreview({ banner, amount = '₹201' }) {
   );
 }
 
-export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles', heading = '', sameFree = false, bundleSym = null, banner = null }) {
+export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles', heading = '', sameFree = false, bundleSym = null, banner = null, bare }) {
   const steps = cartSteps(tiers, sameFree, bundleSym);
   if (!steps.length) return null;
   if (style === 'boxed' || style === 'bar') {
     return (
       <div data-testid="cart-progress-preview" style={{ marginTop: 16 }}>
-        <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 6px', color: '#171A22' }}>In the cart</p>
+        {bare ? null : <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 6px', color: '#171A22' }}>In the cart</p>}
         <MessageProgress tiers={tiers} color={color} paid={paid} style={style} heading={heading} sameFree={sameFree} bundleSym={bundleSym} />
         {banner ? <SavingsBannerPreview banner={banner} /> : null}
       </div>
@@ -404,7 +404,7 @@ export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles',
   const onText = pickReadableText(color);
   return (
     <div data-testid="cart-progress-preview" style={{ marginTop: 16 }}>
-      <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 6px', color: '#171A22' }}>In the cart</p>
+      {bare ? null : <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 6px', color: '#171A22' }}>In the cart</p>}
       <div style={{ background: '#fff', borderRadius: 12, padding: '14px 10px 10px', border: '1px solid #E1E4EA' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', position: 'relative' }}>
           <div style={{ position: 'absolute', top: 21, left: 24, right: 24, height: 3, background: '#E5E7EB', borderRadius: 3 }}>
@@ -439,9 +439,10 @@ export function CartProgressPreview({ tiers, color, paid = 1, style = 'circles',
 
 /**
  * Pure-presentational preview of the quantity-tier widget.
- * Props: config (full DiscountConfig doc), price (number), currencySymbol (string)
+ * Props: config (full DiscountConfig doc), price (number), currencySymbol (string),
+ *        show ('page' = only the box on the product page, 'cart' = only the cart's progress bar, else both)
  */
-export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
+export function TierPreview({ config, price = 999, currencySymbol = '₹', show }) {
   const qt = (config && config.quantityTiers) || {};
 
   const rawTiers =
@@ -546,12 +547,8 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
 
   return (
     <div>
-      <p style={{ fontSize: 15, fontWeight: 700, margin: '0 0 10px', color: '#171A22' }}>
-        Live preview
-      </p>
-
-      {/* Grey product panel */}
-      <div style={{ background: '#F6F7F9', borderRadius: 12, padding: 18 }}>
+      {show === 'cart' ? null : (
+      <div>
         <p style={{ fontSize: 15, fontWeight: 700, margin: '0 0 4px', color: '#171A22' }}>
           Example product
         </p>
@@ -709,15 +706,11 @@ export function TierPreview({ config, price = 999, currencySymbol = '₹' }) {
           </button>
         ) : null}
       </div>
+      )}
 
-      {discountType === 'bxgy' || discountType === 'free' || discountType === 'bundle' ? (
-        <CartProgressPreview tiers={tiers} color={ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : accent} style={qt.progressStyle} heading={heading} sameFree={discountType === 'free'} bundleSym={discountType === 'bundle' ? currencySymbol : null} banner={qt.savingsBanner || { enabled: true }} />
+      {show !== 'page' && (discountType === 'bxgy' || discountType === 'free' || discountType === 'bundle') ? (
+        <CartProgressPreview bare={show === 'cart'} tiers={tiers} color={ACCENT_RE.test(qt.progressColor || '') ? qt.progressColor : accent} style={qt.progressStyle} heading={heading} sameFree={discountType === 'free'} bundleSym={discountType === 'bundle' ? currencySymbol : null} banner={qt.savingsBanner || { enabled: true }} />
       ) : null}
-
-      <p style={{ fontSize: 12, color: '#4A5062', marginTop: 8, marginBottom: 0 }}>
-        Prices shown are examples. On the real page each card uses the
-        product&apos;s own price.
-      </p>
     </div>
   );
 }

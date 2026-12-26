@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  Card, BlockStack, InlineStack, InlineGrid, Text, TextField, ChoiceList, Button, Banner, Thumbnail, Box, Divider,
-} from '@shopify/polaris';
+import InlineStyle from '../../components/InlineStyle';
 import { apiSend } from '../../../lib/api';
 import { useCurrency, currencySymbol, money } from '../components/money';
+import { Button, Field, Foot, Icon, Note, Option, Page, Section, Side, Window } from '../look';
+import { PARTS_CSS, Shop } from './discountParts';
 
 export const MAX_PRICE_PRODUCTS = 100;
 
@@ -28,15 +28,12 @@ export function pickedProducts(picked) {
   return out.slice(0, MAX_PRICE_PRODUCTS);
 }
 
-const PLACEHOLDER_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><rect width="20" height="20" fill="#F1F1F1"/></svg>'
-);
-
 /**
  * Price editor (Phase 88): the seller chooses all products or picks some, types one price, and every
- * variant of those products gets it in Shopify. Compare-at price is optional.
+ * variant of those products gets it in Shopify. Compare-at price is optional. The last tab of Discounts.
+ * Props: shopDomain, frame (the page's title and tabs)
  */
-export default function PriceEditor({ shopDomain }) {
+export default function PriceEditor({ shopDomain, frame }) {
   const currency = useCurrency();
   const sym = currencySymbol(currency);
   const fmt = (n) => money(n, currency);
@@ -127,143 +124,104 @@ export default function PriceEditor({ shopDomain }) {
     }
   }
 
+  const s = (n) => (n === 1 ? '' : 's');
+  const done = result && !result.needsPermission;
+  const first = all ? null : products[0];
+  const now = Number(price) > 0 ? Number(price) : first && first.prices ? first.prices[0] : 499;
+  const was = Number(compareAt) > now ? Number(compareAt) : 0;
+  const amount = (label, value, set, placeholder, err, hint) => (
+    <Field label={label} error={err} hint={hint}>
+      <span className="lo-ix"><span>{sym}</span>
+        <input className="lo-i" type="number" min={0} step={0.01} inputMode="decimal" autoComplete="off" aria-label={label} aria-invalid={!!err} placeholder={placeholder}
+          value={value} onChange={(e) => { set(e.target.value); setResult(null); }} />
+      </span>
+    </Field>
+  );
+
   return (
-    <BlockStack gap="400">
-      {result && result.needsPermission && (
-        <Banner tone="warning" title="Approve permission to edit prices" onDismiss={() => setResult(null)}>
-          <BlockStack gap="200">
-            <Text as="p">
-              To change prices, the app needs permission to edit your products. Approve it once, then apply the price again.
-              {result.updatedProducts > 0 ? ` ${result.updatedProducts} product${result.updatedProducts === 1 ? ' was' : 's were'} already updated.` : ''}
-            </Text>
-            <InlineStack>
-              <Button variant="primary" loading={approving} onClick={approvePermission}>Approve permission</Button>
-            </InlineStack>
-          </BlockStack>
-        </Banner>
+    <Page
+      title="Discounts"
+      {...frame}
+      note={<>
+        {result && result.needsPermission ? (
+          <Note bad onClose={() => setResult(null)} action={<Button small disabled={approving} onClick={approvePermission}>Approve permission</Button>}>
+            <b>The app needs your permission to change prices.</b> Approve it once, then apply the price again.
+            {result.updatedProducts > 0 ? ` ${result.updatedProducts} product${result.updatedProducts === 1 ? ' was' : 's were'} already updated.` : ''}
+          </Note>
+        ) : null}
+        {done ? (
+          <Note bad={failed.length > 0 || !result.updatedProducts} onClose={() => setResult(null)}>
+            <b>{result.updatedProducts > 0
+              ? `Price updated on ${result.updatedProducts} product${s(result.updatedProducts)} (${result.updatedVariants} variant${s(result.updatedVariants)})`
+              : 'No prices were changed'}</b>
+            {failed.map((r) => <span key={r.productId || r.title} className="pe-x">{r.title || `Product ${r.productId}`}: {r.error}</span>)}
+          </Note>
+        ) : null}
+        {error ? <Note bad onClose={() => setError('')}>{error}</Note> : null}
+      </>}
+      side={(
+        <Side auto>
+          <Shop store={String(shopDomain || '').split('.')[0]} photo={first && first.image}>
+            <div className="ds-nm">{(first && first.title) || 'Example product'}
+              <span className="pe-n"><b>{fmt(now)}</b>{was ? <s>{fmt(was)}</s> : null}</span>
+            </div>
+            <div className="ds-by">Add to cart</div>
+          </Shop>
+        </Side>
       )}
-      {result && !result.needsPermission && (
-        <Banner tone={failed.length || !result.updatedProducts ? 'warning' : 'success'} onDismiss={() => setResult(null)}
-          title={result.updatedProducts > 0
-            ? `Price updated on ${result.updatedProducts} product${result.updatedProducts === 1 ? '' : 's'} (${result.updatedVariants} variant${result.updatedVariants === 1 ? '' : 's'})`
-            : 'No prices were changed'}>
-          {failed.length > 0 && (
-            <BlockStack gap="100">
-              {failed.map((r) => <Text key={r.productId || r.title} as="p">{r.title || `Product ${r.productId}`}: {r.error}</Text>)}
-            </BlockStack>
-          )}
-        </Banner>
-      )}
-      {error && <Banner tone="critical" onDismiss={() => setError('')}>{error}</Banner>}
-
-      <Card>
-        <BlockStack gap="400">
-          <BlockStack gap="100">
-            <Text as="h2" variant="headingMd">Products</Text>
-            <Text as="p" tone="subdued">Every size and colour of these products gets the same price.</Text>
-          </BlockStack>
-          <ChoiceList
-            title="Apply to"
-            titleHidden
-            choices={[
-              { label: 'All products', value: 'all', helpText: 'Every product in your store.' },
-              { label: 'Specific products', value: 'picked', helpText: `Pick up to ${MAX_PRICE_PRODUCTS} products.` },
-            ]}
-            selected={[scope]}
-            onChange={(v) => { setScope(v[0]); setResult(null); }}
-          />
-          {!all && (
-            <BlockStack gap="300">
-              {products.length > 0 && (
-                <Box borderColor="border" borderWidth="025" borderRadius="200">
-                  {products.map((p, i) => (
-                    <div key={p.id}>
-                      {i > 0 && <Divider />}
-                      <Box padding="300">
-                        <InlineStack gap="300" blockAlign="center" wrap={false}>
-                          <Thumbnail source={p.image || PLACEHOLDER_IMG} alt="" size="small" />
-                          <Box width="100%">
-                            <BlockStack gap="050">
-                              <Text as="span" variant="bodyMd" fontWeight="semibold" truncate>{p.title || `Product ${p.id}`}</Text>
-                              <Text as="span" variant="bodySm" tone="subdued">
-                                {p.variants} variant{p.variants === 1 ? '' : 's'}{p.prices ? ` · ${priceRange(p)}` : ''}
-                              </Text>
-                            </BlockStack>
-                          </Box>
-                          <Button variant="plain" tone="critical" accessibilityLabel={`Remove ${p.title || 'product'}`}
-                            onClick={() => setProducts((l) => l.filter((x) => x.id !== p.id))}>Remove</Button>
-                        </InlineStack>
-                      </Box>
-                    </div>
-                  ))}
-                </Box>
-              )}
-              <InlineStack>
-                <Button onClick={pick}>{products.length ? 'Change products' : 'Pick products'}</Button>
-              </InlineStack>
-            </BlockStack>
-          )}
-        </BlockStack>
-      </Card>
-
-      <Card>
-        <BlockStack gap="400">
-          <BlockStack gap="100">
-            <Text as="h2" variant="headingMd">New price</Text>
-            <Text as="p" tone="subdued">Type the price once. It is set on all the products above.</Text>
-          </BlockStack>
-          <InlineGrid columns={{ xs: 1, sm: 2 }} gap="400">
-            <TextField
-              label="Price"
-              type="number"
-              min={0}
-              step={0.01}
-              inputMode="decimal"
-              prefix={sym}
-              placeholder="499"
-              value={price}
-              onChange={(v) => { setPrice(v); setResult(null); }}
-              error={priceError() || undefined}
-              autoComplete="off"
-            />
-            <TextField
-              label="Compare-at price (optional)"
-              type="number"
-              min={0}
-              step={0.01}
-              inputMode="decimal"
-              prefix={sym}
-              placeholder="999"
-              value={compareAt}
-              onChange={(v) => { setCompareAt(v); setResult(null); }}
-              error={compareError() || undefined}
-              helpText="The crossed-out price. Empty keeps it, 0 removes it."
-              autoComplete="off"
-            />
-          </InlineGrid>
-        </BlockStack>
-      </Card>
+    >
+      <InlineStyle css={PARTS_CSS + CSS} />
+      <Section title="Products">
+        <div className="ds-op" role="radiogroup" aria-label="Apply to">
+          <Option name="pe-scope" value="picked" checked={!all} onChange={() => { setScope('picked'); setResult(null); }}>Picked products</Option>
+          <Option name="pe-scope" value="all" checked={all} onChange={() => { setScope('all'); setResult(null); }}>All products</Option>
+        </div>
+        {all ? null : (
+          <div className="pe-l">
+            {products.length ? (
+              <ul>
+                {products.map((p) => (
+                  <li key={p.id} className="lo-rw">
+                    <span className="lo-sq">{p.image ? <img src={p.image} alt="" /> : <Icon name="cart" />}</span>
+                    <span className="lo-nm">{p.title || `Product ${p.id}`}</span>
+                    <span className="lo-co pe-v">{p.variants} variant{s(p.variants)}</span>
+                    <span className="lo-vl">{priceRange(p)}</span>
+                    <button type="button" className="lo-xx" aria-label={`Remove ${p.title || 'product'}`} onClick={() => setProducts((l) => l.filter((x) => x.id !== p.id))}><Icon name="close" /></button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <Button kind="l" small onClick={pick}>{products.length ? 'Change products' : 'Pick products'}</Button>
+          </div>
+        )}
+      </Section>
+      <Section title="New price">
+        <div className="lo-g pe-g">
+          {amount('Price', price, setPrice, '499', priceError(), 'For every size and colour')}
+          {amount('Compare-at price (optional)', compareAt, setCompareAt, '999', compareError(), 'The crossed-out price. Empty keeps it, 0 removes it.')}
+        </div>
+      </Section>
+      <Foot stick><Button disabled={!ready || saving} onClick={() => setConfirm(true)}>{saving ? 'Changing prices…' : 'Apply price'}</Button></Foot>
 
       {confirm ? (
-        <Banner tone="warning" title={`Change the price of ${what}?`}>
-          <BlockStack gap="300">
-            <Text as="p">
-              They all get the price {fmt(Number(price))}
-              {String(compareAt).trim() !== '' ? (Number(compareAt) === 0 ? ' with no compare-at price' : ` with compare-at ${fmt(Number(compareAt))}`) : ''}.
-              Prices change in your store right away.
-            </Text>
-            <InlineStack gap="200">
-              <Button variant="primary" onClick={apply}>Yes, change prices</Button>
-              <Button onClick={() => setConfirm(false)}>Cancel</Button>
-            </InlineStack>
-          </BlockStack>
-        </Banner>
-      ) : (
-        <InlineStack align="space-between" blockAlign="center">
-          <Text as="p" tone="subdued">{all ? 'All products in your store' : products.length ? what : 'No products picked yet'}</Text>
-          <Button variant="primary" disabled={!ready} loading={saving} onClick={() => setConfirm(true)}>Apply price</Button>
-        </InlineStack>
-      )}
-    </BlockStack>
+        <Window title={`Change the price of ${what}?`} onClose={() => setConfirm(false)} footer={<>
+          <Button kind="l" onClick={() => setConfirm(false)}>Cancel</Button>
+          <Button onClick={apply}>Yes, change prices</Button>
+        </>}>
+          <p>
+            They all get the price <b>{fmt(Number(price))}</b>
+            {String(compareAt).trim() !== '' ? (Number(compareAt) === 0 ? ' with no compare-at price' : ` with compare-at ${fmt(Number(compareAt))}`) : ''}.
+            Prices change in your store right away.
+          </p>
+        </Window>
+      ) : null}
+    </Page>
   );
 }
+
+const CSS = `
+.pe-l{margin-top:12px}.pe-l ul{margin:0 -12px 10px}.pe-l .lo-rw{padding-right:12px}.pe-g{max-width:560px}
+.pe-n{display:flex!important;align-items:baseline;gap:10px;margin-top:2px}.pe-n b{font-weight:600;font-size:18px;line-height:26px;color:#0B0B12}.pe-n s{color:#78716C}
+.pe-x{display:block}
+@media (max-width:759px){.pe-v{display:none}}
+`;

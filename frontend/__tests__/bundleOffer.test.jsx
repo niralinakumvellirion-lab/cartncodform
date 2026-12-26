@@ -84,6 +84,7 @@ describe('savings banner', () => {
     renderEditor({ discountType: 'bundle', tiers: [{ minQty: 2, price: 999 }] });
     fireEvent.change(screen.getByLabelText('Banner text'), { target: { value: 'Woohoo, {amount} saved' } });
     fireEvent.click(screen.getByLabelText('Party popper with confetti when the saving goes up'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cart' })); // the preview's other place
     expect(screen.getByTestId('savings-banner')).toHaveTextContent('Woohoo, ₹201 saved');
     expect(screen.queryByTestId('savings-popper')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

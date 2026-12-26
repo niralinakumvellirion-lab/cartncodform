@@ -2894,7 +2894,7 @@ export default function Settings({ shop, mode = 'settings' }) {
     <Page
       title={popupMode ? 'Popup' : 'Settings'}
       beside={!changed && (success || moments.done) ? <span className="lo-ch is-ok" role="status">Saved</span> : null}
-      right={popupMode ? <span className="lo-on">Show on store<Switch on={popupOn} label="Show the popup on my store" disabled={switchSaving || baseline === null} onChange={togglePopup} /></span> : null}
+      right={popupMode ? <span className="lo-on is-q">Show on store<Switch on={popupOn} label="Show the popup on my store" disabled={switchSaving || baseline === null} onChange={togglePopup} /></span> : null}
       note={(
         <>
           {loadError ? <Note bad>{loadError}</Note> : null}

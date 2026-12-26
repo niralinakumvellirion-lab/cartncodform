@@ -9,7 +9,7 @@ Product plan: `docs/cartncodform-v2-product-plan.md`. Target UI: `docs/cartncodf
 
 ## Stack
 - `backend/` — Express, Mongoose, MongoDB Atlas. Deployed on Render. Poller for scheduled jobs runs inside `server.js`.
-- `frontend/` — Next.js 14 App Router, Polaris, App Bridge. Deployed on Vercel. Admin lives at `app/admin/`. `app/page.js` is the marketing site, leave it alone.
+- `frontend/` — Next.js 14 App Router, App Bridge. Deployed on Vercel. Admin lives at `app/admin/`. `app/page.js` is the marketing site, leave it alone.
 - `extensions/cartncodform-embed/` — theme App Embed block. Storefront tracking + push prompt.
 - Push: own keys, `backend/utils/webPush.js` (FCM only for shoppers who signed up before phase 170). Email: Resend. Tests: Jest in `backend/__tests__/`.
 

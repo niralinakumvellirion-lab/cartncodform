@@ -4,7 +4,7 @@
  * (jsdom + React Testing Library)
  */
 import React from 'react';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { apiSend } from '../../../lib/api';
 import QuantityTiers, { productsFromPick } from '../app/admin/screens/QuantityTiers';
 
@@ -30,6 +30,8 @@ function renderTiers(enabled, over = {}) {
 const sw = () => screen.getByRole('switch', { name: 'Enable quantity tiers' });
 // Phase 81: Save sits in the Unsaved changes bar, shown once something changed (always for a new offer).
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+// Phase 191: the settings are one line each; pressing the name opens its fields.
+const openRow = (name) => fireEvent.click(screen.getByRole('button', { name }));
 const rename = (v = 'Renamed') => fireEvent.change(screen.getByLabelText('Offer name'), { target: { value: v } });
 
 beforeEach(() => {
@@ -59,7 +61,8 @@ describe('on/off switch', () => {
     renderTiers(false);
     fireEvent.click(sw());
     expect(screen.getByRole('table', { name: 'Discount tiers' })).toBeInTheDocument();
-    expect(screen.getByTestId('tiers-savebar')).toHaveTextContent('Unsaved changes');
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
   it('Discard puts a saved offer back as saved', () => {
@@ -72,11 +75,12 @@ describe('on/off switch', () => {
     expect(screen.queryByTestId('tiers-savebar')).not.toBeInTheDocument();
   });
 
-  it('a new offer starts on, can be saved straight away, and Discard goes back to the list', () => {
+  it('a new offer starts on, can be saved straight away, and Back goes to the list', () => {
     const { onBack } = renderTiers(false, null);
     expect(sw()).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByTestId('tiers-savebar')).toHaveTextContent('New offer, not saved yet');
-    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument(); // nothing saved to go back to
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(onBack).toHaveBeenCalled();
   });
 
@@ -99,7 +103,7 @@ describe('saving', () => {
     expect(body.enabled).toBe(true);
     expect(body.name).toBe('Main offer');
     expect(body.target).toEqual({ mode: 'all' });
-    expect(await screen.findByText('✓ Saved and synced to Shopify')).toBeInTheDocument();
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 'o1', enabled: true }));
   });
@@ -138,9 +142,9 @@ describe('saving', () => {
     expect(apiSend).not.toHaveBeenCalled();
   });
 
-  it('the back link returns to the list', () => {
+  it('Back returns to the list', () => {
     const { onBack } = renderTiers(true);
-    fireEvent.click(screen.getByRole('button', { name: '← All upsell offers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(onBack).toHaveBeenCalled();
   });
 });
@@ -163,6 +167,7 @@ describe('where it applies', () => {
     };
     apiSend.mockResolvedValue({ synced: true, offer: offerOf() });
     renderTiers(true);
+    openRow('Products');
     fireEvent.click(screen.getByLabelText('Picked products'));
     fireEvent.click(screen.getByRole('button', { name: 'Pick products' }));
     expect(await screen.findByText('Kurta')).toBeInTheDocument();
@@ -178,17 +183,19 @@ describe('where it applies', () => {
   it('a saved picked-products offer shows its products and keeps them selected in the picker', async () => {
     window.shopify = { resourcePicker: jest.fn().mockResolvedValue(undefined) };
     renderTiers(true, { target: { mode: 'products', products: [{ id: '11', title: 'Kurta', image: '' }] } });
+    openRow('Products');
     expect(screen.getByLabelText('Picked products')).toBeChecked();
-    expect(screen.getByText('Kurta')).toBeInTheDocument();
+    expect(within(screen.getByLabelText('Products in this offer')).getByText('Kurta')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Change products' }));
     await waitFor(() => expect(window.shopify.resourcePicker).toHaveBeenCalled());
     expect(window.shopify.resourcePicker.mock.calls[0][0].selectionIds).toEqual([{ id: 'gid://shopify/Product/11' }]);
     // Closing the picker without choosing keeps the list
-    expect(screen.getByText('Kurta')).toBeInTheDocument();
+    expect(within(screen.getByLabelText('Products in this offer')).getByText('Kurta')).toBeInTheDocument();
   });
 
   it('outside Shopify admin the picker explains itself', () => {
     renderTiers(true);
+    openRow('Products');
     fireEvent.click(screen.getByLabelText('Picked products'));
     fireEvent.click(screen.getByRole('button', { name: 'Pick products' }));
     return screen.findByText('The product picker opens inside Shopify admin only.');
@@ -231,13 +238,12 @@ describe('Buy X, get Y free (Phase 86)', () => {
     expect(body.tiers[0]).not.toHaveProperty('percent');
   });
 
-  it('the editor heading is the offer name and follows it while typing', () => {
+  it('the page keeps its own title; the offer name stands once, in its field (phase 191)', () => {
     renderTiers(false);
-    expect(screen.getByText('Main offer', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Discounts']);
     fireEvent.change(screen.getByLabelText('Offer name'), { target: { value: 'Diwali BOGO' } });
-    expect(screen.getByText('Diwali BOGO', { selector: 'p' })).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Offer name'), { target: { value: '  ' } });
-    expect(screen.getByText('Upsell offer', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Offer name')).toHaveValue('Diwali BOGO');
+    expect(screen.queryByText('Main offer')).not.toBeInTheDocument();
   });
 
   it('switching an offer to free units fills in Buy 1 get 1', () => {
@@ -281,8 +287,9 @@ describe('Buy X, pick Y free (Phase 87)', () => {
     fireEvent.click(sw());
     save();
     const overlay = await screen.findByTestId('embed-overlay');
-    expect(overlay).toHaveTextContent('click Save');
-    fireEvent.click(screen.getByRole('button', { name: 'I clicked Save' }));
+    expect(overlay).toHaveTextContent('Press Save');
+    expect(screen.getByRole('link', { name: 'Open theme editor' })).toHaveAttribute('href', expect.stringContaining('/admin/themes/current/editor'));
+    fireEvent.click(screen.getByRole('button', { name: 'I saved it' }));
     expect(screen.queryByTestId('embed-overlay')).not.toBeInTheDocument();
   });
 });
@@ -329,6 +336,7 @@ describe('theme colours and own button (Phase 89)', () => {
     renderTiers(true);
     fireEvent.click(screen.getByLabelText('Buy X, get Y free'));
     fireEvent.click(screen.getByLabelText('Any product in my store'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cart' })); // the preview's other place
     expect(screen.getByTestId('cart-progress-preview')).toHaveTextContent(/Buy \d/);
   });
 });
@@ -355,10 +363,12 @@ describe('who gets the discount', () => {
   const show = (offer, popupAsks) => render(
     <QuantityTiers shopDomain={SHOP} onSaved={jest.fn()} onBack={jest.fn()} offer={offer} popupAsks={popupAsks} />
   );
+  const openWho = () => openRow('Who gets it');
   const fresh = { name: 'Buy more', tiers: [{ minQty: 2, percent: 10, badge: '' }] };
 
   it('a new offer is for every shopper and is saved that way', async () => {
     show(fresh, true);
+    openWho();
     expect(every()).toBeChecked();
     expect(screen.queryAllByTestId('lock-pill')).toHaveLength(0);
     save();
@@ -368,6 +378,7 @@ describe('who gets the discount', () => {
 
   it('popup shoppers only: saved, the preview shows the unlock button and the full price', async () => {
     show(offerOf({ enabled: true, needsDetails: false }), true);
+    openWho();
     expect(screen.getByTestId('preview-cta')).toHaveTextContent('₹1,798.20');
     fireEvent.click(popup());
     expect(screen.getByTestId('lock-pill')).toHaveTextContent('Unlock your discount');
@@ -380,6 +391,7 @@ describe('who gets the discount', () => {
 
   it('a popup that asks for nothing can not lock the offer: says so and links to the popup page', () => {
     show(offerOf({ enabled: true, needsDetails: true }), false);
+    openWho();
     expect(popup()).toBeChecked();
     expect(screen.getByRole('link', { name: 'Choose a popup' })).toHaveAttribute('href', '/admin/popup');
     expect(screen.queryAllByTestId('lock-pill')).toHaveLength(0);
@@ -387,15 +399,18 @@ describe('who gets the discount', () => {
 
   it('an offer older than the choice shows what it does today', () => {
     const { unmount } = show(offerOf({ enabled: true, needsDetails: null }), true);
+    openWho();
     expect(popup()).toBeChecked();
     expect(screen.queryByTestId('tiers-savebar')).not.toBeInTheDocument();
     unmount();
     show(offerOf({ enabled: true, needsDetails: null }), false);
+    openWho();
     expect(every()).toBeChecked();
   });
 
   it('Discard puts the choice back', () => {
     show(offerOf({ enabled: true, needsDetails: true }), true);
+    openWho();
     fireEvent.click(every());
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(popup()).toBeChecked();

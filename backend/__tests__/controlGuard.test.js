@@ -197,10 +197,14 @@ describe('Discounts.jsx — offerHeadline hint text', () => {
     );
   });
 
-  test('hint appears after the offerHeadline input element', () => {
-    const inputIdx = DISCOUNTS_SRC.indexOf('onChange={(e) => setConfig((c) => ({ ...c, offerHeadline: e.target.value }))');
-    const hintIdx  = DISCOUNTS_SRC.indexOf('Shown on the desktop popup');
-    expect(inputIdx).toBeGreaterThan(0);
-    expect(hintIdx).toBeGreaterThan(inputIdx);
+  test('the hint belongs to the offerHeadline field, and a field draws its hint under the input', () => {
+    const field = DISCOUNTS_SRC.split('<Words ').find((s) => s.includes('offerHeadline: v')) || '';
+    const own = field.slice(0, field.indexOf('/>'));
+    expect(own).toContain('onChange={(v) => setConfig((c) => ({ ...c, offerHeadline: v }))}');
+    expect(own).toContain('hint="Shown on the desktop popup');
+    // Words hands the hint to Field, and Field draws it after the input.
+    const read = (file) => fs.readFileSync(path.resolve(__dirname, '../../frontend/app/admin', file), 'utf8');
+    expect(read('screens/discountParts.jsx')).toMatch(/export const Words = [\s\S]*?<Field [^\n]*: hint\}>\s*<input/);
+    expect(read('look/index.jsx')).toMatch(/export const Field = [\s\S]*?\{children\}[^\n]*<small>\{hint\}<\/small>/);
   });
 });

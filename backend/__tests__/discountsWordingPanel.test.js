@@ -5,19 +5,14 @@
  * initial state without a running server or browser; useEffect is a no-op
  * (it never fires in SSR anyway). All other behaviour is real React.
  *
- * State call order inside Discounts({ shop }):
- *   0  config          {}
- *   1  loading         true
- *   2  saving          false
- *   3  success         false
- *   4  error           ''
- *   5  previewColors   { accentColor:'#4f46e5', bgColor:'#ffffff', ... }
- *   6  wordingTab      0
- *   7  popupPanelView  0  (entry-popup-colours: 0=Wording, 1=Colours)
- *   8  poView          0  (post-order panel: 0=Wording, 1=Colours)
- *   9  poPreviewState  0  (post-order preview: 0=ask, 1=missing date, 2=saved)
- *  10  coloursPatch    {}
- * (coloursSaving removed in follow-up — single-save)
+ * The states are given by name (discountsStates.helper.js). Since phase 191 every setting is one line (a Fold) with its
+ * fields under it, in the page also while closed, and the preview stands on the dark side:
+ *   tab             'popup' | 'birthday'
+ *   popRow, bdRow   the setting that is open ('words' shows the step picked in wordingTab, 'colours' the colours)
+ *   wordingTab      0 Discount box, 1 Subscribed, 2 Offer unlocked, 3 Birthday step
+ *   poView, ppView  0 Words, 1 Colours
+ *   poPreviewState  0 the ask, 1 missing date, 2 after saving
+ *   ppPreviewState  -1 closed, 0 ask, 1 email error, 2 date error, 3 after saving
  */
 
 // --- useState / useEffect control (must appear before any require) ----------
@@ -53,6 +48,7 @@ jest.mock('react', () => {
 
 // ---------------------------------------------------------------------------
 
+const { JSDOM }           = require('jsdom');
 const React               = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const fs                  = require('fs');
@@ -68,12 +64,7 @@ const DISCOUNTS_SRC = fs.readFileSync(
 // Default preview colours (indigo accent, white bg → light card)
 const DEFAULT_COLORS = { accentColor: '#4f46e5', bgColor: '#ffffff', textColor: '', buttonTextColor: 'auto', textMode: 'custom', styleId: 'classic' };
 
-// Builds the 14-element state array expected by DiscountsScreen.
-// Slots 11-13 are NEW (added for the product-page birthday box panel):
-//   11  ppView          0  (product-page panel: 0=Wording, 1=Colours)
-//   12  ppPreviewState  0  (product-page preview: 0=Ask, 1=Email-err, 2=Date-err, 3=Saved)
-//   13  ppColoursPatch  {}
-function makeStates({ config = {}, loading = false, previewColors = DEFAULT_COLORS, wordingTab = 0, popupPanelView = 0, poView = 0, poPreviewState = 0, ppView = 0, ppPreviewState = 0 } = {}) {
+function makeStates({ config = {}, loading = false, previewColors = DEFAULT_COLORS, wordingTab = 0, popRow = 'words', poView = 0, poPreviewState = 0, ppView = 0, ppPreviewState = 0 } = {}) {
   // Phase 80: the birthday main switch is birthdayDiscount.enabled — on unless a test turns it off.
   config = { ...config, birthdayDiscount: { enabled: true, ...(config.birthdayDiscount || {}) } };
   // Phase 82: the Popup offer settings show when a popup discount is on — push on unless a test sets it.
@@ -81,8 +72,8 @@ function makeStates({ config = {}, loading = false, previewColors = DEFAULT_COLO
   // By name (discountsStates.helper.js), so a new state in the screen doesn't shift these.
   // tab: the popup wording tests open "Popup offer", the birthday ones "Birthday gift" (_ctrl.tab).
   return discountsStates({
-    config, loading, offerOpen: false, saving: false, success: false, error: '',
-    previewColors, wordingTab, popupPanelView, poView, poPreviewState, coloursPatch: {}, ppView, ppPreviewState, ppColoursPatch: {},
+    config, loading, saving: false, success: false, error: '',
+    previewColors, wordingTab, popRow, poView, poPreviewState, coloursPatch: {}, ppView, ppPreviewState,
     tab: _ctrl.tab || 'popup',
   });
 }
@@ -101,16 +92,24 @@ function renderWith(opts) {
   }
 }
 
-// Returns number of <input elements inside the wording panel.
-// Panel is delimited by 'Change the text on each step' … 'Saved with'.
-// (entry-popup-colours: the panel header changed from 'Entry popup wording' to
-// 'Entry popup' + view switch; the description text is the stable anchor.)
-function countPanelInputs(html) {
-  const start = html.indexOf('Change the text on each step');
-  const end   = html.indexOf('Saved with', start);
-  if (start < 0 || end < 0) return -1;
-  return (html.slice(start, end).match(/<input /g) || []).length;
-}
+// How the tests find things: the page's own names, not its styles.
+const page = (html) => new JSDOM(`<body>${html}</body>`).window.document;
+/** One of the page's tabs: 'popup' or 'birthday'. */
+const panel = (html, key) => page(html).getElementById(`disc-panel-${key}`);
+/** One setting (its line and the fields under it) by its name, or null. */
+const line = (html, name) => [...page(html).querySelectorAll('li')].find((li) => li.querySelector('.lo-nm')?.textContent === name) || null;
+const setting = (html, name) => (line(html, name) ? line(html, name).outerHTML : '');
+/** What the shopper sees, on the dark side. */
+const seen = (html) => page(html).querySelector('.lo-dk').innerHTML;
+/** The names of the text fields in a setting, in order. */
+const fields = (html, name) => [...line(html, name).querySelectorAll('label.lo-f')].filter((l) => l.querySelector('input')).map((l) => l.firstChild.textContent);
+/** The chosen one of a row of choices ("Button text" -> "Auto"). */
+const chosen = (html, name, label) => [...line(html, name).querySelectorAll(`[role="group"][aria-label="${label}"] [aria-pressed="true"]`)].map((b) => b.textContent);
+const mainSwitch = (html, id) => page(html).querySelector(`[data-testid="${id}"]`);
+
+const WORDS = 'Popup words';
+const AFTER_ORDER = 'After the first COD order';
+const BOX = 'Product page box';
 
 // ---------------------------------------------------------------------------
 
@@ -118,82 +117,84 @@ describe('Discounts wording panel — renderToStaticMarkup', () => {
 
   // ── Placement ──────────────────────────────────────────────────────────────
 
-  test('Entry popup OFF: wording panel is still editable (Phase 33: no cover)', () => {
-    const html = renderWith({ config: {} });
-    expect(html).toContain('Change the text on each step');
+  test('Entry popup OFF: the popup words can still be edited (Phase 33: no cover)', () => {
+    const words = line(renderWith({ config: {} }), WORDS);
+    expect(words).not.toBeNull();
+    expect(words.querySelectorAll('input:disabled')).toHaveLength(0);
+    expect(words.querySelectorAll('input').length).toBeGreaterThan(0);
   });
 
-  test('Entry popup ON: wording panel description present', () => {
-    const html = renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } });
-    // entry-popup-colours: header is now "Entry popup" + Wording|Colours switch.
-    // The wording view description is the stable anchor for panel presence.
-    expect(html).toContain('Change the text on each step');
+  test('Entry popup ON: the popup words are there', () => {
+    expect(line(renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } }), WORDS)).not.toBeNull();
   });
 
-  test('Phase 33: popup wording panel is in the Popup offer tab, before the birthday card', () => {
+  test('Phase 33: the popup words are in the Popup offer tab, the ways of asking for a birthday in Birthday gift', () => {
     const html = renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } });
-    const popupTab = html.indexOf('id="disc-panel-popup"');
-    const panel    = html.indexOf('Change the text on each step');
-    const bdTab    = html.indexOf('id="disc-panel-birthday"');
-    const bdCard   = html.indexOf('How do you collect birthdays?');
-    expect(popupTab).toBeGreaterThan(0);
-    expect(panel).toBeGreaterThan(popupTab);
-    expect(panel).toBeLessThan(bdTab);
-    expect(bdCard).toBeGreaterThan(bdTab);
+    const names = (key) => [...panel(html, key).querySelectorAll('.lo-nm')].map((n) => n.textContent);
+    expect(names('popup')).toContain(WORDS);
+    expect(names('birthday')).not.toContain(WORDS);
+    expect(names('birthday')).toContain('Entry popup');
+    expect(panel(html, 'popup').hasAttribute('hidden')).toBe(false);
+    expect(panel(html, 'birthday').hasAttribute('hidden')).toBe(true);
   });
 
   // Phase 82: Popup offer has one main switch (any popup discount on); its settings show only when on.
-  test('Popup offer off: only the main row; on: both discounts, the heading box and the wording panel', () => {
+  test('Popup offer off: no discounts and no popup words; on: both discounts, the heading box and the words', () => {
     const off = renderWith({ config: { pushDiscount: { enabled: false }, emailDiscount: { enabled: false } } });
-    expect(off).toMatch(/role="switch" aria-checked="false" aria-labelledby="pop-offer-title"/);
+    expect(mainSwitch(off, 'pop-switch').getAttribute('role')).toBe('switch');
+    expect(mainSwitch(off, 'pop-switch').getAttribute('aria-checked')).toBe('false');
     expect(off).not.toContain('data-testid="pop-ways"');
-    expect(off).not.toContain('Change the text on each step');
-    expect(off).not.toContain('Discount box heading');
+    expect(off).not.toContain('data-testid="pop-way-');
+    expect(line(off, WORDS)).toBeNull();
+    expect(line(off, 'Popup colours')).toBeNull();
     const on = renderWith({ config: { pushDiscount: { enabled: true }, emailDiscount: { enabled: false } } });
-    expect(on).toMatch(/role="switch" aria-checked="true" aria-labelledby="pop-offer-title"/);
+    expect(mainSwitch(on, 'pop-switch').getAttribute('aria-checked')).toBe('true');
     expect(on).toContain('data-testid="pop-way-pushDiscount"');
     expect(on).toContain('data-testid="pop-way-emailDiscount"');
-    expect(on).toContain('Change the text on each step');
-    expect(on).toContain('Discount box heading');
+    expect(fields(on, WORDS)).toContain('Heading');
   });
 
   // ── Tab count ──────────────────────────────────────────────────────────────
 
-  // Discounts redesign: the page tabs became a home list, so only the 4 step tabs remain.
-  test('ON: the 4 step tabs', () => {
+  test('ON: the 4 steps, the first one picked', () => {
     const html = renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } });
-    expect((html.match(/role="tab"/g) || []).length).toBe(4);
+    const steps = [...line(html, WORDS).querySelectorAll('[aria-label="Popup step"] button')];
+    expect(steps.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'false']);
   });
 
-  test('ON: all four tab labels present', () => {
+  test('ON: all four step names, in order', () => {
     const html = renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } });
-    expect(html).toContain('Discount box');
-    expect(html).toContain('Subscribed');
-    expect(html).toContain('Offer unlocked');
-    expect(html).toContain('Birthday step');
+    const steps = [...line(html, WORDS).querySelectorAll('[aria-label="Popup step"] button')];
+    expect(steps.map((b) => b.textContent)).toEqual(['Discount box', 'Subscribed', 'Offer unlocked', 'Birthday step']);
+  });
+
+  test('a step with the seller\'s own words has a mark, so they can find it again', () => {
+    const html = renderWith({ config: { popupCopy: { subscribedTitle: 'Welcome in!' } } });
+    const marked = [...line(html, WORDS).querySelectorAll('[aria-label="Popup step"] button')].filter((b) => b.querySelector('[role="img"]'));
+    expect(marked.map((b) => b.textContent)).toEqual(['Subscribed']);
   });
 
   // ── Input counts ───────────────────────────────────────────────────────────
 
-  test('Discount box tab (wordingTab=0): exactly 2 inputs in wording panel', () => {
+  test('Discount box step (wordingTab=0): the heading and exactly 2 fields of its own', () => {
     const html = renderWith({
       config: { birthdayCapture: { popup: { enabled: true } } },
       wordingTab: 0,
     });
-    expect(countPanelInputs(html)).toBe(2);
+    expect(fields(html, WORDS)).toEqual(['Heading', 'Email field', 'Button for an email only']);
   });
 
-  test('Birthday step tab (wordingTab=3): exactly 5 inputs in wording panel', () => {
+  test('Birthday step (wordingTab=3): exactly 5 fields', () => {
     const html = renderWith({
       config: { birthdayCapture: { popup: { enabled: true } } },
       wordingTab: 3,
     });
-    expect(countPanelInputs(html)).toBe(5);
+    expect(fields(html, WORDS)).toEqual(['Text', 'Button', 'Skip link', 'Title after saving', 'Text after saving']);
   });
 
   // ── Custom popupCopy values appear in rendered inputs ─────────────────────
 
-  test('Custom emailPlaceholder value appears in rendered HTML', () => {
+  test('Custom emailPlaceholder value appears in its field and in the preview', () => {
     const html = renderWith({
       config: {
         birthdayCapture: { popup: { enabled: true } },
@@ -201,10 +202,11 @@ describe('Discounts wording panel — renderToStaticMarkup', () => {
       },
       wordingTab: 0,
     });
-    expect(html).toContain('Drop your e-mail here');
+    expect(setting(html, WORDS)).toContain('value="Drop your e-mail here"');
+    expect(seen(html)).toContain('Drop your e-mail here');
   });
 
-  test('Custom bdButton value appears in rendered HTML on birthday tab', () => {
+  test('Custom bdButton value appears in its field and in the preview of the birthday step', () => {
     const html = renderWith({
       config: {
         birthdayCapture: { popup: { enabled: true } },
@@ -212,7 +214,8 @@ describe('Discounts wording panel — renderToStaticMarkup', () => {
       },
       wordingTab: 3,
     });
-    expect(html).toContain('Claim my birthday gift');
+    expect(setting(html, WORDS)).toContain('value="Claim my birthday gift"');
+    expect(seen(html)).toContain('>Claim my birthday gift<');
   });
 
   // ── buildPayload keeps popupCopy when switch is OFF ────────────────────────
@@ -237,10 +240,8 @@ describe('Discounts wording panel — renderToStaticMarkup', () => {
       config: { birthdayCapture: { popup: { enabled: true } } },
       wordingTab: 0,
     });
-    // Locate the preview section (comes after the "Preview" label)
-    const previewIdx  = html.indexOf('>Preview<');
-    expect(previewIdx).toBeGreaterThan(0);
-    const previewSlice = html.slice(previewIdx, previewIdx + 2000);
+    const previewSlice = seen(html);
+    expect(previewSlice).toContain('Get my offer');
 
     // Fix applied: background must be 'transparent'
     expect(previewSlice).toContain('background:transparent');
@@ -253,9 +254,7 @@ describe('Discounts wording panel — renderToStaticMarkup', () => {
       config: { birthdayCapture: { popup: { enabled: true } } },
       wordingTab: 0,
     });
-    const previewIdx  = html.indexOf('>Preview<');
-    const previewSlice = html.slice(previewIdx, previewIdx + 2000);
-    expect(previewSlice).toMatch(/border:2px solid #[0-9a-fA-F]{6}/);
+    expect(seen(html)).toMatch(/border:2px solid #4f46e5[^>]*>Get my offer</);
   });
 
   // Offer unlocked preview uses fgText (not accent) for title — Item 1 fix
@@ -264,61 +263,67 @@ describe('Discounts wording panel — renderToStaticMarkup', () => {
       config: { birthdayCapture: { popup: { enabled: true } } },
       wordingTab: 2,
     });
-    const previewIdx  = html.indexOf('>Preview<');
-    const previewSlice = html.slice(previewIdx, previewIdx + 2000);
     // On light bg (default), fgText = #111827; accent = #4f46e5
-    // Title div must have color:#111827, not color:#4f46e5
-    expect(previewSlice).toContain('color:#111827');
-    // Should not use accent colour for the unlocked title
-    const titleMatch = previewSlice.match(/font-size:18px[^>]*>([^<]+)</);
-    if (titleMatch) {
-      const styleStr = previewSlice.slice(
-        previewSlice.lastIndexOf('<div', previewSlice.indexOf(titleMatch[0])),
-        previewSlice.indexOf(titleMatch[0]) + 50,
-      );
-      expect(styleStr).not.toContain('color:#4f46e5');
-    }
+    const title = seen(html).match(/<div style="([^"]*)">15% OFF Unlocked!</);
+    expect(title).not.toBeNull();
+    expect(title[1]).toContain('color:#111827');
+    expect(title[1]).not.toContain('color:#4f46e5');
+  });
+
+  test('{pct} and {days} are filled in on the Offer unlocked step', () => {
+    const html = renderWith({
+      config: { emailDiscount: { enabled: true, percentage: 12, expiryDays: 4 }, popupCopy: { unlockedTitle: '{pct}% for you', unlockedSub: 'Only {days} days' } },
+      wordingTab: 2,
+    });
+    expect(seen(html)).toContain('12% for you');
+    expect(seen(html)).toContain('Only 4 days');
+    expect(seen(html)).not.toMatch(/\{pct\}|\{days\}/);
   });
 });
 
 // ── OFF-state panel tests ─────────────────────────────────────────────────────
-// After the "always-visible" change: the panel renders regardless of popup.enabled.
+// The popup words stay editable whatever popup.enabled is.
 
-describe('Discounts wording panel — birthday step off (Phase 33: real look, small chip)', () => {
+describe('Discounts wording panel — birthday step off (Phase 33: real look, a small note)', () => {
 
-  test('panel title is "Steps after the first screen" whether on or off', () => {
-    expect(renderWith({ config: {} })).toContain('Steps after the first screen');
-    expect(renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } })).toContain('Steps after the first screen');
+  test('the popup words have the same name whether the birthday step is on or off', () => {
+    expect(line(renderWith({ config: {} }), WORDS)).not.toBeNull();
+    expect(line(renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } }), WORDS)).not.toBeNull();
   });
 
-  test('off: a small chip says the birthday step is off; no cover note or pill', () => {
-    const html = renderWith({ config: {} });
-    expect(html).toContain('Birthday step is off on your store');
+  test('off: the birthday step says it is off and where to turn it on; no cover note or pill', () => {
+    const html = renderWith({ config: {}, wordingTab: 3 });
+    expect(setting(html, WORDS)).toContain('This step is off.');
+    expect(setting(html, WORDS)).toContain('Turn it on in Birthday gift');
     expect(html).not.toContain('The Entry popup is off');
     expect(html).not.toContain('Entry popup is off');
     expect(html).not.toContain('Always visible, so you can see how it looks.');
   });
 
-  test('on: no chip', () => {
-    const html = renderWith({ config: { birthdayCapture: { popup: { enabled: true } } } });
-    expect(html).not.toContain('Birthday step is off on your store');
+  test('on: no such note', () => {
+    const html = renderWith({ config: { birthdayCapture: { popup: { enabled: true } } }, wordingTab: 3 });
+    expect(setting(html, WORDS)).toContain('Skip link');
+    expect(html).not.toContain('This step is off.');
   });
 
   test('off: preview is not dimmed', () => {
     const html = renderWith({ config: {} });
     expect(html).not.toContain('opacity:0.55');
-    expect(html).toContain('linear-gradient(90deg,#4f46e5,#4f46e588,transparent)');
+    expect(seen(html)).toContain('linear-gradient(90deg,#4f46e5,#4f46e588,transparent)');
   });
 
-  test('off: Wording|Colours switch and inputs are available', () => {
+  test('off: the words and the colours can both be opened, and nothing in them is locked', () => {
     const html = renderWith({ config: {} });
-    expect(html).toContain('background:#E8E8F7');
-    expect(countPanelInputs(html)).toBe(2);
+    for (const name of [WORDS, 'Popup colours']) {
+      expect(line(html, name).querySelector('button.lo-nm').getAttribute('aria-expanded')).toBe(String(name === WORDS));
+      expect(line(html, name).querySelectorAll('input:disabled, button:disabled, fieldset:disabled')).toHaveLength(0);
+    }
+    expect(fields(html, WORDS)).toHaveLength(3);
   });
 
   test('off: popupCopy in config reaches the inputs', () => {
     const html = renderWith({ config: { popupCopy: { captureButton: 'My custom capture text' } } });
-    expect(html).toContain('My custom capture text');
+    expect(setting(html, WORDS)).toContain('value="My custom capture text"');
   });
 });
 
@@ -330,35 +335,36 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
 
   // ── Row always present ───────────────────────────────────────────────────────
 
-  test('main switch off (no way on) → only the question and its switch; on → the 5 ways', () => {
+  test('main switch off → no ways and no gift; on → the 5 ways', () => {
     const off = renderWith({ config: { birthdayDiscount: { enabled: false } } });
-    expect(off).toContain('How do you collect birthdays?');
-    expect(off).toMatch(/role="switch" aria-checked="false" aria-labelledby="bd-collect-title"/);
-    expect(off).not.toContain('After the first COD order');
+    expect(mainSwitch(off, 'bd-collect-switch').getAttribute('role')).toBe('switch');
+    expect(mainSwitch(off, 'bd-collect-switch').getAttribute('aria-checked')).toBe('false');
+    expect(panel(off, 'birthday').textContent).toContain('Birthday gift is off');
+    expect(off).not.toContain(AFTER_ORDER);
     const on = renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } });
-    expect(on).toMatch(/role="switch" aria-checked="true" aria-labelledby="bd-collect-title"/);
-    for (const way of ['Sign-in and registration form', 'Entry popup', 'After the first COD order', 'Product page box', 'Top announcement banner']) {
-      expect(on).toContain(way);
+    expect(mainSwitch(on, 'bd-collect-switch').getAttribute('aria-checked')).toBe('true');
+    for (const way of ['Sign-in and registration form', 'Entry popup', AFTER_ORDER, BOX, 'Top announcement banner']) {
+      expect(line(on, way)).not.toBeNull();
     }
   });
 
-  test('toggle background is grey (#d1d5db) when disabled', () => {
+  test('the switch is off when the way is off', () => {
     const html = renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } });
-    // Locate Method 3 toggle (comes after 'After the first COD order')
-    const rowIdx = html.indexOf('After the first COD order');
-    expect(rowIdx).toBeGreaterThan(0);
-    const slice = html.slice(rowIdx, rowIdx + 600);
-    expect(slice).toContain('#d1d5db');
+    const sw = line(html, AFTER_ORDER).querySelector('[role="switch"]');
+    expect(sw.getAttribute('aria-checked')).toBe('false');
+    expect(sw.className).toBe('lo-sw');
   });
 
   // Phase 69: every switch in the admin is the same green when on.
-  test('toggle background is green (#29845A) when enabled', () => {
+  test('the switch is on, and green (#29845A), when the way is on', () => {
     const html = renderWith({
       config: { birthdayCapture: { postOrder: { enabled: true } } },
     });
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 600);
-    expect(slice).toContain('#29845A');
+    const sw = line(html, AFTER_ORDER).querySelector('[role="switch"]');
+    expect(sw.getAttribute('aria-checked')).toBe('true');
+    expect(sw.className).toBe('lo-sw on');
+    const look = fs.readFileSync(path.resolve(__dirname, '../../frontend/app/admin/look/styles.js'), 'utf8');
+    expect(look).toMatch(/\.lo-sw\.on\{background:#29845A/);
   });
 
   // ── OFF state panel ──────────────────────────────────────────────────────────
@@ -366,32 +372,27 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
   // Phase 79: the switch shows on/off (no "Off" chip) and the details open only when the way is on.
   test('OFF: no "Off" chip and no details; the row still shows when the main switch is on', () => {
     const html = renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } });
-    const rowIdx = html.indexOf('After the first COD order');
-    expect(rowIdx).toBeGreaterThan(0);
-    expect(html.slice(rowIdx, rowIdx + 600)).not.toContain('Off on your store');
-    expect(html).not.toContain('Reset all to defaults');
+    const row = line(html, AFTER_ORDER);
+    expect(row.textContent).toBe(AFTER_ORDER);
+    expect(row.querySelectorAll('input')).toHaveLength(0);
   });
 
   test('ON: no chip on the row', () => {
     const html = renderWith({ config: { birthdayCapture: { postOrder: { enabled: true } } } });
-    const rowIdx = html.indexOf('After the first COD order');
-    expect(html.slice(rowIdx, rowIdx + 400)).not.toContain('Off on your store');
+    expect(setting(html, AFTER_ORDER)).not.toContain('Off on your store');
+    expect(line(html, AFTER_ORDER).querySelector('.lo-ch')).toBeNull();
   });
-
-
 
   // ── ON state — Wording view ──────────────────────────────────────────────────
 
-  test('ON (poView=0): Wording tab is active and 5 copy inputs are present', () => {
+  test('ON (poView=0): Words is picked and the 5 copy fields are there', () => {
     const html = renderWith({
       config: { birthdayCapture: { postOrder: { enabled: true } } },
       poView: 0,
     });
-    // 5 PoCopyField inputs: pitch, button, skip, saved, error
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 8000);
-    const inputCount = (slice.match(/<input /g) || []).length;
-    expect(inputCount).toBeGreaterThanOrEqual(5);
+    expect(chosen(html, AFTER_ORDER, 'What to change')).toEqual(['Words']);
+    // pitch, button, skip, saved, error
+    expect(fields(html, AFTER_ORDER)).toEqual(['Question', 'Save button', 'Skip link', 'After saving', 'Date missing']);
   });
 
   test('ON (poView=0): "{pct}" helper text is present', () => {
@@ -399,15 +400,15 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       config: { birthdayCapture: { postOrder: { enabled: true } } },
       poView: 0,
     });
-    expect(html).toContain('{pct}');
+    expect(setting(html, AFTER_ORDER)).toContain('{pct} is the discount');
   });
 
-  test('ON (poView=0): "Reset all to defaults" control is present', () => {
+  test('ON (poView=0): "Reset wording" is there once something is written', () => {
     const html = renderWith({
-      config: { birthdayCapture: { postOrder: { enabled: true } } },
+      config: { birthdayCapture: { postOrder: { enabled: true, copy: { button: 'Save it' } } } },
       poView: 0,
     });
-    expect(html).toContain('Reset all to defaults');
+    expect(setting(html, AFTER_ORDER)).toContain('>Reset wording<');
   });
 
   test('ON (poView=0): custom pitch value appears in input', () => {
@@ -422,21 +423,20 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       },
       poView: 0,
     });
-    expect(html).toContain('Get {pct}% off on your big day!');
+    expect(setting(html, AFTER_ORDER)).toContain('value="Get {pct}% off on your big day!"');
   });
 
   test('ON (poView=0): pitch text substitutes {pct} with birthdayDiscount.percentage in preview', () => {
     const html = renderWith({
       config: {
-        birthdayCapture: { postOrder: { enabled: true } },
+        birthdayCapture: { postOrder: { enabled: true, copy: { pitch: 'Take {pct}% off on the day' } } },
         birthdayDiscount: { percentage: 20 },
       },
       poView: 0,
     });
     // Preview renders pitch with {pct} → 20
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 8000);
-    expect(slice).toContain('20% off');
+    expect(seen(html)).toContain('Take 20% off on the day');
+    expect(seen(html)).not.toContain('{pct}');
   });
 
   // ── ON state — Colours view ──────────────────────────────────────────────────
@@ -446,7 +446,7 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       config: { birthdayCapture: { postOrder: { enabled: true } } },
       poView: 1,
     });
-    expect(html).toContain('Accent colour');
+    expect(setting(html, AFTER_ORDER)).toContain('Accent colour');
   });
 
   test('ON (poView=1): Colours view shows "Button text" mode row', () => {
@@ -454,7 +454,7 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       config: { birthdayCapture: { postOrder: { enabled: true } } },
       poView: 1,
     });
-    expect(html).toContain('Button text');
+    expect(setting(html, AFTER_ORDER)).toContain('Button text');
   });
 
   test('ON (poView=1): Colours view shows "Block background" label', () => {
@@ -462,7 +462,7 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       config: { birthdayCapture: { postOrder: { enabled: true } } },
       poView: 1,
     });
-    expect(html).toContain('Block background');
+    expect(setting(html, AFTER_ORDER)).toContain('Block background');
   });
 
   test('ON (poView=1): custom accentColor is reflected in preview', () => {
@@ -478,30 +478,21 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       poView: 1,
     });
     // Preview button background uses the custom accent
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 8000);
-    expect(slice).toContain('#E11D48');
+    expect(seen(html)).toContain('background:#E11D48');
   });
 
   // ── Colours view: active mode button marked ──────────────────────────────────
 
-  test('ON (poView=1): buttonTextMode=auto → Auto button is highlighted', () => {
+  test('ON (poView=1): buttonTextMode=auto → Auto is the chosen one', () => {
     const html = renderWith({
       config: { birthdayCapture: { postOrder: { enabled: true } } },
       poView: 1,
     });
-    // PoModeRow marks active with background:#303030. 'Auto' is the default.
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 8000);
-    // Find Button text mode row: look for 'Button text' then check Auto is active (indigo bg)
-    const btnRowIdx = slice.indexOf('Button text');
-    expect(btnRowIdx).toBeGreaterThan(0);
-    const btnRowSlice = slice.slice(btnRowIdx, btnRowIdx + 500);
-    // Active button has background:#303030 and colour white
-    expect(btnRowSlice).toContain('background:#303030');
+    expect(chosen(html, AFTER_ORDER, 'Button text')).toContain('Auto');
+    expect(chosen(html, AFTER_ORDER, 'Button text')).not.toContain('White');
   });
 
-  test('ON (poView=1): buttonTextMode=white → White button is highlighted, Auto is not', () => {
+  test('ON (poView=1): buttonTextMode=white → White is the chosen one, Auto is not', () => {
     const html = renderWith({
       config: {
         birthdayCapture: {
@@ -510,26 +501,17 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       },
       poView: 1,
     });
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 8000);
-    const btnRowIdx = slice.indexOf('Button text');
-    const btnRowSlice = slice.slice(btnRowIdx, btnRowIdx + 500);
-    // White button is active (one indigo background in the mode row)
-    expect(btnRowSlice).toContain('background:#303030');
+    expect(chosen(html, AFTER_ORDER, 'Button text')).toContain('White');
+    expect(chosen(html, AFTER_ORDER, 'Button text')).not.toContain('Auto');
   });
 
-  test('ON (poView=1): textMode=auto → Auto in text-colour row is highlighted', () => {
+  test('ON (poView=1): textMode=auto → Auto is the chosen text colour', () => {
     const html = renderWith({
       config: { birthdayCapture: { postOrder: { enabled: true } } },
       poView: 1,
     });
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 8000);
-    // 'Text colour' label appears in the Colours view
-    expect(slice).toContain('Text colour');
-    const txtRowIdx = slice.indexOf('Text colour');
-    const txtRowSlice = slice.slice(txtRowIdx, txtRowIdx + 400);
-    expect(txtRowSlice).toContain('background:#303030');
+    expect(chosen(html, AFTER_ORDER, 'Text colour')).toContain('Auto');
+    expect(chosen(html, AFTER_ORDER, 'Text colour')).not.toContain('Dark');
   });
 
   // ── Colours view: background presets ────────────────────────────────────────
@@ -539,10 +521,9 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       config: { birthdayCapture: { postOrder: { enabled: true } } },
       poView: 1,
     });
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 8000);
+    const slice = setting(html, AFTER_ORDER);
     // PO_BG_PRESETS: Cream, Pale blue, Smoke, Navy — plus the None button
-    expect(slice).toContain('None (default)');
+    expect(slice).toContain('>None<');
     expect(slice).toContain('#FFF7ED'); // Cream
     expect(slice).toContain('#EEF2FF'); // Pale blue
     expect(slice).toContain('#F3F4F6'); // Smoke
@@ -551,7 +532,7 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
 
   // ── Colours view: contrast warning ──────────────────────────────────────────
 
-  test('ON (poView=1): ⚠ Low contrast warning shown for gold accent + white text', () => {
+  test('ON (poView=1): Low contrast warning shown for gold accent + white text', () => {
     const html = renderWith({
       config: {
         birthdayCapture: {
@@ -564,9 +545,7 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       },
       poView: 1,
     });
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 8000);
-    expect(slice).toContain('⚠ Low contrast');
+    expect(setting(html, AFTER_ORDER)).toContain('Low contrast: the button text is hard to read on this colour.');
   });
 
   test('ON (poView=1): no contrast warning for default colours', () => {
@@ -574,29 +553,29 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       config: { birthdayCapture: { postOrder: { enabled: true } } },
       poView: 1,
     });
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 8000);
-    expect(slice).not.toContain('⚠ Low contrast');
+    expect(setting(html, AFTER_ORDER)).toContain('Accent colour');
+    expect(setting(html, AFTER_ORDER)).not.toContain('Low contrast');
   });
 
   // ── Wording view: counter format and Reset button ───────────────────────────
 
-  test('ON (poView=0): pitch counter shows "0 / 120" for empty pitch', () => {
-    const html = renderWith({
-      config: { birthdayCapture: { postOrder: { enabled: true } } },
+  test('ON (poView=0): the pitch takes 120 characters; the count shows when it gets near', () => {
+    const withPitch = (n) => renderWith({
+      config: { birthdayCapture: { postOrder: { enabled: true, copy: { pitch: 'x'.repeat(n) } } } },
       poView: 0,
     });
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 8000);
-    expect(slice).toContain('0 / 120');
+    expect(line(withPitch(0), AFTER_ORDER).querySelector('input').getAttribute('maxlength')).toBe('120');
+    expect(setting(withPitch(0), AFTER_ORDER)).not.toContain('of 120');
+    expect(setting(withPitch(100), AFTER_ORDER)).toContain('100 of 120');
   });
 
-  test('ON (poView=0): Reset all to defaults is present and disabled for empty copy', () => {
+  test('ON (poView=0): nothing to reset while the copy is empty', () => {
     const html = renderWith({
-      config: { birthdayCapture: { postOrder: { enabled: true } } },
+      config: { birthdayCapture: { postOrder: { enabled: true, copy: { button: '  ' } } } },
       poView: 0,
     });
-    expect(html).toContain('Reset all to defaults');
+    expect(setting(html, AFTER_ORDER)).toContain('Save button');
+    expect(html).not.toContain('Reset wording');
   });
 
   // ── Default preview: #4f46e5 button with white text ─────────────────────────
@@ -607,8 +586,7 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       poView: 0,
       poPreviewState: 0,
     });
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 8000);
+    const slice = seen(html);
     // Default poColors is null (all defaults) → previewAccent=#4f46e5, previewBtnFg=#FFFFFF
     expect(slice).toContain('background:#4f46e5');
     expect(slice).toContain('color:#FFFFFF');
@@ -622,8 +600,7 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       poView: 0,
       poPreviewState: 1,
     });
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 8000);
+    const slice = seen(html);
     // PreviewBlock for state=1 renders Month/Day divs with border:1.5px solid #dc2626
     expect(slice).toContain('#dc2626');
   });
@@ -634,8 +611,7 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       poView: 0,
       poPreviewState: 1,
     });
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 8000);
+    const slice = seen(html);
     expect(slice).toContain('Please pick a month and day.');
   });
 
@@ -647,8 +623,7 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       poView: 0,
       poPreviewState: 2,
     });
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 8000);
+    const slice = seen(html);
     expect(slice).toContain('#16a34a');
   });
 
@@ -658,8 +633,7 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
       poView: 0,
       poPreviewState: 2,
     });
-    const rowIdx = html.indexOf('After the first COD order');
-    const slice  = html.slice(rowIdx, rowIdx + 8000);
+    const slice = seen(html);
     expect(slice).toContain('Birthday saved!');
   });
 });
@@ -670,22 +644,17 @@ describe('Discounts — Method 3 (post-order birthday ask)', () => {
 describe('Discounts — Method 4 (product-page birthday box)', () => {
   beforeAll(() => { _ctrl.tab = 'birthday'; });
   afterAll(() => { _ctrl.tab = 'popup'; });
-  // Helper: slice of html from "Product page box" row onwards
-  function ppSlice(html, limit = 12000) {
-    const idx = html.indexOf('Product page box');
-    if (idx < 0) return '';
-    return html.slice(idx, idx + limit);
-  }
+  // The box's line with its fields; what the shopper sees is seen(html).
+  const ppSlice = (html) => setting(html, BOX);
 
   test('product page box row is rendered in the birthday section', () => {
     const html = renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } });
-    expect(html).toContain('Product page box');
+    expect(panel(html, 'birthday').textContent).toContain(BOX);
   });
 
-  test('product page box row has a NEW badge', () => {
+  test('product page box row has a New badge', () => {
     const html = renderWith({ config: { birthdayCapture: { banner: { enabled: true } } } });
-    const slice = ppSlice(html);
-    expect(slice).toContain('NEW');
+    expect(line(html, BOX).querySelector('.lo-ch').textContent).toBe('New');
   });
 
   test('ON: setup heading "Add the box to your product page" shown (the box still has to be placed in the theme)', () => {
@@ -713,7 +682,7 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
 
   test('ON: preview tabs include Closed, Ask, Email error, Date error, After saving', () => {
     const html = renderWith({ config: { birthdayCapture: { productPage: { enabled: true } } } });
-    const slice = ppSlice(html, 20000);
+    const slice = seen(html);
     expect(slice).toContain('Closed');
     expect(slice).toContain('Ask');
     expect(slice).toContain('Email error');
@@ -726,27 +695,17 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       config: { birthdayCapture: { productPage: { enabled: true } } },
       ppView: 0,
     });
-    const slice = ppSlice(html);
-    // Verify wording field labels
-    expect(slice).toContain('Heading');
-    expect(slice).toContain('Sub-text');
-    expect(slice).toContain('Email placeholder');
-    expect(slice).toContain('Consent line');
-    expect(slice).toContain('Save button');
-    expect(slice).toContain('Skip link');
-    expect(slice).toContain('Success message');
-    expect(slice).toContain('Date error');
-    expect(slice).toContain('Email error');
-    expect(slice).toContain('Unlock title');
-    expect(slice).toContain('Open button');
+    // unlockTitle, openButton, heading, sub, emailPlaceholder, consent, button, skip, saved, error, emailError
+    expect(fields(html, BOX)).toEqual([
+      'Title while closed', 'Open button', 'Heading', 'Text', 'Email field', 'Tick box', 'Save button', 'Skip link', 'After saving', 'Date missing', 'Email wrong',
+    ]);
   });
 
-  test('ON (ppView=0): "Reset wording" button is present', () => {
-    const html = renderWith({
-      config: { birthdayCapture: { productPage: { enabled: true } } },
-      ppView: 0,
-    });
-    expect(ppSlice(html)).toContain('Reset wording');
+  test('ON (ppView=0): "Reset wording" is there once something is written, not before', () => {
+    const withCopy = (copy) => ppSlice(renderWith({ config: { birthdayCapture: { productPage: { enabled: true, copy } } }, ppView: 0 }));
+    expect(withCopy({ heading: 'Your day!' })).toContain('>Reset wording<');
+    expect(withCopy({})).toContain('Title while closed');
+    expect(withCopy({})).not.toContain('Reset wording');
   });
 
   test('ON (ppView=0): token note shown', () => {
@@ -755,16 +714,15 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       ppView: 0,
     });
     const slice = ppSlice(html);
-    expect(slice).toContain('{pct}');
-    expect(slice).toContain('{days}');
+    expect(slice).toContain('{pct} is the discount');
+    expect(slice).toContain('{days} is how many days before');
   });
 
-  test('ON (ppView=0): heading counter shows "0 / 60" for empty heading', () => {
-    const html = renderWith({
-      config: { birthdayCapture: { productPage: { enabled: true } } },
-      ppView: 0,
-    });
-    expect(ppSlice(html)).toContain('0 / 60');
+  test('ON (ppView=0): the heading takes 60 characters; the count shows when it gets near', () => {
+    const withHeading = (n) => renderWith({ config: { birthdayCapture: { productPage: { enabled: true, copy: { heading: 'x'.repeat(n) } } } }, ppView: 0 });
+    expect(line(withHeading(0), BOX).querySelectorAll('input')[2].getAttribute('maxlength')).toBe('60');
+    expect(ppSlice(withHeading(0))).not.toContain('of 60');
+    expect(ppSlice(withHeading(55))).toContain('55 of 60');
   });
 
   test('ON (ppView=1): accent colour row present', () => {
@@ -793,7 +751,9 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       config: { birthdayCapture: { productPage: { enabled: true } } },
       ppView: 1,
     });
-    expect(ppSlice(html)).toContain('White');
+    const none = line(html, BOX).querySelector('[role="group"][aria-label="Box background"] button');
+    expect(none.textContent).toBe('White');
+    expect(none.getAttribute('aria-pressed')).toBe('true');
   });
 
   test('ON (ppView=1): text colour row present', () => {
@@ -831,7 +791,7 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       config: { birthdayCapture: { productPage: { enabled: true, accentColor: '#F5C542', buttonTextMode: 'white' } } },
       ppView: 1,
     });
-    expect(ppSlice(html)).toContain('⚠ Low contrast');
+    expect(ppSlice(html)).toContain('Low contrast: the button text is hard to read on this colour.');
   });
 
   test('ON (ppView=1): low text contrast warning for white text on light bg', () => {
@@ -839,7 +799,7 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       config: { birthdayCapture: { productPage: { enabled: true, bgColor: '#ffffff', textMode: 'white' } } },
       ppView: 1,
     });
-    expect(ppSlice(html)).toContain('Low text contrast');
+    expect(ppSlice(html)).toContain('Low contrast: the text is hard to read on this background.');
   });
 
   test('ON (ppView=1): no contrast warnings for default colours', () => {
@@ -848,8 +808,8 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       ppView: 1,
     });
     const slice = ppSlice(html);
+    expect(slice).toContain('Accent colour');
     expect(slice).not.toContain('Low contrast');
-    expect(slice).not.toContain('Low text contrast');
   });
 
   test('ON (ppPreviewState=-1): Closed teaser shows unlock title default in preview', () => {
@@ -858,8 +818,8 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       ppView: 0,
       ppPreviewState: -1,
     });
-    const slice = ppSlice(html);
-    expect(slice).toContain('Unlock');
+    const slice = seen(html);
+    expect(slice).toContain('Unlock 15% off your birthday gift');
     expect(slice).toContain('Open my gift');
   });
 
@@ -869,7 +829,7 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       ppView: 0,
       ppPreviewState: 0,
     });
-    const slice = ppSlice(html);
+    const slice = seen(html);
     expect(slice).toContain('off on your birthday');
   });
 
@@ -879,7 +839,7 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       ppView: 0,
       ppPreviewState: 1,
     });
-    const slice = ppSlice(html);
+    const slice = seen(html);
     expect(slice).toContain('valid email');
   });
 
@@ -889,7 +849,7 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       ppView: 0,
       ppPreviewState: 2,
     });
-    const slice = ppSlice(html);
+    const slice = seen(html);
     expect(slice).toContain('month and day');
   });
 
@@ -899,7 +859,7 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       ppView: 0,
       ppPreviewState: 3,
     });
-    const slice = ppSlice(html);
+    const slice = seen(html);
     expect(slice).toContain('Your gift will arrive');
   });
 
@@ -909,9 +869,10 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       ppView: 0,
       ppPreviewState: 3,
     });
-    const slice = ppSlice(html);
+    const slice = seen(html);
     // In states 0-2, stubStyle has border-radius:16px 16px 0 0 (top-rounded ticket stub).
     // In state 3 we return a flat success card — no ticket stub, so that specific value is absent.
+    expect(slice).toContain('Your gift will arrive');
     expect(slice).not.toContain('border-radius:16px 16px 0 0');
   });
 
@@ -925,7 +886,7 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       ppView: 0,
       ppPreviewState: 0,
     });
-    const slice = ppSlice(html, 20000); // phase 79: the setup card now sits above the preview
+    const slice = seen(html);
     // These must stay in sync with backend/routes/proxy.js tok() defaults and
     // extensions/cartncodform-embed/assets/ccf-bday-product.js fallbacks.
     expect(slice).toContain('Get 15% off on your birthday');
@@ -941,19 +902,19 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
       config: { birthdayCapture: { productPage: { enabled: true, copy: {} } } },
       ppView: 0, ppPreviewState: 3,
     });
-    expect(ppSlice(html3)).toContain('Thanks! Your gift will arrive before your birthday.');
+    expect(seen(html3)).toContain('Thanks! Your gift will arrive before your birthday.');
 
     const html2 = renderWith({
       config: { birthdayCapture: { productPage: { enabled: true, copy: {} } } },
       ppView: 0, ppPreviewState: 2,
     });
-    expect(ppSlice(html2)).toContain('Please select a month and day.');
+    expect(seen(html2)).toContain('Please select a month and day.');
 
     const html1 = renderWith({
       config: { birthdayCapture: { productPage: { enabled: true, copy: {} } } },
       ppView: 0, ppPreviewState: 1,
     });
-    expect(ppSlice(html1)).toContain('Enter a valid email and tick the box.');
+    expect(seen(html1)).toContain('Enter a valid email and tick the box.');
   });
 
   test('Method 3 (post-order) still renders when product-page is also enabled', () => {
@@ -965,7 +926,7 @@ describe('Discounts — Method 4 (product-page birthday box)', () => {
         },
       },
     });
-    expect(html).toContain('After the first COD order');
-    expect(html).toContain('Product page box');
+    expect(fields(html, AFTER_ORDER)).toHaveLength(5);
+    expect(fields(html, BOX)).toHaveLength(11);
   });
 });

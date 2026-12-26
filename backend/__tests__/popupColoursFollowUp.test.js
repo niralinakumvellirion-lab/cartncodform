@@ -395,15 +395,19 @@ jest.mock('react', () => {
   };
 }, { virtual: false });
 
+const { JSDOM }           = require('jsdom');
 const React               = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const Discounts           = require('../../frontend/app/admin/screens/Discounts').default;
 const { discountsStates } = require('./discountsStates.helper');
 // Colours view of the Popup offer, by state name (a new state in the screen doesn't shift these).
 const coloursStates = (config, colors) => discountsStates({
-  config, loading: false, offerOpen: false, saving: false, success: false, error: '',
-  previewColors: colors, wordingTab: 0, popupPanelView: 1, coloursPatch: {}, tab: 'popup',
+  config, loading: false, saving: false, success: false, error: '',
+  previewColors: colors, wordingTab: 0, popRow: 'colours', coloursPatch: {}, tab: 'popup',
 });
+/** The "Popup colours" setting: its line and the fields under it (phase 191), or null. */
+const coloursRow = (html) => [...new JSDOM(`<body>${html}</body>`).window.document.querySelectorAll('li')]
+  .find((li) => li.querySelector('.lo-nm')?.textContent === 'Popup colours') || null;
 
 const BASE_COLORS = {
   accentColor: '#4F46E5', bgColor: '#ffffff', textColor: '', buttonTextColor: 'auto',
@@ -411,7 +415,6 @@ const BASE_COLORS = {
 };
 
 function renderColours(overrides = {}) {
-  // State order: config, loading, saving, success, error, previewColors, wordingTab, popupPanelView, coloursPatch
   // Phase 82: the popup wording/colours card shows when the Popup offer is on (a popup discount on).
   const states = coloursStates({ pushDiscount: { enabled: true } }, { ...BASE_COLORS, ...overrides });
   _ctrl2.states = states;
@@ -429,9 +432,10 @@ function renderColours(overrides = {}) {
 describe('F: Colours view renderToStaticMarkup', () => {
   describe('off — popup not enabled', () => {
     test('Colours view is reachable while the birthday step is off (Phase 33: no lock)', () => {
-      // Colours show only when the Colours view is picked; the Wording|Colours switch is there while off.
-      const html = renderColours();
-      expect(html).toContain('background:#E8E8F7');
+      const row = coloursRow(renderColours());
+      expect(row.querySelector('button.lo-nm').getAttribute('aria-expanded')).toBe('true');
+      expect(row.querySelectorAll('button[aria-label^="#"]').length).toBeGreaterThan(0);
+      expect(row.querySelectorAll('button:disabled, input:disabled, fieldset:disabled')).toHaveLength(0);
     });
   });
 
@@ -498,33 +502,37 @@ describe('F: Colours view renderToStaticMarkup', () => {
   });
 
   describe('disabled controls', () => {
-    test('flash_sale: Colour controls disabled notice present', () => {
-      const html = renderColoursOn({ styleId: 'flash_sale' });
+    // Every control under "Popup colours" that a seller could still press.
+    const open = (html) => [...coloursRow(html).querySelectorAll('.ds-in button, .ds-in input')]
+      .filter((el) => !el.disabled && !el.closest('fieldset[disabled]'));
+
+    test.each(['flash_sale', 'story_card'])('%s: Colour controls disabled, with the notice', (styleId) => {
+      const html = renderColoursOn({ styleId });
       expect(html).toContain('not available for this popup style');
+      expect(open(html)).toEqual([]);
     });
 
-    test('story_card: Colour controls disabled notice present', () => {
-      const html = renderColoursOn({ styleId: 'story_card' });
-      expect(html).toContain('not available for this popup style');
+    test('classic: the controls work and there is no such notice', () => {
+      const html = renderColoursOn({ styleId: 'classic' });
+      expect(html).not.toContain('not available for this popup style');
+      expect(open(html).length).toBeGreaterThan(10);
     });
   });
 
   describe('mobile diverge hint', () => {
     test('hint absent when _mobileDiverges is false', () => {
       const html = renderColoursOn({ _mobileDiverges: false });
-      expect(html).not.toContain('Phone uses different colours');
+      expect(html).not.toContain('Phones use other colours');
     });
 
     test('hint present when _mobileDiverges is true', () => {
       const html = renderColoursOn({ _mobileDiverges: true, styleId: 'classic' });
-      expect(html).toContain('Phone uses different colours');
-      expect(html).toContain('Popup page');
-      expect(html).toContain('Mobile');
+      expect(html).toContain('Phones use other colours now (Popup page, Mobile).');
     });
 
     test('hint suppressed when style is disabled (flash_sale)', () => {
       const html = renderColoursOn({ _mobileDiverges: true, styleId: 'flash_sale' });
-      expect(html).not.toContain('Phone uses different colours');
+      expect(html).not.toContain('Phones use other colours');
     });
   });
 

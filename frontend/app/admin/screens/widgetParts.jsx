@@ -40,7 +40,7 @@ export function useBigScreen() {
 
 /** The page's own on/off switch, at the end of the title line. It saves at once, on every page. */
 export const OnStore = ({ name, on, onChange, disabled, children = 'Show on store' }) => (
-  <span className="lo-on">{children}<Switch on={on} label={`Turn on ${name}`} disabled={disabled} onChange={onChange} /></span>
+  <span className="lo-on is-q">{children}<Switch on={on} label={`Turn on ${name}`} disabled={disabled} onChange={onChange} /></span>
 );
 
 /** Discard on the left, Save on the right, under the settings while something is not saved yet. */
@@ -138,7 +138,7 @@ const CSS = `
 .wg-st{position:relative;z-index:3;display:flex;flex-wrap:wrap;justify-content:center;gap:2px;margin-top:auto;padding:3px;border-radius:19px;background:rgba(255,255,255,.12)}
 .wg-st button{height:30px;padding:0 13px;border-radius:99px;font-size:13.5px;font-weight:550;color:rgba(255,255,255,.76);white-space:nowrap}.wg-st button.on{background:#fff;color:#0B0B12}.wg-st button:not(.on):hover{color:#fff}
 .lo-f>.lo-seg{display:flex;padding:3px}.lo-f>.lo-seg button{flex:1;height:34px;padding:0 8px;text-align:center}.wg-co>.lo-i{height:38px}
-@media (max-width:759px){.lo-top .lo-on{gap:0;font-size:0}.lo-nx p{flex-basis:240px}.lo-f>.lo-seg button{height:38px}.wg-co>.lo-i{height:42px}}
+@media (max-width:759px){.lo-nx p{flex-basis:240px}.lo-f>.lo-seg button{height:38px}.wg-co>.lo-i{height:42px}}
 .wg-st i{white-space:pre;font-style:normal}
 @media (max-width:1619px){.wg-st button{padding:0 9px;font-size:13px}}
 @media (max-width:1099px){.wg-st i{display:none}}

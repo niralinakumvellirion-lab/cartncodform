@@ -1,14 +1,18 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import InlineStyle from '../../components/InlineStyle';
 import { apiGet, apiSend } from '../../../lib/api';
-import QuantityTiers from './QuantityTiers';
-import OfferTemplates from './OfferTemplates';
+import { useMoney } from '../components/money';
+import { Button, Icon, Loading, Note, Page, Side, Switch, Window } from '../look';
+import QuantityTiers, { OfferSeen } from './QuantityTiers';
+import OfferTemplates, { TEMPLATES } from './OfferTemplates';
+import { PARTS_CSS } from './discountParts';
 
 /**
- * Offers — the list of upsell offers (Phase 85). Each offer is a "Buy more, save more" quantity-tier
- * offer on all products or on picked products. Opens the QuantityTiers editor to create or edit one.
- * Props: shopDomain
+ * Offers: the list of upsell offers (Phase 85), the first tab of Discounts. Each one is a "Buy more, save more" offer
+ * on all products or on picked products. Opens the QuantityTiers editor in place of the list to create or edit one.
+ * Props: shopDomain, frame (the page's title and tabs), onOffers(list)
  */
 
 export function whereText(offer) {
@@ -25,33 +29,44 @@ export function kindText(offer) {
   return offer && (offer.discountType === 'free' || offer.discountType === 'bxgy') ? 'Buy X, get Y free' : 'Buy more, save more';
 }
 
-export function tiersText(offer) {
+/** What shoppers get at each step. money writes an amount in the store's currency. */
+export function tiersText(offer, money = String) {
   const tiers = (offer && offer.tiers) || [];
   if (!tiers.length) return 'No tiers';
   return tiers
     .map((t) => {
       if (offer.discountType === 'free') return `Buy ${t.minQty - t.freeQty}, get ${t.freeQty} free`;
       if (offer.discountType === 'bxgy') return `Buy ${t.minQty}, pick ${t.freeQty} free`;
-      if (offer.discountType === 'amount') return `Buy ${t.minQty}, save ${t.amount}`;
-      if (offer.discountType === 'bundle') return `Any ${t.minQty} for ${t.price}`;
+      if (offer.discountType === 'amount') return `Buy ${t.minQty}, save ${money(t.amount)}`;
+      if (offer.discountType === 'bundle') return `Any ${t.minQty} for ${money(t.price)}`;
       return `Buy ${t.minQty}, ${t.percent}% off`;
     })
     .join(' · ');
 }
 
-export default function Offers({ shopDomain, startTemplate, onTemplateUsed, onEditingChange }) {
+const lookOf = (o) => (o.discountType === 'bundle' ? ['cart', 'look'] : kindText(o) === 'Buy X, get Y free' ? ['gift', 'offer'] : ['price', 'cart']);
+
+export default function Offers({ shopDomain, frame, onOffers }) {
+  const fmt = useMoney();
   const [offers, setOffers] = useState(null);
   const [limits, setLimits] = useState({ maxOffers: 10 });
   const [themeColor, setThemeColor] = useState('');
   const [popupAsks, setPopupAsks] = useState(false); // the popup asks for an email or phone
   const [loadError, setLoadError] = useState('');
   const [editing, setEditing] = useState(null);   // null = list; template values = new offer; offer = edit
-  const [picking, setPicking] = useState(false);  // template gallery (Phase 86)
   const [busyId, setBusyId] = useState('');
   const [rowError, setRowError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(null);
-  // Phase 93c: the page widens while an offer is open, so the preview and the settings sit side by side.
-  useEffect(() => { if (onEditingChange) onEditingChange(!!editing); }, [editing, onEditingChange]);
+  const [picked, setPicked] = useState('');       // the offer that stands on the dark side
+  const [phone, setPhone] = useState(false);     // no dark side there: pressing an offer opens it
+  useEffect(() => {
+    const check = () => setPhone(window.innerWidth < 760);
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, []);
+  // The page's tabs say whether an offer is on.
+  useEffect(() => { if (onOffers) onOffers(offers); }, [offers, onOffers]);
 
   const load = useCallback(async () => {
     setLoadError('');
@@ -67,14 +82,6 @@ export default function Offers({ shopDomain, startTemplate, onTemplateUsed, onEd
   }, [shopDomain]);
 
   useEffect(() => { if (shopDomain) load(); }, [shopDomain, load]);
-
-  // Phase 86: a template picked on the Discounts page opens the editor already filled in.
-  useEffect(() => {
-    if (!startTemplate) return;
-    setPicking(false);
-    setEditing({ ...startTemplate });
-    if (onTemplateUsed) onTemplateUsed();
-  }, [startTemplate, onTemplateUsed]);
 
   async function toggle(offer) {
     setBusyId(offer.id);
@@ -104,18 +111,15 @@ export default function Offers({ shopDomain, startTemplate, onTemplateUsed, onEd
     }
   }
 
-  if (picking) {
-    return (
-      <OfferTemplates
-        onBack={() => setPicking(false)}
-        onPick={(values) => { setPicking(false); setEditing({ ...values }); }}
-      />
-    );
-  }
+  const open = (values) => {
+    setEditing({ ...values });
+    if (typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, 0);
+  };
 
   if (editing) {
     return (
       <QuantityTiers
+        frame={frame}
         themeColor={themeColor}
         popupAsks={popupAsks}
         key={editing.id || 'new'}
@@ -134,108 +138,68 @@ export default function Offers({ shopDomain, startTemplate, onTemplateUsed, onEd
   }
 
   const atLimit = offers && offers.length >= (limits.maxOffers || 10);
+  const now = offers && (offers.find((o) => o.id === picked) || offers.find((o) => o.enabled) || offers[0]);
+  const shown = now || TEMPLATES[0].offer;
 
   return (
-    <section data-tour="offers" style={styles.section} aria-label="Upsell offers">
-      <div style={styles.headerRow}>
-        <div>
-          <p style={styles.title}>Upsell offers</p>
-          <p style={styles.sub}>
-            Offers shoppers see on the product page, the COD form and at checkout. Use one offer for all products,
-            and add offers for picked products that need different tiers.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setPicking(true)}
-          disabled={!offers || atLimit}
-          style={{ ...styles.primaryBtn, opacity: !offers || atLimit ? 0.5 : 1 }}
-        >
-          Create offer
-        </button>
-      </div>
-
-      {atLimit && <p style={styles.hint}>You have {limits.maxOffers} offers, the most allowed. Delete one to add another.</p>}
-      {loadError && (
-        <p style={styles.error} role="alert">
-          {loadError} <button type="button" onClick={load} style={styles.linkBtn}>Try again</button>
-        </p>
+    <Page
+      title="Discounts"
+      {...frame}
+      note={loadError
+        ? <Note bad action={<Button small onClick={load}>Try again</Button>}>{loadError}</Note>
+        : rowError ? <Note bad onClose={() => setRowError('')}>{rowError}</Note> : null}
+      side={offers && !phone ? (
+        <Side auto>
+          <OfferSeen key={shown.id || 'new'} offer={shown} store={shopDomain} themeColor={themeColor} popupAsks={popupAsks} />
+          <Button kind="w" onClick={() => open(shown)}>{now ? 'Open offer' : 'Create offer'}</Button>
+        </Side>
+      ) : null}
+    >
+      <InlineStyle css={PARTS_CSS + CSS} />
+      {!offers ? (loadError ? null : <Loading label="Loading your offers" />) : (
+        <section data-tour="offers" aria-label="Upsell offers">
+          {offers.length ? (<>
+            <div className="lo-hd of"><span>Offer</span><span>Products</span><span>Shoppers get</span></div>
+            <ul>
+              {offers.map((o) => {
+                const [icon, tone] = lookOf(o);
+                const on = !phone && now && now.id === o.id;
+                return (
+                  <li key={o.id} className={`lo-ro t-${tone}${on ? ' is-now' : ''}`}>
+                    <div className="lo-rw of">
+                      <span className="lo-sq"><Icon name={icon} />{o.target && o.target.mode === 'products' && o.target.products && o.target.products[0] && o.target.products[0].image ? <img src={o.target.products[0].image} alt="" /> : null}</span>
+                      <button type="button" className="lo-nm" aria-pressed={phone ? undefined : !!on} onClick={() => (phone ? open(o) : setPicked(o.id))}>{o.name}<small>{whereText(o)} · {tiersText(o, fmt)}</small></button>
+                      <span className="of-w">{whereText(o)}</span>
+                      <span className="of-g">{tiersText(o, fmt)}</span>
+                      <button type="button" className="lo-xx" aria-label={`Delete ${o.name}`} disabled={busyId === o.id} onClick={() => setConfirmDelete(o)}><Icon name="bin" /></button>
+                      <Switch on={o.enabled} label={`${o.enabled ? 'Turn off' : 'Turn on'} ${o.name}`} disabled={busyId === o.id} onChange={() => toggle(o)} />
+                    </div>
+                    {o.lastSyncError ? <p className="lo-er of-e">Shopify sync failed: {o.lastSyncError}</p> : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </>) : null}
+          <h2 className="ds-h">{atLimit ? `You have ${limits.maxOffers || 10} offers, the most allowed. Delete one to add another.` : offers.length ? 'Create another offer' : 'Create your first offer'}</h2>
+          <OfferTemplates money={fmt} disabled={!!atLimit} onPick={open} />
+        </section>
       )}
-      {rowError && <p style={styles.error} role="alert">{rowError}</p>}
-
-      {offers === null && !loadError && <p style={styles.hint}>Loading offers…</p>}
-
-      {offers && offers.length === 0 && (
-        <div style={styles.empty}>
-          <p style={styles.emptyTitle}>No offers yet</p>
-          <p style={styles.sub}>Create a &quot;Buy more, save more&quot; offer: shoppers save more when they buy more of the same product.</p>
-          <button type="button" onClick={() => setPicking(true)} style={styles.primaryBtn}>Create offer</button>
-        </div>
-      )}
-
-      {offers && offers.length > 0 && (
-        <div style={styles.card}>
-          {offers.map((o, i) => (
-            <div key={o.id} style={{ ...styles.row, borderTop: i ? '1px solid #E5E7EB' : 'none' }}>
-              <div style={styles.rowMain}>
-                <p style={styles.rowName}>
-                  {o.name}
-                  <span style={{ ...styles.badge, ...(o.enabled ? styles.badgeOn : styles.badgeOff) }}>{o.enabled ? 'On' : 'Off'}</span>
-                </p>
-                <p style={styles.rowMeta}>{kindText(o)} · {whereText(o)}</p>
-                <p style={styles.rowMeta}>{tiersText(o)}</p>
-                {o.lastSyncError && <p style={styles.error}>Shopify sync failed: {o.lastSyncError}</p>}
-              </div>
-              <div style={styles.actions}>
-                <button type="button" onClick={() => setEditing(o)} style={styles.secondaryBtn} disabled={busyId === o.id}>Edit</button>
-                <button type="button" onClick={() => toggle(o)} style={styles.secondaryBtn} disabled={busyId === o.id} aria-label={`${o.enabled ? 'Turn off' : 'Turn on'} ${o.name}`}>
-                  {o.enabled ? 'Turn off' : 'Turn on'}
-                </button>
-                <button type="button" onClick={() => setConfirmDelete(o)} style={styles.dangerBtn} disabled={busyId === o.id} aria-label={`Delete ${o.name}`}>Delete</button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {confirmDelete && (
-        <div style={styles.confirm} role="dialog" aria-label="Delete offer">
-          <p style={{ margin: 0 }}>
-            Delete <strong>{confirmDelete.name}</strong>? Its discount is removed from Shopify too. This cannot be undone.
-          </p>
-          <div style={styles.actions}>
-            <button type="button" onClick={() => setConfirmDelete(null)} style={styles.secondaryBtn}>Cancel</button>
-            <button type="button" onClick={() => remove(confirmDelete)} style={styles.dangerFilled}>Delete offer</button>
-          </div>
-        </div>
-      )}
-    </section>
+      {confirmDelete ? (
+        <Window title="Delete offer" onClose={() => setConfirmDelete(null)} footer={<>
+          <Button kind="l" onClick={() => setConfirmDelete(null)}>Cancel</Button>
+          <Button kind="bad" onClick={() => remove(confirmDelete)}>Delete offer</Button>
+        </>}>
+          <p>Delete <b>{confirmDelete.name}</b>? Its discount is removed from Shopify too. This cannot be undone.</p>
+        </Window>
+      ) : null}
+    </Page>
   );
 }
 
-const styles = {
-  section: { display: 'flex', flexDirection: 'column', gap: 16, marginTop: 32 },
-  headerRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 },
-  title: { fontWeight: 600, fontSize: 15, margin: 0 },
-  sub: { fontSize: 13, color: '#6B7280', margin: '4px 0 0' },
-  hint: { fontSize: 12, color: '#6B7280', margin: 0 },
-  error: { fontSize: 12, color: '#DC2626', margin: '4px 0 0' },
-  card: { background: '#fff', border: '1px solid #E5E7EB', borderRadius: 8 },
-  empty: { background: '#fff', border: '1px dashed #D1D5DB', borderRadius: 8, padding: 24, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
-  emptyTitle: { fontWeight: 600, fontSize: 14, margin: 0 },
-  // On a phone the buttons go under the offer, so its name keeps the full width.
-  row: { display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px 16px', padding: '14px 20px' },
-  rowMain: { flex: '1 1 240px', minWidth: 0 },
-  rowName: { fontWeight: 600, fontSize: 14, margin: 0, display: 'flex', alignItems: 'center', gap: 8 },
-  rowMeta: { fontSize: 12, color: '#6B7280', margin: '2px 0 0' },
-  badge: { fontSize: 11, borderRadius: 10, padding: '1px 8px', fontWeight: 500 },
-  badgeOn: { background: '#D1FAE5', color: '#065F46' },
-  badgeOff: { background: '#F3F4F6', color: '#6B7280' },
-  actions: { display: 'flex', gap: 8, flexShrink: 0 },
-  primaryBtn: { background: '#303030', color: '#fff', border: 'none', borderRadius: 8, padding: '8px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' },
-  secondaryBtn: { background: '#fff', color: '#303030', border: '1px solid #D1D5DB', borderRadius: 8, padding: '6px 12px', fontSize: 13, cursor: 'pointer' },
-  dangerBtn: { background: '#fff', color: '#B91C1C', border: '1px solid #FCA5A5', borderRadius: 8, padding: '6px 12px', fontSize: 13, cursor: 'pointer' },
-  dangerFilled: { background: '#B91C1C', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' },
-  linkBtn: { background: 'none', border: 'none', color: '#005BD3', cursor: 'pointer', fontSize: 12, padding: 0 },
-  confirm: { background: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: 8, padding: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 },
-};
+const CSS = `
+.of .lo-nm{flex:0 0 210px}.of .lo-nm small{display:none}.of-w{flex:0 0 130px;color:#57534E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.of-g{flex:1;min-width:0;color:#57534E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lo-hd.of>:nth-child(1){flex:0 0 254px}.lo-hd.of>:nth-child(2){flex:0 0 130px}
+.of-e{margin-top:-4px;padding:0 16px 12px 56px;font-size:13px;line-height:18px}
+.ds-dis{opacity:.45}
+@media (max-width:1619px){.of .lo-nm{flex:1}.of .lo-nm small{display:block}.of-w,.of-g,.lo-hd.of{display:none}}
+`;
