@@ -23,6 +23,7 @@ const CodOrder = require('../models/CodOrder');
 const OrderTrackingConfig = require('../models/OrderTrackingConfig');
 const OrderTrackingLimit = require('../models/OrderTrackingLimit');
 const orderLink = require('../utils/orderLink');
+const visitLink = require('../utils/visitLink');
 const { order, fakeShopify, PRIVATE } = require('./helpers/trackingOrders');
 
 const SHOP = 'track-shop.myshopify.com';
@@ -79,6 +80,12 @@ describe('the buttons', () => {
     return { status: res.status, body: await res.json() };
   };
   const o = order(1042, { owed: 1499, tags: ['COD'] });
+  // Phase 195: every order's link also says whose message it was. The address without that mark:
+  const unmarked = (to, orderId) => {
+    const [, page, mark] = /^(.*)[?&]ccf_me=([\w.-]+)$/.exec(to);
+    expect(visitLink.verify(mark)).toEqual({ shop: SHOP, orderId: String(orderId).split('/').pop() });
+    return page;
+  };
   const codeFor = (id, extra = {}) => orderLink.sign({ shop: SHOP, orderId: String(id).split('/').pop(), productId: 632910392, ...extra });
 
   beforeAll(async () => {
@@ -112,22 +119,26 @@ describe('the buttons', () => {
   test('Track order goes to that store\'s tracking page with the code; a test message to the page itself', async () => {
     const code = codeFor(o.id);
     const r = await go(`track/${code}`);
-    expect(r).toMatchObject({ status: 302, to: `https://${SHOP}/apps/cartncodform/track?k=${code}` });
+    expect(r.status).toBe(302);
+    expect(unmarked(r.to, o.id)).toBe(`https://${SHOP}/apps/cartncodform/track?k=${code}`);
     expect(r.headers.get('cache-control')).toContain('no-store');
     expect((await go(`track/${orderLink.sign({ shop: SHOP })}`)).to).toBe(`https://${SHOP}/apps/cartncodform/track`);
   });
 
   test('View product goes to the product, or to the store when it is hidden, gone or unknown', async () => {
-    expect(await go(`item/${codeFor(1)}`)).toMatchObject({ status: 302, to: `https://${SHOP}/products/blue-kurta` });
+    const item = await go(`item/${codeFor(1)}`);
+    expect(item.status).toBe(302);
+    expect(unmarked(item.to, 1)).toBe(`https://${SHOP}/products/blue-kurta`);
+    expect(item.to).not.toContain(codeFor(1)); // the code that opens the order never shows on a product page
     await go(`item/${codeFor(2)}`);
     expect(axios.post).toHaveBeenCalledTimes(1); // asked once, then remembered
     product = { handle: 'draft', status: 'DRAFT' };
-    expect((await go(`item/${codeFor(1, { productId: 7 })}`)).to).toBe(`https://${SHOP}/`);
+    expect(unmarked((await go(`item/${codeFor(1, { productId: 7 })}`)).to, 1)).toBe(`https://${SHOP}/`);
     product = null;
-    expect((await go(`item/${codeFor(1, { productId: 8 })}`)).to).toBe(`https://${SHOP}/`);
+    expect(unmarked((await go(`item/${codeFor(1, { productId: 8 })}`)).to, 1)).toBe(`https://${SHOP}/`);
     axios.post.mockRejectedValue(new Error('down'));
-    expect((await go(`item/${codeFor(1, { productId: 9 })}`)).to).toBe(`https://${SHOP}/`);
-    expect((await go(`item/${orderLink.sign({ shop: SHOP, orderId: 1 })}`)).to).toBe(`https://${SHOP}/`);
+    expect(unmarked((await go(`item/${codeFor(1, { productId: 9 })}`)).to, 1)).toBe(`https://${SHOP}/`);
+    expect(unmarked((await go(`item/${orderLink.sign({ shop: SHOP, orderId: 1 })}`)).to, 1)).toBe(`https://${SHOP}/`);
   });
 
   test('a code we did not make leads nowhere', async () => {

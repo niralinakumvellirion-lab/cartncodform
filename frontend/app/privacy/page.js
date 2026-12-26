@@ -125,6 +125,12 @@ export default function PrivacyPage() {
               checkout steps, and the ad or link that first brought the shopper to the store, recorded
               to determine the best time and content for messages.
             </li>
+            <li>
+              <strong>Opened message links</strong> — when a customer opens a link in an email or
+              WhatsApp message from the store, the visit is added to that customer&apos;s record, also on
+              another phone or browser. It follows the store&apos;s privacy banner, and the note of who
+              opened which message is deleted after 90 days.
+            </li>
           </ul>
           <p>
             On the order tracking page, a shopper enters an order number and phone number. We use them

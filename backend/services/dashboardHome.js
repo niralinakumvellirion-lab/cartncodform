@@ -124,9 +124,19 @@ async function whatsappWaiting(shop) {
   return Math.max(0, ids.length - contacted.length);
 }
 
+/** Phase 195: the visitors of the last 30 days, and how many of them have a name to us: an email, a phone, or signed in. */
+async function visitorsKnown(shop, now = new Date()) {
+  const has = (path) => ({ $gt: [{ $size: { $ifNull: [path, []] } }, 0] });
+  const [row] = await Profile.aggregate([
+    { $match: { shopDomain: shop, lastSeenAt: { $gte: new Date(now - 30 * DAY), $lte: now }, 'identifiers.sessionIds.0': { $exists: true } } },
+    { $group: { _id: null, total: { $sum: 1 }, known: { $sum: { $cond: [{ $or: [has('$identifiers.emails'), has('$identifiers.phones'), { $ne: [{ $ifNull: ['$identifiers.customerId', null] }, null] }] }, 1, 0] } } } },
+  ]);
+  return { total: row ? row.total : 0, known: row ? row.known : 0 };
+}
+
 async function dashboardHome(shop, { month, now = new Date() } = {}) {
   const r = monthRange(month, now);
-  const [money, purchases, subs, sent, recent, signals, waiting, everSent, everSold, store, automation, codOrders] = await Promise.all([
+  const [money, purchases, subs, sent, recent, signals, waiting, everSent, everSold, store, automation, codOrders, visitors] = await Promise.all([
     moneySummary(shop, { month, now }),
     AttributedEvent.find({ shopDomain: shop, eventType: 'purchase', ts: { $gte: r.prevStart, $lt: r.end } }, 'ts meta.orderTotal').lean(),
     newSubscribers(shop, r.prevStart, r.end),
@@ -139,6 +149,7 @@ async function dashboardHome(shop, { month, now = new Date() } = {}) {
     Store.findOne({ shopDomain: shop }).select('codFormSeenAt codFormOff popup.enabled onboarding installedAt').lean(),
     loadEvents(shop),
     CodOrder.countDocuments({ shopDomain: shop, status: { $ne: 'cancelled' }, createdAt: { $gte: r.start, $lt: r.end } }),
+    visitorsKnown(shop, now),
   ]);
 
   // This month's line stops today; a finished month and last month are whole.
@@ -189,6 +200,7 @@ async function dashboardHome(shop, { month, now = new Date() } = {}) {
     signals: signals.map((s) => ({ type: s._id, count: s.count })),
     whatsappWaiting: waiting,
     codOrders, // this month, not counting cancelled ones
+    visitors, // the last 30 days, whichever month is shown
     hasActivity,
     setupDone,
     // Phase 180: open the setup guide by itself. Never for a store that sent or sold something, or was set up before it.

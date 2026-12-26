@@ -98,3 +98,12 @@ test('shop/redact removes the connected account', async () => {
   expect(await WhatsAppAccount.countDocuments()).toBe(0);
   expect(await WhatsAppMessage.countDocuments()).toBe(0);
 });
+
+test("customers/redact also forgets which of that shopper's browsers opened a message link; shop/redact all (phase 195)", async () => {
+  const LinkOpen = require('../models/LinkOpen');
+  await Profile.create({ shopDomain: SHOP, identifiers: { phones: [A], sessionIds: ['s1', 's2'] } });
+  for (const [i, sessionId] of ['s1', 's2', 's3'].entries()) await LinkOpen.create({ shopDomain: SHOP, key: `job:${i}`, sessionId });
+  await redact({ customerPhone: A });
+  expect((await LinkOpen.find({}).lean()).map((l) => l.sessionId)).toEqual(['s3']);
+  expect(webhooks.SHOP_REDACT_MODELS.map((M) => M.modelName)).toContain('LinkOpen');
+});

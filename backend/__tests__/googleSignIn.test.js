@@ -10,6 +10,7 @@ const Store = require('../models/Store');
 const { upsertProfile } = require('../services/profileService');
 const router = require('../routes/googleSignIn');
 const { signState, readState, cleanOrigin } = router._test;
+const SID = '00000000-0000-4000-8000-000000000001';
 
 function handler(path) {
   const layer = router.stack.find((l) => l.route && l.route.path === path);
@@ -63,6 +64,16 @@ describe('GET /start', () => {
     expect(u.searchParams.get('redirect_uri')).toBe('https://api.example.com/auth/google/callback');
     expect(u.searchParams.get('scope')).toBe('openid email profile');
     expect(readState(u.searchParams.get('state'))).toMatchObject({ shop: SHOP, nonce: 'abcdefgh12' });
+    expect(readState(u.searchParams.get('state')).sid).toBeUndefined();
+  });
+  test("phase 195: the visitor's id goes along, only when it looks like one", async () => {
+    const sidOf = async (sid) => {
+      const res = mockRes();
+      await start(req({ shop: SHOP, origin: 'https://store.com', nonce: 'abcdefgh12', sid }), res);
+      return readState(new URL(res.redirectUrl).searchParams.get('state')).sid;
+    };
+    expect(await sidOf(SID)).toBe(SID);
+    expect(await sidOf('x" onload="')).toBeUndefined();
   });
   test('bad shop, origin or nonce -> 400; unknown store -> 404; not set up -> 503', async () => {
     let res = mockRes();
@@ -103,6 +114,12 @@ describe('GET /callback', () => {
     expect(res.body).toContain('"https://store.com"');
     expect(res.body).toContain('"email":"asha@example.com"');
     expect(res.body).toContain('"ok":true');
+  });
+
+  test('phase 195: the visit is theirs at once, without the rest of the popup', async () => {
+    googleReturns({ aud: 'cid.apps.googleusercontent.com', email: 'a@b.co', email_verified: 'true' });
+    await cb(req({ code: 'c1', state: signState({ shop: SHOP, origin: 'https://store.com', nonce: 'abcdefgh12', ts: Date.now(), sid: SID }) }), mockRes());
+    expect(upsertProfile.mock.calls[0][1]).toMatchObject({ email: 'a@b.co', sessionId: SID });
   });
 
   test('token for another app, or unverified email -> no profile, ok:false', async () => {

@@ -498,7 +498,7 @@ async function cardFor(shopDomain, orderId, now = new Date()) {
 /** "Use my offer": where the button goes. -> { claim, to } or { to } when it is not open. */
 async function linkFor(shopDomain, orderId, code, query = '') {
   const g = orderId ? await OfferGrant.findOne({ shopDomain: lower(shopDomain), orderId: String(orderId) }).lean() : null;
-  if (g && LIVE.includes(g.state) && g.state !== 'open') return { to: `/apps/cartncodform/track?k=${encodeURIComponent(code)}` };
+  if (g && LIVE.includes(g.state) && g.state !== 'open') return { to: `/apps/cartncodform/track?k=${encodeURIComponent(code)}${query ? `&${query}` : ''}` };
   if (!g || g.state !== 'open' || g.endsAt <= new Date()) return { to: '/' };
   const { give, target } = g.terms;
   const page = target.kind === 'product' && target.handle ? `/products/${encodeURIComponent(target.handle)}` : '/';

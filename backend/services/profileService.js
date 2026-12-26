@@ -177,6 +177,46 @@ async function applyToProfile(profileId, shopDomain, ids, updates, existingCusto
   return doc;
 }
 
+/**
+ * Phase 195: a browser joined to `profile` because a message link was opened there (services/visitorLinks.js) is a
+ * guess. The email, phone or customer id the visitor gives now settles it: 'theirs', 'other' (somebody else uses that
+ * browser), or null when it says nothing (no contact given, or the record has none of that kind).
+ */
+function linkGuess(profile, ids, phoneVariants) {
+  const pid = profile.identifiers || {};
+  if (!ids.sessionId || !(pid.linkSessions || []).includes(ids.sessionId)) return null;
+  let differs = false;
+  for (const [given, have] of [
+    [ids.customerId ? [ids.customerId] : [], pid.customerId ? [pid.customerId] : []],
+    [ids.email ? [ids.email] : [], pid.emails || []],
+    [ids.phone ? phoneVariants || [ids.phone] : [], pid.phones || []],
+  ]) {
+    if (!given.length || !have.length) continue;
+    if (given.some((v) => have.includes(v))) return 'theirs';
+    differs = true;
+  }
+  return differs ? 'other' : null;
+}
+
+/** Settle that guess on every record found; the ones that are somebody else's no longer count as a match. */
+async function settleLinkGuesses(matches, shopDomain, ids, phoneVariants) {
+  const left = [];
+  for (const p of matches) {
+    const says = linkGuess(p, ids, phoneVariants);
+    if (says) {
+      const pull = { 'identifiers.linkSessions': ids.sessionId };
+      if (says === 'other') {
+        pull['identifiers.sessionIds'] = ids.sessionId;
+        if (ids.cartToken) pull['identifiers.cartTokens'] = ids.cartToken;
+        if (ids.pushToken) pull['identifiers.pushTokens'] = ids.pushToken;
+      }
+      await Profile.updateOne({ _id: p._id, shopDomain }, { $pull: pull });
+    }
+    if (says !== 'other') left.push(p);
+  }
+  return left;
+}
+
 // options.defaultCountry: ISO-3166-1 alpha-2 for phone normalisation (default 'IN').
 async function upsertProfile(shopDomain, identifiers = {}, updates = {}, options = {}) {
   try {
@@ -206,7 +246,7 @@ async function upsertProfile(shopDomain, identifiers = {}, updates = {}, options
       phoneVariants = [...variants];
     }
 
-    const matches = await Profile.find(buildQuery(shop, ids, phoneVariants));
+    const matches = await settleLinkGuesses(await Profile.find(buildQuery(shop, ids, phoneVariants)), shop, ids, phoneVariants);
 
     // ---- 0 matches: create fresh, then apply updates ----
     if (matches.length === 0) {
@@ -244,7 +284,7 @@ async function upsertProfile(shopDomain, identifiers = {}, updates = {}, options
     const losers = ranked.slice(1).map((r) => r.p);
 
     // Collect identifier values from every loser.
-    const mergedArrays = { emails: [], phones: [], sessionIds: [], cartTokens: [], pushTokens: [] };
+    const mergedArrays = { emails: [], phones: [], sessionIds: [], linkSessions: [], cartTokens: [], pushTokens: [] };
     let mergedCustomerId = (winner.identifiers && winner.identifiers.customerId) || null;
     let mergedMessages = Array.isArray(winner.messages) ? winner.messages.slice() : [];
 

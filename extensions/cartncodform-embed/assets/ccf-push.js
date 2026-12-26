@@ -539,6 +539,7 @@
     for (var i = 0; i < 24; i++) nonce += chars.charAt(Math.floor(Math.random() * chars.length));
     var url = BACKEND_URL + '/auth/google/start?shop=' + encodeURIComponent(SHOP_DOMAIN) +
       '&origin=' + encodeURIComponent(window.location.origin) + '&nonce=' + nonce;
+    try { if (ccfTrackingAllowed()) url += '&sid=' + encodeURIComponent(getSessionId()); } catch (e) {} // Phase 195: whose visit it is
     var w = 480, h = 640;
     var left = Math.max(0, (window.screenX || 0) + ((window.outerWidth || w) - w) / 2);
     var top = Math.max(0, (window.screenY || 0) + ((window.outerHeight || h) - h) / 2);
@@ -6704,6 +6705,31 @@
             }).catch(function() {});
 
           }).catch(function() {});
+      } catch (e) {}
+    })();
+
+    // Phase 195: opened from the link of an email or WhatsApp message: tell the server which one, so it knows its
+    // customer on this browser too. After 2 seconds, like the visit events, so the privacy choice is known.
+    (function ccfMessageVisit() {
+      try {
+        var q = new URLSearchParams(window.location.search);
+        var me = q.get('ccf_me');
+        var job = q.get('ccf_src') === 'push' ? null : q.get('ccf_job');
+        if (me) { // out of the address bar, so a copied link doesn't carry it
+          window.history.replaceState(window.history.state, '', window.location.pathname
+            + window.location.search.replace(/([?&])ccf_me=[^&]*(&|$)/, function(all, first, last) { return last ? first : ''; })
+            + window.location.hash);
+        }
+        if (!me && !job) return;
+        setTimeout(function() {
+          if (!ccfTrackingAllowed()) return;
+          fetch(BACKEND_URL + '/api/attribution/visit', {
+            method: 'POST',
+            keepalive: true,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ shopDomain: SHOP_DOMAIN, sessionId: getSessionId(), job: job || undefined, me: me || undefined })
+          }).catch(function() {});
+        }, 2000);
       } catch (e) {}
     })();
 

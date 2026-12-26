@@ -64,6 +64,7 @@ const TryOnImage = require('../models/TryOnImage');
 const WhatsAppAccount = require('../models/WhatsAppAccount');
 const WhatsAppMessage = require('../models/WhatsAppMessage');
 const WhatsAppOptOut = require('../models/WhatsAppOptOut');
+const LinkOpen = require('../models/LinkOpen');
 const WhatsAppOutbox = require('../models/WhatsAppOutbox');
 const WhatsAppTemplate = require('../models/WhatsAppTemplate');
 const WhatsAppCustomTemplate = require('../models/WhatsAppCustomTemplate');
@@ -134,6 +135,7 @@ const SHOP_REDACT_MODELS = [
   WhatsAppAccount,
   WhatsAppMessage,
   WhatsAppOptOut,
+  LinkOpen,
   WhatsAppOutbox,
   WhatsAppTemplate,
   WhatsAppCustomTemplate,
@@ -917,6 +919,9 @@ async function runCustomersRedact(cr) {
     const attrResult = attrOrClauses.length
       ? await AttributedEvent.deleteMany({ shopDomain, $or: attrOrClauses })
       : { deletedCount: 0 };
+
+    // Phase 195: which of this shopper's browsers opened a message link
+    if (sessionIds.length) await LinkOpen.deleteMany({ shopDomain, sessionId: { $in: sessionIds } });
 
     // Signal — has profileId field; delete by profileId
     const signalResult = profileIds.length

@@ -236,3 +236,15 @@ test('route: a month can be picked; a bad month → 400', async () => {
   const bad = await run({ params: { shopDomain: SHOP }, query: { month: 'nov' } });
   expect(bad.statusCode).toBe(400);
 });
+
+test('phase 195: how many visitors of the last 30 days have a name to us', async () => {
+  const visitor = (n, identifiers = {}, lastSeenAt = day('2026-11-15'), shopDomain = SHOP) => Profile.create({ shopDomain, lastSeenAt, identifiers: { sessionIds: [`s${n}`], ...identifiers } });
+  await Promise.all([
+    visitor(1), visitor(2, {}, day('2026-10-22')), visitor(3), visitor(4, { emails: ['a@x.in'] }), visitor(5, { phones: ['+919825031847'] }), visitor(6, { customerId: '77' }),
+    visitor(7, { emails: ['old@x.in'] }, day('2026-10-19')), // last here more than 30 days ago
+    visitor(8, { sessionIds: [], emails: ['never@x.in'] }), // bought elsewhere, never seen on the store
+    visitor(9, { emails: ['b@x.in'] }, day('2026-11-15'), 'other.myshopify.com'),
+  ]);
+  expect((await dashboardHome(SHOP, { month: '2026-11', now: NOW })).visitors).toEqual({ total: 6, known: 3 });
+  expect((await dashboardHome('empty.myshopify.com', { month: '2026-11', now: NOW })).visitors).toEqual({ total: 0, known: 0 });
+});

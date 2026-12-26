@@ -28,6 +28,8 @@ const SENSITIVE_KEYS = new Set([
   'search',
   // the signed code of a message's button (utils/orderLink.js): it opens the shopper's order
   'k',
+  // whose message was opened (utils/visitLink.js)
+  'ccf_me',
 ]);
 
 // Paths whose segment after the prefix is itself a secret.

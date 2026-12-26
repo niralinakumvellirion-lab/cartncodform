@@ -2,11 +2,15 @@
  * Phase 104 — "Continue with Google" in the storefront sign-up popup.
  *
  * The shopper's browser opens a small window on our own domain:
- *   GET /auth/google/start?shop=&origin=&nonce=  -> Google's consent screen
+ *   GET /auth/google/start?shop=&origin=&nonce=&sid=  -> Google's consent screen
  *   GET /auth/google/callback?code=&state=       -> name + email back to the store page
  * One redirect URI on our domain serves every seller's store (custom domains
  * included), so no per-store Google setup. The profile is saved here, on the
  * server, so the seller gets the name and email even if the page closes.
+ *
+ * Phase 195: `sid` is the visitor's id, so the visit is theirs from the sign-in on, also when they close the popup
+ * before its last step. (Google's One Tap box can't be used: it needs every store's own address registered, and
+ * proven ours, in our Google client.)
  *
  * Needs SHOPPER_GOOGLE_CLIENT_ID and SHOPPER_GOOGLE_CLIENT_SECRET (own names:
  * GOOGLE_CLIENT_ID is the platform staff login's client); without them the popup
@@ -21,6 +25,7 @@ const router = express.Router();
 
 const SHOP_RE = /^[a-z0-9][a-z0-9-]*\.myshopify\.com$/;
 const NONCE_RE = /^[A-Za-z0-9_-]{8,64}$/;
+const SID_RE = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const STATE_MAX_AGE_MS = 10 * 60 * 1000;
 
 // Phase 104b: the shopper sign-in has its own Google client, apart from the
@@ -111,7 +116,7 @@ router.get('/start', async (req, res) => {
     response_type: 'code',
     scope: 'openid email profile',
     prompt: 'select_account',
-    state: signState({ shop, origin, nonce, ts: Date.now() }),
+    state: signState({ shop, origin, nonce, ts: Date.now(), ...(SID_RE.test(String(req.query.sid || '')) ? { sid: String(req.query.sid) } : {}) }),
   });
   return res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
 });
@@ -149,7 +154,7 @@ router.get('/callback', async (req, res) => {
       const { upsertProfile } = require('../services/profileService');
       await upsertProfile(
         st.shop,
-        { email, phone: null, sessionId: null, cartToken: null },
+        { email, phone: null, sessionId: st.sid || null, cartToken: null },
         {
           'channels.email.address': email,
           'channels.email.source': 'google',

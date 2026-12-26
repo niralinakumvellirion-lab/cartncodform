@@ -33,6 +33,7 @@ const Profile = require('../models/Profile');
 const Store = require('../models/Store');
 const { logBroadcastSend } = require('../services/sendLogService');
 const { sendEmailBroadcast } = require('../utils/emailBroadcast');
+const visitLink = require('../utils/visitLink');
 
 function sentHtmlLinks() {
   return mockSend.mock.calls.map(([msg]) => JSON.parse(msg.html).ctaUrl);
@@ -70,6 +71,15 @@ test('non-queue broadcast: the email link and every logged row share one broadca
   expect(String(logged.broadcastId)).toBe(ids[0]);
   expect(logged.channel).toBe('email');
   expect(logged.recipients).toHaveLength(2);
+});
+
+test("phase 195: each email's link says whose it is, with the broadcast's id", async () => {
+  process.env.SHOPIFY_API_SECRET = 'mail-secret';
+  await sendEmailBroadcast({ shopDomain: 'demo.myshopify.com', templateId: 't1', logOrigin: 'manual' });
+  const marks = sentHtmlLinks().map((l) => visitLink.verify(new URL(l).searchParams.get('ccf_me')));
+  const messageId = String(logBroadcastSend.mock.calls[0][0].broadcastId);
+  expect(marks).toEqual([expect.objectContaining({ shop: 'demo.myshopify.com', messageId }), expect.objectContaining({ messageId })]);
+  expect(marks[0].profileId).not.toBe(marks[1].profileId);
 });
 
 test('queue email: the link carries the queue item id so a revisit resolves to it', async () => {
