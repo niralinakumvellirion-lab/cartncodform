@@ -14,7 +14,7 @@ jest.mock('next/navigation', () => ({ useRouter: () => ({ push, replace }), useP
 jest.mock('../__mocks__/ChannelCards', () => ({ ChannelDrawer: jest.fn(() => null) }));
 
 import { ChannelDrawer } from '../__mocks__/ChannelCards';
-import DashboardHome, { jobsFor, whenText } from '../app/admin/dashboard/DashboardHome';
+import DashboardHome, { jobsFor, whenText, share } from '../app/admin/dashboard/DashboardHome';
 import DashboardDetailsPage from '../app/admin/dashboard/details/page';
 import { niceStep } from '../app/admin/dashboard/ResultsChart';
 import { monthKey } from '../app/admin/dashboard/MoneyCard';
@@ -61,6 +61,21 @@ beforeEach(() => {
 });
 
 describe('with results', () => {
+  test('phase 195: how many visitors the store knows, only once there are visitors', async () => {
+    await open({ home: DATA({ visitors: { total: 1918, known: 652 } }) });
+    const card = await screen.findByRole('region', { name: 'Visitors you know' });
+    expect(card).toHaveTextContent('34%');
+    expect(card).toHaveTextContent('652 of 1,918 in 30 days');
+  });
+  test.each([[0, 0], [undefined, undefined]])('no visitors yet: no card', async (total, known) => {
+    await open({ home: DATA({ visitors: total === undefined ? undefined : { total, known } }) });
+    await screen.findByRole('button', { name: /Sales from our messages/ });
+    expect(screen.queryByRole('region', { name: 'Visitors you know' })).toBeNull();
+  });
+  test('the share is never rounded to a wrong 0% or 100%', () => {
+    expect([[0, 50], [1, 500], [1, 3], [499, 500], [5, 5]].map(([n, of]) => share(n, of))).toEqual(['0%', '<1%', '33%', '99%', '100%']);
+  });
+
   test('four numbers with their change; a click shows that number on the chart', async () => {
     await open();
     const sales = await screen.findByRole('button', { name: /Sales from our messages/ });

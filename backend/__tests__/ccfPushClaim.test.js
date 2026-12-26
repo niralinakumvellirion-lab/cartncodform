@@ -592,6 +592,7 @@ describe('main popup: Google sign-in and contact number', () => {
     $('ccf-google-btn').click();
     expect(opened).toContain('https://api.shopireachboost.com/auth/google/start?shop=');
     const nonce = new URL(opened).searchParams.get('nonce');
+    expect(new URL(opened).searchParams.get('sid')).toMatch(/^[a-f0-9-]{36}$/); // phase 195: whose visit it is
     // A message from another origin is ignored.
     window.dispatchEvent(new MessageEvent('message', { origin: 'https://evil.com', data: { type: 'ccf-google', nonce, ok: true, email: 'x@evil.com' } }));
     expect($('ccf-email-input').value).toBe('');

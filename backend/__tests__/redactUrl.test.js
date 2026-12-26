@@ -45,6 +45,10 @@ describe('redactUrl', () => {
     expect(redactUrl('/apps/cartncodform/track?k=c2hvcA.sig_1&shop=s.myshopify.com')).toBe('/apps/cartncodform/track?k=[redacted]&shop=s.myshopify.com');
   });
 
+  test('hides whose message was opened (phase 195)', () => {
+    expect(redactUrl('/apps/cartncodform/track?ccf_me=c2hvcA.sig_1&shop=s.myshopify.com')).toBe('/apps/cartncodform/track?ccf_me=[redacted]&shop=s.myshopify.com');
+  });
+
   test('leaves harmless URLs alone', () => {
     expect(redactUrl('/')).toBe('/');
     expect(redactUrl('/api/events')).toBe('/api/events');

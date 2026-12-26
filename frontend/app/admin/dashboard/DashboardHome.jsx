@@ -87,6 +87,8 @@ function compact(n, currency) {
   return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1, ...(currency === null ? null : { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' }) }).format(n);
 }
 const count = (n) => (Number(n) || 0).toLocaleString('en-IN');
+/** 312 of 918 -> "34%"; a few of very many -> "<1%", never a wrong 0% or 100%. */
+export const share = (n, of) => (n > 0 && n / of < 0.01 ? '<1%' : `${n < of ? Math.min(99, Math.round((n / of) * 100)) : 100}%`);
 
 function Change({ pct }) {
   if (pct === null || pct === undefined || pct === 0) return null;
@@ -354,6 +356,14 @@ export default function DashboardHome({ shop }) {
               ))}
             </ul>
           </section>
+          {data.visitors && data.visitors.total ? (
+            <section className="dh-card dh-know" aria-label="Visitors you know">
+              <h2>Visitors you know</h2>
+              <p><b>{share(data.visitors.known, data.visitors.total)}</b>
+                <span className="dh-sub">{count(data.visitors.known)} of {count(data.visitors.total)} in 30 days</span></p>
+              <div className="dh-meter" aria-hidden="true"><i style={{ width: `${(data.visitors.known / data.visitors.total) * 100}%` }} /></div>
+            </section>
+          ) : null}
           {festivals.length ? (
             <section className="dh-card" aria-label="Next festivals" style={{ padding: '18px 22px 6px' }}>
               <h2 style={{ marginBottom: 4 }}>Next festivals</h2>

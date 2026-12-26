@@ -20,6 +20,7 @@ const profileSchema = new Schema({
     emails: [{ type: String, lowercase: true, trim: true }],
     phones: [{ type: String }],
     sessionIds: [{ type: String }], // ccfSessionIds (stable UUIDs)
+    linkSessions: [{ type: String }], // Phase 195: those of sessionIds we only know from an opened message link
     cartTokens: [{ type: String }],
     pushTokens: [{ type: String }], // FCM tokens
   },

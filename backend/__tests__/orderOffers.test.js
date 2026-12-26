@@ -47,6 +47,7 @@ const { codOrderMoney } = require('../services/codPricing');
 const offers = require('../services/orderOffers');
 const page = require('../services/offersPage');
 const orderLink = require('../utils/orderLink');
+const visitLink = require('../utils/visitLink');
 const app = require('../server');
 
 const tick = app._processScheduledJobs;
@@ -343,11 +344,14 @@ describe('using it', () => {
     const g = await opened({ target: DUPATTA, give: { kind: 'percent', value: 15 } });
     expect(created()[0].customerGets).toEqual({ value: { percentage: 0.15 }, items: { products: { productsToAdd: ['gid://shopify/Product/55'] } } });
     const get = (path) => fetch(base + path, { redirect: 'manual' });
-    expect((await get(`/go/offer/${k()}`)).headers.get('location')).toBe(`https://${SHOP}/apps/cartncodform/offer?k=${k()}`);
+    expect((await get(`/go/offer/${k()}`)).headers.get('location')).toBe(visitLink.mark(`https://${SHOP}/apps/cartncodform/offer?k=${k()}`, { shop: SHOP, orderId: '5001' }));
     const html = await (await get(`/apps/cartncodform/offer?${proxied({ k: k(), ccf_src: 'push', ccf_job: 'a'.repeat(24), evil: '"><script>' })}`)).text();
     expect(html).toContain(`"code":"${g.code}","pct":15,"pid":"55"`);
     expect(html).toContain(`/discount/${g.code}?redirect=${encodeURIComponent(`/products/silk-dupatta?ccf_src=push&ccf_job=${'a'.repeat(24)}`)}`);
     expect(html).not.toContain('evil');
+    // Phase 195: whose message it was goes along to the store's page
+    const me = visitLink.sign({ shop: SHOP, orderId: '5001' });
+    expect(await (await get(`/apps/cartncodform/offer?${proxied({ k: k(), ccf_me: me })}`)).text()).toContain(encodeURIComponent(`/products/silk-dupatta?ccf_me=${me}`));
     expect((await get(`/apps/cartncodform/offer?k=${k()}`)).status).toBe(401);
     await OfferGrant.updateMany({}, { state: 'ended' });
     expect(await (await get(`/apps/cartncodform/offer?${proxied({ k: k() })}`)).text()).toContain('location.replace("/")');

@@ -17,6 +17,7 @@ const FESTIVALS = require('../data/festivals.json');
 const { upcomingFestival, storeTodayYmd } = require('../utils/festivals');
 const { renderEmailDocument } = require('../utils/emailEngine');
 const { sanitizeDesignInput, designFromTemplate, pickStarterDesign } = require('../utils/emailDesign');
+const visitLink = require('../utils/visitLink');
 const { uploadImage } = require('../utils/cloudinary');
 const { buildSegmentQuery } = require('../utils/segmentQuery');
 
@@ -627,6 +628,7 @@ router.post('/:id/broadcast', requireAuth, requireNotSuspended, async (req, res)
       const profileId = String(profile._id);
       const perDesign = Object.assign({}, baseDesign, {
         unsubscribeUrl: buildUnsubscribeUrl(req.shopDomain, profileId),
+        ctaUrl: visitLink.mark(baseDesign.ctaUrl, { shop: req.shopDomain, profileId, messageId: broadcastJobId }), // Phase 195: whose email it is
       });
       const html = renderEmailDocument(perDesign);
       try {

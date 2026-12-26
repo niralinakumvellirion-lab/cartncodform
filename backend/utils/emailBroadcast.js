@@ -23,6 +23,7 @@ const { buildUnsubscribeHeaders, buildUnsubscribeUrl } = require('./unsubscribeT
 const { logBroadcastSend } = require('../services/sendLogService');
 const { renderEmailDocument } = require('./emailEngine');
 const { designFromTemplate } = require('./emailDesign');
+const visitLink = require('./visitLink');
 const { buildSegmentQuery } = require('./segmentQuery');
 
 const resend = new Resend(process.env.RESEND_API_KEY || 're_placeholder_no_key');
@@ -87,6 +88,7 @@ async function sendEmailBroadcast({
       const profileId = String(profile._id);
       const perDesign = Object.assign({}, baseDesign, {
         unsubscribeUrl: buildUnsubscribeUrl(shopDomain, profileId),
+        ctaUrl: visitLink.mark(baseDesign.ctaUrl, { shop: shopDomain, profileId, messageId: broadcastJobId }), // Phase 195: whose email it is
       });
       const html = renderEmailDocument(perDesign);
       const headers = buildUnsubscribeHeaders(shopDomain, profileId);

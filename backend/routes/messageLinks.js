@@ -5,9 +5,11 @@
  *   GET /go/track/:code   the store's tracking page, open on that order
  *   GET /go/item/:code    the product's page, or the store when it is gone
  * Only a code we signed is sent on, and only to that store's own address. Codes are never logged.
+ * Phase 195: an order's link also tells the store whose message it was (utils/visitLink.js).
  */
 const express = require('express');
 const orderLink = require('../utils/orderLink');
+const visitLink = require('../utils/visitLink');
 const { productHandle } = require('../services/orderTracking');
 
 const router = express.Router();
@@ -25,24 +27,27 @@ const badLink = (res) => res.status(404).type('html').send(
   + '<h1 style="margin:0 0 8px;font-size:24px">This link does not work</h1><p style="margin:0">Open the message again and tap the button there.</p></body></html>',
 );
 
+/** The store's page, marked with whose message was opened. */
+const send = (res, link, path = '') => res.redirect(302, visitLink.mark(`https://${link.shop}/${path}`, link));
+
 router.get('/track/:code', (req, res) => {
   const link = orderLink.verify(req.params.code);
   if (!link) return badLink(res);
-  return res.redirect(302, `https://${link.shop}/apps/cartncodform/track${link.orderId ? `?k=${req.params.code}` : ''}`);
+  return send(res, link, `apps/cartncodform/track${link.orderId ? `?k=${req.params.code}` : ''}`);
 });
 
 // Phase 186: "Use my offer" under an offer's message.
 router.get('/offer/:code', (req, res) => {
   const link = orderLink.verify(req.params.code);
   if (!link) return badLink(res);
-  return res.redirect(302, `https://${link.shop}/${link.orderId ? `apps/cartncodform/offer?k=${req.params.code}` : ''}`);
+  return send(res, link, link.orderId ? `apps/cartncodform/offer?k=${req.params.code}` : '');
 });
 
 router.get('/item/:code', async (req, res) => {
   const link = orderLink.verify(req.params.code);
   if (!link) return badLink(res);
   const handle = link.productId ? await productHandle(link.shop, link.productId) : null;
-  return res.redirect(302, `https://${link.shop}/${handle ? `products/${encodeURIComponent(handle)}` : ''}`);
+  return send(res, link, handle ? `products/${encodeURIComponent(handle)}` : '');
 });
 
 module.exports = router;

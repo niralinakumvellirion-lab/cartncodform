@@ -64,3 +64,39 @@ test('the script asks Shopify to load the Customer Privacy API', () => {
   load({ loadFeatures });
   expect(loadFeatures).toHaveBeenCalledWith([{ name: 'consent-tracking-api', version: '0.1' }], expect.any(Function));
 });
+
+describe('phase 195: opened from a message link', () => {
+  const visits = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/attribution/visit')).map(([, o]) => JSON.parse(o.body));
+  const land = (search, allowed = true) => {
+    window.history.pushState({}, '', `/products/kurta${search}`);
+    const t = load({ customerPrivacy: { analyticsProcessingAllowed: () => allowed } });
+    jest.advanceTimersByTime(2100);
+    return t;
+  };
+  beforeEach(() => { jest.useFakeTimers(); localStorage.clear(); sessionStorage.clear(); });
+  afterEach(() => { jest.useRealTimers(); window.history.pushState({}, '', '/'); });
+
+  test('tells the server which message, and takes the mark out of the address bar', () => {
+    land('?ccf_me=abc.def&size=M');
+    expect(visits()).toEqual([{ shopDomain: 'localhost', sessionId: localStorage.getItem('ccf_analytics_session_localhost'), me: 'abc.def' }]);
+    expect(visits()[0].sessionId).toMatch(/^[a-f0-9-]{36}$/);
+    expect(window.location.search).toBe('?size=M');
+  });
+  test.each([['?size=M&ccf_me=a.b', '?size=M'], ['?ccf_me=a.b', ''], ['?a=1&ccf_me=a.b&c=2', '?a=1&c=2']])('%s becomes "%s"', (from, to) => {
+    land(from);
+    expect(window.location.search).toBe(to);
+  });
+  test("an email's job id goes too; a notification's doesn't, that browser is known", () => {
+    land('?ccf_src=email&ccf_job=64b000000000000000000001');
+    expect(visits()[0].job).toBe('64b000000000000000000001');
+    fetchMock.mockClear();
+    land('?ccf_src=push&ccf_job=64b000000000000000000002');
+    expect(visits()).toEqual([]);
+  });
+  test('not when the shopper said no to tracking, and not on an ordinary visit', () => {
+    land('?ccf_me=abc.def', false);
+    expect(window.location.search).toBe('');
+    land('?size=M');
+    expect(visits()).toEqual([]);
+  });
+});

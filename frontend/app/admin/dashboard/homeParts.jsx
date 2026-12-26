@@ -93,6 +93,9 @@ button.dh-kpi{cursor:pointer}button.dh-kpi:hover{color:#1C1917}button.dh-kpi[ari
 .dh-jobs b{display:block}
 .dh-fest li{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #EFEDEA;min-height:56px}.dh-fest li:first-child{border-top:0}
 .dh-fest small{display:block;color:#57534E;font-size:13px;line-height:18px}
+.dh-know{padding:18px 22px 22px}.dh-know p{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 12px;margin:4px 0 12px}
+.dh-know p b{font-family:var(--disp);font-size:34px;line-height:40px;font-weight:600;letter-spacing:-.035em;color:#0B0B12}
+.dh-meter{height:8px;border-radius:99px;background:#EFEDEA;overflow:hidden}.dh-meter i{display:block;height:100%;border-radius:99px;background:linear-gradient(to right,var(--ind2),var(--ind))}
 .dh-sk{background:#E7E5E4;border-radius:24px;animation:dh-p 1.4s ease-in-out infinite}
 @keyframes dh-p{50%{opacity:.55}}
 @media(min-width:1620px){.dh-in{max-width:1448px;padding:30px 24px 60px}.dh h1{font-size:26px;line-height:34px}.dh-kpi,.dh-t{font-size:15px}.dh-t th,.dh-t td{padding:14px 22px}}

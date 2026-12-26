@@ -11,6 +11,7 @@
 const express = require('express');
 const { strictProxyShop } = require('../utils/proxyGuard');
 const orderLink = require('../utils/orderLink');
+const { CODE_RE } = require('../utils/visitLink');
 const { linkFor } = require('../services/orderOffers');
 
 const router = express.Router();
@@ -18,8 +19,8 @@ const router = express.Router();
 const jsonInScript = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** Our own marks only: which message brought the shopper here. */
-const marks = (q) => [['ccf_src', /^(push|email)$/], ['ccf_job', /^[a-f0-9]{24}$/]]
+/** Our own marks only: which message brought the shopper here, and whose it was (phase 195). */
+const marks = (q) => [['ccf_src', /^(push|email)$/], ['ccf_job', /^[a-f0-9]{24}$/], ['ccf_me', CODE_RE]]
   .filter(([k, re]) => re.test(typeof q[k] === 'string' ? q[k] : '')).map(([k]) => `${k}=${q[k]}`).join('&');
 
 const page = ({ claim, to }) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Your offer</title>

@@ -147,4 +147,15 @@ router.post('/click', async (req, res) => {
   }
 });
 
+/**
+ * POST /api/attribution/visit  { shopDomain, sessionId, job, me }
+ * Phase 195: the storefront was opened from the link of an email or WhatsApp message (services/visitorLinks.js).
+ * Always the same answer, so it tells nobody whether a link belongs to a customer.
+ */
+router.post('/visit', async (req, res) => {
+  const { shopDomain, sessionId, job, me } = req.body || {};
+  await require('../services/visitorLinks').opened(shopDomain, { sessionId, job, me });
+  res.sendStatus(204);
+});
+
 module.exports = router;
