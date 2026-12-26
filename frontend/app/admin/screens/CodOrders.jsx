@@ -1,10 +1,11 @@
 'use client';
 
 import InlineStyle from '../../components/InlineStyle';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import { useMoney } from '../components/money';
 import EmptyState from '../components/EmptyState';
+import { Button, Loading, Note, Numbers, Seg } from '../look';
 
 function maskPhone(phone) {
   if (!phone) return '—';
@@ -28,10 +29,10 @@ function formatOrderTime(date) {
 }
 
 const STATUS = {
-  pending: { label: 'Needs your call', cls: 'is-pending' },
-  confirmed: { label: 'Confirmed', cls: 'is-confirmed' },
-  cancelled: { label: 'Cancelled', cls: 'is-cancelled' },
-  delivered: { label: 'Delivered', cls: 'is-delivered' },
+  pending: { label: 'Needs your call', tone: 'is-wait' },
+  confirmed: { label: 'Confirmed', tone: 'is-ok' },
+  cancelled: { label: 'Cancelled', tone: '' },
+  delivered: { label: 'Delivered', tone: 'is-tap' },
 };
 
 /**
@@ -75,7 +76,8 @@ export function notInShopify(orders) {
 
 /**
  * Phase 52 — COD results and orders. Orders that need a call come first; filter chips keep the list short.
- * onOrders(list) tells the page how many orders there are (for its setup checklist).
+ * onOrders(list) tells the page how many orders there are. live: the COD button was seen on the store.
+ * Phase 191 — one line per order: every column on a big desktop, fewer on a laptop, stacked on a phone.
  */
 /** Phase 117: "This phone refused or faked 2 orders before · call first". */
 export function riskText(risk) {
@@ -84,7 +86,7 @@ export function riskText(risk) {
   return `${who} refused or faked ${n === 1 ? 'an order' : `${n} orders`} before · call first`;
 }
 
-export default function CodOrders({ shop, onOrders }) {
+export default function CodOrders({ shop, onOrders, live = false }) {
   const fmt = useMoney(); // the store's currency
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -180,179 +182,166 @@ export default function CodOrders({ shop, onOrders }) {
     ['confirmed', 'Confirmed', stats.confirmed],
     ['cancelled', 'Cancelled', stats.cancelled],
     ['all', 'All', stats.total],
-  ];
+  ].map(([k, l, n]) => [k, <React.Fragment key={k}>{l} <small>{n}</small></React.Fragment>]);
 
   return (
     <>
       <InlineStyle css={CSS} />
-      {error && <div className="co-error" role="alert">{error}</div>}
+      {error && <Note bad onClose={() => setError('')}>{error}</Note>}
       {missing.count > 0 && (
-        <div className="co-warn" role="status">
-          <span>
-            {missing.count === 1 ? '1 order is' : `${missing.count} orders are`} {missing.edits ? 'not finished in Shopify yet.' : 'not in your Shopify orders yet.'}
-            {missing.permission ? ' The app needs your permission to add them.' : ''}
-          </span>
-          <button type="button" className="co-btn is-primary" disabled={retrying} onClick={() => retryShopify(missing.permission)}>
+        <div className="co-nt"><Note icon="price" action={(
+          <Button kind="l" small disabled={retrying} onClick={() => retryShopify(missing.permission)}>
             {missing.permission ? 'Approve permission' : 'Try again'}
-          </button>
-        </div>
+          </Button>
+        )}>
+          {missing.count === 1 ? '1 order is' : `${missing.count} orders are`} {missing.edits ? 'not finished in Shopify yet.' : 'not in your Shopify orders yet.'}
+          {missing.permission ? ' The app needs your permission to add them.' : ''}
+        </Note></div>
       )}
 
-      <section className="co-card" aria-label="Results">
-        <h2 className="co-title">Results <span className="co-opt">all orders</span></h2>
-        <div className="co-stats">
-          <div className="co-stat"><span className="co-statlabel">COD orders</span><span className="co-statvalue">{stats.total}</span><span className="co-statsub">{stats.confirmed} confirmed</span></div>
-          <div className="co-stat"><span className="co-statlabel">Confirmed</span><span className="co-statvalue">{stats.confirmRate}</span><span className="co-statsub">{stats.confirmed} of {stats.total}</span></div>
-          <div className="co-stat"><span className="co-statlabel">Confirmed sales</span><span className="co-statvalue is-money">{fmt(stats.confirmedRevenue)}</span><span className="co-statsub">from confirmed orders</span></div>
-          <div className="co-stat"><span className="co-statlabel">Needs your call</span><span className={`co-statvalue${stats.pending ? ' is-warn' : ''}`}>{stats.pending}</span><span className="co-statsub">{stats.pending ? 'call to confirm' : 'all done'}</span></div>
-        </div>
-      </section>
+      {orders.length > 0 ? (
+        <section className="co-re" aria-label="Results">
+          <Numbers items={[
+            { name: 'COD orders', value: stats.total },
+            { name: 'Need your call', value: stats.pending },
+            { name: 'Confirmed of all orders', value: stats.confirmRate },
+            { name: 'Confirmed sales', value: fmt(stats.confirmedRevenue), good: stats.confirmedRevenue > 0 },
+          ]} />
+        </section>
+      ) : null}
 
-      <section className="co-card co-orders" aria-label="Orders" data-tour="cod">
-        <div className="co-ordershead">
-          <h2 className="co-title">Orders</h2>
-          {orders.length > 0 && (
-            <div className="co-filters" role="group" aria-label="Show orders">
-              {FILTERS.map(([k, l, n]) => (
-                <button key={k} type="button" aria-pressed={shown === k} onClick={() => setFilter(k)}>
-                  {l} <span className="co-count">{n}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        {shown === 'pending' && stats.pending > 0 && (
-          <p className="co-help">
-            {visible.some((o) => shopifyOrder(o))
-              ? 'Call each shopper to check the order, then tap Confirm. To cancel, open its order number in Shopify.'
-              : 'Call each shopper to check the order, then tap Confirm or Cancel.'}
-          </p>
+      <section className="co-se" aria-label="Orders" data-tour="cod">
+        {orders.length > 0 && (
+          <div className="co-tp">
+            <Seg label="Show orders" value={shown} list={FILTERS} onChange={setFilter} />
+            {shown === 'pending' && stats.pending > 0 && (
+              <p>
+                {visible.some((o) => shopifyOrder(o))
+                  ? 'Call each customer to check the order, then tap Confirm. To cancel, open its order number in Shopify.'
+                  : 'Call each customer to check the order, then tap Confirm or Cancel.'}
+              </p>
+            )}
+          </div>
         )}
 
-        {loading ? (
-          <div className="co-loading" role="status">Loading orders…</div>
+        {loading && !orders.length ? (
+          <Loading label="Loading orders" />
         ) : orders.length === 0 ? (
-          <EmptyState
-            title="No COD orders yet"
-            text="Orders placed with the cash on delivery form on your store show up here, with their status."
-            action={shop ? { label: 'Open your store', href: `https://${shop}`, external: true } : undefined}
-          />
+          error ? null : (
+            <EmptyState
+              title="No COD orders yet"
+              text={live ? 'Your COD button is live. Try it yourself on your store, then cancel the order here.'
+                : 'Orders placed with the cash on delivery form on your store show up here, with their status.'}
+              action={shop ? { label: 'Open your store', href: `https://${shop}`, external: true } : undefined}
+            />
+          )
         ) : visible.length === 0 ? (
           <p className="co-none">No orders here.</p>
         ) : (
-          <ul className="co-list" aria-label="COD orders">
-            {visible.map((o) => {
-              const st = STATUS[o.status] || STATUS.pending;
-              const so = shopifyOrder(o);
-              return (
-                <li key={o._id} className="co-row">
-                  <div className="co-who">
-                    <span className="co-name">{o.name}</span>
-                    <span className="co-sub">{maskPhone(o.phone)}{o.city ? ` · ${o.city}` : ''}</span>
+          <>
+            <div className="co-hd" aria-hidden="true">
+              <span className="co-no">Order</span><span className="co-who">Customer</span><span className="co-what">Product</span><span className="co-ct">City and pincode</span>
+              <span className="co-sum">Amount</span><span className="co-ver">Phone</span><span className="co-st">Status</span>
+            </div>
+            <ul className={shown === 'all' ? 'co-l' : 'co-l is-one'} aria-label="COD orders">
+              {visible.map((o) => {
+                const st = STATUS[o.status] || STATUS.pending;
+                const so = shopifyOrder(o);
+                const failed = o.shopify && o.shopify.status === 'failed';
+                const off = busy === o._id;
+                return (
+                  <li key={o._id} className={`co-row${so ? ' has-no' : ''}${typeof o.phoneVerified === 'boolean' ? ' has-ver' : ''}`}>
+                    <span className="co-no">{so ? <a href={so.href} target="_top">{so.name}</a> : null}<small>{formatOrderTime(o.createdAt)}</small></span>
+                    <span className="co-who"><b>{o.name}</b><small>{maskPhone(o.phone)}</small></span>
+                    <span className="co-what">{o.productName} × {o.quantity}</span>
+                    <span className="co-ct">{o.city}{o.pincode ? <small>{o.pincode}</small> : null}</span>
+                    <b className="co-sum">{fmt(orderTotal(o))}</b>
                     {/* Phase 113: phone OTP result (null = not asked). */}
-                    {o.phoneVerified === true ? <span className="co-sub co-paid">✓ Phone verified</span> : null}
-                    {o.phoneVerified === false ? <span className="co-sub co-unver">Phone not verified · call first</span> : null}
-                    {/* Phase 117: refused / fake before from the same phone or address. */}
-                    {o.risk && o.risk.count > 0 ? (
-                      <span className="co-sub co-risk">⚠ {riskText(o.risk)}</span>
-                    ) : null}
-                    {o.flag ? <span className="co-sub co-flagged">{o.flag === 'fake' ? 'Marked fake order' : 'Marked parcel refused'}</span> : null}
-                  </div>
-                  <div className="co-what">
-                    <span className="co-prod">{o.productName} × {o.quantity}</span>
-                    <span className="co-sub">
-                      <b>{fmt(orderTotal(o))}</b> · {formatOrderTime(o.createdAt)}
-                      {so ? <> · <a className="co-shop" href={so.href} target="_top">{so.name}</a></> : null}
+                    <span className="co-ver">{o.phoneVerified === true ? <i className="is-ok">Phone verified</i> : o.phoneVerified === false ? <i title="Call this customer first">Phone not verified</i> : null}</span>
+                    <span className="co-st"><i className={`lo-ch ${st.tone}`}>{st.label}</i></span>
+                    <span className="co-act">
+                      {o.flag ? (
+                        <>
+                          <i className="co-bad">{o.flag === 'fake' ? 'Marked fake order' : 'Marked parcel refused'}</i>
+                          <button type="button" className="co-q" disabled={off} onClick={() => setFlag(o._id, '')} aria-label={`Undo the mark on the order from ${o.name}`}>Undo</button>
+                        </>
+                      ) : o.status === 'confirmed' ? (
+                        <button type="button" className="co-q" disabled={off} onClick={() => setFlag(o._id, 'refused')} aria-label={`Parcel refused: order from ${o.name}`}>Parcel refused</button>
+                      ) : (
+                        <button type="button" className="co-q" disabled={off} onClick={() => setFlag(o._id, 'fake')} aria-label={`Fake order: order from ${o.name}`}>Fake order</button>
+                      )}
+                      {o.status === 'pending' && (
+                        <>
+                          {/* Phase AR8: an order in Shopify is cancelled there, from its number (stock goes back);
+                              orders/cancelled then marks it cancelled here. */}
+                          {so ? null : (
+                            <button type="button" className="co-q" disabled={off} onClick={() => updateStatus(o._id, 'cancelled')} aria-label={`Cancel the order from ${o.name}`}>Cancel</button>
+                          )}
+                          <Button kind="l" small disabled={off} onClick={() => updateStatus(o._id, 'confirmed')} aria-label={`Confirm the order from ${o.name}`}>Confirm</Button>
+                        </>
+                      )}
                     </span>
-                    {o.shopify && o.shopify.status === 'failed' ? <span className="co-sub co-unver">{o.shopify.mode === 'edit' ? 'Product not added in Shopify yet' : 'Not in Shopify orders'}</span> : null}
-                    {orderAdvance(o) > 0 && (
-                      <span className="co-sub co-paid">{fmt(orderAdvance(o))} paid online · collect {fmt(Math.max(0, Math.round((orderTotal(o) - orderAdvance(o)) * 100) / 100))} in cash</span>
-                    )}
-                  </div>
-                  <span className={`co-status ${st.cls}`}>{st.label}</span>
-                  <div className="co-actions">
-                    {o.flag ? (
-                      <button type="button" className="co-btn co-link" disabled={busy === o._id} onClick={() => setFlag(o._id, '')} aria-label={`Undo the mark on the order from ${o.name}`}>Undo</button>
-                    ) : o.status === 'confirmed' ? (
-                      <button type="button" className="co-btn" disabled={busy === o._id} onClick={() => setFlag(o._id, 'refused')} aria-label={`Parcel refused: order from ${o.name}`}>Parcel refused</button>
-                    ) : (
-                      <button type="button" className="co-btn co-link" disabled={busy === o._id} onClick={() => setFlag(o._id, 'fake')} aria-label={`Fake order: order from ${o.name}`}>Fake order</button>
-                    )}
-                    {o.status === 'pending' && (
-                      <>
-                        {/* Phase AR8: an order in Shopify is cancelled there, from its number (stock goes back);
-                            orders/cancelled then marks it cancelled here. */}
-                        {so ? null : (
-                          <button type="button" className="co-btn" disabled={busy === o._id} onClick={() => updateStatus(o._id, 'cancelled')} aria-label={`Cancel the order from ${o.name}`}>Cancel</button>
-                        )}
-                        <button type="button" className="co-btn is-primary" disabled={busy === o._id} onClick={() => updateStatus(o._id, 'confirmed')} aria-label={`Confirm the order from ${o.name}`}>Confirm</button>
-                      </>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                    {/* Phase 117: refused / fake before from the same phone or address. */}
+                    {(o.risk && o.risk.count > 0) || failed || orderAdvance(o) > 0 ? (
+                      <span className="co-more">
+                        {o.risk && o.risk.count > 0 ? <i className="co-bad">⚠ {riskText(o.risk)}</i> : null}
+                        {failed ? <i className="co-warn">{o.shopify.mode === 'edit' ? 'Product not added in Shopify yet' : 'Not in Shopify orders'}</i> : null}
+                        {orderAdvance(o) > 0 ? <i>{fmt(orderAdvance(o))} paid online · collect {fmt(Math.max(0, Math.round((orderTotal(o) - orderAdvance(o)) * 100) / 100))} in cash</i> : null}
+                      </span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
       </section>
     </>
   );
 }
 
+// A row is two lines (a name over a small line) in columns; what is special about an order stands under it.
 const CSS = `
-.co-card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 1px 0 0 rgba(26,26,26,.07),inset 0 -1px 0 0 rgba(0,0,0,.08),inset 1px 0 0 0 rgba(0,0,0,.04),inset -1px 0 0 0 rgba(0,0,0,.04)}
-.co-title{font-size:14px;line-height:20px;font-weight:650;margin:0;color:#303030}
-.co-opt{font-weight:400;color:#8A8A8A;margin-left:4px;font-size:12px}
-.co-help{font-size:13px;color:#616161;margin:8px 0 0}
-.co-error{background:#FEE9E7;color:#8E1F0B;border-radius:10px;padding:10px 14px;font-size:13px}
-.co-warn{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#FFF1E3;color:#5E4200;border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:12px}
-.co-shop{color:#005BD3;text-decoration:none}
-.co-shop:hover{text-decoration:underline}
-.co-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
-.co-stat{display:flex;flex-direction:column;gap:2px;background:#F7F7F7;border-radius:10px;padding:10px 12px;min-width:0}
-.co-statlabel{font-size:12px;color:#616161}
-.co-statvalue{font-size:20px;font-weight:650;color:#303030;overflow:hidden;text-overflow:ellipsis}
-.co-statvalue.is-money{color:#0C5132}
-.co-statvalue.is-warn{color:#8A6116}
-.co-statsub{font-size:12px;color:#8A8A8A}
-.co-ordershead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.co-filters{display:flex;gap:6px;flex-wrap:wrap}
-.co-filters button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:999px;border:1px solid #E3E3E3;background:#fff;color:#4A4A4A;font-size:12.5px;font-weight:550;cursor:pointer;font-family:inherit}
-.co-filters button[aria-pressed=true]{background:#303030;border-color:#303030;color:#fff}
-.co-filters button:focus-visible,.co-btn:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
-.co-count{font-size:11px;font-weight:650;border-radius:999px;padding:0 6px;background:#F1F1F1;color:#4A4A4A}
-.co-filters button[aria-pressed=true] .co-count{background:rgba(255,255,255,.2);color:#fff}
-.co-loading,.co-none{font-size:13px;color:#616161;padding:16px 0 4px}
-.co-list{list-style:none;margin:12px 0 0;padding:0;border:1px solid #EBEBEB;border-radius:10px;overflow:hidden}
-.co-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 110px 260px;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid #EBEBEB}
-.co-row:first-child{border-top:0}
-.co-row:hover{background:#FAFAFA}
-.co-who,.co-what{display:flex;flex-direction:column;min-width:0}
-.co-name{font-size:13.5px;font-weight:600;color:#303030;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.co-prod{font-size:13px;color:#303030;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.co-sub{font-size:12px;color:#616161}
-.co-paid{color:#0C5132;font-weight:550}
-.co-unver{color:#8A6116;font-weight:550}
-.co-risk{color:#8E1F0B;font-weight:600;background:#FEE9E7;border-radius:6px;padding:1px 6px;align-self:flex-start;margin-top:2px}
-.co-flagged{color:#8E1F0B;font-weight:550}
-.co-btn.co-link{box-shadow:none;background:transparent;color:#616161;padding:0 6px}
-.co-btn.co-link:hover{background:#F1F1F1;color:#303030}
-.co-sub b{font-weight:600;color:#303030}
-.co-status{justify-self:start;font-size:12px;font-weight:550;border-radius:8px;padding:2px 8px;white-space:nowrap}
-.co-status.is-pending{background:#FFEF9D;color:#4F4700}
-.co-status.is-confirmed{background:#CDFEE1;color:#0C5132}
-.co-status.is-cancelled{background:#E3E3E3;color:#4A4A4A}
-.co-status.is-delivered{background:#E0F0FF;color:#00527C}
-.co-actions{display:flex;gap:8px;justify-content:flex-end}
-.co-btn{height:30px;padding:0 12px;border-radius:8px;border:0;background:#fff;color:#303030;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit;box-shadow:0 1px 0 #E3E3E3,inset 0 -1px 0 #B5B5B5,0 0 0 1px #E3E3E3}
-.co-btn:hover{background:#F7F7F7}
-.co-btn.is-primary{background:#303030;color:#fff;box-shadow:none}
-.co-btn.is-primary:hover{background:#1A1A1A}
-.co-btn:disabled{opacity:.5;cursor:default}
-@media (max-width:760px){
-  .co-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .co-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who status" "what what" "act act";gap:6px 10px}
-  .co-who{grid-area:who}.co-what{grid-area:what}.co-status{grid-area:status;justify-self:end}.co-actions{grid-area:act;justify-content:stretch}
-  .co-actions .co-btn{flex:1;height:36px}
+.co-nt .lo-nx{margin:-2px 0 4px;padding:8px 4px 12px 12px;border:0;border-bottom:1px solid #EFEDE9;border-radius:0;box-shadow:none;background:none}
+.co-se{display:flex;flex-direction:column;flex:1;min-height:460px}
+.co-tp{display:flex;align-items:center;gap:10px 18px;padding:2px 8px 10px;flex-wrap:wrap}.co-tp p{color:#6B6560}.co-tp small{margin-left:3px;font-size:13px;font-weight:500;color:#78716C}
+.co-none{padding:28px 12px;color:#57534E}
+.co-hd,.co-row{display:grid;grid-template-columns:100px minmax(0,1fr) minmax(0,1.5fr) 76px 138px 216px;column-gap:14px;align-items:center;padding:0 10px 0 12px}
+.co-hd{height:32px;font-size:13.5px;color:#6B6560;white-space:nowrap}.co-hd>.co-ct,.co-hd>.co-ver{display:none}
+.co-row{position:relative;grid-template-rows:20px 18px;row-gap:1px;padding-block:9px;border-top:1px solid #EFEDE9;color:#57534E}
+.co-row>*{min-width:0}.co-row i{font-style:normal}.co-row small{font-size:13px;line-height:18px;color:#6B6560}.co-row b{font-weight:550;color:#0B0B12}
+.co-row .co-no,.co-row .co-who{display:contents}.co-no small,.co-ver{white-space:nowrap}
+.co-row .co-no>*{grid-column:1}.co-row .co-no>a{grid-row:1;font-weight:550;color:#0B0B12;text-decoration:underline;text-decoration-color:#C9C6C1;text-underline-offset:3px}.co-row .co-no>small{grid-row:1/3}.co-row.has-no .co-no>small{grid-row:2}
+.co-row .co-who>*{grid-column:2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.co-row .co-who>b{grid-row:1}.co-row .co-who>small{grid-row:2}
+.co-row .co-what{grid-column:3;grid-row:1;color:#292524;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.co-row .co-ct{grid-column:3;grid-row:2;font-size:13px;line-height:18px;color:#6B6560;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.co-ct small{margin-left:6px}
+.co-hd .co-sum,.co-row .co-sum{text-align:right}.co-row .co-sum{grid-column:4;grid-row:1/3;font-variant-numeric:tabular-nums;white-space:nowrap}
+.co-row .co-st{grid-column:5;grid-row:1/3}.co-hd .co-st{padding-left:10px}.co-row .co-ver{grid-column:5;grid-row:2;padding-left:10px;font-size:13px;line-height:18px;color:#8A5300;white-space:nowrap}.co-ver .is-ok{color:#15703A}
+.co-row.has-ver{grid-template-rows:24px 18px}.co-row.has-ver .co-st{grid-row:1}
+.co-row .co-act{grid-column:6;grid-row:1/3;display:flex;align-items:center;justify-content:flex-end;gap:4px;white-space:nowrap}.co-act .lo-btn{margin-left:6px}
+.co-q{height:32px;padding:0 9px;border-radius:99px;font-size:13.5px;font-weight:500;color:#57534E;white-space:nowrap}.co-q:hover{background:#F1F0ED;color:#0B0B12}.co-q:disabled{opacity:.5;cursor:default}
+.co-row .co-more{grid-column:2/-1;grid-row:3;display:flex;flex-wrap:wrap;gap:0 18px;padding-top:2px;font-size:13px;line-height:18px}
+.co-bad{color:#B42318;font-weight:550}.co-warn{color:#8A5300;font-weight:550}.co-act .co-bad{font-size:13px}
+@media (min-width:1620px){
+.co-hd,.co-row{grid-template-columns:104px minmax(0,1fr) minmax(0,1.7fr) 132px 84px 132px 138px 232px;column-gap:16px}.co-hd{height:38px}.co-hd>.co-ct,.co-hd>.co-ver{display:block}
+.co-row,.co-row.has-ver{grid-template-rows:20px 18px;padding-block:11px}
+.co-row .co-what{grid-row:1/3}.co-row .co-ct{grid-column:4;grid-row:1/3;font-size:14px;color:#57534E}.co-ct small{display:block;margin:0}
+.co-row .co-sum{grid-column:5}.co-row .co-ver{grid-column:6;grid-row:1/3;padding:0;font-size:14px}.co-row .co-st,.co-row.has-ver .co-st{grid-column:7;grid-row:1/3}.co-row .co-act{grid-column:8}
+}
+@media (max-width:1099px){
+.co-hd,.co-row{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 100px 138px 212px;column-gap:12px}.co-hd>.co-no{display:none}
+.co-row .co-no>*,.co-row .co-no>small{grid-column:3;grid-row:2;text-align:right}.co-row.has-no .co-no>small{display:none}.co-row .co-no>a{grid-row:2;font-size:13px;line-height:18px}
+.co-row .co-who>*{grid-column:1}.co-row .co-what,.co-row .co-ct{grid-column:2}.co-row .co-sum{grid-column:3;grid-row:1}.co-row .co-st,.co-row .co-ver{grid-column:4}.co-row .co-act{grid-column:5}.co-row .co-more{grid-column:1/-1}
+}
+@media (max-width:759px){
+.co-nt .lo-nx{display:grid;justify-items:start;gap:10px;padding:8px 10px 14px}
+.co-hd{display:none}.co-se{min-height:260px}.co-re .lo-nu{display:grid;grid-template-columns:1fr 1fr}.co-tp{padding:2px 4px 10px}
+.co-tp .lo-seg{max-width:100%;overflow-x:auto;scrollbar-width:none}.co-tp .lo-seg::-webkit-scrollbar{display:none}.co-tp .lo-seg button{height:34px}
+.co-row,.co-row.has-ver{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:none;row-gap:3px;padding:13px 8px 9px}
+.co-row .co-who>b,.co-row .co-who>small,.co-row .co-what,.co-row .co-ct{grid-column:1}.co-row .co-who>b{grid-row:1;font-size:15px}.co-row .co-what{grid-row:2}.co-row .co-ct{grid-row:3}.co-row .co-who>small{grid-row:4}
+.co-row .co-sum{grid-column:2;grid-row:1;font-size:15px}.co-row .co-no{display:flex;align-items:baseline;justify-content:flex-end;gap:8px;grid-column:2;grid-row:2}.co-row.has-no .co-no>small{display:block}
+.co-row .co-st,.co-row.has-ver .co-st{grid-column:2;grid-row:3;text-align:right}.is-one .co-row .co-st{display:none}
+.co-row .co-ver{grid-column:2;grid-row:4;padding:0;text-align:right}.co-row .co-more{grid-row:5;display:grid}
+.co-row .co-act{grid-column:1/-1;grid-row:6;margin-top:1px}.co-q{height:36px}
 }
 `;

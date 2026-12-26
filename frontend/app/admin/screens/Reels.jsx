@@ -1,21 +1,19 @@
 'use client';
 
 /**
- * Shoppable reels (phase 126). The seller uploads short videos, tags products and picks where they show.
+ * Shoppable reels (phase 126; phase 191: the Automation page's look). The seller uploads short videos, tags products and picks where they show.
  * Videos go from the browser straight to the store's own Shopify Files (staged upload); the backend only
  * saves the reel. Business rules (limits, validation) live in backend/utils/reels.js.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Badge, Banner, BlockStack, Box, Button, ButtonGroup, Card, Checkbox, ChoiceList, InlineGrid, InlineStack, Modal, Page,
-  ProgressBar, Text, TextField, Thumbnail,
-} from '@shopify/polaris';
 import { apiGet, apiSend } from '../../../lib/api';
 import { addHomeBlockUrl, addProductBlockUrl } from '../../../lib/themeEditor';
-import OnOffSwitch from '../components/OnOffSwitch';
+import InlineStyle from '../../components/InlineStyle';
+import { Button, Empty, Field, Icon, Loading, Note, Option, Page, Section, Side, Switch, Window } from '../look';
 import { ReelPlayerModal, SectionPreview, thumbOf } from './ReelPreview';
-import { AddReelChooser, LinkReelModal, InstagramReelsModal, openProductPicker } from './ReelSources';
+import { AddWays, InstagramReelsModal, LinkReelModal, ReelDetails, openProductPicker } from './ReelSources';
+import { Choices, Line, OnStore, SaveFoot, WidgetStyle, useStoreFace } from './widgetParts';
 
 const MAX_MB = 100;
 const MAX_SECONDS = 60;
@@ -71,14 +69,8 @@ export function sendToShopify(target, file, onProgress) {
   });
 }
 
-
 const SOURCE_LABELS = { embed: 'Instagram link', instagram: 'From Instagram', link: 'Video link' };
-
-function statusBadge(reel) {
-  if (reel.status === 'processing') return <Badge tone="attention">Processing</Badge>;
-  if (reel.status === 'failed') return <Badge tone="critical">Video failed</Badge>;
-  return reel.enabled ? <Badge tone="success">Showing</Badge> : <Badge>Hidden</Badge>;
-}
+const PLACES = { home: 'home page', product: 'product pages' };
 
 const EMPTY_UPLOAD = { open: false, phase: 'pick', progress: 0, error: '', resourceUrl: '', durationSec: null, fileName: '', products: [], pages: ['home', 'product'], caption: '' };
 
@@ -100,7 +92,11 @@ export default function ReelsScreen({ shop }) {
   const [upload, setUpload] = useState(EMPTY_UPLOAD);
   const [previewId, setPreviewId] = useState(null); // reel open in the preview player
   const [seen, setSeen] = useState(null); // phase 158: { home, product } the Reels block is on that page of the theme
-  const [addMode, setAddMode] = useState(''); // '' | choose | link | instagram
+  const [addMode, setAddMode] = useState(''); // '' | link | instagram
+  const [tab, setTab] = useState('reels'); // reels · look
+  const [openId, setOpenId] = useState(''); // the reel whose settings are open
+  const [saved, setSaved] = useState(false); // the look was just saved
+  const [configError, setConfigError] = useState('');
   const fileRef = useRef(null);
 
   const base = `/api/reels/${shop}`;
@@ -123,6 +119,7 @@ export default function ReelsScreen({ shop }) {
   }, [base]);
 
   useEffect(() => { if (shop) load(); }, [shop, load]);
+  const store = useStoreFace(shop);
 
   // While a video is being processed by Shopify, check it every few seconds.
   const processingIds = reels.filter((r) => r.status === 'processing').map((r) => r.id).join(',');
@@ -148,12 +145,8 @@ export default function ReelsScreen({ shop }) {
     setError('');
   }
 
-  function openAdd() {
-    setError('');
-    setAddMode('choose');
-  }
-
   function chooseAdd(mode) {
+    setError('');
     setAddMode(mode === 'upload' ? '' : mode);
     if (mode === 'upload') openUpload();
   }
@@ -297,17 +290,23 @@ export default function ReelsScreen({ shop }) {
   const configChanged = savedConfig && JSON.stringify(config) !== JSON.stringify(savedConfig);
   async function saveConfig() {
     setSavingConfig(true);
-    setError('');
+    setConfigError('');
     try {
       const res = await apiSend(`${base}/config`, 'PUT', config);
       setConfig(res.config);
       setSavedConfig(res.config);
-      flash('Settings saved.');
+      setSaved(true);
     } catch (e) {
-      setError(e.message || 'Could not save the settings.');
+      setConfigError(e.message || 'Could not save the settings.');
     } finally {
       setSavingConfig(false);
     }
+  }
+
+  function changeConfig(patch) {
+    setConfig((c) => ({ ...c, ...patch }));
+    setSaved(false);
+    setConfigError('');
   }
 
   // The On/Off switch saves right away; other changes on the page stay unsaved.
@@ -339,75 +338,62 @@ export default function ReelsScreen({ shop }) {
     }
   }
 
-  if (loading) {
-    return <Page title="Reels"><Card><Text as="p" tone="subdued">Loading your reels…</Text></Card></Page>;
-  }
+  if (loading) return <Page title="Reels"><Loading label="Loading your reels" /></Page>;
 
   const reelsOn = config.enabled && reels.length > 0; // the same rule as the Features page
   const uploadBusy = ['checking', 'uploading', 'saving'].includes(upload.phase);
-  const limitText = limit === null ? `${reels.length} ${reels.length === 1 ? 'reel' : 'reels'}` : `${reels.length} of ${limit} reels`;
+  const editorUrl = { home: addHomeBlockUrl(shop, BLOCK_HANDLE), product: addProductBlockUrl(shop, BLOCK_HANDLE) };
+  // Pages a reel should be on, where the theme does not have the Reels block yet.
+  const missing = !reelsOn ? [] : ['home', 'product'].filter((p) => !(seen && seen[p])
+    && reels.some((x) => x.enabled && x.status === 'ready' && x.pages.includes(p)));
+  const ways = <AddWays onChoose={chooseAdd} disabled={atLimit} uploadBlocked={needsPermission} />;
+
+  const note = (
+    <>
+      {loadError ? <Note bad action={<Button kind="l" small onClick={load}>Try again</Button>}><b>Could not load your reels.</b> {loadError}</Note> : null}
+      {error ? <Note bad onClose={() => setError('')}>{error}</Note> : null}
+      {notice ? <Note icon="done" onClose={() => setNotice('')}>{notice}</Note> : null}
+      {needsPermission ? (
+        <Note icon="lock" action={<Button small onClick={approvePermission} disabled={approving}>{approving ? 'Approving…' : 'Approve'}</Button>}>
+          <b>Approve permission to save videos.</b> Reels are kept in your store&apos;s own Shopify Files. Shopify asks for your OK once.
+        </Note>
+      ) : null}
+      {atLimit ? <Note icon="stock"><b>{`Your plan allows ${limit} ${limit === 1 ? 'reel' : 'reels'}.`}</b> Delete a reel, or move to the All-in-one plan to add more.</Note> : null}
+      {missing.length ? (
+        <Note icon="home" action={<span className="rl-to">{missing.map((p) => <Button key={p} small kind={configChanged ? 'l' : ''} href={editorUrl[p]} external>{`Add to ${p === 'home' ? 'home' : 'product'} page`}</Button>)}</span>}>
+          <b>{`Add the Reels block to your ${missing.map((p) => PLACES[p]).join(' and ')}.`}</b> Then click Save in the theme editor.
+        </Note>
+      ) : null}
+    </>
+  );
 
   return (
-    <Page
-      title="Reels"
-      subtitle="Short product videos shoppers can watch and buy from."
-      primaryAction={{ content: 'Add reel', onAction: openAdd, disabled: atLimit }}
-    >
-      <BlockStack gap="400">
-        {loadError && (
-          <Banner tone="critical" title="Could not load your reels" action={{ content: 'Try again', onAction: load }}>
-            <Text as="p">{loadError}</Text>
-          </Banner>
-        )}
-        {needsPermission && (
-          <Banner tone="warning" title="Approve permission to save videos">
-            <BlockStack gap="200">
-              <Text as="p">Reels are saved in your store&apos;s own Shopify Files. The app needs your OK for that once.</Text>
-              <InlineStack><Button onClick={approvePermission} loading={approving}>Approve permission</Button></InlineStack>
-            </BlockStack>
-          </Banner>
-        )}
-        {notice && <Banner tone="success" onDismiss={() => setNotice('')}><Text as="p">{notice}</Text></Banner>}
-        {error && <Banner tone="critical" onDismiss={() => setError('')}><Text as="p">{error}</Text></Banner>}
-        {atLimit && (
-          <Banner tone="info" title={`Your plan allows ${limit} reels`}>
-            <Text as="p">Delete a reel, or move to the All-in-one plan to add more.</Text>
-          </Banner>
-        )}
-
-        <Card>
-          <InlineStack align="space-between" blockAlign="center" gap="300" wrap={false}>
-            <BlockStack gap="100">
-              <Text as="h2" variant="headingMd">Reels are {reelsOn ? 'on' : 'off'}</Text>
-              <Text as="p" tone="subdued">
-                {!reels.length ? 'Add your first reel to turn this on.' : reelsOn ? 'Shoppers see your reels on the pages you picked.' : 'Shoppers don’t see any reels. The ones you have are kept.'}
-              </Text>
-            </BlockStack>
-            <OnOffSwitch label="Turn on Reels" checked={reelsOn} disabled={!reels.length || switching || !savedConfig} onChange={switchReels} />
-          </InlineStack>
-        </Card>
-
-        <Card>
-          <BlockStack gap="300">
-            <InlineStack align="space-between" blockAlign="center">
-              <Text as="h2" variant="headingMd">Your reels</Text>
-              <Text as="span" tone="subdued">{limitText}</Text>
-            </InlineStack>
-            {reels.length === 0 ? (
-              <Box paddingBlock="600">
-                <BlockStack gap="300" inlineAlign="center">
-                  <Text as="p" variant="headingSm">No reels yet</Text>
-                  <Text as="p" tone="subdued" alignment="center">Add reels from your Instagram, paste a reel link, or upload a video. Tag the products in it, and shoppers can buy straight from the video.</Text>
-                  <Button variant="primary" onClick={openAdd}>Add reel</Button>
-                </BlockStack>
-              </Box>
-            ) : (
-              <BlockStack gap="300">
+    <>
+      <Page
+        title="Reels"
+        beside={saved && !configChanged ? <span className="lo-ch is-ok" role="status">Saved</span> : null}
+        right={<OnStore name="Reels" on={reelsOn} disabled={!reels.length || switching || !savedConfig} onChange={switchReels} />}
+        note={note}
+        tabs={[
+          { id: 'reels', name: 'Your reels', icon: 'look', count: reels.length || null },
+          { id: 'look', name: 'Look', icon: 'sliders', tone: 'offer' },
+        ]}
+        tab={tab} onTab={setTab}
+        side={<Side auto><SectionPreview reels={reels} config={config} onOpen={setPreviewId} store={store} shop={shop} /></Side>}
+      >
+        <WidgetStyle />
+        <InlineStyle css={CSS} />
+        {tab === 'reels' ? (
+          reels.length ? (
+            <>
+              <div className="rl-hd">{ways}{limit === null ? null : <span className="lo-co">{`${reels.length} of ${limit} reels`}</span>}</div>
+              <ul className="rl-l">
                 {reels.map((reel, i) => (
                   <ReelRow
                     key={reel.id}
                     reel={reel}
-                    seen={seen}
+                    open={openId === reel.id}
+                    onOpen={() => setOpenId(openId === reel.id ? '' : reel.id)}
                     first={i === 0}
                     last={i === reels.length - 1}
                     busy={busyId === reel.id}
@@ -420,54 +406,38 @@ export default function ReelsScreen({ shop }) {
                     onPreview={() => setPreviewId(reel.id)}
                   />
                 ))}
-              </BlockStack>
-            )}
-          </BlockStack>
-        </Card>
-
-        <Card>
-          <InlineGrid columns={{ xs: 1, md: 2 }} gap="400">
-          <BlockStack gap="300">
-            <Text as="h2" variant="headingMd">How reels look</Text>
-            <ChoiceList
-              title="Layout"
-              choices={[
-                { label: 'Stories', value: 'stories', helpText: 'Round bubbles, like Instagram stories.' },
-                { label: 'Carousel', value: 'carousel', helpText: 'A row of tall video cards that play by themselves.' },
-              ]}
-              selected={[config.layout]}
-              onChange={(v) => setConfig((c) => ({ ...c, layout: v[0] }))}
-            />
-            <TextField label="Title above the reels" value={config.title} maxLength={60} autoComplete="off"
-              helpText="Leave empty for no title." onChange={(v) => setConfig((c) => ({ ...c, title: v }))} />
-            <InlineStack align="end">
-              <Button variant="primary" onClick={saveConfig} loading={savingConfig} disabled={!configChanged}>Save</Button>
-            </InlineStack>
-          </BlockStack>
-          <SectionPreview reels={reels} config={config} onOpen={setPreviewId} shop={shop} />
-          </InlineGrid>
-        </Card>
-
-        <Card>
-          <BlockStack gap="200">
-            <Text as="h2" variant="headingMd">Show it on your store</Text>
-            <Text as="p" tone="subdued">Add the Reels block to your theme once. It shows the reels you switched on for that page.</Text>
-            <ButtonGroup>
-              {seen && seen.home ? null : <Button url={addHomeBlockUrl(shop, BLOCK_HANDLE)} target="_blank">Add to home page</Button>}
-              {seen && seen.product ? null : <Button url={addProductBlockUrl(shop, BLOCK_HANDLE)} target="_blank">Add to product page</Button>}
-            </ButtonGroup>
-            {seen && (seen.home || seen.product) ? (
-              <Text as="p" tone="success">{`✓ On your ${[seen.home && 'home page', seen.product && 'product pages'].filter(Boolean).join(' and ')}`}</Text>
-            ) : null}
-            {seen && seen.home && seen.product ? null : (
-              <Text as="p" tone="subdued">Then click Save in the theme editor. This page updates when a shopper next opens your store.</Text>
-            )}
-          </BlockStack>
-        </Card>
-      </BlockStack>
+              </ul>
+            </>
+          ) : loadError ? null : (
+            <Empty title="No reels yet" action={ways}>Shoppers watch your short videos and buy the products in them, without leaving the page.</Empty>
+          )
+        ) : (
+          <>
+            <Section>
+              <div className="lo-f">Layout
+                <Choices label="Layout" value={config.layout} onChange={(layout) => changeConfig({ layout })} list={[['stories', 'Stories', <Drawn key="s" round />], ['carousel', 'Carousel', <Drawn key="c" />]]} />
+              </div>
+            </Section>
+            <Section>
+              <Field label="Title above the reels" hint="Empty: no title">
+                <input type="text" className="lo-i rl-ti" value={config.title} maxLength={60} autoComplete="off" onChange={(e) => changeConfig({ title: e.target.value })} aria-label="Title above the reels" />
+              </Field>
+            </Section>
+            <Section title="On your store">
+              {['home', 'product'].map((p) => (
+                <Line key={p} name={PAGE_LABELS[p]}>
+                  {seen && seen[p] ? <span className="lo-ch is-ok">Added</span>
+                    : missing.includes(p) ? <span className="lo-ch">Not added yet</span>
+                      : <Button kind="l" small href={editorUrl[p]} external>{`Add to ${p === 'home' ? 'home' : 'product'} page`}</Button>}
+                </Line>
+              ))}
+            </Section>
+          </>
+        )}
+        <SaveFoot dirty={!!configChanged} saving={savingConfig} error={configError} onSave={saveConfig} onDiscard={() => { setConfig(savedConfig); setConfigError(''); }} />
+      </Page>
 
       <ReelPlayerModal reels={reels} startId={previewId} onClose={() => setPreviewId(null)} />
-      <AddReelChooser open={addMode === 'choose'} onClose={() => setAddMode('')} onChoose={chooseAdd} uploadBlocked={needsPermission} />
       <LinkReelModal
         open={addMode === 'link'}
         shop={shop}
@@ -493,115 +463,122 @@ export default function ReelsScreen({ shop }) {
       <input ref={fileRef} type="file" accept="video/mp4,video/quicktime,video/webm" style={{ display: 'none' }}
         onChange={onFilePicked} data-testid="reel-file" />
 
-      <Modal
-        open={upload.open}
-        onClose={() => { if (!uploadBusy) setUpload({ ...EMPTY_UPLOAD }); }}
-        title="Upload reel"
-        primaryAction={{ content: 'Save reel', onAction: saveUpload, disabled: upload.phase !== 'ready', loading: upload.phase === 'saving' }}
-        secondaryActions={[{ content: 'Cancel', onAction: () => setUpload({ ...EMPTY_UPLOAD }), disabled: uploadBusy }]}
-      >
-        <Modal.Section>
-          <BlockStack gap="400">
-            {upload.error && <Banner tone="critical"><Text as="p">{upload.error}</Text></Banner>}
-            <BlockStack gap="200">
-              <Text as="h3" variant="headingSm">1. Video</Text>
-              {upload.phase === 'pick' && (
-                <BlockStack gap="100">
-                  <InlineStack><Button onClick={() => fileRef.current && fileRef.current.click()}>Choose video</Button></InlineStack>
-                  <Text as="p" tone="subdued">MP4, MOV or WebM. Up to {MAX_SECONDS} seconds and {MAX_MB} MB. Tall (9:16) videos look best.</Text>
-                </BlockStack>
+      {upload.open ? (
+        <Window
+          title="Upload a video"
+          onClose={() => { if (!uploadBusy) setUpload({ ...EMPTY_UPLOAD }); }}
+          footer={<>
+            <Button kind="l" onClick={() => setUpload({ ...EMPTY_UPLOAD })} disabled={uploadBusy}>Cancel</Button>
+            <Button onClick={saveUpload} disabled={upload.phase !== 'ready'}>{upload.phase === 'saving' ? 'Saving…' : 'Save reel'}</Button>
+          </>}
+        >
+          <div className="rl-fm">
+            {upload.error && <Note bad>{upload.error}</Note>}
+            <div className="lo-f">Video
+              {upload.phase === 'pick' ? (
+                <>
+                  <button type="button" className="rl-pk" onClick={() => fileRef.current && fileRef.current.click()}><Icon d={UPLOAD} />Choose video</button>
+                  <small>MP4, MOV or WebM, up to {MAX_SECONDS} seconds and {MAX_MB} MB. Tall (9:16) videos look best.</small>
+                </>
+              ) : (
+                <div className="rl-up">
+                  <span>{upload.fileName}</span>
+                  <em>{upload.phase === 'checking' ? 'Checking…' : upload.phase === 'uploading' ? `${upload.progress}%` : 'Uploaded'}</em>
+                  <i role="progressbar" aria-label="Upload" aria-valuenow={upload.progress} aria-valuemin={0} aria-valuemax={100}><b style={{ width: `${upload.progress}%` }} /></i>
+                </div>
               )}
-              {upload.phase === 'checking' && <Text as="p" tone="subdued">Checking {upload.fileName}…</Text>}
-              {['uploading', 'ready', 'saving'].includes(upload.phase) && (
-                <BlockStack gap="100">
-                  <Text as="p">{upload.fileName}</Text>
-                  <ProgressBar progress={upload.progress} size="small" tone={upload.phase === 'uploading' ? 'highlight' : 'success'} />
-                  <Text as="p" tone="subdued">{upload.phase === 'uploading' ? `Uploading… ${upload.progress}%` : 'Uploaded'}</Text>
-                </BlockStack>
-              )}
-            </BlockStack>
-
-            <BlockStack gap="200">
-              <Text as="h3" variant="headingSm">2. Products in this video</Text>
-              {upload.products.length > 0 && (
-                <BlockStack gap="100">
-                  {upload.products.map((p) => <Text as="p" key={p.id}>{p.title}</Text>)}
-                </BlockStack>
-              )}
-              <InlineStack>
-                <Button onClick={pickUploadProducts}>{upload.products.length ? 'Change products' : 'Add products'}</Button>
-              </InlineStack>
-              <Text as="p" tone="subdued">Up to {maxProducts}. Shoppers see them with an Add to cart button.</Text>
-            </BlockStack>
-
-            <ChoiceList
-              allowMultiple
-              title="3. Show on"
-              choices={[{ label: PAGE_LABELS.home, value: 'home' }, { label: PAGE_LABELS.product, value: 'product' }]}
-              selected={upload.pages}
-              error={upload.pages.length ? undefined : 'Choose at least one page.'}
-              onChange={(v) => setUpload((u) => ({ ...u, pages: v }))}
+            </div>
+            <ReelDetails
+              products={upload.products} onPick={pickUploadProducts} maxProducts={maxProducts}
+              pages={upload.pages} setPages={(pages) => setUpload((u) => ({ ...u, pages }))}
+              caption={upload.caption} setCaption={(caption) => setUpload((u) => ({ ...u, caption }))}
             />
-            <TextField label="Caption (optional)" value={upload.caption} maxLength={120} autoComplete="off"
-              onChange={(v) => setUpload((u) => ({ ...u, caption: v }))} />
-          </BlockStack>
-        </Modal.Section>
-      </Modal>
+          </div>
+        </Window>
+      ) : null}
 
-      <Modal
-        open={!!confirmDelete}
-        onClose={() => setConfirmDelete(null)}
-        title="Delete this reel?"
-        primaryAction={{ content: 'Delete', destructive: true, onAction: doDelete }}
-        secondaryActions={[{ content: 'Cancel', onAction: () => setConfirmDelete(null) }]}
-      >
-        <Modal.Section>
-          <Text as="p">The reel leaves your store and the video is removed from your Shopify Files. This can&apos;t be undone.</Text>
-        </Modal.Section>
-      </Modal>
-    </Page>
+      {confirmDelete ? (
+        <Window title="Delete this reel?" onClose={() => setConfirmDelete(null)} footer={<>
+          <Button kind="l" onClick={() => setConfirmDelete(null)}>Cancel</Button>
+          <Button kind="bad" onClick={doDelete}>Delete</Button>
+        </>}>
+          <p>The reel leaves your store and the video is removed from your Shopify Files. This can&apos;t be undone.</p>
+        </Window>
+      ) : null}
+    </>
   );
 }
 
-function ReelRow({ reel, seen, first, last, busy, onUp, onDown, onToggle, onPage, onProducts, onDelete, onPreview }) {
-  const names = (reel.products || []).map((p) => p.title).join(', ');
-  const missing = seen && reel.enabled && reel.status === 'ready'
-    ? [['home', 'home page'], ['product', 'product pages']].filter(([p]) => reel.pages.includes(p) && !seen[p]).map(([, name]) => name)
-    : [];
+const UPLOAD = 'M12 15.5V4.5M7.5 9 12 4.5 16.5 9M4.5 15v3a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-3';
+const UP = 'm6 14.5 6-6 6 6';
+const DOWN = 'm6 9.5 6 6 6-6';
+
+// A reel that is not ready has no numbers yet: its state stands in their place.
+const WAITING = {
+  processing: <span className="lo-ch is-wait rl-wt">Getting ready</span>,
+  failed: <span className="lo-ch is-bad rl-wt">Video failed</span>,
+};
+
+/** One reel: its picture, its name and numbers, on or off; its pages, products and place under it. */
+function ReelRow({ reel, open, onOpen, first, last, busy, onUp, onDown, onToggle, onPage, onProducts, onDelete, onPreview }) {
+  const products = (reel.products || []).map((p) => p.title).join(', ');
+  const name = reel.caption || products || 'Reel';
+  const picture = thumbOf(reel);
   return (
-    <Box padding="300" borderWidth="025" borderColor="border" borderRadius="200">
-      <InlineStack gap="300" wrap={false} blockAlign="start">
-        <button type="button" onClick={onPreview} aria-label="Watch this reel" style={{ position: 'relative', border: 0, padding: 0, background: 'none', cursor: 'pointer' }}>
-          <Thumbnail source={thumbOf(reel) || 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs='} alt={reel.caption || 'Reel'} size="large" />
-          <span aria-hidden="true" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 22, textShadow: '0 1px 4px rgba(0,0,0,.6)' }}>▶</span>
+    <li className={`lo-ro${open ? ' is-now' : ''}`}>
+      <div className="lo-rw rl-rw">
+        <button type="button" className="rl-th" onClick={onPreview} aria-label="Watch this reel">
+          {picture ? <img src={picture} alt="" /> : null}<i aria-hidden="true" />
         </button>
-        <BlockStack gap="150">
-          <InlineStack gap="200" blockAlign="center">
-            {statusBadge(reel)}
-            {SOURCE_LABELS[reel.source] ? <Badge>{SOURCE_LABELS[reel.source]}</Badge> : null}
-            {reel.caption ? <Text as="span" fontWeight="semibold">{reel.caption}</Text> : null}
-            {reel.permalink ? <Button variant="plain" url={reel.permalink} target="_blank">View on Instagram</Button> : null}
-          </InlineStack>
-          <Text as="p" tone={names ? undefined : 'subdued'}>{names || 'No products tagged'}</Text>
-          <Text as="p" tone="subdued">{`${reel.views} views · ${reel.productTaps} product taps · ${reel.addToCarts} added to cart`}</Text>
-          <InlineStack gap="300">
+        <span className="rl-nm">
+          <button type="button" className="lo-nm" aria-expanded={open} onClick={onOpen}>{name}</button>
+          <small>
+            <span>{reel.caption ? products || 'No products tagged' : products ? '' : 'No products tagged'}</span>
+            {SOURCE_LABELS[reel.source] ? <span>{SOURCE_LABELS[reel.source]}</span> : null}
+          </small>
+          {WAITING[reel.status] || (
+            <>
+              <small className="rl-st">{`${reel.views} views · ${reel.productTaps} product taps · ${reel.addToCarts} added to cart`}</small>
+              <small className="rl-st rl-sh">{`${reel.views} views · ${reel.productTaps} taps · ${reel.addToCarts} in cart`}</small>
+            </>
+          )}
+        </span>
+        <Switch on={reel.enabled && reel.status === 'ready'} label={`Show ${name}`} disabled={busy || reel.status !== 'ready'} onChange={onToggle} />
+      </div>
+      {open ? (
+        <div className="rl-bd">
+          <span className="rl-pp" role="group" aria-label="Show on">
             {['home', 'product'].map((p) => (
-              <Checkbox key={p} label={PAGE_LABELS[p]} checked={reel.pages.includes(p)} disabled={busy} onChange={() => onPage(p)} />
+              <Option key={p} type="checkbox" checked={reel.pages.includes(p)} disabled={busy} onChange={() => onPage(p)}>{PAGE_LABELS[p]}</Option>
             ))}
-          </InlineStack>
-          {missing.length ? (
-            <Text as="p" tone="caution">{`Not on your ${missing.join(' and ')} yet. Add the Reels block below, under “Show it on your store”.`}</Text>
-          ) : null}
-          <InlineStack gap="200">
-            <Button size="slim" onClick={onPreview}>Watch</Button>
-            <Button size="slim" onClick={onToggle} disabled={busy || reel.status !== 'ready'}>{reel.enabled ? 'Hide' : 'Show'}</Button>
-            <Button size="slim" onClick={onProducts} disabled={busy}>Products</Button>
-            <Button size="slim" onClick={onUp} disabled={busy || first} accessibilityLabel="Move up">↑</Button>
-            <Button size="slim" onClick={onDown} disabled={busy || last} accessibilityLabel="Move down">↓</Button>
-            <Button size="slim" tone="critical" variant="plain" onClick={onDelete} disabled={busy}>Delete</Button>
-          </InlineStack>
-        </BlockStack>
-      </InlineStack>
-    </Box>
+          </span>
+          <span className="rl-ac">
+            {reel.permalink ? <a className="lo-a" href={reel.permalink} target="_blank" rel="noreferrer">View on Instagram</a> : null}
+            <Button kind="l" small onClick={onProducts} disabled={busy}>{products ? 'Change products' : 'Tag products'}</Button>
+            <button type="button" className="lo-xx" onClick={onUp} disabled={busy || first} aria-label="Move up"><Icon d={UP} /></button>
+            <button type="button" className="lo-xx" onClick={onDown} disabled={busy || last} aria-label="Move down"><Icon d={DOWN} /></button>
+            <button type="button" className="lo-xx" onClick={onDelete} disabled={busy} aria-label="Delete reel"><Icon name="bin" /></button>
+          </span>
+        </div>
+      ) : null}
+    </li>
   );
 }
+
+const Drawn = ({ round }) => <span className={`rl-dr${round ? ' is-r' : ''}`}><i /><i /><i /></span>;
+
+const CSS = `
+.rl-hd{display:flex;align-items:center;gap:12px;padding:6px 16px 14px 12px}.rl-hd .rl-ways{flex:1}
+.rl-ways{display:flex;flex-wrap:wrap;gap:8px}.rl-ways button{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px 0 13px;border-radius:99px;font-weight:550;color:#0B0B12;white-space:nowrap;box-shadow:inset 0 0 0 1px #E1DFDB;transition:box-shadow .16s}.rl-ways button:hover:not(:disabled){box-shadow:inset 0 0 0 1px #B9B5AF}.rl-ways button:disabled{color:#A8A29E;cursor:default}.rl-ways .lo-ic{color:#57534E}.lo-no .rl-ways{justify-content:center;margin-top:14px}
+.rl-l>li+li:not(.is-now){box-shadow:none}.rl-rw{min-height:72px;gap:14px}.rl-rw>.rl-th,.rl-rw>[role=switch]{position:relative;z-index:1}
+.rl-th{flex:none;width:42px;height:56px;border-radius:9px;overflow:hidden;background:#E9E6E0}.rl-th img{display:block;width:100%;height:100%;object-fit:cover}.rl-th i{position:absolute;inset:0;margin:auto;width:20px;height:20px;border-radius:50%;background:rgba(11,11,18,.55)}.rl-th i::after{content:"";position:absolute;inset:0;margin:auto;left:2px;width:0;height:0;border:solid transparent;border-width:4px 0 4px 7px;border-left-color:#fff}
+.rl-nm{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;flex:1;min-width:0;align-items:center}.rl-nm>.lo-nm{grid-column:1}.rl-nm small{grid-column:1;display:flex;gap:10px;min-width:0;font-size:13px;line-height:18px;color:#6B6560;white-space:nowrap}.rl-nm small span{overflow:hidden;text-overflow:ellipsis}.rl-nm small span:empty{display:none}.rl-nm small span+span{flex:none;color:#8A847C}.rl-nm .rl-st{grid-area:1/2/span 2;font-size:14px;font-variant-numeric:tabular-nums}
+.rl-nm .rl-sh{display:none}.rl-wt{grid-area:1/2/span 2}
+.rl-bd{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;padding:4px 12px 16px 68px;animation:lo-in .26s var(--ease)}.rl-pp{display:flex;flex-wrap:wrap;gap:10px 22px}.rl-ac{display:flex;align-items:center;gap:4px}.rl-ac>.lo-btn{margin-right:6px}.rl-ac>.lo-a{margin-right:12px}.rl-ac .lo-xx .lo-ic{width:18px;height:18px}.rl-ac .lo-xx:disabled{opacity:.35;cursor:default}
+.rl-ti{max-width:420px}.rl-to{display:flex;flex-wrap:wrap;gap:6px}
+.rl-dr{display:flex;gap:3px;align-items:center;margin-right:2px}.rl-dr i,.wg-ch .rl-dr i,.wg-ch [aria-checked=true] .rl-dr i{width:9px;height:16px;border-radius:2.5px;background:#C9C4BC;box-shadow:none}.wg-ch .rl-dr.is-r i{height:10px;width:10px;border-radius:50%}
+.rl-fm{display:grid;gap:18px}.rl-fm .lo-nx{margin:0}.rl-pk{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:76px;border-radius:14px;background:#F6F5F2;font-weight:550;color:#0B0B12}.rl-pk:hover{background:#EFEDE9}
+.rl-up{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 12px;font-weight:500;color:#0B0B12}.rl-up span{min-width:0;overflow:hidden;text-overflow:ellipsis}.rl-up em{font-style:normal;color:#6B6560;font-variant-numeric:tabular-nums}.rl-up>i{flex:1 0 100%;height:5px;border-radius:9px;background:#EDEBE7;overflow:hidden}.rl-up b{display:block;height:100%;border-radius:9px;background:var(--ac);transition:width .2s}
+@media (max-width:1619px){.rl-hd .rl-ways button{padding:0 13px 0 11px;gap:6px;font-size:14px}.rl-hd:has(>.lo-co) .rl-ways .lo-ic{display:none}.rl-hd:has(>.lo-co) .rl-ways button{padding:0 13px}.rl-wt{grid-area:auto;grid-column:1;justify-self:start;margin-top:3px;line-height:21px;font-size:12.5px}.rl-nm .rl-st{grid-area:auto;grid-column:1;font-size:13px}.rl-rw{min-height:84px}.rl-th{height:62px}}
+@media (max-width:759px){.rl-hd:has(>.lo-co) .rl-ways .lo-ic{display:block}.rl-hd:has(>.lo-co) .rl-ways button{padding:0 4px}.rl-hd{flex-wrap:wrap;padding:4px 8px 12px}.rl-hd>.lo-co{display:none}.rl-ways{flex-wrap:nowrap;width:100%}.rl-hd .rl-ways button,.lo-no .rl-ways button{flex:1;flex-direction:column;justify-content:center;gap:5px;height:66px;padding:0 4px;border-radius:14px;font-size:12.5px;line-height:16px}.rl-rw{gap:12px}.rl-bd{padding:4px 8px 16px}.rl-nm small{flex-wrap:nowrap}.rl-nm .rl-st{display:none}.rl-nm .rl-sh{display:block;overflow:hidden;text-overflow:ellipsis}.rl-ac{width:100%}.rl-ac>.lo-btn{margin-right:auto}}
+`;

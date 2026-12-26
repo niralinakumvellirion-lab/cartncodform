@@ -13,7 +13,7 @@ jest.mock('next/navigation', () => ({
 }));
 jest.mock('../__mocks__/ChannelCards', () => ({ ChannelCard: () => null, ChannelDrawer: () => null }));
 
-import DashboardScreen from '../app/admin/dashboard/DashboardScreen';
+import FestivalEditor from '../app/admin/dashboard/FestivalEditor';
 import EmailTemplatesScreen from '../app/admin/screens/EmailTemplates';
 import { festivalDraft, isFestivalEmail, wordsFor, READY_DESIGNS } from '../app/admin/lib/festivalEmail';
 import festivals from '../../backend/data/festivals.json';
@@ -41,9 +41,9 @@ beforeEach(() => {
   apiSend.mockImplementation(async (url, method, body) => (url.endsWith('/seed') ? { templates } : { template: { ...body, _id: 'new1' } }));
 });
 
+const Editor = (props) => <FestivalEditor shop={SHOP} festival={fest('Christmas')} onClose={() => {}} onQueued={() => {}} navigate={(path) => mockPush(`${path}${path.includes('?') ? '&' : '?'}shop=${SHOP}`)} {...props} />;
 async function popup() {
-  window.history.pushState({}, '', `/admin/dashboard/details?shop=${SHOP}&festival=Christmas`);
-  render(<DashboardScreen shop={SHOP} />);
+  render(<Editor />);
   fireEvent.click(await screen.findByRole('button', { name: 'Email' }));
   await screen.findByText('Big sale');
 }
@@ -58,13 +58,13 @@ const subject = () => screen.getByPlaceholderText(/Big Diwali sale/);
 describe('popup', () => {
   it('Email shows the templates instead of the push form, own festival email first; push comes back', async () => {
     await popup();
-    expect(screen.queryByRole('button', { name: 'Send Now' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
     expect(screen.queryByTestId('festival-preview')).toBeNull();
     expect(screen.getAllByRole('radio')).toHaveLength(6);
     const names = [...document.querySelectorAll('.fep-name b')].map((n) => n.textContent);
     expect(names).toEqual(['Christmas: Thank you', 'Big sale', 'Hello']);
-    fireEvent.click(screen.getByRole('button', { name: 'Push notification' }));
-    expect(screen.getByRole('button', { name: 'Send Now' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
+    expect(screen.getByRole('button', { name: 'Send now' })).toBeEnabled();
   });
 
   it('the small emails show the picked words, never the template’s old offer', async () => {
@@ -89,8 +89,7 @@ describe('popup', () => {
 
   it('no templates yet: ready designs', async () => {
     templates = [];
-    window.history.pushState({}, '', `/admin/dashboard/details?shop=${SHOP}&festival=Christmas&channel=email`);
-    render(<DashboardScreen shop={SHOP} />);
+    render(<Editor initialChannel="email" />);
     expect(await screen.findByText(READY_DESIGNS[0].name)).toBeInTheDocument();
   });
 });

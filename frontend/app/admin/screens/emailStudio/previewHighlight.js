@@ -17,16 +17,15 @@ export const HL_LABELS = {
   radius: 'Corners',
   pageBg: 'Page background',
   cardBg: 'Email background',
-  hFont: 'Heading font',
+  hFont: 'Headline font',
   bFont: 'Text font',
   layout: 'Layout',
-  subject: 'Subject (inbox)',
+  subject: 'Subject',
 };
 
 const CLASS = 'ccf-hl';
 const STYLE_ID = 'ccf-hl-style';
-const CSS = `.${CLASS}{outline:3px solid #005BD3 !important;outline-offset:4px;border-radius:6px;`
-  + 'box-shadow:0 0 0 8px rgba(0,91,211,.14) !important;transition:outline-color .2s,box-shadow .2s}';
+const CSS = `.${CLASS}{outline:3px solid #4F46E5 !important;outline-offset:4px;border-radius:6px}`;
 
 const norm = (t) => String(t == null ? '' : t).replace(/\s+/g, ' ').trim();
 
@@ -54,8 +53,7 @@ function photo(doc) {
   if (img) return [img];
   const ph = byExactText(doc, 'Your offer photo appears here')[0];
   if (!ph) return [];
-  // outline the whole placeholder box, not just its caption
-  return [ph.closest('table') || ph.parentElement || ph];
+  return [ph.parentElement || ph]; // the whole placeholder box, not just its caption
 }
 
 function mainCard(doc) {

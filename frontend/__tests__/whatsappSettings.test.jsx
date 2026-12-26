@@ -8,13 +8,6 @@ import { apiGet, apiSend } from '../../../lib/api';
 import Settings from '../app/admin/screens/Settings';
 import { WhatsAppSettingsCard, whatsappSummary, templateStatusText } from '../app/admin/screens/WhatsAppSettings';
 
-jest.mock('@shopify/polaris', () => ({
-  Banner: ({ title, children }) => <div>{title}{children}</div>,
-  Button: ({ children, onClick, submit, disabled }) => (
-    <button type={submit ? 'submit' : 'button'} onClick={onClick} disabled={disabled}>{children}</button>
-  ),
-}));
-
 const SHOP = 'test.myshopify.com';
 const WA = `/api/whatsapp-cloud/${SHOP}`;
 
@@ -99,12 +92,12 @@ describe('WhatsAppSettingsCard when connected', () => {
 
   it('shows counts and the switches as saved; back in stock is locked until it ships', () => {
     renderCard();
-    expect(screen.getByText(/4 sent · 3 delivered · 2 read · 1 failed · 1 replied STOP/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Order confirmation')).not.toBeChecked();
-    expect(screen.getByLabelText('Abandoned cart')).toBeChecked();
-    expect(screen.getByLabelText('Back in stock')).not.toBeChecked();
-    expect(screen.getByLabelText('Back in stock')).toBeDisabled();
-    expect(screen.getByText(/Coming in a later update/)).toBeInTheDocument();
+    expect([...document.querySelectorAll('.lo-nu > div')].map((d) => d.textContent)).toEqual(['Sent in 30 days4', 'Delivered3', 'Read2', 'Failed1', 'Replied STOP1']);
+    expect(screen.getByRole('switch', { name: 'Order placed' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Checkout left behind' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Back in stock' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Back in stock' })).toBeDisabled();
+    expect(screen.getAllByText('You send these by hand for now').length).toBeGreaterThan(0);
   });
 
   it("shows Meta's review of each message (phase W3)", () => {
@@ -119,7 +112,7 @@ describe('WhatsAppSettingsCard when connected', () => {
     const templates = { ...CONNECTED.templates, orderConfirmation: { status: 'PENDING', reason: null, category: 'UTILITY' } };
     apiSend.mockResolvedValueOnce({ messages: { ...CONNECTED.messages, orderConfirmation: true }, templates });
     const { setData } = renderCard();
-    fireEvent.click(screen.getByLabelText('Order confirmation'));
+    fireEvent.click(screen.getByRole('switch', { name: 'Order placed' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`${WA}/messages`, 'PUT', { orderConfirmation: true }));
     await waitFor(() => expect(setData).toHaveBeenCalled());
     const next = setData.mock.calls[0][0](CONNECTED);
@@ -130,7 +123,7 @@ describe('WhatsAppSettingsCard when connected', () => {
   it('shows the error when a switch does not save', async () => {
     apiSend.mockRejectedValueOnce(new Error('Connect WhatsApp first.'));
     renderCard();
-    fireEvent.click(screen.getByLabelText('Abandoned cart'));
+    fireEvent.click(screen.getByRole('switch', { name: 'Checkout left behind' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Connect WhatsApp first.');
   });
 
@@ -179,7 +172,7 @@ describe('WhatsAppSettingsCard when not connected', () => {
   it('connects with an access token and clears the token from the page', async () => {
     const reload = jest.fn().mockResolvedValue();
     render(<WhatsAppSettingsCard shop={SHOP} data={NOT_CONNECTED} reload={reload} setData={jest.fn()} />);
-    expect(screen.queryByLabelText('Order confirmation')).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Order placed' })).toBeNull();
 
     const connectBtn = screen.getByRole('button', { name: 'Connect' });
     expect(connectBtn).toBeDisabled();

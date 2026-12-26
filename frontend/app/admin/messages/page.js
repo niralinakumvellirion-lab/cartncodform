@@ -1,9 +1,7 @@
 'use client';
 import { Suspense } from 'react';
-import { AppProvider } from '@shopify/polaris';
 import { useSearchParams } from 'next/navigation';
 import MessagesScreen from '../screens/Messages';
-import '@shopify/polaris/build/esm/styles.css';
 
 function MessagesContent() {
   const searchParams = useSearchParams();
@@ -16,11 +14,7 @@ function MessagesContent() {
   const status = searchParams.get('status') || '';
   const from = searchParams.get('from') || '';
   const to = searchParams.get('to') || '';
-  return (
-    <AppProvider i18n={{}}>
-      <MessagesScreen shop={shop} initialChannel={channel} initialStatus={status} initialFrom={from} initialTo={to} />
-    </AppProvider>
-  );
+  return <MessagesScreen shop={shop} initialChannel={channel} initialStatus={status} initialFrom={from} initialTo={to} />;
 }
 
 export default function MessagesPage() {

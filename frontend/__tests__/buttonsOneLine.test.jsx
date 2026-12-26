@@ -18,7 +18,8 @@ test('every admin page carries the one-line rule for buttons', () => {
   expect(css).toContain(':not([inert] *)'); // store previews keep the store's own wrapping
 });
 
-test('Create offer says so itself too', () => {
-  const src = fs.readFileSync(path.join(__dirname, '../app/admin/screens/Offers.jsx'), 'utf8');
-  expect(src).toMatch(/primaryBtn: \{[^}]*whiteSpace: 'nowrap'/);
+test('Create offer says so itself too: it is the shared button (phase 191)', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '../app/admin', f), 'utf8');
+  expect(read('screens/Offers.jsx')).toMatch(/<Button .*>\{now \? 'Open offer' : 'Create offer'\}<\/Button>/);
+  expect(read('look/styles.js')).toMatch(/\.lo-btn[^{}]*\{[^}]*white-space:nowrap/);
 });

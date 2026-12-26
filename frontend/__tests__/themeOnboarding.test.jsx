@@ -1,14 +1,13 @@
 /**
  * Theme app extension onboarding (App Store submission checklist): every theme block has steps and a
  * one-click link into the theme editor. lib/themeEditor.js builds the deep links (addAppBlockId /
- * activateAppId); ThemeBlockSetup shows them on Quantity Tiers and Product reviews; Onboarding turns the
+ * activateAppId); Quantity Tiers and Product reviews link to them; Onboarding turns the
  * app embed on. Mocks: __mocks__/api.js.
  */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { apiGet } from '../../../lib/api';
 import { shopifyApiKey, addProductBlockUrl, activateEmbedUrl } from '../lib/themeEditor';
-import ThemeBlockSetup from '../app/admin/components/ThemeBlockSetup';
 import QuantityTiers from '../app/admin/screens/QuantityTiers';
 import Reviews from '../app/admin/screens/Reviews';
 import SetupGuideCard from '../app/admin/components/SetupGuideCard';
@@ -64,8 +63,8 @@ describe('every linked block exists in the theme extension', () => {
   it('handles used by the admin screens match block files (a typo would open the editor without the block)', () => {
     const handles = [
       ...[...src('app/admin/screens/Discounts.jsx').matchAll(/addProductBlockUrl\([^,]+,\s*'([\w-]+)'/g)].map((m) => m[1]),
-      ...[...src('app/admin/screens/QuantityTiers.jsx').matchAll(/handle="([\w-]+)"/g)].map((m) => m[1]),
-      ...[...src('app/admin/screens/Reviews.jsx').matchAll(/handle="([\w-]+)"/g)].map((m) => m[1]),
+      ...[...src('app/admin/screens/QuantityTiers.jsx').matchAll(/addProductBlockUrl\([^,]+,\s*'([\w-]+)'/g)].map((m) => m[1]),
+      ...[...src('app/admin/screens/Reviews.jsx').matchAll(/addProductBlockUrl\([^,]+,\s*'([\w-]+)'/g)].map((m) => m[1]),
       // Phase 112: the COD button setup (theme editor / Canvas) holds the cod-button link.
       ...[...src('app/admin/components/CodButtonSetup.jsx').matchAll(/addProductBlockUrl\([^,]+,\s*'([\w-]+)'/g)].map((m) => m[1]),
       src('lib/themeEditor.js').match(/activateEmbedUrl\(shop, handle = '([\w-]+)'/)[1],
@@ -98,27 +97,6 @@ describe('no admin text asks merchants to edit theme code (App Review 5.1.2)', (
   });
 });
 
-describe('ThemeBlockSetup card', () => {
-  it('three steps, the block name, where to place it, and the button in a new tab', () => {
-    render(<ThemeBlockSetup shop={SHOP} handle="product-reviews" blockName="Product reviews" place="below the product details" whenLive="Live note." />);
-    expect(screen.getByRole('heading', { name: 'Show it on your store' })).toBeInTheDocument();
-    const steps = screen.getAllByRole('listitem');
-    expect(steps).toHaveLength(3);
-    expect(steps[1]).toHaveTextContent('Drag the Product reviews block below the product details.');
-    expect(steps[2]).toHaveTextContent('Click Save in the theme editor.');
-    expect(screen.getByText(/Live note\./)).toBeInTheDocument();
-    const btn = screen.getByRole('link', { name: /Add to product page/ });
-    expect(btn).toHaveAttribute('href', blockUrl('product-reviews'));
-    expect(btn).toHaveAttribute('target', '_blank');
-  });
-
-  it('no shop → no button (the steps still show)', () => {
-    render(<ThemeBlockSetup shop="" handle="product-reviews" blockName="Product reviews" place="here" whenLive="" />);
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('listitem')).toHaveLength(3);
-  });
-});
-
 describe('screens', () => {
   it('Quantity Tiers shows the setup card with its own block link', () => {
     render(
@@ -128,6 +106,7 @@ describe('screens', () => {
         onSaveComplete={() => {}}
       />
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Add to product page' })); // phase 191: the line opens in place
     expect(screen.getByRole('link', { name: /Add to product page/ })).toHaveAttribute('href', blockUrl('quantity-tiers'));
     expect(screen.getByText('under the price and size picker', { exact: false })).toBeInTheDocument();
   });

@@ -34,7 +34,7 @@ test('delete removes the picture', async () => {
   fireEvent.click(await screen.findByRole('button', { name: /Lehenga Choli/ }));
   fireEvent.click(await screen.findByRole('button', { name: 'Delete Average picture' }));
   await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/size-finder/${SHOP}/tryon/111/average`, 'DELETE'));
-  expect(await screen.findByText('Picture deleted.')).toBeInTheDocument();
+  expect(await screen.findByText('Picture deleted')).toBeInTheDocument();
   expect(screen.queryByAltText('Average model wearing Lehenga Choli')).toBeNull();
 });
 

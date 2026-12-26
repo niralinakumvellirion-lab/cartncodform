@@ -4,19 +4,23 @@
  * Pincode checker settings (phase 130, approved preview docs/previews/pincode-checker-preview.html).
  * One list of delivery areas: All India first, then exceptions by state or pincode, each with its days,
  * Cash on Delivery and deliver on or off. Desktop is a table edited in place next to a live preview; a
- * phone gets one line per area that opens in place. Rules, dates and checks are in
+ * phone gets one line per area that opens in place (phase 191: the Automation page's look). Rules, dates and checks are in
  * backend/utils/pincodeChecker.js: the preview asks the backend, nothing is worked out here.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import InlineStyle from '../../components/InlineStyle';
-import { ShimmerCard } from '../components/Shimmer';
 import { apiGet, apiSend } from '../../../lib/api';
+import { useStoreProduct } from '../../../lib/storeProduct';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
+import { useMoney } from '../components/money';
+import { Button, Empty, Icon as LookIcon, Loading, Note, Page, Section, Side, Switch } from '../look';
+import { AddToPage, Line, OnStore, SaveFoot, ShopPage, WidgetStyle, useStoreFace } from './widgetParts';
 
 const WEEK = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
 const NEW_AREA = { places: [], days: 5, cod: true, deliver: true };
 const CHIPS_SHOWN = 30;
+const NAME = 'Pincode checker';
 const ALL = 'all';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -62,22 +66,13 @@ function useWide(query = '(min-width: 760px)') {
   return wide;
 }
 
-function Switch({ checked, onChange, label }) {
-  return (
-    <span className="pcx-sw">
-      <input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <i aria-hidden="true" />
-    </span>
-  );
-}
-
 /** Whole days, 1 to max. The box may be empty while typing; leaving it puts the last good number back. */
 function DaysInput({ value, onChange, max, disabled, label }) {
   const [text, setText] = useState(String(value));
   useEffect(() => { setText(String(value)); }, [value]);
   return (
     <input
-      className="pcx-in pcx-days"
+      className="lo-i pcx-days"
       inputMode="numeric"
       aria-label={label}
       disabled={disabled}
@@ -140,7 +135,7 @@ function PlacePicker({ places, onChange, states, usedElsewhere, onDone }) {
       <div className="pcx-chips" onClick={() => inputRef.current && inputRef.current.focus()}>
         {places.slice(0, CHIPS_SHOWN).map((p) => (
           <span key={p} className="pcx-chip">{p}
-            <button type="button" aria-label={`Remove ${p}`} onClick={() => onChange(places.filter((x) => x !== p))}>×</button>
+            <button type="button" aria-label={`Remove ${p}`} onClick={() => onChange(places.filter((x) => x !== p))}><LookIcon name="close" /></button>
           </span>
         ))}
         {places.length > CHIPS_SHOWN ? <span className="pcx-chip pcx-more">+{places.length - CHIPS_SHOWN}</span> : null}
@@ -173,7 +168,7 @@ function PlacePicker({ places, onChange, states, usedElsewhere, onDone }) {
           ))}
         </div>
       ) : null}
-      {error ? <p className="pcx-err" role="alert">{error}</p> : null}
+      {error ? <p className="lo-er" role="alert">{error}</p> : null}
     </div>
   );
 }
@@ -191,7 +186,7 @@ function Icon({ name }) {
 }
 
 /** The shopper's box with the settings on screen, saved or not. Mirrors ccf-pincode.js. */
-function LivePreview({ shop, settings }) {
+function LivePreview({ shop, settings, store, product, price }) {
   const [pin, setPin] = useState('');
   const [result, setResult] = useState(null);
   const digits = pin.replace(/\D/g, '');
@@ -212,8 +207,8 @@ function LivePreview({ shop, settings }) {
   const place = r && r.found ? [r.city, r.state].filter((v, i, l) => v && l.indexOf(v) === i).join(', ') : '';
   const problem = r && (r.found ? (!r.deliver && r.message) : r.error);
   return (
-    <section className="pcx-card pcx-side" aria-label="Preview">
-      <h2 className="pcx-h">Preview</h2>
+    <section className="pcx-pv" aria-label="Preview">
+      <ShopPage name={store.name} product={product} price={price}>
       <div className="pcx-shop">
         <label htmlFor="pcx-try">Check delivery date</label>
         <div className="pcx-field">
@@ -232,6 +227,7 @@ function LivePreview({ shop, settings }) {
           ) : null}
         </div>
       </div>
+      </ShopPage>
     </section>
   );
 }
@@ -246,6 +242,7 @@ export default function PincodeCheckerScreen({ shop }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
+  const [justOn, setJustOn] = useState(false); // turned on in this visit: say where to put it
   const wide = useWide();
   const base = `/api/pincode-checker/${encodeURIComponent(shop)}`;
 
@@ -262,24 +259,12 @@ export default function PincodeCheckerScreen({ shop }) {
       .catch((e) => setLoadError(e.message || 'Could not load the pincode checker.'));
   }, [base, shop]);
   useEffect(() => { load(); }, [load]);
+  const store = useStoreFace(shop);
+  const product = useStoreProduct(shop);
+  const money = useMoney();
 
-  if (loadError) {
-    return (
-      <div className="pcx">
-        <InlineStyle css={CSS} />
-        <p className="pcx-err" role="alert">{loadError}</p>
-        <button type="button" className="pcx-btn" onClick={load}>Try again</button>
-      </div>
-    );
-  }
-  if (!settings) {
-    return (
-      <div className="pcx" aria-busy="true" aria-label="Loading">
-        <InlineStyle css={CSS} />
-        <ShimmerCard rows={2} /><ShimmerCard rows={4} />
-      </div>
-    );
-  }
+  if (loadError) return <Page title={NAME}><Note bad action={<Button kind="l" small onClick={load}>Try again</Button>}>{loadError}</Note></Page>;
+  if (!settings) return <Page title={NAME}><Loading /></Page>;
 
   const dirty = JSON.stringify(forServer(settings)) !== JSON.stringify(saved);
 
@@ -322,11 +307,12 @@ export default function PincodeCheckerScreen({ shop }) {
     setOpen(null);
     setError('');
   }
-  async function save() {
+  async function save(next = settings) {
     setSaving(true);
     setError('');
     try {
-      const d = await apiSend(`${base}/config`, 'PUT', { settings: forServer(settings) });
+      const d = await apiSend(`${base}/config`, 'PUT', { settings: forServer(next) });
+      setJustOn(!!d.settings.enabled && (justOn || !saved.enabled));
       setSettings(d.settings);
       setSaved(clone(d.settings));
       setOpen(null);
@@ -345,13 +331,12 @@ export default function PincodeCheckerScreen({ shop }) {
       onChange={(places) => changeRule(key, { places })} />
   );
   const addButton = settings.areas.length < limits.maxAreas ? (
-    <div className="pcx-add"><button type="button" className="pcx-link" onClick={addArea}>Add states or pincodes</button></div>
+    <div className="pcx-add"><Button kind="l" small onClick={addArea}>Add states or pincodes</Button></div>
   ) : null;
 
   const table = (
     <>
-      <table className="pcx-table">
-        <colgroup><col /><col style={{ width: 96 }} /><col style={{ width: 136 }} /><col style={{ width: 88 }} /><col style={{ width: 52 }} /></colgroup>
+      <table className="lo-t pcx-t">
         <thead><tr><th scope="col">Delivery area</th><th scope="col">Days</th><th scope="col">Cash on Delivery</th><th scope="col">Deliver</th><td /></tr></thead>
         <tbody>
           {rows.map(([key, a, r]) => {
@@ -363,9 +348,9 @@ export default function PincodeCheckerScreen({ shop }) {
                     : <button type="button" className="pcx-area" title={name} onClick={() => openArea(key)}>{name}</button>}
                 </td>
                 <td><DaysInput value={r.days} max={limits.maxDays} disabled={!r.deliver} label={`Days to deliver, ${name}`} onChange={(days) => changeRule(key, { days })} /></td>
-                <td><input type="checkbox" aria-label={`Cash on Delivery, ${name}`} checked={r.deliver && r.cod} disabled={!r.deliver} onChange={(e) => changeRule(key, { cod: e.target.checked })} /></td>
-                <td><input type="checkbox" aria-label={`Deliver, ${name}`} checked={r.deliver} onChange={(e) => changeRule(key, { deliver: e.target.checked })} /></td>
-                <td>{a === null ? null : <button type="button" className="pcx-x" aria-label={`Remove ${name}`} onClick={() => removeArea(key)}>×</button>}</td>
+                <td><Switch label={`Cash on Delivery, ${name}`} on={r.deliver && r.cod} disabled={!r.deliver} onChange={(cod) => changeRule(key, { cod })} /></td>
+                <td><Switch label={`Deliver, ${name}`} on={r.deliver} onChange={(deliver) => changeRule(key, { deliver })} /></td>
+                <td>{a === null ? null : <button type="button" className="lo-xx" aria-label={`Remove ${name}`} onClick={() => removeArea(key)}><LookIcon name="bin" /></button>}</td>
               </tr>
             );
           })}
@@ -376,139 +361,90 @@ export default function PincodeCheckerScreen({ shop }) {
   );
 
   const list = (
-    <div className="pcx-list">
-      <h2 className="pcx-h pcx-listh">Delivery areas</h2>
-      {rows.map(([key, a, r]) => (
-        <div key={key} className="pcx-item">
-          <button type="button" className="pcx-line" aria-expanded={open === key} onClick={() => openArea(open === key ? null : key)}>
-            <span>{areaName(a)}</span><span>{areaSummary(r)}</span>
-          </button>
-          {open === key ? (
-            <div className="pcx-form">
-              {a === null ? null : picker(key, a)}
-              <div className="pcx-between"><span className="pcx-h">Deliver here</span><Switch label="Deliver here" checked={r.deliver} onChange={(deliver) => changeRule(key, { deliver })} /></div>
-              {r.deliver ? (
-                <>
-                  <div className="pcx-between"><span className="pcx-h">Days to deliver</span><DaysInput value={r.days} max={limits.maxDays} label="Days to deliver" onChange={(days) => changeRule(key, { days })} /></div>
-                  <div className="pcx-between"><span className="pcx-h">Cash on Delivery</span><Switch label="Cash on Delivery" checked={r.cod} onChange={(cod) => changeRule(key, { cod })} /></div>
-                </>
-              ) : null}
-              {a === null ? null : <button type="button" className="pcx-link pcx-remove" onClick={() => removeArea(key)}>Remove</button>}
-            </div>
-          ) : null}
-        </div>
-      ))}
+    <>
+      <ul className="pcx-l" aria-label="Delivery areas">
+        {rows.map(([key, a, r]) => (
+          <li key={key} className={`lo-ro${open === key ? ' is-now' : ''}`}>
+            <button type="button" className="lo-rw pcx-line" aria-expanded={open === key} onClick={() => openArea(open === key ? null : key)}>
+              <span className="lo-nm">{areaName(a)}</span><span className="lo-co">{areaSummary(r)}</span>
+            </button>
+            {open === key ? (
+              <div className="pcx-form">
+                {a === null ? null : picker(key, a)}
+                <Line name="Deliver here"><Switch label="Deliver here" on={r.deliver} onChange={(deliver) => changeRule(key, { deliver })} /></Line>
+                {r.deliver ? (
+                  <>
+                    <Line name="Days to deliver"><DaysInput value={r.days} max={limits.maxDays} label="Days to deliver" onChange={(days) => changeRule(key, { days })} /></Line>
+                    <Line name="Cash on Delivery"><Switch label="Cash on Delivery" on={r.cod} onChange={(cod) => changeRule(key, { cod })} /></Line>
+                  </>
+                ) : null}
+                {a === null ? null : <div><Button kind="l" small onClick={() => removeArea(key)}>Remove</Button></div>}
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
       {addButton}
-    </div>
+    </>
   );
 
   const hours = [];
   for (let h = limits.cutoffMin; h <= limits.cutoffMax; h += 1) hours.push(h);
   const blockUrl = addProductBlockUrl(shop, 'pincode-checker');
+  const on = settings.enabled;
 
   return (
-    <div className={`pcx ${wide ? 'is-wide' : 'is-phone'}`}>
+    <Page
+      title={NAME}
+      beside={!dirty && justSaved ? <span className="lo-ch is-ok" role="status">Saved</span> : null}
+      right={<OnStore name={NAME} on={on} disabled={saving} onChange={(enabled) => save({ ...settings, enabled })} />}
+      note={on && justOn && blockUrl ? <AddToPage href={blockUrl} what="the pincode checker" where="Put it above Add to cart" quiet={dirty} /> : null}
+      side={wide ? (
+        <Side auto><LivePreview shop={shop} settings={settings} store={store} product={product} price={money((product && product.price) || 999)} /></Side>
+      ) : null}
+    >
+      <WidgetStyle />
       <InlineStyle css={CSS} />
-      <header className="pcx-head">
-        <h1>Pincode checker</h1>
-        {blockUrl ? <a className="pcx-btn" href={blockUrl} target="_blank" rel="noreferrer">Add to product page</a> : null}
-      </header>
-      <div className={wide && settings.enabled ? 'pcx-cols' : undefined}>
-        <section className="pcx-card" aria-label="Pincode checker settings">
-          <div className="pcx-sec pcx-between">
-            <span className="pcx-h">Show on product pages</span>
-            <Switch label="Show on product pages" checked={settings.enabled} onChange={(enabled) => change({ enabled })} />
-          </div>
-          {settings.enabled ? (
-            <>
-              {wide ? table : list}
-              <div className={`pcx-sec ${wide ? 'pcx-between' : ''}`} role="group" aria-label="Days off">
-                <span className="pcx-h">Days off</span>
-                <div className="pcx-week">
-                  {WEEK.map(([d, label]) => (
-                    <label key={d}><span>{label}</span><input type="checkbox" checked={settings.daysOff.includes(d)} onChange={() => toggleDay(d)} /></label>
-                  ))}
-                </div>
+      {on ? (
+        <>
+          {wide ? table : list}
+          <Section>
+            <div className="wg-li pcx-off" role="group" aria-label="Days off">
+              <span>Days off</span>
+              <div className="pcx-week">
+                {WEEK.map(([d, label]) => (
+                  <label key={d} className="lo-rd"><input type="checkbox" checked={settings.daysOff.includes(d)} onChange={() => toggleDay(d)} /><span>{label}</span></label>
+                ))}
               </div>
-              <div className="pcx-sec pcx-between">
-                <label className="pcx-h" htmlFor="pcx-cutoff">Same-day dispatch until</label>
-                <select id="pcx-cutoff" className="pcx-in" value={settings.cutoffHour} onChange={(e) => change({ cutoffHour: Number(e.target.value) })}>
-                  {hours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
-                </select>
-              </div>
-            </>
-          ) : null}
-          {error ? <p className="pcx-err pcx-sec" role="alert">{error}</p> : null}
-          <div className="pcx-foot">
-            <span>{dirty ? <button type="button" className="pcx-btn" onClick={discard} disabled={saving}>Discard</button> : null}</span>
-            <button type="button" className="pcx-btn pcx-pri" onClick={save} disabled={!dirty || saving}>{saving ? 'Saving…' : justSaved && !dirty ? 'Saved' : 'Save'}</button>
-          </div>
-        </section>
-        {wide && settings.enabled ? <LivePreview shop={shop} settings={settings} /> : null}
-      </div>
-    </div>
+            </div>
+            <Line name={<label htmlFor="pcx-cutoff">Same-day dispatch until</label>}>
+              <select id="pcx-cutoff" className="lo-i pcx-cut" value={settings.cutoffHour} onChange={(e) => change({ cutoffHour: Number(e.target.value) })}>
+                {hours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
+              </select>
+            </Line>
+          </Section>
+          {blockUrl && !justOn ? <Section><Line name="On your product page"><Button kind="l" small href={blockUrl} external>Add to product page</Button></Line></Section> : null}
+        </>
+      ) : <Empty title="Pincode checker is off">Shoppers type their pincode on the product page and see the delivery date, and whether they can pay cash on delivery.</Empty>}
+      <SaveFoot dirty={dirty} saving={saving} error={error} onSave={() => save()} onDiscard={discard} />
+    </Page>
   );
 }
 
 const CSS = `
-.pcx{max-width:1200px;margin:0 auto;padding:20px 20px 48px;color:#303030;font:14px/1.4 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-.pcx *{box-sizing:border-box}
-.pcx button,.pcx input,.pcx select{font:inherit;color:inherit}
-.pcx input[type=checkbox]{accent-color:#303030}
-.pcx-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
-.pcx-head h1{margin:0;font-size:20px;font-weight:650;line-height:1.3}
-.pcx-card{background:#fff;border:1px solid #E3E3E3;border-radius:12px}
-.pcx-cols{display:grid;gap:20px;align-items:start}
-@media(min-width:1000px){.pcx-cols{grid-template-columns:minmax(0,1fr) 340px}}
-.pcx-sec{padding:14px 20px;border-bottom:1px solid #EBEBEB}
-.pcx-between{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.pcx-h{margin:0;font-size:14px;font-weight:650;line-height:1.4}
-.pcx-foot{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;min-height:62px}
-.pcx .pcx-btn{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 14px;border:1px solid #BABABA;border-radius:8px;background:#fff;color:#303030;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer}
-.pcx .pcx-pri{background:#303030;border-color:#303030;color:#fff}
-.pcx .pcx-pri:disabled{background:#D4D4D4;border-color:#D4D4D4;color:#fff;cursor:default}
-.pcx .pcx-link{padding:0;border:0;background:none;color:#005BD3;font-size:13px;font-weight:600;cursor:pointer}
-.pcx .pcx-remove{justify-self:start;color:#B42318}
-.pcx-btn:focus-visible,.pcx-link:focus-visible,.pcx-area:focus-visible,.pcx-x:focus-visible,.pcx-line:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
-.pcx-err{margin:0;color:#B42318;font-size:13px}
-.pcx-sw{position:relative;display:inline-block;flex:none;width:40px;height:22px}
-.pcx-sw input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-.pcx-sw i{position:absolute;inset:0;border-radius:99px;background:#C9C9C9;transition:background .15s}
-.pcx-sw i::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
-.pcx-sw input:checked+i{background:#29845A}
-.pcx-sw input:checked+i::after{transform:translateX(18px)}
-.pcx-sw input:focus-visible+i{outline:2px solid #005BD3;outline-offset:2px}
-.pcx-in{height:34px;padding:0 10px;border:1px solid #8A8A8A;border-radius:8px;background:#fff}
-.pcx-in:focus{outline:2px solid #005BD3}
-.pcx-in:disabled{border-color:#E3E3E3}
-.pcx-days{width:58px;text-align:center}
-.pcx-table{width:100%;border-collapse:collapse;table-layout:fixed}
-.pcx-table th{padding:12px 0 8px;font-size:13px;font-weight:500;color:#616161;text-align:center}
-.pcx-table tbody td{height:49px;padding:7px 0;border-top:1px solid #EBEBEB;text-align:center}
-.pcx-table th:first-child,.pcx-table tbody td:first-child{padding-left:20px;padding-right:16px;text-align:left}
-.pcx-table input[type=checkbox]{width:17px;height:17px;margin:0;vertical-align:middle;cursor:pointer}
-.pcx-area{display:block;width:100%;padding:6px 0;border:0;border-radius:4px;background:none;font-weight:500;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-button.pcx-area{cursor:pointer}
-button.pcx-area:hover{text-decoration:underline}
-.pcx .pcx-x{width:30px;height:30px;border:0;border-radius:8px;background:none;color:#616161;font-size:18px;line-height:1;cursor:pointer}
-.pcx .pcx-x:hover{background:#F1F1F1}
-.pcx-add{padding:12px 20px 14px;border-top:1px solid #EBEBEB;border-bottom:1px solid #EBEBEB}
-.pcx-pick{position:relative}
-.pcx-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:36px;padding:4px 8px;border:1px solid #8A8A8A;border-radius:8px;background:#fff;cursor:text}
-.pcx-chips:focus-within{outline:2px solid #005BD3}
-.pcx-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 8px;border-radius:6px;background:#EBEBEB;font-size:13px}
-.pcx-more{padding-right:8px}
-.pcx .pcx-chip button{padding:0 4px;border:0;background:none;color:#616161;cursor:pointer}
-.pcx-chips input{flex:1;min-width:48px;height:26px;padding:0;border:0;outline:0;background:none}
-.pcx-sug{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:10;overflow:hidden;border:1px solid #E3E3E3;border-radius:8px;background:#fff;box-shadow:0 6px 20px rgba(0,0,0,.14)}
-.pcx-sug button{display:block;width:100%;padding:8px 12px;border:0;background:#fff;text-align:left;cursor:pointer}
-.pcx-sug button:hover,.pcx-sug button.is-hot{background:#F1F1F1}
-.pcx-pick .pcx-err{margin-top:6px}
-.pcx-week{display:flex;gap:16px}
-.pcx-week label{display:flex;flex-direction:row-reverse;align-items:center;gap:6px;cursor:pointer}
-.pcx-week input{width:17px;height:17px;margin:0}
-.pcx-side{padding:20px}
-.pcx-shop{margin-top:14px;color:#1A1A1A}
+.pcx-t{table-layout:fixed}.pcx-t th:nth-child(2){width:88px}.pcx-t th:nth-child(3){width:140px}.pcx-t th:nth-child(4){width:84px}.pcx-t thead td{width:58px;border:0;height:auto}.pcx-t td:last-child{padding-right:12px}.pcx-t tbody tr:first-child td{border-top:0}
+.pcx-t .lo-sw{display:block}.pcx-t .lo-xx .lo-ic{width:17px;height:17px}
+.lo-i.pcx-days{width:58px;height:36px;padding:0;text-align:center}.lo-i.pcx-days:disabled{border-color:#EFEDE9;background:#FAFAF9}
+.pcx-area{display:block;width:100%;padding:8px 0;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}button.pcx-area:hover{text-decoration:underline;text-underline-offset:3px}
+.pcx-add{padding:12px 12px 18px;border-top:1px solid #EFEDE9}.pcx-add+.lo-se{border-top:1px solid #EFEDE9}
+.pcx-pick{position:relative}.pcx-pick>.lo-er{margin-top:6px;font-weight:400}
+.pcx-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:40px;padding:5px 8px;border:1px solid #D6D3CE;border-radius:12px;background:#fff;cursor:text}.pcx-chips:focus-within{outline:2px solid var(--ac);outline-offset:1px}
+.pcx-chip{display:inline-flex;align-items:center;gap:2px;height:28px;padding:0 4px 0 10px;border-radius:99px;background:#F1F0ED;font-size:13.5px;font-weight:500;color:#1C1917;white-space:nowrap}.pcx-more{padding-right:10px}.pcx-chip button{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;color:#57534E}.pcx-chip .lo-ic{width:13px;height:13px}
+.pcx-chips input{flex:1;min-width:120px;height:28px;padding:0 4px;border:0;outline:0;background:none;font-weight:400}
+.pcx-sug{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:10;overflow:hidden;padding:5px;border-radius:14px;background:#fff;box-shadow:0 0 0 1px rgba(28,25,23,.1),0 18px 36px -12px rgba(28,25,23,.28)}.pcx-sug button{display:block;width:100%;padding:8px 12px;border-radius:9px;font-weight:500;color:#1C1917}.pcx-sug button:hover,.pcx-sug button.is-hot{background:#F1F0ED}
+.pcx-week{display:flex;gap:18px}.pcx-week .lo-rd{gap:7px}.lo-i.pcx-cut{width:140px}
+.pcx-l>li+li{border-top:1px solid #F3F1EE}.pcx-l>.is-now,.pcx-l>.is-now+li{border-color:transparent}.pcx-line{width:100%}.pcx-form{padding:4px 10px 12px 8px}.pcx-form>.pcx-pick{margin-bottom:12px}.pcx-form>div:last-child{margin-top:10px}.pcx-form .lo-i.pcx-days{height:40px}
+.pcx-pv{display:contents}.pcx-shop{margin-top:14px;color:#1A1A1A}
 .pcx-shop label{display:block;margin-bottom:8px;font-weight:600}
 .pcx-field{display:flex;align-items:center;gap:10px;height:46px;padding:0 14px;border:1px solid #D4D4D4;border-radius:8px}
 .pcx-field:focus-within{border-color:#1A1A1A}
@@ -523,19 +459,6 @@ button.pcx-area:hover{text-decoration:underline}
 .pcx-yes svg{color:#15803D}
 .pcx-no svg{color:#6B6B6B}
 .pcx-bad{color:#B42318}
-.pcx.is-phone{padding:16px 12px 32px}
-.is-phone .pcx-sec,.is-phone .pcx-foot{padding:14px 16px}
-.is-phone .pcx-btn{height:40px;font-size:14px}
-.is-phone .pcx-in{height:40px;font-size:16px}
-.is-phone .pcx-chips input{font-size:16px}
-.is-phone .pcx-listh{padding:14px 16px}
-.is-phone .pcx-item{border-top:1px solid #EBEBEB}
-.pcx .pcx-line{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:13px 16px;border:0;background:none;text-align:left;cursor:pointer}
-.pcx-line span:first-child{overflow:hidden;font-weight:500;text-overflow:ellipsis;white-space:nowrap}
-.pcx-line span:last-child{flex:none;color:#616161;white-space:nowrap}
-.pcx-form{display:grid;gap:14px;padding:2px 16px 16px}
-.is-phone .pcx-add{padding:13px 16px}
-.is-phone .pcx-week{justify-content:space-between;gap:0;margin-top:12px}
-.is-phone .pcx-week label{flex-direction:column;gap:6px;font-size:13px}
-.is-phone .pcx-week input{width:20px;height:20px}
+@media (max-width:1619px){.pcx-off{display:block;padding-bottom:6px}.pcx-week{flex-wrap:wrap;gap:10px 16px;margin-top:10px}.pcx-t th:nth-child(2){width:76px}.pcx-t th:nth-child(3){width:124px}.pcx-t th:nth-child(4){width:64px}.pcx-t thead td{width:46px}}
+@media (max-width:759px){.pcx-week{flex-wrap:nowrap;justify-content:space-between;gap:0}.pcx-week .lo-rd{flex-direction:column-reverse;align-items:center;gap:6px}.pcx-week .lo-rd input{width:22px;height:22px;margin:0}.pcx-chips input{font-size:16px}.pcx-add{padding:12px 10px 16px}}
 `;

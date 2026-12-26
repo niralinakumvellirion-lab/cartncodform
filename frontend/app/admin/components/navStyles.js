@@ -13,13 +13,13 @@ export const NAV_CSS = `
 @media (min-width:${LIST}px){
 .pg{position:fixed;z-index:3;left:12px;top:22px;width:144px;display:grid;gap:2px}.pg-m{display:none}
 .pg a{height:34px;padding:0 12px;border-radius:10px;color:#57534E;transition:color .16s}.pg a:hover{color:#0B0B12}.pg a.is-on{background:#fff;box-shadow:0 0 0 1px rgba(28,25,23,.08),0 1px 2px rgba(28,25,23,.05);font-weight:600;color:#0B0B12}
-.pg~.ad-b{padding-left:160px}
+.pg~.ad-b,.pg-n:has(+div .pg){padding-left:160px}
 }
-/* From here a centred page leaves room for the list by itself; a full-width page does not. */
-@media (min-width:1800px){.pg{top:30px}.pg:not(.is-wide)~.ad-b{padding-left:0}}
+/* From here a centred page leaves room for the list by itself. */
+@media (min-width:1800px){.pg{top:30px}.pg~.ad-b,.pg-n:has(+div .pg){padding-left:0}}
 .hb{position:relative;width:fit-content}
 .hb-b{display:flex;align-items:center;gap:7px;margin:0;padding:0;border:0;background:none;font:inherit;letter-spacing:inherit;color:#0B0B12;white-space:nowrap;cursor:pointer}
-.pg-m .hb-b{height:32px;font-size:15px;line-height:20px;font-weight:600}
+.pg-m .hb-b{height:34px;font-family:var(--font-display),"Inter Tight Fallback",sans-serif;font-size:22px;line-height:30px;font-weight:600;letter-spacing:-.025em}
 .hb-b i{width:26px;height:26px;flex:none;border-radius:50%;background:#E3E1DD}.hb-b i::after{content:"";display:block;width:26px;height:26px;background:#292524;-webkit-mask:${DOWN} 50% 54%/14px no-repeat;mask:${DOWN} 50% 54%/14px no-repeat;transition:transform .2s}.hb-b[aria-expanded="true"] i::after{transform:rotate(180deg)}
 .hb-x{position:fixed;inset:0;z-index:20}
 .hb-p{position:absolute;z-index:21;left:-6px;top:38px;width:250px;padding:6px;border-radius:18px;background:#fff;box-shadow:0 0 0 1px rgba(28,25,23,.08),0 24px 50px -18px rgba(28,25,23,.34);letter-spacing:0}

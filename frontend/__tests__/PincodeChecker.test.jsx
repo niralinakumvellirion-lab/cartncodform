@@ -35,7 +35,12 @@ async function open({ settings = SETTINGS, wide = true } = {}) {
 const sent = () => apiSend.mock.calls.filter((c) => c[1] === 'PUT').pop()[2].settings;
 const save = async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await screen.findByRole('button', { name: 'Saved' });
+  await screen.findByText('Saved');
+};
+// Phase 191: Discard and Save stand under the settings only while something is not saved yet.
+const nothingToSave = () => {
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
 };
 
 beforeEach(() => { jest.clearAllMocks(); });
@@ -66,8 +71,7 @@ describe('desktop', () => {
     expect(screen.getAllByRole('row').slice(1).map((r) => r.cells[0].textContent)).toEqual(['All India', 'Gujarat', '744101, 744102']);
     expect(screen.getByLabelText('Days to deliver, Gujarat')).toHaveValue('2');
     expect(screen.getByLabelText('Days to deliver, 744101, 744102')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+    nothingToSave();
     expect(screen.getByRole('link', { name: 'Add to product page' }).href).toContain(`https://${SHOP}/admin/themes/current/editor?template=product`);
   });
 
@@ -97,7 +101,7 @@ describe('desktop', () => {
     fireEvent.change(box, { target: { value: '99' } });
     fireEvent.blur(box);
     expect(box).toHaveValue('5');
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    nothingToSave();
   });
 
   test('adds an area by state name and by pasted pincodes', async () => {
@@ -131,7 +135,7 @@ describe('desktop', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove Gujarat' }));
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(screen.getByRole('button', { name: 'Gujarat' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    nothingToSave();
   });
 
   test('at least one working day stays', async () => {
@@ -152,12 +156,15 @@ describe('desktop', () => {
     expect(call[2].settings.areas[0].days).toBe(4);
   });
 
-  test('off: only the switch and Save', async () => {
+  test('off: no settings, one line on what it does; turned on, it says where to put it', async () => {
     await open({ settings: { ...SETTINGS, enabled: false } });
     expect(screen.queryByRole('table')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Preview' })).toBeNull();
-    fireEvent.click(screen.getByRole('switch', { name: 'Show on product pages' }));
-    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getByText('Pincode checker is off')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'Turn on Pincode checker' }));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(sent().enabled).toBe(true);
+    expect(screen.getByText('Add the pincode checker to your product page.')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Add to product page' })).toHaveLength(1);
   });
 
   test('a refused save keeps the changes and shows why', async () => {

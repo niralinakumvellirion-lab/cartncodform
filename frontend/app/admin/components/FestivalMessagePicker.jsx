@@ -50,20 +50,20 @@ export default function FestivalMessagePicker({ festival, kind, onKind, offer, c
       <div className="fmk-q" id="fmk-q">What do you want to send?</div>
       <div className="fmk-grid" role="radiogroup" aria-labelledby="fmk-q">
         {kindsFor(festival).map((k) => (
-          <label key={k.key} className={`fmk-card${kind === k.key ? ' is-on' : ''}`}>
+          <label key={k.key} className="fmk-card lo-rd is-box">
             <input type="radio" name="festival-kind" checked={kind === k.key} onChange={() => onKind(k.key)} />
-            <span className="fmk-icon"><LineIcon name={k.key} size={18} /></span>
-            <span className="fmk-copy"><b>{k.label}</b><small>{k.help}</small></span>
+            <span>{k.label}<small>{k.help}</small></span>
+            <LineIcon name={k.key} size={18} />
           </label>
         ))}
       </div>
       {kind === 'offer' ? (
         <div className="fmk-offer">
-          <label>Your offer
-            <input value={offer} maxLength={25} placeholder="e.g. 20% off" onChange={(e) => onOffer({ offer: e.target.value, code })} />
+          <label className="lo-f">Your offer
+            <input className="lo-i" value={offer} maxLength={25} placeholder="20% off" onChange={(e) => onOffer({ offer: e.target.value, code })} />
           </label>
-          <label>Discount code (optional)
-            <input value={code} maxLength={20} placeholder="e.g. FEST20" onChange={(e) => onOffer({ offer, code: e.target.value })} />
+          <label className="lo-f">Discount code (optional)
+            <input className="lo-i" value={code} maxLength={20} placeholder="FEST20" onChange={(e) => onOffer({ offer, code: e.target.value })} />
           </label>
           <p>This only writes the message. Create the discount in Shopify first, so it works at checkout.</p>
         </div>
@@ -73,22 +73,7 @@ export default function FestivalMessagePicker({ festival, kind, onKind, offer, c
 }
 
 const CSS = `
-.fmk{margin-bottom:16px}
-.fmk *{box-sizing:border-box}
-.fmk-q{font-size:13px;font-weight:650;color:#303030;margin-bottom:8px}
-.fmk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
-.fmk-card{position:relative;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #E3E3E3;border-radius:10px;background:#fff;cursor:pointer}
-.fmk-card:hover{background:#FAFAFA}
-.fmk-card.is-on{border-color:#303030;box-shadow:inset 0 0 0 1px #303030;background:#F7F7F7}
-.fmk-card input{position:absolute;opacity:0;width:1px;height:1px}
-.fmk-card:focus-within{outline:2px solid #005BD3;outline-offset:1px}
-.fmk-icon{width:34px;height:34px;border-radius:8px;background:#F1F1F1;color:#4A4A4A;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .15s,color .15s}
-.fmk-card.is-on .fmk-icon{background:#303030;color:#fff}
-.fmk-copy{min-width:0}
-.fmk-copy b{display:block;font-size:13px;line-height:18px;font-weight:600;color:#303030}
-.fmk-copy small{display:block;font-size:12px;line-height:16px;color:#616161}
-.fmk-offer{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px;padding:12px;background:#F7F7F7;border-radius:10px}
-.fmk-offer label{font-size:12px;font-weight:600;color:#4A4A4A}
-.fmk-offer input{display:block;width:100%;margin-top:4px;padding:8px 10px;border:1px solid #D4D4D4;border-radius:8px;font-size:13px;font-family:inherit;background:#fff}
-.fmk-offer p{grid-column:1/-1;margin:0;font-size:12px;line-height:16px;color:#616161}
+.fmk{display:grid;gap:12px}.fmk-q{font-weight:550;color:#1C1917}
+.fmk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}.fmk-card>span{flex:1}.fmk-card>svg{color:#78716C}
+.fmk-offer{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 14px}.fmk-offer p{grid-column:1/-1;margin:0;font-size:13px;line-height:18px;color:#6B6560}
 `;

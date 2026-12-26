@@ -1,38 +1,27 @@
 'use client';
 
-// Phase W2/W3/W4: Settings > WhatsApp. Shows the seller's WhatsApp Cloud API connection, the Connect
+// Messages > WhatsApp (phases W2 to W8; the Automation page's look since phase 191). Shows the seller's WhatsApp Cloud API connection, the Connect
 // WhatsApp button (Meta Embedded Signup, W4), a test message, which automatic messages are on and whether
 // Meta approved each one's template, and (W8) "Customise" for each message (WhatsAppCustomMessage.jsx).
 // The backend decides everything (routes/whatsappCloud.js);
 // this file only fetches and renders. Hidden unless the backend says `available` (beta shops).
 import InlineStyle from '../../components/InlineStyle';
 import { useState, useEffect, useCallback } from 'react';
-import { Banner, Button } from '@shopify/polaris';
 import { apiGet, apiSend } from '../../../lib/api';
-import { CustomMessageEditor, customStatusText, CUSTOM_CSS } from './WhatsAppCustomMessage';
+import { useStoreProduct } from '../../../lib/storeProduct';
+import { Button, Field, Foot, Icon, MessagePhone, Note, Numbers, Page, Side, Switch, Window } from '../look';
+import { CustomMessageEditor, customStatusText, previewText, CUSTOM_CSS } from './WhatsAppCustomMessage';
 import { tokenExpiryNote } from '../lib/whatsappEmbeddedSignup';
 import { useNumberCode, useWhatsAppConnect } from '../lib/useWhatsAppConnect';
 
+// Named as on the Automation page (messageNames.js).
 export const WA_MESSAGE_TYPES = [
-  {
-    key: 'orderConfirmation',
-    label: 'Order confirmation',
-    help: 'Right after an order is placed, with the order number and total.',
-  },
-  { key: 'orderShipped', label: 'Shipped', help: 'When you ship an order, with a button to track it.' }, // phase 185
-  { key: 'orderArriving', label: 'Out for delivery', help: 'When the courier takes it out for delivery.' },
-  { key: 'orderDelivered', label: 'Delivered', help: 'When the courier delivers it.' },
-  {
-    key: 'abandonedCart',
-    label: 'Abandoned cart',
-    help: 'One reminder after a customer leaves checkout.',
-  },
-  {
-    key: 'backInStock',
-    label: 'Back in stock',
-    help: 'Coming in a later update. Until then, send these by hand from Back in stock.',
-    soon: true,
-  },
+  { key: 'orderConfirmation', label: 'Order placed', help: 'They place an order', icon: 'done' },
+  { key: 'orderShipped', label: 'Shipped', help: 'You ship the order', icon: 'truck' }, // phase 185
+  { key: 'orderArriving', label: 'Out for delivery', help: 'The courier takes it out', icon: 'near' },
+  { key: 'orderDelivered', label: 'Delivered', help: 'The courier delivers it', icon: 'home' },
+  { key: 'abandonedCart', label: 'Checkout left behind', help: 'They leave checkout', icon: 'checkout' },
+  { key: 'backInStock', label: 'Back in stock', help: 'You send these by hand for now', icon: 'stock', soon: true },
 ];
 
 const LIVE_TYPES = WA_MESSAGE_TYPES.filter((m) => !m.soon);
@@ -62,11 +51,16 @@ export function templateStatusText(t, on) {
   }
 }
 
-function templateTone(t) {
-  const status = t && t.status;
-  if (status === 'APPROVED') return 'wa-ok';
-  if (['REJECTED', 'DISABLED', 'CREATE_FAILED', 'PAUSED'].includes(status)) return 'wa-err';
-  return 'wa-p';
+const CHIP = {
+  PENDING: ['With Meta', 'is-wait'], IN_APPEAL: ['With Meta', 'is-wait'], REJECTED: ['Refused', 'is-bad'], PAUSED: ['Paused', 'is-bad'],
+  DISABLED: ['Stopped', 'is-bad'], CREATE_FAILED: ['Not added', 'is-bad'],
+};
+/** The same in one or two words for the row: [text, chip class] or null. */
+export function templateChip(t, on, own) {
+  const status = t && t.status ? t.status : 'NOT_CREATED';
+  if (own || status === 'APPROVED') return on ? ['Sending', 'is-ok'] : ['Approved', ''];
+  if (status === 'NOT_CREATED') return on ? CHIP.CREATE_FAILED : null;
+  return CHIP[status] || ['With Meta', 'is-wait'];
 }
 
 function base(shop) {
@@ -149,32 +143,20 @@ export function whatsappSummary(data) {
   return 'Not connected · send from your own WhatsApp Business number';
 }
 
-const CSS =
-  '.wa-block{padding:12px 0;border-top:1px solid #EBEBEB}' +
-  '.wa-block:first-child{border-top:0;padding-top:0}' +
-  '.wa-h{font-size:13px;font-weight:650;color:#303030;margin:0 0 6px}' +
-  '.wa-p{font-size:13px;line-height:20px;color:#616161;margin:0 0 8px}' +
-  '.wa-status{display:flex;align-items:center;gap:8px;font-size:13px;color:#303030}' +
-  '.wa-dot{width:8px;height:8px;border-radius:50%;background:#d1d5db;flex-shrink:0}' +
-  '.wa-dot.is-on{background:#16a34a}.wa-dot.is-err{background:#d72c0d}' +
-  '.wa-row{display:flex;gap:10px;align-items:flex-start;padding:6px 0}' +
-  '.wa-row>div{flex:1;min-width:0}' +
-  '.wa-row input[type=checkbox]{margin-top:3px;width:16px;height:16px;accent-color:#303030}' +
-  '.wa-row label{font-size:13px;color:#303030;font-weight:550}' +
-  '.wa-row .wa-p{margin:0}' +
-  '.wa-field{display:flex;flex-direction:column;gap:4px;margin:0 0 10px}' +
-  '.wa-field label{font-size:13px;color:#303030;font-weight:550}' +
-  '.wa-field input{height:34px;border:1px solid #8A8A8A;border-radius:8px;padding:0 10px;font-size:13px;font-family:inherit;max-width:360px}' +
-  '.wa-inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}' +
-  '.wa-inline input{height:34px;border:1px solid #8A8A8A;border-radius:8px;padding:0 10px;font-size:13px;font-family:inherit;width:220px}' +
-  '.wa-ok{font-size:13px;color:#0C5132;margin:8px 0 0}' +
-  '.wa-row .wa-note{margin:4px 0 0}' +
-  '.wa-err{font-size:13px;color:#8E1F0B;background:#FEE9E8;border-radius:8px;padding:8px 12px;margin:8px 0 0;overflow-wrap:anywhere}' +
-  '.wa-link{background:none;border:0;padding:0;font:inherit;font-size:13px;color:#005BD3;text-decoration:underline;cursor:pointer}' +
-  '.wa-line{font-size:13px;line-height:20px;color:#303030;margin:0 0 8px}' +
-  '.wa-inline input.wa-code{width:120px;letter-spacing:2px}' +
-  '.wa-verify{margin:0 0 12px}' +
-  '.wa-inline .wa-flex{margin:0}';
+const CSS = `
+.wa-sy{flex:1;min-width:0;color:#57534E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wa-l .lo-nm{flex:0 1 210px}.wa-l .lo-nm small{display:none}.wa-ch{display:flex;width:104px;flex:none}
+.wa-hd>:nth-child(1){flex:0 1 254px}.wa-hd>:nth-child(2){flex:1}.wa-hd>:nth-child(3){width:152px}
+.wa-l .lo-sub>li,.wa-l .lo-sub>div{padding:10px 0;align-items:flex-start}.wa-l .lo-sub p{flex:1;min-width:0}.wa-b{display:flex;flex:none;gap:8px}
+.wa-t{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.wa-t .lo-i{width:230px}.wa-t .wa-code{width:140px;letter-spacing:3px}.wa-t+p,.wa-m{margin-top:10px}
+.wa-ok{color:#15703A}.wa-err{color:#B42318;overflow-wrap:anywhere}.wa-sr{position:absolute;left:-9999px}
+.wa-w{padding:0 12px 12px;color:#6B6560;font-size:13.5px}.wa-f{padding:0 12px 14px;color:#57534E}.wa-f b{font-weight:550;color:#0B0B12}
+.wa-c{display:flex;flex-direction:column;justify-content:center;flex:1;width:100%;max-width:520px;margin:0 auto;padding:26px 20px 30px}
+.wa-c h2{font-family:var(--disp);font-weight:600;font-size:30px;line-height:36px;letter-spacing:-.035em;color:#0B0B12;text-wrap:balance}
+.wa-c dl{margin:22px 0 24px}.wa-c dl>div{display:flex;gap:18px;padding:12px 0;border-top:1px solid #EFEDE9}.wa-c dt{flex:0 0 190px;font-weight:550;color:#0B0B12}.wa-c dd{flex:1;color:#57534E}
+.wa-c>p{margin:12px 0 0;color:#57534E}.wa-c form{display:grid;gap:14px;margin-top:20px}
+@media (max-width:1619px){.wa-l .lo-nm{flex:1}.wa-l .lo-nm small{display:block}.wa-sy,.wa-hd>:nth-child(2){display:none}.wa-hd>:nth-child(1){flex:1}.wa-c h2{font-size:26px;line-height:32px}.wa-ch{width:88px}.wa-hd>:nth-child(3){width:136px}}
+@media (max-width:759px){.wa-l .lo-nm small{white-space:normal}.wa-c{padding:18px 12px 24px}.wa-c dl>div{display:block}.wa-l .lo-sub{padding:0 10px 8px 12px}.wa-l .lo-sub>li{display:block}.wa-b{margin-top:10px}.wa-t .lo-i{flex:1}.wa-num{display:none}}
+`;
 
 /**
  * Phase W4c: Meta's popup did not verify the number. `verify` comes from the backend: { phone (masked),
@@ -186,36 +168,21 @@ export function VerifyNumber({ shop, verify, onDone }) {
 
   if (!verify.codeSent) {
     return (
-      <div className="wa-verify">
-        <div className="wa-inline">
-          <span className="wa-line" style={{ margin: 0 }}>Verify {verify.phone}</span>
-          <Button variant="primary" onClick={send} loading={busy === 'send'}>Send code</Button>
-        </div>
+      <div className="wa-m">
+        <div className="wa-t"><b>Verify {verify.phone}</b><Button onClick={send} disabled={busy === 'send'}>Send code</Button></div>
         {err ? <p className="wa-err" role="alert">{err}</p> : null}
       </div>
     );
   }
 
   return (
-    <form className="wa-verify" onSubmit={check} autoComplete="off">
-      <p className="wa-line">Enter the code sent to {verify.phone}</p>
-      <div className="wa-inline">
-        <label htmlFor="wa-code" style={{ position: 'absolute', left: -9999 }}>Code</label>
-        <input
-          id="wa-code"
-          className="wa-code"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={7}
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-        />
-        <Button submit variant="primary" loading={busy === 'verify'} disabled={code.replace(/\D/g, '').length !== 6}>
-          Verify
-        </Button>
-        {canResend ? (
-          <button type="button" className="wa-link" onClick={send} disabled={busy !== ''}>Resend code</button>
-        ) : null}
+    <form onSubmit={check} autoComplete="off">
+      <p>Enter the code sent to {verify.phone}</p>
+      <div className="wa-t">
+        <label htmlFor="wa-code" className="wa-sr">Code</label>
+        <input id="wa-code" className="lo-i wa-code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} />
+        <Button type="submit" disabled={busy === 'verify' || code.replace(/\D/g, '').length !== 6}>Verify</Button>
+        {canResend ? <button type="button" className="lo-a" onClick={send} disabled={busy !== ''}>Resend code</button> : null}
       </div>
       {err ? <p className="wa-err" role="alert">{err}</p> : null}
     </form>
@@ -233,10 +200,8 @@ export function ConnectWhatsAppButton({ shop, config, label = 'Connect WhatsApp'
 
   return (
     <div>
-      <Button variant={primary ? 'primary' : undefined} onClick={start} loading={busy} disabled={!ready}>
-        {label}
-      </Button>
-      {err ? <p className="wa-err" role="alert">{err}</p> : null}
+      <Button kind={primary ? '' : 'l'} onClick={start} disabled={busy || !ready} aria-busy={busy}>{label}</Button>
+      {err ? <p className="wa-err wa-m" role="alert">{err}</p> : null}
     </div>
   );
 }
@@ -251,6 +216,9 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
 
   const [toggleErr, setToggleErr] = useState('');
   const [editing, setEditing] = useState(''); // W8: the message whose editor is open
+  const [draft, setDraft] = useState(null); // what is typed there, for the phone beside it
+  const [picked, setPicked] = useState('');
+  const product = useStoreProduct(shop);
   const [resetting, setResetting] = useState('');
   const [savingKey, setSavingKey] = useState('');
   const [testPhone, setTestPhone] = useState('');
@@ -360,241 +328,152 @@ export function WhatsAppSettingsCard({ shop, data, reload, setData }) {
     }
   }
 
-  const statusText = connected
-    ? `Connected: ${account.displayPhoneNumber || 'your number'}${account.verifiedName ? ` (${account.verifiedName})` : ''}`
-    : review
-      ? settingUp ? SETUP_TEXT : REVIEW_TEXT
-      : verify
-      ? 'Not connected yet'
-      : failed
-        ? 'Needs attention'
-        : 'Not connected';
+  // The row that is open: the one picked, else one that needs a look, else the first one sending.
+  const mineOf = (key) => customs[key] || null;
+  const chipOf = (m) => (m.soon ? null : templateChip(templates[m.key], !!messages[m.key], mineOf(m.key) && mineOf(m.key).sending));
+  const now = LIVE_TYPES.find((m) => m.key === (editing || picked))
+    || (connected && LIVE_TYPES.find((m) => messages[m.key] && /is-(wait|bad)/.test((chipOf(m) || [])[1])))
+    || LIVE_TYPES.find((m) => messages[m.key]) || LIVE_TYPES[0];
+  const pick = (key) => { setPicked(key); setEditing(''); setDraft(null); };
 
-  return (
-    <div>
+  const own = mineOf(now.key);
+  const seen = own ? (editing && draft) || own.sending || { text: own.readyMade, header: own.readyMadeHeader } : null;
+  const photo = seen ? (seen.header === 'offer' ? seen.offerImageUrl : seen.header === 'product' ? product && product.image : null) : null;
+  const storeName = account.verifiedName || (own && own.examples && own.examples['Store name']) || 'Your store';
+  const side = (
+    <Side>
+      {seen ? <MessagePhone way="whatsapp" body={previewText(seen.text, own.examples)} photo={photo} store={{ name: storeName }} buttons={own.buttons} off={connected && !messages[now.key] && !editing} /> : null}
+    </Side>
+  );
+
+  const alerts = (
+    <>
+      {failed ? <Note bad><b>WhatsApp stopped sending</b> {account.lastError || 'Meta rejected the access token.'} Connect again to keep sending.</Note> : null}
+      {expiry ? <Note bad><b>{expiry.ended ? 'WhatsApp stopped sending' : 'Reconnect WhatsApp soon'}</b> <span>{expiry.text}</span></Note> : null}
+      {expiry && es ? <div style={{ marginBottom: 14 }}><ConnectWhatsAppButton shop={shop} config={es} label="Reconnect WhatsApp" onDone={reload} /></div> : null}
+    </>
+  );
+  const page = (body, more = {}) => (
+    <Page title="WhatsApp" note={alerts} side={side} {...more}>
       <InlineStyle css={CSS + CUSTOM_CSS} />
+      {body}
+    </Page>
+  );
 
-      <div className="wa-block">
-        <div className="wa-status" role="status">
-          <span className={`wa-dot${connected ? ' is-on' : failed ? ' is-err' : ''}`} aria-hidden="true" />
-          <span>{statusText}</span>
-        </div>
-        {failed ? (
-          <div style={{ marginTop: 10 }}>
-            <Banner tone="critical" title="WhatsApp stopped sending">
-              <p>{account.lastError || 'Meta rejected the access token.'} Connect again to keep sending.</p>
-            </Banner>
-          </div>
-        ) : null}
-        {expiry ? (
-          <div style={{ marginTop: 10 }}>
-            <Banner tone={expiry.tone} title={expiry.ended ? 'WhatsApp stopped sending' : 'Reconnect WhatsApp soon'}>
-              <p>{expiry.text}</p>
-            </Banner>
-            {es ? (
-              <div style={{ marginTop: 10 }}>
-                <ConnectWhatsAppButton shop={shop} config={es} label="Reconnect WhatsApp" onDone={reload} />
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-        {connected ? (
-          <p className="wa-p" style={{ marginTop: 8 }}>
-            Last 30 days: {stats.sent || 0} sent · {stats.delivered || 0} delivered · {stats.read || 0} read ·{' '}
-            {stats.failed || 0} failed · {data.optOuts || 0} replied STOP
-          </p>
-        ) : null}
-        {connected && (data.failures || []).length ? (
-          <div className="wa-p" data-testid="wa-failures">
-            <strong>Why messages failed</strong>
-            <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-              {data.failures.map((f) => <li key={f.text}>{f.count} × {f.text}</li>)}
-            </ul>
-          </div>
-        ) : null}
-      </div>
-
-      {connected ? (
-        <>
-          <div className="wa-block">
-            <h3 className="wa-h">Automatic messages</h3>
-            <p className="wa-p">
-              Sent from your number, only to customers who ticked the WhatsApp box on your store. Anyone who replies STOP gets
-              nothing more. Meta must approve each message once before it goes out.
-            </p>
-            {WA_MESSAGE_TYPES.map((m) => {
-              const id = `wa-msg-${m.key}`;
-              const on = !m.soon && !!messages[m.key];
-              const mine = m.soon ? null : customs[m.key] || null;
-              // W8: the seller's approved version sends in place of the ready-made one.
-              const note = m.soon ? '' : mine && mine.sending
-                ? (on ? 'Your own message is approved by Meta. Sending.' : 'Your own message is approved by Meta.')
-                : templateStatusText(templates[m.key], on);
-              const tone = mine && mine.sending ? 'wa-ok' : templateTone(templates[m.key]);
-              const later = customStatusText(mine);
-              const open = editing === m.key;
-              return (
-                <div className="wa-row" key={m.key}>
-                  <input
-                    id={id}
-                    type="checkbox"
-                    checked={on}
-                    disabled={m.soon || savingKey !== ''}
-                    onChange={() => toggle(m.key)}
-                  />
-                  <div>
-                    <label htmlFor={id}>{m.label}</label>
-                    <p className="wa-p">{m.help}</p>
-                    {note ? (
-                      <p className={`${tone} wa-note`} data-testid={`wa-template-${m.key}`}>
-                        {note}
-                      </p>
-                    ) : null}
-                    {later ? (
-                      <p className={`${later.tone} wa-note`} data-testid={`wa-custom-${m.key}`}>{later.text}</p>
-                    ) : null}
-                    {mine && !open ? (
-                      <div className="wa-links">
-                        <button type="button" className="wa-link" onClick={() => setEditing(m.key)} disabled={resetting !== ''}>
-                          Customise
-                        </button>
-                        {mine.sending || mine.latest ? (
-                          <button type="button" className="wa-link" onClick={() => switchToReadyMade(m.key)} disabled={resetting !== ''}>
-                            Use ready-made
-                          </button>
+  if (connected) {
+    const failures = data.failures || [];
+    return page(
+      <>
+        <Numbers items={[
+          { name: 'Sent in 30 days', value: stats.sent || 0 }, { name: 'Delivered', value: stats.delivered || 0 }, { name: 'Read', value: stats.read || 0 },
+          { name: 'Failed', value: stats.failed || 0 }, { name: 'Replied STOP', value: data.optOuts || 0 },
+        ]} />
+        {failures.length ? <div className="wa-f" data-testid="wa-failures"><b>Why messages failed</b><ul>{failures.map((f) => <li key={f.text}>{f.count} × {f.text}</li>)}</ul></div> : null}
+        <div className="lo-hd wa-hd"><span>Message</span><span>Goes out when</span><span>Meta</span></div>
+        <ul className="wa-l">
+          {WA_MESSAGE_TYPES.map((m) => {
+            const on = !m.soon && !!messages[m.key];
+            const mine = m.soon ? null : mineOf(m.key);
+            const isNow = now.key === m.key;
+            const chip = chipOf(m);
+            // W8: the seller's approved version sends in place of the ready-made one.
+            const status = m.soon ? '' : mine && mine.sending
+              ? (on ? 'Your own message is approved by Meta. Sending.' : 'Your own message is approved by Meta.')
+              : templateStatusText(templates[m.key], on);
+            const later = customStatusText(mine);
+            const open = editing === m.key;
+            return (
+              <li className={`lo-ro${isNow ? ' is-now' : ''}`} key={m.key}>
+                <div className="lo-rw">
+                  <span className="lo-sq t-done"><Icon name={m.icon} /></span>
+                  {m.soon ? <span className="lo-nm">{m.label}<small>{m.help}</small></span>
+                    : <button type="button" className="lo-nm" aria-pressed={isNow} onClick={() => pick(m.key)}>{m.label}<small>{m.help}</small></button>}
+                  <span className="wa-sy">{m.help}</span>
+                  <span className="wa-ch">{chip ? <span className={`lo-ch ${chip[1]}`}>{chip[0]}</span> : null}</span>
+                  <Switch on={on} label={m.label} disabled={m.soon || savingKey !== ''} onChange={() => toggle(m.key)} />
+                </div>
+                {isNow ? (
+                  <ul className="lo-sub">
+                    {status || later || (mine && !open) ? (
+                      <li>
+                        <p>
+                          {status ? <span data-testid={`wa-template-${m.key}`}>{status}</span> : null}
+                          {later ? <span className={later.tone === 'wa-err' ? 'wa-err' : ''} data-testid={`wa-custom-${m.key}`}>{status ? ' ' : ''}{later.text}</span> : null}
+                        </p>
+                        {mine && !open ? (
+                          <span className="wa-b">
+                            {mine.sending || mine.latest ? <Button kind="l" small onClick={() => switchToReadyMade(m.key)} disabled={resetting !== ''}>Use ready-made</Button> : null}
+                            <Button kind="l" small onClick={() => { setPicked(m.key); setEditing(m.key); }} disabled={resetting !== ''}>Customise</Button>
+                          </span>
                         ) : null}
-                      </div>
+                      </li>
                     ) : null}
                     {mine && open ? (
-                      <CustomMessageEditor
-                        shop={shop}
-                        setting={m.key}
-                        custom={mine}
-                        onSaved={saveCustom}
-                        onClose={() => setEditing('')}
-                      />
+                      <li style={{ display: 'block' }}>
+                        <CustomMessageEditor shop={shop} setting={m.key} custom={mine} onDraft={setDraft} onSaved={saveCustom} onClose={() => { setEditing(''); setDraft(null); }} />
+                      </li>
                     ) : null}
-                  </div>
-                </div>
-              );
-            })}
-            {toggleErr ? <p className="wa-err" role="alert">{toggleErr}</p> : null}
-          </div>
-
-          <form className="wa-block" onSubmit={sendTest}>
-            <h3 className="wa-h">Send a test message</h3>
-            <div className="wa-inline">
-              {testReady ? (
-                <>
-                  <label htmlFor="wa-test-phone" style={{ position: 'absolute', left: -9999 }}>Your WhatsApp number</label>
-                  <input
-                    id="wa-test-phone"
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    placeholder="+91 98765 43210"
-                    value={testPhone}
-                    onChange={(e) => setTestPhone(e.target.value)}
-                  />
-                </>
-              ) : (
-                <span className="wa-p wa-flex">{NO_TEST_TEXT}</span>
-              )}
-              <Button submit loading={testBusy} disabled={!testReady || !testPhone.trim()}>Send test</Button>
-            </div>
-            {testMsg.ok ? <p className="wa-ok" role="status">{testMsg.ok}</p> : null}
-            {testMsg.err ? <p className="wa-err" role="alert">{testMsg.err}</p> : null}
-          </form>
-
-          <div className="wa-block">
-            {confirmDisconnect ? (
+                  </ul>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+        {toggleErr ? <p className="wa-err wa-w" role="alert">{toggleErr}</p> : null}
+        <Foot>
+          <form className="wa-t" onSubmit={sendTest} style={{ width: '100%' }}>
+            {testReady ? (
               <>
-                <p className="wa-p">Disconnect WhatsApp? Messages stop at once and the access token is deleted.</p>
-                <div className="wa-inline">
-                  <Button tone="critical" onClick={disconnect}>Yes, disconnect</Button>
-                  <Button onClick={() => setConfirmDisconnect(false)}>Cancel</Button>
-                </div>
+                <label htmlFor="wa-test-phone" className="wa-sr">Your WhatsApp number</label>
+                <input id="wa-test-phone" className="lo-i" type="tel" inputMode="tel" autoComplete="tel" placeholder="Your WhatsApp number" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} />
               </>
-            ) : (
-              <Button onClick={() => setConfirmDisconnect(true)}>Disconnect</Button>
-            )}
-            {disconnectErr ? <p className="wa-err" role="alert">{disconnectErr}</p> : null}
-          </div>
-        </>
-      ) : null}
+            ) : <span className="lo-q">{NO_TEST_TEXT}</span>}
+            <Button type="submit" kind="l" disabled={testBusy || !testReady || !testPhone.trim()}>Send test</Button>
+            {testMsg.ok ? <span className="wa-ok" role="status">{testMsg.ok}</span> : null}
+            {testMsg.err ? <span className="wa-err" role="alert">{testMsg.err}</span> : null}
+          </form>
+        </Foot>
+        <p className="wa-w">Only customers who ticked the WhatsApp box get these. Meta bills you for each message.</p>
+        {confirmDisconnect ? (
+          <Window title="Disconnect WhatsApp?" onClose={() => setConfirmDisconnect(false)}
+            footer={<><Button kind="l" onClick={() => setConfirmDisconnect(false)}>Cancel</Button><Button kind="bad" onClick={disconnect}>Yes, disconnect</Button></>}>
+            <p>Messages stop at once and the access token is deleted.</p>
+            {disconnectErr ? <p className="wa-err wa-m" role="alert">{disconnectErr}</p> : null}
+          </Window>
+        ) : null}
+      </>,
+      {
+        beside: <span className="lo-ch is-ok wa-num" role="status">{`Connected: ${account.displayPhoneNumber || account.verifiedName || 'your number'}`}</span>,
+        right: <Button kind="l" small onClick={() => setConfirmDisconnect(true)}>Disconnect</Button>,
+      },
+    );
+  }
 
-      {review && es ? (
-        <div className="wa-block">
-          <ConnectWhatsAppButton shop={shop} config={es} onDone={reload} primary={false} label="Connect a different number" />
-        </div>
+  const waiting = review ? (settingUp ? SETUP_TEXT : REVIEW_TEXT) : '';
+  return page(
+    <div className="wa-c">
+      {waiting ? <h2 role="status">{waiting}</h2> : verify ? <h2 role="status">Not connected yet</h2> : es ? <h2>Connect your WhatsApp number</h2> : null}
+      {es && verify ? <VerifyNumber shop={shop} verify={verify} onDone={reload} /> : null}
+      {es && !verify && !review ? (
+        <dl>
+          <div><dt>WhatsApp Business app</dt><dd>Your number stays on your phone. Log in with Facebook and choose it.</dd></div>
+          <div><dt>Normal WhatsApp</dt><dd>Move the number to the WhatsApp Business app first.</dd></div>
+          <div><dt>Cost</dt><dd>Meta bills you for each message. Add a payment method when Meta asks.</dd></div>
+        </dl>
       ) : null}
-
-      {!connected && !review && es ? (
-        <div className="wa-block">
-          <h3 className="wa-h">Connect your WhatsApp number</h3>
-          {verify ? (
-            <VerifyNumber shop={shop} verify={verify} onDone={reload} />
-          ) : (
-            <p className="wa-p">
-              Log in with Facebook and choose your number. A number on the WhatsApp Business app stays on your phone. On
-              normal WhatsApp? Move the number to the WhatsApp Business app first. Add a payment method in WhatsApp Manager
-              when Meta asks.
-            </p>
-          )}
-          <ConnectWhatsAppButton
-            shop={shop}
-            config={es}
-            onDone={reload}
-            primary={!verify}
-            label={verify ? 'Connect a different number' : 'Connect WhatsApp'}
-          />
-          {data.connectWithToken && !showTokenForm && !verify ? (
-            <p className="wa-p" style={{ marginTop: 10 }}>
-              <button type="button" className="wa-link" onClick={() => setShowTokenForm(true)}>
-                Connect with an access token instead
-              </button>
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
-      {!connected && data && data.connectWithToken && (!es || showTokenForm) ? (
-        <form className="wa-block" onSubmit={connect} autoComplete="off">
-          <h3 className="wa-h">Connect with an access token</h3>
-          <p className="wa-p">
-            {es ? 'For testing. ' : 'For testing until the "Connect WhatsApp" button is ready. '}
-            Find these in your Meta app under WhatsApp &gt; API Setup.
-          </p>
-          <div className="wa-field">
-            <label htmlFor="wa-waba">WhatsApp Business Account ID</label>
-            <input id="wa-waba" inputMode="numeric" value={form.wabaId} onChange={(e) => setForm({ ...form, wabaId: e.target.value })} />
-          </div>
-          <div className="wa-field">
-            <label htmlFor="wa-pnid">Phone number ID</label>
-            <input id="wa-pnid" inputMode="numeric" value={form.phoneNumberId} onChange={(e) => setForm({ ...form, phoneNumberId: e.target.value })} />
-          </div>
-          <div className="wa-field">
-            <label htmlFor="wa-token">Access token</label>
-            <input
-              id="wa-token"
-              type="password"
-              autoComplete="new-password"
-              spellCheck={false}
-              value={form.accessToken}
-              onChange={(e) => setForm({ ...form, accessToken: e.target.value })}
-            />
-          </div>
-          <Button
-            submit
-            variant="primary"
-            loading={connectBusy}
-            disabled={!form.wabaId.trim() || !form.phoneNumberId.trim() || !form.accessToken.trim()}
-          >
-            Connect
-          </Button>
+      {es ? <div className={verify || review ? 'wa-m' : undefined}><ConnectWhatsAppButton shop={shop} config={es} onDone={reload} primary={!verify && !review} label={verify || review ? 'Connect a different number' : 'Connect WhatsApp'} /></div> : null}
+      {es && data.connectWithToken && !showTokenForm && !verify && !review
+        ? <p><button type="button" className="lo-a" onClick={() => setShowTokenForm(true)}>Connect with an access token instead</button></p> : null}
+      {data && data.connectWithToken && (!es || showTokenForm) ? (
+        <form onSubmit={connect} autoComplete="off">
+          <h2 className="lo-h" style={{ margin: 0 }}>Connect with an access token</h2>
+          <Field label="WhatsApp Business Account ID"><input className="lo-i" inputMode="numeric" value={form.wabaId} onChange={(e) => setForm({ ...form, wabaId: e.target.value })} /></Field>
+          <Field label="Phone number ID"><input className="lo-i" inputMode="numeric" value={form.phoneNumberId} onChange={(e) => setForm({ ...form, phoneNumberId: e.target.value })} /></Field>
+          <Field label="Access token"><input className="lo-i" type="password" autoComplete="new-password" spellCheck={false} value={form.accessToken} onChange={(e) => setForm({ ...form, accessToken: e.target.value })} /></Field>
+          <div><Button type="submit" disabled={connectBusy || !form.wabaId.trim() || !form.phoneNumberId.trim() || !form.accessToken.trim()}>Connect</Button></div>
           {connectErr ? <p className="wa-err" role="alert">{connectErr}</p> : null}
         </form>
       ) : null}
-    </div>
+    </div>,
   );
 }

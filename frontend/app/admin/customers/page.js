@@ -1,9 +1,7 @@
 'use client';
 import { Suspense } from 'react';
-import { AppProvider } from '@shopify/polaris';
 import { useSearchParams } from 'next/navigation';
 import CustomersScreen from '../screens/Customers';
-import '@shopify/polaris/build/esm/styles.css';
 
 function CustomersContent() {
   const searchParams = useSearchParams();
@@ -19,11 +17,7 @@ function CustomersContent() {
   const signal = searchParams.get('signal') || '';
   const from = searchParams.get('from') || '';
   const to = searchParams.get('to') || '';
-  return (
-    <AppProvider i18n={{}}>
-      <CustomersScreen shop={shop} initialFilter={filter} initialSignal={signal} initialFrom={from} initialTo={to} />
-    </AppProvider>
-  );
+  return <CustomersScreen shop={shop} initialFilter={filter} initialSignal={signal} initialFrom={from} initialTo={to} />;
 }
 
 export default function CustomersPage() {

@@ -124,7 +124,7 @@ export const TRACKED = [
 // Newest first, with event names the admin timeline uses (admin/screens/CustomerDetail.jsx).
 export const TIMELINE = [
   { when: 'Today 9:12', what: 'Placed an order', detail: '₹2,499 · Cash on Delivery', dot: '#16A34A' },
-  { when: 'Today 9:05', what: 'Clicked', detail: 'Cart reminder · push', dot: '#4F46E5' },
+  { when: 'Today 9:05', what: 'Tapped', detail: 'Cart reminder · push', dot: '#4F46E5' },
   { when: 'Yesterday 19:30', what: 'Delivered', detail: 'Cart reminder · push', dot: '#16A34A' },
   { when: 'Yesterday 18:22', what: 'Added to cart', detail: 'Mirror-work lehenga, M', dot: '#E8590C' },
   { when: 'Yesterday 18:15', what: 'Viewed product', detail: 'Mirror-work lehenga', dot: '#78716C' },

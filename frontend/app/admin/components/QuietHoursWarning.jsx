@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { apiGet } from '../../../lib/api';
+import { Icon } from '../look';
 
 // ---------------------------------------------------------------------------
 // Quiet-hours logic — a MIRROR of backend/utils/timezone.js
@@ -108,17 +109,20 @@ export function formatLocalDateTimeInput(value, tz) {
   return `${p.y}-${pad(p.mo)}-${pad(p.d)}T${pad(p.h)}:${pad(p.mi)}`;
 }
 
-// Loads the store's saved quiet window + timezone. `ready` stays false until
-// the settings request succeeds, so nothing is ever shown from guessed values.
+// Loads the store's saved quiet window + timezone, and its name and logo (`store`) for a message preview. `ready` stays
+// false until the settings request succeeds, so no warning is ever shown from guessed values.
 export function useQuietHoursSettings(shop) {
-  const [settings, setSettings] = useState({ ready: false, quietHours: null, timezone: null });
+  const [settings, setSettings] = useState({ ready: false, quietHours: null, timezone: null, store: { name: shop ? shop.split('.')[0] : '' } });
   useEffect(() => {
     if (!shop) return undefined;
     let cancelled = false;
     apiGet(`/api/profiles/${encodeURIComponent(shop)}/settings`)
       .then((data) => {
         if (cancelled) return;
-        setSettings({ ready: true, quietHours: data?.quietHours || {}, timezone: data?.timezone || null });
+        setSettings({
+          ready: true, quietHours: data?.quietHours || {}, timezone: data?.timezone || null,
+          store: { name: data?.shopName || shop.split('.')[0], logoUrl: data?.logoUrl || null },
+        });
       })
       .catch(() => {});
     return () => { cancelled = true; };
@@ -126,7 +130,7 @@ export function useQuietHoursSettings(shop) {
   return settings;
 }
 
-// Amber, non-blocking note under a schedule field. Renders nothing unless the
+// Amber note that stops nothing, under a schedule field. Renders nothing unless the
 // settings have loaded AND the chosen time really is inside the quiet window.
 export default function QuietHoursWarning({ value, settings }) {
   if (!settings || !settings.ready) return null;
@@ -140,10 +144,9 @@ export default function QuietHoursWarning({ value, settings }) {
     timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).format(when);
   return (
-    <div role="status" style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8,
-      background: '#fffbeb', border: '1px solid #fcd34d', color: '#92400e', fontSize: 12, lineHeight: 1.4 }}>
-      This is inside your quiet hours ({pad(start)}:00–{pad(end)}:00). Customers will still receive it.
-      <div style={{ opacity: 0.8, marginTop: 2 }}>Store time: {storeTime} ({tz})</div>
-    </div>
+    <p role="status" style={{ display: 'flex', gap: 8, margin: 0, color: '#8A5300', fontSize: 13, lineHeight: '18px', fontWeight: 400 }}>
+      <Icon name="moon" />
+      <span>{storeTime} is in your quiet hours ({pad(start)}:00 to {pad(end)}:00). Customers will still get it.</span>
+    </p>
   );
 }

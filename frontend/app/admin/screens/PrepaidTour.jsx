@@ -27,28 +27,28 @@ function prefersReducedMotion() {
 }
 
 const CSS = `
-.ccft-scrim { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.5); display: flex; align-items: flex-start; justify-content: center; padding: 24px 16px 88px; overflow-y: auto; animation: ccftFade .2s ease-out both; font-family: Inter, -apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif; font-size: 13px; line-height: 1.5; color: #303030; -webkit-font-smoothing: antialiased; }
-.ccft-dialog { width: 100%; max-width: 760px; margin: auto 0; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.28), 0 0 0 1px rgba(0,0,0,.06); display: flex; flex-direction: column; animation: ccftPop .35s cubic-bezier(.2,.8,.2,1) both; }
-.ccft-dh { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 18px; background: #F3F3F3; border-bottom: 1px solid #E3E3E3; }
-.ccft-ey { font-size: 11.5px; color: #616161; font-weight: 550; display: flex; align-items: center; gap: 6px; }
-.ccft-lk { display: inline-flex; align-items: center; gap: 3px; background: #FFEB78; color: #4F4700; border-radius: 6px; padding: 0 6px; font-size: 11px; }
-.ccft-dh h2 { margin: 1px 0 0; font-size: 15px; font-weight: 650; color: #303030; }
-.ccft-x { margin-left: auto; width: 30px; height: 30px; border-radius: 8px; border: 0; background: transparent; color: #616161; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-.ccft-x:hover { background: #E3E3E3; }
-.ccft-progress { display: flex; gap: 4px; padding: 12px 18px 0; }
-.ccft-seg { flex: 1; height: 4px; border-radius: 4px; background: #E8E8E8; overflow: hidden; }
-.ccft-seg span { display: block; height: 100%; width: 0; background: #303030; }
+.ccft-scrim { position: fixed; inset: 0; z-index: 1000; background: rgba(11,11,18,.42); display: flex; align-items: flex-start; justify-content: center; padding: 24px 16px 88px; overflow-y: auto; animation: ccftFade .2s ease-out both; font-family: var(--lo-font); font-size: 14px; line-height: 1.45; color: #1C1917; -webkit-font-smoothing: antialiased; }
+.ccft-dialog { width: 100%; max-width: 760px; margin: auto 0; background: #fff; border-radius: 22px; overflow: hidden; box-shadow: 0 40px 80px -30px rgba(11,11,18,.5); display: flex; flex-direction: column; animation: ccftPop .35s cubic-bezier(.2,.8,.2,1) both; }
+.ccft-dh { display: flex; align-items: center; gap: 12px; padding: 14px 14px 6px 22px; }
+.ccft-ey { font-size: 13px; color: #6B6560; display: flex; align-items: center; gap: 6px; }
+.ccft-lk { display: inline-flex; align-items: center; gap: 3px; background: #FEF2D6; color: #8A5300; border-radius: 99px; padding: 1px 9px; font-size: 12px; font-weight: 550; }
+.ccft-dh h2 { margin: 2px 0 0; font-family: var(--disp); font-size: 18px; line-height: 24px; font-weight: 600; letter-spacing: -.02em; color: #0B0B12; }
+.ccft-x { margin-left: auto; width: 34px; height: 34px; border-radius: 50%; border: 0; background: transparent; color: #57534E; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.ccft-x:hover { background: #F1F0ED; }
+.ccft-progress { display: flex; gap: 4px; padding: 10px 22px 0; }
+.ccft-seg { flex: 1; height: 4px; border-radius: 4px; background: #EFEDE9; overflow: hidden; }
+.ccft-seg span { display: block; height: 100%; width: 0; background: #0B0B12; }
 .ccft-seg.done span { width: 100%; }
 .ccft-seg.cur span { animation: ccftFill ${STEP_MS}ms linear forwards; }
 .ccft-seg.cur.last span, .ccft-seg.cur.still span { animation: none; width: 100%; }
 .ccft-dialog.paused .ccft-seg.cur span { animation-play-state: paused; }
 .ccft-body { position: relative; height: 330px; overflow-y: auto; }
-.ccft-step { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 22px; padding: 16px 18px 8px; min-height: 100%; }
-.ccft-vis { position: relative; border-radius: 14px; background: #F6F6F7; box-shadow: inset 0 0 0 1px #EDEDED; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 16px; min-height: 290px; }
+.ccft-step { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 24px; padding: 16px 22px 8px; min-height: 100%; }
+.ccft-vis { position: relative; border-radius: 14px; background: #F4F4F2; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 16px; min-height: 290px; }
 .ccft-txt { display: flex; flex-direction: column; justify-content: center; padding-right: 6px; }
-.ccft-kick { font-size: 11.5px; font-weight: 600; color: #616161; letter-spacing: .04em; text-transform: uppercase; }
-.ccft-txt h3 { font-size: 20px; font-weight: 650; margin: 4px 0 6px; line-height: 1.25; color: #303030; }
-.ccft-txt p { margin: 0 0 12px; color: #616161; font-size: 13.5px; }
+.ccft-kick { font-size: 13px; color: #6B6560; }
+.ccft-txt h3 { font-family: var(--disp); font-size: 22px; font-weight: 600; letter-spacing: -.025em; margin: 4px 0 6px; line-height: 1.25; color: #0B0B12; }
+.ccft-txt p { margin: 0 0 12px; color: #57534E; }
 .ccft-pts { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 9px; }
 .ccft-pts li { display: flex; gap: 9px; align-items: flex-start; }
 .ccft-pts svg { flex: 0 0 auto; margin-top: 1px; }
@@ -116,17 +116,17 @@ const CSS = `
 .ccft-plan ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
 .ccft-plan li { display: flex; gap: 7px; }
 .ccft-lockbig { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 10px; background: #303030; color: #fff; display: flex; align-items: center; justify-content: center; }
-.ccft-df { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-top: 1px solid #E3E3E3; }
-.ccft-count { color: #616161; font-size: 12px; font-variant-numeric: tabular-nums; }
-.ccft-skip { background: none; border: 0; color: #616161; font: inherit; font-weight: 550; font-size: 12.5px; cursor: pointer; padding: 4px; }
+.ccft-df { display: flex; align-items: center; gap: 10px; padding: 14px 22px 18px; border-top: 1px solid #EFEDE9; }
+.ccft-count { color: #6B6560; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.ccft-skip { background: none; border: 0; color: #57534E; font: inherit; font-weight: 500; cursor: pointer; padding: 4px; }
 .ccft-skip:hover { color: #303030; text-decoration: underline; }
 .ccft-sp { flex: 1; }
-.ccft-btn { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 8px; border: 0; font: inherit; font-weight: 550; cursor: pointer; }
-.ccft-btn.p { background: #303030; color: #fff; box-shadow: inset 0 -1px 0 #000, 0 1px 0 rgba(0,0,0,.2); }
-.ccft-btn.p:hover { background: #1A1A1A; }
-.ccft-btn.s { background: #fff; color: #303030; box-shadow: inset 0 0 0 1px #D4D4D4, 0 1px 0 rgba(0,0,0,.05); }
-.ccft-btn.s:hover { background: #F7F7F7; }
-.ccft-btn:focus-visible, .ccft-skip:focus-visible, .ccft-x:focus-visible { outline: 2px solid #005BD3; outline-offset: 2px; }
+.ccft-btn { display: inline-flex; align-items: center; height: 38px; padding: 0 20px; border-radius: 99px; border: 0; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ccft-btn.p { background: #0B0B12; color: #fff; }
+.ccft-btn.p:hover { background: #2A2A33; }
+.ccft-btn.s { background: #fff; color: #0B0B12; box-shadow: inset 0 0 0 1px #D6D3CE; }
+.ccft-btn.s:hover { background: #F4F3F0; }
+.ccft-btn:focus-visible, .ccft-skip:focus-visible, .ccft-x:focus-visible { outline: 2px solid #4F46E5; outline-offset: 2px; }
 @media (max-width: 720px) {
   .ccft-body { height: auto; max-height: calc(100vh - 220px); }
   .ccft-step { grid-template-columns: 1fr; gap: 12px; }

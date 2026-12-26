@@ -9,7 +9,9 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..', 'app', 'admin');
 // Files that draw the seller's store / emails, or were already in the Shopify style.
 const EXCLUDE = [
+  /featureVisuals\.js$/, // the drawn pictures of each feature (Instagram's gradient, sample photos), not our buttons
   /[\\/]lib[\\/]/, /emailStudio[\\/]/, /Preview\.jsx$/, /SizeFinder\.jsx$/, /StoreTypePicker\.jsx$/,
+  /admin[\\/]look[\\/]/, // phase 191: the look every page shares
   /guide[\\/]/, // phase 180: the setup guide has the website's colours
   /automation[\\/]styles\.js$/, /navStyles\.js$/, // phase 184: so do the Automation page and the page list
   /Prepaid(Tour|Locked|Offer)\.jsx$/, /Plans\.jsx$/, /EmailPreviewFrame\.jsx$/,
@@ -81,10 +83,12 @@ describe('switches (phase 69)', () => {
     const OLD_ON = /background: [^?;]{1,80}? '#(303030|111827|4f46e5)' : '#(B5B5B5|d1d5db|9CA3AF)'/i;
     for (const rel of SWITCH_FILES) {
       const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-      expect(src).toContain("'#29845A'");
+      // Since phase 191 most pages use the shared switch, which is green in look/styles.js (checked below).
+      if (!/\b(Switch|OnStore|OnOff)\b[^;]*from '((\.\.\/)+look|\.\/widgetParts|\.\/CodParts)'/.test(src)) expect(src).toContain("'#29845A'");
       expect(src).not.toMatch(OLD_ON);
     }
     expect(fs.readFileSync(path.join(ROOT, 'automation/styles.js'), 'utf8')).toContain('.au-sw.on{background:#29845A}');
+    expect(fs.readFileSync(path.join(ROOT, 'look/styles.js'), 'utf8')).toMatch(/\.lo-sw\.on\{background:#29845A/);
     expect(fs.readFileSync(path.join(ROOT, 'screens/PrepaidOffer.jsx'), 'utf8')).not.toMatch(/form.enabled ? { background: ACCENT }/);
   });
 });

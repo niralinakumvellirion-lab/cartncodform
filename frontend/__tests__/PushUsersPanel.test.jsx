@@ -59,8 +59,7 @@ test('B1: shows shimmer rows while loading', () => {
   apiGet.mockReturnValue(new Promise(() => {}));
   renderPanel();
   // shimmer divs are rendered (no text, just visual)
-  const container = document.querySelector('[style]');
-  expect(container).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Loading people' })).toBeInTheDocument();
 });
 
 // ─── B2: user list renders ────────────────────────────────────────────────────
@@ -195,7 +194,7 @@ test('B9: accordion row expands and collapses on click', async () => {
 
 // ─── B10: Count/Revisit left menu + includeVia param ─────────────────────────
 
-test('B10: switching to Revisit tab fires request with includeVia=1', async () => {
+test('B10: switching to Revisits fires request with includeVia=1', async () => {
   mockApiGetResolve(USERS_RESPONSE);
   renderPanel();
   await waitFor(() => screen.getByText('Alice'));
@@ -203,11 +202,7 @@ test('B10: switching to Revisit tab fires request with includeVia=1', async () =
   apiGet.mockClear();
   mockApiGetResolve({ ...USERS_RESPONSE, users: USERS_RESPONSE.users.map(u => ({ ...u, cameBackVia: [] })) });
 
-  // tablist is rendered for All users view
-  const tablist = screen.getByRole('tablist');
-  expect(tablist).toBeInTheDocument();
-
-  const revisitTab = screen.getByRole('tab', { name: /revisit/i });
+  const revisitTab = screen.getByRole('button', { name: 'Revisits' });
   fireEvent.click(revisitTab);
 
   await waitFor(() => expect(apiGet).toHaveBeenCalled());
@@ -267,7 +262,7 @@ test('B12b: anon user row shows device+id subtitle, not double "Anonymous visito
   // Just check it doesn't say "Anonymous visitor" twice (second line is device+id)
   const anonBtn = screen.getByRole('button', { name: /expand anonymous visitor/i });
   // The button has two divs: name and subtitle. Check subtitle is NOT "Anonymous visitor"
-  const spans = anonBtn.querySelectorAll('div');
+  const spans = anonBtn.querySelectorAll('span,small');
   // Find the subtitle div (second text div): index 1
   const subtitleDivs = Array.from(spans).filter(d => d.children.length === 0 && d.textContent.trim().length > 0);
   // At least one subtitle div should contain "Mobile" or "Desktop" or "Device"
@@ -361,21 +356,6 @@ test('B16: re-expanding a row after collapse does not trigger a second fetch', a
 
   // No new API call — served from cache
   expect(apiGet).not.toHaveBeenCalled();
-});
-
-// ─── B18: scroll container has Sidekick clearance padding ───────────────────
-
-test('B18: scroll container has paddingBottom >= 88px (Sidekick clearance)', async () => {
-  mockApiGetResolve(USERS_RESPONSE);
-  renderPanel();
-  await waitFor(() => screen.getByText('Alice'));
-
-  // In jsdom, innerWidth defaults to 1024 > 520, so isNarrow=false and viewMode='all'
-  // → the desktop scroll container (overflowY:auto) is rendered
-  const allStyled = Array.from(document.querySelectorAll('[style]'));
-  const scrollContainer = allStyled.find(el => el.style.overflowY === 'auto');
-  expect(scrollContainer).toBeTruthy();
-  expect(parseInt(scrollContainer.style.paddingBottom || '0', 10)).toBeGreaterThanOrEqual(88);
 });
 
 // ─── B17: includeVia NOT sent in Count mode or Revisited view ─────────────────

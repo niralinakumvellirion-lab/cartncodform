@@ -1,11 +1,11 @@
 /**
- * Reviews page in the simple design (phase 56): header + waiting badge, unsaved bar, checklist, reviews list,
- * settings in sections (one open at a time) and the preview. apiGet / apiSend are mocked.
+ * Reviews page (phase 191: the Automation page's look): the waiting badge, tabs (Reviews · Look · Writing a
+ * review), Discard and Save, and what shoppers see. apiGet / apiSend are mocked.
  */
 import React from 'react';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { apiGet, apiSend } from '../../../lib/api';
-import Reviews, { summaries, normalize } from '../app/admin/screens/Reviews';
+import Reviews from '../app/admin/screens/Reviews';
 
 const SHOP = 'test.myshopify.com';
 
@@ -33,17 +33,16 @@ function mockApi(s = settings(), counts = COUNTS) {
 async function renderScreen(s = settings(), counts = COUNTS) {
   mockApi(s, counts);
   render(<Reviews shop={SHOP} />);
-  await screen.findByRole('region', { name: 'Settings' });
+  await screen.findByRole('group', { name: 'Reviews' });
 }
 
-/** Open one settings section (only one is open at a time). */
-const open = (title) => fireEvent.click(screen.getByRole('button', { name: title }));
+const open = (name) => fireEvent.click(within(screen.getByRole('group', { name: 'Reviews' })).getByRole('button', { name }));
+const show = (name) => fireEvent.click(within(screen.getByRole('group', { name: 'What shoppers see' })).getByRole('button', { name }));
 const sw = (name) => screen.getByRole('switch', { name });
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
 beforeEach(() => {
   jest.clearAllMocks();
-  window.innerWidth = 1200;
 });
 
 describe('loading', () => {
@@ -66,26 +65,30 @@ describe('loading', () => {
 });
 
 describe('page layout', () => {
-  it('header shows how many reviews are waiting; checklist; sections closed with summaries', async () => {
+  it('says how many reviews are waiting; the step in the theme editor; the list first', async () => {
     await renderScreen();
-    expect(screen.getByRole('heading', { name: 'Product reviews' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Reviews', level: 1 })).toBeInTheDocument();
     expect(await screen.findByText('2 waiting')).toBeInTheDocument();
-    const checklist = screen.getByRole('region', { name: 'Setup checklist' });
-    expect(within(checklist).getByText('Add to product page ↗').getAttribute('href')).toContain('template=product');
-    expect(within(checklist).getByText('8 reviews so far.')).toBeInTheDocument();
-    const settingsCard = screen.getByRole('region', { name: 'Settings' });
-    for (const t of ['Who can review', 'Stars and display', 'Photos', 'Approval and helpful votes', 'Where it shows']) {
-      expect(within(settingsCard).getByRole('button', { name: t })).toHaveAttribute('aria-expanded', 'false');
-    }
-    expect(within(settingsCard).getByText('Verified buyers only')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add to product page' }).getAttribute('href')).toContain('template=product');
+    expect(screen.getByRole('region', { name: 'Reviews' })).toHaveAttribute('data-tour', 'reviews');
+    expect(screen.getByRole('region', { name: 'Reviews' })).toBeVisible();
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
   });
 
-  it('"No reviews yet" and the first-review hint when there are none (phase 76)', async () => {
+  it('seen on the store: the step goes, a quiet link stays and does not add the block again', async () => {
+    apiGet.mockImplementation((url) => Promise.resolve(url.includes('/items') ? { items: [], counts: COUNTS, page: 1, pages: 1 } : { settings: settings(), seenAt: new Date().toISOString() }));
+    render(<Reviews shop={SHOP} />);
+    await screen.findByRole('group', { name: 'Reviews' });
+    expect(screen.queryByRole('link', { name: 'Add to product page' })).toBeNull();
+    open('Look');
+    expect(screen.getByText('Seen today')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open theme editor' }).getAttribute('href')).not.toContain('addAppBlockId');
+  });
+
+  it('"No reviews yet" when there are none (phase 76)', async () => {
     await renderScreen(settings(), { pending: 0, approved: 0, hidden: 0, all: 0 });
     expect(await screen.findByText('No reviews yet')).toBeInTheDocument();
     expect(screen.queryByText('All checked')).not.toBeInTheDocument();
-    expect(screen.getByText('Ask a happy customer to review what they bought.')).toBeInTheDocument();
   });
 
   it('"All checked" when there are reviews and none waiting', async () => {
@@ -93,34 +96,29 @@ describe('page layout', () => {
     expect(await screen.findByText('All checked')).toBeInTheDocument();
   });
 
-  it('only one section is open at a time', async () => {
+  it('one tab at a time; the list is not loaded again', async () => {
     await renderScreen();
-    open('Who can review');
+    open('Writing a review');
     expect(screen.getByRole('radiogroup', { name: 'Who can leave reviews' })).toBeInTheDocument();
-    open('Photos');
-    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
     expect(sw('Allow photos in reviews')).toBeInTheDocument();
+    open('Look');
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+    expect(sw('Enable star rating')).toBeInTheDocument();
+    open('Reviews');
+    expect(apiGet.mock.calls.filter(([u]) => u.includes('/items'))).toHaveLength(1);
   });
 
-  it('the empty list button opens "Who can review"', async () => {
+  it('the empty list button opens who can write a review', async () => {
     await renderScreen(settings(), { pending: 0, approved: 0, hidden: 0, all: 0 });
     fireEvent.click(await screen.findByRole('button', { name: 'Review settings' }));
     expect(screen.getByRole('radiogroup', { name: 'Who can leave reviews' })).toBeInTheDocument();
-  });
-
-  it('summaries read plainly', () => {
-    const s = summaries(normalize(settings({ starRequired: false, photos: { enabled: true, maxPhotos: 1, maxFileSizeMb: 2, allowedTypes: ['png'] }, requireApproval: false })));
-    expect(s.display).toBe('Stars on, optional · 10 per page · Verified badge on');
-    expect(s.photos).toBe('Up to 1 photo · 2 MB · PNG');
-    expect(s.approval).toBe('New reviews show right away · Helpful votes on');
-    expect(summaries(normalize(settings({ photos: { enabled: false } }))).photos).toBe('Off');
   });
 });
 
 describe('who can review', () => {
   it('three radios with the saved one selected; one at a time', async () => {
     await renderScreen(settings({ whoCanReview: 'logged_in' }));
-    open('Who can review');
+    open('Writing a review');
     expect(screen.getAllByRole('radio')).toHaveLength(3);
     expect(screen.getByRole('radio', { name: 'Logged-in users' })).toBeChecked();
     fireEvent.click(screen.getByRole('radio', { name: 'Anyone' }));
@@ -132,7 +130,7 @@ describe('who can review', () => {
 describe('stars and display', () => {
   it('switches and the per-page dropdown', async () => {
     await renderScreen(settings({ verifiedBadge: false }));
-    open('Stars and display');
+    open('Look');
     expect(sw('Show verified owner badge')).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(sw('Show verified owner badge'));
     expect(sw('Show verified owner badge')).toHaveAttribute('aria-checked', 'true');
@@ -144,8 +142,9 @@ describe('stars and display', () => {
 
   it('star rating off disables and clears "required", and saves it off', async () => {
     await renderScreen();
-    open('Stars and display');
+    open('Look');
     fireEvent.click(sw('Enable star rating'));
+    open('Writing a review');
     expect(sw('Star rating required')).toBeDisabled();
     expect(sw('Star rating required')).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByText('Turn on star rating first.')).toBeInTheDocument();
@@ -159,7 +158,7 @@ describe('stars and display', () => {
 describe('photos', () => {
   it('sub-options stay visible but disabled when photos are off', async () => {
     await renderScreen(settings({ photos: { enabled: false, maxPhotos: 3, maxFileSizeMb: 5, allowedTypes: ['jpeg'] } }));
-    open('Photos');
+    open('Writing a review');
     expect(screen.getByRole('combobox', { name: 'Max photos per review' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: 'GIF files' })).toBeDisabled();
     fireEvent.click(sw('Allow photos in reviews'));
@@ -169,7 +168,7 @@ describe('photos', () => {
 
   it('values can be changed; four file types', async () => {
     await renderScreen();
-    open('Photos');
+    open('Writing a review');
     for (const label of ['JPEG files', 'PNG files', 'GIF files', 'WEBP files']) expect(screen.getByRole('checkbox', { name: label })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: 'GIF files' }));
     expect(screen.getByRole('checkbox', { name: 'GIF files' })).toBeChecked();
@@ -179,9 +178,9 @@ describe('photos', () => {
 
   it('a file-type error opens Photos and points at the types', async () => {
     await renderScreen(settings({ photos: { enabled: true, maxPhotos: 3, maxFileSizeMb: 5, allowedTypes: ['jpeg'] } }));
-    open('Photos');
+    open('Writing a review');
     fireEvent.click(screen.getByRole('checkbox', { name: 'JPEG files' }));
-    open('Photos'); // close it
+    open('Reviews');
     apiSend.mockRejectedValue(Object.assign(new Error('Choose at least one allowed file type'), { field: 'photos.allowedTypes' }));
     save();
     expect(await screen.findByText('Choose at least one file type.')).toBeInTheDocument();
@@ -191,17 +190,17 @@ describe('photos', () => {
 describe('approval', () => {
   it('"Approve reviews first" follows the saved value; older data means on', async () => {
     await renderScreen(settings({ requireApproval: false }));
-    open('Approval and helpful votes');
+    open('Writing a review');
     expect(sw('Approve reviews first')).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(sw('Approve reviews first'));
-    expect(within(screen.getByRole('complementary', { name: 'Preview' })).getByText('New reviews wait for your approval.')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Preview' })).getByText('The store checks every review before it is published.')).toBeInTheDocument();
   });
 
   it('older response without the field = approval on', async () => {
     const old = settings();
     delete old.requireApproval;
     await renderScreen(old);
-    open('Approval and helpful votes');
+    open('Writing a review');
     expect(sw('Approve reviews first')).toHaveAttribute('aria-checked', 'true');
   });
 });
@@ -210,16 +209,16 @@ describe('saving', () => {
   it('the unsaved bar shows only after a change', async () => {
     await renderScreen();
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).not.toBeInTheDocument();
-    open('Approval and helpful votes');
+    open('Look');
     fireEvent.click(sw('Helpful vote'));
     expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeInTheDocument();
   });
 
   it('sends the whole settings object with PUT, then shows Saved', async () => {
     await renderScreen();
-    open('Who can review');
+    open('Writing a review');
     fireEvent.click(screen.getByRole('radio', { name: 'Anyone' }));
-    open('Approval and helpful votes');
+    open('Look');
     fireEvent.click(sw('Helpful vote'));
     apiSend.mockResolvedValue({ settings: settings({ whoCanReview: 'anyone', helpfulVotes: false }) });
     save();
@@ -228,13 +227,13 @@ describe('saving', () => {
     expect(url).toBe(`/api/reviews/${SHOP}/settings`);
     expect(method).toBe('PUT');
     expect(body.settings).toMatchObject({ whoCanReview: 'anyone', helpfulVotes: false, starRating: true, reviewsPerPage: 10 });
-    expect(await screen.findByText('✓ Saved')).toBeInTheDocument();
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Unsaved changes' })).not.toBeInTheDocument();
   });
 
   it('shows the server message when saving fails and keeps the changes', async () => {
     await renderScreen();
-    open('Approval and helpful votes');
+    open('Look');
     fireEvent.click(sw('Helpful vote'));
     apiSend.mockRejectedValue(Object.assign(new Error('Reviews per page must be a whole number from 1 to 50'), { field: 'reviewsPerPage' }));
     save();
@@ -244,7 +243,7 @@ describe('saving', () => {
 
   it('Discard puts everything back', async () => {
     await renderScreen();
-    open('Who can review');
+    open('Writing a review');
     fireEvent.click(screen.getByRole('radio', { name: 'Anyone' }));
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(screen.getByRole('radio', { name: 'Verified buyers only' })).toBeChecked();
@@ -253,45 +252,55 @@ describe('saving', () => {
 });
 
 describe('preview', () => {
-  const preview = () => screen.getByRole('complementary', { name: 'Preview' });
+  const preview = () => within(screen.getByRole('region', { name: 'Preview' }));
 
-  it('sticks to the top on wide screens, normal flow on narrow ones', async () => {
+  it('the reviews follow the settings', async () => {
     await renderScreen();
-    expect(preview().parentElement.className).toBe('rv-sticky');
-    expect(preview().parentElement.parentElement.className).toBe('rv-side');
-  });
-
-  it('narrow screen: no sticky wrapper', async () => {
-    window.innerWidth = 600;
-    await renderScreen();
-    expect(preview().parentElement.className).not.toBe('rv-sticky');
-  });
-
-  it('follows the settings', async () => {
-    await renderScreen();
-    expect(within(preview()).getByText('✓ Verified owner')).toBeInTheDocument();
-    expect(within(preview()).getByLabelText('3 photos')).toBeInTheDocument();
-    expect(within(preview()).getByText('Shows 10 reviews per page.')).toBeInTheDocument();
-    open('Stars and display');
+    expect(preview().getAllByText('Verified buyer')).toHaveLength(2);
+    expect(preview().getByLabelText('3 photos')).toBeInTheDocument();
+    expect(preview().getAllByText(/Was this helpful/)).toHaveLength(2);
+    open('Look');
     fireEvent.click(sw('Show verified owner badge'));
     fireEvent.click(sw('Enable star rating'));
-    expect(within(preview()).queryByText('✓ Verified owner')).not.toBeInTheDocument();
-    expect(within(preview()).getByText('Star ratings are off.')).toBeInTheDocument();
-    open('Who can review');
-    fireEvent.click(screen.getByRole('radio', { name: 'Anyone' }));
-    expect(within(preview()).getByText('Every visitor can write a review, no account or purchase needed.')).toBeInTheDocument();
+    fireEvent.click(sw('Helpful vote'));
+    expect(preview().queryByText('Verified buyer')).toBeNull();
+    expect(preview().queryByLabelText(/out of 5 stars/)).toBeNull();
+    expect(preview().queryByText(/Was this helpful/)).toBeNull();
+  });
+
+  it('the form follows the settings', async () => {
+    await renderScreen();
+    open('Writing a review');
+    expect(preview().getByText('The email from your order')).toBeInTheDocument();
+    expect(preview().getByText('Up to 3, 5 MB each')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Logged-in users' }));
+    fireEvent.click(sw('Approve reviews first'));
+    fireEvent.click(sw('Star rating required'));
+    fireEvent.click(sw('Allow photos in reviews'));
+    expect(preview().getByText('Never shown')).toBeInTheDocument();
+    expect(preview().getByText('Your review is published right away.')).toBeInTheDocument();
+    expect(preview().getByText('Optional')).toBeInTheDocument();
+    expect(preview().queryByText('Add photos')).toBeNull();
+    show('Reviews');
+    expect(preview().getByText('Log in to write a review')).toBeInTheDocument();
   });
 });
 
 describe('On/Off switch (phase 153)', () => {
-  it('starts on; off says reviews are kept, and is saved with the settings', async () => {
+  it('starts on; off is saved at once and says reviews are kept', async () => {
     await renderScreen();
-    expect(sw('Turn on Product reviews')).toHaveAttribute('aria-checked', 'true');
-    fireEvent.click(sw('Turn on Product reviews'));
-    expect(screen.getByText(/Reviews are off/)).toBeInTheDocument();
+    expect(sw('Turn on Reviews')).toHaveAttribute('aria-checked', 'true');
     apiSend.mockResolvedValue({ settings: settings({ enabled: false }) });
-    save();
-    await waitFor(() => expect(apiSend).toHaveBeenCalled());
+    fireEvent.click(sw('Turn on Reviews'));
+    expect(await screen.findByText(/Reviews are off/)).toBeInTheDocument();
     expect(apiSend.mock.calls[0][2].settings.enabled).toBe(false);
+  });
+
+  it('a switch that could not be saved stays as it was and says why', async () => {
+    await renderScreen();
+    apiSend.mockRejectedValue(new Error('Could not save. Please try again.'));
+    fireEvent.click(sw('Turn on Reviews'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save. Please try again.');
+    expect(sw('Turn on Reviews')).toHaveAttribute('aria-checked', 'true');
   });
 });

@@ -86,10 +86,9 @@ describe('Discounts popup editor shows it', () => {
     });
     window.history.replaceState(null, '', '/admin/discounts?shop=' + SHOP);
     render(<Discounts shop={SHOP} />);
-    const rows = await screen.findByRole('region', { name: 'Your discounts' });
-    fireEvent.click(within(rows).getByRole('button', { name: 'Popup offer' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Popup offer' }));
     const sw = await screen.findByRole('switch', { name: 'Collect WhatsApp number in the popup' });
-    return sw.parentElement;
+    return sw.closest('li');
   }
 
   beforeEach(() => jest.clearAllMocks());

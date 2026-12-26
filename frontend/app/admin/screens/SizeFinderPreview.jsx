@@ -4,6 +4,7 @@ import InlineStyle from '../../components/InlineStyle';
 import { useEffect, useState } from 'react';
 import { apiSend } from '../../../lib/api';
 import { useStoreProduct, formatMoney } from '../../../lib/storeProduct';
+import { Places } from '../look';
 
 const CM_PER_IN = 2.54;
 const KG_PER_LB = 0.45359237;
@@ -810,17 +811,19 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
   );
 
   return (
-    <section className="sfp" style={{ '--sfp-accent': accent, '--sfp-tint': `${accent}14` }} aria-label="Live preview">
+    <section className={`sfp${simple ? ' is-side' : ''}`} style={{ '--sfp-accent': accent, '--sfp-tint': `${accent}14` }} aria-label="Live preview">
       <InlineStyle css={CSS} />
+      {/* On the page's dark side: only the switches, then the drawing. */}
+      {simple ? (
+        <div className="sfp-ctl"><Places label="Preview size" value={device} list={[['desktop', 'Desktop'], ['mobile', 'Phone']]} onChange={setDevice} /></div>
+      ) : (
       <div className="sfp-top">
         <div>
-          <p className="sfp-label">{simple ? 'What shoppers see' : 'Live preview'}</p>
+          <p className="sfp-label">Live preview</p>
           <p className="sfp-muted">
             {highlight && highlight.label ? <span className="sfp-editing" data-testid="preview-editing"><i aria-hidden="true" />Editing: {highlight.label}</span> : null}
-            {highlight && highlight.label && !(simple && !subject) ? ' · ' : null}
+            {highlight && highlight.label ? ' · ' : null}
             {subject ? <span data-testid="preview-subject">Showing the size preview for {subject}</span>
-              // Simple mode: one short line either way, so the preview never moves when a field is picked.
-              : simple ? (highlight && highlight.label ? null : 'Updates as you edit. Your store changes after you save.')
               : show === 'card' ? 'Showing the button you are editing' : show === 'advisor' ? 'Showing the size preview you are editing' : 'View only · updates as you edit, before you save'}
             {show !== 'both' && onShowBoth && (
               <> · <button type="button" className="sfp-both" onClick={onShowBoth}>Show both</button></>
@@ -833,7 +836,7 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
           ))}
         </div>
       </div>
-      {toolbar}
+      )}
       <div className={`sfp-stage${device === 'mobile' ? ' is-mobile' : ''}`}>
         {show !== 'advisor' && (
         <div className="sfp-block">
@@ -884,6 +887,7 @@ export default function SizeFinderPreview({ shop, settings, gender: editorGender
         </div>
         )}
       </div>
+      {simple && toolbar ? <div className="sfp-ctl is-end">{toolbar}</div> : toolbar}
       {!simple && !isMeasure && genders.length > 0 && (
         <div className="sfp-shopper">
           <span className="sfp-shopperlabel">Sample shopper</span>
@@ -916,6 +920,9 @@ const CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap');
 .sfp{font-family:Inter,-apple-system,BlinkMacSystemFont,'San Francisco','Segoe UI',Roboto,'Helvetica Neue',sans-serif;-webkit-font-smoothing:antialiased;background:#fff;border-radius:12px;padding:16px;color:#111;box-shadow:0 1px 0 0 rgba(26,26,26,.07),inset 0 -1px 0 0 rgba(0,0,0,.08),inset 1px 0 0 0 rgba(0,0,0,.04),inset -1px 0 0 0 rgba(0,0,0,.04)}
 .sfp *{box-sizing:border-box}
+.sfp.is-side{padding:0;background:none;box-shadow:none;border-radius:0}.sfp.is-side .sfp-block{padding:0;background:none;border-radius:0}.sfp.is-side .sfp-device{box-shadow:0 24px 60px rgba(0,0,0,.4)}
+.sfp-ctl{display:flex;justify-content:center;margin:0 0 16px}.sfp-ctl.is-end{margin:18px 0 0}
+.sfp.is-side .sfp-qsteps{background:rgba(255,255,255,.12);border-radius:99px}.sfp.is-side .sfp-qsteps button{border-radius:99px;color:#fff}.sfp.is-side .sfp-qsteps button[aria-pressed="true"]{background:#fff;color:#0B0B12;box-shadow:none}
 .sfp p{margin:0}
 .sfp button{font-family:inherit}
 .sfp-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}

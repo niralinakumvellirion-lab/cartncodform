@@ -2,6 +2,7 @@
 
 import InlineStyle from '../../components/InlineStyle';
 import React from 'react';
+import { SAMPLE_PRODUCT } from './StickyCartPreview';
 
 /** Falling item per choice — same emoji as the storefront game (ccf-game.js). */
 export const ITEMS = [
@@ -146,9 +147,10 @@ function rgba(hex, a) {
 
 /**
  * "What shoppers see": the strip on the product page, the game's start card, or the prize card.
- * Props: settings, mode ('strip' | 'game' | 'prize'), toolbar (mode chips), shopName.
+ * Props: settings, mode ('strip' | 'game' | 'prize'), toolbar (the states under it), shopName, money (the store's
+ * currency) and product (one of the store's own, else the sample).
  */
-export default function PlayWinPreview({ settings, mode = 'strip', toolbar = null, shopName = 'Your store' }) {
+export default function PlayWinPreview({ settings, mode = 'strip', toolbar = null, shopName = 'Your store', money = null, product = null }) {
   const s = settings || {};
   const accent = /^#[0-9A-Fa-f]{6}$/.test(s.accentColor || '') ? s.accentColor : '#F5C518';
   const ink = inkOn(accent);
@@ -171,16 +173,13 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
   return (
     <section className="pwp" aria-label="Preview">
       <InlineStyle css={CSS} />
-      <div className="pwp-head">
-        <span className="pwp-title">What shoppers see</span>
-        {toolbar}
-      </div>
-      <div className="pwp-device">
+      <div className="lo-win pwp-device">
         {mode === 'strip' && (
           <div className="pwp-page">
-            <div className="pwp-img" aria-hidden="true" />
-            <p className="pwp-name">Your product</p>
-            <p className="pwp-price">₹999</p>
+            <p className="pwp-shop">{shopName}</p>
+            <img className="pwp-img" src={product ? `${product.image}${product.image.indexOf('?') === -1 ? '?' : '&'}width=700` : SAMPLE_PRODUCT.image} alt="" />
+            <p className="pwp-name">{product ? product.title : 'Cotton Kurta'}</p>
+            <p className="pwp-price">{money ? money((product && product.price) || 999) : '₹999'}</p>
             {strip}
             <div className="pwp-cart" aria-hidden="true">Add to cart</div>
           </div>
@@ -270,19 +269,19 @@ export default function PlayWinPreview({ settings, mode = 'strip', toolbar = nul
           </div>
         )}
       </div>
-      <p className="pwp-foot">{mode === 'game' ? 'This is the real game — play it here. It is a preview: no real codes are made and nothing is saved.' : luck ? (s.game === 'scratch' ? 'A preview. Shoppers scratch the foil with a finger or the mouse (or tap Reveal). They enter an email and tick a consent box before they see the code.' : s.game === 'gift' ? 'A preview. Shoppers pick one of three gift boxes; every box has a prize. They enter an email and tick a consent box before they see the code.' : s.game === 'lantern' ? 'A preview. Five lanterns float up into a night sky; shoppers tap one and it bursts into their prize. Every lantern wins. They enter an email and tick a consent box, then the discount goes into their cart.' : 'A preview. The photo of the product the shopper is viewing sits in the middle of the wheel. Shoppers enter an email and tick a consent box before they see the code.') : isPop(s.game) ? 'A preview. Shoppers shoot balls to pop 3 or more of a colour; the balls holding your product are picked. More products, bigger discount. After an email and a consent tick, the code goes into their cart by itself.' : isTruck(s.game) ? 'A preview. Shoppers steer the truck with the product past cars and bikes. The further they drive, the bigger the discount: first stop, half way, then the warehouse. After an email and a consent tick, the code goes into their cart by itself.' : isFly(s.game) ? 'A preview. Shoppers tap to fly the bag through the gaps; the more gaps, the bigger the discount. After an email and a consent tick, the code goes into their cart by itself.' : 'A preview. In the game, the photo of the product the shopper is viewing falls from the top. Shoppers enter an email and tick a consent box before they see the code.'}</p>
+      {mode === 'game' ? <p className="pwp-foot">This is the real game. Play it here: no real codes are made.</p> : null}
+      {toolbar}
     </section>
   );
 }
 
 const CSS = `
-.pwp{background:#fff;border-radius:12px;padding:16px;box-shadow:0 1px 0 0 rgba(26,26,26,.07),inset 0 -1px 0 0 rgba(0,0,0,.08),inset 1px 0 0 0 rgba(0,0,0,.04),inset -1px 0 0 0 rgba(0,0,0,.04)}
-.pwp-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-.pwp-title{font-size:14px;font-weight:650;color:#303030}
-.pwp-device{max-width:380px;margin:0 auto;border:1px solid #E3E3E3;border-radius:16px;overflow:hidden;background:#fff}
-.pwp-page{padding:16px;font-family:inherit;color:#111}
-.pwp-img{height:150px;border-radius:10px;background:linear-gradient(135deg,#F1F1F1,#E3E3E3)}
-.pwp-name{margin:12px 0 2px;font-size:16px;font-weight:650}
+.pwp{display:contents}
+.pwp .pwp-device{max-width:360px;font-family:Inter,sans-serif}
+.pwp-page{padding:0 16px 16px;color:#111}
+.pwp-shop{height:40px;margin:0 -16px 14px!important;border-bottom:1px solid #EFEFEF;text-align:center;font-weight:650;font-size:14px;line-height:40px}
+.pwp-img{display:block;width:100%;height:250px;border-radius:10px;object-fit:cover;object-position:50% 30%;background:#EFEBE4}
+.pwp-name{margin:12px 0 2px!important;font-size:16px;font-weight:650}
 .pwp-price{margin:0;font-size:15px}
 .pwp-strip{display:flex;align-items:center;gap:10px;margin:12px 0;padding:10px 12px;border:1px solid;border-radius:12px}
 .pwp-ico{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
@@ -311,7 +310,7 @@ const CSS = `
 .pwp-win small{display:block;font-size:11.5px}
 .pwp-win b{display:block;font-size:21px;font-weight:900;text-transform:uppercase}
 .pwp-basket{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);width:66px;height:34px;border:3px solid #111;border-radius:4px 4px 10px 10px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800}
-.pwp-foot{font-size:12px;color:#616161;margin:10px 0 0;text-align:center}
+.pwp-foot{font-size:13.5px;color:rgba(255,255,255,.7);text-align:center}
 .pwp-scratch{position:relative;width:240px;height:130px;border:3px solid #111;border-radius:14px;overflow:hidden;box-shadow:5px 5px 0 #111;background:#fff}
 .pwp-scratchprize{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .pwp-scratchprize small{font-size:12px}

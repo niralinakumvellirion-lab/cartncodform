@@ -51,30 +51,25 @@ export function previewProduct(real) {
 // The bar sits inside the sample page here, not fixed to the admin window.
 const FRAME_CSS =
   '.ccfsa-frame .ccfsa{position:absolute}' +
-  '.ccfsa-frame{position:relative;overflow:hidden;background:#fff;border:1px solid #E3E3E3;border-radius:12px}' +
-  '.ccfsa-sk{background:#EEF0F2;border-radius:6px}';
+  '.ccfsa-frame{position:relative;overflow:hidden;background:#fff;color:#111;border-radius:18px;font:400 15px/1.4 system-ui,sans-serif}' +
+  '.ccfsa-pg{display:grid;gap:14px;padding:0 16px}.ccfsa-pg>b{margin:0 -16px;padding:13px 16px;border-bottom:1px solid #EFEFEF;text-align:center;font-weight:600}' +
+  '.ccfsa-pg img{width:100%;height:300px;object-fit:cover;border-radius:10px;background:#F3F1ED}' +
+  '.ccfsa-pg h3{font-size:18px;font-weight:600}.ccfsa-pg p{margin:2px 0 14px}.ccfsa-pg i{display:block;height:10px;margin-top:9px;border-radius:5px;background:#EEF0F2}' +
+  '.is-desktop>.ccfsa-pg{grid-template-columns:400px 1fr;gap:26px 40px;padding:0 36px}.is-desktop>.ccfsa-pg>b{grid-column:1/-1;margin:0 -36px;font-size:20px}.is-desktop>.ccfsa-pg img{height:430px}.is-desktop>.ccfsa-pg h3{font-size:30px}.is-desktop>.ccfsa-pg p{font-size:22px}.is-desktop>.ccfsa-pg i{height:14px;margin-top:14px}';
 
 const DESKTOP_W = 960;
 
-function PageSkeleton({ mobile }) {
-  const pad = mobile ? 14 : 28;
-  return (
-    <div aria-hidden="true" style={{ padding: pad, display: 'flex', gap: pad, flexDirection: mobile ? 'column' : 'row' }}>
-      <div className="ccfsa-sk" style={{ width: mobile ? '100%' : 300, height: mobile ? 220 : 280, flexShrink: 0 }} />
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div className="ccfsa-sk" style={{ height: 18, width: '70%' }} />
-        <div className="ccfsa-sk" style={{ height: 14, width: '35%' }} />
-        <div className="ccfsa-sk" style={{ height: 34, width: '60%', marginTop: 8 }} />
-        <div className="ccfsa-sk" style={{ height: 10, width: '90%', marginTop: 8 }} />
-        <div className="ccfsa-sk" style={{ height: 10, width: '82%' }} />
-        <div className="ccfsa-sk" style={{ height: 10, width: '76%' }} />
-      </div>
-    </div>
-  );
-}
+/** The product page behind the bar, its own Add to cart already scrolled away. */
+const StorePage = ({ name, title, price, image }) => (
+  <div className="ccfsa-pg" aria-hidden="true">
+    <b>{name}</b>
+    <img src={image} alt="" />
+    <div><h3>{title}</h3><p>{price}</p><i style={{ width: '94%' }} /><i style={{ width: '86%' }} /><i style={{ width: '60%' }} /></div>
+  </div>
+);
 
 /** device: 'desktop' | 'mobile'. soldOut shows the sold-out state. */
-export default function StickyCartPreview({ settings, themeColor = '', device = 'mobile', soldOut = false, product: real = null }) {
+export default function StickyCartPreview({ settings, themeColor = '', device = 'mobile', soldOut = false, product: real = null, shopName = 'Your store' }) {
   const boxRef = useRef(null);
   const [boxW, setBoxW] = useState(360);
   useEffect(() => {
@@ -95,15 +90,15 @@ export default function StickyCartPreview({ settings, themeColor = '', device = 
   const bar = CORE.html(settings, product, { mobile, on: true });
 
   const frameW = mobile ? 375 : DESKTOP_W;
-  const frameH = mobile ? 560 : 420;
+  const frameH = mobile ? 560 : 640;
   const scale = Math.min(1, boxW / frameW);
 
   return (
-    <div ref={boxRef} data-testid="sticky-preview" data-device={device}>
+    <div ref={boxRef} style={{ alignSelf: 'stretch' }} data-testid="sticky-preview" data-device={device}>
       <InlineStyle css={FRAME_CSS + css} />
       <div style={{ width: frameW * scale, height: frameH * scale, margin: '0 auto' }}>
-        <div className="ccfsa-frame" style={{ width: frameW, height: frameH, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-          <PageSkeleton mobile={mobile} />
+        <div className={`ccfsa-frame is-${mobile ? 'phone' : 'desktop'}`} style={{ width: frameW, height: frameH, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
+          <StorePage name={shopName} title={base.title} price={base.price} image={real ? base.image.replace(/width=160$/, 'width=800') : base.image} />
           {/* Markup from the shared core (escaped there), same as on the store. */}
           <div dangerouslySetInnerHTML={{ __html: bar }} />
         </div>

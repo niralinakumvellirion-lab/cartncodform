@@ -37,14 +37,14 @@ async function open({ available, whatsapp }) {
 
 beforeEach(() => jest.clearAllMocks());
 
-test('no WhatsApp on the store and nothing to show: Push and Email only', async () => {
+test('no WhatsApp on the store and nothing to show: notifications and emails only', async () => {
   await open({ available: false });
-  expect(labels()).toEqual(['Push', 'Email']);
+  expect(labels()).toEqual(['Notifications', 'Emails']);
 });
 
 test('WhatsApp is on for the store: three cards', async () => {
   await open({ available: true });
-  await waitFor(() => expect(labels()).toEqual(['Push', 'Email', 'WhatsApp · you send']));
+  await waitFor(() => expect(labels()).toEqual(['Notifications', 'Emails', 'WhatsApp · you send']));
 });
 
 test('not on, but shoppers left WhatsApp numbers or messages went out: the card stays', async () => {

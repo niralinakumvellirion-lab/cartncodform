@@ -1,98 +1,13 @@
 'use client';
 
 import InlineStyle from '../../components/InlineStyle';
-import { useState, useEffect, useRef, useMemo, useId } from 'react';
-import { Banner, Button } from '@shopify/polaris';
+import { useState, useEffect, useRef, useId } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
-import PopupBehaviourCard from './PopupBehaviourCard';
-import { POPUP_STYLES, STYLE_ORDER, getStyle, getStyleFieldValue, resolveStyleId, MOBILE_ONLY_STYLE_IDS, resolveColorSource, raysLook, RAYS_KEYS, withDesktopRays, offerFieldGroup } from '../lib/popupStyles';
-
-const DS = {
-  page: {
-    maxWidth: 960,
-    margin: '0 auto',
-    padding: '24px 20px',
-    fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-  },
-  card: {
-    background: '#ffffff',
-    border: '1px solid #e5e7eb',
-    borderRadius: 14,
-    padding: '20px 24px',
-    boxShadow: '0 1px 4px rgba(0,0,0,0.06)',
-    marginBottom: 16,
-  },
-  cardFlat: {
-    background: '#ffffff',
-    border: '1px solid #f0f0f0',
-    borderRadius: 14,
-    padding: '20px 24px',
-    marginBottom: 16,
-  },
-  pageTitle: {
-    fontSize: 20,
-    fontWeight: 650,
-    color: '#303030',
-    margin: 0,
-    letterSpacing: '-0.3px',
-  },
-  pageSubtitle: {
-    fontSize: 13,
-    color: '#616161',
-    margin: '4px 0 0',
-    fontWeight: 400,
-  },
-  sectionLabel: {
-    fontSize: 11,
-    fontWeight: 700,
-    color: '#9ca3af',
-    textTransform: 'uppercase',
-    letterSpacing: '0.06em',
-    marginBottom: 10,
-  },
-  primary: '#303030',
-  primaryLight: '#F1F1F1',
-  success: '#16a34a',
-  successLight: '#dcfce7',
-  warning: '#d97706',
-  warningLight: '#fef3c7',
-  danger: '#dc2626',
-  dangerLight: '#fee2e2',
-  gray50: '#f9fafb',
-  gray100: '#f3f4f6',
-  gray200: '#e5e7eb',
-  gray400: '#9ca3af',
-  gray600: '#4b5563',
-  gray900: '#111827',
-  btnPrimary: {
-    background: '#303030',
-    color: '#fff',
-    border: 'none',
-    borderRadius: 9,
-    padding: '10px 20px',
-    fontSize: 13,
-    fontWeight: 700,
-    cursor: 'pointer',
-  },
-  btnSecondary: {
-    background: '#f3f4f6',
-    color: '#374151',
-    border: '1px solid #e5e7eb',
-    borderRadius: 9,
-    padding: '8px 16px',
-    fontSize: 13,
-    fontWeight: 600,
-    cursor: 'pointer',
-  },
-};
-
-const TONES = ['friendly', 'direct', 'playful'];
-const LANGS = [
-  { value: 'en', label: 'English' },
-  { value: 'hinglish', label: 'Hinglish' },
-  { value: 'hi', label: 'Hindi' },
-  { value: 'gu', label: 'Gujarati' },
-];
+import { Button, Empty, Field, Foot, Icon as LookIcon, Loading, Note, Option, Page, Places, Section, Side, Switch } from '../look';
+import { ColorRow, FIELD_CSS, FocusRow, ImageRow, PictureRow, PillsRow, RadiusRow, SelectRow, SwitchRow, TextRow } from '../settings/fields';
+import { ChannelsTab, GENERAL_CSS, MessageSide, OftenTab, SETTINGS_TABS, VoiceTab } from '../settings/general';
+import BehaviourTab, { BEHAVIOUR_CSS, VisitSide, useBehaviour } from './PopupBehaviourCard';
+import { POPUP_STYLES, getStyle, getStyleFieldValue, resolveStyleId, MOBILE_ONLY_STYLE_IDS, resolveColorSource, raysLook, RAYS_KEYS, withDesktopRays, offerFieldGroup } from '../lib/popupStyles';
 
 // Mirrors ccf-push.js's ccfAllowButtonStyle(accentColor, ctaStyle) exactly
 // (same radius/fill/shadow rules, same fallback-to-'rounded' for an
@@ -203,22 +118,6 @@ function Icon({ name, size = 16, color, style }) {
       <svg {...common}>
         <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
         <path d="M3 6h18" /><path d="M16 10a4 4 0 0 1-8 0" />
-      </svg>
-    );
-  }
-  // image-section-redesign: pencil ("change image") and trash ("remove
-  // image") — replacing the old text-only "Change"/"Remove" links on the
-  // Image row.
-  if (name === 'pencil') {
-    return <svg {...common}><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></svg>;
-  }
-  if (name === 'trash') {
-    return (
-      <svg {...common}>
-        <path d="M3 6h18" />
-        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-        <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-        <line x1="10" y1="11" x2="10" y2="17" /><line x1="14" y1="11" x2="14" y2="17" />
       </svg>
     );
   }
@@ -429,470 +328,18 @@ function UnlockedView({ styleId, percentage, expiryDays, code, codeChipEmphasis,
 function DismissedNote({ device, reason = 'dismissed' }) {
   return (
     <div style={{ padding: device === 'mobile' ? '32px 16px' : '40px 16px', textAlign: 'center',
-                  color: '#9ca3af', fontSize: 13, border: '1px dashed #e5e7eb', borderRadius: 12 }}>
+                  color: '#57534E', background: '#fff', fontSize: 14, borderRadius: 12, boxShadow: '0 0 0 1px rgba(28,25,23,.09)' }}>
       {reason === 'closed'
-        ? 'Subscribed — popup closed (no discount configured).'
-        : 'Popup dismissed.'}
-    </div>
-  );
-}
-
-// --- Compact popup-customizer rows ---------------------------------------
-// One shared visual shell (label | control | ...) for every setting row in
-// the redesigned popup editor. ~36px tall so many fit without scrolling.
-const rowShell = {
-  display: 'flex', alignItems: 'center', gap: 10, minHeight: 36, padding: '2px 0',
-};
-const rowLabelStyle = { width: 108, flexShrink: 0, fontSize: 12, color: '#6b7280' };
-const rowFocusInputStyle = {
-  flex: 1, padding: '5px 8px', fontSize: 13, border: '1px solid #E3E3E3',
-  borderRadius: 6, outline: 'none', color: '#111827', minWidth: 0,
-};
-
-function SectionHeading({ children }) {
-  return (
-    <div style={{ fontSize: 11, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase',
-                  letterSpacing: '0.06em', margin: '16px 0 4px' }}>
-      {children}
-    </div>
-  );
-}
-
-// Pencil-reveals-input pattern — only free-text fields use this (Headline,
-// Subtext, Brand name, Allow/Deny button text). Enter/blur commits, Escape
-// restores the value the row had when editing started.
-function TextEditRow({ fieldKey, label, value, placeholder, onCommit, maxLength, editingField, onStartEdit, onStopEdit, editable = true, staticText }) {
-  const editing = editable && editingField === fieldKey;
-  const [draft, setDraft] = useState(value || '');
-  useEffect(() => { if (editing) setDraft(value || ''); }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const commit = () => { onCommit(draft); onStopEdit(); };
-  const cancel = () => onStopEdit();
-
-  // image-url-display-fix: a base64 data: URI is meaningless as editable
-  // text — show a plain, non-interactive label instead and skip the
-  // pencil. The stored value itself is untouched; this only changes what
-  // renders when not in edit mode.
-  if (!editable) {
-    return (
-      <div style={rowShell}>
-        <div style={rowLabelStyle}>{label}</div>
-        <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: '#9ca3af', padding: '5px 2px',
-          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {staticText ?? (value || placeholder || '—')}
-        </div>
-      </div>
-    );
-  }
-
-  if (editing) {
-    return (
-      <div style={rowShell}>
-        <div style={rowLabelStyle}>{label}</div>
-        <input
-          autoFocus
-          value={draft}
-          maxLength={maxLength}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') { e.preventDefault(); commit(); }
-            else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
-          }}
-          className="ccf-style-focus"
-          style={rowFocusInputStyle}
-        />
-      </div>
-    );
-  }
-  // pencil-removed: the value button is now the only click target — the
-  // pencil was redundant with it. Hover feedback (row tint + blue value
-  // text) replaces the icon as the "this is editable" signal; done via a
-  // CSS class (ccf-text-row) since inline styles can't express :hover.
-  return (
-    <div style={rowShell} className="ccf-text-row">
-      <div style={rowLabelStyle}>{label}</div>
-      <button
-        type="button"
-        onClick={() => onStartEdit(fieldKey)}
-        aria-label={`Edit ${label}`}
-        className="ccf-style-focus ccf-text-row-value"
-        style={{ flex: 1, minWidth: 0, textAlign: 'left', background: 'none', border: 'none',
-          padding: '5px 2px', fontSize: 13, color: value ? '#111827' : '#9ca3af', cursor: 'pointer',
-          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-      >
-        {value || placeholder || '—'}
-      </button>
-    </div>
-  );
-}
-
-function ColorRow({ label, value, defaultValue, onChange }) {
-  const v = value || defaultValue;
-  return (
-    <div style={rowShell}>
-      <div style={rowLabelStyle}>{label}</div>
-      <input
-        type="color"
-        value={v}
-        onChange={(e) => onChange(e.target.value)}
-        aria-label={`${label} colour`}
-        style={{ width: 26, height: 26, padding: 0, border: '1px solid #e5e7eb', borderRadius: '50%',
-          cursor: 'pointer', overflow: 'hidden' }}
-      />
-      <span style={{ fontSize: 12, color: '#6b7280', fontFamily: 'monospace' }}>{v}</span>
-    </div>
-  );
-}
-
-// UTC offset of `tz` right now, e.g. "UTC+05:30" — lets a merchant sanity
-// check a zone against their own clock. Falls back to '' for a bad zone
-// string (the <select> itself only ever offers real Intl-recognised zones,
-// so this really only matters for a stale/invalid saved value).
-function tzOffsetLabel(tz) {
-  try {
-    const part = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' })
-      .formatToParts(new Date())
-      .find((p) => p.type === 'timeZoneName');
-    return (part?.value || '').replace('GMT', 'UTC');
-  } catch {
-    return '';
-  }
-}
-
-// Searchable IANA timezone combobox: a button showing the current zone +
-// offset; clicking it opens a panel (search input on top, filtered results
-// below, one control) right under the button. Intl.supportedValuesOf
-// ('timeZone') needs no new dependency; a browser without it (old Safari)
-// falls back to offering just the current value.
-function TimezoneCombobox({ value, onChange }) {
-  const [open, setOpen] = useState(false);
-  const [filter, setFilter] = useState('');
-  const [activeIndex, setActiveIndex] = useState(0);
-  const containerRef = useRef(null);
-  const inputRef = useRef(null);
-  const listRef = useRef(null);
-  const idBase = useId();
-  const listboxId = `${idBase}-listbox`;
-
-  const zones = useMemo(() => {
-    try {
-      const list = Intl.supportedValuesOf('timeZone');
-      // Some ICU builds omit an alias the app itself defaults to/stores
-      // (e.g. this browser's list has 'Asia/Calcutta' but not the identical
-      // 'Asia/Kolkata') — without this, the merchant's own saved zone could
-      // be unfindable in its own picker: never highlighted, never scrolled
-      // into view on open, and indistinguishable from "no zone selected".
-      return value && !list.includes(value) ? [value, ...list] : list;
-    } catch {
-      return value ? [value] : [];
-    }
-  }, [value]);
-  const filtered = useMemo(() => {
-    const f = filter.trim().toLowerCase();
-    return f ? zones.filter((z) => z.toLowerCase().includes(f)) : zones;
-  }, [zones, filter]);
-
-  function openPanel() {
-    setFilter('');
-    setActiveIndex(Math.max(zones.indexOf(value), 0));
-    setOpen(true);
-  }
-  function closePanel() {
-    setOpen(false);
-  }
-  function selectZone(z) {
-    onChange(z);
-    closePanel();
-  }
-
-  // Focus the search box the moment the panel opens.
-  useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
-
-  // Keep the highlighted row in view as the merchant arrows through it (also
-  // scrolls the current selection into view right on open).
-  useEffect(() => {
-    if (!open) return;
-    listRef.current?.querySelector(`[data-index="${activeIndex}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [open, activeIndex]);
-
-  // A new filter always re-highlights the top result.
-  useEffect(() => {
-    setActiveIndex(0);
-  }, [filter]);
-
-  // Click outside the button+panel closes without changing the selection.
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDocMouseDown = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) closePanel();
-    };
-    document.addEventListener('mousedown', onDocMouseDown);
-    return () => document.removeEventListener('mousedown', onDocMouseDown);
-  }, [open]);
-
-  function onInputKeyDown(e) {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setActiveIndex((i) => Math.min(i + 1, filtered.length - 1));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setActiveIndex((i) => Math.max(i - 1, 0));
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      if (filtered[activeIndex]) selectZone(filtered[activeIndex]);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      closePanel();
-    }
-  }
-
-  const activeOptionId = filtered[activeIndex] ? `${idBase}-opt-${activeIndex}` : undefined;
-
-  return (
-    <div ref={containerRef} style={{ position: 'relative', display: 'inline-block' }}>
-      <button
-        type="button"
-        onClick={() => (open ? closePanel() : openPanel())}
-        onKeyDown={(e) => {
-          if (!open && (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ')) {
-            e.preventDefault();
-            openPanel();
-          }
-        }}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        className="ccf-style-focus"
-        style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px',
-          borderRadius: 6, border: '1px solid #e5e7eb', background: '#fff', fontSize: 13,
-          color: '#374151', cursor: 'pointer', minWidth: 260, justifyContent: 'space-between' }}
-      >
-        <span>{value} ({tzOffsetLabel(value)})</span>
-        <span aria-hidden="true" style={{ color: '#9ca3af', fontSize: 10,
-          transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }}>▾</span>
-      </button>
-
-      {open && (
-        <div style={{ position: 'absolute', zIndex: 20, top: 'calc(100% + 4px)', left: 0, width: 300,
-          background: '#fff', border: '1px solid #e5e7eb', borderRadius: 8,
-          boxShadow: '0 8px 24px rgba(0,0,0,0.14)', padding: 6, boxSizing: 'border-box' }}>
-          <input
-            ref={inputRef}
-            type="text"
-            role="combobox"
-            aria-expanded={open}
-            aria-controls={listboxId}
-            aria-activedescendant={activeOptionId}
-            aria-autocomplete="list"
-            aria-label="Search timezones"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            onKeyDown={onInputKeyDown}
-            placeholder="Search timezones…"
-            style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid #e5e7eb',
-              fontSize: 13, boxSizing: 'border-box', marginBottom: 6 }}
-          />
-          <div
-            ref={listRef}
-            id={listboxId}
-            role="listbox"
-            aria-label="Timezones"
-            style={{ maxHeight: 240, overflowY: 'auto' }}
-          >
-            {filtered.length === 0 ? (
-              <div style={{ padding: '8px', fontSize: 12, color: '#9ca3af' }}>No matches</div>
-            ) : filtered.map((z, i) => {
-              const active = i === activeIndex;
-              const selected = z === value;
-              return (
-                <div
-                  key={z}
-                  id={`${idBase}-opt-${i}`}
-                  data-index={i}
-                  role="option"
-                  aria-selected={selected}
-                  onMouseEnter={() => setActiveIndex(i)}
-                  onClick={() => selectZone(z)}
-                  style={{ padding: '6px 8px', borderRadius: 6, fontSize: 13, cursor: 'pointer',
-                    background: active ? '#F1F1F1' : 'transparent',
-                    color: selected ? '#005BD3' : '#374151', fontWeight: selected ? 700 : 400 }}
-                >
-                  {z} ({tzOffsetLabel(z)})
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function SelectRow({ label, value, options, onChange }) {
-  return (
-    <div style={rowShell}>
-      <div style={rowLabelStyle}>{label}</div>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="ccf-style-focus"
-        style={{ flex: 1, padding: '5px 8px', fontSize: 12, border: '1px solid #e5e7eb',
-          borderRadius: 6, background: '#fff', color: '#374151', cursor: 'pointer', minWidth: 0 }}>
-        {options.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-      </select>
-    </div>
-  );
-}
-
-function PillsRow({ label, value, options, onChange }) {
-  return (
-    <div style={{ ...rowShell, alignItems: 'flex-start' }}>
-      <div style={{ ...rowLabelStyle, marginTop: 6 }}>{label}</div>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', flex: 1 }}>
-        {options.map((opt) => {
-          const active = value === opt.value;
-          return (
-            <button key={opt.value} type="button" onClick={() => onChange(opt.value)}
-              aria-pressed={active} className="ccf-style-focus"
-              style={{ padding: '4px 10px', fontSize: 11, fontWeight: active ? 700 : 500,
-                color: active ? '#fff' : '#374151', background: active ? '#303030' : '#f9fafb',
-                border: '1px solid', borderColor: active ? '#303030' : '#e5e7eb',
-                borderRadius: 999, cursor: 'pointer' }}>
-              {opt.label}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-// real-switch: same shape as the Discounts screen's own toggle (track
-// 36x20, knob 16, radius 10), blue when on / grey when off instead of
-// that screen's green — a real <button role="switch"> (Discounts' own
-// is a plain <div onClick>), so this one gets keyboard support for free
-// from native <button> Enter/Space activation, no extra handler needed.
-function ToggleRow({ label, checked, onChange }) {
-  return (
-    <div style={rowShell}>
-      <div style={rowLabelStyle}>{label}</div>
-      <div style={{ flex: 1, display: 'flex', justifyContent: 'flex-end' }}>
-        <button type="button" role="switch" aria-checked={checked} aria-label={label}
-          onClick={() => onChange(!checked)} className="ccf-style-focus"
-          style={{ width: 36, height: 20, borderRadius: 10, border: 'none', padding: 0,
-            background: checked ? '#29845A' : '#d1d5db', position: 'relative',
-            cursor: 'pointer', flexShrink: 0, transition: 'background 0.15s' }}>
-          <span aria-hidden="true" style={{ position: 'absolute', top: 2, left: checked ? 18 : 2,
-            width: 16, height: 16, borderRadius: '50%', background: '#fff',
-            transition: 'left 0.15s', boxShadow: '0 1px 3px rgba(0,0,0,0.25)' }} />
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function RadiusRow({ label, value, min = 0, max = 24, onChange }) {
-  return (
-    <div style={rowShell}>
-      <div style={rowLabelStyle}>{label}</div>
-      <input type="number" min={min} max={max} value={value}
-        onChange={(e) => onChange(Number(e.target.value))} className="ccf-style-focus"
-        style={{ width: 56, padding: '5px 8px', fontSize: 12, border: '1px solid #e5e7eb',
-          borderRadius: 6, color: '#374151' }} />
-      <span style={{ fontSize: 12, color: '#9ca3af' }}>px</span>
-    </div>
-  );
-}
-
-// 3x3 segmented grid — the task's spec for "Image position" ("small
-// segmented pills"), replacing the old free-drag crosshair widget. A
-// previously-set custom (drag-produced) value still applies and still
-// loads/saves correctly — it just won't highlight any one cell as
-// selected unless it exactly matches a preset; clicking a cell always
-// writes a clean preset value going forward.
-const IMAGE_POSITION_PRESETS = [
-  ['0% 0%', '↖'], ['50% 0%', '↑'], ['100% 0%', '↗'],
-  ['0% 50%', '←'], ['50% 50%', '•'], ['100% 50%', '→'],
-  ['0% 100%', '↙'], ['50% 100%', '↓'], ['100% 100%', '↘'],
-];
-function ImagePositionGrid({ value, onChange }) {
-  return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 24px)', gap: 3 }}>
-      {IMAGE_POSITION_PRESETS.map(([pos, glyph]) => {
-        const active = value === pos;
-        return (
-          <button key={pos} type="button" onClick={() => onChange(pos)} aria-label={`Focus ${pos}`}
-            aria-pressed={active} className="ccf-style-focus"
-            style={{ width: 24, height: 24, fontSize: 11, lineHeight: '24px', textAlign: 'center',
-              padding: 0, border: '1px solid', borderColor: active ? '#303030' : '#e5e7eb',
-              borderRadius: 4, background: active ? '#F1F1F1' : '#fff',
-              color: active ? '#005BD3' : '#9ca3af', cursor: 'pointer' }}>
-            {glyph}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// image-section-redesign: a bigger, clearly-visible preview (was a 28px
-// swatch) with a checkerboard backdrop so transparent PNGs read
-// correctly, and icon-only pencil/trash buttons overlaid on the corner
-// instead of "Change"/"Remove" text links.
-const CCF_CHECKERBOARD_BG = {
-  backgroundColor: '#fff',
-  backgroundImage: 'linear-gradient(45deg,#e5e7eb 25%,transparent 25%),' +
-    'linear-gradient(-45deg,#e5e7eb 25%,transparent 25%),' +
-    'linear-gradient(45deg,transparent 75%,#e5e7eb 75%),' +
-    'linear-gradient(-45deg,transparent 75%,#e5e7eb 75%)',
-  backgroundSize: '16px 16px',
-  backgroundPosition: '0 0,0 8px,8px -8px,-8px 0',
-};
-function ImageRow({ label, imageUrl, imagePosition, onUpload, onRemove }) {
-  const iconBtnStyle = {
-    width: 28, height: 28, borderRadius: '50%', background: 'rgba(255,255,255,0.95)',
-    border: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    cursor: 'pointer', boxShadow: '0 1px 3px rgba(0,0,0,0.15)', padding: 0,
-  };
-  return (
-    <div style={{ padding: '2px 0' }}>
-      <div style={rowLabelStyle}>{label}</div>
-      <div style={{ position: 'relative', marginTop: 6 }}>
-        <div style={{ width: '100%', height: 96, borderRadius: 10, overflow: 'hidden',
-          border: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'center',
-          ...(imageUrl ? CCF_CHECKERBOARD_BG : { background: '#f9fafb' }) }}>
-          {imageUrl ? (
-            // image-focus-thumbnail-fix: was missing objectPosition, so the
-            // thumbnail never moved when a focus preset (or the exact x%/y%
-            // override) changed, even though the stored value and the live
-            // preview below were both already correct.
-            <img src={imageUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover',
-              objectPosition: imagePosition || '50% 50%' }} />
-          ) : (
-            <span style={{ fontSize: 12, color: '#9ca3af' }}>No image</span>
-          )}
-        </div>
-        <div style={{ position: 'absolute', top: 8, right: 8, display: 'flex', gap: 6 }}>
-          <label className="ccf-style-focus" style={iconBtnStyle}
-            aria-label={imageUrl ? 'Change image' : 'Upload image'}
-            title={imageUrl ? 'Change image' : 'Upload image'}>
-            <Icon name="pencil" size={14} color="#005BD3" />
-            <input type="file" accept="image/*" style={{ display: 'none' }} onChange={onUpload} />
-          </label>
-          {imageUrl && (
-            <button type="button" onClick={onRemove} className="ccf-style-focus"
-              aria-label="Remove image" title="Remove image" style={iconBtnStyle}>
-              <Icon name="trash" size={14} color="#dc2626" />
-            </button>
-          )}
-        </div>
-      </div>
+        ? 'Subscribed. With no discount on, the popup just closes.'
+        : 'The shopper closed the popup.'}
     </div>
   );
 }
 
 // Real anchor / real width (px, in the frame's own viewport) / real overlay of
 // each gallery style, taken from ccf-push.js. Desktop viewport is 1280x720,
-// phone viewport 390x746; the whole frame is scaled down as one unit.
+// phone viewport 390x746; the whole frame is scaled down as one unit. On the page (phase 191) the desktop window is
+// 1040 wide, so the popup is large enough to read; the popup keeps its real width.
 function frameSpec(key, device, popupCfg, styleFields) {
   const overlayOn = popupCfg.showOverlay !== false;
   const splitAlpha = typeof popupCfg.overlayOpacity === 'number' ? popupCfg.overlayOpacity : 0.5;
@@ -938,10 +385,11 @@ function frameSpec(key, device, popupCfg, styleFields) {
 // strings as ccf-push.js ccfSkRays (tested in popupDiscountBorder.test.js).
 const CCF_RAYS_MASK = 'radial-gradient(circle,#000 0,#000 40%,rgba(0,0,0,0.6) 75%)';
 const CCF_RAYS_CSS = '.ccfp-rays{animation:ccfpRays 60s linear infinite}@keyframes ccfpRays{to{transform:translate(-50%,-50%) rotate(360deg)}}';
-function DeviceFrameThumb({ device, spec, children, maxH = 210, rays = null }) {
+// maxH: how tall it may be. Without it the frame fits the box it stands in.
+function DeviceFrameThumb({ device, spec, children, maxH, rays = null }) {
   const phone = device === 'mobile';
-  const W = phone ? 410 : 1280;
-  const H = phone ? 800 : 776;
+  const W = phone ? 410 : 1040;
+  const H = phone ? 800 : 900;
   const hostRef = useRef(null);
   const [k, setK] = useState(phone ? 0.25 : 0.2);
   useEffect(() => {
@@ -949,7 +397,8 @@ function DeviceFrameThumb({ device, spec, children, maxH = 210, rays = null }) {
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(() => {
       const w = el.clientWidth;
-      if (w > 0) setK(phone ? Math.min(w / W, maxH / H) : w / W);
+      const h = maxH || el.clientHeight;
+      if (w > 0 && h > 0) setK(Math.min(w / W, h / H));
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -985,7 +434,7 @@ function DeviceFrameThumb({ device, spec, children, maxH = 210, rays = null }) {
       </div>
       <div style={{ margin: '28px 48px 0', ...block('auto', 230, 16, ink) }} />
       <div style={{ margin: '28px 48px', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 28 }}>
-        {[0, 1, 2].map((i) => (
+        {[0, 1, 2, 3, 4, 5].map((i) => (
           <div key={i} style={{ height: 210, borderRadius: 14, background: ink, padding: 16, boxSizing: 'border-box' }}>
             <div style={{ height: 120, borderRadius: 10, background: ink2 }} />
             <div style={{ ...block('60%', 12, 6, ink2), marginTop: 16 }} />
@@ -1026,7 +475,7 @@ function DeviceFrameThumb({ device, spec, children, maxH = 210, rays = null }) {
   );
 
   const frame = phone ? (
-    <div style={{ width: W, height: H, borderRadius: 54, background: '#111827', padding: 10, boxSizing: 'border-box' }}>
+    <div style={{ width: W, height: H, borderRadius: 54, background: 'linear-gradient(155deg,#5B5B68,#1D1D24 22%,#0E0E13 70%,#3C3C47)', boxShadow: '0 0 0 2px rgba(255,255,255,.14)', padding: 10, boxSizing: 'border-box' }}>
       <div style={{ width: '100%', height: '100%', borderRadius: 44, background: '#f9fafb', overflow: 'hidden',
         display: 'flex', flexDirection: 'column' }}>
         <div style={{ height: 34, background: '#f1f3f6', position: 'relative', flexShrink: 0 }}>
@@ -1039,7 +488,7 @@ function DeviceFrameThumb({ device, spec, children, maxH = 210, rays = null }) {
       </div>
     </div>
   ) : (
-    <div style={{ width: W, height: H, borderRadius: 20, border: '2px solid #d1d5db', background: '#fff',
+    <div style={{ width: W, height: H, borderRadius: 28, background: '#fff',
       overflow: 'hidden', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
       <div style={{ height: 56, background: '#f3f4f6', borderBottom: '1px solid #e5e7eb', display: 'flex',
         alignItems: 'center', padding: '0 22px', gap: 10, flexShrink: 0 }}>
@@ -1051,7 +500,7 @@ function DeviceFrameThumb({ device, spec, children, maxH = 210, rays = null }) {
   );
 
   return (
-    <div ref={hostRef} style={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
+    <div ref={hostRef} style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <InlineStyle css={'.ccf-frame-pop > * { width: 100% !important; max-width: none !important; box-sizing: border-box; }'} />
       <div style={{ width: W * k, height: H * k, position: 'relative', flexShrink: 0 }}>
         <div style={{ width: W, height: H, transform: `scale(${k})`, transformOrigin: 'top left',
@@ -1095,54 +544,6 @@ function FramedStyleThumb({ device, styleId, layout, cfg, styleFields, emailFiel
   const rays = String(styleId).indexOf('offer_') === 0 && (styleFields || {}).ofBgEffect === 'rays'
     ? raysLook(styleFields, device === 'mobile') : null;
   return <DeviceFrameThumb device={device} spec={spec} maxH={maxH} rays={rays}>{popupEl}</DeviceFrameThumb>;
-}
-
-// A style-gallery card: a small, LIVE (not static) preview of the actual
-// style/layout, scaled down via CSS transform so it's the merchant's real
-// current settings, not a screenshot.
-function GalleryCard({ card, selected, mobileOnly, previewNode, onClick, usedOn }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={selected}
-      className="ccf-style-card"
-      style={{
-        textAlign: 'left', padding: 10, borderRadius: 12,
-        border: selected ? '2px solid #303030' : '1px solid #e5e7eb',
-        background: selected ? '#F1F1F1' : '#fff',
-        cursor: 'pointer',
-        display: 'flex', flexDirection: 'column', gap: 8,
-      }}
-    >
-      <div style={{ pointerEvents: 'none', borderRadius: 8, overflow: 'hidden', background: '#f3f4f6',
-        padding: '8px 0' }}>
-        {previewNode}
-      </div>
-      <div>
-        <div style={{ fontSize: 12, fontWeight: 700, color: '#111827', display: 'flex',
-          alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          {card.name}
-          {card.isNew && (
-            <span style={{ fontSize: 9, fontWeight: 700, color: '#ffffff', background: '#16a34a',
-              borderRadius: 999, padding: '1px 7px', letterSpacing: '0.04em' }}>
-              NEW
-            </span>
-          )}
-          {mobileOnly && (
-            <span style={{ fontSize: 9, fontWeight: 700, color: '#005BD3', background: '#F1F1F1',
-              border: '1px solid #E3E3E3', borderRadius: 999, padding: '1px 6px', letterSpacing: '0.02em' }}>
-              Mobile only
-            </span>
-          )}
-          {selected && <span style={{ fontSize: 10, fontWeight: 700, color: '#005BD3' }}>✓ {usedOn || 'Selected'}</span>}
-        </div>
-        <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2, lineHeight: 1.4 }}>
-          {card.desc}
-        </div>
-      </div>
-    </button>
-  );
 }
 
 // Shared Flash Sale / Gift Reveal preview, used for BOTH the desktop and
@@ -2695,74 +2096,43 @@ function ClassicPreview({
   );
 }
 
-/**
- * Phase 101: mode 'popup' is the Popup page (its own menu item): the popup
- * customizer plus an on/off switch. mode 'settings' (default) no longer shows
- * the popup.
- */
+/** Two pages from the same settings: mode 'popup' is the Popup page (phase 101), else the Settings page. */
 export default function Settings({ shop, mode = 'settings' }) {
   const popupMode = mode === 'popup';
-  // Phase 59: unsaved-changes tracking + one section open at a time.
+  const [tab, setTab] = useState(popupMode ? 'design' : 'voice');
+  // Phase 59: unsaved changes are known by comparing with the copy last loaded or saved.
   const needBaseline = useRef(false);
   const [baseline, setBaseline] = useState(null);
-  const [section, setSection] = useState('');
   const [voice, setVoice] = useState({});
   const [caps, setCaps] = useState({});
   const [quietHours, setQuietHours] = useState({});
   const [timezone, setTimezone] = useState('Asia/Kolkata');
-  // The Signals grid moved to "What to act on" and is not rendered here —
-  // `configs` is still loaded so nothing downstream that reads it breaks.
-  // The popup customizer, unlike an earlier version of this comment used to
-  // claim, IS fully implemented and rendered in this same file — see
-  // `popupCard`/`popupPreviewCard` below, toggled by `showPopupCustomizer`.
-  const [configs, setConfigs] = useState([]);
+  const [shopName, setShopName] = useState('');
   const [popup, setPopup] = useState({});
   // popup-responsive: separate mobile (<=600px) override config + device tab.
   const [mobilePopup, setMobilePopup] = useState({});
-  // Phase 109g: the editor opens on the phone preview (Mobile tab first).
+  // Phase 109g: the page opens on the phone preview.
   const [popupDevice, setPopupDevice] = useState('mobile');
   // Phase 107: the store's own button colour (seen on the storefront).
   const [storeThemeColor, setStoreThemeColor] = useState('');
   // Phase 108s: the seller's offer words for the popup border.
   const [popupBorderOffer, setPopupBorderOffer] = useState([]);
-  // Phase 108m: the editor preview is sized to the window height so the
-  // whole popup preview (and its Save button) fits with no scrollbar.
-  const [viewH, setViewH] = useState(800);
   // Phase 108o: which part of the preview to flash after a change.
   const [previewHl, setPreviewHl] = useState(null);
   const hlPrevRef = useRef(null);
-  useEffect(() => {
-    const read = () => setViewH(window.innerHeight || 800);
-    read();
-    window.addEventListener('resize', read);
-    return () => window.removeEventListener('resize', read);
-  }, []);
   // settings-image-skip: tracks whether the merchant uploaded/removed/pasted
   // a new image this session, so saveSettings() only re-sends the (large)
   // base64 imageUrl when it actually changed instead of on every save.
   const [popupImageChanged, setPopupImageChanged] = useState(false);
   const [mobileImageChanged, setMobileImageChanged] = useState(false);
   const [pushCount, setPushCount] = useState(0);
-  // Phase W2: WhatsApp section, shown only when the backend says it is available (beta shops).
   const [emailCount, setEmailCount] = useState(0);
-  const [showPopupCustomizer, setShowPopupCustomizer] = useState(popupMode);
+  const [example, setExample] = useState('cart'); // the example message on the phone
+  const [way, setWay] = useState('push');
   const [switchSaving, setSwitchSaving] = useState(false);
   const [switchError, setSwitchError] = useState('');
-  // popup-customizer-redesign: which of the two steps is showing (gallery
-  // of style cards, or the editor for whichever one was clicked), and
-  // which single compact row (if any) is in inline-edit mode. Re-opening
-  // the customizer always starts at the gallery — see the close handler
-  // below.
-  const [popupEditorOpen, setPopupEditorOpen] = useState(false);
-  // gallery-close-button: tracks whether the editor has been opened at
-  // least once THIS time the customizer is open — distinguishes "picked
-  // a card, then came back to the gallery via Popup theme" (there's an
-  // editor to return to, show the gallery's ✕) from "just opened the
-  // customizer fresh" (no editor to go back to yet). Reset whenever the
-  // whole customizer closes, so the next open starts clean.
-  const [hasVisitedEditor, setHasVisitedEditor] = useState(false);
-  const [editingField, setEditingField] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   // discount-feature: true when a Shopify Admin API call was rejected with
@@ -2790,15 +2160,6 @@ export default function Settings({ shop, mode = 'settings' }) {
     loaded: false,
   });
 
-  // popup-responsive: mobile-first layout switch (admin viewport <= 768px).
-  const [isMobileView, setIsMobileView] = useState(false);
-  useEffect(() => {
-    const check = () => setIsMobileView(window.innerWidth <= 768);
-    check();
-    window.addEventListener('resize', check);
-    return () => window.removeEventListener('resize', check);
-  }, []);
-
   useEffect(() => {
     if (!shop) return;
     let cancelled = false;
@@ -2809,7 +2170,7 @@ export default function Settings({ shop, mode = 'settings' }) {
       apiGet(`/api/profiles/${encodeURIComponent(shop)}/push-stats`),
       apiGet(`/api/profiles/${encodeURIComponent(shop)}/profiles?limit=1`),
       apiGet(`/api/discounts/${encodeURIComponent(shop)}/config`),
-    ]).then(([s, c, pop, ps, prof, disc]) => {
+    ]).then(([s, , pop, ps, prof, disc]) => {
       if (cancelled) return;
       if (disc.status === 'fulfilled') {
         setNeedsReauth(!!disc.value?.needsReauth);
@@ -2839,11 +2200,9 @@ export default function Settings({ shop, mode = 'settings' }) {
         setCaps(s.value?.caps || {});
         setQuietHours(s.value?.quietHours || {});
         setTimezone(s.value?.timezone || 'Asia/Kolkata');
+        setShopName(s.value?.shopName || '');
       } else {
-        setError(s.reason?.message || 'Failed to load settings');
-      }
-      if (c.status === 'fulfilled') {
-        setConfigs(Array.isArray(c.value?.configs) ? c.value.configs : []);
+        setLoadError(s.reason?.message || 'Failed to load settings');
       }
       if (pop.status === 'fulfilled') {
         // A stored layout 'banner' (removed) is shown as 'card'; the next
@@ -3109,357 +2468,43 @@ export default function Settings({ shop, mode = 'settings' }) {
   const PRODUCT = '[product name]';
   const previews = [
     {
+      id: 'back',
       signal: 'Keeps coming back',
       msg: `Still thinking about ${PRODUCT}? Take another look whenever you're ready${
         voice.emoji ? ' ✨' : ''
       }.`,
     },
     {
+      id: 'cart',
       signal: 'Cart left behind',
       msg: `You left ${PRODUCT} in your cart${
         voice.emoji ? ' 🧡' : ''
       }. Complete your order when you're ready.`,
     },
     {
+      id: 'price',
       signal: 'Stopped at the price',
       msg: `Have a question about ${PRODUCT}? See the details and reviews before you decide.`,
     },
     {
+      id: 'quiet',
       signal: 'Going quiet',
       msg: `It's been a while. Come back and browse the store any time.`,
     },
   ];
-  // The merchant's own store (not an invented one) under each example.
-  const previewFrom = voice.signOff || shop || 'your store';
 
-  const channels = [
-    {
-      name: 'Push',
-      status: 'working',
-      detail: `Working — ${pushCount || 0} subscribers`,
-    },
-    {
-      name: 'Email',
-      status: 'working',
-      detail: `Working — ${emailCount || 0} addresses`,
-    },
-  ];
+  // Phase 109d: when the popup shows. Sent on its own, kept here so it stays while another tab is open.
+  const moments = useBehaviour({ shop, initial: popup.behaviour, onSaved: (bh) => {
+    setPopup((p) => ({ ...p, behaviour: bh }));
+    setBaseline((bl) => {
+      if (bl === null) return bl;
+      const o = JSON.parse(bl);
+      o.popup = { ...(o.popup || {}), behaviour: bh };
+      return JSON.stringify(o);
+    });
+  } });
 
-  const rowLabel = {
-    width: '120px',
-    fontSize: '13px',
-    color: '#374151',
-    fontWeight: '500',
-  };
-  const pill = (active) => ({
-    padding: '6px 16px',
-    fontSize: '13px',
-    fontWeight: active ? '600' : '400',
-    color: active ? '#fff' : '#374151',
-    background: active ? '#111827' : '#f9fafb',
-    border: '1px solid',
-    borderColor: active ? '#111827' : '#e5e7eb',
-    borderRadius: '20px',
-    cursor: 'pointer',
-  });
-  const numBtn = (active) => ({
-    width: '36px',
-    height: '36px',
-    fontSize: '13px',
-    fontWeight: active ? '700' : '400',
-    color: active ? '#fff' : '#374151',
-    background: active ? '#111827' : '#f9fafb',
-    border: '1px solid',
-    borderColor: active ? '#111827' : '#e5e7eb',
-    borderRadius: '8px',
-    cursor: 'pointer',
-  });
-  const card = {
-    ...DS.card,
-    padding: isMobileView ? '16px' : DS.card.padding,
-  };
-
-  // popup-responsive: each card is a variable so the mobile (single-column)
-  // and desktop (2-column) layouts can arrange them without duplicating JSX.
-  const voiceCard = (
-    <div>
-            {/* Tone */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '16px',
-                marginBottom: '16px',
-              }}
-            >
-              <div style={rowLabel}>Tone</div>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: isMobileView ? 'wrap' : 'nowrap' }}>
-                {TONES.map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setVoice((v) => ({ ...v, tone: t }))}
-                    style={{
-                      ...pill(voice.tone === t),
-                      textTransform: 'capitalize',
-                    }}
-                  >
-                    {t === 'friendly'
-                      ? 'Warm'
-                      : t.charAt(0).toUpperCase() + t.slice(1)}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Language */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '16px',
-                marginBottom: '16px',
-              }}
-            >
-              <div style={rowLabel}>Language</div>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                {LANGS.map((lang) => (
-                  <button
-                    key={lang.value}
-                    onClick={() =>
-                      setVoice((v) => ({ ...v, lang: lang.value }))
-                    }
-                    style={pill(voice.lang === lang.value)}
-                  >
-                    {lang.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Emoji */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '16px',
-                marginBottom: '16px',
-              }}
-            >
-              <div style={rowLabel}>Emoji</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div
-                  onClick={() => setVoice((v) => ({ ...v, emoji: !v.emoji }))}
-                  style={{
-                    width: '44px',
-                    height: '24px',
-                    borderRadius: '12px',
-                    background: voice.emoji ? '#29845A' : '#d1d5db',
-                    position: 'relative',
-                    cursor: 'pointer',
-                    transition: 'background 0.2s',
-                  }}
-                >
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: '3px',
-                      left: voice.emoji ? '23px' : '3px',
-                      width: '18px',
-                      height: '18px',
-                      borderRadius: '50%',
-                      background: '#fff',
-                      transition: 'left 0.2s',
-                      boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                    }}
-                  />
-                </div>
-                <span style={{ fontSize: '13px', color: '#9ca3af' }}>
-                  {voice.emoji ? 'A little' : 'Off'}
-                </span>
-              </div>
-            </div>
-
-            {/* Sign off */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-              <div style={rowLabel}>Sign off as</div>
-              <input
-                value={voice.signOff || ''}
-                onChange={(e) =>
-                  setVoice((v) => ({ ...v, signOff: e.target.value }))
-                }
-                placeholder="e.g. The team at your store"
-                style={{
-                  flex: 1,
-                  padding: '8px 12px',
-                  fontSize: '13px',
-                  border: '1px solid #e5e7eb',
-                  borderRadius: '8px',
-                  outline: 'none',
-                  color: '#374151',
-                }}
-              />
-            </div>
-          </div>
-  );
-
-  const howOftenCard = (
-    <div>
-            {/* Per day */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '16px',
-                marginBottom: '16px',
-              }}
-            >
-              <div style={{ width: '180px', fontSize: '13px', color: '#374151' }}>
-                Per customer, per day
-              </div>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                {[1, 2, 3].map((n) => (
-                  <button
-                    key={n}
-                    onClick={() => setCaps((c) => ({ ...c, perDay: n }))}
-                    aria-label={`${n} per day`}
-                    aria-pressed={caps.perDay === n}
-                    style={numBtn(caps.perDay === n)}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Per week */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '16px',
-                marginBottom: '16px',
-              }}
-            >
-              <div style={{ width: '180px', fontSize: '13px', color: '#374151' }}>
-                Per customer, per week
-              </div>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                {[2, 3, 5, 7].map((n) => (
-                  <button
-                    key={n}
-                    onClick={() => setCaps((c) => ({ ...c, perWeek: n }))}
-                    aria-label={`${n} per week`}
-                    aria-pressed={caps.perWeek === n}
-                    style={numBtn(caps.perWeek === n)}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Timezone — drives quiet hours, computeRunAt, the weights hour
-                buckets and the poller's quiet-hours check (all read
-                store.timezone), so this is a real setting, not just display. */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '16px' }}>
-              <div style={{ width: '180px', fontSize: '13px', color: '#374151' }}>
-                Timezone
-              </div>
-              <TimezoneCombobox value={timezone || 'Asia/Kolkata'} onChange={setTimezone} />
-            </div>
-
-            {/* Quiet hours */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '16px',
-                marginBottom: '16px',
-              }}
-            >
-              <div style={{ width: '180px', fontSize: '13px', color: '#374151' }}>
-                Quiet hours
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: '#374151' }}>
-                {/* A <select> of 0-23 can't submit an out-of-range value —
-                    matches the backend's own integer 0-23 check on save. */}
-                <select
-                  value={quietHours.start ?? 22}
-                  onChange={(e) => setQuietHours((q) => ({ ...q, start: Number(e.target.value) }))}
-                  style={{ padding: '4px 6px', borderRadius: 6, border: '1px solid #e5e7eb', fontSize: '13px' }}
-                >
-                  {Array.from({ length: 24 }, (_, h) => (
-                    <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>
-                  ))}
-                </select>
-                <span>–</span>
-                <select
-                  value={quietHours.end ?? 8}
-                  onChange={(e) => setQuietHours((q) => ({ ...q, end: Number(e.target.value) }))}
-                  style={{ padding: '4px 6px', borderRadius: 6, border: '1px solid #e5e7eb', fontSize: '13px' }}
-                >
-                  {Array.from({ length: 24 }, (_, h) => (
-                    <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>
-                  ))}
-                </select>
-                <span style={{ color: '#9ca3af' }}>{timezone || 'Asia/Kolkata'}</span>
-              </div>
-            </div>
-
-            {/* Stop pushing after */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-              <div style={{ width: '180px', fontSize: '13px', color: '#374151' }}>
-                Stop pushing after
-              </div>
-              <div style={{ fontSize: '13px', color: '#374151' }}>
-                <span style={{ fontWeight: '500' }}>
-                  {caps.maxUnopenedPush || 5} unopened in a row
-                </span>
-                <span style={{ color: '#9ca3af' }}>
-                  {' '}
-                  — protects the channel from being blocked
-                </span>
-              </div>
-            </div>
-          </div>
-  );
-
-  // save-status-banner: shared by both Save buttons (the standalone
-  // saveCard below, and the one embedded in popupPreviewCard while the
-  // customizer is open) — a full-width block ABOVE the button row, not an
-  // inline sibling of the button, so a long error can never squash the
-  // button's width. error/success are never both true (saveSettings
-  // resets both before every attempt), so this only ever renders one.
-  const isNetworkError = error.startsWith('Cannot reach the backend');
-  const saveStatusBanner = success ? (
-    <div style={{ marginBottom: 12, background: '#f0fdf4', border: '1px solid #86efac',
-      borderRadius: 8, padding: 12, fontSize: 13, color: '#166534' }}>
-      ✓ Saved
-    </div>
-  ) : error ? (
-    <div style={{ marginBottom: 12, background: '#fef2f2', border: '1px solid #fca5a5',
-      borderRadius: 8, padding: 12, fontSize: 13, color: '#991b1b', overflowWrap: 'anywhere' }}>
-      {isNetworkError ? (
-        <>
-          <div style={{ fontWeight: 600 }}>Couldn't save — can't reach the server.</div>
-          <div style={{ marginTop: 2 }}>The app's backend may be starting up. Wait a moment and try again.</div>
-          <div style={{ marginTop: 6, fontSize: 11, color: '#b91c1c', opacity: 0.85 }}>{error}</div>
-        </>
-      ) : error}
-    </div>
-  ) : null;
-
-  // The popup card is either the compact "Customize popup" trigger or the
-  // full customizer panel, depending on showPopupCustomizer.
-  // Phase 108b: the gallery offers only the "Unlock offer" family. Older
-  // styles still render on the storefront for shops that saved one.
-  const GALLERY_CARDS = ['offer_clean', 'offer_gift', 'offer_sheet', 'offer_coupon', 'offer_header',
-    'offer_editorial', 'offer_mint', 'offer_side']
-    .map((id) => ({ key: id, styleId: id, layout: null, name: POPUP_STYLES[id].name,
-      desc: POPUP_STYLES[id].shortDescription }));
-
-  // Same image-upload handler as before (canvas resize/compress to keep the
-  // PATCH body small) — unchanged, just relocated into the compact ImageRow.
+  // Resized and compressed here, to keep what Save sends small.
   function handleImageUpload(e) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -3484,762 +2529,6 @@ export default function Settings({ shop, mode = 'settings' }) {
     reader.readAsDataURL(file);
   }
 
-  const deviceToggle = (
-    <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', background: '#f3f4f6',
-                  borderRadius: '10px', padding: '4px' }}>
-      {[{ key: 'mobile', label: 'Mobile' }, { key: 'desktop', label: 'Desktop' }].map((tab) => (
-        <button
-          key={tab.key}
-          onClick={() => setPopupDevice(tab.key)}
-          style={{
-            flex: 1, padding: '8px', fontSize: '13px',
-            fontWeight: popupDevice === tab.key ? '600' : '400',
-            color: popupDevice === tab.key ? '#005BD3' : '#6b7280',
-            background: popupDevice === tab.key ? '#fff' : 'transparent',
-            border: 'none', borderRadius: '8px', cursor: 'pointer',
-            boxShadow: popupDevice === tab.key ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-            transition: 'all 0.15s',
-          }}
-        >
-          <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-            {tab.key === 'desktop' ? (
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="2" y="4" width="20" height="13" rx="2" /><path d="M8 21h8M12 17v4" />
-              </svg>
-            ) : (
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="6" y="2" width="12" height="20" rx="2.5" /><path d="M11 18h2" />
-              </svg>
-            )}
-            {tab.label}
-          </span>
-        </button>
-      ))}
-    </div>
-  );
-
-  // --- STEP 1: style gallery -------------------------------------------
-  // gallery-close-button: the plain "← Back" link is gone (see the prior
-  // task's note on that trade-off); this small ✕ replaces it for the one
-  // case where there IS somewhere to go back to — the merchant already
-  // had a style open in the editor and came here via "Popup theme". On a
-  // fresh "Customize popup" open (hasVisitedEditor still false) there's no
-  // editor to return to yet, so it's hidden — picking a card or the outer
-  // "←" (closes the whole customizer) remain the only options there.
-  const popupGalleryView = (
-    <>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-        <div>
-          {/* Phase 108n: the card title already says what this is. */}
-        </div>
-        {hasVisitedEditor && (
-          <button type="button" onClick={() => setPopupEditorOpen(true)} aria-label="Close style picker"
-            className="ccf-style-focus"
-            style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16,
-              color: '#9ca3af', padding: 4, lineHeight: 1, flexShrink: 0 }}>
-            ✕
-          </button>
-        )}
-      </div>
-      {/* gallery-device-toggle: same popupDevice/setPopupDevice state the
-          editor's own toggle uses (see deviceToggle above) — switching
-          here carries into the editor and vice versa, for free. Without
-          this the gallery was stuck showing whichever device it opened
-          on (always 'desktop' on a fresh "Customize popup" open, since
-          the ONLY other place this toggle rendered was inside the
-          editor — unreachable until a style was already picked), so the
-          4 mobile-only styles had no discovery path at all. */}
-      {/* Phase 109e/f: one gallery of every style; Desktop and Mobile tabs are
-          in the editor that opens on click. */}
-      <div style={{ display: 'grid',
-        gridTemplateColumns: isMobileView ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(250px, 1fr))',
-        gap: '12px' }}>
-        {GALLERY_CARDS
-          // mobile-only-visibility: hide these 4 cards entirely on the
-          // Desktop tab (approved Q2) — the defensive resolveStyleId
-          // fallback above covers every OTHER path to a mobile-only id
-          // ending up in a desktop context; this is the "don't even offer
-          // it" UX layer for the one path a merchant actually takes.
-          // Classic-Split has no mobile layout (mobilePopup.layout is card only),
-          // so it is not offered on the Mobile tab at all.
-          .map((c) => {
-          const selected = c.styleId === activeStyleId;
-          const thumbDevice = MOBILE_ONLY_STYLE_IDS.includes(c.styleId) ? 'mobile' : 'desktop';
-          const commonPreviewProps = {
-            step: 'prompt', email: '', onEmailChange: () => {}, onAllow: () => {}, onDismiss: () => {},
-            wantsDiscount: previewWantsDiscount, unlockedInfo: previewUnlockedInfo,
-            emailHint: previewEmailHint, offerPct: previewOfferPct, borderOffer: popupBorderOffer,
-            // gallery-nested-button-fix: this card's own live preview sits
-            // inside GalleryCard's <button>, so its close X can't be a real
-            // <button> too — see ClosePreviewButton's interactive prop.
-            interactive: false,
-          };
-          const galleryCfg = withStoreLook(thumbDevice === 'mobile' ? mergeConfig(popup, mobilePopup) : popup, c.styleId);
-          // Phase 109f: just the popup itself — no computer or phone frame. Smaller on a phone, so two fit side by side.
-          const previewNode = (
-            <div data-plain-thumb="1" style={{ height: isMobileView ? 170 : 250, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-              <div style={{ zoom: isMobileView ? 0.33 : 0.5, width: 360, flexShrink: 0 }}>
-                <StyleCardPreview styleId={c.styleId} cfg={galleryCfg} styleFields={activeStyleFields}
-                  emailFieldEnabled={previewShowEmailField} waFieldEnabled={false} compact={false} {...commonPreviewProps} />
-              </div>
-            </div>
-          );
-          return (
-            <GalleryCard key={c.key} card={c} selected={selected}
-              previewNode={previewNode}
-              onClick={() => {
-                // Phase 109f: straight to the editor. A phone-only style goes
-                // on the Mobile tab; any other style on the tab that is open.
-                if (MOBILE_ONLY_STYLE_IDS.includes(c.styleId)) {
-                  setMobilePopup((p) => ({ ...p, styleId: c.styleId }));
-                  setPopup((p) => ({ ...p, mobileStyleOverride: true }));
-                  setPopupDevice('mobile');
-                } else {
-                  setActiveStyle((p) => ({ ...p, styleId: c.styleId }));
-                }
-                setPopupEditorOpen(true);
-                setHasVisitedEditor(true);
-              }} />
-          );
-        })}
-      </div>
-    </>
-  );
-
-  // --- STEP 2: editor (preview on top, compact settings below) ---------
-  // Phase 109e: rows split into the style's own and the shared groups.
-  const STYLE_ROW_GROUPS = [['border', 'Discount border'], ['background', 'Background behind popup'],
-    ['button', 'Button'], ['form', 'Card and form boxes']];
-  function styleRowsIn(group) {
-    const fields = POPUP_STYLES[activeStyleId].extraFields;
-    return styleExtraFieldRows.filter((row, i) => row && offerFieldGroup(fields[i].key) === group);
-  }
-  const isOfferStyle = POPUP_STYLES[activeStyleId].family === 'offer';
-  const styleExtraFieldRows = POPUP_STYLES[activeStyleId].extraFields.map((f) => {
-    if (f.showWhen) {
-      const [depKey, depVal] = Object.entries(f.showWhen)[0];
-      if (getStyleFieldValue(POPUP_STYLES[activeStyleId], activeStyleFields, depKey) !== depVal) return null;
-    }
-    const value = getStyleFieldValue(POPUP_STYLES[activeStyleId], activeStyleFields, f.key);
-    // Phase 108z4: a sunburst change on the Mobile tab keeps the sunburst it
-    // was showing (maybe the computer's) and makes it the Mobile tab's own.
-    const raysCarry = mobileUsesOwnStyle && RAYS_KEYS.includes(f.key)
-      ? Object.fromEntries(RAYS_KEYS.filter((k) => k in activeStyleFields).map((k) => [k, activeStyleFields[k]])) : {};
-    const setField = (v) => setActiveStyle((p) => ({ ...p, styleFields: { ...(p.styleFields || {}), ...raysCarry, [f.key]: v } }));
-    if (f.type === 'boolean') {
-      return <ToggleRow key={f.key} label={f.label} checked={!!value} onChange={setField} />;
-    }
-    // Phase 108o: corner radius of the "Unlock offer" card.
-    if (f.type === 'radius') {
-      const own = activeStyleId === 'offer_sheet' ? 14 : activeStyleId === 'offer_editorial' ? 8 : 10;
-      return <RadiusRow key={f.key} label={f.label} max={32} value={typeof value === 'number' ? value : own}
-        onChange={(v) => setField(Math.max(0, Math.min(32, Number.isFinite(v) ? v : own)))} />;
-    }
-    const rowAcc = (colorSource === 'custom' && activePopup.accentColor)
-      || (colorSource === 'store' && storeThemeColor)
-      || (POPUP_STYLES[activeStyleId].defaultColors || {}).accentColor || '#111827';
-    // Phase 108p: colour rows (an empty default follows the button colour).
-    if (f.type === 'color') {
-      // Phase 108w: text colour with no pick reads well on the border colour.
-      let def = f.default || rowAcc;
-      if (f.autoInk) {
-        const under = getStyleFieldValue(POPUP_STYLES[activeStyleId], activeStyleFields, f.autoInk) || rowAcc;
-        def = isDarkColor(under) ? '#ffffff' : '#111827';
-      }
-      return <ColorRow key={f.key} label={f.label} value={value} defaultValue={def} onChange={setField} />;
-    }
-    // Phase 108p: pick the Gift Box icon by seeing it.
-    if (f.type === 'icon') {
-      const cur = value || f.default;
-      return (
-        <div key={f.key} className="ccf-settings-full" style={{ ...rowShell, alignItems: 'flex-start' }}>
-          <div style={rowLabelStyle}>{f.label}</div>
-          <div role="radiogroup" aria-label={f.label} style={{ flex: 1, display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: 8 }}>
-            {f.options.map((o) => {
-              const on = cur === o.value;
-              return (
-                <button key={o.value} type="button" role="radio" aria-checked={on} data-icon-option={o.value}
-                  onClick={() => setField(o.value)} className="ccf-style-focus"
-                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '8px 4px 6px',
-                    borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit',
-                    border: on ? '2px solid #111827' : '1px solid #e5e7eb', background: on ? '#f9fafb' : '#ffffff' }}>
-                  <span aria-hidden="true" style={{ display: 'block', width: 36, height: 35 }}
-                    dangerouslySetInnerHTML={{ __html: giftIconSvg(o.value, rowAcc).replace('width="60" height="58"', 'width="36" height="35"') }} />
-                  <span style={{ fontSize: 12, fontWeight: on ? 700 : 500, color: '#111827' }}>{o.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      );
-    }
-    // Phase 108j: pick the button effect by seeing it — small live buttons.
-    if (f.key === 'buttonEffect') {
-      const acc = rowAcc;
-      const btnLabel = activeStyleFields.ofButtonText || 'Get my offer';
-      const own = activeStyleId === 'offer_editorial' ? '' : activeStyleId === 'offer_mint' ? 'ring' : 'shine';
-      // Phase 108q: an old saved "Shine" shows as Style's own.
-      const cur = value === 'shine' ? 'style' : (value || f.default);
-      return (
-        <div key={f.key} className="ccf-settings-full" style={{ ...rowShell, alignItems: 'flex-start' }}>
-          <div style={rowLabelStyle}>{f.label}</div>
-          <div role="radiogroup" aria-label={f.label} style={{ flex: 1, display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))', gap: 8 }}>
-            <InlineStyle css={SKETCH_PREVIEW_CSS} />
-            {f.options.map((o) => {
-              const fx = o.value === 'style' ? own : o.value === 'none' ? '' : o.value;
-              const on = cur === o.value;
-              return (
-                <button key={o.value} type="button" role="radio" aria-checked={on}
-                  data-effect-option={o.value} onClick={() => setField(o.value)}
-                  className="ccf-style-focus"
-                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '12px 8px 8px',
-                    borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit',
-                    border: on ? '2px solid #111827' : '1px solid #e5e7eb', background: on ? '#f9fafb' : '#ffffff' }}>
-                  <span className={fx ? 'ccfp-' + fx : undefined} style={{ position: 'relative', overflow: fx === 'ring' ? 'visible' : 'hidden',
-                    display: 'block', width: '100%', maxWidth: 96, height: 28, lineHeight: '28px', borderRadius: 6, background: acc,
-                    color: isDarkColor(acc) ? '#ffffff' : '#111827', fontSize: 11, fontWeight: 800, textAlign: 'center',
-                    '--ccfp-ring': acc + '80', whiteSpace: 'nowrap', textOverflow: 'ellipsis', padding: '0 4px', boxSizing: 'border-box' }}>{btnLabel}</span>
-                  <span style={{ fontSize: 12, fontWeight: on ? 700 : 500, color: '#111827' }}>{o.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      );
-    }
-    if (f.type === 'select') {
-      const onSelect = f.presets
-        ? (v) => { setField(v); if (f.presets[v]) setActivePopup((p) => ({ ...p, ...f.presets[v] })); }
-        : setField;
-      return <SelectRow key={f.key} label={f.label} value={value || f.default} options={f.options} onChange={onSelect} />;
-    }
-    if (f.type === 'datetime') {
-      // popup-customizer-2col: datetime/text style-option rows go full
-      // width — a date picker and free-text values both read awkwardly
-      // squeezed into a half column next to an unrelated toggle/select.
-      return (
-        <div key={f.key} className="ccf-settings-full" style={rowShell}>
-          <div style={rowLabelStyle}>{f.label}</div>
-          <input type="datetime-local" value={value || ''} onChange={(e) => setField(e.target.value)}
-            className="ccf-style-focus" style={rowFocusInputStyle} />
-        </div>
-      );
-    }
-    // text
-    return (
-      <div key={f.key} className="ccf-settings-full">
-        <TextEditRow fieldKey={`style-${f.key}`} label={f.label} value={value || ''}
-          placeholder="" maxLength={f.maxLength} onCommit={setField}
-          editingField={editingField} onStartEdit={setEditingField} onStopEdit={() => setEditingField(null)} />
-      </div>
-    );
-  });
-
-  // Sticky on desktop so it stays visible while scrolling the options.
-  // popup-customizer-redesign: embedded directly inside the editor view
-  // below (between the device toggle and the compact settings form) —
-  // no longer a separate sticky right-column card. Its own former
-  // "Desktop preview"/"Mobile preview" heading was dropped since the
-  // editor's device toggle right above it already says which one this is.
-  const popupPreviewCard = (
-    <div>
-
-            {/* step-bar-replay-removed: the step bar and Replay button are
-                gone — clicking Allow below still drives previewStep through
-                the same setting_up -> subscribed -> unlocked -> redirecting
-                chain (see commonProps.onAllow below), and Deny/X still sets
-                'dismissed'. Returning to Prompt is now entirely the job of
-                the previewResetKey effect above (fires on style/device/
-                setting changes) — there is no other way back to Prompt. */}
-
-            {/* Single preview driven by the Desktop/Mobile toggle above.
-                The container is a plain block element (no flex alignItems:center)
-                so DeviceFrameThumb's hostRef width:'100%' measures the real
-                container width and ResizeObserver computes the correct scale.
-                Mobile is constrained to maxWidth:340 and centred; desktop fills
-                the available preview-card width. */}
-            {popupDevice === 'desktop' ? (
-              <FramedStyleThumb
-                device="desktop"
-                styleId={activeStyleId}
-                layout={popup.layout || 'split'}
-                cfg={withStoreLook(popup)}
-                styleFields={activeStyleFields}
-                emailFieldEnabled={previewShowEmailField}
-                waFieldEnabled={previewShowWaField}
-                discountOfferText={previewDiscountOfferText}
-                discountOfferHeadline={discountRules.offerHeadline}
-                maxH={Math.max(220, Math.min(800, viewH - 150))}
-                dismissedReason={previewStep === 'dismissed' || previewStep === 'closed'
-                  ? (previewStep === 'closed' ? 'closed' : 'dismissed') : null}
-                previewProps={{
-                  step: previewStep,
-                  email: previewEmail,
-                  onEmailChange: setPreviewEmail,
-                  onAllow: () => setPreviewStep('setting_up'),
-                  onDismiss: () => setPreviewStep('dismissed'),
-                  wantsDiscount: previewWantsDiscount,
-                  unlockedInfo: previewUnlockedInfo,
-                  emailHint: previewEmailHint,
-                  offerPct: previewOfferPct,
-                  highlight: previewHl,
-                  borderOffer: popupBorderOffer,
-                }}
-              />
-            ) : (
-              <div style={{ maxWidth: 290, margin: '0 auto' }}>
-                <FramedStyleThumb
-                  device="mobile"
-                  styleId={activeStyleId}
-                  layout="card"
-                  cfg={withStoreLook(mergeConfig(popup, mobilePopup))}
-                  styleFields={activeStyleFields}
-                  emailFieldEnabled={previewShowEmailField}
-                  waFieldEnabled={previewShowWaField}
-                  discountOfferText={previewDiscountOfferText}
-                  discountOfferHeadline={discountRules.offerHeadline}
-                  maxH={Math.max(260, Math.min(620, viewH - 150))}
-                  dismissedReason={previewStep === 'dismissed' || previewStep === 'closed'
-                    ? (previewStep === 'closed' ? 'closed' : 'dismissed') : null}
-                  previewProps={{
-                    step: previewStep,
-                    email: previewEmail,
-                    onEmailChange: setPreviewEmail,
-                    onAllow: () => setPreviewStep('setting_up'),
-                    onDismiss: () => setPreviewStep('dismissed'),
-                    wantsDiscount: previewWantsDiscount,
-                    unlockedInfo: previewUnlockedInfo,
-                    emailHint: previewEmailHint,
-                    offerPct: previewOfferPct,
-                    highlight: previewHl,
-                  borderOffer: popupBorderOffer,
-                  }}
-                />
-              </div>
-            )}
-
-            {/* Phase 108n: Save lives in the top bar (Unsaved changes). */}
-            {!popupMode && <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid #f3f4f6' }}>
-              {saveStatusBanner}
-              <button onClick={saveSettings} disabled={saving}
-                style={{ ...DS.btnPrimary, width: '100%', padding: '12px 24px', fontSize: '14px',
-                  background: saving ? DS.gray400 : DS.primary, cursor: saving ? 'not-allowed' : 'pointer' }}>
-                {saving ? 'Saving…' : 'Save'}
-              </button>
-            </div>}
-    </div>
-  );
-
-  const popupEditorView = (
-    <>
-      {deviceToggle}
-
-
-      {/* Phase 108k: two columns on wide screens — the live preview stays
-          put on the left, only the details on the right scroll. Narrow
-          screens stack them as before (.ccf-editor-2col CSS below). */}
-      <div className="ccf-editor-2col">
-      <div className="ccf-editor-preview" style={{ background: '#f9fafb', border: '1px solid #f3f4f6', borderRadius: '12px',
-        padding: '16px' }}>
-        {popupPreviewCard}
-      </div>
-      <div className="ccf-editor-details" data-editor-details="1">
-      {/* Phase 109e: this style's own details first, under its name. */}
-      <div style={{ fontSize: 13, color: '#616161', marginBottom: 4 }}>
-        Editing <b style={{ color: '#1a1a1a' }}>{POPUP_STYLES[activeStyleId].name}</b> on {popupDevice === 'mobile' ? 'mobile' : 'desktop'}
-        {popupDevice === 'mobile' && !popup.mobileStyleOverride ? ' (same style as desktop)' : ''}
-      </div>
-      {styleRowsIn('own').length > 0 && (
-        <>
-          <SectionHeading>{POPUP_STYLES[activeStyleId].name} details</SectionHeading>
-          <div className="ccf-settings-grid">{styleRowsIn('own')}</div>
-        </>
-      )}
-
-      {/* BELOW: compact settings. popup-customizer-2col: rows inside each
-          group flow into two columns above ~900px (.ccf-settings-grid);
-          Headline/Subtext/Image URL/Focus (exact) are marked full-width
-          (.ccf-settings-full) since they read poorly squeezed to half —
-          see the audit for the complete list. */}
-      <SectionHeading>Content</SectionHeading>
-      <div className="ccf-settings-grid">
-        <div className="ccf-settings-full">
-          <TextEditRow fieldKey="headline" label="Headline" value={activePopup.headline}
-            placeholder="e.g. Don't miss out on this offer"
-            onCommit={(v) => setActivePopup((p) => ({ ...p, headline: v }))}
-            editingField={editingField} onStartEdit={setEditingField} onStopEdit={() => setEditingField(null)} />
-        </div>
-        <div className="ccf-settings-full">
-          <TextEditRow fieldKey="subtext" label="Subtext" value={activePopup.subtext}
-            placeholder="e.g. Get notified when prices drop"
-            onCommit={(v) => setActivePopup((p) => ({ ...p, subtext: v }))}
-            editingField={editingField} onStartEdit={setEditingField} onStopEdit={() => setEditingField(null)} />
-        </div>
-        {activeStyleId === 'classic' && (
-          <TextEditRow fieldKey="brandName" label="Brand name" value={activePopup.brandName}
-            placeholder="e.g. SILK HOUSE"
-            onCommit={(v) => setActivePopup((p) => ({ ...p, brandName: v }))}
-            editingField={editingField} onStartEdit={setEditingField} onStopEdit={() => setEditingField(null)} />
-        )}
-      </div>
-
-      <SectionHeading>Appearance</SectionHeading>
-      <div className="ccf-settings-grid">
-        {activeStyleId === 'classic' && popupDevice === 'desktop' && (
-          <PillsRow label="Layout" value={activePopup.layout || 'split'}
-            options={[{ value: 'split', label: 'Split' }, { value: 'card', label: 'Card' }]}
-            onChange={(v) => setActivePopup((p) => ({ ...p, layout: v }))} />
-        )}
-        <div className="ccf-settings-full">
-          <PillsRow label="Colours" value={colorSource}
-            options={[{ value: 'style', label: 'Style colours' }, { value: 'store', label: 'Match my store' }, { value: 'custom', label: 'My own colours' }]}
-            onChange={(v) => setPopup((p) => ({ ...p, colorSource: v }))} />
-          <div style={{ fontSize: 12, color: '#6b7280', margin: '-2px 0 10px' }}>
-            {colorSource === 'store'
-              ? (storeThemeColor
-                ? <>Button colour and font follow your store theme <span aria-hidden="true" style={{ display: 'inline-block',
-                    width: 10, height: 10, borderRadius: 3, background: storeThemeColor, verticalAlign: 'middle' }} /> {storeThemeColor}.</>
-                : 'Button colour and font follow your store theme. We pick it up the next time someone opens your store.')
-              : colorSource === 'style' ? null : 'You choose the colours below.'}
-          </div>
-        </div>
-        {colorSource === 'custom' && (
-          <ColorRow label={POPUP_STYLES[activeStyleId]?.fieldLabels?.accentColor || 'Button colour'} value={activePopup.accentColor}
-            defaultValue={(POPUP_STYLES[activeStyleId].defaultColors || {}).accentColor || '#4f46e5'}
-            onChange={(v) => setActivePopup((p) => ({ ...p, accentColor: v }))} />
-        )}
-        {colorSource === 'custom' && (POPUP_STYLES[activeStyleId].supportedFields || []).includes('bgColor') && (
-          <ColorRow label="Background" value={activePopup.bgColor}
-            defaultValue={(POPUP_STYLES[activeStyleId].defaultColors || {}).bgColor || '#ffffff'}
-            onChange={(v) => setActivePopup((p) => ({ ...p, bgColor: v }))} />
-        )}
-        {colorSource === 'custom' && (POPUP_STYLES[activeStyleId].supportedFields || []).includes('textColor') && (
-          <ColorRow label="Text color" value={activePopup.textColor}
-            defaultValue={(POPUP_STYLES[activeStyleId].defaultColors || {}).textColor || '#111827'}
-            onChange={(v) => setActivePopup((p) => ({ ...p, textColor: v, textMode: 'custom' }))} />
-        )}
-        {colorSource === 'custom' && <SelectRow label="Font" value={activePopup.fontFamily || 'inherit'}
-          options={[
-            { value: 'inherit', label: 'Store default' },
-            { value: "'Arial', sans-serif", label: 'Arial' },
-            { value: "'Georgia', serif", label: 'Georgia' },
-            { value: "'Helvetica Neue', sans-serif", label: 'Helvetica' },
-            { value: "'Times New Roman', serif", label: 'Times New Roman' },
-            { value: "'Courier New', monospace", label: 'Courier New' },
-            { value: "'Playfair Display', serif", label: 'Playfair Display' },
-            { value: "'Montserrat', sans-serif", label: 'Montserrat' },
-          ]}
-          onChange={(v) => setActivePopup((p) => ({ ...p, fontFamily: v }))} />}
-        {/* Phase 108i: the "Unlock offer" styles have their own corners,
-            buttons and no image — hide settings they don't use. */}
-        {!isOfferStyle && <RadiusRow label="Border radius" value={activePopup.borderRadius ?? 12}
-          onChange={(v) => setActivePopup((p) => ({ ...p, borderRadius: v }))} />}
-        {activeStyleId === 'classic' && (
-          <PillsRow label="Text align" value={activePopup.textAlign || 'left'}
-            options={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Center' }, { value: 'right', label: 'Right' }]}
-            onChange={(v) => setActivePopup((p) => ({ ...p, textAlign: v }))} />
-        )}
-        {activeStyleId === 'classic' && (
-          <ToggleRow label="Dark overlay" checked={activePopup.showOverlay !== false}
-            onChange={(v) => setActivePopup((p) => ({ ...p, showOverlay: v }))} />
-        )}
-      </div>
-
-      {!isOfferStyle && (<>
-      <SectionHeading>Buttons</SectionHeading>
-      <div style={{ fontSize: 11, color: '#9ca3af', marginBottom: 8 }}>
-        Wording for later steps (discount box, subscribed, offer unlocked, birthday) is in <strong>Discounts &rarr; Entry popup wording</strong>.
-      </div>
-      <div className="ccf-settings-grid">
-        <TextEditRow fieldKey="allowText" label="Allow button" value={activePopup.allowText || 'Allow'}
-          placeholder="Allow"
-          onCommit={(v) => setActivePopup((p) => ({ ...p, allowText: v }))}
-          editingField={editingField} onStartEdit={setEditingField} onStopEdit={() => setEditingField(null)} />
-        <TextEditRow fieldKey="denyText" label="Deny button" value={activePopup.denyText || 'No thanks'}
-          placeholder="No thanks"
-          onCommit={(v) => setActivePopup((p) => ({ ...p, denyText: v }))}
-          editingField={editingField} onStartEdit={setEditingField} onStopEdit={() => setEditingField(null)} />
-        {/* 5 pills (Rounded/Square/Pill/Outlined/Soft) need the room. */}
-        <div className="ccf-settings-full">
-          <PillsRow label="Button style" value={activePopup.ctaStyle || 'rounded'}
-            options={[
-              { value: 'rounded', label: 'Rounded' }, { value: 'square', label: 'Square' },
-              { value: 'pill', label: 'Pill' }, { value: 'outlined', label: 'Outlined' },
-              { value: 'soft', label: 'Soft' },
-            ]}
-            onChange={(v) => setActivePopup((p) => ({ ...p, ctaStyle: v }))} />
-        </div>
-      </div>
-
-      <SectionHeading>Image</SectionHeading>
-      <div className="ccf-settings-grid">
-        <ImageRow label="Image" imageUrl={activePopup.imageUrl} imagePosition={activePopup.imagePosition}
-          onUpload={handleImageUpload}
-          onRemove={() => { setActivePopup((p) => ({ ...p, imageUrl: '' })); markImageChanged(); }} />
-        {activePopup.imageUrl && (
-          <div style={rowShell}>
-            <div style={rowLabelStyle}>Focus</div>
-            <ImagePositionGrid value={activePopup.imagePosition || '50% 50%'}
-              onChange={(v) => setActivePopup((p) => ({ ...p, imagePosition: v }))} />
-          </div>
-        )}
-        <div className="ccf-settings-full">
-          {/* image-url-display-fix: an uploaded image's imageUrl is a
-              base64 data: URI — unreadable and meaningless to edit as
-              text, so show a plain "Uploaded image" label and no pencil.
-              A real http(s) URL (pasted, not uploaded) stays as-is:
-              pencil-editable, CSS-truncated with ellipsis. */}
-          <TextEditRow fieldKey="imageUrl" label="Image URL" value={activePopup.imageUrl}
-            placeholder="Paste an image URL"
-            editable={!(activePopup.imageUrl || '').startsWith('data:')}
-            staticText="Uploaded image"
-            onCommit={(v) => { setActivePopup((p) => ({ ...p, imageUrl: v })); markImageChanged(); }}
-            editingField={editingField} onStartEdit={setEditingField} onStopEdit={() => setEditingField(null)} />
-        </div>
-        {activePopup.imageUrl && (
-          // image-focus-restore: the 3x3 grid only covers 9 presets — a
-          // merchant who previously drag-set a custom value (e.g.
-          // "38% 72%") needs a way to see/edit that exact value too, since
-          // the storefront still honours whatever string is stored here.
-          <div className="ccf-settings-full">
-            <TextEditRow fieldKey="imagePosition" label="Focus (exact)"
-              value={activePopup.imagePosition || '50% 50%'} placeholder="x% y%"
-              onCommit={(v) => setActivePopup((p) => ({ ...p, imagePosition: v }))}
-              editingField={editingField} onStartEdit={setEditingField} onStopEdit={() => setEditingField(null)} />
-          </div>
-        )}
-      </div>
-      </>)}
-
-      {/* Phase 109e: the shared "Unlock offer" rows, grouped. The style's own
-          rows sit at the top of the details (styleOwnRows). */}
-      {STYLE_ROW_GROUPS.map(([g, title]) => {
-        const rows = styleRowsIn(g);
-        return rows.length ? (
-          <div key={g}>
-            <SectionHeading>{title}</SectionHeading>
-            <div className="ccf-settings-grid">{rows}</div>
-          </div>
-        ) : null;
-      })}
-
-      {popupDevice === 'mobile' && (
-        <>
-          <SectionHeading>Mobile</SectionHeading>
-          <div className="ccf-settings-grid">
-            <ToggleRow label="Different style on mobile" checked={!!popup.mobileStyleOverride}
-              onChange={(v) => setPopup((p) => ({ ...p, mobileStyleOverride: v }))} />
-          </div>
-        </>
-      )}
-      </div>
-      </div>
-    </>
-  );
-
-  const popupCard = !showPopupCustomizer ? (
-    <div
-      style={{
-        ...card,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-      }}
-    >
-      <div>
-        <div style={{ fontSize: '15px', fontWeight: '600', color: '#111827', marginBottom: '4px' }}>
-          Popup customization
-        </div>
-        <div style={{ fontSize: '13px', color: '#9ca3af' }}>
-          Control how the notification prompt looks on your store.
-        </div>
-      </div>
-      <button
-        onClick={() => { setShowPopupCustomizer(true); setPopupEditorOpen(false); }}
-        style={{ ...DS.btnPrimary, padding: '8px 18px', flexShrink: 0, marginLeft: '16px' }}
-      >
-        Customize popup
-      </button>
-    </div>
-  ) : (
-    <div style={{ ...card }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        gap: '12px', marginBottom: '16px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-          {!popupMode && <button
-            onClick={() => { setShowPopupCustomizer(false); setPopupEditorOpen(false); setHasVisitedEditor(false); }}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px',
-              color: '#9ca3af', padding: '0', lineHeight: 1, flexShrink: 0 }}
-          >
-            ←
-          </button>}
-          <div>
-            <div style={{ fontSize: '16px', fontWeight: '600', color: '#111827' }}>
-              Popup customization
-            </div>
-
-          </div>
-        </div>
-        {/* style-button-header: replaces the old "← Back to styles" link
-            that used to live inside popupEditorView — same destination
-            (opens the gallery), styled as a secondary button showing the
-            currently selected style. Only shown in the editor; the
-            gallery has its own "← Back" affordance above instead. */}
-        {/* style-button-label: fixed "Popup theme" label — not the
-            current style/layout name — same click target (opens the
-            gallery), same styling. */}
-        {popupEditorOpen && (
-          <button
-            type="button"
-            onClick={() => setPopupEditorOpen(false)}
-            aria-label="Change popup style"
-            className="ccf-style-focus"
-            style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 12px',
-              fontSize: 12, fontWeight: 600, color: '#fff', background: '#303030',
-              border: 'none', borderRadius: 9, cursor: 'pointer', flexShrink: 0 }}
-          >
-            <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%',
-              background: 'rgba(255,255,255,0.85)', flexShrink: 0 }} />
-            Change style
-            <span aria-hidden="true" style={{ fontSize: 10, color: 'rgba(255,255,255,0.75)' }}>▾</span>
-          </button>
-        )}
-      </div>
-
-      {popupEditorOpen ? popupEditorView : popupGalleryView}
-    </div>
-  );
-
-  const pushPreviewCard = (
-    <div style={card}>
-            <div
-              style={{
-                fontSize: '14px',
-                fontWeight: '600',
-                color: '#111827',
-                marginBottom: '16px',
-              }}
-            >
-              Preview
-            </div>
-
-            <p style={{ fontSize: '11px', color: '#6b7280', lineHeight: '1.5', margin: '-8px 0 12px' }}>
-              Examples. {PRODUCT} is filled in from your store. Messages never mention stock levels,
-              deadlines or new arrivals your store has not shown.
-            </p>
-            {previews.map((preview, i) => (
-              <div key={i} style={{ marginBottom: '12px' }}>
-                <div
-                  style={{
-                    fontSize: '11px',
-                    color: '#9ca3af',
-                    marginBottom: '4px',
-                  }}
-                >
-                  {preview.signal}
-                </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    gap: '10px',
-                    alignItems: 'flex-start',
-                    background: '#f9fafb',
-                    borderRadius: '8px',
-                    padding: '10px 12px',
-                  }}
-                >
-                  {/* Product photo stand-in (phase 76: grey photo icon instead of a black square) */}
-                  <div
-                    aria-hidden="true"
-                    data-testid="push-preview-thumb"
-                    style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '8px',
-                      background: '#E3E3E3',
-                      flexShrink: 0,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A8A8A" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="9" cy="9" r="1.8" /><path d="m21 15-4.5-4.5L8 19" /></svg>
-                  </div>
-                  <div>
-                    <div
-                      style={{
-                        fontSize: '12px',
-                        color: '#111827',
-                        lineHeight: '1.4',
-                      }}
-                    >
-                      {preview.msg}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: '11px',
-                        color: '#9ca3af',
-                        marginTop: '2px',
-                      }}
-                    >
-                      {previewFrom} · now
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-    </div>
-  );
-
-  const channelsCard = (
-    <div>
-            {channels.map((ch) => (
-              <div
-                key={ch.name}
-                style={{
-                  display: 'flex',
-                  gap: '12px',
-                  marginBottom: '14px',
-                  alignItems: 'flex-start',
-                }}
-              >
-                <div
-                  style={{
-                    width: '8px',
-                    height: '8px',
-                    borderRadius: '50%',
-                    background:
-                      ch.status === 'working' ? '#16a34a' : '#d1d5db',
-                    flexShrink: 0,
-                    marginTop: '4px',
-                  }}
-                />
-                <div>
-                  <div
-                    style={{
-                      fontSize: '13px',
-                      fontWeight: '500',
-                      color: ch.status === 'working' ? '#111827' : '#9ca3af',
-                    }}
-                  >
-                    {ch.name}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: '12px',
-                      color: ch.status === 'working' ? '#6b7280' : '#9ca3af',
-                    }}
-                  >
-                    {ch.detail}
-                  </div>
-                </div>
-              </div>
-            ))}
-    </div>
-  );
-
   // Phase 101 — Popup on/off. Saves at once (not with the Save bar) and keeps
   // the unsaved-changes baseline in step so it doesn't show as an edit.
   const popupOn = popup.enabled !== false;
@@ -4263,260 +2552,399 @@ export default function Settings({ shop, mode = 'settings' }) {
     }
   }
 
-  // Phase 116c: the on/off switch sits on the right of the "Popup" title, like the other widget pages.
-  const popupSwitch = (
-    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#303030', fontWeight: 550, flexShrink: 0 }}>
-      <span>Show on store</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={popupOn}
-        aria-label="Show the popup on my store"
-        disabled={switchSaving || baseline === null}
-        onClick={togglePopup}
-        style={{ width: 44, height: 24, borderRadius: 12, border: 'none', padding: 0, cursor: switchSaving ? 'wait' : 'pointer', background: popupOn ? '#29845A' : '#d1d5db', position: 'relative', transition: 'background 0.2s', flexShrink: 0, opacity: baseline === null ? 0.6 : 1 }}
-      >
-        <span style={{ position: 'absolute', top: 2, left: popupOn ? 22 : 2, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
-      </button>
-    </label>
-  );
+  // Phase 108b: the gallery offers only the "Unlock offer" family. Older
+  // styles still render on the storefront for shops that saved one.
+  const GALLERY_CARDS = ['offer_clean', 'offer_gift', 'offer_sheet', 'offer_coupon', 'offer_header',
+    'offer_editorial', 'offer_mint', 'offer_side'];
 
-  const sum = settingsSummaries({ voice, caps, quietHours, timezone, popup, pushCount, emailCount });
-  const sections = [
-    // Phase 101: the popup has its own page (menu: Popup), not a Settings section.
-    { id: 'voice', icon: 'voice', title: 'Your voice', summary: sum.voice, action: 'Edit', help: 'Every message is written in this voice. Change it and everything changes.', body: voiceCard },
-    { id: 'often', icon: 'clock', title: 'How often', summary: sum.often, action: 'Edit', help: 'Most customers hear from you far less than this. These are ceilings, not targets.', body: howOftenCard },
-    { id: 'channels', icon: 'send', title: 'Channels', summary: sum.channels, action: 'View', body: channelsCard },
-    // Phase 110c: WhatsApp lives only in Messages → WhatsApp now.
-  ];
+  const DEVICES = [{ key: 'mobile', label: 'Mobile' }, { key: 'desktop', label: 'Desktop' }];
+  const deviceToggle = <Places label="Where the shopper sees it" value={popupDevice} list={DEVICES.map((d) => [d.key, d.label])} onChange={setPopupDevice} />;
 
-  return (
-    <div style={popupMode ? { ...DS.page, maxWidth: 1280, padding: '16px 16px 24px' } : DS.page}>
-      <InlineStyle css={
-        '.ccf-style-card:focus-visible,.ccf-style-focus:focus-visible{' +
-        'outline:2px solid #303030;outline-offset:2px;}' +
-        // Matches ccf-push.js's own @keyframes ccfSpin/.ccf-spin exactly —
-        // the preview's loader icon should spin the same way a real
-        // customer's does.
-        '@keyframes ccfPreviewSpin{to{transform:rotate(360deg);}}' +
-        '.ccf-preview-spin{animation:ccfPreviewSpin 0.9s linear infinite;}' +
-        '@keyframes ccfOrbitSpin{to{transform:rotate(360deg);}}' +
-        '.ccf-status-orbit{animation:ccfOrbitSpin 2.2s linear infinite;}' +
-        '@media (prefers-reduced-motion:reduce){.ccf-status-orbit{animation:none;}}' +
-        // popup-customizer-2col: single column below ~900px (today's
-        // layout), two columns above it. Rows opt into full-width via
-        // .ccf-settings-full; group headings sit outside the grid so they
-        // always span the full panel width.
-        '.ccf-settings-grid{display:grid;grid-template-columns:1fr;' +
-        'column-gap:24px;row-gap:0;}' +
-        '.ccf-settings-full{grid-column:1/-1;}' +
-        '@media (min-width:900px){.ccf-settings-grid{grid-template-columns:1fr 1fr;}}' +
-        // Phase 108k: editor = sticky preview left, scrolling details right.
-        '.ccf-editor-preview{margin-bottom:20px;}' +
-        '@media (min-width:960px){' +
-        // Phase 108l: the page scrolls normally; the preview is pinned
-        // (sticky) so it stays in view while the details move past it.
-        '.ccf-editor-2col{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start;}' +
-        '.ccf-editor-preview{margin-bottom:0;position:sticky;top:12px;}' +
-        // min-height: a full screen, so the pinned preview never slides up
-        // at the end of the page (sticky stops at its container's bottom).
-        '.ccf-editor-details{padding-bottom:24px;min-height:100vh;}' +
-        '.ccf-editor-details .ccf-settings-grid{grid-template-columns:1fr;}' +
-        '.ccf-editor-details>:first-child{margin-top:0 !important;}}' +
-        // pencil-removed: hover is now the only "this is editable" signal
-        // on a TextEditRow, since the pencil icon is gone — a subtle tint
-        // on the row plus the value text switching to accent blue. The
-        // !important is needed because the value's own inline `color`
-        // (dark vs muted-placeholder) would otherwise always win over a
-        // plain stylesheet rule.
-        '.ccf-text-row{border-radius:6px;transition:background 0.12s;}' +
-        '.ccf-text-row:hover{background:#f9fafb;}' +
-        '.ccf-text-row:hover .ccf-text-row-value{color:#005BD3 !important;}' + ST_CSS
-      } />
-      {dirty && (
-        <div className="st-unsaved" role="region" aria-label="Unsaved changes">
-          <span className="st-unsavedtext">{saving ? 'Saving…' : 'Unsaved changes'}</span>
-          {error ? <span className="st-unsavederr" role="alert">{error}</span> : null}
-          <span style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="st-discard" onClick={discardSettings} disabled={saving}>Discard</button>
-            <button type="button" className="st-save" onClick={saveSettings} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
-          </span>
-        </div>
-      )}
-      {/* Phase 108n: the Popup page starts straight with its cards (sketch). */}
-      {/* Phase 116: the Popup page has a visible title like the other widget pages. */}
-      <header className="st-head">
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-          <div style={{ minWidth: 0 }}>
-            <div className="st-titlerow">
-              <h1 className="st-h1">{popupMode ? 'Popup' : 'Settings'}</h1>
-              {popupMode && (
-                <span style={{ fontSize: 12, fontWeight: 550, borderRadius: 8, padding: '2px 8px', background: popupOn ? '#CDFEE1' : '#E3E3E3', color: popupOn ? '#0C5132' : '#4A4A4A' }}>{popupOn ? 'On' : 'Off'}</span>
-              )}
-              {!dirty && success && <span className="st-ok" role="status">✓ Saved</span>}
-            </div>
-            <p className="st-help">{popupMode
-              ? (popupOn
-                ? 'A popup that gives shoppers a discount for their phone, email or push sign-up. Tier prices unlock after shoppers fill it.'
-                : 'Popup is off. Turn it on to choose a style.')
-              : 'How messages sound and how often customers hear from you.'}</p>
-          </div>
-          {popupMode ? popupSwitch : null}
-        </div>
-        {popupMode && switchError ? <p className="st-err" role="alert">{switchError}</p> : null}
-        {!dirty && error ? <p className="st-err" role="alert">{error}</p> : null}
-      </header>
-
-      {needsReauth && (
-        <div style={{ marginBottom: '16px' }}>
-          <Banner tone="warning" title="Reconnect to enable discounts">
-            <p>
-              Automatic discount codes need an updated permission. Reconnect the
-              app to grant it.
-            </p>
-            {reconnectError ? <p style={{ marginTop: '8px' }}>{reconnectError}</p> : null}
-            <div style={{ marginTop: '10px' }}>
-              <Button
-                loading={reconnecting}
-                onClick={async () => {
-                  // Inside the app: a fresh token from this session (no jump out to an OAuth page).
-                  setReconnecting(true);
-                  setReconnectError('');
-                  try {
-                    await apiSend(`/api/auth/${shop}/reconnect`, 'POST', {});
-                    setNeedsReauth(false);
-                  } catch {
-                    setReconnectError('Could not reconnect. Close the app, open it again from Apps, and try once more.');
-                  } finally {
-                    setReconnecting(false);
-                  }
-                }}
-              >
-                Reconnect
-              </Button>
-            </div>
-          </Banner>
-        </div>
-      )}
-
-      {showPopupCustomizer ? (
-        // popup-customizer-redesign: the gallery/editor is now a single,
-        // self-contained flow (its own embedded preview, top-to-bottom) —
-        // it no longer shares the page's normal left-form/right-sticky-
-        // preview split, so it gets the full page width instead of being
-        // squeezed into the narrow left column while the right column
-        // sits unused.
-        // Phase 116b: on the Popup page the cards use the full page width, under the title.
-        <div style={popupMode ? undefined : { maxWidth: '960px', margin: '0 auto' }}>
-          {/* Phase 109c: when the popup shows — saved on its own. */}
-          {popupMode && popupOn ? (
-            <PopupBehaviourCard shop={shop} initial={popup.behaviour} onSaved={(bh) => {
-              setPopup((p) => ({ ...p, behaviour: bh }));
-              setBaseline((bl) => {
-                if (bl === null) return bl;
-                const o = JSON.parse(bl);
-                o.popup = { ...(o.popup || {}), behaviour: bh };
-                return JSON.stringify(o);
-              });
-            }} />
-          ) : null}
-          {/* Phase 101c: popup styles show only while the popup is on. */}
-          {!popupMode || popupOn ? popupCard : null}
-        </div>
-      ) : (
-        <div className={isMobileView ? 'st-layout is-narrow' : 'st-layout'}>
-          <section className="st-card" aria-label="Settings sections">
-            {sections.map((sct) => {
-              const open = section === sct.id;
-              return (
-                <div key={sct.id} className={`st-section${open ? ' is-open' : ''}`}>
-                  <button
-                    type="button"
-                    className="st-sectionhead"
-                    aria-expanded={sct.opens ? undefined : open}
-                    aria-label={sct.title}
-                    onClick={() => (sct.opens ? sct.opens() : setSection(open ? '' : sct.id))}
-                  >
-                    <span className="st-sectionicon" aria-hidden="true">
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ST_ICONS[sct.icon]}</svg>
-                    </span>
-                    <span className="st-sectioncopy">
-                      <span className="st-sectiontitle">{sct.title}</span>
-                      <span className="st-sectionsummary">{sct.summary}</span>
-                    </span>
-                    <span className="st-sectionaction">{sct.opens ? sct.action : open ? 'Close' : sct.action}</span>
-                  </button>
-                  {open && sct.body ? (
-                    <div className="st-sectionbody">
-                      {sct.help ? <p className="st-help" style={{ margin: '0 0 14px' }}>{sct.help}</p> : null}
-                      {sct.body}
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })}
-          </section>
-          <aside className="st-side">{pushPreviewCard}</aside>
-        </div>
-      )}
+  // --- STEP 1: style gallery -------------------------------------------
+  // Phase 109e/f: one gallery of every style, just the popup itself. Choosing one shows it on the dark side.
+  const popupGalleryView = (
+    <div className="pp-g" role="radiogroup" aria-label="Design">
+      {GALLERY_CARDS.map((id) => {
+        const phoneOnly = MOBILE_ONLY_STYLE_IDS.includes(id);
+        return (
+          <label key={id} className="lo-rd is-box pp-c">
+            <span className="pp-th" data-plain-thumb="1" aria-hidden="true">
+              <span className="pp-z">
+                <StyleCardPreview styleId={id} cfg={withStoreLook(phoneOnly ? mergeConfig(popup, mobilePopup) : popup, id)} styleFields={activeStyleFields}
+                  emailFieldEnabled waFieldEnabled={false} compact={false}
+                  step="prompt" email="" onEmailChange={() => {}} onAllow={() => {}} onDismiss={() => {}}
+                  wantsDiscount={previewWantsDiscount} unlockedInfo={previewUnlockedInfo} emailHint="" offerPct={previewOfferPct}
+                  borderOffer={popupBorderOffer} interactive={false} />
+              </span>
+            </span>
+            <span className="st-nm">
+              <input type="radio" name="pp-design" checked={id === activeStyleId} onChange={() => {
+                // Phase 109f: a phone-only style goes on the Mobile side; any other style on the side that is open.
+                if (phoneOnly) {
+                  setMobilePopup((p) => ({ ...p, styleId: id }));
+                  setPopup((p) => ({ ...p, mobileStyleOverride: true }));
+                  setPopupDevice('mobile');
+                } else {
+                  setActiveStyle((p) => ({ ...p, styleId: id }));
+                }
+              }} />
+              {POPUP_STYLES[id].name}
+            </span>
+          </label>
+        );
+      })}
     </div>
   );
+
+  // --- STEP 2: editor ---------------------------------------------------
+  // Every word is on the Words tab and every colour on Colours, except those of the border and of the
+  // background: they stay with the rest of their part on Details.
+  const STYLE_ROW_GROUPS = [['border', 'Discount border'], ['background', null]];
+  const style = POPUP_STYLES[activeStyleId];
+  const isOfferStyle = style.family === 'offer';
+  const styleRows = style.extraFields.map((f) => {
+    if (f.showWhen) {
+      const [depKey, depVal] = Object.entries(f.showWhen)[0];
+      if (getStyleFieldValue(style, activeStyleFields, depKey) !== depVal) return null;
+    }
+    const value = getStyleFieldValue(style, activeStyleFields, f.key);
+    // Phase 108z4: a sunburst change on the Mobile tab keeps the sunburst it
+    // was showing (maybe the computer's) and makes it the Mobile tab's own.
+    const raysCarry = mobileUsesOwnStyle && RAYS_KEYS.includes(f.key)
+      ? Object.fromEntries(RAYS_KEYS.filter((k) => k in activeStyleFields).map((k) => [k, activeStyleFields[k]])) : {};
+    const setField = (v) => setActiveStyle((p) => ({ ...p, styleFields: { ...(p.styleFields || {}), ...raysCarry, [f.key]: v } }));
+    const part = offerFieldGroup(f.key);
+    const whole = part === 'border' || part === 'background';
+    const row = (place, node) => ({ place: whole ? part : place, wide: f.type === 'boolean', big: f.type === 'icon' || f.key === 'buttonEffect', node });
+    if (f.type === 'boolean') return row('look', <SwitchRow key={f.key} label={f.label} checked={!!value} onChange={setField} />);
+    // Phase 108o: corner radius of the "Unlock offer" card.
+    if (f.type === 'radius') {
+      const own = activeStyleId === 'offer_sheet' ? 14 : activeStyleId === 'offer_editorial' ? 8 : 10;
+      return row('look', <RadiusRow key={f.key} label={f.label} max={32} value={typeof value === 'number' ? value : own}
+        onChange={(v) => setField(Math.max(0, Math.min(32, Number.isFinite(v) ? v : own)))} />);
+    }
+    const rowAcc = (colorSource === 'custom' && activePopup.accentColor)
+      || (colorSource === 'store' && storeThemeColor)
+      || (style.defaultColors || {}).accentColor || '#111827';
+    // Phase 108p: colour rows (an empty default follows the button colour).
+    if (f.type === 'color') {
+      // Phase 108w: text colour with no pick reads well on the border colour.
+      let def = f.default || rowAcc;
+      if (f.autoInk) {
+        const under = getStyleFieldValue(style, activeStyleFields, f.autoInk) || rowAcc;
+        def = isDarkColor(under) ? '#ffffff' : '#111827';
+      }
+      return row('colour', <ColorRow key={f.key} label={f.label} value={value} defaultValue={def} onChange={setField} />);
+    }
+    // Phase 108p: pick the Gift Box icon by seeing it.
+    if (f.type === 'icon') {
+      return row('look', <PictureRow key={f.key} label={f.label} value={value || f.default} onChange={setField} options={f.options.map((o) => ({ ...o,
+        picture: <span className="pp-gi" dangerouslySetInnerHTML={{ __html: giftIconSvg(o.value, rowAcc).replace('width="60" height="58"', 'width="36" height="35"') }} /> }))} />);
+    }
+    // Phase 108j: pick the button effect by seeing it: small live buttons.
+    if (f.key === 'buttonEffect') {
+      const own = activeStyleId === 'offer_editorial' ? '' : activeStyleId === 'offer_mint' ? 'ring' : 'shine';
+      return row('look', (
+        // Phase 108q: an old saved "Shine" shows as Style's own.
+        <PictureRow key={f.key} label={f.label} value={value === 'shine' ? 'style' : (value || f.default)} onChange={setField} options={f.options.map((o) => {
+          const fx = o.value === 'style' ? own : o.value === 'none' ? '' : o.value;
+          return { ...o, picture: (
+            <span className={`pp-fx${fx ? ` ccfp-${fx}` : ''}`} style={{ overflow: fx === 'ring' ? 'visible' : 'hidden', background: rowAcc,
+              color: isDarkColor(rowAcc) ? '#ffffff' : '#111827', '--ccfp-ring': rowAcc + '80' }}><span>{activeStyleFields.ofButtonText || 'Get my offer'}</span></span>
+          ) };
+        })} />
+      ));
+    }
+    if (f.type === 'select') {
+      const onSelect = f.presets
+        ? (v) => { setField(v); if (f.presets[v]) setActivePopup((p) => ({ ...p, ...f.presets[v] })); }
+        : setField;
+      return row('look', <SelectRow key={f.key} label={f.label} value={value || f.default} options={f.options} onChange={onSelect} />);
+    }
+    if (f.type === 'datetime') {
+      return row('look', <Field key={f.key} label={f.label}><input className="lo-i" type="datetime-local" value={value || ''} onChange={(e) => setField(e.target.value)} /></Field>);
+    }
+    return row('words', <TextRow key={f.key} label={f.label} value={value || ''} raw={activeStyleFields[f.key]} maxLength={f.maxLength} onCommit={setField} />);
+  }).filter(Boolean);
+  // The fields of one place: boxes in two columns, the ones with pictures under them, then the switches.
+  function styleRowsIn(place, before = null, switches = null) {
+    const rows = styleRows.filter((r) => r.place === place);
+    const boxes = rows.filter((r) => !r.wide).sort((a, b) => a.big - b.big).map((r) => r.node);
+    const lines = rows.filter((r) => r.wide).map((r) => r.node);
+    if (!boxes.length && !lines.length && !before && !switches) return null;
+    return (
+      <>
+        {boxes.length || before ? <div className="st-g">{before}{boxes}</div> : null}
+        {lines.length || switches ? <div className="st-sw">{switches}{lines}</div> : null}
+      </>
+    );
+  }
+  // Words and own colours belong to the side that is open; an empty one on mobile follows desktop.
+  const where = popupDevice === 'mobile' ? 'on mobile' : 'on desktop';
+  const orDesktop = (key, example) => (popupDevice === 'mobile' && popup[key]) || example;
+  const setIn = (key) => (v) => setActivePopup((p) => ({ ...p, [key]: v }));
+
+  const designTab = (
+    <>
+      {popupGalleryView}
+      {popupDevice === 'mobile' ? (
+        <div className="st-li"><SwitchRow label="A different design on mobile" checked={!!popup.mobileStyleOverride}
+          onChange={(v) => setPopup((p) => ({ ...p, mobileStyleOverride: v }))} /></div>
+      ) : null}
+    </>
+  );
+
+  const wordsTab = (
+    <Section title={`Words ${where}`}>
+      <div className="st-g">
+        <TextRow label="Heading" value={activePopup.headline} placeholder={orDesktop('headline', isOfferStyle ? 'Unlock offer' : "Don't miss out on this offer")} onCommit={setIn('headline')} />
+        <TextRow label="Text under it" value={activePopup.subtext} placeholder={orDesktop('subtext', 'e.g. Get notified when prices drop')} onCommit={setIn('subtext')} />
+        {activeStyleId === 'classic' ? <TextRow label="Brand name" value={activePopup.brandName} placeholder={orDesktop('brandName', 'Your store')} onCommit={setIn('brandName')} /> : null}
+        {!isOfferStyle ? (
+          <>
+            <TextRow label="Yes button" value={activePopup.allowText || 'Allow'} raw={activePopup.allowText} onCommit={setIn('allowText')} />
+            <TextRow label="No button" value={activePopup.denyText || 'No thanks'} raw={activePopup.denyText} onCommit={setIn('denyText')} />
+          </>
+        ) : null}
+        {styleRows.filter((r) => r.place === 'words').map((r) => r.node)}
+      </div>
+      {!isOfferStyle ? <p className="pp-q">The words after a shopper says yes are in Discounts, under Entry popup wording.</p> : null}
+    </Section>
+  );
+
+  const SOURCES = [{ value: 'style', label: 'Colours of the design' }, { value: 'store', label: 'Match my store' }, { value: 'custom', label: 'My own colours' }];
+  const coloursTab = (
+    <Section>
+      <div className="pp-s" role="radiogroup" aria-label="Colours">
+        {SOURCES.map((o) => (
+          <Option key={o.value} box name="pp-colours" checked={colorSource === o.value} onChange={() => setPopup((p) => ({ ...p, colorSource: o.value }))}
+            hint={o.value === 'store' && colorSource === 'store' && !storeThemeColor ? 'We pick them up the next time someone opens your store.' : null}>
+            {o.label}{o.value === 'store' && storeThemeColor ? <i style={{ background: storeThemeColor }} /> : null}
+          </Option>
+        ))}
+      </div>
+      {colorSource === 'custom' ? <h2 className="lo-h">Colours {where}</h2> : null}
+      <div className="st-g">
+        {colorSource === 'custom' && (
+          <ColorRow label={style.fieldLabels?.accentColor || 'Button colour'} value={activePopup.accentColor}
+            defaultValue={(style.defaultColors || {}).accentColor || '#4f46e5'}
+            onChange={setIn('accentColor')} />
+        )}
+        {colorSource === 'custom' && (POPUP_STYLES[activeStyleId].supportedFields || []).includes('bgColor') && (
+          <ColorRow label="Background" value={activePopup.bgColor}
+            defaultValue={(style.defaultColors || {}).bgColor || '#ffffff'}
+            onChange={setIn('bgColor')} />
+        )}
+        {colorSource === 'custom' && (POPUP_STYLES[activeStyleId].supportedFields || []).includes('textColor') && (
+          <ColorRow label="Text color" value={activePopup.textColor}
+            defaultValue={(style.defaultColors || {}).textColor || '#111827'}
+            onChange={(v) => setActivePopup((p) => ({ ...p, textColor: v, textMode: 'custom' }))} />
+        )}
+        {styleRows.filter((r) => r.place === 'colour').map((r) => r.node)}
+        {colorSource === 'custom' && <SelectRow label="Font" value={activePopup.fontFamily || 'inherit'}
+          options={[
+            { value: 'inherit', label: 'Store default' },
+            { value: "'Arial', sans-serif", label: 'Arial' },
+            { value: "'Georgia', serif", label: 'Georgia' },
+            { value: "'Helvetica Neue', sans-serif", label: 'Helvetica' },
+            { value: "'Times New Roman', serif", label: 'Times New Roman' },
+            { value: "'Courier New', monospace", label: 'Courier New' },
+            { value: "'Playfair Display', serif", label: 'Playfair Display' },
+            { value: "'Montserrat', sans-serif", label: 'Montserrat' },
+          ]}
+          onChange={setIn('fontFamily')} />}
+      </div>
+    </Section>
+  );
+
+  // Phase 108i: the "Unlock offer" styles have their own corners, buttons and no image: hide settings they don't use.
+  const lookRows = styleRowsIn('look', isOfferStyle ? null : (
+    <>
+      {activeStyleId === 'classic' && popupDevice === 'desktop' && (
+        <PillsRow label="Layout" value={activePopup.layout || 'split'}
+          options={[{ value: 'split', label: 'Split' }, { value: 'card', label: 'Card' }]} onChange={setIn('layout')} />
+      )}
+      {activeStyleId === 'classic' && (
+        <PillsRow label="Text align" value={activePopup.textAlign || 'left'}
+          options={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Center' }, { value: 'right', label: 'Right' }]} onChange={setIn('textAlign')} />
+      )}
+      <RadiusRow label="Corner radius" value={activePopup.borderRadius ?? 12} onChange={setIn('borderRadius')} />
+      <SelectRow label="Button style" value={activePopup.ctaStyle || 'rounded'}
+        options={[
+          { value: 'rounded', label: 'Rounded' }, { value: 'square', label: 'Square' },
+          { value: 'pill', label: 'Pill' }, { value: 'outlined', label: 'Outlined' },
+          { value: 'soft', label: 'Soft' },
+        ]} onChange={setIn('ctaStyle')} />
+    </>
+  ), activeStyleId === 'classic' ? <SwitchRow label="Dark overlay" checked={activePopup.showOverlay !== false} onChange={setIn('showOverlay')} /> : null);
+  const detailsTab = (
+    <>
+      <InlineStyle css={SKETCH_PREVIEW_CSS} />
+      {lookRows ? <Section title={<>{POPUP_STYLES[activeStyleId].name} details</>}>{lookRows}</Section> : null}
+      {!isOfferStyle ? (
+        <Section>
+          <div className="st-g">
+            <ImageRow imageUrl={activePopup.imageUrl} imagePosition={activePopup.imagePosition} onUpload={handleImageUpload}
+              onRemove={() => { setActivePopup((p) => ({ ...p, imageUrl: '' })); markImageChanged(); }} />
+            {/* An uploaded picture is one long piece of data, not an address to edit. */}
+            {!(activePopup.imageUrl || '').startsWith('data:') ? (
+              <TextRow label="Or its web address" value={activePopup.imageUrl} placeholder="https://"
+                onCommit={(v) => { setActivePopup((p) => ({ ...p, imageUrl: v })); markImageChanged(); }} />
+            ) : null}
+            {activePopup.imageUrl ? (
+              <>
+                <FocusRow value={activePopup.imagePosition || '50% 50%'} onChange={setIn('imagePosition')} />
+                <TextRow label="Focus (exact)" value={activePopup.imagePosition || '50% 50%'} raw={activePopup.imagePosition} placeholder="x% y%" onCommit={setIn('imagePosition')} />
+              </>
+            ) : null}
+          </div>
+        </Section>
+      ) : null}
+      {STYLE_ROW_GROUPS.map(([g, title]) => {
+        const rows = styleRowsIn(g);
+        return rows ? <Section key={g} title={title}>{rows}</Section> : null;
+      })}
+    </>
+  );
+
+  // One preview, on the side Mobile or Desktop picks. Saying yes in it plays the real steps; a change starts it again.
+  const popupPreviewCard = (
+    <Side>
+      {deviceToggle}
+      <div className="pp-pv">
+        <FramedStyleThumb
+          key={popupDevice}
+          device={popupDevice}
+          styleId={activeStyleId}
+          layout={popupDevice === 'desktop' ? popup.layout || 'split' : 'card'}
+          cfg={popupDevice === 'desktop' ? withStoreLook(popup) : withStoreLook(mergeConfig(popup, mobilePopup))}
+          styleFields={activeStyleFields}
+          emailFieldEnabled={previewShowEmailField}
+          waFieldEnabled={previewShowWaField}
+          discountOfferText={previewDiscountOfferText}
+          discountOfferHeadline={discountRules.offerHeadline}
+          dismissedReason={previewStep === 'dismissed' || previewStep === 'closed' ? previewStep : null}
+          previewProps={{
+            step: previewStep,
+            email: previewEmail,
+            onEmailChange: setPreviewEmail,
+            onAllow: () => setPreviewStep('setting_up'),
+            onDismiss: () => setPreviewStep('dismissed'),
+            wantsDiscount: previewWantsDiscount,
+            unlockedInfo: previewUnlockedInfo,
+            emailHint: previewEmailHint,
+            offerPct: previewOfferPct,
+            highlight: previewHl,
+            borderOffer: popupBorderOffer,
+          }}
+        />
+      </div>
+    </Side>
+  );
+
+  async function reconnect() {
+    // Inside the app: a fresh token from this session (no jump out to an OAuth page).
+    setReconnecting(true);
+    setReconnectError('');
+    try {
+      await apiSend(`/api/auth/${shop}/reconnect`, 'POST', {});
+      setNeedsReauth(false);
+    } catch {
+      setReconnectError('Could not reconnect. Close the app, open it again from Apps, and try once more.');
+    } finally {
+      setReconnecting(false);
+    }
+  }
+
+  // One Save for the page: each part is sent only when it changed, one after the other.
+  const busy = saving || moments.busy;
+  const changed = dirty || moments.dirty;
+  async function save() {
+    if (dirty) await saveSettings();
+    if (moments.dirty) await moments.save();
+  }
+  function discard() {
+    if (dirty) discardSettings();
+    moments.discard();
+    setSuccess(false);
+  }
+  const failed = error || moments.error;
+  const foot = changed ? (
+    <div className="st-un" role="region" aria-label="Unsaved changes">
+      <Foot stick>
+        <Button kind="l" onClick={discard} disabled={busy}>Discard</Button>
+        {failed ? <p className="st-er" role="alert">{failed.startsWith('Cannot reach the backend') ? 'Not saved: the app can’t be reached. Try again in a moment.' : failed}</p> : null}
+        <Button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
+      </Foot>
+    </div>
+  ) : null;
+
+  const loading = !!shop && baseline === null;
+  const off = popupMode && !loading && !popupOn; // Phase 101c: the designs show only while the popup is on.
+  const view = popupMode
+    ? { design: designTab, words: wordsTab, colours: coloursTab, details: detailsTab, when: <BehaviourTab b={moments.b} set={moments.set} /> }[tab]
+    : { voice: <VoiceTab voice={voice} setVoice={setVoice} examples={previews} example={example} onExample={setExample} />,
+      often: <OftenTab caps={caps} setCaps={setCaps} quietHours={quietHours} setQuietHours={setQuietHours} timezone={timezone} setTimezone={setTimezone} />,
+      channels: <ChannelsTab pushCount={pushCount} emailCount={emailCount} way={way} onWay={setWay} /> }[tab];
+  const side = popupMode ? (tab === 'when' ? <VisitSide b={moments.b} /> : popupPreviewCard)
+    : <MessageSide message={previews.find((p) => p.id === example)} way={way} from={voice.signOff || shopName || shop || 'Your store'} />;
+  const tabs = popupMode ? POPUP_TABS : SETTINGS_TABS;
+
+  return (
+    <Page
+      title={popupMode ? 'Popup' : 'Settings'}
+      beside={!changed && (success || moments.done) ? <span className="lo-ch is-ok" role="status">Saved</span> : null}
+      right={popupMode ? <span className="lo-on is-q">Show on store<Switch on={popupOn} label="Show the popup on my store" disabled={switchSaving || baseline === null} onChange={togglePopup} /></span> : null}
+      note={(
+        <>
+          {loadError ? <Note bad>{loadError}</Note> : null}
+          {popupMode && switchError ? <Note bad>{switchError}</Note> : null}
+          {needsReauth ? (
+            <Note bad action={<Button small onClick={reconnect} disabled={reconnecting}>{reconnecting ? 'Reconnecting…' : 'Reconnect'}</Button>}>
+              {reconnectError || <><b>Discount codes need a new permission.</b> Reconnect the app to give it.</>}
+            </Note>
+          ) : null}
+        </>
+      )}
+      tabs={off ? undefined : tabs.map((t) => ({ id: t.id, tone: t.tone, name: <><LookIcon d={t.d} />{t.name}</> }))}
+      tab={tab}
+      onTab={setTab}
+      side={loading || off ? null : side}
+    >
+      <InlineStyle css={FIELD_CSS + (popupMode ? POPUP_CSS + BEHAVIOUR_CSS : GENERAL_CSS)} />
+      {loading ? <Loading label={popupMode ? 'Loading your popup' : 'Loading your settings'} />
+        : off ? <Empty title="The popup is off">Turn it on to choose a design.</Empty>
+          : <div className="st-t t-look">{view}</div>}
+      {foot}
+    </Page>
+  );
 }
 
-/** Plain one-line summaries for the Settings sections (phase 59). */
-export function settingsSummaries({ voice = {}, caps = {}, quietHours = {}, timezone, popup = {}, pushCount = 0, emailCount = 0 }) {
-  const tone = voice.tone === 'direct' ? 'Direct' : voice.tone === 'playful' ? 'Playful' : 'Warm';
-  const lang = (LANGS.find((l) => l.value === voice.lang) || LANGS[0]).label;
-  const hh = (h) => `${String(h).padStart(2, '0')}:00`;
-  const styleId = popup.styleId || 'classic';
-  const styleName = styleId === 'classic'
-    ? `Classic — ${popup.layout === 'card' ? 'Card' : 'Split'}`
-    : ((POPUP_STYLES[styleId] && POPUP_STYLES[styleId].name) || 'Classic — Split');
-  return {
-    popup: `${styleName} · asks to allow notifications and offers your discount`,
-    voice: `${tone} · ${lang} · emoji ${voice.emoji ? 'on' : 'off'}${voice.signOff ? ` · signs off as “${voice.signOff}”` : ''}`,
-    often: `Up to ${caps.perDay || 1} a day and ${caps.perWeek || 3} a week · quiet ${hh(quietHours.start ?? 22)}–${hh(quietHours.end ?? 8)} · ${timezone || 'Asia/Kolkata'}`,
-    channels: `Push: ${pushCount || 0} subscribers · Email: ${emailCount || 0} addresses`,
-  };
-}
+const POPUP_TABS = [
+  { id: 'design', name: 'Design', d: 'M3.500 5h17v14h-17zM3.500 9.500h17M8 14.200h8' },
+  { id: 'words', name: 'Words', tone: 'cart', d: 'M5 8V5.500h14V8M12 5.500v13M9 18.500h6' },
+  { id: 'colours', name: 'Colours', tone: 'offer', d: 'M12 3.500s6.500 6.800 6.500 11a6.500 6.500 0 01-13 0c0-4.200 6.500-11 6.500-11z' },
+  { id: 'details', name: 'Details', tone: 'done', d: 'M4 8h8.500M17.500 8H20M4 16h2.500M11.500 16H20M15 5.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5zM9 13.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5z' },
+  { id: 'when', name: 'When it shows', tone: 'back', d: 'M12 20.500a8.500 8.500 0 100-17 8.500 8.500 0 000 17zM12 7.500V12l3 2' },
+];
 
-const ST_ICONS = {
-  popup: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 9h10M7 13h6" /></>,
-  voice: <path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5z" />,
-  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
-  send: <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />,
-  whatsapp: <><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.5 8.5 0 1 1 21 11.5z" /><path d="M9 8.5c0 3.5 3 6.5 6.5 6.5" /></>,
-};
-
-const ST_CSS =
-  '.st-head{padding:4px 2px 0;margin-bottom:16px}' +
-  '.st-titlerow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}' +
-  '.st-h1{font-size:20px;line-height:28px;font-weight:650;margin:0;color:#303030;letter-spacing:-.01em}' +
-  '.st-help{display:block;font-size:13px;line-height:20px;color:#616161;margin:2px 0 0;font-weight:450}' +
-  '.st-ok{font-size:13px;color:#0C5132}' +
-  '.st-err{font-size:13px;color:#8E1F0B;background:#FEE9E8;border-radius:8px;padding:8px 12px;margin:10px 0 0;overflow-wrap:anywhere}' +
-  '.st-unsaved{position:sticky;top:8px;z-index:20;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px 10px 16px;margin-bottom:16px;border-radius:12px;background:#1A1A1A;color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.18)}' +
-  '.st-unsavedtext{font-size:13px;font-weight:600;flex:1}' +
-  '.st-unsavederr{font-size:13px;color:#FEC1B5;flex-basis:100%;order:3;overflow-wrap:anywhere}' +
-  '.st-discard{height:32px;padding:0 12px;border-radius:8px;border:1px solid #4A4A4A;background:transparent;color:#fff;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit}' +
-  '.st-save{height:32px;padding:0 16px;border-radius:8px;border:0;background:#fff;color:#1A1A1A;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}' +
-  '.st-unsaved button:focus-visible{outline:2px solid #8CC4FF;outline-offset:2px}' +
-  '.st-layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}' +
-  '.st-layout.is-narrow{grid-template-columns:minmax(0,1fr)}' +
-  '.st-side{position:sticky;top:16px;min-width:0}' +
-  '.st-layout.is-narrow .st-side{position:static}' +
-  '.st-card{background:#fff;border-radius:12px;box-shadow:0 1px 0 0 rgba(26,26,26,.07),inset 0 -1px 0 0 rgba(0,0,0,.08),inset 1px 0 0 0 rgba(0,0,0,.04),inset -1px 0 0 0 rgba(0,0,0,.04);min-width:0}' +
-  '.st-section{border-top:1px solid #EBEBEB}' +
-  '.st-section:first-child{border-top:0}' +
-  '.st-sectionhead{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border:0;background:transparent;text-align:left;cursor:pointer;font-family:inherit;border-radius:12px}' +
-  '.st-sectionhead:hover{background:#FAFAFA}' +
-  '.st-sectionhead:focus-visible{outline:2px solid #005BD3;outline-offset:-2px}' +
-  '.st-sectionicon{width:32px;height:32px;border-radius:8px;background:#F1F1F1;color:#4A4A4A;display:flex;align-items:center;justify-content:center;flex-shrink:0}' +
-  '.st-section.is-open .st-sectionicon{background:#303030;color:#fff}' +
-  '.st-sectioncopy{display:flex;flex-direction:column;flex:1;min-width:0}' +
-  '.st-sectiontitle{font-size:14px;line-height:20px;font-weight:650;color:#303030}' +
-  '.st-sectionsummary{font-size:13px;line-height:20px;color:#616161}' +
-  '.st-sectionaction{font-size:13px;font-weight:550;color:#303030;flex-shrink:0;height:30px;display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;box-shadow:0 1px 0 #E3E3E3,inset 0 -1px 0 #B5B5B5,0 0 0 1px #E3E3E3;background:#fff}' +
-  '.st-section.is-open .st-sectionaction{box-shadow:none;background:transparent;color:#616161}' +
-  '.st-sectionbody{padding:0 16px 18px 60px}' +
-  '@media (max-width:640px){.st-sectionbody{padding:0 12px 16px}.st-sectionhead{padding:12px}}';
+// .pp-pv and .pp-th hold what the store shows: the look's own rules for buttons stay out of them.
+const POPUP_CSS = `
+.st-t{display:flex;flex-direction:column;flex:1;min-width:0}
+.pp-pv,.pp-th{font-family:Inter,sans-serif;font-size:14px;line-height:1.4;color:#1a1a1a}.pp-pv :where(button){text-align:center}
+.pp-pv{flex:1;align-self:stretch;min-height:0}
+.ccf-style-focus:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@keyframes ccfPreviewSpin{to{transform:rotate(360deg)}}.ccf-preview-spin{animation:ccfPreviewSpin .9s linear infinite}
+@keyframes ccfOrbitSpin{to{transform:rotate(360deg)}}.ccf-status-orbit{animation:ccfOrbitSpin 2.2s linear infinite}@media (prefers-reduced-motion:reduce){.ccf-status-orbit{animation:none}}
+.pp-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.lo-rd.pp-c{position:relative;display:block;padding:0;overflow:hidden;box-shadow:none!important}.pp-c::after{content:"";position:absolute;inset:0;border-radius:14px;box-shadow:inset 0 0 0 1px #E1DFDB;pointer-events:none}.pp-c:has(input:checked)::after{box-shadow:inset 0 0 0 1px var(--c)}.pp-c .st-nm{padding:12px 14px}
+.pp-th{display:grid;place-content:center;height:172px;overflow:hidden;background:#F1F0ED;pointer-events:none}.pp-c:hover .pp-th{background:#ECEAE6}.pp-z{display:block;flex:none;width:360px;zoom:.4}
+.pp-gi{display:block;width:36px;height:35px}
+.pp-fx{position:relative;display:block;width:100%;max-width:104px;height:30px;padding:0 6px;border-radius:7px;font-size:11px;line-height:30px;font-weight:800;text-align:center;white-space:nowrap}.pp-fx>span{display:block;overflow:hidden;text-overflow:ellipsis}
+.pp-s{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:20px}.pp-s i{display:inline-block;width:12px;height:12px;margin-left:8px;border-radius:50%;vertical-align:-1px;box-shadow:0 0 0 1px rgba(28,25,23,.12)}
+.pp-q{margin-top:18px;font-size:13.5px;color:#6B6560}
+@media (min-width:1350px){.pp-g{grid-template-columns:repeat(4,minmax(0,1fr))}.pp-th{height:220px}.pp-z{zoom:.44}}
+@media (min-width:1620px){.pp-g{gap:14px}.pp-th{height:300px}.pp-z{zoom:.47}.pp-c .st-nm{padding:14px 16px;font-size:15px}}
+@media (max-width:1349px){.pp-s{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:759px){.pp-g{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pp-th{height:200px}.pp-pv{height:470px;flex:none}.pp-c .st-nm{padding:11px 12px}}
+`;

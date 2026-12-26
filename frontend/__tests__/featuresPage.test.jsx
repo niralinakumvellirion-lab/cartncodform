@@ -87,9 +87,8 @@ describe('catalog', () => {
   });
 
   test('search matches name, steps or group; no Most popular while searching', () => {
-    expect(matchesQuery(FEATURES.find((f) => f.id === 'otp'), 'whatsapp code')).toBe(true);
-    // W6f: true whether the shopper gets the code or sends it
-    expect(FEATURES.find((f) => f.id === 'otp').steps.slice(1, 3)).toEqual(['They verify it on WhatsApp, with your own number.', 'Verified: their saved address fills in.']);
+    expect(matchesQuery(FEATURES.find((f) => f.id === 'otp'), 'sms code')).toBe(true);
+    expect(FEATURES.find((f) => f.id === 'otp').steps.slice(1, 3)).toEqual(['They type the code we send by SMS.', 'Verified: their saved address fills in.']);
     const secs = featureSections({ q: 'whatsapp', whatsappAvailable: true });
     expect(secs.map((s) => s.key)).not.toContain('popular');
     expect(secs.flatMap(ids)).toContain('whatsapp');
@@ -104,60 +103,67 @@ describe('page', () => {
     apiGet.mockImplementation((p) => Promise.resolve(p.includes('/feature-status/') ? { status: STATUS } : { available: true }));
   });
 
-  test('a list in groups: On/Off from the store, a short line, Manage keeps shop', async () => {
+  const tab = (name) => fireEvent.click(within(screen.getByRole('group', { name: 'Features' })).getByRole('button', { name }));
+  const row = (id) => document.querySelector(`[data-id="${id}"]`);
+
+  test('Most popular first, then a tab per group: On/Off from the store, a short line, Manage keeps shop', async () => {
     render(<Features shop={SHOP} search={`shop=${SHOP}&host=abc&id_token=x`} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Features' })).toBeInTheDocument();
     expect(apiGet).toHaveBeenCalledWith(`/api/feature-status/${SHOP}`);
-    const cod = screen.getByRole('region', { name: 'Cash on delivery' });
-    await waitFor(() => expect(cod.querySelector('[data-id="cod"] .ft-pill.is-on')).not.toBeNull());
-    expect(cod.querySelector('[data-id="otp"] .ft-pill.is-off')).not.toBeNull();
-    expect(within(cod).getByText('A discount for paying online instead of cash.')).toBeInTheDocument();
-    expect(within(cod).getByRole('link', { name: 'Manage Prepaid offer' })).toHaveAttribute('href', `/admin/cod?shop=${SHOP}&host=abc&view=prepaid`);
+    await waitFor(() => expect(row('whatsapp')).not.toBeNull());
+    expect([...document.querySelectorAll('[data-sec="popular"] [data-id]')].map((r) => r.dataset.id)).toEqual(POPULAR);
+    await waitFor(() => expect(row('cod')).toHaveTextContent('On'));
+    expect(screen.getByText('8 of 20 turned on')).toBeInTheDocument();
+    expect([...document.querySelectorAll('.lo-tb')].map((t) => t.textContent))
+      .toEqual(['Most popular', 'Cash on delivery', 'Offers', 'Messages', 'Store widgets', 'Customers', 'Settings']);
+    tab('Cash on delivery');
+    expect(row('otp').querySelector('.lo-ch')).toHaveTextContent('Off');
+    expect(screen.getByText('A discount for paying online instead of cash.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Manage Prepaid offer' })).toHaveAttribute('href', `/admin/cod?shop=${SHOP}&host=abc&view=prepaid`);
     // Pages with no switch show no On/Off.
-    const reports = screen.getByRole('region', { name: 'Customers & reports' });
-    expect(reports.querySelector('.ft-pill')).toBeNull();
-    expect(screen.getAllByRole('region').map((r) => r.getAttribute('data-sec')).filter(Boolean))
-      .toEqual(['cod', 'offers', 'messages', 'widgets', 'reports', 'settings']);
+    tab('Customers');
+    expect(document.querySelectorAll('[data-sec="reports"] [data-id]')).toHaveLength(4);
+    expect(document.querySelector('[data-sec="reports"] .lo-ch')).toBeNull();
   });
 
-  test('Quick stats count the switches that are on; Most popular opens a preview', async () => {
-    render(<Features shop={SHOP} search="" />);
-    const stats = screen.getByRole('region', { name: 'Quick stats' });
-    await waitFor(() => expect(within(stats).getByText('Turned on').nextSibling).toHaveTextContent('8'));
-    expect(within(stats).getByText('Can be turned on').nextSibling).toHaveTextContent('20');
-    expect(within(stats).getByText('All features').nextSibling).toHaveTextContent('33');
-    const pop = screen.getByRole('region', { name: 'Most popular' });
-    fireEvent.click(within(pop).getByRole('button', { name: /WhatsApp/ }));
-    expect(screen.getByRole('group', { name: 'WhatsApp preview' })).toBeInTheDocument();
-  });
-
-  test('Preview opens under the feature: Next moves the step, the last says Done, Escape closes', async () => {
+  test('the first feature plays at once; another one, a step and another tab move it', () => {
     render(<Features shop={SHOP} search={`shop=${SHOP}`} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Preview Cash on delivery' }));
-    const dlg = screen.getByRole('group', { name: 'Cash on delivery preview' });
-    expect(dlg.closest('[data-id]')).toHaveAttribute('data-id', 'cod');
-    const current = () => dlg.querySelector('[aria-current="step"]').textContent;
-    expect(current()).toContain('Add the COD button');
-    fireEvent.click(within(dlg).getByRole('button', { name: 'Next' }));
-    expect(current()).toContain('Shoppers fill a short form');
-    fireEvent.click(within(dlg).getByRole('button', { name: /See every COD order/ }));
-    expect(within(dlg).queryByRole('button', { name: 'Next' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Manage Cash on delivery' })).toHaveAttribute('href', `/admin/cod?shop=${SHOP}`);
-    fireEvent.click(within(dlg).getByRole('button', { name: 'Done' }));
-    expect(screen.queryByRole('group', { name: / preview$/ })).toBeNull();
+    const now = () => document.querySelector('[aria-current="step"]').textContent;
+    expect(screen.getByRole('group', { name: 'Cash on delivery preview' })).toBeInTheDocument();
+    expect(now()).toContain('Add the COD button');
+    fireEvent.click(screen.getByRole('button', { name: /See every COD order/ }));
+    expect(now()).toContain('See every COD order');
     fireEvent.click(screen.getByRole('button', { name: 'Preview Fake order check' }));
     expect(screen.getByRole('group', { name: 'Fake order check preview' })).toBeInTheDocument();
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('group', { name: / preview$/ })).toBeNull();
+    expect(now()).toContain('Tap Parcel refused');
+    expect(row('fake')).toHaveClass('is-now');
+    expect(row('cod')).not.toHaveClass('is-now');
+    tab('Store widgets');
+    expect(screen.getByRole('group', { name: 'Popup preview' })).toBeInTheDocument();
+  });
+
+  test('on a phone nothing plays until a feature is tapped; it opens in a window', () => {
+    window.matchMedia = () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      render(<Features shop={SHOP} search="" />);
+      expect(screen.queryByRole('group', { name: / preview$/ })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Preview Fake order check' }));
+      expect(within(screen.getByRole('dialog', { name: 'Fake order check' })).getByRole('group', { name: 'Fake order check preview' })).toBeInTheDocument();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      delete window.matchMedia;
+    }
   });
 
   test('no status from the server: no On/Off, the page still works', async () => {
     apiGet.mockImplementation((p) => (p.includes('/feature-status/') ? Promise.reject(new Error('x')) : Promise.resolve({ available: false })));
     render(<Features shop={SHOP} search="" />);
     await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2));
-    expect(document.querySelector('.ft-pill')).toBeNull();
+    expect(document.querySelector('.lo-ch')).toBeNull();
+    expect(screen.queryByText(/turned on/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Preview WhatsApp' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Preview Popup' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Preview Automation' })).toBeInTheDocument();
   });
 
   test('no match: empty state, Clear search brings everything back', async () => {
@@ -165,7 +171,7 @@ describe('page', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search features' }), { target: { value: 'invoice' } });
     expect(screen.getByText('No features match “invoice”')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
-    expect(screen.getByRole('region', { name: 'Cash on delivery' })).toBeInTheDocument();
+    expect(document.querySelector('[data-sec="popular"]')).not.toBeNull();
   });
 });
 
@@ -173,63 +179,32 @@ describe('smart search (phase 150)', () => {
   const type = (value) => fireEvent.change(screen.getByRole('searchbox', { name: 'Search features' }), { target: { value } });
   const rows = () => [...document.querySelectorAll('[data-sec="results"] [data-id]')].map((r) => r.getAttribute('data-id'));
 
-  test('a misspelt name says what it searched for; a problem lists what helps, best first; clearing brings the groups back', () => {
+  test('a misspelt name says what it searched for; a problem lists what helps, best first; clearing brings the tab back', () => {
     render(<Features shop={SHOP} search="" />);
     type('reveiw');
     expect(rows()[0]).toBe('reviews');
     expect(screen.getByRole('status')).toHaveTextContent('Showing results for review');
     type('customers refuse parcel');
-    expect(screen.getByRole('region', { name: 'Features that can help' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Features that can help');
     expect(rows()[0]).toBe('fake');
-    expect(screen.queryByRole('region', { name: 'Cash on delivery' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Fake order check preview' })).toBeInTheDocument();
+    expect(document.querySelector('.lo-tb.on')).toBeNull();
     type('');
-    expect(screen.getByRole('region', { name: 'Cash on delivery' })).toBeInTheDocument();
+    expect(document.querySelector('[data-sec="popular"]')).not.toBeNull();
+    type('customers refuse parcel');
+    fireEvent.click(screen.getByRole('button', { name: 'Offers' })); // a tab ends the search
+    expect(screen.getByRole('searchbox', { name: 'Search features' })).toHaveValue('');
+    expect(document.querySelector('[data-sec="offers"]')).not.toBeNull();
   });
 
   test('one letter marks the letter in the name; no match offers problems to tap', () => {
     render(<Features shop={SHOP} search="" />);
     type('s');
-    expect(screen.getByRole('region', { name: 'Features with “S”' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Features with “S”');
     expect(document.querySelector('[data-id="sticky"] mark')).toHaveTextContent('S');
     type('zzzz');
     fireEvent.click(screen.getByRole('button', { name: 'Out of stock' }));
     expect(rows()[0]).toBe('bis');
-  });
-});
-
-describe('preview under the feature (phase 154)', () => {
-  const item = (id) => document.querySelector(`.ft-main-col [data-id="${id}"]`);
-  const click = (name) => fireEvent.click(screen.getByRole('button', { name: `Preview ${name}` }));
-
-  test('the others stay in the list, lightly shaded; one preview at a time; clicking again closes it', () => {
-    render(<Features shop={SHOP} search="" />);
-    const before = document.querySelectorAll('.ft-item').length;
-    click('Popup');
-    expect(document.querySelectorAll('.ft-item')).toHaveLength(before);
-    expect(document.querySelectorAll('.ft-item.is-dim')).toHaveLength(before - 1);
-    expect(item('popup')).toHaveClass('is-open');
-    expect(screen.getByRole('button', { name: 'Preview Popup' })).toHaveAttribute('aria-expanded', 'true');
-    click('Play & win');
-    expect(document.querySelectorAll('.ft-panel')).toHaveLength(1);
-    expect(item('playwin').querySelector('.ft-panel')).not.toBeNull();
-    click('Play & win');
-    expect(document.querySelector('.ft-panel')).toBeNull();
-    expect(document.querySelector('.is-dim')).toBeNull();
-  });
-
-  test('closing from inside returns to the row; a search that hides it removes the shade; Most popular brings it back', () => {
-    render(<Features shop={SHOP} search="" />);
-    click('Popup');
-    const x = screen.getByRole('button', { name: 'Close preview' });
-    x.focus();
-    fireEvent.click(x);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Preview Popup' }));
-    click('Popup');
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search features' }), { target: { value: 'birthday gift' } });
-    expect(document.querySelector('.is-dim')).toBeNull();
-    fireEvent.click(within(screen.getByRole('region', { name: 'Most popular' })).getByRole('button', { name: /Upsell offers/ }));
-    expect(screen.getByRole('searchbox', { name: 'Search features' })).toHaveValue('');
-    expect(item('upsell').querySelector('.ft-panel')).not.toBeNull();
   });
 });
 

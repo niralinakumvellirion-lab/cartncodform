@@ -45,23 +45,26 @@ test('loads from /api/price-drop; title, waiting list with the price at sign-up'
   expect(apiGet).toHaveBeenCalledWith(`/api/price-drop/${SHOP}/config`);
   expect(apiGet).toHaveBeenCalledWith(`/api/price-drop/${SHOP}/overview`);
   expect(screen.getByRole('heading', { name: 'Price drop' })).toBeInTheDocument();
-  const list = await screen.findByRole('table', { name: 'Waiting list' });
-  expect(within(list).getByText('Price then')).toBeInTheDocument();
+  const list = await screen.findByRole('list', { name: 'Waiting list' });
+  expect(screen.getByText('Price then')).toBeInTheDocument();
   expect(within(list).getByText('₹1,499')).toBeInTheDocument();
-  expect(within(list).getByText('1 WhatsApp · 1 email')).toBeInTheDocument();
+  expect(within(list).getByTitle('1 by WhatsApp')).toBeInTheDocument();
+  expect(within(list).getByTitle('1 by email')).toBeInTheDocument();
 });
 
 test('price-drop settings: minimum drop, no Replace Buy it now, no email wait; saved to /api/price-drop', async () => {
   await renderScreen();
-  expect(screen.getByRole('button', { name: 'How shoppers get alerts' })).toHaveTextContent('when the price drops 5% or more');
   fireEvent.click(screen.getByRole('button', { name: 'Notify me button' }));
   expect(screen.queryByRole('switch', { name: 'Replace Buy it now' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: /Panel text/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Change the words' }));
   fireEvent.change(screen.getByLabelText('Price line'), { target: { value: 'Today {price}' } });
-  fireEvent.click(screen.getByRole('button', { name: 'How shoppers get alerts' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Alerts' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Email' }));
+  expect(screen.getByLabelText('Email subject')).toBeInTheDocument();
   expect(screen.queryByLabelText('Send email alerts after')).toBeNull();
+  expect(screen.getByLabelText('Minimum price drop')).toHaveDisplayValue('5% or more');
   fireEvent.change(screen.getByLabelText('Minimum price drop'), { target: { value: '10' } });
-  expect(screen.getByRole('button', { name: 'How shoppers get alerts' })).toHaveTextContent('when the price drops 10% or more');
+  expect(screen.getByLabelText('Minimum price drop')).toHaveDisplayValue('10% or more');
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(apiSend).toHaveBeenCalled());
   const [url, method, body] = apiSend.mock.calls[0];
@@ -78,11 +81,11 @@ test('preview: in-stock product with Add to cart + Buy it now, "Now ₹1,499", m
   expect(within(box).getByText('Buy it now')).toBeInTheDocument();
   expect(within(box).getByText('Now ₹1,499')).toBeInTheDocument();
   expect(within(box).getByText('Notify me if the price drops')).toBeInTheDocument();
-  fireEvent.click(within(screen.getByRole('group', { name: 'What shoppers see' })).getByRole('button', { name: 'Messages' }));
-  const msgs = screen.getByTestId('preview-messages');
-  expect(within(msgs).getByText('Price drop! Cotton Kurta is now ₹1,199')).toBeInTheDocument();
-  expect(within(msgs).getByText(/Cotton Kurta is now ₹1,199 \(was ₹1,499\)/)).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Where it shows' })).toHaveTextContent('Under the buy buttons on in-stock products');
+  fireEvent.click(screen.getByRole('button', { name: 'Alerts' }));
+  const message = () => screen.getByRole('img', { name: /^What your customer sees/ });
+  expect(message()).toHaveAccessibleName(/Cotton Kurta is now ₹1,199 \(was ₹1,499\)/); // WhatsApp first
+  fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
+  expect(message()).toHaveAccessibleName(/Price drop! Cotton Kurta is now ₹1,199/);
 });
 
 test('off state uses the Price drop words', async () => {
@@ -90,8 +93,8 @@ test('off state uses the Price drop words', async () => {
     url.endsWith('/overview') ? OVERVIEW : url.endsWith('/whatsapp') ? { toSend: [] } : { settings: { ...SETTINGS, enabled: false } }
   ));
   await renderScreen();
-  expect(screen.getByText('Price drop is off')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Turn on Price drop' })).toBeInTheDocument();
+  expect(await screen.findByText('Price drop is off.')).toBeInTheDocument();
+  expect(screen.getByRole('switch', { name: 'Turn on Price drop' })).not.toBeChecked();
 });
 
 test('restock preview is unchanged by default (kind restock)', () => {

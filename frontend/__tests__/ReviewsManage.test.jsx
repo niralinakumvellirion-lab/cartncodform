@@ -43,11 +43,12 @@ describe('ReviewsManage', () => {
     apiGet.mockResolvedValue(list([review({ helpfulCount: 3 })]));
     render(<ReviewsManage shop={SHOP} />);
     const card = await screen.findByRole('article', { name: 'Review by Asha' });
-    expect(within(card).getByText('✓ Verified buyer')).toBeInTheDocument();
+    expect(within(card).getByText('Verified buyer')).toBeInTheDocument();
     expect(within(card).getByLabelText('4 out of 5 stars')).toBeInTheDocument();
-    expect(within(card).getByText('Product: blue-kurta')).toBeInTheDocument();
-    expect(within(card).getByText('Pending')).toBeInTheDocument();
-    expect(within(card).getByText('👍 3 helpful')).toBeInTheDocument();
+    expect(within(card).getByText('blue-kurta')).toBeInTheDocument();
+    expect(within(card).getByText('3 found it helpful')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /All/ })); // every status in one list: each says its own
+    expect(within(await screen.findByRole('article')).getByText('Pending')).toBeInTheDocument();
   });
 
   it('shows review text as plain text, never as HTML', async () => {
@@ -159,12 +160,12 @@ describe('ReviewsManage', () => {
 });
 
 describe('ReviewsHome (phase 56: one simple page)', () => {
-  it('shows the review list and the settings sections on one page', async () => {
+  it('shows the review list, with the settings on the next tabs', async () => {
     apiGet.mockImplementation(async (url) => (url.endsWith('/settings') ? { settings: {} } : list([])));
     render(<ReviewsHome shop={SHOP} />);
     expect(await screen.findByText('No reviews are waiting for you')).toBeInTheDocument();
     expect(apiGet).toHaveBeenCalledWith(`/api/reviews/${SHOP}/settings`);
-    fireEvent.click(screen.getByRole('button', { name: 'Who can review' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Writing a review' }));
     expect(screen.getByRole('radiogroup', { name: 'Who can leave reviews' })).toBeInTheDocument();
   });
 });

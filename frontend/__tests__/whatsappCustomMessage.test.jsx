@@ -8,13 +8,6 @@ import { apiSend } from '../../../lib/api';
 import { WhatsAppSettingsCard } from '../app/admin/screens/WhatsAppSettings';
 import { previewText, customStatusText } from '../app/admin/screens/WhatsAppCustomMessage';
 
-jest.mock('@shopify/polaris', () => ({
-  Banner: ({ title, children }) => <div>{title}{children}</div>,
-  Button: ({ children, onClick, submit, disabled }) => (
-    <button type={submit ? 'submit' : 'button'} onClick={onClick} disabled={disabled}>{children}</button>
-  ),
-}));
-
 const SHOP = 'test.myshopify.com';
 const WA = `/api/whatsapp-cloud/${SHOP}`;
 const OFFER = 'https://res.cloudinary.com/srb/image/upload/v1/offer.jpg';
@@ -80,13 +73,12 @@ describe('customStatusText', () => {
 describe('Customise in the WhatsApp card', () => {
   it('opens inline with the ready-made words, and Cancel closes it', () => {
     renderCard();
-    expect(screen.getAllByRole('button', { name: 'Customise' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Customise' })).toHaveLength(1); // on the open row only
     expect(screen.queryByRole('button', { name: 'Use ready-made' })).toBeNull();
     customise();
     expect(screen.getByLabelText('Message')).toHaveValue(READY);
     expect(screen.getByRole('radio', { name: 'No image' })).toBeChecked();
-    // The open message's own links hide; the other message keeps its Customise.
-    expect(screen.getAllByRole('button', { name: 'Customise' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Customise' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByLabelText('Message')).toBeNull();
   });
@@ -97,10 +89,14 @@ describe('Customise in the WhatsApp card', () => {
     }));
     customise();
     expect(screen.getByRole('radio', { name: 'Product photo' })).toBeChecked();
-    const bubble = container.querySelector('.wa-bubble');
-    expect([...bubble.querySelectorAll('.wa-btn')].map((b) => b.textContent)).toEqual(['Track order', 'View product']);
-    expect(bubble.querySelector('strong').textContent).toBe('₹1,299.00');
+    // The phone beside it.
+    const bubble = container.querySelector('.lo-dk .bu');
+    expect(bubble).toHaveTextContent('Track order');
+    expect(bubble).toHaveTextContent('View product');
+    expect(bubble.querySelector('b').textContent).toBe('₹1,299.00');
     expect(bubble.textContent).not.toContain('*');
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Yo {Customer name}!' } });
+    expect(container.querySelector('.lo-dk .bu')).toHaveTextContent('Yo Priya!');
   });
 
   it('a field chip inserts {Field} where the cursor is', () => {

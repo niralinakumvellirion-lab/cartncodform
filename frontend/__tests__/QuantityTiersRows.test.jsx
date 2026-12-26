@@ -25,6 +25,9 @@ function renderTiers(qt) {
   );
 }
 
+// Phase 191: the settings are one line each; pressing the name opens its fields.
+const openRow = (name) => fireEvent.click(screen.getByRole('button', { name }));
+
 async function savedBody() {
   apiSend.mockResolvedValue({ updated: true, synced: true });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -38,6 +41,7 @@ beforeEach(() => jest.clearAllMocks());
 describe('quick styles', () => {
   it('Classic rows switches to the rows layout and keeps the tiers', async () => {
     renderTiers();
+    openRow('Look');
     fireEvent.click(screen.getByRole('button', { name: 'Apply style Classic rows' }));
     expect(screen.getByRole('radio', { name: 'Rows' })).toBeChecked();
     expect(screen.getByLabelText('Label above the rows')).toHaveValue('Limited time offer');
@@ -59,6 +63,7 @@ describe('quick styles', () => {
 describe('rows options', () => {
   it('are hidden for cards and shown for rows', () => {
     renderTiers();
+    openRow('Look');
     expect(screen.queryByLabelText('Label above the rows')).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: 'Rows' }));
     expect(screen.getByLabelText('Label above the rows')).toBeInTheDocument();
@@ -107,7 +112,7 @@ describe('buildRowOptions', () => {
 describe('discount type', () => {
   it('switching to a flat amount changes the column, pre-fills amounts and saves them', async () => {
     renderTiers();
-    expect(screen.getByRole('columnheader', { name: 'Discount (%)' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Discount' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: 'Flat amount off the bundle' }));
     expect(screen.getByRole('columnheader', { name: 'Amount off' })).toBeInTheDocument();
     expect(screen.getByLabelText('Tier 1 amount off')).toHaveValue(100);
@@ -172,6 +177,7 @@ describe('extra rewards', () => {
       }]),
     };
     renderTiers();
+    openRow('Extra rewards');
     fireEvent.click(screen.getByLabelText('Tier 2 free shipping'));
     fireEvent.click(screen.getByRole('button', { name: 'Tier 2 add free gift' }));
     expect(await screen.findByText('Ski Wax')).toBeInTheDocument();
@@ -185,6 +191,7 @@ describe('extra rewards', () => {
 
   it('a gift can be removed', async () => {
     renderTiers({ tiers: [{ minQty: 2, percent: 10, badge: '', gift: { variantId: 'gid://shopify/ProductVariant/555', title: 'Ski Wax', image: '' } }] });
+    openRow('Extra rewards');
     fireEvent.click(screen.getByRole('button', { name: 'Remove tier 1 gift' }));
     const body = await savedBody();
     expect(body.tiers[0]).not.toHaveProperty('gift');
@@ -192,6 +199,7 @@ describe('extra rewards', () => {
 
   it('outside Shopify admin the picker explains itself instead of failing', () => {
     renderTiers();
+    openRow('Extra rewards');
     fireEvent.click(screen.getByRole('button', { name: 'Tier 1 add free gift' }));
     return screen.findByText('The product picker opens inside Shopify admin only.');
   });

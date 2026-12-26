@@ -18,7 +18,7 @@ export const FEATURES = [
   { id: 'profile', g: 'customers', name: 'Customer profile', ic: 'person', to: '/admin/customers', steps: ['Open anyone from Customers.', 'What they want: the products they keep looking at.', 'What’s happened: every visit, cart and order, in order.'] },
 
   { id: 'whatsapp', g: 'messages', name: 'WhatsApp', ic: 'chat', to: '/admin/whatsapp', isNew: true, needsWhatsApp: true, steps: ['Connect your own WhatsApp Business number.', 'Meta approves each message, usually in minutes.', 'Order confirmation goes out right after an order.', 'Abandoned cart: one reminder 5 minutes after checkout is left.'] },
-  { id: 'automation', g: 'messages', name: 'Automation', ic: 'bolt', to: '/admin/automation', steps: ['Pick the moments that matter, like Cart left behind or Going quiet.', 'Turn each one on or off.', 'Send soon after, or at the best time for each customer.', 'Results show in Sent messages.'] },
+  { id: 'automation', g: 'messages', name: 'Automation', ic: 'bolt', to: '/admin/automation', steps: ['Pick the moments that matter, like Cart left behind or Shipped.', 'Turn each one on or off.', 'Send soon after, or at the best time for each customer.', 'Results show in Sent messages.'] },
   { id: 'sent', g: 'messages', name: 'Sent messages', ic: 'send', to: '/admin/messages', steps: ['Every message the app sent: push, email and WhatsApp.', 'See what happened next: opened, clicked, converted.'] },
   { id: 'queue', g: 'messages', name: 'Queue', ic: 'clock', to: '/admin/queue', steps: ['Messages waiting to go out.', 'See when each one is due and who gets it.', 'Once sent, it moves to Sent messages.'] },
   { id: 'festival', g: 'messages', name: 'Festival emails', ic: 'cal', to: '/admin/dashboard/details', steps: ['Festivals in the next 60 days show under Coming up.', 'Add an offer photo to the festival email.', 'It waits in Queue until it goes out.'] },
@@ -35,7 +35,7 @@ export const FEATURES = [
   { id: 'pricedrop', g: 'widgets', name: 'Price drop', ic: 'tag', to: '/admin/price-drop', steps: ['Shoppers tap Notify me on a product.', 'When the price drops, they get a message.'] },
   { id: 'reviews', g: 'widgets', name: 'Product reviews', ic: 'star', to: '/admin/reviews', steps: ['Choose who can review: verified buyers, signed-in shoppers or anyone.', 'Allow photos and show a Verified owner badge.', 'Approve reviews first, or show them right away.'] },
 
-  { id: 'otp', g: 'orders', name: 'Phone OTP & saved address', ic: 'otp', to: '/admin/cod?view=otp', isNew: true, needsWhatsApp: true, steps: ['The shopper types their phone on the COD form.', 'They verify it on WhatsApp, with your own number.', 'Verified: their saved address fills in.', 'Ask on all COD orders, or only above an amount.'] },
+  { id: 'otp', g: 'orders', name: 'Phone OTP & saved address', ic: 'otp', to: '/admin/cod?view=otp', isNew: true, needsWhatsApp: true, steps: ['The shopper types their phone on the COD form.', 'They type the code we send by SMS.', 'Verified: their saved address fills in.', 'Ask on all COD orders, or only above an amount.'] },
   { id: 'cod', g: 'orders', name: 'Cash on delivery', ic: 'cod', to: '/admin/cod', steps: ['Add the COD button to your product page.', 'Shoppers fill a short form and pay when it arrives.', 'Each one becomes a Shopify order.', 'See every COD order in one list.'] },
   { id: 'prepaid', g: 'orders', name: 'Prepaid offer', ic: 'card', to: '/admin/cod?view=prepaid', steps: ['Choose the discount for paying online.', 'Set a maximum and a minimum.', 'Shoppers see Pay online and save on the COD form.', 'See the results.'] },
   { id: 'partial', g: 'orders', name: 'Partial COD', ic: 'partial', to: '/admin/cod?view=partial', steps: ['Set the advance.', 'Shoppers pay it at your Shopify checkout.', 'They pay the rest in cash on delivery.'] },
@@ -65,7 +65,7 @@ export function matchesQuery(f, q) {
 // Phase 123: the Features page is a list. One short line per feature, in the list's own groups.
 export const DESC = {
   cod: 'Shoppers order with a short form and pay when it arrives.',
-  otp: 'A WhatsApp code checks the phone, then the saved address fills in.',
+  otp: 'A code by SMS checks the phone, then the saved address fills in.',
   prepaid: 'A discount for paying online instead of cash.',
   partial: 'Take a small advance online, the rest in cash.',
   fake: 'Flag orders from phones or addresses that refused before.',
@@ -75,7 +75,7 @@ export const DESC = {
   birthday: 'A gift code goes out before each birthday.',
   priceeditor: 'Set one price on many products at once.',
   whatsapp: 'Order confirmations and cart reminders from your own number.',
-  automation: 'Messages for moments like Cart left behind or Going quiet.',
+  automation: 'Messages for moments like Cart left behind or Shipped.',
   festival: 'An offer email for each festival coming up.',
   email: 'Change the words, photo and colours of every email.',
   sent: 'Every message sent, and what happened next.',

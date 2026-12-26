@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiGet } from '../../../lib/api';
+import { Seg } from '../look';
 import InlineStyle from '../../components/InlineStyle';
 import { displayFont, landingFont } from '../../components/landing/font';
 import SetupGuideCard from '../components/SetupGuideCard';
@@ -45,8 +46,11 @@ const SIGNAL_JOB = {
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Up to three jobs, most urgent first. Only things the seller can act on now. */
-export function jobsFor({ reminder, whatsappWaiting, signals, now = new Date() }) {
+export function jobsFor({ reminder, planned, whatsappWaiting, signals, now = new Date() }) {
   const jobs = [];
+  // Phase 191: a WhatsApp message planned in the Queue for today. The seller sends it, so it has to be seen on its day.
+  const own = (planned || []).find((q) => q.channel === 'whatsapp' && q.status === 'approved' && new Date(q.scheduledAt).toDateString() === now.toDateString());
+  if (own) jobs.push({ icon: 'chat', title: 'Send your WhatsApp message today', text: String(own.body || ''), action: 'Open Queue', to: '/admin/queue' });
   if (reminder && reminder.festival && reminder.state !== 'ready') {
     const { name, daysAway } = reminder.festival;
     const when = daysAway <= 0 ? 'It is today.' : daysAway === 1 ? 'It is tomorrow.' : `It is in ${daysAway} days.`;
@@ -108,6 +112,7 @@ export default function DashboardHome({ shop }) {
   const [metric, setMetric] = useState('sales');
   const [reminder, setReminder] = useState(null);
   const [festivals, setFestivals] = useState([]);
+  const [planned, setPlanned] = useState([]); // the Queue
   const [festival, setFestival] = useState(null); // its message popup is open
   const [whatsapp, setWhatsapp] = useState(null); // the WhatsApp list is open: its dates
   const [guide, setGuide] = useState(undefined); // the setup guide's state; null: could not be loaded
@@ -161,6 +166,7 @@ export default function DashboardHome({ shop }) {
       apiGet('/api/push/festivals'),
       apiGet(`/api/queue/${encodeURIComponent(shop)}/festival`).catch(() => null),
     ]).then(([all, queue]) => {
+      if (live) setPlanned((queue && queue.items) || []);
       if (!live || !Array.isArray(all)) return;
       openLinkedFestival(all);
       const queued = new Set(((queue && queue.items) || []).filter((q) => q.status === 'draft' || q.status === 'approved').map((q) => q.festival));
@@ -263,7 +269,7 @@ export default function DashboardHome({ shop }) {
 
   const [y, mo] = data.month.split('-').map(Number);
   const monthName = new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString('en-IN', { month: 'long', timeZone: 'UTC' });
-  const jobs = jobsFor({ reminder, whatsappWaiting: data.whatsappWaiting, signals: data.signals });
+  const jobs = jobsFor({ reminder, planned, whatsappWaiting: data.whatsappWaiting, signals: data.signals });
   const sel = METRICS.find((m) => m.key === metric);
   const monthEnd = new Date(Math.min(Date.now(), Date.UTC(y, mo, 1) - 1)).toISOString();
   const orders = data.metrics.orders.total;
@@ -272,10 +278,7 @@ export default function DashboardHome({ shop }) {
     <>
       <div className="dh-top">
         <h1>Dashboard</h1>
-        <div role="group" aria-label="Month" className="dh-seg">
-          <button type="button" aria-pressed={which === 'this'} onClick={() => setWhich('this')}>This month</button>
-          <button type="button" aria-pressed={which === 'last'} onClick={() => setWhich('last')}>Last month</button>
-        </div>
+        <Seg label="Month" value={which} list={[['this', 'This month'], ['last', 'Last month']]} onChange={setWhich} />
       </div>
       {guide ? band(true) : null}
       {offCard(!!guide && guide.picked)}

@@ -1,18 +1,20 @@
 'use client';
 
+import { Icon } from '../look';
+
 /**
- * OfferTemplates — the gallery shown by "Create offer" (Phase 86). Each card is a ready-made upsell
- * offer; picking one opens the offer editor already filled in, and the seller changes what they like.
- * Templates are presets only: they become a normal volume offer when saved.
- * Props: onPick(offerValues), onBack()
+ * OfferTemplates: ready-made upsell offers under the seller's own (Phase 86). Picking one opens the offer editor
+ * already filled in, and the seller changes what they like. They become a normal offer when saved.
+ * Props: onPick(offerValues), money (the store's currency), disabled
  */
 
 export const TEMPLATES = [
   {
     key: 'volume',
     title: 'Volume discount',
-    text: 'Buy more, pay less for each item.',
-    example: ['Buy 2 · 5% off', 'Buy 3 · 10% off', 'Buy 5 · 15% off'],
+    icon: 'price',
+    tone: 'cart',
+    says: () => '5%, 10%, then 15% off',
     offer: {
       name: 'Volume discount',
       heading: 'Buy more, save more',
@@ -27,8 +29,9 @@ export const TEMPLATES = [
   {
     key: 'bogo',
     title: 'Buy X, get Y free',
-    text: 'Some items are free when the shopper buys more.',
-    example: ['Buy 1 get 1 free', 'Buy 2 get 3 free'],
+    icon: 'gift',
+    tone: 'offer',
+    says: () => 'Buy 1, get 1 free',
     offer: {
       name: 'Buy 1, get 1 free',
       heading: 'Buy more, get more free',
@@ -42,8 +45,9 @@ export const TEMPLATES = [
   {
     key: 'bundle',
     title: 'Mix & match set price',
-    text: 'Any N items for one price. Shoppers mix products and the cart shows the next price to unlock.',
-    example: ['Any 2 for ₹999', 'Any 3 for ₹1,399'],
+    icon: 'cart',
+    tone: 'look',
+    says: (money) => `Any 2 for ${money(999)}`,
     offer: {
       name: 'Mix & match',
       heading: 'Mix & match',
@@ -56,9 +60,10 @@ export const TEMPLATES = [
   },
   {
     key: 'shipping',
-    title: 'Quantity breaks + free shipping',
-    text: 'A discount on each step, and free delivery on the bigger ones.',
-    example: ['Buy 2 · 5% off', 'Buy 3 · 10% off + free shipping'],
+    title: 'Discount and free shipping',
+    icon: 'truck',
+    tone: 'done',
+    says: () => 'Buy 3, free shipping',
     offer: {
       name: 'Quantity breaks + free shipping',
       heading: 'Buy more, save more',
@@ -71,9 +76,10 @@ export const TEMPLATES = [
   },
   {
     key: 'gifts',
-    title: 'Progressive gifts',
-    text: 'Each bigger step unlocks a bigger free gift. Pick the gifts in the next screen.',
-    example: ['Buy 2 · 5% off + gift', 'Buy 3 · 10% off + bigger gift'],
+    title: 'Bigger gifts',
+    icon: 'star',
+    tone: 'back',
+    says: () => 'Buy 2 or 3, get a gift',
     offer: {
       name: 'Progressive gifts',
       heading: 'Buy more, unlock free gifts',
@@ -86,47 +92,21 @@ export const TEMPLATES = [
   },
 ];
 
-export default function OfferTemplates({ onPick, onBack }) {
+export default function OfferTemplates({ onPick, money = String, disabled }) {
   return (
-    <section style={styles.section} aria-label="Offer templates">
-      <button type="button" onClick={onBack} style={styles.backBtn}>← All upsell offers</button>
-      <h2 style={styles.title}>Choose a template</h2>
-      <p style={styles.hint}>Pick one to start. You can change everything on the next screen.</p>
-      <div style={styles.grid}>
-        {TEMPLATES.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => onPick(t.offer)}
-            style={styles.card}
-            aria-label={`Use template: ${t.title}`}
-          >
-            <span style={styles.cardTitle}>{t.title}</span>
-            <span style={styles.cardText}>{t.text}</span>
-            <span style={styles.examples}>
-              {t.example.map((e) => <span key={e} style={styles.example}>{e}</span>)}
+    <ul className={`ds-l${disabled ? ' ds-dis' : ''}`} aria-label="Offer templates">
+      {TEMPLATES.map((t) => (
+        <li key={t.key} className={`lo-ro t-${t.tone}`}>
+          <div className="lo-rw">
+            <span className="lo-sq"><Icon name={t.icon} /></span>
+            <span className="ds-nv">
+              <button type="button" className="lo-nm" disabled={disabled} aria-label={`Use template: ${t.title}`} onClick={() => onPick(t.offer)}>{t.title}</button>
+              <span className="ds-v">{t.says(money)}</span>
             </span>
-            <span style={styles.use}>Use this template</span>
-          </button>
-        ))}
-      </div>
-    </section>
+            <span className="ds-ar"><Icon name="next" /></span>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
-
-const styles = {
-  section: { display: 'flex', flexDirection: 'column', gap: 12 },
-  backBtn: { alignSelf: 'flex-start', background: 'none', border: 'none', color: '#2C6ECB', cursor: 'pointer', padding: 0, fontSize: 14 },
-  title: { margin: 0, fontSize: 18, fontWeight: 650, color: '#1A1C1D' },
-  hint: { margin: 0, fontSize: 13, color: '#6D7175' },
-  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 12 },
-  card: {
-    display: 'flex', flexDirection: 'column', gap: 8, textAlign: 'left', padding: 16, cursor: 'pointer',
-    background: '#fff', border: '1px solid #E1E3E5', borderRadius: 12, font: 'inherit',
-  },
-  cardTitle: { fontSize: 15, fontWeight: 650, color: '#1A1C1D' },
-  cardText: { fontSize: 13, color: '#6D7175' },
-  examples: { display: 'flex', flexDirection: 'column', gap: 4 },
-  example: { fontSize: 12, color: '#1A1C1D', background: '#F6F6F7', borderRadius: 6, padding: '4px 8px' },
-  use: { marginTop: 'auto', fontSize: 13, fontWeight: 600, color: '#2C6ECB' },
-};

@@ -6,10 +6,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Badge, Banner, BlockStack, Box, Button, Checkbox, InlineStack, Modal, Select, Spinner, Text, TextField, Thumbnail,
-} from '@shopify/polaris';
 import { apiGet, apiSend } from '../../../lib/api';
+import InlineStyle from '../../components/InlineStyle';
+import { Button, Field, Icon, Loading, Note, Option, Window } from '../look';
 
 const PAGE_LABELS = { home: 'Home page', product: 'Product pages' };
 const MAX_PICK = 10;
@@ -44,9 +43,41 @@ export function linkKind(raw) {
   return 'unknown';
 }
 
-/** Products + pages + caption, shared by both modals. */
-function ReelDetails({ products, setProducts, pages, setPages, caption, setCaption, maxProducts, captionHelp, onError }) {
-  async function pick() {
+/** Products + pages + caption, the same in every window that adds a reel. onPick: opens the product picker. */
+export function ReelDetails({ products, onPick, pages, setPages, caption, setCaption, maxProducts, captionHelp }) {
+  return (
+    <>
+      <div className="lo-f">Products in the video
+        <InlineStyle css={CSS} />
+        <div className="rs-pr">
+          {products.map((p) => <span key={p.id} className="lo-ch">{p.title}</span>)}
+          <Button kind="l" small onClick={onPick}>{products.length ? 'Change products' : 'Add products'}</Button>
+        </div>
+        <small>Up to {maxProducts}</small>
+      </div>
+      <div className="lo-f" role="group" aria-label="Show on">Show on
+        <div className="rs-pg">
+          {Object.keys(PAGE_LABELS).map((p) => (
+            <Option key={p} type="checkbox" checked={pages.includes(p)} onChange={(e) => setPages(e.target.checked ? [...new Set([...pages, p])] : pages.filter((x) => x !== p))}>{PAGE_LABELS[p]}</Option>
+          ))}
+        </div>
+        {pages.length ? null : <small className="lo-er" role="alert">Choose at least one page.</small>}
+      </div>
+      <Field label="Caption (optional)" hint={captionHelp}>
+        <input type="text" className="lo-i" value={caption} maxLength={120} autoComplete="off" onChange={(e) => setCaption(e.target.value)} aria-label="Caption (optional)" />
+      </Field>
+    </>
+  );
+}
+
+function useDetails(open, maxProducts, onError) {
+  const [products, setProducts] = useState([]);
+  const [pages, setPages] = useState(['home', 'product']);
+  const [caption, setCaption] = useState('');
+  useEffect(() => {
+    if (open) { setProducts([]); setPages(['home', 'product']); setCaption(''); }
+  }, [open]);
+  async function onPick() {
     try {
       const picked = await openProductPicker(products.map((p) => p.id), maxProducts);
       if (picked) setProducts(picked);
@@ -54,81 +85,31 @@ function ReelDetails({ products, setProducts, pages, setPages, caption, setCapti
       onError(err.message);
     }
   }
-  function togglePage(p, on) {
-    setPages((cur) => (on ? [...new Set([...cur, p])] : cur.filter((x) => x !== p)));
-  }
-  return (
-    <BlockStack gap="300">
-      <BlockStack gap="100">
-        <Text as="h3" variant="headingSm">Products in the video</Text>
-        <Text as="p" tone="subdued">Up to {maxProducts}. Shoppers see them with an Add to cart button.</Text>
-        {products.length ? (
-          <InlineStack gap="200" wrap>
-            {products.map((p) => <Badge key={p.id}>{p.title}</Badge>)}
-          </InlineStack>
-        ) : null}
-        <Box><Button onClick={pick}>{products.length ? 'Change products' : 'Pick products'}</Button></Box>
-      </BlockStack>
-      <BlockStack gap="100">
-        <Text as="h3" variant="headingSm">Show on</Text>
-        <InlineStack gap="400">
-          {Object.keys(PAGE_LABELS).map((p) => (
-            <Checkbox key={p} label={PAGE_LABELS[p]} checked={pages.includes(p)} onChange={(on) => togglePage(p, on)} />
-          ))}
-        </InlineStack>
-      </BlockStack>
-      <TextField label="Caption (optional)" value={caption} onChange={setCaption} maxLength={120} autoComplete="off" helpText={captionHelp} />
-    </BlockStack>
-  );
-}
-
-function useDetails(open) {
-  const [products, setProducts] = useState([]);
-  const [pages, setPages] = useState(['home', 'product']);
-  const [caption, setCaption] = useState('');
-  useEffect(() => {
-    if (open) { setProducts([]); setPages(['home', 'product']); setCaption(''); }
-  }, [open]);
   return {
-    products, setProducts, pages, setPages, caption, setCaption,
+    onPick, maxProducts, products, pages, setPages, caption, setCaption,
     body: { productIds: products.map((p) => p.id), pages, caption },
   };
 }
 
-/** First step of Add reel: where the video comes from. */
-export function AddReelChooser({ open, onClose, onChoose, uploadBlocked }) {
-  const ways = [
-    { id: 'instagram', title: 'From my Instagram', text: 'Connect your Instagram account and pick your reels.' },
-    { id: 'link', title: 'Paste a link', text: 'An Instagram reel link, or a link to a video file (.mp4, Dropbox, Google Drive).' },
-    { id: 'upload', title: 'Upload a video', text: 'A video from your computer or phone, up to 60 seconds.', blocked: uploadBlocked },
-  ];
-  return (
-    <Modal open={open} onClose={onClose} title="Add a reel">
-      <Modal.Section>
-        <BlockStack gap="300">
-          {ways.map((w) => (
-            <Box key={w.id} padding="300" borderWidth="025" borderColor="border" borderRadius="200">
-              <InlineStack align="space-between" blockAlign="center" gap="300" wrap={false}>
-                <BlockStack gap="050">
-                  <Text as="h3" variant="headingSm">{w.title}</Text>
-                  <Text as="p" tone="subdued">{w.blocked ? 'Approve the new permission first (see the banner).' : w.text}</Text>
-                </BlockStack>
-                <Button onClick={() => onChoose(w.id)} disabled={!!w.blocked} accessibilityLabel={w.title}>Choose</Button>
-              </InlineStack>
-            </Box>
-          ))}
-        </BlockStack>
-      </Modal.Section>
-    </Modal>
-  );
-}
+const INSTAGRAM = 'M8 3.75h8A4.25 4.25 0 0 1 20.25 8v8A4.25 4.25 0 0 1 16 20.25H8A4.25 4.25 0 0 1 3.75 16V8A4.25 4.25 0 0 1 8 3.75ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM16.7 7.2v.1';
+const LINK = 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 1 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 1 0 5.7 5.7l1-1';
+const UPLOAD = 'M12 15.5V4.5M7.5 9 12 4.5 16.5 9M4.5 15v3A1.5 1.5 0 0 0 6 19.5h12a1.5 1.5 0 0 0 1.5-1.5v-3';
+
+/** The three ways to add a reel, each one tap. uploadBlocked: the store has to approve the permission first. */
+export const AddWays = ({ onChoose, disabled, uploadBlocked }) => (
+  <div className="rl-ways" role="group" aria-label="Add a reel">
+    <button type="button" disabled={disabled} onClick={() => onChoose('instagram')}><Icon d={INSTAGRAM} />From Instagram</button>
+    <button type="button" disabled={disabled} onClick={() => onChoose('link')}><Icon d={LINK} />Paste a link</button>
+    <button type="button" disabled={disabled || uploadBlocked} onClick={() => onChoose('upload')}><Icon d={UPLOAD} />Upload a video</button>
+  </div>
+);
 
 /** Paste an Instagram reel link or a video file link. */
 export function LinkReelModal({ open, shop, maxProducts, onClose, onAdded, onPermission }) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const d = useDetails(open);
+  const d = useDetails(open, maxProducts, setError);
   useEffect(() => {
     if (open) { setUrl(''); setError(''); setSaving(false); }
   }, [open]);
@@ -137,9 +118,9 @@ export function LinkReelModal({ open, shop, maxProducts, onClose, onAdded, onPer
   const hint = {
     instagram: 'Instagram reel: it plays in Instagram’s own player on your store, with your products under it. The reel must be public.',
     video: 'Video file: we copy it into your Shopify Files, so it plays in our full-screen player.',
-    profile: 'That is an account link. Use “From my Instagram” to pick reels from an account, or paste one reel link.',
+    profile: 'That is an account link. Use “From Instagram” to pick reels from an account, or paste one reel link.',
     unknown: 'Paste an Instagram reel link, or a direct link to a video file.',
-  }[kind] || 'Example: https://www.instagram.com/reel/C9xYz12ab/';
+  }[kind] || 'An Instagram reel, or a video file';
 
   async function save() {
     setSaving(true);
@@ -155,22 +136,20 @@ export function LinkReelModal({ open, shop, maxProducts, onClose, onAdded, onPer
     }
   }
 
+  if (!open) return null;
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Paste a reel link"
-      primaryAction={{ content: 'Add reel', onAction: save, loading: saving, disabled: !url.trim() || kind === 'profile' || saving }}
-      secondaryActions={[{ content: 'Cancel', onAction: onClose }]}
-    >
-      <Modal.Section>
-        <BlockStack gap="400">
-          {error ? <Banner tone="critical" onDismiss={() => setError('')}><p>{error}</p></Banner> : null}
-          <TextField label="Link" value={url} onChange={setUrl} autoComplete="off" placeholder="https://www.instagram.com/reel/…" helpText={hint} />
-          <ReelDetails {...d} maxProducts={maxProducts} onError={setError} captionHelp="Shown under the video." />
-        </BlockStack>
-      </Modal.Section>
-    </Modal>
+    <Window title="Paste a reel link" onClose={onClose} footer={<>
+      <Button kind="l" onClick={onClose}>Cancel</Button>
+      <Button onClick={save} disabled={!url.trim() || kind === 'profile' || saving}>{saving ? 'Adding…' : 'Add reel'}</Button>
+    </>}>
+      <div className="rl-fm">
+        {error ? <Note bad onClose={() => setError('')}>{error}</Note> : null}
+        <Field label="Link" hint={hint}>
+          <input type="url" className="lo-i" value={url} onChange={(e) => setUrl(e.target.value)} autoComplete="off" placeholder="https://www.instagram.com/reel/…" aria-label="Link" />
+        </Field>
+        <ReelDetails {...d} />
+      </div>
+    </Window>
   );
 }
 
@@ -193,7 +172,7 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(null); // { n, total } while reels are being copied
   const [noFile, setNoFile] = useState([]); // reels Instagram sent no file for: they can be added by link
-  const d = useDetails(open);
+  const d = useDetails(open, maxProducts, setError);
   const runRef = useRef(0); // goes up when the window opens or closes, which ends a run of copies
   const pollRef = useRef(null);
   const errorRef = useRef(null);
@@ -330,89 +309,76 @@ export function InstagramReelsModal({ open, shop, maxProducts, roomLeft, onClose
   let addLabel = picked.length ? `Add ${picked.length} reel${picked.length === 1 ? '' : 's'}` : 'Add reels';
   if (adding) addLabel = `Adding ${adding.n} of ${adding.total}…`;
 
-  let primaryAction;
-  if (connected) {
-    primaryAction = {
-      content: addLabel, onAction: () => addReels(picked, false), disabled: !picked.length || overRoom || !!adding,
-    };
-  } else if (status && status.configured) {
-    primaryAction = { content: 'Connect Instagram', onAction: connect, loading: waiting };
-  }
+  let primary = null;
+  if (connected) primary = <Button onClick={() => addReels(picked, false)} disabled={!picked.length || overRoom || !!adding}>{addLabel}</Button>;
+  else if (status && status.configured) primary = <Button onClick={connect} disabled={waiting}>Connect Instagram</Button>;
+  else if (status) primary = <Button onClick={onPasteLink}>Paste a link</Button>;
 
+  if (!open) return null;
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Add reels from Instagram"
-      large
-      primaryAction={primaryAction}
-      secondaryActions={[{ content: 'Cancel', onAction: onClose }]}
-    >
-      <Modal.Section>
-        <BlockStack gap="400">
-          {error ? (
-            <div ref={errorRef}><Banner
-              tone={noFile.length ? 'warning' : 'critical'}
-              onDismiss={() => { setError(''); setNoFile([]); }}
-              action={noFile.length ? { content: noFile.length === 1 ? 'Add it by link' : `Add ${noFile.length} by link`, onAction: () => addReels(noFile, true) } : undefined}
-            >
-              <p>{error}</p>
-            </Banner></div>
-          ) : null}
-          {!status ? <InlineStack align="center"><Spinner size="small" /></InlineStack> : null}
+    <Window title="Add reels from Instagram" wide onClose={onClose} footer={<><Button kind="l" onClick={onClose}>Cancel</Button>{primary}</>}>
+      <div className="rl-fm">
+        <InlineStyle css={CSS} />
+        {error ? (
+          <div ref={errorRef}>
+            <Note bad onClose={() => { setError(''); setNoFile([]); }}
+              action={noFile.length ? <Button kind="l" small onClick={() => addReels(noFile, true)}>{noFile.length === 1 ? 'Add it by link' : `Add ${noFile.length} by link`}</Button> : null}>
+              {error}
+            </Note>
+          </div>
+        ) : null}
+        {!status && !error ? <Loading /> : null}
+        {status && !status.configured ? <p>Connecting Instagram is coming soon. For now, paste a reel link instead.</p> : null}
+        {status && status.configured && !connected ? (
+          <p>{status.expired && !waiting ? 'Your Instagram connection expired. ' : ''}{waiting ? 'Finish in the login window…' : status.expired ? 'Connect it again.' : 'Connect your Instagram Business or Creator account.'}</p>
+        ) : null}
 
-          {status && !status.configured ? (
-            <Banner tone="info">
-              <p>Connecting Instagram is coming soon. For now, paste a reel link instead.</p>
-              <Box paddingBlockStart="200"><Button onClick={onPasteLink}>Paste a link</Button></Box>
-            </Banner>
-          ) : null}
-
-          {status && status.configured && !connected ? (
-            <BlockStack gap="300">
-              {status.expired ? <Banner tone="warning"><p>Your Instagram connection expired. Connect it again.</p></Banner> : null}
-              <Text as="p">{waiting ? 'Finish in the login window…' : 'Connect your Instagram Business or Creator account.'}</Text>
-            </BlockStack>
-          ) : null}
-
-          {connected ? (
-            <BlockStack gap="300">
-              <InlineStack align="space-between" blockAlign="center">
-                {accounts.length > 1 ? (
-                  <Select
-                    label="Instagram account"
-                    labelHidden
-                    options={accounts.map((a) => ({ label: `@${a.username || a.id}`, value: a.id }))}
-                    value={account || accounts[0].id}
-                    onChange={changeAccount}
-                  />
-                ) : <Text as="p">Connected as <b>@{status.username || 'instagram'}</b>. Pick up to {MAX_PICK} reels.</Text>}
-                <Button variant="plain" onClick={disconnect}>Disconnect</Button>
-              </InlineStack>
-              {overRoom ? <Banner tone="warning"><p>Your plan has room for {roomLeft} more reel{roomLeft === 1 ? '' : 's'}.</p></Banner> : null}
-              {!loading && !items.length ? <Text as="p" tone="subdued">No videos found on this account.</Text> : null}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 12 }}>
-                {items.map((m) => (
-                  <Box key={m.id} padding="200" borderWidth="025" borderColor={picked.includes(m.id) ? 'border-emphasis' : 'border'} borderRadius="200">
-                    <BlockStack gap="100">
-                      {m.thumbnail ? <img src={m.thumbnail} alt="" style={{ width: '100%', aspectRatio: '9 / 16', objectFit: 'cover', borderRadius: 6 }} /> : <Thumbnail source="" alt="" size="large" />}
-                      <Text as="p" variant="bodySm" truncate>{m.caption || 'No caption'}</Text>
-                      {m.imported
-                        ? <Badge tone="success">Added</Badge>
-                        : <Checkbox label="Add" checked={picked.includes(m.id)} onChange={(on) => toggle(m.id, on)} disabled={!!adding || (!picked.includes(m.id) && picked.length >= MAX_PICK)} />}
-                    </BlockStack>
-                  </Box>
-                ))}
+        {connected ? (
+          <>
+            <div className="rs-ac">
+              {accounts.length > 1 ? (
+                <select className="lo-i" aria-label="Instagram account" value={account || accounts[0].id} onChange={(e) => changeAccount(e.target.value)}>
+                  {accounts.map((a) => <option key={a.id} value={a.id}>{`@${a.username || a.id}`}</option>)}
+                </select>
+              ) : <b>@{status.username || 'instagram'}</b>}
+              <span className="lo-q">Up to {MAX_PICK} at a time</span>
+              <Button kind="l" small onClick={disconnect}>Disconnect</Button>
+            </div>
+            {overRoom ? <Note bad>Your plan has room for {roomLeft} more reel{roomLeft === 1 ? '' : 's'}.</Note> : null}
+            {!loading && !items.length ? <p className="lo-q">No videos found on this account.</p> : null}
+            {items.length ? (
+              <div className="rs-gr">
+                {items.map((m) => {
+                  const on = picked.includes(m.id);
+                  return (
+                    <label key={m.id} className={`rs-it${on ? ' is-on' : ''}${m.imported ? ' is-in' : ''}`}>
+                      <span>
+                        {m.thumbnail ? <img src={m.thumbnail} alt="" /> : null}
+                        {m.imported ? <em className="lo-ch is-ok">Added</em> : (
+                          <span className="lo-rd"><input type="checkbox" checked={on} aria-label={`Add ${m.caption || 'this reel'}`} onChange={(e) => toggle(m.id, e.target.checked)}
+                            disabled={!!adding || (!on && picked.length >= MAX_PICK)} /></span>
+                        )}
+                      </span>
+                      <small>{m.caption || 'No caption'}</small>
+                    </label>
+                  );
+                })}
               </div>
-              {loading ? <InlineStack align="center"><Spinner size="small" /></InlineStack> : null}
-              {after && !loading ? <Box><Button onClick={() => loadMedia(after, account)}>Load more</Button></Box> : null}
-              {picked.length ? (
-                <ReelDetails {...d} maxProducts={maxProducts} onError={setError} captionHelp="Leave empty to use each reel’s Instagram caption." />
-              ) : null}
-            </BlockStack>
-          ) : null}
-        </BlockStack>
-      </Modal.Section>
-    </Modal>
+            ) : null}
+            {loading ? <Loading /> : null}
+            {after && !loading ? <div><Button kind="l" small onClick={() => loadMedia(after, account)}>Load more</Button></div> : null}
+            {picked.length ? <ReelDetails {...d} captionHelp="Empty: each reel keeps its Instagram caption" /> : null}
+          </>
+        ) : null}
+      </div>
+    </Window>
   );
 }
+
+const CSS = `
+.rs-pr{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.rs-pg{display:flex;flex-wrap:wrap;gap:10px 24px;min-height:24px;align-items:center}
+.rs-ac{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}.rs-ac b{color:#0B0B12}.rs-ac .lo-q{flex:1}.rs-ac select{width:auto;max-width:100%}
+.rs-gr{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:14px 12px}
+.rs-it{display:grid;gap:6px;min-width:0;cursor:pointer}.rs-it.is-in{cursor:default}.rs-it>span{position:relative;display:block;aspect-ratio:9/14;border-radius:12px;overflow:hidden;background:#E9E6E0}.rs-it.is-on>span{box-shadow:0 0 0 1px var(--ac)}.rs-it img{display:block;width:100%;height:100%;object-fit:cover}
+.rs-it .lo-rd,.rs-it em{position:absolute;top:8px;left:8px;font-style:normal}.rs-it.is-in img{opacity:.55}.rs-it small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:18px;color:#57534E}
+`;

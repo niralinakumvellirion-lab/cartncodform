@@ -1,109 +1,50 @@
 'use client';
 
+// One planned message of the Queue (/admin/queue/<id>): when it goes out and to how many people, or who got it.
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiGet } from '../../../lib/api';
+import InlineStyle from '../../components/InlineStyle';
 import { useQuietHoursSettings } from '../components/QuietHoursWarning';
+import { Button, Empty, Icon, Loading, Note, Numbers, Page, Pick, Section, Side } from '../look';
+import { dayOf, farOff, longDay, shortDay, timeOf, zoneNote } from '../queue/dates';
+import { Seen, WAYS, audienceOf, statusOf, wayOf } from '../queue/parts';
+import { QUEUE_CSS } from '../queue/styles';
 
-// Same status->color mapping as QueueScreen.jsx's FESTIVAL_STATUS_BADGE
-// (that constant is local/unexported there, so duplicated here rather
-// than restructuring an existing file for a 4-line constant).
-const STATUS_BADGE = {
-  draft: { bg: '#f3f4f6', color: '#6b7280', label: 'Draft' },
-  approved: { bg: '#dcfce7', color: '#16a34a', label: 'Approved' },
-  sent: { bg: '#dbeafe', color: '#2563eb', label: 'Sent' },
-  cancelled: { bg: '#f3f4f6', color: '#9ca3af', label: 'Cancelled' },
-};
-
-const OUTCOME_COLORS = { delivered: '#16a34a', failed: '#dc2626' };
-
-const card = {
-  background: '#fff', border: '1px solid #e5e7eb', borderRadius: 12, padding: 16,
-};
-
-// `tz` is optional so every existing call site (browser-local display)
-// is unchanged; the new pending-item preview card passes the store's
-// own timezone explicitly, since that's what the merchant's quiet-hours/
-// schedule settings — and the send itself — actually run on.
-function formatDateTime(d, tz) {
-  if (!d) return '—';
-  return new Date(d).toLocaleString('en-IN', {
-    day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-    ...(tz ? { timeZone: tz } : {}),
-  });
-}
-
-function StatCard({ label, value, color }) {
-  return (
-    <div style={{ ...card, textAlign: 'center', padding: '16px 12px' }}>
-      <div style={{ fontSize: 24, fontWeight: 800, color: color || '#111827' }}>{value}</div>
-      <div style={{
-        fontSize: 11, color: '#9ca3af', marginTop: 4, textTransform: 'uppercase',
-        letterSpacing: '0.5px', fontWeight: 600,
-      }}>{label}</div>
-    </div>
-  );
-}
+const LIMIT = 20;
+const OUTCOMES = { delivered: { label: 'Delivered', tone: 'is-ok' }, failed: { label: 'Not delivered', tone: 'is-bad' } };
+const whoOf = (r) => r.email || `Customer #${(r.subscriptionTokenMasked || r.cartToken || '?????').slice(-5)}`;
+const num = (n) => Number(n || 0).toLocaleString('en-IN');
 
 export default function FestivalDetail({ shop, festivalId }) {
   const router = useRouter();
-  const quietSettings = useQuietHoursSettings(shop);
-  const navigate = (path) => {
-    const sep = path.includes('?') ? '&' : '?';
-    router.push(`${path}${sep}shop=${encodeURIComponent(shop)}`);
-  };
+  const { timezone: tz, store } = useQuietHoursSettings(shop);
+  const navigate = (path) => router.push(`${path}${path.includes('?') ? '&' : '?'}shop=${encodeURIComponent(shop)}`);
+  const base = `/api/queue/${encodeURIComponent(shop)}/festival`;
 
-  const [isNarrow, setIsNarrow] = useState(false);
-  useEffect(() => {
-    const check = () => setIsNarrow(window.innerWidth < 600);
-    check();
-    window.addEventListener('resize', check);
-    return () => window.removeEventListener('resize', check);
-  }, []);
-
-  // Festival item itself — no dedicated single-item endpoint exists (the
-  // task scoped exactly 3 backend endpoints), so this reuses the same
-  // GET .../festival list the calendar already fetches and finds the
-  // matching row client-side.
+  // There is no endpoint for one item: it comes out of the list the calendar reads, and with it the other dates of the
+  // same campaign (one item per date, linked by groupId).
   const [item, setItem] = useState(null);
   const [itemLoading, setItemLoading] = useState(true);
   const [itemError, setItemError] = useState('');
-  // Other dates in the same multi-date campaign (audits/
-  // multi-date-festival-audit.txt design (a) — one document per date,
-  // linked by groupId). Derived client-side from the same list fetch
-  // rather than a new endpoint — the list already has every item's
-  // groupId.
-  const [groupSiblings, setGroupSiblings] = useState([]);
+  const [siblings, setSiblings] = useState([]);
 
   const loadItem = useCallback(async (ctl) => {
     if (!shop || !festivalId) { setItemLoading(false); return; }
     setItemLoading(true);
     setItemError('');
     try {
-      const data = await apiGet(`/api/queue/${encodeURIComponent(shop)}/festival`);
+      const items = (await apiGet(base)).items || [];
       if (ctl?.aborted) return;
-      const items = data.items || [];
-      const found = items.find((i) => i._id === festivalId);
-      setItem(found || null);
-      if (!found) {
-        setItemError('Festival item not found');
-        setGroupSiblings([]);
-      } else if (found.groupId) {
-        setGroupSiblings(
-          items
-            .filter((i) => i.groupId === found.groupId)
-            .sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt))
-        );
-      } else {
-        setGroupSiblings([]);
-      }
+      const found = items.find((i) => i._id === festivalId) || null;
+      setItem(found);
+      setSiblings(found && found.groupId ? items.filter((i) => i.groupId === found.groupId).sort((a, b) => new Date(a.scheduledAt) - new Date(b.scheduledAt)) : []);
     } catch (e) {
-      if (ctl?.aborted) return;
-      setItemError(e.message || 'Failed to load festival');
+      if (!ctl?.aborted) setItemError(e.message || 'The message could not be loaded.');
     } finally {
       if (!ctl?.aborted) setItemLoading(false);
     }
-  }, [shop, festivalId]);
+  }, [shop, festivalId, base]);
 
   useEffect(() => {
     const ctl = { aborted: false };
@@ -111,11 +52,8 @@ export default function FestivalDetail({ shop, festivalId }) {
     return () => { ctl.aborted = true; };
   }, [loadItem]);
 
+  // summary: what happened to a sent one. preview: how many people would get a planned notification right now.
   const [summary, setSummary] = useState(null);
-  // Live pre-send recipient estimate for a PENDING item — null for a sent
-  // item (the backend never computes it there; real ScheduledJob-derived
-  // numbers already exist in `summary` instead). See routes/queue.js's
-  // festival summary endpoint.
   const [preview, setPreview] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [summaryError, setSummaryError] = useState('');
@@ -125,19 +63,16 @@ export default function FestivalDetail({ shop, festivalId }) {
     setSummaryLoading(true);
     setSummaryError('');
     try {
-      const data = await apiGet(
-        `/api/queue/${encodeURIComponent(shop)}/festival/${encodeURIComponent(festivalId)}/summary`
-      );
+      const data = await apiGet(`${base}/${encodeURIComponent(festivalId)}/summary`);
       if (ctl?.aborted) return;
       setSummary(data.summary || null);
       setPreview(data.preview || null);
     } catch (e) {
-      if (ctl?.aborted) return;
-      setSummaryError(e.message || 'Failed to load summary');
+      if (!ctl?.aborted) setSummaryError(e.message || 'The numbers could not be loaded.');
     } finally {
       if (!ctl?.aborted) setSummaryLoading(false);
     }
-  }, [shop, festivalId]);
+  }, [shop, festivalId, base]);
 
   useEffect(() => {
     const ctl = { aborted: false };
@@ -145,38 +80,30 @@ export default function FestivalDetail({ shop, festivalId }) {
     return () => { ctl.aborted = true; };
   }, [loadSummary]);
 
-  const [outcomeFilter, setOutcomeFilter] = useState('all');
+  const [outcome, setOutcome] = useState('all');
   const [page, setPage] = useState(0);
-  const limit = 20;
   const [rows, setRows] = useState([]);
-  const [rowsTotal, setRowsTotal] = useState(0);
+  const [total, setTotal] = useState(0);
   const [rowsLoading, setRowsLoading] = useState(true);
   const [rowsError, setRowsError] = useState('');
+  const sent = !!item && item.status === 'sent';
 
   const loadRecipients = useCallback(async (ctl) => {
-    if (!shop || !festivalId) { setRowsLoading(false); return; }
-    // A pending item has no recipients yet by definition (no ScheduledJob
-    // rows exist until it actually sends) — the pre-send preview card
-    // covers this case instead, so skip the fetch entirely rather than
-    // hitting the endpoint just to get an empty array back.
-    if (item && item.status !== 'sent') { setRowsLoading(false); setRows([]); setRowsTotal(0); return; }
+    if (!sent) return; // nobody got it yet
     setRowsLoading(true);
     setRowsError('');
     try {
-      const outcomeQs = outcomeFilter !== 'all' ? `&outcome=${encodeURIComponent(outcomeFilter)}` : '';
-      const data = await apiGet(
-        `/api/queue/${encodeURIComponent(shop)}/festival/${encodeURIComponent(festivalId)}/recipients?page=${page}${outcomeQs}`
-      );
+      const only = outcome !== 'all' ? `&outcome=${encodeURIComponent(outcome)}` : '';
+      const data = await apiGet(`${base}/${encodeURIComponent(festivalId)}/recipients?page=${page}${only}`);
       if (ctl?.aborted) return;
       setRows(data.rows || []);
-      setRowsTotal(data.total || 0);
+      setTotal(data.total || 0);
     } catch (e) {
-      if (ctl?.aborted) return;
-      setRowsError(e.message || 'Failed to load recipients');
+      if (!ctl?.aborted) setRowsError(e.message || 'The list could not be loaded.');
     } finally {
       if (!ctl?.aborted) setRowsLoading(false);
     }
-  }, [shop, festivalId, outcomeFilter, page, item]);
+  }, [sent, base, festivalId, outcome, page]);
 
   useEffect(() => {
     const ctl = { aborted: false };
@@ -184,325 +111,111 @@ export default function FestivalDetail({ shop, festivalId }) {
     return () => { ctl.aborted = true; };
   }, [loadRecipients]);
 
-  useEffect(() => { setPage(0); }, [outcomeFilter]);
-
-  const backButton = (
-    <button onClick={() => navigate('/admin/queue')} style={{
-      background: '#f3f4f6', border: 'none', borderRadius: 8, padding: '8px 14px',
-      fontSize: 12, fontWeight: 600, color: '#374151', cursor: 'pointer', marginBottom: 16,
-    }}>
-      ← Back to queue
-    </button>
-  );
-
-  if (itemLoading) {
+  const back = { label: 'Queue', href: '/admin/queue' };
+  if (itemLoading) return <Page title="Message" back={back}><Loading label="Loading the message" /></Page>;
+  if (!item) {
     return (
-      <div style={{ padding: '24px 20px', maxWidth: 1100, margin: '0 auto' }}>
-        {backButton}
-        <div style={{ color: '#9ca3af', fontSize: 13, textAlign: 'center', padding: 40 }}>Loading…</div>
-      </div>
+      <Page title="Message" back={back} note={itemError ? <Note bad action={<Button small onClick={() => loadItem()}>Try again</Button>}>{itemError}</Note> : null}>
+        {itemError ? null : <Empty title="This message is not in the queue" action={<Button href="/admin/queue">Open the queue</Button>}>It may have been deleted.</Empty>}
+      </Page>
     );
   }
 
-  if (itemError || !item) {
+  const today = dayOf(new Date(), tz);
+  const status = statusOf(item, today, tz);
+  const day = dayOf(item.scheduledAt, tz);
+  const at = `${shortDay(dayOf(item.sentAt || item.scheduledAt, tz))}, ${timeOf(item.sentAt || item.scheduledAt, tz)}`;
+  const failed = (text, again) => <Note bad action={<Button small onClick={again}>Try again</Button>}>{text}</Note>;
+
+  function planned() {
+    if (summaryLoading) return <Loading label="Loading the numbers" />;
+    const facts = [
+      ['Who gets it', audienceOf(item)],
+      wayOf(item) === 'push' ? ['A tap opens', (item.targetType === 'product' && item.productTitle) || 'Your store'] : null,
+      wayOf(item) === 'email' && item.subject ? ['Subject line', item.subject] : null,
+      zoneNote(tz) ? ['Time', zoneNote(tz)] : null,
+    ].filter(Boolean);
     return (
-      <div style={{ padding: '24px 20px', maxWidth: 1100, margin: '0 auto' }}>
-        {backButton}
-        <div style={{ ...card, textAlign: 'center', padding: '40px 16px', color: '#9ca3af', fontSize: 14 }}>
-          {itemError || 'Festival item not found'}
-        </div>
-      </div>
-    );
-  }
-
-  const badge = STATUS_BADGE[item.status] || STATUS_BADGE.draft;
-  const totalPages = Math.max(1, Math.ceil(rowsTotal / limit));
-
-  return (
-    <div style={{ padding: isNarrow ? '20px 12px 32px' : '24px 20px 32px', maxWidth: 1100, margin: '0 auto' }}>
-      {backButton}
-
-      {/* HEADER — festival name, date, status, and the notification as the customer saw it */}
-      <div style={{ ...card, marginBottom: 16, display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-        {(item.mobileImageUrl || item.desktopImageUrl || item.imageUrl) && (
-          <img
-            src={item.mobileImageUrl || item.desktopImageUrl || item.imageUrl}
-            alt=""
-            style={{ width: 64, height: 64, borderRadius: 10, objectFit: 'cover', flexShrink: 0 }}
-            onError={(e) => { e.target.style.display = 'none'; }}
-          />
-        )}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
-            <h1 style={{ fontSize: 20, fontWeight: 800, color: '#0f0f0f', margin: 0, letterSpacing: '-0.3px' }}>
-              {item.festival || item.title}
-            </h1>
-            <span style={{
-              fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 20,
-              background: badge.bg, color: badge.color,
-            }}>{badge.label}</span>
-          </div>
-          <div style={{ fontSize: 12, color: '#9ca3af', marginBottom: 10 }}>
-            {formatDateTime(item.sentAt || item.scheduledAt)}
-          </div>
-          <div style={{ fontSize: 14, fontWeight: 600, color: '#111827' }}>{item.title}</div>
-          {item.body && <div style={{ fontSize: 13, color: '#6b7280', marginTop: 4 }}>{item.body}</div>}
-          {groupSiblings.length > 1 && (
-            <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 10 }}>
-              Date {groupSiblings.findIndex((i) => i._id === item._id) + 1} of {groupSiblings.length} in this campaign
+      <Section title={`${longDay(day)}, ${timeOf(item.scheduledAt, tz)}`} note={item.status === 'cancelled' ? null : farOff(day, today)}>
+        {preview && preview.total === 0 ? <p className="qd-no"><Icon name="push" />Nobody has allowed notifications yet, so this reaches no one.</p>
+          : preview ? (
+            <div className="qd-nu">
+              <Numbers items={[{ name: preview.total === 1 ? 'person gets it' : 'people get it', value: `About ${num(preview.total)}` }, { name: 'on a phone', value: num(preview.mobile) }, { name: 'on a computer', value: num(preview.desktop) }]} />
+              <p className="lo-q">More people can allow notifications until it goes out, so the number can still change.</p>
             </div>
-          )}
-        </div>
-
-        {/* Date picker — only when this item belongs to a group. Newest
-            first, each marked sent/pending; picking one navigates to that
-            date's own report (its own summary + recipient table, fetched
-            fresh via festivalId changing — same mechanism the "Date X of
-            Y" links used before this, just repackaged as a picker). */}
-        {groupSiblings.length > 1 && (
-          <div style={{
-            width: isNarrow ? '100%' : 200, flexShrink: 0,
-            border: '1px solid #e5e7eb', borderRadius: 10, overflow: 'hidden',
-          }}>
-            <div style={{
-              fontSize: 10, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase',
-              letterSpacing: '0.5px', padding: '8px 10px', background: '#f9fafb',
-              borderBottom: '1px solid #e5e7eb',
-            }}>
-              Dates in this campaign
-            </div>
-            <div style={{ maxHeight: 220, overflowY: 'auto' }}>
-              {[...groupSiblings].reverse().map((sibling, i, arr) => {
-                const isCurrent = sibling._id === item._id;
-                const isSent = sibling.status === 'sent';
-                return (
-                  <button
-                    key={sibling._id}
-                    type="button"
-                    onClick={() => !isCurrent && navigate(`/admin/queue/${sibling._id}`)}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 6, width: '100%',
-                      padding: '8px 10px', fontSize: 12, textAlign: 'left',
-                      border: 'none', borderBottom: i < arr.length - 1 ? '1px solid #f3f4f6' : 'none',
-                      background: isCurrent ? '#F1F1F1' : '#fff',
-                      color: isCurrent ? '#005BD3' : '#374151',
-                      fontWeight: isCurrent ? 700 : 500,
-                      cursor: isCurrent ? 'default' : 'pointer',
-                    }}
-                  >
-                    <span style={{
-                      fontSize: 9, fontWeight: 700, padding: '2px 6px', borderRadius: 20, flexShrink: 0,
-                      background: isSent ? '#dbeafe' : '#dcfce7',
-                      color: isSent ? '#2563eb' : '#16a34a',
-                    }}>{isSent ? 'Sent' : 'Pending'}</span>
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {formatDateTime(sibling.scheduledAt).split(',')[0]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {item.status === 'sent' ? (
-        <>
-          {/* SUMMARY CARDS — sent item: real ScheduledJob-derived numbers. */}
-          {summaryLoading ? (
-            <div style={{ color: '#9ca3af', fontSize: 13, padding: '12px 0' }}>Loading summary…</div>
-          ) : summaryError ? (
-            <div style={{
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-              color: '#b91c1c', fontSize: 13, padding: '12px 0',
-            }}>
-              <span>{summaryError}</span>
-              <button onClick={() => loadSummary({ aborted: false })} style={{
-                background: '#f3f4f6', border: 'none', borderRadius: 6, padding: '5px 12px',
-                fontSize: 11, fontWeight: 600, cursor: 'pointer', color: '#374151',
-              }}>Retry</button>
-            </div>
-          ) : summary && summary.total > 0 ? (
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: isNarrow ? 'repeat(2, 1fr)' : 'repeat(auto-fit, minmax(120px, 1fr))',
-              gap: 12, marginBottom: 20,
-            }}>
-              <StatCard label="Total" value={summary.total} />
-              <StatCard label="Delivered" value={summary.delivered} color="#16a34a" />
-              <StatCard label="Failed" value={summary.failed} color={summary.failed > 0 ? '#dc2626' : undefined} />
-              {Object.entries(summary.byChannel || {}).map(([ch, s]) => (
-                <StatCard key={ch} label={ch} value={s.total} />
-              ))}
-            </div>
-          ) : (
-            <div style={{ ...card, textAlign: 'center', color: '#9ca3af', fontSize: 13, marginBottom: 20 }}>
-              Sent, but no delivery data was recorded for this date.
-            </div>
-          )}
-
-          {/* RECIPIENT TABLE — sent item only. */}
-          <div style={card}>
-            <div style={{
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-              flexWrap: 'wrap', gap: 10, marginBottom: 12,
-            }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>Recipients</div>
-              <div style={{ display: 'inline-flex', gap: 4, padding: 3, background: '#f3f4f6', borderRadius: 8 }}>
-                {['all', 'delivered', 'failed'].map((k) => (
-                  <button
-                    key={k}
-                    onClick={() => setOutcomeFilter(k)}
-                    style={{
-                      border: 'none', borderRadius: 6, padding: '5px 12px', fontSize: 11,
-                      fontWeight: 600, cursor: 'pointer', textTransform: 'capitalize',
-                      background: outcomeFilter === k ? '#fff' : 'transparent',
-                      color: outcomeFilter === k ? '#111827' : '#6b7280',
-                      boxShadow: outcomeFilter === k ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
-                    }}
-                  >{k}</button>
-                ))}
-              </div>
-            </div>
-
-            {rowsLoading ? (
-              <div style={{ color: '#9ca3af', fontSize: 13, textAlign: 'center', padding: 32 }}>Loading…</div>
-            ) : rowsError ? (
-              <div style={{
-                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                color: '#b91c1c', fontSize: 13, padding: '12px 0',
-              }}>
-                <span>{rowsError}</span>
-                <button onClick={() => loadRecipients({ aborted: false })} style={{
-                  background: '#f3f4f6', border: 'none', borderRadius: 6, padding: '5px 12px',
-                  fontSize: 11, fontWeight: 600, cursor: 'pointer', color: '#374151',
-                }}>Retry</button>
-              </div>
-            ) : rows.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '32px 16px', color: '#9ca3af', fontSize: 13 }}>
-                No recipients{outcomeFilter !== 'all' ? ` with outcome "${outcomeFilter}"` : ''} yet.
-              </div>
-            ) : (
-              <>
-                <div style={{ overflowX: 'auto' }}>
-                  {rows.map((r) => (
-                    <div
-                      key={r._id}
-                      onClick={() => r.profileId && navigate(`/admin/customers/${r.profileId}?from=queue&fid=${festivalId}`)}
-                      onMouseEnter={(e) => { if (r.profileId) e.currentTarget.style.background = '#f9fafb'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
-                      style={{
-                        display: 'flex', alignItems: 'center', gap: 12,
-                        padding: '10px 4px', borderBottom: '1px solid #f9fafb',
-                        cursor: r.profileId ? 'pointer' : 'default',
-                        minWidth: isNarrow ? 480 : 0,
-                      }}
-                    >
-                      <div style={{ flex: 2, minWidth: 0, fontSize: 13, color: '#111827', fontWeight: 500 }}>
-                        {r.email || `Anonymous · #${(r.subscriptionTokenMasked || r.cartToken || '?????').slice(-5)}`}
-                      </div>
-                      <div style={{ flex: 1, fontSize: 12, color: '#6b7280' }}>
-                        {r.channel === 'email' ? '✉️ Email' : '🔔 Push'}
-                      </div>
-                      <div style={{
-                        flex: 1, fontSize: 12, fontWeight: 600, textTransform: 'capitalize',
-                        color: OUTCOME_COLORS[r.outcome] || '#9ca3af',
-                      }}>
-                        {r.outcome || '—'}
-                      </div>
-                      <div style={{ flex: 1, fontSize: 12, color: '#9ca3af', textAlign: 'right' }}>
-                        {formatDateTime(r.sentAt)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {totalPages > 1 && (
-                  <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 16 }}>
-                    <button
-                      disabled={page === 0}
-                      onClick={() => setPage((p) => Math.max(0, p - 1))}
-                      style={{
-                        padding: '5px 12px', fontSize: 12, borderRadius: 6, border: 'none',
-                        background: '#f3f4f6', color: page === 0 ? '#d1d5db' : '#374151',
-                        cursor: page === 0 ? 'not-allowed' : 'pointer',
-                      }}
-                    >Prev</button>
-                    <span style={{ fontSize: 12, color: '#6b7280', alignSelf: 'center' }}>
-                      Page {page + 1} of {totalPages}
-                    </span>
-                    <button
-                      disabled={page + 1 >= totalPages}
-                      onClick={() => setPage((p) => p + 1)}
-                      style={{
-                        padding: '5px 12px', fontSize: 12, borderRadius: 6, border: 'none',
-                        background: '#f3f4f6', color: page + 1 >= totalPages ? '#d1d5db' : '#374151',
-                        cursor: page + 1 >= totalPages ? 'not-allowed' : 'pointer',
-                      }}
-                    >Next</button>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </>
-      ) : summaryLoading ? (
-        <div style={{ color: '#9ca3af', fontSize: 13, padding: '12px 0' }}>Loading…</div>
-      ) : summaryError ? (
-        <div style={{
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-          color: '#b91c1c', fontSize: 13, padding: '12px 0',
-        }}>
-          <span>{summaryError}</span>
-          <button onClick={() => loadSummary({ aborted: false })} style={{
-            background: '#f3f4f6', border: 'none', borderRadius: 6, padding: '5px 12px',
-            fontSize: 11, fontWeight: 600, cursor: 'pointer', color: '#374151',
-          }}>Retry</button>
-        </div>
-      ) : (
-        /* PRE-SEND PREVIEW — pending item. Live count at view time, not a
-           promise: subscriber numbers change before the send, hence
-           "Approximate" below rather than a firm figure. */
-        <div style={card}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#111827', marginBottom: 10 }}>
-            Before this sends
-          </div>
-          {preview && preview.total === 0 ? (
-            <div style={{
-              background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 8,
-              padding: '10px 12px', color: '#92400e', fontSize: 13,
-            }}>
-              No subscribers yet — this won't reach anyone.
-            </div>
-          ) : preview ? (
-            <>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#111827' }}>
-                ~{preview.total} subscriber{preview.total !== 1 ? 's' : ''} will receive this
-              </div>
-              <div style={{ fontSize: 13, color: '#6b7280', marginTop: 4 }}>
-                {preview.mobile} mobile · {preview.desktop} desktop
-              </div>
-            </>
           ) : null}
-          <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 10, fontStyle: 'italic' }}>
-            Approximate — the actual number depends on who's subscribed when it sends.
+        <dl className="qd-fa">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+      </Section>
+    );
+  }
+
+  function recipients() {
+    if (rowsLoading) return <Loading label="Loading the customers" />;
+    if (rowsError) return <Empty title="The list could not be loaded" action={<Button onClick={() => loadRecipients()}>Try again</Button>} />;
+    if (!rows.length) {
+      return outcome === 'all' ? <Empty title="No list for this one">It went out, but who got it was not kept.</Empty>
+        : <Empty title={outcome === 'failed' ? 'It reached everyone' : 'Nobody got it'} />;
+    }
+    const from = page * LIMIT + 1;
+    const to = Math.min((page + 1) * LIMIT, total);
+    return (
+      <>
+        <div className="lo-hd qd"><span>Customer</span><span>When</span><span>Result</span></div>
+        <ul>
+          {rows.map((r) => {
+            const way = WAYS[wayOf(r)];
+            const result = OUTCOMES[r.outcome] || { label: 'Sent', tone: '' };
+            return (
+              <li key={r._id} className="lo-ro">
+                <div className="lo-rw qd">
+                  <span className={`lo-sq ${way.tone}`}><Icon name={way.icon} /></span>
+                  {r.profileId ? <button type="button" className="lo-nm" onClick={() => navigate(`/admin/customers/${r.profileId}?from=queue&fid=${festivalId}`)}>{whoOf(r)}</button> : <span className="lo-nm">{whoOf(r)}</span>}
+                  <span className="lo-co">{!r.sentAt ? '' : dayOf(r.sentAt, tz) === dayOf(item.sentAt || item.scheduledAt, tz) ? timeOf(r.sentAt, tz) : shortDay(dayOf(r.sentAt, tz))}</span>
+                  <span className="qd-r"><span className={`lo-ch ${result.tone}`}>{result.label}</span></span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        {total > LIMIT ? (
+          <div className="lo-foot">
+            <Button kind="l" small disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
+            <span className="lo-q">{from} to {to} of {num(total)}</span>
+            <Button kind="l" small disabled={to >= total} onClick={() => setPage(page + 1)}>Next</Button>
           </div>
-          {preview && (
-            <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid #f3f4f6' }}>
-              <div style={{
-                fontSize: 11, color: '#9ca3af', fontWeight: 600,
-                textTransform: 'uppercase', letterSpacing: '0.5px',
-              }}>
-                Scheduled for
-              </div>
-              <div style={{ fontSize: 13, color: '#374151', marginTop: 2 }}>
-                {formatDateTime(preview.scheduledAt, quietSettings.timezone)}
-                <span style={{ color: '#9ca3af' }}> ({quietSettings.timezone || 'Asia/Kolkata'})</span>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
+        ) : null}
+      </>
+    );
+  }
+
+  const known = summary && summary.total > 0;
+  const ways = Object.entries((summary && summary.byChannel) || {});
+  return (
+    <Page
+      title={item.festival || item.title || item.subject || (wayOf(item) === 'whatsapp' ? 'WhatsApp message' : 'Message')} back={back}
+      beside={<><span className={`lo-ch ${status.tone}`}>{status.label}</span>{sent ? <span className="lo-q">{at}</span> : null}</>}
+      right={siblings.length > 1 ? (
+        <Pick label="Dates of this campaign" value={item._id} onChange={(id) => { if (id !== item._id) navigate(`/admin/queue/${id}`); }}
+          list={[...siblings].reverse().map((s) => [s._id, `${shortDay(dayOf(s.scheduledAt, tz))}${s.status === 'sent' ? ', sent' : ''}`])} />
+      ) : null}
+      note={summaryError ? failed(summaryError, () => loadSummary()) : null}
+      tabs={sent ? [
+        { id: 'all', name: 'Everyone', icon: 'out', tone: 'look', count: known ? num(summary.total) : null },
+        { id: 'delivered', name: 'Delivered', icon: 'done', tone: 'done', count: known ? num(summary.delivered) : null },
+        { id: 'failed', name: 'Not delivered', icon: 'price', tone: 'cart', count: known ? num(summary.failed) : null },
+      ] : undefined}
+      tab={outcome} onTab={(id) => { setOutcome(id); setPage(0); }}
+      side={<Side><Seen item={item} store={store} /></Side>}
+    >
+      <InlineStyle css={QUEUE_CSS + CSS} />
+      {sent && ways.length > 1 ? <Numbers items={ways.map(([way, n]) => ({ name: (WAYS[way] || WAYS.push).name, value: num(n.total) }))} /> : null}
+      {sent ? recipients() : planned()}
+    </Page>
   );
 }
+
+const CSS = `
+.qd>.lo-co{width:92px}.qd-r{display:flex;flex:none;width:112px}.lo-hd.qd>:nth-child(1){flex:1;padding-left:44px}.lo-hd.qd>:nth-child(2){width:92px}.lo-hd.qd>:nth-child(3){width:112px}
+.qd-nu .lo-nu{padding:2px 0 12px}.qd-fa{margin-top:18px;border-bottom:1px solid #EFEDE9}.qd-fa>div{display:flex;gap:16px;padding:12px 0;border-top:1px solid #EFEDE9}.qd-fa dt{flex:none;width:120px;color:#6B6560}.qd-fa dd{min-width:0;font-weight:500;color:#0B0B12;overflow-wrap:anywhere}.qd-no{display:flex;align-items:center;gap:8px;font-weight:500;color:#8A5300}.qd-no .lo-ic{flex:none;width:18px;height:18px}
+@media (max-width:759px){.qd>.lo-co{display:none}.qd-r{width:auto}}
+`;

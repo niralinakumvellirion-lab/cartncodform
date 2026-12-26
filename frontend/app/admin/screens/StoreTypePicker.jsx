@@ -35,19 +35,11 @@ const PATHS = {
   bangles: <><ellipse cx="12" cy="12" rx="8.5" ry="4.5" /><ellipse cx="12" cy="12" rx="5.5" ry="2.6" /></>,
   none: <><rect x="4" y="7" width="16" height="13" rx="2" /><path d="M4 11h16M9 4h6l1 3H8z" /></>,
 };
-const TINTS = {
-  clothing: ['#EEF2FF', '#4338CA'],
-  baby: ['#EFF6FF', '#1D4ED8'],
-  shoes: ['#ECFDF5', '#047857'],
-  rings: ['#FFF7ED', '#C2410C'],
-  bangles: ['#FDF2F8', '#BE185D'],
-  none: ['#F1F5F9', '#475569'],
-};
-export function TypeIcon({ id, size = 40 }) {
-  const [bg, fg] = TINTS[id] || TINTS.none;
+const TONES = { clothing: 't-look', baby: 't-back', shoes: 't-done', rings: 't-cart', bangles: 't-offer' };
+export function TypeIcon({ id, size = 32 }) {
   return (
-    <span aria-hidden="true" style={{ width: size, height: size, borderRadius: size * 0.3, background: bg, color: fg, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-      <svg width={size * 0.52} height={size * 0.52} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{PATHS[id] || PATHS.none}</svg>
+    <span aria-hidden="true" className={`stp-ic ${TONES[id] || ''}`} style={{ width: size, height: size, borderRadius: size * 0.31 }}>
+      <svg width={size * 0.56} height={size * 0.56} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{PATHS[id] || PATHS.none}</svg>
     </span>
   );
 }
@@ -73,11 +65,7 @@ export default function StoreTypePicker({ catalog, current, onPick, onCancel }) 
   return (
     <section className="stp" aria-label="What does your store sell?">
       <InlineStyle css={CSS} />
-      <div className="stp-hero">
-        <span className="stp-badge">Step 1 · Set up for your store</span>
-        <h2 className="stp-h">What does your store sell?</h2>
-        <p className="stp-sub">Type a product or category. We&apos;ll set up Find my size with the right questions and size chart for it.</p>
-      </div>
+      <h2 className="stp-h">What does your store sell?</h2>
       <div ref={listStart} />
       <div className="stp-bar">
         <div className="stp-searchwrap">
@@ -117,7 +105,7 @@ export default function StoreTypePicker({ catalog, current, onPick, onCancel }) 
                 onMouseEnter={() => setActive(i)}
                 onClick={() => choose(m.type.id)}
               >
-                <TypeIcon id={m.type.id} size={38} />
+                <TypeIcon id={m.type.id} />
                 <span className="stp-rcopy"><b>{m.type.name}</b><small>{m.type.blurb}</small></span>
                 <span className="stp-match">matches “{m.word}”</span>
               </button>
@@ -138,23 +126,23 @@ export default function StoreTypePicker({ catalog, current, onPick, onCancel }) 
       </div>
 
       <div className="stp-all">
-        <p className="stp-alltitle">Or choose one</p>
-        <div className="stp-grid">
+        <h3>Or choose one</h3>
+        <div className="stp-list">
           {(catalog || []).map((t) => (
             <button
               key={t.id}
               type="button"
-              className={`stp-card${current === t.id ? ' is-current' : ''}`}
+              className="stp-result"
               aria-pressed={current === t.id}
               onClick={() => choose(t.id)}
             >
-              <TypeIcon id={t.id} size={36} />
+              <TypeIcon id={t.id} />
               <span className="stp-rcopy"><b>{t.name}</b><small>{t.blurb}</small></span>
               {current === t.id && <span className="stp-cur">Current</span>}
             </button>
           ))}
         </div>
-        {onCancel && <button type="button" className="stp-cancel" onClick={onCancel}>Cancel</button>}
+        {onCancel && <button type="button" className="stp-btn" onClick={onCancel}>Cancel</button>}
       </div>
     </section>
   );
@@ -166,13 +154,9 @@ export function StoreTypeCard({ type, onChange }) {
   return (
     <section className="stp-chosen" aria-label="Your store type">
       <InlineStyle css={CSS} />
-      <TypeIcon id={type.id} size={36} />
-      <span className="stp-rcopy">
-        <small className="stp-k">Your store sells</small>
-        <b>{type.name}</b>
-        <small>{type.blurb}</small>
-      </span>
-      <button type="button" className="stp-change" onClick={onChange}>Change</button>
+      <TypeIcon id={type.id} />
+      <span className="stp-rcopy"><small>Your store sells</small><b>{type.name}</b></span>
+      <button type="button" className="stp-btn" onClick={onChange}>Change</button>
     </section>
   );
 }
@@ -188,13 +172,13 @@ export function NotNeededCard({ shop, query }) {
   return (
     <section className="stp-nn" aria-label="Find my size isn't needed">
       <InlineStyle css={CSS} />
-      <TypeIcon id="none" size={52} />
-      <h2 className="stp-h" style={{ fontSize: 18 }}>Find my size isn&apos;t needed for {query ? `“${query}”` : 'your products'}</h2>
-      <p className="stp-sub">Products like electronics, beauty and home decor don&apos;t come in sizes, so shoppers won&apos;t see a size button. These features fit your store better:</p>
-      <div className="stp-links">
+      <h2 className="stp-h">Find my size isn&apos;t needed for {query ? `“${query}”` : 'your products'}</h2>
+      <p>Shoppers won&apos;t see a size button. These fit your store better.</p>
+      <div className="stp-list">
         {links.map(([path, title, text]) => (
-          <a key={path} className="stp-link" href={`/admin/${path}?shop=${q}`}>
-            <b>{title}</b><small>{text}</small><span aria-hidden="true">→</span>
+          <a key={path} className="stp-result" href={`/admin/${path}?shop=${q}`}>
+            <span className="stp-rcopy"><b>{title}</b><small>{text}</small></span>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg>
           </a>
         ))}
       </div>
@@ -202,56 +186,33 @@ export function NotNeededCard({ shop, query }) {
   );
 }
 
+// Its own white sheet on a bare page; inside a sheet of the look it has no frame of its own.
 const CSS = `
-.stp,.stp-chosen,.stp-nn{font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#303030}
-.stp *,.stp-chosen *,.stp-nn *{box-sizing:border-box}
-.stp{background:#fff;border:1px solid #E3E3E3;border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
-.stp-hero{padding:28px 28px 4px;border-radius:16px 16px 0 0;background:radial-gradient(120% 140% at 0% 0%,#EEF2FF 0,#fff 55%),#fff}
-.stp-bar{position:sticky;top:0;z-index:20;padding:12px 28px;background:#fff}
-.stp-under{padding:0 28px 22px;border-bottom:1px solid #F0F0F0}
-.stp-under .stp-try{margin-top:0}
-.stp-badge{display:inline-flex;align-items:center;height:20px;font-size:12px;font-weight:550;color:#303030;background:#E3E3E3;border-radius:8px;padding:0 8px}
-.stp-h{font-size:18px;line-height:26px;font-weight:650;margin:10px 0 2px;color:#303030;letter-spacing:-.01em}
-.stp-sub{font-size:13.5px;color:#616161;margin:0 0 16px;max-width:560px;line-height:1.5}
+.stp,.stp-chosen,.stp-nn{padding:24px;border-radius:22px;background:#fff;box-shadow:0 0 0 1px rgba(28,25,23,.09),0 26px 40px -20px rgba(28,25,23,.12);font-size:14px;line-height:20px;color:#292524}
+.lo-b .stp,.lo-b .stp-nn{padding:12px;border-radius:0;box-shadow:none}.lo-b .stp-chosen{padding:10px 12px;border-radius:0;box-shadow:none}
+.stp *,.stp-chosen *,.stp-nn *{box-sizing:border-box}.stp button,.stp-chosen button{font:inherit;cursor:pointer}
+.stp-h{margin:0;font-family:var(--disp,inherit);font-size:19px;line-height:26px;font-weight:600;letter-spacing:-.02em;color:#0B0B12}
+.stp-bar{position:sticky;top:0;z-index:20;padding:14px 0 10px;background:#fff}
 .stp-searchwrap{position:relative;max-width:620px}
-.stp-sicon{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#6B7280;display:flex}
-.stp-input{width:100%;height:48px;border:1.5px solid #D4D4D4;border-radius:12px;padding:0 44px;font-size:15px;color:#111;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);transition:border-color .15s,box-shadow .15s}
-.stp-input:focus{outline:none;border-color:#4F46E5;box-shadow:0 0 0 4px rgba(79,70,229,.14)}
-.stp-input::-webkit-search-cancel-button{display:none}
-.stp-clear{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:50%;border:0;background:#F1F1F1;color:#4B5563;font-size:17px;line-height:1;cursor:pointer}
-.stp-results{max-width:620px;background:#fff;border:1px solid #E5E7EB;border-radius:12px;box-shadow:0 12px 30px rgba(17,24,39,.10);padding:6px}
-.stp-result{display:flex;align-items:center;gap:12px;width:100%;padding:10px;border:0;border-radius:9px;background:transparent;text-align:left;cursor:pointer;color:#111}
-.stp-result.is-active{background:#F5F5FF}
-.stp-rcopy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-.stp-rcopy b{font-size:13px;line-height:20px;font-weight:550;color:#303030}
-.stp-rcopy small{font-size:13px;line-height:20px;color:#616161;font-weight:450}
-.stp-match{font-size:11.5px;color:#4338CA;background:#EEF2FF;border-radius:999px;padding:3px 9px;white-space:nowrap}
-.stp-none{font-size:13px;color:#6B7280;margin:0;padding:12px}
-.stp-try{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;color:#6B7280;margin:12px 0 0}
-.stp-chip{border:1px solid #E5E7EB;background:#fff;border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:500;color:#303030;cursor:pointer}
-.stp-chip:hover{border-color:#9CA3AF}
-.stp-all{padding:18px 28px 24px}
-.stp-alltitle{font-size:13px;font-weight:650;color:#303030;margin:0 0 10px}
-.stp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
-.stp-card{position:relative;display:flex;align-items:center;gap:12px;padding:12px;border:1px solid #E5E7EB;border-radius:12px;background:#fff;text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s}
-.stp-card:hover{border-color:#A5B4FC;box-shadow:0 2px 8px rgba(79,70,229,.08)}
-.stp-card.is-current{border-color:#4F46E5;box-shadow:0 0 0 1px #4F46E5}
-.stp-cur{position:absolute;top:8px;right:8px;font-size:10.5px;font-weight:600;color:#4338CA;background:#EEF2FF;border-radius:999px;padding:2px 7px}
-.stp-cancel{margin-top:14px;background:#fff;border:1px solid #D4D4D4;border-radius:8px;padding:7px 16px;font-size:13px;font-weight:500;cursor:pointer}
-.stp-chosen{display:flex;align-items:center;gap:12px;background:#fff;border-radius:12px;padding:12px 16px;box-shadow:0 1px 0 0 rgba(26,26,26,.07),inset 0 -1px 0 0 rgba(0,0,0,.08),inset 1px 0 0 0 rgba(0,0,0,.04),inset -1px 0 0 0 rgba(0,0,0,.04)}
-.stp-chosen .stp-rcopy{gap:0}
-.stp-chosen .stp-rcopy b{font-size:13px;font-weight:650;line-height:20px;color:#303030}
-.stp-chosen .stp-rcopy small{font-size:13px;line-height:20px;color:#616161;font-weight:450}
-.stp-k{font-size:12px!important;font-weight:450!important;color:#616161!important;text-transform:none;letter-spacing:0}
-.stp-change{margin-left:auto;height:32px;background:#fff;border:0;border-radius:8px;padding:0 12px;font-size:13px;font-weight:550;color:#303030;cursor:pointer;font-family:inherit;box-shadow:0 1px 0 #E3E3E3,inset 0 -1px 0 #B5B5B5,0 0 0 1px #E3E3E3}
-.stp-change:hover{background:#F7F7F7}
-.stp-nn{background:#fff;border:1px solid #E3E3E3;border-radius:16px;padding:32px 28px;text-align:center;display:flex;flex-direction:column;align-items:center}
-.stp-nn .stp-sub{margin:0 auto 18px}
-.stp-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;width:100%;max-width:720px;text-align:left}
-.stp-link{position:relative;display:flex;flex-direction:column;gap:3px;padding:14px 34px 14px 14px;border:1px solid #E5E7EB;border-radius:12px;text-decoration:none;color:#111;background:#FAFAFA;transition:border-color .15s,background .15s}
-.stp-link:hover{border-color:#A5B4FC;background:#fff}
-.stp-link b{font-size:14px;font-weight:600}
-.stp-link small{font-size:12.5px;color:#6B7280;line-height:1.4}
-.stp-link span{position:absolute;right:14px;top:14px;color:#4338CA;font-weight:600}
-@media (max-width:640px){.stp-hero,.stp-bar,.stp-under,.stp-all{padding-left:18px;padding-right:18px}.stp-match{display:none}}
+.stp-sicon{position:absolute;left:14px;top:50%;transform:translateY(-50%);display:flex;color:#78716C}
+.stp-input{display:block;width:100%;height:44px;padding:0 44px 0 42px;border:1px solid #D6D3CE;border-radius:12px;background:#fff;font:inherit;font-size:15px;color:#0B0B12}
+.stp-input:hover{border-color:#B9B5AF}.stp-input::placeholder{color:#A8A29E}.stp-input::-webkit-search-cancel-button{display:none}
+.stp-clear{position:absolute;right:8px;top:50%;display:grid;place-items:center;width:28px;height:28px;padding:0;transform:translateY(-50%);border:0;border-radius:50%;background:#F1F0ED;color:#57534E}
+.stp-ic{display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--c,#57534E) 9%,#fff);color:var(--c,#57534E)}
+.stp-results,.stp-list{margin:0 -12px}
+.stp .stp-result,.stp-nn .stp-result{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:8px 12px;border:0;border-radius:12px;background:none;color:#57534E;text-align:left;text-decoration:none}
+.stp .stp-result:hover,.stp .stp-result.is-active,.stp-nn .stp-result:hover{background:#F7F6F4}
+.stp-rcopy{display:flex;flex:1;align-items:baseline;gap:12px;min-width:0}
+.stp-rcopy b{flex:none;font-weight:550;color:#0B0B12}.stp-rcopy small{font-size:13.5px;line-height:20px;color:#6B6560}
+.stp-match{flex:none;font-size:13.5px;color:#6B6560;white-space:nowrap}
+.stp-none{margin:0;padding:12px;color:#6B6560}
+.stp-try{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0;color:#6B6560}
+.stp .stp-chip{height:30px;padding:0 12px;border:1px solid #E1DFDB;border-radius:99px;background:#fff;font-size:13.5px;color:#292524;white-space:nowrap}.stp .stp-chip:hover{border-color:#B9B5AF}
+.stp-all{margin-top:20px;padding-top:18px;border-top:1px solid #EFEDE9}.stp-all h3{margin:0 0 6px;font-size:14px;line-height:20px;font-weight:550;color:#0B0B12}
+.stp-cur{flex:none;padding:0 10px;border-radius:99px;background:#F1F0ED;font-size:13px;line-height:24px;font-weight:550;color:#57534E}
+.stp .stp-btn,.stp-chosen .stp-btn{flex:none;height:34px;padding:0 16px;border:1px solid #D6D3CE;border-radius:99px;background:#fff;font-weight:600;color:#0B0B12;white-space:nowrap}.stp .stp-btn:hover,.stp-chosen .stp-btn:hover{background:#F4F3F0}
+.stp .stp-btn{margin-top:14px}
+.stp-chosen{display:flex;align-items:center;gap:12px;padding:12px 16px}.stp-chosen .stp-rcopy{gap:8px}
+.stp-nn p{margin:4px 0 14px;color:#6B6560}
+@media (max-width:759px){.stp,.stp-nn{padding:18px 16px}.stp-input{font-size:16px}.stp-match{display:none}.stp-all .stp-rcopy,.stp-results .stp-rcopy,.stp-nn .stp-rcopy{flex-direction:column;gap:0}}
 `;

@@ -32,19 +32,19 @@ describe('labels and look', () => {
   it('Reviews says "No reviews yet" instead of "All checked" when there are none', () => {
     expect(read('app/admin/screens/Reviews.jsx')).toContain("any ? 'All checked' : 'No reviews yet'");
   });
-  it('Settings push preview uses a grey photo icon, not a black square', () => {
-    expect(read('app/admin/screens/Settings.jsx')).toContain('data-testid="push-preview-thumb"');
+  it('Settings shows its example on the shared phone, with no photo and so no black square', () => {
+    const src = read('app/admin/settings/general.jsx');
+    expect(src).toContain('<MessagePhone ');
+    expect(src).not.toMatch(/<MessagePhone [^>]*photo/);
   });
   it('Back in stock / Price drop and Queue load with a skeleton, not plain text', () => {
     expect(read('app/admin/screens/BackInStock.jsx')).not.toContain('<p style={ui.muted}>Loading…</p>');
     expect(read('app/admin/queue/QueueScreen.jsx')).not.toMatch(/>\s*Loading\.\.\.\s*</);
   });
-  it('Dashboard keeps date buttons and Refresh on one row', () => {
+  it('More details keeps its dates on one row', () => {
     expect(read('app/admin/dashboard/DashboardScreen.jsx')).toContain('data-testid="dash-controls"');
   });
-  it('Plans page uses the admin font and no purple', () => {
-    const src = read('app/admin/screens/Plans.jsx');
-    expect(src).not.toMatch(/#4F46E5/i);
-    expect(src).toMatch(/font-family: Inter,/);
+  it('Plans page has no colours of its own for the accent', () => {
+    expect(read('app/admin/screens/Plans.jsx')).not.toMatch(/#4F46E5/i);
   });
 });

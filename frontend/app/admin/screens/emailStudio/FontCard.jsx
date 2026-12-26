@@ -1,31 +1,23 @@
 'use client';
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { Section, Seg } from '../../look';
 import _eng from '../../lib/emailEngine';
 
 const { FONT_ORDER, FONTS } = _eng || {};
 
-const CARD_STYLE = { background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: '16px 20px', marginBottom: 12 };
-const LABEL_STYLE = { fontSize: 12, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 14px' };
+const fontName = (key) => (FONTS && FONTS[key] ? FONTS[key].n : key);
+const fontStack = (key) => (FONTS && FONTS[key] ? FONTS[key].st : 'inherit');
 
-function fontName(key) {
-  const f = FONTS && FONTS[key];
-  return f ? f.n : key;
-}
-
-function fontStack(key) {
-  const f = FONTS && FONTS[key];
-  return f ? f.st : 'inherit';
-}
-
-function FontPopover({ id, label, value, onChange, headingOnly }) {
+/** A list of fonts, each written in itself. */
+function FontPicker({ id, label, value, onChange, headingOnly, error }) {
   const [open, setOpen] = useState(false);
-  const btnRef  = useRef(null);
-  const popRef  = useRef(null);
-  const effectiveVal = value || 'arial';
+  const btnRef = useRef(null);
+  const popRef = useRef(null);
+  const chosen = value || 'arial'; // what an email without a font of its own uses
 
   // Close on outside click
   useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
     function handler(e) {
       if (popRef.current && !popRef.current.contains(e.target) &&
           btnRef.current && !btnRef.current.contains(e.target)) {
@@ -36,21 +28,21 @@ function FontPopover({ id, label, value, onChange, headingOnly }) {
     return () => document.removeEventListener('mousedown', handler);
   }, [open]);
 
-  // Keyboard nav inside popover
   const handleKeyDown = useCallback((e) => {
     if (!open) return;
     const pop = popRef.current;
     if (!pop) return;
     const opts = Array.from(pop.querySelectorAll('[role="option"]'));
-    const cur  = pop.querySelector('[aria-selected="true"]') || opts[0];
+    // Where the keyboard is, or the chosen font before the first arrow key
+    const cur = opts.includes(document.activeElement) ? document.activeElement : pop.querySelector('[aria-selected="true"]') || opts[0];
     let next = null;
 
     if (e.key === 'ArrowDown') { next = opts[opts.indexOf(cur) + 1] || opts[0]; }
     else if (e.key === 'ArrowUp') { next = opts[opts.indexOf(cur) - 1] || opts[opts.length - 1]; }
     else if (e.key === 'Home') { next = opts[0]; }
-    else if (e.key === 'End')  { next = opts[opts.length - 1]; }
+    else if (e.key === 'End') { next = opts[opts.length - 1]; }
     else if (e.key === 'Enter' || e.key === ' ') {
-      if (cur) { onChange(cur.dataset.value); setOpen(false); }
+      if (cur) { onChange(cur.dataset.value); setOpen(false); btnRef.current && btnRef.current.focus(); }
       e.preventDefault(); return;
     } else if (e.key === 'Escape') { setOpen(false); btnRef.current && btnRef.current.focus(); return; }
     else return;
@@ -59,159 +51,41 @@ function FontPopover({ id, label, value, onChange, headingOnly }) {
     if (next) { next.focus(); next.scrollIntoView({ block: 'nearest' }); }
   }, [open, onChange]);
 
-  const allFonts = FONT_ORDER || [];
-  const fonts = headingOnly ? allFonts : allFonts.filter(k => !(FONTS && FONTS[k] && FONTS[k].head));
+  const all = FONT_ORDER || [];
+  const fonts = headingOnly ? all : all.filter((k) => !(FONTS && FONTS[k] && FONTS[k].head));
 
   return (
-    <div style={{ position: 'relative', marginBottom: 10 }} onKeyDown={handleKeyDown}>
-      <p style={{ fontSize: 11, fontWeight: 700, color: '#6b7280', margin: '0 0 5px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</p>
-      <button
-        ref={btnRef}
-        id={id + '-btn'}
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={id + '-pop'}
-        onClick={() => setOpen(o => !o)}
-        style={{
-          width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '8px 10px', fontSize: 13, border: '1.5px solid #d1d5db', borderRadius: 8,
-          background: '#fff', cursor: 'pointer', outline: 'none',
-          borderColor: open ? '#4f46e5' : '#d1d5db',
-        }}
-      >
-        <span>
-          <small style={{ display: 'block', fontSize: 10, color: '#9ca3af', marginBottom: 1 }}>{label}</small>
-          <span style={{ fontFamily: fontStack(effectiveVal) }}>{fontName(effectiveVal)}</span>
-          {!value && <span style={{ fontSize: 10, color: '#9ca3af', marginLeft: 6 }}>(auto)</span>}
-        </span>
-        <span aria-hidden="true" style={{ fontSize: 10, color: '#6b7280' }}>▾</span>
-      </button>
-
-      {open && (
-        <div
-          ref={popRef}
-          id={id + '-pop'}
-          role="listbox"
-          aria-labelledby={id + '-btn'}
-          style={{
-            position: 'absolute', zIndex: 100, top: '100%', left: 0, right: 0,
-            background: '#fff', border: '1.5px solid #d1d5db', borderRadius: 10,
-            boxShadow: '0 8px 24px rgba(0,0,0,.12)', maxHeight: 280, overflowY: 'auto',
-            marginTop: 2, padding: '4px 0',
-          }}
-        >
-          {/* Auto option */}
-          <div
-            role="option"
-            tabIndex={0}
-            data-value=""
-            aria-selected={!value}
-            onClick={() => { onChange(null); setOpen(false); }}
-            style={{
-              padding: '8px 12px', cursor: 'pointer', fontSize: 12, fontWeight: 700,
-              background: !value ? '#eef2ff' : 'transparent',
-              color: !value ? '#4f46e5' : '#374151',
-              outline: 'none',
-            }}
-          >
-            Auto (arial)
-          </div>
-          {fonts.map(k => {
-            const sel = effectiveVal === k && !!value;
-            return (
-              <div
-                key={k}
-                role="option"
-                tabIndex={0}
-                data-value={k}
-                aria-selected={sel}
-                onClick={() => { onChange(k); setOpen(false); }}
-                style={{
-                  padding: '8px 12px', cursor: 'pointer',
-                  background: sel ? '#eef2ff' : 'transparent',
-                  color: sel ? '#4f46e5' : '#111827',
-                  fontFamily: fontStack(k), fontSize: 13,
-                  outline: 'none',
-                }}
-              >
-                {fontName(k)}
-              </div>
-            );
-          })}
+    <div className="lo-f es-fo" onKeyDown={handleKeyDown}>
+      <span id={`${id}-lb`}>{label}</span>
+      <button ref={btnRef} id={`${id}-btn`} type="button" className="lo-i" aria-haspopup="listbox" aria-expanded={open} aria-controls={`${id}-pop`}
+        aria-labelledby={`${id}-lb ${id}-btn`} style={{ fontFamily: fontStack(chosen) }} onClick={() => setOpen((o) => !o)}>{fontName(chosen)}</button>
+      {open ? (
+        <div ref={popRef} id={`${id}-pop`} role="listbox" aria-labelledby={`${id}-lb`}>
+          {fonts.map((k) => (
+            <div key={k} role="option" tabIndex={0} data-value={k} aria-selected={chosen === k} style={{ fontFamily: fontStack(k) }}
+              onClick={() => { onChange(k); setOpen(false); }}>{fontName(k)}</div>
+          ))}
         </div>
-      )}
+      ) : null}
+      {error ? <small className="lo-er" role="alert">{error}</small> : null}
     </div>
   );
 }
 
-export default function FontCard({ draft, setDraftField, saveError, bare }) {
-  const hFontErr = saveError && typeof saveError === 'object' && saveError.field === 'hFont' ? saveError.error : null;
-  const bFontErr = saveError && typeof saveError === 'object' && saveError.field === 'bFont' ? saveError.error : null;
+const errorOf = (saveError, field) => (saveError && typeof saveError === 'object' && saveError.field === field ? saveError.error : null);
 
-  const inner = (
+export default function FontCard({ draft, setDraftField, saveError }) {
+  return (
     <>
-      {!bare && <p style={LABEL_STYLE}>Fonts</p>}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        <div>
-          <FontPopover
-            id="hfont"
-            label="Heading font"
-            value={draft.hFont}
-            onChange={v => setDraftField('hFont', v || null)}
-            headingOnly={true}
-          />
-          {hFontErr && <p style={{ fontSize: 11, color: '#dc2626', margin: '-4px 0 6px' }}>{hFontErr}</p>}
+      <Section>
+        <div className="lo-g">
+          <FontPicker id="hfont" label="Headline" headingOnly value={draft.hFont} error={errorOf(saveError, 'hFont')} onChange={(v) => setDraftField('hFont', v || null)} />
+          <FontPicker id="bfont" label="Text" value={draft.bFont} error={errorOf(saveError, 'bFont')} onChange={(v) => setDraftField('bFont', v || null)} />
         </div>
-        <div>
-          <FontPopover
-            id="bfont"
-            label="Body font"
-            value={draft.bFont}
-            onChange={v => setDraftField('bFont', v || null)}
-            headingOnly={false}
-          />
-          {bFontErr && <p style={{ fontSize: 11, color: '#dc2626', margin: '-4px 0 6px' }}>{bFontErr}</p>}
-        </div>
-      </div>
-
-      {/* Radius toggle */}
-      <div style={{ marginTop: 12 }}>
-        <p style={{ fontSize: 11, fontWeight: 700, color: '#6b7280', margin: '0 0 6px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Corner style</p>
-        <div style={{ display: 'flex', gap: 8 }}>
-          {[['round', 'Rounded'], ['sharp', 'Sharp']].map(([k, label]) => {
-            const isOn = (draft.radius || 'round') === k;
-            return (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={isOn}
-                onClick={() => setDraftField('radius', k)}
-                style={{
-                  padding: '6px 16px', fontSize: 12, fontWeight: 700, cursor: 'pointer', outline: 'none',
-                  borderRadius: k === 'round' ? 999 : 4,
-                  border: isOn ? '2px solid #4f46e5' : '1.5px solid #e5e7eb',
-                  background: isOn ? '#eef2ff' : '#f9fafb',
-                  color: isOn ? '#4f46e5' : '#374151',
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
-          {draft.radius && (
-            <button
-              type="button"
-              onClick={() => setDraftField('radius', null)}
-              style={{ padding: '6px 12px', fontSize: 11, fontWeight: 700, borderRadius: 20, cursor: 'pointer', outline: 'none', background: '#f3f4f6', color: '#374151', border: '1.5px solid #e5e7eb' }}
-            >
-              Auto
-            </button>
-          )}
-        </div>
-      </div>
+      </Section>
+      <Section title="Corners">
+        <Seg label="Corners" value={draft.radius || 'round'} list={[['round', 'Rounded'], ['sharp', 'Sharp']]} onChange={(v) => setDraftField('radius', v)} />
+      </Section>
     </>
   );
-
-  return bare ? inner : <div style={CARD_STYLE}>{inner}</div>;
 }

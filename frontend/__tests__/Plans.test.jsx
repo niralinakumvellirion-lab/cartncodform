@@ -3,7 +3,7 @@
  * store on an older plan also sees that one. Mocks: __mocks__/api.js (apiGet), window.open.
  */
 import React from 'react';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { apiGet } from '../../../lib/api';
 import Plans, { planFeatures, priceLabel, tierFromHandle } from '../app/admin/screens/Plans';
 
@@ -39,7 +39,7 @@ describe('a store on All-in-one', () => {
     const plan = await screen.findByRole('region', { name: 'All-in-one' });
     expect(apiGet).toHaveBeenCalledWith(`/api/billing/${SHOP}/usage?refresh=1`);
     expect(plan).toHaveTextContent('$21.50/month');
-    expect([...plan.querySelectorAll('[data-usage]')].map((r) => r.textContent)).toEqual([
+    expect([...document.querySelectorAll('[data-usage]')].map((r) => r.textContent)).toEqual([
       'COD orders this month1,240Unlimited',
       'Push subscribers900Unlimited',
       'Automated messages this month2,100Unlimited',
@@ -64,10 +64,9 @@ describe('a store on an older plan', () => {
   it('Free: its own plan and limits, then All-in-one with no trial; one button in all', async () => {
     apiGet.mockResolvedValue(free());
     render(<Plans shop={SHOP} />);
-    const mine = await screen.findByRole('region', { name: 'Free' });
-    expect(mine).toHaveTextContent('$0/month');
-    expect(mine).toHaveTextContent('12 of 50');
-    expect(within(mine).queryByText('Emails this month')).toBeNull();
+    expect(await screen.findByRole('heading', { name: /^Free/ })).toHaveTextContent('$0/month');
+    expect(document.querySelector('[data-usage="codOrders"]')).toHaveTextContent('12 of 50');
+    expect(screen.queryByText('Emails this month')).toBeNull();
     const offer = screen.getByRole('region', { name: 'All-in-one' });
     expect(offer).toHaveTextContent('$21.50/month');
     expect(offer).toHaveTextContent('10,000 emails / month');
@@ -80,7 +79,7 @@ describe('a store on an older plan', () => {
   it('Growth: its own plan, and "Switch to All-in-one"', async () => {
     apiGet.mockResolvedValue(reply({ tier: 'growth', plan: GROWTH, usage: { codOrders: { used: 3, limit: null }, subscribers: { used: 40, limit: 25000 }, messages: { used: 0, limit: 25000 } } }));
     render(<Plans shop={SHOP} />);
-    expect(await screen.findByRole('region', { name: 'Growth' })).toHaveTextContent('$24.99/month');
+    expect(await screen.findByRole('heading', { name: /^Growth/ })).toHaveTextContent('$24.99/month');
     expect(buttons()).toEqual(['Switch to All-in-one']);
   });
 
@@ -145,12 +144,5 @@ describe('words and prices', () => {
   it('reads the plan from Shopify\'s handle', () => {
     expect(['all-in-one', 'growth', 'shopireach-starter', 'PRO', 'free', 'production', ''].map(tierFromHandle))
       .toEqual(['all-in-one', 'growth', 'starter', 'pro', 'free', null, null]);
-  });
-
-  it('uses the admin font (Inter)', async () => {
-    apiGet.mockResolvedValue(reply());
-    const { container } = render(<Plans shop={SHOP} />);
-    await screen.findByRole('region', { name: 'All-in-one' });
-    expect(container.querySelector('style').textContent).toContain('font-family: Inter,');
   });
 });

@@ -1,7 +1,6 @@
 'use strict';
 // Phase 109e/109f — one gallery of every style (just the popup, no device
-// frame); a click opens the editor straight away; Desktop/Mobile tabs use
-// SVG icons; each style's own details shown apart from the shared ones.
+// frame); a click picks it; each style's own details shown apart from the shared ones.
 const fs = require('fs');
 const path = require('path');
 
@@ -17,16 +16,16 @@ test('gallery lists every style with no device toggle, filter or frame', () => {
   expect(gallery).toContain('data-plain-thumb="1"');
 });
 
-test('a click opens the editor straight away (no "Where should it show?" box)', () => {
+// Phase 191: the page has tabs, so the words, colours and details of the picked style are one tab away.
+test('a click picks the style (no "Where should it show?" box)', () => {
   expect(SRC).not.toContain('Where should');
-  expect(gallery).toMatch(/setActiveStyle\(\(p\) => \(\{ \.\.\.p, styleId: c\.styleId \}\)\)[\s\S]*setPopupEditorOpen\(true\)/);
-  expect(gallery).toMatch(/MOBILE_ONLY_STYLE_IDS\.includes\(c\.styleId\)[\s\S]*setPopupDevice\('mobile'\)/);
+  expect(gallery).toMatch(/setActiveStyle\(\(p\) => \(\{ \.\.\.p, styleId: id \}\)\)/);
+  expect(gallery).toMatch(/MOBILE_ONLY_STYLE_IDS\.includes\(id\)[\s\S]*setPopupDevice\('mobile'\)/);
 });
 
-test('Desktop and Mobile tabs use SVG icons, not emoji', () => {
+test('the choice of Mobile or Desktop has no emoji', () => {
   const tog = SRC.slice(SRC.indexOf('const deviceToggle'), SRC.indexOf('// --- STEP 1: style gallery'));
   expect(tog).not.toMatch(/🖥|📱/);
-  expect((tog.match(/<svg aria-hidden="true"/g) || []).length).toBe(2);
 });
 
 test('Phase 109g: Mobile tab on the left and open first', () => {

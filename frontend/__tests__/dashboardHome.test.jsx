@@ -144,9 +144,9 @@ describe('with results', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Plan a message for Republic Day' }));
     jest.useFakeTimers();
     try {
-      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Approve' })); });
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Schedule' })); });
       expect(apiSend).toHaveBeenCalledWith(`/api/queue/${SHOP}/festival`, 'POST', expect.objectContaining({ festival: 'Republic Day', status: 'approved' }));
-      expect(screen.getByRole('status')).toHaveTextContent('Added to queue as approved!');
+      expect(screen.getByRole('status')).toHaveTextContent('Notification scheduled');
       expect(screen.queryByRole('button', { name: 'Plan a message for Republic Day' })).toBeNull();
       act(() => { jest.advanceTimersByTime(1200); });
       expect(screen.queryByRole('status')).toBeNull();
@@ -229,6 +229,16 @@ describe('helpers', () => {
     expect(jobs.map((j) => j.title)).toEqual(['Your New Year email needs a photo', '1 shopper said yes to WhatsApp', '2 shoppers left items in their cart']);
     expect(jobs[0].text).toBe('It is tomorrow.');
     expect(jobsFor({ reminder: { ...reminder, state: 'ready' }, whatsappWaiting: 0, signals: [] })).toEqual([]);
+  });
+
+  test('a WhatsApp message planned for today is a job on its day only', () => {
+    const now = new Date(2026, 11, 26, 9, 0);
+    const plan = (over) => ({ channel: 'whatsapp', status: 'approved', body: 'Hi! New arrivals', scheduledAt: new Date(2026, 11, 26, 11, 30).toISOString(), ...over });
+    const jobs = (item) => jobsFor({ planned: [item], whatsappWaiting: 0, signals: [], now });
+    expect(jobs(plan())[0]).toMatchObject({ title: 'Send your WhatsApp message today', text: 'Hi! New arrivals', to: '/admin/queue' });
+    expect(jobs(plan({ status: 'draft' }))).toEqual([]);
+    expect(jobs(plan({ channel: 'push' }))).toEqual([]);
+    expect(jobs(plan({ scheduledAt: new Date(2026, 11, 27, 11, 30).toISOString() }))).toEqual([]);
   });
 
   test('chart steps are round numbers above the top value', () => {

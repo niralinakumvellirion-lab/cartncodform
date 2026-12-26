@@ -17,14 +17,19 @@ const switches = files(path.join(__dirname, '..', 'app', 'admin')).flatMap((file
   }));
 });
 
-test('finds the switches', () => expect(switches.length).toBeGreaterThan(25));
+// Phase 191: the shared switch (look/). A page that uses it has nothing of its own to check.
+const SHARED = fs.readFileSync(path.join(__dirname, '..', 'app/admin/look/styles.js'), 'utf8');
+test('the shared switch is the same green', () => expect(SHARED).toContain(`.lo-sw.on{background:${GREEN}}`));
+const shared = files(path.join(__dirname, '..', 'app', 'admin')).filter((f) => /<(Switch|OnOffSwitch)\b/.test(fs.readFileSync(f, 'utf8')));
+
+test('finds the switches', () => expect(switches.length + shared.length).toBeGreaterThan(12));
 
 test.each(switches.map((s) => [s.name, s]))('%s is green when on', (name, { src, near }) => {
   const inline = near.match(/background:\s*[^,;}]*?\?\s*'(#[0-9a-fA-F]{3,6})'/);
   const track = near.match(/enabled \? \{ background: '(#[0-9a-fA-F]{6})' \}/);
   const css = src.match(/(?:-switch\.is-on|-sw input:checked\+i)\{background:(#[0-9a-fA-F]{6})\}/);
   const alwaysOff = /aria-checked=(\{false\}|"false")/.test(near.slice(0, 200)); // a locked switch that never shows "on"
-  if (alwaysOff) return;
+  if (alwaysOff || /lo-sw/.test(near + src.slice(Math.max(0, src.indexOf(near) - 200), src.indexOf(near)))) return;
   const colour = (track || inline || css || [])[1];
   expect(colour).toBe(GREEN);
 });

@@ -28,7 +28,9 @@ test('shows the switch on, and turns the COD form off', async () => {
   await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/cod/${SHOP}/switch`, 'PUT', { on: false }));
   await waitFor(() => expect(sw).toHaveAttribute('aria-checked', 'false'));
   expect(await screen.findByRole('status')).toHaveTextContent('COD form is off');
-  expect(screen.getByRole('button', { name: 'COD button on your store' })).toHaveTextContent('Off');
+  // Once that message is closed, the page keeps saying that the form is off.
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(screen.getByText('The COD form is off.')).toBeInTheDocument();
 });
 
 test('goes back when saving fails', async () => {

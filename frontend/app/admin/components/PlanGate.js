@@ -7,6 +7,7 @@ import PlanChooser from './PlanChooser';
 import { tierFromHandle } from '../screens/Plans';
 import { CurrencyContext } from './money';
 import { adminHref } from './EmptyState';
+import { Note } from '../look';
 
 function currentShop() {
   if (typeof window === 'undefined') return '';
@@ -192,32 +193,15 @@ export default function PlanGate({ children }) {
 
   return (
     <CurrencyContext.Provider value={currency}>
-      {activated ? (
-        <div role="status" style={{ ...ui.bar, ...ui.ok }}>
-          <strong>Your {activated} plan is active.</strong>
-          <button type="button" onClick={() => setActivated('')} aria-label="Dismiss" style={ui.close}>×</button>
-        </div>
+      {activated || notice ? (
+        <div className="lo pg-n"><div className="lo-in">
+          {activated ? <div role="status"><Note onClose={() => setActivated('')} closeLabel="Dismiss"><b>Your {activated} plan is active.</b></Note></div> : null}
+          {notice ? <div role="status"><Note icon="price" action={<a className="lo-btn is-l" href={plansHref}>See plan</a>}>{notice}</Note></div> : null}
+        </div></div>
       ) : null}
-      {notice ? (
-        <div role="status" style={{ ...ui.bar, ...ui.warn }}>
-          <span>{notice}</span>
-          <a href={plansHref} style={ui.link}>See plan</a>
-        </div>
-      ) : null}
-      <div aria-busy={checking || undefined} style={checking ? { visibility: 'hidden' } : undefined}>
+      <div aria-busy={checking || undefined} style={{ position: 'relative', visibility: checking ? 'hidden' : undefined }}>
         {waiting || leaving ? null : <Fragment key={epoch}>{children}</Fragment>}
       </div>
     </CurrencyContext.Provider>
   );
 }
-
-const ui = {
-  bar: {
-    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '10px 20px',
-    fontSize: '14px', lineHeight: 1.5, fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-  },
-  ok: { background: '#ECFDF3', borderBottom: '1px solid #ABEFC6', color: '#054F31' },
-  warn: { background: '#FFF5EA', borderBottom: '1px solid #FFD79D', color: '#4A2C00', flexWrap: 'wrap' },
-  link: { color: '#005BD3', fontWeight: 700, textDecoration: 'none' },
-  close: { background: 'none', border: 'none', color: '#054F31', fontSize: '18px', lineHeight: 1, cursor: 'pointer', padding: '0 4px' },
-};

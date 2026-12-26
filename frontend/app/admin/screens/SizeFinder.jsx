@@ -4,15 +4,16 @@ import InlineStyle from '../../components/InlineStyle';
 import { useEffect, useRef, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import { seenLabel } from '../components/CodButtonSetup';
-import ThemeBlockSetup from '../components/ThemeBlockSetup';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
 import SizeFinderPreview, { ADVISOR_TEXT_DEFAULTS, ADVISOR_TEXT_MAX, ADVISOR_OPTION_DEFAULTS } from './SizeFinderPreview';
-import StoreTypePicker, { StoreTypeCard, NotNeededCard } from './StoreTypePicker';
+import StoreTypePicker, { StoreTypeCard, NotNeededCard, TypeIcon } from './StoreTypePicker';
 import TryOnPictures from './TryOnPictures';
+import { Button, Empty, Field, Icon, Loading, Note, Option, Page, Section, Seg, Side, Switch } from '../look';
+import { AddToPage, Colour, Line, OnPage, OnStore, SaveFoot, States, WidgetStyle } from './widgetParts';
 
 const CM_PER_IN = 2.54;
 const CLOTHING_CAPTION = '3 quick questions · takes 20 seconds';
-const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
+const NAME = 'Find my size';
 export const AREAS = [
   { key: 'chest', label: 'Chest' },
   { key: 'waist', label: 'Waist' },
@@ -47,8 +48,8 @@ export function fitScale(previewHeight, viewportHeight) {
 }
 
 /**
- * "Find my size" settings: on/off, which products, button text and colour, unit, and the
- * Women / Men size charts (body measurements, stored in cm).
+ * "Find my size" settings (phase 191: the Automation page's look): on/off, the size charts (body
+ * measurements, stored in cm), the button and which products, the words, the extras; what shoppers see beside them.
  */
 export default function SizeFinderScreen({ shop }) {
   const [seenAt, setSeenAt] = useState(null); // phase 158: the block was seen on the store
@@ -59,19 +60,16 @@ export default function SizeFinderScreen({ shop }) {
   const [lastQuery, setLastQuery] = useState('');
   const [gender, setGender] = useState('women');
   const [previewView, setPreviewView] = useState(5);
-  // The section open on the left ('' = none): chart · button · features · live.
-  const [tab, setTab] = useState('');
+  const [tab, setTab] = useState('chart'); // chart · button · words · features
   const [pmode, setPmode] = useState('result'); // the preview shows the button, the questions or the result
-  const [wordsOpen, setWordsOpen] = useState(false); // "Shopper text" fields shown
   const [savedJson, setSavedJson] = useState(''); // the settings as last loaded / saved, to spot unsaved changes
-  const [otherOpen, setOtherOpen] = useState(''); // the "Other products" chart that is open for editing
+  const [otherOpen, setOtherOpen] = useState('own'); // the chart that is open: 'own', another kind, or '' (none)
   const [highlight, setHighlight] = useState(null); // { key, label } of the field being edited
   const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const fitRef = useRef(null);
-  const layoutRef = useRef(null);
   const [fit, setFit] = useState({ scale: 1, height: 0 });
   const loaded = settings !== null;
   const enabled = !!(settings && settings.enabled);
@@ -83,13 +81,7 @@ export default function SizeFinderScreen({ shop }) {
     if (!el || typeof window === 'undefined') return undefined;
     const update = () => {
       const height = el.offsetHeight;
-      // Space the page has below our layout (Shopify reserves room for its Sidekick bar). The pinned
-      // preview cannot go lower than the layout's end, so it must also fit above that space.
-      const layout = layoutRef.current;
-      const below = layout
-        ? Math.max(0, document.documentElement.scrollHeight - (layout.getBoundingClientRect().bottom + window.scrollY))
-        : 0;
-      const scale = fitScale(height, window.innerHeight - below);
+      const scale = fitScale(height, window.innerHeight - 30); // the dark side's own padding
       setFit((f) => (f.scale === scale && f.height === height ? f : { scale, height }));
     };
     update();
@@ -114,8 +106,8 @@ export default function SizeFinderScreen({ shop }) {
       .catch((e) => setLoadError(e.message || 'Could not load the size finder settings'));
   }, [shop]);
 
-  if (loadError) return <p style={ui.error} role="alert">{loadError}</p>;
-  if (!settings) return <p style={ui.muted}>Loading…</p>;
+  if (loadError) return <Page title={NAME}><Note bad>{loadError}</Note></Page>;
+  if (!settings) return <Page title={NAME}><Loading /></Page>;
 
   const unit = settings.unit;
   const rows = settings.charts[gender] || [];
@@ -142,9 +134,10 @@ export default function SizeFinderScreen({ shop }) {
   function toggleOther(t) {
     setOtherOpen(t);
     setHighlight(null);
+    const other = meta.measureTypes[t] && t !== storeType; // not its own chart, not the lehenga one
     // Opening a kind shows its result; going back shows the store's own result screen.
     const ownTwoStep = !!(meta.measureTypes[storeType] || storeType === 'baby');
-    setPreviewView(t || ownTwoStep ? 2 : 5);
+    setPreviewView(other || ownTwoStep ? 2 : 5);
     setPmode('result');
   }
   // Preview screens: clothing 1–5; measure and baby types 1 Measure · 2 Result.
@@ -163,7 +156,7 @@ export default function SizeFinderScreen({ shop }) {
       cardText: !s.cardText || captions.includes(s.cardText) ? nextCaption : s.cardText,
     }));
     setChoosing(false);
-    setOtherOpen(''); // a new store type starts on its own settings
+    setOtherOpen('own'); // a new store type starts on its own settings
     setLastQuery(query || '');
     setMessage('');
     setPreviewView(meta.measureTypes[id] || id === 'baby' ? 2 : 5);
@@ -173,9 +166,6 @@ export default function SizeFinderScreen({ shop }) {
   function setBabyRows(next) {
     setSettings((s) => ({ ...s, babyChart: next }));
     setMessage('');
-  }
-  function setMeasureRows(next) {
-    setChartRows(vt, next);
   }
   function setChartRows(type, next) {
     setSettings((s) => ({ ...s, measureCharts: { ...(s.measureCharts || {}), [type]: next } }));
@@ -188,46 +178,23 @@ export default function SizeFinderScreen({ shop }) {
     const row = (i) => (prefix ? `${prefix} row ${i + 1}` : `Row ${i + 1}`);
     const hl = prefix ? {} : { 'data-hl': 'chart', 'data-hl-label': 'Size chart' }; // only the own chart drives the preview
     return (
-      <>
-        <table style={ui.table} aria-label={label} {...hl}>
-          <thead>
-            <tr>
-              <th style={ui.th}>Size</th>
-              <th style={ui.th}>{m.value} ({m.unit})</th>
-              <th style={ui.th} />
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((r, i) => (
-              <tr key={i}>
-                <td style={ui.td}>
-                  <input value={r.size} maxLength={10} onChange={(e) => onRows(list.map((x, idx) => (idx === i ? { ...x, size: e.target.value } : x)))} style={ui.cell} aria-label={`${row(i)} size`} />
-                </td>
-                <td style={ui.td}>
-                  <input
-                    type="number"
-                    step={m.step}
-                    min={m.min}
-                    max={m.max}
-                    value={r.value === '' || r.value == null ? '' : r.value}
-                    onChange={(e) => onRows(list.map((x, idx) => (idx === i ? { ...x, value: e.target.value === '' ? '' : Number(e.target.value) } : x)))}
-                    style={{ ...ui.cell, maxWidth: 150 }}
-                    aria-label={`${row(i)} ${m.value}`}
-                  />
-                </td>
-                <td style={ui.td}>
-                  <button type="button" onClick={() => onRows(list.filter((_, idx) => idx !== i))} style={ui.remove} aria-label={`Remove ${row(i).toLowerCase().replace(/^row/, 'row')}`}>✕</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {list.length < 30 && (
-          <button type="button" style={ui.add} {...hl} onClick={() => onRows([...list, { size: '', value: '' }])}>
-            + Add a size
-          </button>
-        )}
-      </>
+      <SizeTable label={label} heads={[`${m.value} (${m.unit})`]} hl={hl} rows={list} max={30} row={row}
+        onRemove={(i) => onRows(list.filter((_, idx) => idx !== i))} onAdd={() => onRows([...list, { size: '', value: '' }])}
+        onSize={(i, size) => onRows(list.map((x, idx) => (idx === i ? { ...x, size } : x)))}
+        cells={(r, i) => [
+          <input
+            key="v"
+            type="number"
+            className="lo-i"
+            step={m.step}
+            min={m.min}
+            max={m.max}
+            value={r.value === '' || r.value == null ? '' : r.value}
+            onChange={(e) => onRows(list.map((x, idx) => (idx === i ? { ...x, value: e.target.value === '' ? '' : Number(e.target.value) } : x)))}
+            aria-label={`${row(i)} ${m.value}`}
+          />,
+        ]}
+      />
     );
   }
 
@@ -236,46 +203,26 @@ export default function SizeFinderScreen({ shop }) {
     setSettings((s) => ({ ...s, lehengaChart: next }));
     setMessage('');
   }
-  // One card per size (phase 43): big labelled boxes with their unit, the waist as one "from – to" range, and a
+  // One block per size (phase 43): big labelled boxes with their unit, the waist as one "from – to" range, and a
   // line saying what shoppers will see. Same data as before.
   function lehengaTable(list) {
     const edit = (i, patch) => setLehengaRows(list.map((x, idx) => (idx === i ? { ...x, ...patch } : x)));
     const shown = (cm) => (cm ? toUnit(cm, unit) : '');
     const u = unit === 'in' ? '″' : ' cm';
     const nice = (cm) => (cm ? `${Math.round(Number(toUnit(cm, unit)))}${u}` : '');
+    const box = (value, onValue, aria, unitName, placeholder = '') => (
+      <span className="lo-ix sf-nb"><input type="number" className="lo-i" inputMode="decimal" step="0.5" value={value} placeholder={placeholder} aria-label={aria} onChange={(e) => onValue(e.target.value)} />{unitName ? <span>{unitName}</span> : null}</span>
+    );
     const num = (r, i, key, label, opts = {}) => (
-      <label className="sf-lh-field">
-        <span className="sf-lh-label">{label}{opts.optional ? <em> optional</em> : null}</span>
-        <span className="sf-lh-input">
-          <input
-            type="number"
-            inputMode="decimal"
-            step="0.5"
-            value={opts.metres ? (r[key] || '') : shown(r[key])}
-            placeholder={opts.placeholder || ''}
-            onChange={(e) => {
-              const v = e.target.value;
-              edit(i, { [key]: v === '' ? 0 : opts.metres ? Number(v) : fromUnit(v, unit) });
-            }}
-            aria-label={`Lehenga row ${i + 1} ${opts.aria || label.toLowerCase()}`}
-          />
-          <span className="sf-lh-unit">{opts.metres ? 'm' : unit}</span>
-        </span>
-      </label>
+      <div className="lo-f"><span>{label}</span>
+        {box(opts.metres ? (r[key] || '') : shown(r[key]), (v) => edit(i, { [key]: v === '' ? 0 : opts.metres ? Number(v) : fromUnit(v, unit) }),
+          `Lehenga row ${i + 1} ${opts.aria || label.toLowerCase()}`, opts.metres ? 'm' : unit, opts.placeholder)}
+      </div>
     );
     return (
       <>
-        <div className="sf-lh-unitrow">
-          <span className="sf-help">Measurements in</span>
-          <span style={ui.seg} role="group" aria-label="Lehenga unit">
-            {['in', 'cm'].map((x) => (
-              <button key={x} type="button" aria-pressed={unit === x} onClick={() => set({ unit: x })} style={unit === x ? ui.segOn : ui.segOff}>
-                {x === 'in' ? 'inches' : 'cm'}
-              </button>
-            ))}
-          </span>
-        </div>
-        <div className="sf-lh-list" aria-label="Lehenga / Chaniya choli size chart">
+        <div className="sf-bar"><Seg label="Lehenga unit" value={unit} list={[['in', 'inches'], ['cm', 'cm']]} onChange={(x) => set({ unit: x })} /></div>
+        <div aria-label="Lehenga / Chaniya choli size chart">
           {list.map((r, i) => {
             const summary = [
               r.bust ? `bust up to ${nice(r.bust)}` : '',
@@ -284,56 +231,35 @@ export default function SizeFinderScreen({ shop }) {
               r.flare ? `${r.flare} m flare` : '',
             ].filter(Boolean).join(' · ');
             return (
-              <div key={i} className="sf-lh-card">
-                <div className="sf-lh-top">
-                  <label className="sf-lh-field sf-lh-size">
-                    <span className="sf-lh-label">Size name</span>
-                    <input value={r.size} maxLength={12} placeholder="Free Size" onChange={(e) => edit(i, { size: e.target.value })} aria-label={`Lehenga row ${i + 1} size`} />
-                  </label>
-                  <button type="button" className="sf-lh-remove" onClick={() => setLehengaRows(list.filter((_, idx) => idx !== i))} aria-label={`Remove lehenga row ${i + 1}`}>Remove</button>
+              <div key={i} className="sf-lh">
+                <div className="sf-lt">
+                  <Field label="Size name"><input className="lo-i" value={r.size} maxLength={12} placeholder="Free Size" onChange={(e) => edit(i, { size: e.target.value })} aria-label={`Lehenga row ${i + 1} size`} /></Field>
+                  <button type="button" className="lo-xx" onClick={() => setLehengaRows(list.filter((_, idx) => idx !== i))} aria-label={`Remove lehenga row ${i + 1}`}><Icon name="bin" /></button>
                 </div>
-                <div className="sf-lh-grid">
+                <div className="sf-lg">
                   {num(r, i, 'bust', 'Blouse bust', { aria: 'blouse bust' })}
-                  <div className="sf-lh-field sf-lh-wide">
-                    <span className="sf-lh-label">Waist (drawstring range)</span>
-                    <span className="sf-lh-range">
-                      <span className="sf-lh-input">
-                        <input type="number" inputMode="decimal" step="0.5" value={shown(r.waistMin)} placeholder="from"
-                          onChange={(e) => edit(i, { waistMin: e.target.value === '' ? 0 : fromUnit(e.target.value, unit) })}
-                          aria-label={`Lehenga row ${i + 1} waist from`} />
-                      </span>
-                      <span className="sf-lh-dash">to</span>
-                      <span className="sf-lh-input">
-                        <input type="number" inputMode="decimal" step="0.5" value={shown(r.waistMax)} placeholder="to"
-                          onChange={(e) => edit(i, { waistMax: e.target.value === '' ? 0 : fromUnit(e.target.value, unit) })}
-                          aria-label={`Lehenga row ${i + 1} waist to`} />
-                        <span className="sf-lh-unit">{unit}</span>
-                      </span>
-                    </span>
+                  <div className="lo-f is-2"><span>Waist, from and to (drawstring)</span>
+                    <div className="sf-rg">
+                      {box(shown(r.waistMin), (v) => edit(i, { waistMin: v === '' ? 0 : fromUnit(v, unit) }), `Lehenga row ${i + 1} waist from`, unit)}
+                      {box(shown(r.waistMax), (v) => edit(i, { waistMax: v === '' ? 0 : fromUnit(v, unit) }), `Lehenga row ${i + 1} waist to`, unit)}
+                    </div>
                   </div>
                   {num(r, i, 'length', 'Chaniya length', { aria: 'chaniya length' })}
-                  {num(r, i, 'hips', 'Hips', { optional: true, placeholder: '—', aria: 'hips' })}
-                  {num(r, i, 'flare', 'Flare', { optional: true, metres: true, placeholder: '—', aria: 'flare' })}
+                  {num(r, i, 'hips', 'Hips (optional)', { placeholder: '—', aria: 'hips' })}
+                  {num(r, i, 'flare', 'Flare (optional)', { metres: true, placeholder: '—', aria: 'flare' })}
                 </div>
-                <label className="sf-lh-check">
-                  <input type="checkbox" checked={!!r.semiStitched} onChange={(e) => edit(i, { semiStitched: e.target.checked })} aria-label={`Lehenga row ${i + 1} semi-stitched blouse`} />
-                  <span><b>Semi-stitched blouse</b> — the shopper can get it stitched to their bust</span>
-                </label>
-                {summary && <p className="sf-lh-summary"><span>Shoppers will see:</span> {r.size || 'This size'} fits {summary}</p>}
+                <Option type="checkbox" checked={!!r.semiStitched} onChange={(e) => edit(i, { semiStitched: e.target.checked })} aria-label={`Lehenga row ${i + 1} semi-stitched blouse`}>
+                  Semi-stitched blouse: the shopper can get it stitched to their bust
+                </Option>
+                {summary && <p className="lo-q"><span>Shoppers will see:</span> {r.size || 'This size'} fits {summary}</p>}
               </div>
             );
           })}
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {!list.length && (
-            <button type="button" style={ui.add} onClick={() => setLehengaRows([{ ...LEHENGA_FREE_SIZE }])}>
-              + Add Free Size (semi-stitched)
-            </button>
-          )}
+        <div className="sf-add">
+          {!list.length && <Button kind="l" small onClick={() => setLehengaRows([{ ...LEHENGA_FREE_SIZE }])}>Add Free Size (semi-stitched)</Button>}
           {list.length < 12 && (
-            <button type="button" style={ui.add} onClick={() => setLehengaRows([...list, { size: '', bust: 0, waistMin: 0, waistMax: 0, hips: 0, length: 0, flare: 0, semiStitched: false }])}>
-              + Add a size
-            </button>
+            <Button kind="l" small onClick={() => setLehengaRows([...list, { size: '', bust: 0, waistMin: 0, waistMax: 0, hips: 0, length: 0, flare: 0, semiStitched: false }])}>Add a size</Button>
           )}
         </div>
       </>
@@ -352,12 +278,12 @@ export default function SizeFinderScreen({ shop }) {
     setRows(rows.map((r, idx) => (idx === i ? { ...r, [key]: key === 'size' ? value : fromUnit(value, unit) } : r)));
   }
 
-  async function save() {
+  async function save(next = settings) {
     setSaving(true);
     setError('');
     setMessage('');
     try {
-      const d = await apiSend(`/api/size-finder/${shop}/config`, 'PUT', { settings });
+      const d = await apiSend(`/api/size-finder/${shop}/config`, 'PUT', { settings: next });
       setSettings(d.settings);
       setSavedJson(JSON.stringify(d.settings));
       setMessage('Saved');
@@ -395,166 +321,106 @@ export default function SizeFinderScreen({ shop }) {
   function setText(k, v) { set({ texts: { ...(settings.texts || {}), [k]: v } }); }
   function setOption(k, v) { set({ options: { ...options, [k]: v } }); }
 
-  // ── Phase 48: one simple page — a setup checklist, four sections (one open at a time), one preview. ──
   const ownMeasureRows = (meta.measureTypes[storeType] && settings.measureCharts && settings.measureCharts[storeType]) || [];
   const ownCount = storeType === 'baby' ? (settings.babyChart || []).length : meta.measureTypes[storeType] ? ownMeasureRows.length
     : (settings.charts.women || []).length + (settings.charts.men || []).length;
   const lehengaCount = (settings.lehengaChart || []).length;
-  const featuresOn = Object.keys(ADVISOR_OPTION_DEFAULTS).filter((k) => options[k]).length;
   const wordsChanged = Object.keys(ADVISOR_TEXT_DEFAULTS).filter((k) => settings.texts && typeof settings.texts[k] === 'string'
     && settings.texts[k].trim() && settings.texts[k].trim() !== ADVISOR_TEXT_DEFAULTS[k]).length;
-  const STYLE_NAME = { filled: 'Filled', outline: 'Outline', soft: 'Soft' };
   const sizes = (n) => `${n} size${n === 1 ? '' : 's'}`;
   const ownName = storeType === 'clothing' ? 'Clothing' : (typeInfo && typeInfo.name) || kindName(storeType);
-  const chartSummary = [
-    ownCount ? `${ownName} · ${sizes(ownCount)}` : `${ownName} · no sizes yet`,
-    lehengaCount && storeType !== 'lehenga' ? `Lehenga / Chaniya choli · ${sizes(lehengaCount)}` : '',
-  ].filter(Boolean).join('   ·   ');
-  const sections = [
-    { id: 'chart', title: 'Size charts', icon: 'chart', summary: chartSummary },
-    { id: 'button', title: 'Button and text', icon: 'card', summary: `“${settings.buttonText || 'Find my size'}” · ${STYLE_NAME[settings.buttonStyle || 'filled']} · ${cornerName(settings.buttonRadius)}${wordsChanged ? ' · shopper text edited' : ''}` },
-    { id: 'features', title: 'Shopper extras', icon: 'spark', summary: `${featuresOn} of 4 extras on${!measure && !baby ? ' · try-on pictures' : ''}` },
-    { id: 'live', title: 'Where it shows', icon: 'pin', summary: settings.productTag ? `Only products tagged “${settings.productTag}”` : 'All products that have sizes' },
-  ];
   // The preview follows what the seller is doing: the button, the questions, or the result.
   const resultView = mv(5);
   function showView(v) {
     setPreviewView(v);
     setPmode(v === resultView ? 'result' : 'questions');
   }
-  function openSection(id) {
-    const next = tab === id ? '' : id;
-    setTab(next);
+  function openTab(id) {
+    setTab(id);
     setHighlight(null);
-    if (next === 'button' || next === 'live') setPmode('button');
-    if (next === 'chart' || next === 'features') showView(resultView);
+    if (id === 'button') setPmode('button');
+    else showView(id === 'words' ? mv(twoStep ? 1 : 2) : resultView);
   }
   function openChart(key) {
     // 'own' = the store's own chart; a kind = that product type's chart (the preview follows it).
     const next = otherOpen === key ? '' : key;
-    if (meta.measureTypes[next] && next !== storeType) toggleOther(next);
-    else { setOtherOpen(next); setHighlight(null); }
-    setPmode('result');
+    toggleOther(next);
   }
   const previewShow = pmode === 'button' ? 'card' : 'advisor';
 
-  // A feature the shopper sees, as a row with its switch.
-  function featureTile(k, view, title, text, icon) {
-    const on = options[k];
+  // A feature the shopper sees, as a line with its switch.
+  function feature(k, view, title, text) {
     const name = title.replace(/[“”]/g, '');
     return (
-      <div key={k} className="sf-feature" data-hl={k} data-hl-label={name}>
-        <span className="sf-featureicon" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{FEATURE_ICONS[icon]}</svg>
-        </span>
-        <span className="sf-featurecopy"><span className="sf-featurename">{title}</span><span className="sf-help">{text}</span></span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label={`Show ${name}`}
-          onClick={() => { setOption(k, !on); showView(mv(view)); }}
-          style={{ ...ui.toggle, background: on ? '#29845A' : '#B5B5B5', flexShrink: 0 }}
-        >
-          <span style={{ ...ui.knob, transform: on ? 'translateX(14px)' : 'translateX(0)' }} />
-        </button>
-      </div>
+      <Line key={k} name={title} note={text} data-hl={k} data-hl-label={name}>
+        <Switch on={!!options[k]} label={`Show ${name}`} onChange={(on) => { setOption(k, on); showView(mv(view)); }} />
+      </Line>
     );
   }
 
   // Shopper text fields; focusing one shows that screen in the preview.
-  function textField(label, k, view, hint) {
+  function textField(label, k, view, hint, name = label) {
     return (
-      <label key={k} style={ui.field} data-hl={k} data-hl-label={label}>{label}
+      <Field key={k} label={label} hint={hint} data-hl={k} data-hl-label={name}>
         <input
           type="text"
+          className="lo-i"
           maxLength={ADVISOR_TEXT_MAX[k]}
           value={(settings.texts && settings.texts[k] != null) ? settings.texts[k] : ADVISOR_TEXT_DEFAULTS[k]}
           onChange={(e) => setText(k, e.target.value)}
           onFocus={() => showView(mv(view))}
           placeholder={ADVISOR_TEXT_DEFAULTS[k]}
-          style={ui.input}
-          aria-label={label}
+          aria-label={name}
         />
-        {hint && <span style={{ ...ui.muted, margin: 0, fontWeight: 400 }}>{hint}</span>}
-      </label>
+      </Field>
     );
   }
 
-  const resetWords = wordsChanged > 0 && (
-    <button type="button" className="sf-reset" onClick={() => set({ texts: {} })}>Reset to default words</button>
-  );
-
-  // One row in the "Size charts" list: name, a plain line, its size count, and Edit / Done.
-  function chartRow(key, name, line, count, emptyLabel, body) {
+  // One line in the list of charts: name and its size count; the chart opens under it.
+  function chartRow(key, icon, name, count, emptyLabel, body) {
     const open = otherOpen === key;
     return (
-      <div key={key} className={`sf-other${open ? ' is-open' : ''}`}>
-        <button type="button" className="sf-otherhead" aria-expanded={open} aria-label={`${name} chart`} onClick={() => openChart(key)}>
-          <span className="sf-othercopy">
-            <span className="sf-othername">{name}</span>
-            {line && <span className="sf-help">{line}</span>}
-          </span>
-          <span className={`sf-otherstate${count ? '' : ' is-off'}`}>{count ? sizes(count) : emptyLabel}</span>
-          <span className="sf-otheraction">{open ? 'Done' : 'Edit'}</span>
-        </button>
-        {open && <div className="sf-otherbody">{body}</div>}
-      </div>
+      <li key={key} className={`lo-ro${open ? ' is-now' : ''}`}>
+        <div className="lo-rw">
+          <TypeIcon id={icon} />
+          <button type="button" className="lo-nm" aria-expanded={open} aria-label={`${name} chart`} onClick={() => openChart(key)}>{name}</button>
+          <span className={`lo-co${!count && key === 'lehenga' ? ' sf-none' : ''}`}>{count ? sizes(count) : emptyLabel}</span>
+          <span className="sf-ar" aria-hidden="true"><Icon name="next" /></span>
+        </div>
+        {open && <div className="sf-bd">{body}</div>}
+      </li>
     );
   }
   const usedFor = (t) => {
     const words = ((meta.productWords && meta.productWords[t]) || []).slice(0, 3);
-    return words.length ? `For products with “${words.join('”, “')}” in the name` : '';
+    return words.length ? `For products with “${words.join('”, “')}” in the name. ` : '';
   };
+  const chartHl = { 'data-hl': 'chart', 'data-hl-label': 'Size chart' };
 
   // The store's own chart editor (clothing Women / Men, a measure chart, or the baby chart).
   const ownChart = baby && !editKind ? (
     <>
-      <p style={ui.tip}>
-        Up to this length, weight and age, smallest first. Size names must match your products, for example “0-3 M”.
-      </p>
-      <table style={ui.table} aria-label="Size chart" data-hl="chart" data-hl-label="Size chart">
-        <thead>
-          <tr>
-            <th style={ui.th}>Size</th>
-            {BABY_COLS.map(([, label]) => <th key={label} style={ui.th}>{label}</th>)}
-            <th style={ui.th} />
-          </tr>
-        </thead>
-        <tbody>
-          {babyRows.map((r, i) => (
-            <tr key={i}>
-              <td style={ui.td}>
-                <input value={r.size} maxLength={10} onChange={(e) => setBabyRows(babyRows.map((x, idx) => (idx === i ? { ...x, size: e.target.value } : x)))} style={ui.cell} aria-label={`Row ${i + 1} size`} />
-              </td>
-              {BABY_COLS.map(([key, label, step]) => (
-                <td key={key} style={ui.td}>
-                  <input
-                    type="number"
-                    step={step}
-                    value={r[key] === '' || r[key] == null ? '' : r[key]}
-                    onChange={(e) => setBabyRows(babyRows.map((x, idx) => (idx === i ? { ...x, [key]: e.target.value === '' ? '' : Number(e.target.value) } : x)))}
-                    style={ui.cell}
-                    aria-label={`Row ${i + 1} ${label}`}
-                  />
-                </td>
-              ))}
-              <td style={ui.td}>
-                <button type="button" onClick={() => setBabyRows(babyRows.filter((_, idx) => idx !== i))} style={ui.remove} aria-label={`Remove row ${i + 1}`}>✕</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {babyRows.length < 20 && (
-        <button type="button" style={ui.add} data-hl="chart" data-hl-label="Size chart" onClick={() => setBabyRows([...babyRows, { size: '', maxLength: '', maxWeight: '', maxAge: '' }])}>
-          + Add a size
-        </button>
-      )}
+      <p className="lo-q">Up to this length, weight and age, smallest first. Size names must match your products, for example “0-3 M”.</p>
+      <SizeTable label="Size chart" heads={BABY_COLS.map(([, label]) => label)} hl={chartHl} rows={babyRows} max={20} row={(i) => `Row ${i + 1}`}
+        onRemove={(i) => setBabyRows(babyRows.filter((_, idx) => idx !== i))}
+        onAdd={() => setBabyRows([...babyRows, { size: '', maxLength: '', maxWeight: '', maxAge: '' }])}
+        onSize={(i, size) => setBabyRows(babyRows.map((x, idx) => (idx === i ? { ...x, size } : x)))}
+        cells={(row, i) => BABY_COLS.map(([key, label, step]) => (
+          <input
+            key={key}
+            type="number"
+            className="lo-i"
+            step={step}
+            value={row[key] === '' || row[key] == null ? '' : row[key]}
+            onChange={(e) => setBabyRows(babyRows.map((x, idx) => (idx === i ? { ...x, [key]: e.target.value === '' ? '' : Number(e.target.value) } : x)))}
+            aria-label={`Row ${i + 1} ${label}`}
+          />
+        ))}
+      />
     </>
   ) : meta.measureTypes[storeType] ? (
     <>
-      <p style={ui.tip}>
+      <p className="lo-q">
         {meta.measureTypes[storeType].value} for each size, in {meta.measureTypes[storeType].unit}, smallest first. Size names must match
         your products (for example “7” or “UK 7”).
       </p>
@@ -562,273 +428,189 @@ export default function SizeFinderScreen({ shop }) {
     </>
   ) : (
     <>
-      <div style={ui.row}>
-        <span className="sf-help" style={{ margin: 0 }}>Body measurements for each size. Leave one empty to hide it from shoppers.</span>
-        <span style={ui.seg} role="group" aria-label="Unit" data-hl="unit" data-hl-label="Unit (cm / in)">
-          {['cm', 'in'].map((u) => (
-            <button key={u} type="button" aria-pressed={unit === u} onClick={() => set({ unit: u })} style={unit === u ? ui.segOn : ui.segOff}>
-              {u}
-            </button>
-          ))}
-        </span>
+      <div className="sf-bar">
+        <div {...chartHl}><Seg label="Chart" value={gender} onChange={setGender} list={['women', 'men'].map((g) => [g, `${g === 'men' ? texts.menLabel : texts.womenLabel} (${(settings.charts[g] || []).length})`])} /></div>
+        <div data-hl="unit" data-hl-label="Unit (cm / in)"><Seg label="Unit" value={unit} list={[['cm', 'cm'], ['in', 'in']]} onChange={(u) => set({ unit: u })} /></div>
       </div>
-      <div style={ui.row} role="group" aria-label="Chart" data-hl="chart" data-hl-label="Size chart">
-        {[{ v: 'women', l: texts.womenLabel }, { v: 'men', l: texts.menLabel }].map((g) => (
-          <button key={g.v} type="button" aria-pressed={gender === g.v} onClick={() => setGender(g.v)} style={gender === g.v ? ui.segOn : ui.segOff}>
-            {g.l} ({(settings.charts[g.v] || []).length})
-          </button>
+      <p className="lo-q">Body measurements for each size. Leave one empty to hide it from shoppers.</p>
+      <SizeTable label={`${gender} size chart`} heads={AREAS.map((a) => `${a.label} (${unit})`)} hl={chartHl} rows={rows} max={12} row={(i) => `Row ${i + 1}`}
+        onRemove={(i) => setRows(rows.filter((_, idx) => idx !== i))}
+        onAdd={() => setRows([...rows, { size: '', chest: '', waist: '', length: '' }])}
+        onSize={(i, size) => editCell(i, 'size', size)}
+        cells={(row, i) => AREAS.map((a) => (
+          <input key={a.key} type="number" className="lo-i" step="0.1" value={toUnit(row[a.key], unit)} onChange={(e) => editCell(i, a.key, e.target.value)} aria-label={`Row ${i + 1} ${a.label}`} />
         ))}
-      </div>
-      <table style={ui.table} aria-label={`${gender} size chart`} data-hl="chart" data-hl-label="Size chart">
-        <thead>
-          <tr>
-            <th style={ui.th}>Size</th>
-            {AREAS.map((a) => <th key={a.key} style={ui.th}>{a.label} ({unit})</th>)}
-            <th style={ui.th} />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              <td style={ui.td}>
-                <input value={r.size} maxLength={10} onChange={(e) => editCell(i, 'size', e.target.value)} style={ui.cell} aria-label={`Row ${i + 1} size`} />
-              </td>
-              {AREAS.map((a) => (
-                <td key={a.key} style={ui.td}>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={toUnit(r[a.key], unit)}
-                    onChange={(e) => editCell(i, a.key, e.target.value)}
-                    style={ui.cell}
-                    aria-label={`Row ${i + 1} ${a.label}`}
-                  />
-                </td>
-              ))}
-              <td style={ui.td}>
-                <button type="button" onClick={() => setRows(rows.filter((_, idx) => idx !== i))} style={ui.remove} aria-label={`Remove row ${i + 1}`}>✕</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {rows.length < 12 && (
-        <button type="button" style={ui.add} data-hl="chart" data-hl-label="Size chart" onClick={() => setRows([...rows, { size: '', chest: '', waist: '', length: '' }])}>
-          + Add a size
-        </button>
-      )}
+      />
     </>
   );
-  const lehengaRow = chartRow('lehenga', 'Lehenga / Chaniya choli', storeType === 'clothing' ? 'Blouse bust, waist range and chaniya length' : usedFor('lehenga'),
-    lehengaCount, 'Uses the clothing chart',
+  const lehengaRow = chartRow('lehenga', 'lehenga', 'Lehenga / Chaniya choli', lehengaCount, 'Uses the clothing chart',
     <>
-      <p style={ui.tip}>Copy the measurements from your product description. Shoppers then see if it fits and if the chaniya touches the floor.</p>
+      <p className="lo-q">{storeType === 'clothing' ? '' : usedFor('lehenga')}Copy the measurements from your product description. Shoppers then see if it fits and if the chaniya touches the floor.</p>
       {lehengaTable(settings.lehengaChart || [])}
     </>);
   const otherRows = otherKinds.map((t) => {
     const m = meta.measureTypes[t];
     const name = kindName(t);
     const list = (settings.measureCharts && settings.measureCharts[t]) || [];
-    return chartRow(t, name, usedFor(t), list.length, 'Off',
+    return chartRow(t, t, name, list.length, 'Off',
       <>
-        <p style={ui.tip}>
-          {m.value} for each size, in {m.unit}, smallest first. Remove all sizes to turn it off for {name.toLowerCase()}.
+        <p className="lo-q">
+          {usedFor(t)}{m.value} for each size, in {m.unit}, smallest first. Remove all sizes to turn it off for {name.toLowerCase()}.
         </p>
         {measureTable(m, list, (next) => setChartRows(t, next), `${name} size chart`, name)}
       </>);
   });
 
-  const sectionBody = {
+  const themeHref = addProductBlockUrl(shop, 'size-finder');
+  const words = (title, ...fields) => <Section title={title}><div className={`lo-g${fields.filter(Boolean).length === 4 ? ' sf-2' : ''}`}>{fields}</div></Section>;
+  const body = {
     chart: (
       <div {...focusArea()} aria-label="Size charts" role="group">
-        <p className="sf-sublabel">Your charts</p>
-        <div className="sf-others">
-          {chartRow('own', ownName, storeType === 'clothing' ? `${texts.womenLabel} and ${texts.menLabel}, chest · waist · length` : '', ownCount, 'No sizes yet', ownChart)}
+        <StoreTypeCard type={typeInfo} onChange={() => setChoosing(true)} />
+        <ul className="sf-l">
+          {chartRow('own', storeType, ownName, ownCount, 'No sizes yet', ownChart)}
           {storeType === 'clothing' && lehengaRow}
-        </div>
-        <p className="sf-sublabel">Other product types <span>optional</span></p>
-        <p className="sf-help" style={{ margin: '0 0 8px' }}>Selling these too? Add a chart and those products get their own size helper.</p>
-        <div className="sf-others" aria-label="Other products" role="group">
-          {otherRows}
-          {storeType !== 'clothing' && lehengaRow}
+        </ul>
+        <div className="sf-ot" aria-label="Other products" role="group">
+          <h2 className="lo-h">Other products you sell</h2>
+          <ul className="sf-l">
+            {otherRows}
+            {storeType !== 'clothing' && lehengaRow}
+          </ul>
         </div>
       </div>
     ),
     button: (
       <div {...focusArea()} aria-label="Button on the product page" role="group">
-        <div className="sf-grid2">
-          <label style={ui.field} data-hl="buttonText" data-hl-label="Button text">Button text
-            <input type="text" maxLength={40} value={settings.buttonText} onChange={(e) => set({ buttonText: e.target.value })} style={ui.input} aria-label="Button text" />
-          </label>
-          <label style={ui.field} data-hl="cardText" data-hl-label="Caption under the button"><span>Small text under it <span className="sf-opt">optional</span></span>
-            <input type="text" maxLength={80} value={settings.cardText ?? ''} onChange={(e) => set({ cardText: e.target.value })} placeholder="3 quick questions · takes 20 seconds" style={ui.input} aria-label="Caption under the button" />
-          </label>
-        </div>
-        <div className="sf-btnrow">
-          <div style={ui.field} data-hl="accentColor" data-hl-label="Button colour">
-            <span>Colour</span>
-            <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <input type="color" value={HEX_RE.test(settings.accentColor) ? settings.accentColor : '#111827'} onChange={(e) => set({ accentColor: e.target.value })} style={ui.color} aria-label="Button colour picker" />
-              <input type="text" maxLength={7} value={settings.accentColor} onChange={(e) => set({ accentColor: e.target.value })} style={{ ...ui.input, width: 96 }} aria-label="Button colour hex" />
-            </span>
+        <Section>
+          <div className="lo-g">
+            <Field label="Button text" data-hl="buttonText" data-hl-label="Button text">
+              <input type="text" className="lo-i" maxLength={40} value={settings.buttonText} onChange={(e) => set({ buttonText: e.target.value })} aria-label="Button text" />
+            </Field>
+            <Field label="Small text under it" data-hl="cardText" data-hl-label="Caption under the button">
+              <input type="text" className="lo-i" maxLength={80} value={settings.cardText ?? ''} onChange={(e) => set({ cardText: e.target.value })} placeholder="3 quick questions · takes 20 seconds" aria-label="Caption under the button" />
+            </Field>
           </div>
-          <div style={ui.field} data-hl="buttonStyle" data-hl-label="Button style">
-            <span>Style</span>
-            <span style={{ ...ui.seg, marginLeft: 0, alignSelf: 'flex-start' }} role="group" aria-label="Button style">
-              {[['filled', 'Filled'], ['outline', 'Outline'], ['soft', 'Soft']].map(([v, l]) => (
-                <button key={v} type="button" aria-pressed={(settings.buttonStyle || 'filled') === v} onClick={() => set({ buttonStyle: v })} style={(settings.buttonStyle || 'filled') === v ? ui.segOn : ui.segOff}>{l}</button>
-              ))}
-            </span>
-          </div>
-          <div style={ui.field} data-hl="buttonRadius" data-hl-label="Button corners">
-            <span>Corners</span>
-            <span style={{ ...ui.seg, marginLeft: 0, alignSelf: 'flex-start' }} role="group" aria-label="Button corners">
-              {CORNERS.map(([v, l]) => (
-                <button key={v} type="button" aria-pressed={radiusValue(settings.buttonRadius) === v} onClick={() => set({ buttonRadius: v })} style={radiusValue(settings.buttonRadius) === v ? ui.segOn : ui.segOff}>{l}</button>
-              ))}
-            </span>
-          </div>
-        </div>
-        <div className="sf-words">
-          <button type="button" className="sf-wordstoggle" aria-expanded={wordsOpen} onClick={() => setWordsOpen(!wordsOpen)}>
-            <span>
-              <span className="sf-featurename">Shopper text <span className="sf-opt">optional</span></span>
-              <span className="sf-help">{wordsChanged ? `${wordsChanged} line${wordsChanged === 1 ? '' : 's'} changed` : 'The default words already work well.'}</span>
-            </span>
-            <span className="sf-otheraction">{wordsOpen ? 'Hide' : 'Change'}</span>
-          </button>
-          {wordsOpen && (twoStep ? (
-            <div className="sf-wordsbody" aria-label="Size helper" role="group">
-              <div className="sf-grid2">
-                {textField('Panel title', 'advisorTitle', 1)}
-                {textField('Privacy note', 'privacyText', 1)}
-                {textField('Result heading', 'resultTitle', 5)}
-                {textField('Add to cart button', 'addToBagText', 5, '{size} becomes the size, e.g. 7')}
-              </div>
-              {resetWords}
+          <div className="lo-g sf-g">
+            <Colour value={settings.accentColor} onChange={(v) => set({ accentColor: v })} picker="Button colour picker" hex="Button colour hex" data-hl="accentColor" data-hl-label="Button colour" />
+            <div className="lo-f" data-hl="buttonStyle" data-hl-label="Button style">Style
+              <Seg label="Button style" value={settings.buttonStyle || 'filled'} list={[['filled', 'Filled'], ['outline', 'Outline'], ['soft', 'Soft']]} onChange={(v) => set({ buttonStyle: v })} />
             </div>
-          ) : (
-            <div className="sf-wordsbody" aria-label="Size advisor" role="group">
-              <p style={{ ...ui.group, borderTop: 0, paddingTop: 0 }}>Window</p>
-              <div className="sf-grid2">
-                {textField('Panel title', 'advisorTitle', 1)}
-                {textField('Privacy note', 'privacyText', 1)}
-              </div>
-              <p style={ui.group}>Question 1 · Who is it for</p>
-              <div className="sf-grid2">
-                {textField('Step 1 heading', 'step1Title', 1)}
-                {textField('Step 1 small text', 'step1Text', 1)}
-                {textField('Woman label', 'womenLabel', 1)}
-                {textField('Man label', 'menLabel', 1)}
-              </div>
-              <p style={ui.group}>Question 2 · Height and weight</p>
-              <div className="sf-grid2">
-                {textField('Step 2 heading', 'step2Title', 2)}
-                {textField('Step 2 small text', 'step2Text', 2)}
-              </div>
-              <p style={ui.group}>Question 3 · Build</p>
-              <div className="sf-grid2">
-                {textField('Step 3 heading', 'step3Title', 3)}
-                {textField('Step 3 small text', 'step3Text', 3)}
-              </div>
-              <p style={ui.group}>Result</p>
-              <div className="sf-grid2">
-                {textField('Creating heading', 'creatingTitle', 4)}
-                {textField('Result heading', 'resultTitle', 5)}
-                {textField('Add to cart button', 'addToBagText', 5, '{size} becomes the size, e.g. M')}
-              </div>
-              {resetWords}
+            <div className="lo-f" data-hl="buttonRadius" data-hl-label="Button corners">Corners
+              <Seg label="Button corners" value={radiusValue(settings.buttonRadius)} list={CORNERS} onChange={(v) => set({ buttonRadius: v })} />
+              {CORNERS.some(([v]) => v === radiusValue(settings.buttonRadius)) ? null : <small>{cornerName(settings.buttonRadius)}</small>}
             </div>
-          ))}
-        </div>
+          </div>
+        </Section>
+        <Section>
+          <Field label="Only on products with this tag" hint="Empty: every product that has a Size option" data-hl="productTag" data-hl-label="Product tag">
+            <input type="text" className="lo-i" maxLength={60} value={settings.productTag} onChange={(e) => set({ productTag: e.target.value })} placeholder="size-finder" aria-label="Product tag" />
+          </Field>
+        </Section>
+        {seenAt ? <Section><OnPage href={themeHref} when={seenLabel(seenAt)} /></Section> : null}
+      </div>
+    ),
+    words: (
+      <div {...focusArea()} aria-label={twoStep ? 'Size helper' : 'Size advisor'} role="group">
+        {twoStep ? (
+          words(null, textField('Panel title', 'advisorTitle', 1), textField('Privacy note', 'privacyText', 1),
+            textField('Result heading', 'resultTitle', 5), textField('Add to cart button', 'addToBagText', 5, '{size} becomes the size, e.g. 7'))
+        ) : (
+          <>
+            {words('On every step', textField('Title', 'advisorTitle', 1, null, 'Panel title'), textField('Privacy note', 'privacyText', 1))}
+            {words('1. Who is it for', textField('Heading', 'step1Title', 1, null, 'Step 1 heading'), textField('Small text', 'step1Text', 1, null, 'Step 1 small text'),
+              textField('Woman', 'womenLabel', 1, null, 'Woman label'), textField('Man', 'menLabel', 1, null, 'Man label'))}
+            {words('2. Height and weight', textField('Heading', 'step2Title', 2, null, 'Step 2 heading'), textField('Small text', 'step2Text', 2, null, 'Step 2 small text'))}
+            {words('3. Build', textField('Heading', 'step3Title', 3, null, 'Step 3 heading'), textField('Small text', 'step3Text', 3, null, 'Step 3 small text'))}
+            {words('Result', textField('While it works', 'creatingTitle', 4, null, 'Creating heading'), textField('Heading', 'resultTitle', 5, null, 'Result heading'),
+              textField('Add to cart button', 'addToBagText', 5, '{size} becomes the size, e.g. M'))}
+          </>
+        )}
+        {wordsChanged > 0 ? <Section><Button kind="l" small onClick={() => set({ texts: {} })}>Reset to default words</Button></Section> : null}
       </div>
     ),
     features: (
       <div {...focusArea()} aria-label="Shopper features" role="group">
-        <div className="sf-features">
-          {featureTile('liveEstimate', twoStep ? 1 : 2, 'Likely size', baby ? 'Shows a size while parents move the sliders.' : measure ? 'Shows a size while shoppers move the slider.' : 'Shows a size while shoppers move the height and weight sliders.', 'eye')}
-          {featureTile('rememberSize', twoStep ? 1 : 3, '“Remember my size”', 'Saves the size for next time, never the measurements.', 'save')}
-          {featureTile('addToBag', 5, 'Add to cart button', 'Picks the size and adds it to the cart in one tap.', 'cart')}
-          {featureTile('sizeChart', 5, '“View size chart” link', 'Shows your size chart under the result.', 'table')}
-        </div>
+        <Section>
+          <div className="sf-fe">
+            {feature('liveEstimate', twoStep ? 1 : 2, 'Likely size', baby ? 'Shows a size while parents move the sliders' : measure ? 'Shows a size while shoppers move the slider' : 'Shows a size while shoppers move the height and weight sliders')}
+            {feature('rememberSize', twoStep ? 1 : 3, '“Remember my size”', 'Saves the size for next time, never the measurements')}
+            {feature('addToBag', 5, 'Add to cart button', 'Picks the size and adds it to the cart in one tap')}
+            {feature('sizeChart', 5, '“View size chart” link', 'Shows your size chart under the result')}
+          </div>
+        </Section>
         {/* Phase 47 — the seller's own try-on photos (clothing and lehenga only). */}
-        {!measure && !baby && <TryOnPictures shop={shop} cardStyle={ui.inner} />}
-      </div>
-    ),
-    live: (
-      <div {...focusArea()} aria-label="Where it shows" role="group">
-        <label style={ui.field} data-hl="productTag" data-hl-label="Product tag"><span>Only on products with this tag <span className="sf-opt">optional</span></span>
-          <input type="text" maxLength={60} value={settings.productTag} onChange={(e) => set({ productTag: e.target.value })} placeholder="size-finder" style={ui.input} aria-label="Product tag" />
-          <span className="sf-help">Leave empty to show it on every product that has a Size option.</span>
-        </label>
-        <ThemeBlockSetup
-          shop={shop}
-          handle="size-finder"
-          blockName="Find My Size"
-          place="under the size picker"
-          whenLive="Shoppers see the button once Find my size is turned on and saved."
-        />
+        {!measure && !baby && <TryOnPictures shop={shop} />}
       </div>
     ),
   };
 
-  const themeHref = addProductBlockUrl(shop, 'size-finder');
-  const checks = [
-    { done: ownCount + lehengaCount > 0, label: 'Add your size chart', action: () => { if (tab !== 'chart') openSection('chart'); } },
-    { done: !!settings.enabled, label: 'Turn on Find my size' },
-  ];
+  const live = isOn && !showPicker;
+  const on = live && !!settings.enabled;
+  const noChart = ownCount + lehengaCount === 0;
+  const note = !on ? null : (
+    <>
+      {editKind && tab !== 'chart' ? (
+        <div role="status" aria-label="Editing other products">
+          <Note icon="look" action={<Button kind="l" small onClick={() => toggleOther('own')}>Back to {ownName.toLowerCase()}</Button>}><b>The preview shows {kindName(editKind).toLowerCase()}.</b> These settings are the same for every product.</Note>
+        </div>
+      ) : noChart ? (
+        <Note icon="stock" action={tab === 'chart' ? null : <Button small onClick={() => openTab('chart')}>Add sizes</Button>}><b>Add your size chart.</b> Shoppers see the button once it has sizes.</Note>
+      ) : !seenAt && themeHref ? <AddToPage href={themeHref} what="the Find my size button" where="Put it under the size picker" quiet={dirty} /> : null}
+    </>
+  );
 
   return (
-    <div style={ui.page}>
-      <InlineStyle css={LAYOUT_CSS} />
-      <div className={`sf-layout${settings.enabled && isOn && !showPicker ? '' : ' is-off'}`} ref={layoutRef}>
-      <div className="sf-main">
-      {storeType !== '' && !choosing && dirty && (
-        <div className="sf-unsaved" role="region" aria-label="Unsaved changes">
-          <span className="sf-unsavedtext">Unsaved changes</span>
-          {error && <span className="sf-unsavederr" role="alert">{error}</span>}
-          <span className="sf-unsavedbtns">
-            <button type="button" className="sf-discard" onClick={discard} disabled={saving}>Discard</button>
-            <button type="button" onClick={save} disabled={saving} style={ui.saveLight}>{saving ? 'Saving…' : 'Save'}</button>
-          </span>
-        </div>
-      )}
-      <header className="sf-pagehead">
-        <div style={{ minWidth: 0 }}>
-          <div className="sf-titlerow">
-            <h1 className="sf-h1">Find my size</h1>
-            {isOn && !showPicker && (
-              <span className={`sf-badge${settings.enabled ? ' is-on' : ''}`}>{settings.enabled ? 'On' : 'Off'}</span>
-            )}
-            {!dirty && message && <span style={ui.ok} role="status">✓ {message}</span>}
+    <Page
+      title={NAME}
+      beside={!dirty && message ? <span className="lo-ch is-ok" role="status">{message}</span> : null}
+      right={live ? <OnStore name={NAME} on={!!settings.enabled} disabled={saving} onChange={(enabled) => save({ ...settings, enabled })} /> : null}
+      note={note}
+      tabs={on ? [
+        { id: 'chart', name: 'Size charts', icon: 'stock', tone: 'cart' },
+        { id: 'button', name: 'Button', icon: 'look' },
+        { id: 'words', name: 'Words', icon: 'mail', tone: 'back' },
+        { id: 'features', name: 'Extras', icon: 'gift', tone: 'offer' },
+      ] : undefined}
+      tab={tab} onTab={openTab}
+      side={live ? (
+        <Side auto>
+          <div className="sf-side" style={fit.height ? { height: Math.ceil(fit.height * fit.scale) } : undefined}>
+            <div
+              ref={fitRef}
+              className="sf-fit"
+              style={{ transform: `scale(${fit.scale})`, width: `${100 / fit.scale}%` }}
+            >
+              <SizeFinderPreview
+                shop={shop}
+                settings={settings}
+                gender={gender}
+                view={previewView}
+                onViewChange={setPreviewView}
+                show={on ? previewShow : 'card'}
+                highlight={highlight}
+                storeType={pv.type}
+                measure={pv.measure}
+                measureChart={pv.chart}
+                baby={pv.baby}
+                babyChart={babyRows}
+                subject={pv.subject}
+                simple
+                toolbar={on ? (
+                  <States label="What shoppers see" value={pmode} list={[['button', 'Button'], ['questions', 'Questions'], ['result', 'Result']]}
+                    onChange={(m) => {
+                      if (m === 'button') setPmode('button');
+                      else showView(m === 'result' ? resultView : mv(twoStep ? 1 : 2));
+                    }} />
+                ) : null}
+              />
+            </div>
           </div>
-          <p className="sf-subtitle">
-            {showPicker
-              ? 'Help shoppers pick the right size before they buy, set up for what your store sells.'
-              : baby
-              ? 'Parents enter their baby’s length and weight, or the age, and get the right size from your chart.'
-              : measure && !editKind
-              ? `Shoppers measure their ${measure.value.toLowerCase()} and get the right size from your chart.`
-              : 'Shoppers answer a few quick questions and get the right size from your chart.'}
-          </p>
-        </div>
-        {isOn && !showPicker && (
-        <label className="sf-switchwrap">
-          <span>Show on store</span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={settings.enabled}
-            aria-label="Turn on Find my size"
-            onClick={() => set({ enabled: !settings.enabled })}
-            style={{ ...ui.toggle, background: settings.enabled ? '#29845A' : '#B5B5B5' }}
-          >
-            <span style={{ ...ui.knob, transform: settings.enabled ? 'translateX(14px)' : 'translateX(0)' }} />
-          </button>
-        </label>
-        )}
-      </header>
-      {!showPicker && <StoreTypeCard type={typeInfo} onChange={() => setChoosing(true)} />}
+        </Side>
+      ) : null}
+    >
+      <WidgetStyle />
+      <InlineStyle css={CSS} />
       {showPicker ? (
         <StoreTypePicker
           catalog={meta.storeTypes}
@@ -836,119 +618,38 @@ export default function SizeFinderScreen({ shop }) {
           onPick={pickType}
           onCancel={storeType !== '' ? () => setChoosing(false) : null}
         />
-      ) : (<>
-      {storeType === 'none' ? (
-        <NotNeededCard shop={shop} query={lastQuery} />
-      ) : !settings.enabled ? (
-        <section style={ui.offCard} aria-label="Find my size is off">
-          <span style={ui.offIcon} aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 15.5 15.5 3 21 8.5 8.5 21z" /><path d="m7 12 2 2M10 9l2 2M13 6l2 2" /></svg>
-          </span>
-          <p style={ui.offTitle}>Find my size is off</p>
-          <p style={ui.offText}>
-            Turn it on to set up your size chart and the button, with a live preview.
-            Shoppers don&apos;t see anything while it&apos;s off.
-          </p>
-          <button type="button" style={ui.save} onClick={() => set({ enabled: true })}>Turn on Find my size</button>
-        </section>
-      ) : (<>
-      <section style={ui.card} aria-label="Setup checklist">
-        <h2 className="sf-cardtitle">Set up in 3 steps</h2>
-        <ol className="sf-checks">
-          {checks.map((c, i) => (
-            <li key={c.label} className={c.done ? 'is-done' : ''}>
-              <span className="sf-checkmark" aria-hidden="true">{c.done ? '✓' : i + 1}</span>
-              <span className="sf-checklabel">{c.label}{c.done ? <span className="sf-sr"> (done)</span> : null}</span>
-              {!c.done && c.action && <button type="button" className="sf-checkbtn" onClick={c.action}>Start</button>}
-            </li>
-          ))}
-          <li className={seenAt ? 'is-done' : ''}>
-            <span className="sf-checkmark" aria-hidden="true">{seenAt ? '✓' : 3}</span>
-            <span className="sf-checklabel">
-              Add the button to your product page{seenAt ? <span className="sf-sr"> (done)</span> : null}
-              <span className="sf-help">{seenAt ? `On your store · seen ${seenLabel(seenAt)}.` : 'Do this once in your theme editor, then click Save there. The tick comes when the page is next opened.'}</span>
-            </span>
-            {themeHref && !seenAt && <a href={themeHref} target="_blank" rel="noreferrer" className="sf-checkbtn is-primary">Add to product page ↗</a>}
-          </li>
-        </ol>
-      </section>
-      {editKind && (
-        <div className="sf-editing" role="status" aria-label="Editing other products">
-          <span className="sf-editingcopy">
-            <span className="sf-editingtitle">Editing the {kindName(editKind).toLowerCase()} chart</span>
-            <span className="sf-help">The preview shows what shoppers see on {kindName(editKind).toLowerCase()} products.</span>
-          </span>
-          <button type="button" className="sf-editingback" onClick={() => toggleOther('')}>Done</button>
-        </div>
+      ) : on ? body[tab] : (
+        <>
+          <StoreTypeCard type={typeInfo} onChange={() => setChoosing(true)} />
+          {storeType === 'none' ? <NotNeededCard shop={shop} query={lastQuery} />
+            : <Empty title="Find my size is off">Shoppers answer a few quick questions and get the right size from your chart, so fewer orders come back.</Empty>}
+        </>
       )}
-      <section style={{ ...ui.card, padding: 0 }} aria-label="Settings">
-        {sections.map((s) => {
-          const open = tab === s.id;
-          return (
-            <div key={s.id} className={`sf-section${open ? ' is-open' : ''}`}>
-              <button type="button" className="sf-sectionhead" aria-expanded={open} aria-label={s.title} onClick={() => openSection(s.id)}>
-                <span className="sf-sectionicon" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{SECTION_ICONS[s.icon]}</svg>
-                </span>
-                <span className="sf-sectioncopy">
-                  <span className="sf-sectiontitle">{s.title}</span>
-                  <span className="sf-sectionsummary">{s.summary}</span>
-                </span>
-                <span className="sf-sectionaction">{open ? 'Close' : 'Edit'}</span>
-              </button>
-              {open && <div className="sf-sectionbody">{sectionBody[s.id]}</div>}
-            </div>
-          );
-        })}
-      </section>
-      </>)}
-      </>)}
-      </div>
-      {settings.enabled && isOn && !showPicker && (
-      <aside className="sf-side" style={fit.height ? { height: Math.ceil(fit.height * fit.scale) } : undefined}>
-        <div
-          ref={fitRef}
-          className="sf-fit"
-          style={{ transform: `scale(${fit.scale})`, width: `${100 / fit.scale}%` }}
-        >
-          <SizeFinderPreview
-            shop={shop}
-            settings={settings}
-            gender={gender}
-            view={previewView}
-            onViewChange={setPreviewView}
-            show={previewShow}
-            highlight={highlight}
-            storeType={pv.type}
-            measure={pv.measure}
-            measureChart={pv.chart}
-            baby={pv.baby}
-            babyChart={babyRows}
-            subject={pv.subject}
-            simple
-            toolbar={(
-              <div className="sfp-modes" role="group" aria-label="What shoppers see">
-                {[['button', 'Button'], ['questions', 'Questions'], ['result', 'Result']].map(([m, l]) => (
-                  <button
-                    key={m}
-                    type="button"
-                    aria-pressed={pmode === m}
-                    onClick={() => {
-                      if (m === 'button') setPmode('button');
-                      else showView(m === 'result' ? resultView : mv(twoStep ? 1 : 2));
-                    }}
-                  >
-                    {l}
-                  </button>
-                ))}
-              </div>
-            )}
-          />
-        </div>
-      </aside>
-      )}
-      </div>
-    </div>
+      {storeType !== '' && !choosing ? <SaveFoot dirty={dirty} saving={saving} error={error} onSave={() => save()} onDiscard={discard} /> : null}
+    </Page>
+  );
+}
+
+/** A size chart: the size's name, its numbers, and a bin. */
+function SizeTable({ label, heads, hl, rows, max, row, cells, onSize, onRemove, onAdd }) {
+  return (
+    <>
+      {rows.length ? (
+        <table className="lo-t sf-t" aria-label={label} {...hl}>
+          <thead><tr><th>Size</th>{heads.map((h) => <th key={h}>{h}</th>)}<th /></tr></thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i}>
+                <td><input className="lo-i" value={r.size} maxLength={10} onChange={(e) => onSize(i, e.target.value)} aria-label={`${row(i)} size`} /></td>
+                {cells(r, i).map((c, k) => <td key={k}>{c}</td>)}
+                <td><button type="button" className="lo-xx" onClick={() => onRemove(i)} aria-label={`Remove ${row(i).charAt(0).toLowerCase()}${row(i).slice(1)}`}><Icon name="bin" /></button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {rows.length < max ? <div className="sf-add"><Button kind="l" small {...hl} onClick={onAdd}>Add a size</Button></div> : null}
+    </>
   );
 }
 
@@ -964,152 +665,22 @@ export function cornerName(v) {
   return hit ? hit[1] : `${n} px corners`;
 }
 
-const SECTION_ICONS = {
-  chart: <><path d="M3 15.5 15.5 3 21 8.5 8.5 21z" /><path d="m7 12 2 2M10 9l2 2M13 6l2 2" /></>,
-  card: <><rect x="3" y="8" width="18" height="8" rx="4" /><path d="M8 12h8" /></>,
-  spark: <><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" /></>,
-  pin: <><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></>,
-};
-
 // Baby chart columns: [field, label, step].
 const BABY_COLS = [['maxLength', 'Up to length (cm)', 0.5], ['maxWeight', 'Up to weight (kg)', 0.1], ['maxAge', 'Up to age (months)', 1]];
 
-const FEATURE_ICONS = {
-  eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
-  save: <><path d="M5 3h11l3 3v15H5z" /><path d="M8 3v6h8V3M8 21v-7h8v7" /></>,
-  cart: <><circle cx="9" cy="20" r="1.5" /><circle cx="18" cy="20" r="1.5" /><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.6L21 8H6" /></>,
-  table: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M9 4v16" /></>,
-};
-
-// Settings on the left, live preview pinned on the right; stacked on narrow screens.
-const LAYOUT_CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap');
-.sf-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:20px;align-items:start}
-.sf-layout{min-height:100vh}
-.sf-layout.is-off{grid-template-columns:minmax(0,1fr);min-height:0}
-.sf-main{display:flex;flex-direction:column;gap:16px;min-width:0;padding-bottom:40px}
-.sf-side{position:sticky;top:16px;min-width:0;overflow:visible}
-.sf-fit{transform-origin:top left}
-.sf-main input[type=text],.sf-main input[type=number],.sf-main input[type=search]{transition:border-color .12s,box-shadow .12s}
-.sf-main input[type=text]:hover,.sf-main input[type=number]:hover{border-color:#616161}
-.sf-main input[type=text]:focus,.sf-main input[type=number]:focus{outline:none;border-color:#303030;box-shadow:0 0 0 1px #303030}
-.sf-main tbody tr:hover td{background:#F7F7F7}
-.sf-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
-@media (max-width:640px){.sf-grid2{grid-template-columns:minmax(0,1fr)}}
-.sf-pagehead{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:4px 2px 0}
-.sf-titlerow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.sf-h1{font-size:20px;line-height:28px;font-weight:650;margin:0;color:#303030;letter-spacing:-.01em}
-.sf-subtitle{font-size:13px;line-height:20px;font-weight:450;color:#616161;margin:2px 0 0}
-.sf-badge{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:8px;background:#E3E3E3;color:#303030;font-size:12px;font-weight:550}
-.sf-badge.is-on{background:#CDFEE1;color:#0C5132}
-.sf-switchwrap{display:inline-flex;align-items:center;gap:10px;font-size:13px;font-weight:450;color:#303030;flex-shrink:0;margin-top:4px;cursor:pointer}
-.sf-cardtitle{font-size:14px;line-height:20px;font-weight:650;margin:0;color:#303030}
-.sf-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-.sf-opt{font-weight:400;color:#8A8A8A;margin-left:4px;font-size:12px}
-.sf-unsaved{position:sticky;top:8px;z-index:5;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px 10px 16px;border-radius:12px;background:#1A1A1A;color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.18)}
-.sf-unsavedtext{font-size:13px;font-weight:600;flex:1}
-.sf-unsavederr{font-size:13px;color:#FEC1B5;flex-basis:100%;order:3}
-.sf-unsavedbtns{display:flex;gap:8px}
-.sf-discard{height:32px;padding:0 12px;border-radius:8px;border:1px solid #4A4A4A;background:transparent;color:#fff;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit}
-.sf-discard:hover{background:#303030}
-.sf-unsaved button:focus-visible{outline:2px solid #8CC4FF;outline-offset:2px}
-.sf-checks{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
-.sf-checks li{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid #F1F1F1}
-.sf-checks li:first-child{border-top:0}
-.sf-checkmark{width:24px;height:24px;border-radius:50%;border:1.5px solid #B5B5B5;color:#616161;font-size:12px;font-weight:650;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.sf-checks li.is-done .sf-checkmark{border-color:#0C5132;background:#CDFEE1;color:#0C5132}
-.sf-checks li.is-done .sf-checklabel{color:#616161}
-.sf-checklabel{flex:1;min-width:0;font-size:13px;line-height:20px;font-weight:550;color:#303030}
-.sf-checklabel .sf-help{font-weight:450;margin:0}
-.sf-checkbtn{height:30px;display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;border:0;background:#fff;color:#303030;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit;text-decoration:none;white-space:nowrap;box-shadow:0 1px 0 #E3E3E3,inset 0 -1px 0 #B5B5B5,0 0 0 1px #E3E3E3}
-.sf-checkbtn:hover{background:#F7F7F7}
-.sf-checkbtn.is-primary{background:#303030;color:#fff;box-shadow:none}
-.sf-checkbtn.is-primary:hover{background:#1A1A1A}
-.sf-checkbtn:focus-visible{outline:2px solid #005BD3;outline-offset:2px}
-@media (max-width:640px){.sf-checks li{flex-wrap:wrap}.sf-checklabel{flex-basis:calc(100% - 40px)}.sf-checks .sf-checkbtn{margin-left:36px}}
-.sf-section{border-top:1px solid #EBEBEB}
-.sf-section:first-child{border-top:0}
-.sf-sectionhead{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;border:0;background:transparent;text-align:left;cursor:pointer;font-family:inherit;border-radius:12px}
-.sf-sectionhead:hover{background:#FAFAFA}
-.sf-sectionhead:focus-visible{outline:2px solid #005BD3;outline-offset:-2px}
-.sf-sectionicon{width:32px;height:32px;border-radius:8px;background:#F1F1F1;color:#4A4A4A;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.sf-section.is-open .sf-sectionicon{background:#303030;color:#fff}
-.sf-sectioncopy{display:flex;flex-direction:column;flex:1;min-width:0}
-.sf-sectiontitle{font-size:14px;line-height:20px;font-weight:650;color:#303030}
-.sf-sectionsummary{font-size:13px;line-height:20px;color:#616161;white-space:pre-wrap}
-.sf-sectionaction{font-size:13px;font-weight:550;color:#303030;flex-shrink:0;height:30px;display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;box-shadow:0 1px 0 #E3E3E3,inset 0 -1px 0 #B5B5B5,0 0 0 1px #E3E3E3;background:#fff}
-.sf-section.is-open .sf-sectionaction{box-shadow:none;background:transparent;color:#616161}
-.sf-sectionbody{padding:0 16px 16px 60px}
-@media (max-width:640px){.sf-sectionbody{padding:0 12px 14px}.sf-sectionhead{padding:12px}}
-.sf-sublabel{font-size:12px;font-weight:650;color:#616161;text-transform:none;margin:4px 0 6px}
-.sf-sublabel span{font-weight:400;color:#8A8A8A;margin-left:4px}
-.sf-others + .sf-sublabel{margin-top:16px}
-.sf-btnrow{display:flex;gap:16px 24px;flex-wrap:wrap}
-.sf-words{border:1px solid #EBEBEB;border-radius:10px;margin-top:4px}
-.sf-wordstoggle{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:0;background:transparent;text-align:left;cursor:pointer;font-family:inherit}
-.sf-wordstoggle > span:first-child{display:flex;flex-direction:column;flex:1;min-width:0}
-.sf-wordstoggle .sf-help{margin:0}
-.sf-wordstoggle:hover{background:#FAFAFA}
-.sf-wordstoggle:focus-visible{outline:2px solid #005BD3;outline-offset:-2px}
-.sf-wordsbody{padding:4px 14px 14px;border-top:1px solid #EBEBEB}
-.sf-help{display:block;font-size:13px;line-height:20px;font-weight:450;color:#616161;margin:2px 0 0}
-.sf-features{border:1px solid #EBEBEB;border-radius:10px;overflow:hidden}
-.sf-feature{display:flex;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid #EBEBEB;background:#fff}
-.sf-feature:first-child{border-top:0}
-.sf-featureicon{width:28px;height:28px;border-radius:8px;background:#F1F1F1;color:#4A4A4A;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.sf-featurecopy{display:flex;flex-direction:column;flex:1;min-width:0}
-.sf-featurename{font-size:13px;line-height:20px;font-weight:550;color:#303030}
-.sf-featurecopy .sf-help{margin:0}
-.sf-editing{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:#EAF4FF;border:1px solid #B7D7FF}
-.sf-editingcopy{display:flex;flex-direction:column;flex:1;min-width:0}
-.sf-editingtitle{font-size:13px;line-height:20px;font-weight:650;color:#00274D}
-.sf-editing .sf-help{margin:0;color:#24496E}
-.sf-editingback{height:32px;padding:0 12px;border-radius:8px;border:0;background:#303030;color:#fff;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit;flex-shrink:0;box-shadow:0 1px 0 rgba(0,0,0,.2)}
-.sf-editingback:hover{background:#1A1A1A}
-.sf-editingback:focus-visible{outline:2px solid #005BD3;outline-offset:1px}
-.sf-others{border:1px solid #EBEBEB;border-radius:10px;overflow:hidden}
-.sf-other{border-top:1px solid #EBEBEB;background:#fff}
-.sf-other:first-child{border-top:0}
-.sf-otherhead{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:0;background:transparent;text-align:left;cursor:pointer;font-family:inherit}
-.sf-otherhead:hover{background:#F7F7F7}
-.sf-otherhead:focus-visible{outline:2px solid #005BD3;outline-offset:-2px}
-.sf-othercopy{display:flex;flex-direction:column;flex:1;min-width:0}
-.sf-othername{font-size:13px;line-height:20px;font-weight:550;color:#303030}
-.sf-othercopy .sf-help{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sf-otherstate{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:8px;background:#CDFEE1;color:#0C5132;font-size:12px;font-weight:550;flex-shrink:0}
-.sf-otherstate.is-off{background:#E3E3E3;color:#4A4A4A}
-.sf-otheraction{font-size:13px;font-weight:550;color:#005BD3;flex-shrink:0}
-.sf-other.is-open .sf-otheraction{color:#303030}
-.sf-otherbody{padding:0 14px 14px}
-.sf-lh-unitrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
-.sf-lh-list{display:flex;flex-direction:column;gap:12px;margin-bottom:12px}
-.sf-lh-card{border:1px solid #E3E3E3;border-radius:12px;padding:14px;background:#fff}
-.sf-lh-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:12px}
-.sf-lh-size{flex:1;max-width:260px}
-.sf-lh-size input{width:100%;box-sizing:border-box;height:36px;border:1px solid #8A8A8A;border-radius:8px;padding:0 10px;font-size:15px;font-weight:600;color:#303030}
-.sf-lh-remove{background:none;border:none;color:#8E1F0B;font-size:13px;font-weight:550;cursor:pointer;padding:6px 4px}
-.sf-lh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px 14px}
-.sf-lh-field{display:flex;flex-direction:column;gap:5px;min-width:0}
-.sf-lh-label{font-size:12.5px;font-weight:600;color:#303030}
-.sf-lh-label em{font-style:normal;font-weight:400;color:#8A8A8A;margin-left:4px}
-.sf-lh-input{display:flex;align-items:center;border:1px solid #8A8A8A;border-radius:8px;background:#fff;height:36px;padding:0 10px;gap:6px;min-width:0}
-.sf-lh-input:focus-within{border-color:#005BD3;box-shadow:0 0 0 1px #005BD3}
-.sf-lh-input input{border:none;outline:none;width:100%;min-width:0;font-size:14px;color:#303030;background:transparent}
-.sf-lh-unit{font-size:12.5px;color:#616161;flex:none}
-.sf-lh-range{display:flex;align-items:center;gap:6px}
-.sf-lh-wide{grid-column:span 2}
-@media (max-width:520px){.sf-lh-wide{grid-column:auto}}
-.sf-lh-input input::-webkit-outer-spin-button,.sf-lh-input input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
-.sf-lh-input input[type=number]{-moz-appearance:textfield;appearance:textfield}
-.sf-lh-range .sf-lh-input{flex:1}
-.sf-lh-dash{font-size:12.5px;color:#616161}
-.sf-lh-check{display:flex;align-items:flex-start;gap:8px;margin-top:12px;font-size:13px;color:#303030;cursor:pointer}
-.sf-lh-check input{margin-top:2px}
-.sf-lh-summary{margin:12px 0 0;padding:8px 10px;border-radius:8px;background:#F1F1F1;font-size:12.5px;color:#303030}
-.sf-lh-summary span{color:#616161}
-.sf-reset{height:32px;border-radius:8px;padding:0 12px;font-size:13px;font-weight:550;cursor:pointer;font-family:inherit;background:#fff;border:0;color:#303030;box-shadow:0 1px 0 #E3E3E3,inset 0 -1px 0 #B5B5B5,0 0 0 1px #E3E3E3;margin-top:4px}
-.sf-reset:hover{background:#F7F7F7}
-@media (max-width:1100px){.sf-layout{grid-template-columns:minmax(0,1fr)}.sf-side{position:static;height:auto!important}.sf-fit{transform:none!important;width:100%!important}}
+const CSS = `
+.lo-b .stp-chosen{padding:6px 12px 12px}.sf-l>li+li:not(.is-now){box-shadow:none}
+.sf-l .lo-co{color:#6B6560}.sf-ar{display:grid;color:#A8A29E;transition:transform .2s}.sf-ar .lo-ic{width:16px;height:16px}.is-now>.lo-rw .sf-ar{transform:rotate(90deg)}
+.sf-bd{padding:4px 16px 18px 56px;animation:lo-in .26s var(--ease)}.sf-bd>.lo-q{margin-bottom:12px}.sf-ot{padding-top:22px}.sf-ot>.lo-h{margin:0 12px 6px}
+.sf-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 12px}
+.lo-t.sf-t{max-width:680px;table-layout:fixed}.sf-t th{padding:0 10px 4px 2px;white-space:normal;vertical-align:bottom;line-height:18px}.sf-t td{height:auto;padding:5px 10px 5px 0;border:0}.sf-t td:last-child,.sf-t th:last-child{width:34px;padding-right:0}.sf-t .lo-i{height:38px;padding:0 12px}.sf-t .lo-xx .lo-ic,.sf-lt .lo-xx .lo-ic{width:17px;height:17px}
+.sf-t input[type=number],.sf-nb input{appearance:textfield;-moz-appearance:textfield}.sf-t input::-webkit-inner-spin-button,.sf-nb input::-webkit-inner-spin-button{display:none}
+.sf-add{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.sf-lh{display:grid;gap:14px;padding:14px 0 18px}.sf-lh+.sf-lh{border-top:1px solid #EFEDE9}.sf-lt{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}.sf-lt .lo-f{width:min(100%,220px)}.sf-lg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}.sf-lg .is-2{grid-column:span 2}.sf-rg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sf-nb>.lo-i{height:38px}
+.sf-g{margin-top:16px}@media (min-width:560px){.lo-g.sf-2{grid-template-columns:1fr 1fr}}.sf-fe>.wg-li{min-height:58px;margin:0}.sf-fe>.wg-li+.wg-li{border-top:1px solid #EFEDE9}
+.sf-side{align-self:stretch;overflow:visible}.sf-fit{transform-origin:top left}
+@media (max-width:1099px){.sf-bd{padding-left:12px;padding-right:12px}}
+@media (max-width:759px){.lo-b section.stp-chosen{padding:6px 8px 12px}.lo-b section.stp-chosen .stp-rcopy{flex-direction:column;align-items:flex-start;gap:0}.sf-ot>.lo-h{margin:0 8px 6px}.sf-l .lo-rw .sf-none{display:none}.sf-side{height:auto!important}.sf-fit{transform:none!important;width:100%!important}.sf-bd{padding:4px 8px 16px}.sf-t th:first-child{width:29%}.sf-t th,.sf-t td{padding-right:6px}.sf-t .lo-i{height:42px;padding:0 8px}.sf-t td:last-child,.sf-t th:last-child{width:30px}.sf-t .lo-xx{width:30px}.sf-lg{grid-template-columns:1fr 1fr}.sf-bar .lo-seg button{padding:0 12px}}
 `;
 
 /** Corner slider: 0 = square … 24 = fully round (the default). */
@@ -1121,38 +692,3 @@ export function radiusLabel(v) {
   const n = radiusValue(v);
   return n === 0 ? 'Square' : n >= 24 ? 'Round' : `${n} px`;
 }
-
-const FONT = "Inter, -apple-system, BlinkMacSystemFont, 'San Francisco', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif";
-const CARD_SHADOW = '0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04), inset 0 1px 0 0 rgba(255,255,255,.9)';
-const ui = {
-  page: { fontFamily: FONT, WebkitFontSmoothing: 'antialiased', color: '#303030', fontSize: 13, fontWeight: 450, maxWidth: 1280, margin: '0 auto', padding: '16px 16px 0', display: 'flex', flexDirection: 'column', gap: 16 },
-  card: { background: '#fff', borderRadius: 12, padding: 16, boxShadow: CARD_SHADOW },
-  muted: { fontSize: 13, color: '#616161', margin: '4px 0 12px', fontWeight: 450 },
-  field: { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, lineHeight: '20px', color: '#303030', fontWeight: 450, marginBottom: 14 },
-  input: { height: 32, padding: '0 12px', border: '1px solid #8A8A8A', borderRadius: 8, fontSize: 13, fontWeight: 450, width: '100%', maxWidth: 420, background: '#FDFDFD', color: '#303030', fontFamily: 'inherit' },
-  color: { width: 32, height: 32, border: '1px solid #8A8A8A', borderRadius: 8, padding: 2, background: '#fff' },
-  row: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 },
-  seg: { display: 'inline-flex', gap: 0, marginLeft: 'auto', background: '#F1F1F1', borderRadius: 8, padding: 2 },
-  segOn: { background: '#fff', color: '#303030', border: 0, borderRadius: 6, padding: '0 12px', height: 28, fontSize: 13, fontWeight: 550, cursor: 'pointer', boxShadow: '0 1px 0 rgba(26,26,26,.07), 0 0 0 1px #E3E3E3', fontFamily: 'inherit' },
-  segOff: { background: 'transparent', color: '#616161', border: 0, borderRadius: 6, padding: '0 12px', height: 28, fontSize: 13, fontWeight: 550, cursor: 'pointer', fontFamily: 'inherit' },
-  table: { width: '100%', borderCollapse: 'collapse', marginBottom: 8 },
-  th: { textAlign: 'left', padding: '8px 6px', fontSize: 12, color: '#616161', fontWeight: 550, borderBottom: '1px solid #E3E3E3', background: '#F7F7F7' },
-  td: { padding: '6px', borderBottom: '1px solid #F1F1F1' },
-  cell: { width: '100%', maxWidth: 110, height: 32, padding: '0 10px', border: '1px solid #8A8A8A', borderRadius: 8, fontSize: 13, background: '#FDFDFD', fontFamily: 'inherit' },
-  remove: { background: 'none', border: 'none', color: '#8A8A8A', cursor: 'pointer', fontSize: 13, width: 28, height: 28, borderRadius: 6 },
-  add: { background: '#fff', border: 0, borderRadius: 8, color: '#303030', cursor: 'pointer', fontSize: 13, fontWeight: 550, height: 32, padding: '0 12px', marginTop: 6, boxShadow: '0 1px 0 #E3E3E3, inset 0 -1px 0 #B5B5B5, 0 0 0 1px #E3E3E3', fontFamily: 'inherit' },
-  save: { background: 'linear-gradient(180deg,#3B3B3B,#303030)', color: '#fff', border: 'none', borderRadius: 8, height: 32, padding: '0 16px', fontWeight: 550, fontSize: 13, cursor: 'pointer', boxShadow: '0 -1px 0 1px rgba(0,0,0,.8) inset, 0 0 0 1px #303030 inset, 0 .5px 0 1.5px rgba(255,255,255,.25) inset', fontFamily: 'inherit' },
-  saveLight: { background: '#fff', color: '#1A1A1A', border: 'none', borderRadius: 8, height: 32, padding: '0 16px', fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' },
-  inner: { border: '1px solid #EBEBEB', borderRadius: 10, padding: 14, marginTop: 12, background: '#fff' },
-  ok: { fontSize: 13, color: '#0C5132', fontWeight: 450 },
-  error: { fontSize: 13, color: '#8E1F0B', fontWeight: 450 },
-  group: { fontSize: 13, lineHeight: '20px', fontWeight: 650, color: '#303030', margin: '6px 0 8px', paddingTop: 12, borderTop: '1px solid #EBEBEB' },
-  offCard: { background: '#fff', borderRadius: 12, padding: '32px 24px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, boxShadow: CARD_SHADOW },
-  offIcon: { width: 44, height: 44, borderRadius: 12, background: '#F1F1F1', color: '#4A4A4A', display: 'flex', alignItems: 'center', justifyContent: 'center' },
-  offTitle: { fontSize: 14, fontWeight: 650, margin: 0, color: '#303030' },
-  offText: { fontSize: 13, color: '#616161', margin: '0 0 8px', maxWidth: 440, lineHeight: '20px' },
-  tip: { fontSize: 13, lineHeight: '20px', color: '#616161', background: '#F7F7F7', borderRadius: 8, padding: '8px 12px', margin: '0 0 14px' },
-  toggle: { position: 'relative', display: 'inline-flex', alignItems: 'center', width: 32, height: 18, borderRadius: 9, border: 'none', cursor: 'pointer', padding: 0, flexShrink: 0 },
-  knob: { position: 'absolute', left: 2, width: 14, height: 14, background: '#fff', borderRadius: '50%', transition: 'transform 0.15s', boxShadow: '0 1px 2px rgba(0,0,0,.2)' },
-};
-

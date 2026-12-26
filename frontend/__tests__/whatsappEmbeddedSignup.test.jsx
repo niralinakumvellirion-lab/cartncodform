@@ -12,13 +12,6 @@ import {
   parseSigninReply, SIGNIN_REPLY,
 } from '../app/admin/lib/whatsappEmbeddedSignup';
 
-jest.mock('@shopify/polaris', () => ({
-  Banner: ({ title, children }) => <div>{title}{children}</div>,
-  Button: ({ children, onClick, submit, disabled }) => (
-    <button type={submit ? 'submit' : 'button'} onClick={onClick} disabled={disabled}>{children}</button>
-  ),
-}));
-
 const SHOP = 'test.myshopify.com';
 const WA = `/api/whatsapp-cloud/${SHOP}`;
 const REDIRECT = 'https://app.shopireachboost.com/whatsapp-connected';

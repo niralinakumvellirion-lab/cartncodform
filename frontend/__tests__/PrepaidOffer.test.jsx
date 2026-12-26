@@ -39,13 +39,13 @@ describe('Prepaid offer screen', () => {
     expect(screen.getByText('7')).toBeInTheDocument();
     expect(screen.getByText('₹6,644')).toBeInTheDocument();
     expect(screen.getByText('₹350')).toBeInTheDocument();
-    expect(screen.getByText('Off')).toBeInTheDocument();
+    expect(screen.getByRole('switch')).not.toBeChecked();
   });
 
-  it('the status pill says when the offer is live', async () => {
+  it('the switch says when the offer is live', async () => {
     apiGet.mockResolvedValue(reply({ settings: { ...SETTINGS, enabled: true } }));
     render(<PrepaidOffer shop={SHOP} />);
-    expect(await screen.findByText('Live on COD form')).toBeInTheDocument();
+    expect(await screen.findByRole('switch')).toBeChecked();
   });
 
   it('the preview matches the COD form: 5% of ₹999 → "Save ₹49.95", button ₹949.05 with ₹999 struck out', async () => {
@@ -69,15 +69,14 @@ describe('Prepaid offer screen', () => {
     expect(screen.getByLabelText('Discount (%)')).toHaveValue(5);
   });
 
-  it('only the preview sticks while the page scrolls; the column runs the full height; no explanations around the settings', async () => {
+  it('the preview stands on the dark side, which stays in view while the settings scroll; no explanations around the settings', async () => {
     apiGet.mockResolvedValue(reply());
     render(<PrepaidOffer shop={SHOP} />);
-    const sticky = await screen.findByTestId('preview-sticky');
-    expect(sticky).toHaveStyle({ position: 'sticky', top: '16px' });
-    expect(within(sticky).getByTestId('preview-offer')).toBeInTheDocument();
-    const column = screen.getByRole('complementary', { name: 'Preview' });
-    expect(column).toHaveStyle({ alignSelf: 'stretch' });
-    expect(column).not.toHaveStyle({ position: 'sticky' });
+    const side = await screen.findByTestId('preview-sticky');
+    expect(side).toBe(screen.getByRole('complementary', { name: 'Preview' }));
+    expect(side).toHaveClass('lo-dk');
+    expect(within(side).getByTestId('preview-offer')).toBeInTheDocument();
+    expect(within(side).queryByLabelText('Heading')).toBeNull();
     expect(screen.queryByText(/How the code works|Prepaid orders are rarely refused/)).not.toBeInTheDocument();
   });
 
@@ -91,20 +90,21 @@ describe('Prepaid offer screen', () => {
 
   it('Save sends the whole form with numbers, and shows Saved', async () => {
     apiGet.mockResolvedValue(reply());
-    apiSend.mockResolvedValue(reply({ settings: { ...SETTINGS, enabled: true, value: 8 } }));
+    apiSend.mockImplementation(async (url, method, body) => reply({ settings: { ...SETTINGS, ...body } }));
     render(<PrepaidOffer shop={SHOP} />);
-    fireEvent.click(await screen.findByRole('switch'));
+    fireEvent.click(await screen.findByRole('switch')); // saved at once
+    await waitFor(() => expect(screen.getByRole('switch')).toBeChecked());
     fireEvent.change(screen.getByLabelText('Discount (%)'), { target: { value: '8' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(apiSend).toHaveBeenLastCalledWith(`/api/prepaid-offer/${SHOP}`, 'PUT', { ...SETTINGS, ...CORE.DEFAULTS, enabled: true, value: 8 }));
     expect(await screen.findByText('Saved.')).toBeInTheDocument();
-    expect(apiSend).toHaveBeenCalledWith(`/api/prepaid-offer/${SHOP}`, 'PUT', { ...SETTINGS, ...CORE.DEFAULTS, enabled: true, value: 8 });
   });
 
   it('a refused save shows the reason', async () => {
     apiGet.mockResolvedValue(reply());
     apiSend.mockRejectedValue(new Error('The discount must be a whole number from 1 to 90%.'));
     render(<PrepaidOffer shop={SHOP} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+    fireEvent.click(await screen.findByRole('switch'));
     expect(await screen.findByRole('alert')).toHaveTextContent('1 to 90%');
   });
 
@@ -351,19 +351,17 @@ describe('every change shows in the preview before saving', () => {
     expect(colour()).toBe('#16A34A');
   });
 
-  it('"Unsaved changes" shows after an edit and goes after saving; the status follows what is saved', async () => {
+  it('"Unsaved changes" shows after an edit and goes after saving', async () => {
     apiGet.mockResolvedValue(reply());
-    apiSend.mockResolvedValue(reply({ settings: { ...SETTINGS, enabled: true } }));
+    apiSend.mockResolvedValue(reply({ settings: { ...SETTINGS, value: 8 } }));
     render(<PrepaidOffer shop={SHOP} />);
-    expect(await screen.findByText('Off')).toBeInTheDocument();
+    await screen.findByRole('switch');
     expect(screen.queryByText(/Unsaved changes/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.change(screen.getByLabelText('Discount (%)'), { target: { value: '8' } });
     expect(screen.getByText(/Unsaved changes/)).toBeInTheDocument();
-    expect(screen.getByText('Off')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Saved.')).toBeInTheDocument();
     expect(screen.queryByText(/Unsaved changes/)).not.toBeInTheDocument();
-    expect(screen.getByText('Live on COD form')).toBeInTheDocument();
   });
 
   it('helpers: changes compare numbers typed as text; the saving explained for each case', () => {
@@ -377,65 +375,69 @@ describe('every change shows in the preview before saving', () => {
   });
 });
 
-describe('Cash on delivery page (phase 52): Prepaid offer row', () => {
-  it('Free plan: the row names the plan; opening it shows what is included; the data is loaded once', async () => {
+describe('Cash on delivery page: Prepaid offer tab', () => {
+  const tab = () => screen.getByRole('button', { name: /^Prepaid offer/ });
+
+  it('Free plan: the tab names the plan; opening it shows what is included; the data is loaded once', async () => {
     apiGet.mockResolvedValue(reply(FREE));
     render(<CodHome shop={SHOP} />);
-    const row = screen.getByRole('button', { name: 'Prepaid offer' });
-    await waitFor(() => expect(row).toHaveTextContent('All-in-one plan'));
-    expect(row).toHaveTextContent('Included in the All-in-one plan');
-    fireEvent.click(row);
+    await waitFor(() => expect(tab()).toHaveTextContent('All-in-one plan'));
+    fireEvent.click(tab());
     expect(await screen.findByRole('dialog', { name: 'How the Prepaid offer works' })).toBeInTheDocument();
-    // Once for the offer (the page also loads Partial COD for its own row, Phase 111).
+    // Once for the offer (the page also loads Partial COD for its own tab, Phase 111).
     expect(apiGet.mock.calls.filter(([url]) => url.startsWith('/api/prepaid-offer/'))).toHaveLength(1);
   });
 
-  it('paid plan, offer off: the row says Off; the checklist offers Set up', async () => {
+  it('offer off: the tab has no mark; offer on: it says On', async () => {
     apiGet.mockResolvedValue(reply());
-    render(<CodHome shop={SHOP} />);
-    const row = screen.getByRole('button', { name: 'Prepaid offer' });
-    await waitFor(() => expect(row).toHaveTextContent('Off · give shoppers a discount for paying online'));
-    expect(within(screen.getByRole('region', { name: 'Setup checklist' })).getByRole('button', { name: 'Set up' })).toBeInTheDocument();
-  });
-
-  it('offer on: the row says On with the discount; the checklist step is done', async () => {
+    const { unmount } = render(<CodHome shop={SHOP} />);
+    await waitFor(() => expect(apiGet).toHaveBeenCalledWith(`/api/prepaid-offer/${SHOP}`));
+    expect(tab()).toHaveAccessibleName('Prepaid offer');
+    unmount();
     apiGet.mockResolvedValue(reply({ settings: { ...SETTINGS, enabled: true } }));
     render(<CodHome shop={SHOP} />);
-    const row = screen.getByRole('button', { name: 'Prepaid offer' });
-    await waitFor(() => expect(row).toHaveTextContent('On · 5% off when they pay online'));
-    expect(screen.getByRole('region', { name: 'Setup checklist' })).toHaveTextContent('Offer a discount for paying online optional (done)');
+    await waitFor(() => expect(tab()).toHaveAccessibleName('Prepaid offer (On)'));
+  });
+
+  it('switching the offer on updates its tab at once', async () => {
+    apiGet.mockResolvedValue(reply());
+    apiSend.mockResolvedValue(reply({ settings: { ...SETTINGS, enabled: true } }));
+    render(<CodHome shop={SHOP} />);
+    fireEvent.click(tab());
+    fireEvent.click(await screen.findByRole('switch', { name: 'Show the offer on the COD form' }));
+    await waitFor(() => expect(tab()).toHaveAccessibleName('Prepaid offer (On)'));
   });
 });
 
-describe('Cash on delivery page (phase 52)', () => {
-  it('checklist, settings rows and the orders; the offer opens as its own page with a way back', async () => {
+describe('Cash on delivery page (phase 52, one page with tabs since phase 191)', () => {
+  it('the orders first, the next step on top; the offer opens in its tab and the orders are one click away', async () => {
     apiGet.mockResolvedValue(reply());
     render(<CodHome shop={SHOP} />);
-    expect(screen.getByRole('heading', { name: 'Cash on delivery' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Setup checklist' })).toHaveTextContent('Add the COD button to your product page');
+    expect(screen.getByRole('heading', { level: 1, name: 'Cash on delivery' })).toBeInTheDocument();
     expect(screen.getByText('ORDERS LIST')).toBeInTheDocument();
-    expect(screen.queryByRole('tab')).toBeNull();
-    // the COD button row opens the setup (theme editor or Canvas, phase 112)
-    fireEvent.click(screen.getByRole('button', { name: 'COD button on your store' }));
-    expect(screen.getByRole('heading', { name: 'Put the COD button on your store' })).toBeInTheDocument();
-    // the offer opens as its own page
-    fireEvent.click(screen.getByRole('button', { name: 'Prepaid offer' }));
+    expect(await screen.findByText('Add the COD button to your product page.')).toBeInTheDocument();
+    // "Set up" opens the steps for the COD button (theme editor or Canvas, phase 112)
+    fireEvent.click(screen.getByRole('button', { name: 'Set up the COD button' }));
+    expect(screen.getByRole('dialog', { name: 'Put the COD button on your store' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Prepaid offer/ }));
     expect(await screen.findByText('Prepaid orders')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Prepaid offer' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Cash on delivery' })).toBeInTheDocument();
     expect(screen.queryByText('ORDERS LIST')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '← Cash on delivery' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Orders' }));
     expect(screen.getByText('ORDERS LIST')).toBeInTheDocument();
   });
 
-  it('Free plan (locked page): the back link is there too and goes back', async () => {
+  it('Free plan (locked tab): the other tabs stay within reach', async () => {
     apiGet.mockResolvedValue(reply(FREE));
     render(<CodHome shop={SHOP} />);
-    const row = screen.getByRole('button', { name: 'Prepaid offer' });
-    await waitFor(() => expect(row).toHaveTextContent('All-in-one plan'));
-    fireEvent.click(row);
+    const tab = screen.getByRole('button', { name: /^Prepaid offer/ });
+    await waitFor(() => expect(tab).toHaveTextContent('All-in-one plan'));
+    fireEvent.click(tab);
     await screen.findByRole('dialog', { name: 'How the Prepaid offer works' });
     fireEvent.click(screen.getByRole('button', { name: 'Skip tour' }));
-    fireEvent.click(screen.getByRole('button', { name: '← Cash on delivery' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Orders' }));
     expect(screen.getByText('ORDERS LIST')).toBeInTheDocument();
   });
 
