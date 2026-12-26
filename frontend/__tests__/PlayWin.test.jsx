@@ -121,16 +121,19 @@ test('prizes: edit, add, remove, bad levels block saving; preview shows the priz
   expect(apiSend.mock.calls[0][2]).toMatchObject({ codeDays: 14, prizes: [{ minScore: 150, percent: 5 }, { minScore: 250, percent: 7 }, { minScore: 350, percent: 12 }] });
 });
 
-test('off: the switch turns it on; discard brings back the saved settings', async () => {
+test('off: the switch turns it on at once; discard brings back the saved settings', async () => {
   mockApi(payload({}, { ...SETTINGS, enabled: false }));
   await renderScreen();
   expect(await screen.findByText(/^Play & win is off/)).toBeTruthy();
   expect(screen.queryByRole('group', { name: 'Play & win' })).toBeNull(); // no settings while it is off
   fireEvent.click(screen.getByRole('switch', { name: 'Turn on Play & win' }));
-  expect(isOn()).toBe(true);
-  expect(screen.getByRole('radiogroup', { name: 'Games' })).toBeTruthy();
+  await waitFor(() => expect(isOn()).toBe(true));
+  expect(apiSend.mock.calls[0][2]).toMatchObject({ enabled: true });
+  expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+  openTab('Prizes');
+  fireEvent.change(screen.getByLabelText('Code works for'), { target: { value: '14' } });
   fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
-  expect(await screen.findByText(/^Play & win is off/)).toBeTruthy();
+  expect(screen.getByLabelText('Code works for')).not.toHaveValue('14');
 });
 
 test('Free plan: locked card with a link to plans, no switch', async () => {

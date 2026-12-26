@@ -287,14 +287,20 @@ describe('preview', () => {
 });
 
 describe('On/Off switch (phase 153)', () => {
-  it('starts on; off says reviews are kept, and is saved with the settings', async () => {
+  it('starts on; off is saved at once and says reviews are kept', async () => {
     await renderScreen();
     expect(sw('Turn on Reviews')).toHaveAttribute('aria-checked', 'true');
-    fireEvent.click(sw('Turn on Reviews'));
-    expect(screen.getByText(/Reviews are off/)).toBeInTheDocument();
     apiSend.mockResolvedValue({ settings: settings({ enabled: false }) });
-    save();
-    await waitFor(() => expect(apiSend).toHaveBeenCalled());
+    fireEvent.click(sw('Turn on Reviews'));
+    expect(await screen.findByText(/Reviews are off/)).toBeInTheDocument();
     expect(apiSend.mock.calls[0][2].settings.enabled).toBe(false);
+  });
+
+  it('a switch that could not be saved stays as it was and says why', async () => {
+    await renderScreen();
+    apiSend.mockRejectedValue(new Error('Could not save. Please try again.'));
+    fireEvent.click(sw('Turn on Reviews'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save. Please try again.');
+    expect(sw('Turn on Reviews')).toHaveAttribute('aria-checked', 'true');
   });
 });

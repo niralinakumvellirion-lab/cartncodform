@@ -2,10 +2,14 @@
 
 import React, { useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
+import { useStoreProduct } from '../../../lib/storeProduct';
 import { LiveStatus } from '../components/CodButtonSetup';
 import { money, currencySymbol } from '../components/money';
+import InlineStyle from '../../components/InlineStyle';
+import { Button, Loading, Note, Page, Section, Seg, Side } from '../look';
+import { FormPreview } from './CodFormDesign';
+import { Amount, CodStyle, Off, OnOff, PlanNote, SaveFoot, TITLE, Try, useFormDesign } from './CodParts';
 
-const ACCENT = '#303030'; // admin buttons are dark, no purple (adminLook test)
 const SAMPLE_TOTAL = 1000;
 
 /** Same rule as backend/utils/partialCod.computeAdvance (whole amount; 0 = no part payment for this order). */
@@ -31,75 +35,38 @@ export function hasChanges(form, saved) {
   return FIELDS.some((k) => (NUMERIC.includes(k) ? Number(form[k]) !== Number(saved[k]) : form[k] !== saved[k]));
 }
 
-function plansHref() {
-  if (typeof window === 'undefined') return '/admin/plans';
-  return `/admin/plans${window.location.search || ''}`;
-}
-
-function Section({ title, hint, children }) {
-  return (
-    <section style={ui.section}>
-      <div style={ui.sectionHead}>
-        <h2 style={ui.sectionTitle}>{title}</h2>
-        {hint ? <p style={ui.sectionHint}>{hint}</p> : null}
-      </div>
-      <div style={ui.sectionBody}>{children}</div>
-    </section>
-  );
-}
-
-function MoneyInput({ label, sign, suffix, ...props }) {
-  return (
-    <label style={ui.field}>
-      <span style={ui.label}>{label}</span>
-      <span style={ui.affix}>
-        {suffix ? null : <span style={ui.affixSign}>{sign}</span>}
-        <input aria-label={label} style={ui.affixInput} {...props} />
-        {suffix ? <span style={ui.affixSign}>{suffix}</span> : null}
-      </span>
-    </label>
-  );
-}
-
-/** The payment choice exactly as shoppers see it on the COD form. */
-function Preview({ s, total, currency }) {
+/** The payment choice exactly as shoppers see it, in the COD form. */
+function Preview({ s, total, currency, shop }) {
+  const product = useStoreProduct(shop);
+  const design = useFormDesign(shop);
   const fmt = (n) => money(n, currency);
   const adv = previewAdvance(s, total);
   const must = previewMust(s, total);
+  if (!s.enabled) return <div className="lo-win cf-win"><FormPreview design={design} product={product} /></div>;
   return (
-    <div style={ui.device} aria-label="Preview of the COD form">
-      <div style={ui.pvSec}>How do you want to pay?</div>
-      {adv ? (
-        <>
-          <div style={{ ...ui.pvOpt, ...ui.pvOptOn }} data-testid="preview-partial">
-            <span style={{ ...ui.pvRadio, ...ui.pvRadioOn }} />
-            <span>
-              <strong style={{ display: 'block' }}>Pay {fmt(adv)} now</strong>
-              <span style={ui.pvSub}>and {fmt(Math.round((total - adv) * 100) / 100)} in cash on delivery.</span>
-            </span>
-          </div>
-          {must ? (
-            <p style={ui.pvSub}>A small advance is needed on this order. Pay the rest in cash when it arrives.</p>
-          ) : (
-            <div style={ui.pvOpt}>
-              <span style={ui.pvRadio} />
-              <span>
-                <strong style={{ display: 'block' }}>Pay all on delivery</strong>
-                <span style={ui.pvSub}>{fmt(total)} in cash when it arrives.</span>
-              </span>
+    <div className="lo-win cf-win" aria-label="Preview of the COD form">
+      <FormPreview design={design} product={product} price={fmt(total)}>
+        {adv ? (
+          <>
+            <div className="cfd-sec">How do you want to pay?</div>
+            <div className="pc-o on" data-testid="preview-partial">
+              <i /><span><strong>Pay {fmt(adv)} now</strong><small>and {fmt(Math.round((total - adv) * 100) / 100)} in cash on delivery.</small></span>
             </div>
-          )}
-          <div style={ui.pvPlace}>Pay {fmt(adv)} &amp; place order</div>
-        </>
-      ) : (
-        <div style={ui.pvNone}>No part payment on a {fmt(total)} order: the advance would be under {fmt(1)} or the whole order. Shoppers see the normal COD form.</div>
-      )}
+            {must ? (
+              <p className="pc-m">A small advance is needed on this order. Pay the rest in cash when it arrives.</p>
+            ) : (
+              <div className="pc-o"><i /><span><strong>Pay all on delivery</strong><small>{fmt(total)} in cash when it arrives.</small></span></div>
+            )}
+            <div className="cfd-btn">Pay {fmt(adv)} &amp; place order</div>
+          </>
+        ) : null}
+      </FormPreview>
     </div>
   );
 }
 
 /** Partial COD settings (phase 111). Phase AR9: the advance is paid at the store's Shopify checkout. */
-export default function PartialCod({ shop, onBack = null, onSetupButton = null }) {
+export default function PartialCod({ shop, frame = {}, onSaved = null, onSetupButton = null }) {
   const [data, setData] = useState(null);
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
@@ -130,20 +97,22 @@ export default function PartialCod({ shop, onBack = null, onSetupButton = null }
     setSaved(false);
   }
 
-  async function save() {
+  async function save(next = form) {
     setSaving(true);
     setError('');
     setSaved(false);
     try {
       const body = {
-        enabled: !!form.enabled,
-        advanceType: form.advanceType,
-        value: Number(form.value),
-        maxAdvance: Number(form.maxAdvance) || 0,
-        mustAbove: Number(form.mustAbove) || 0,
+        enabled: !!next.enabled,
+        advanceType: next.advanceType,
+        value: Number(next.value),
+        maxAdvance: Number(next.maxAdvance) || 0,
+        mustAbove: Number(next.mustAbove) || 0,
       };
-      apply(await apiSend(`/api/partial-cod/${encodeURIComponent(shop)}`, 'PUT', body));
+      const d = await apiSend(`/api/partial-cod/${encodeURIComponent(shop)}`, 'PUT', body);
+      apply(d);
       setSaved(true);
+      if (onSaved) onSaved(d);
     } catch (err) {
       setError(err.message || 'Could not save. Please try again.');
     } finally {
@@ -151,221 +120,98 @@ export default function PartialCod({ shop, onBack = null, onSetupButton = null }
     }
   }
 
-  const back = onBack ? <button type="button" onClick={onBack} style={ui.back}>← Cash on delivery</button> : null;
-
   if (!data || !form) {
     return (
-      <div style={ui.page}>
-        {back}
-        <h1 style={ui.title}>Partial COD</h1>
-        {error ? <p role="alert" style={ui.error}>{error}</p> : <p style={ui.sub} role="status">Loading…</p>}
-      </div>
+      <Page title={TITLE} {...frame} side={<Side />} note={error ? <Note bad>{error}</Note> : null}>
+        <CodStyle />{error ? null : <Loading label="Loading Partial COD" />}
+      </Page>
     );
   }
 
-  const header = (
-    <div style={ui.header}>
-      <div>
-        <h1 style={ui.title}>Partial COD</h1>
-        <p style={ui.sub}>
-          Shoppers pay a small advance online now and the rest in cash on delivery. Fewer fake orders and fewer
-          parcels coming back. They pay the advance at your Shopify checkout.
-        </p>
-      </div>
-      <span style={{ ...ui.pill, ...(data.settings.enabled && data.allowed ? ui.pillOn : null) }}>
-        {data.settings.enabled && data.allowed ? 'Live on COD form' : 'Off'}
-      </span>
-    </div>
+  const off = (
+    <Off title="A small advance online, the rest in cash">Customers who paid something rarely refuse the parcel. They pay the advance at your Shopify checkout.</Off>
   );
-
   if (!data.allowed) {
     return (
-      <div style={ui.page}>
-        {back}
-        {header}
-        <div role="status" style={ui.locked}>
-          Partial COD is included in the {data.upgradePlanName} plan. You are on the {data.planName} plan.{' '}
-          <a href={plansHref()} style={ui.link}>See plan</a>
-        </div>
-      </div>
+      <Page title={TITLE} {...frame} note={<PlanNote name="Partial COD" data={data} />}
+        side={<Side><Preview s={{ ...form, enabled: true }} total={SAMPLE_TOTAL} currency={data.currency} shop={shop} /></Side>}>
+        <CodStyle /><InlineStyle css={CSS} />{off}
+      </Page>
     );
   }
+  const live = !!data.settings.enabled;
   const pct = form.advanceType === 'percent';
   const total = Number(sample) > 0 ? Math.round(Number(sample) * 100) / 100 : SAMPLE_TOTAL;
   const dirty = hasChanges(form, data.settings);
   const sign = currencySymbol(data.currency);
+  const none = form.enabled && !previewAdvance(form, total);
 
   return (
-    <div style={ui.page}>
-      {back}
-      {header}
-
-      <div style={ui.cols}>
-        <div style={ui.main}>
-          <div style={ui.card} aria-label="Partial COD settings">
-            <Section title="On or off" hint="Show the choice on your COD form.">
-              <label style={ui.switchRow}>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  aria-checked={!!form.enabled}
-                  checked={!!form.enabled}
-                  onChange={(e) => set('enabled', e.target.checked)}
-                  style={ui.srOnly}
-                />
-                <span aria-hidden="true" style={{ ...ui.switchTrack, ...(form.enabled ? { background: '#29845A' } : null) }}>
-                  <span style={{ ...ui.switchKnob, ...(form.enabled ? { transform: 'translateX(18px)' } : null) }} />
-                </span>
-                <span style={ui.switchText}>Ask for a small advance on COD orders</span>
-              </label>
-            </Section>
-
-            {/* Phase 111c: the details show only while the switch is on. */}
-            {form.enabled ? (<>
-            <Section title="Advance" hint="Worked out on the order total after discounts. Rounded down to a whole amount.">
-              <div role="radiogroup" aria-label="Advance type" style={ui.segment}>
-                {[['fixed', `Fixed ${sign}`], ['percent', 'Percent %']].map(([v, l]) => (
-                  <label key={v} style={{ ...ui.segBtn, ...(form.advanceType === v ? ui.segOn : null) }}>
-                    <input type="radio" name="pc-type" checked={form.advanceType === v} onChange={() => changeType(v)} style={ui.srOnly} />
-                    {l}
-                  </label>
-                ))}
-              </div>
-              <div style={ui.grid}>
-                {pct ? (
-                  <>
-                    <MoneyInput label="Advance (%)" suffix="%" type="number" min="1" max="90" value={form.value} onChange={(e) => set('value', e.target.value)} />
-                    <MoneyInput label={`Top limit (${sign}, 0 = no limit)`} sign={sign} type="number" min="0" value={form.maxAdvance} onChange={(e) => set('maxAdvance', e.target.value)} />
-                  </>
-                ) : (
-                  <MoneyInput label={`Advance (${sign})`} sign={sign} type="number" min="1" value={form.value} onChange={(e) => set('value', e.target.value)} />
-                )}
-                <MoneyInput label={`Must pay advance above (${sign}, 0 = never)`} sign={sign} type="number" min="0" value={form.mustAbove} onChange={(e) => set('mustAbove', e.target.value)} />
-              </div>
-              <p style={ui.sectionHint}>
-                Below that amount shoppers choose: pay the advance, or pay all on delivery. Above it, the advance is a must.
-              </p>
-            </Section>
-            </>) : null}
-
-            <div style={ui.footer}>
-              <div style={{ minHeight: 20 }}>
-                {error ? <p role="alert" style={ui.error}>{error}</p> : null}
-                {saved ? <p role="status" style={ui.ok}>Saved.</p> : null}
-                {!error && !saved && dirty ? <p style={ui.unsaved}>Unsaved changes.</p> : null}
-              </div>
-              <button type="button" onClick={save} disabled={saving} style={ui.save}>
-                {saving ? 'Saving…' : 'Save'}
-              </button>
-            </div>
+    <Page
+      title={TITLE}
+      {...frame}
+      right={(
+        <OnOff on={form.enabled} disabled={saving} onChange={(v) => save({ ...form, enabled: v })}
+          name="Ask for a small advance on COD orders">Ask for an advance</OnOff>
+      )}
+      side={(
+        <Side>
+          {form.enabled ? <Try label="Order total" name="Sample order total" sign={sign} value={sample} onChange={setSample} /> : null}
+          <Preview s={form} total={total} currency={data.currency} shop={shop} />
+          {none ? <p className="cf-say">No part payment on a {money(total, data.currency)} order: the advance would be under {money(1, data.currency)} or the whole order.</p> : null}
+        </Side>
+      )}
+    >
+      <CodStyle />
+      <InlineStyle css={CSS} />
+      {/* Phase 111c: the details show only while the switch is on. */}
+      {form.enabled ? (
+        <Section title="How much" right={(
+          <Seg label="Advance type" value={form.advanceType} onChange={changeType} list={[['fixed', `Fixed ${sign}`], ['percent', 'Percent %']]} />
+        )}>
+          <div className={`lo-g cf-g${pct ? ' is-3' : ''}`}>
+            {pct ? (
+              <>
+                <Amount label="Part of the order" name="Advance (%)" suffix="%" min="1" max="90" value={form.value} onChange={(e) => set('value', e.target.value)} />
+                <Amount label="Top limit" name={`Top limit (${sign}, 0 = no limit)`} hint="0 = no limit" sign={sign} min="0" value={form.maxAdvance} onChange={(e) => set('maxAdvance', e.target.value)} />
+              </>
+            ) : (
+              <Amount label="Advance" name={`Advance (${sign})`} sign={sign} min="1" value={form.value} onChange={(e) => set('value', e.target.value)} />
+            )}
+            <Amount label="Must pay above" name={`Must pay advance above (${sign}, 0 = never)`} hint="0 = never" sign={sign} min="0" value={form.mustAbove} onChange={(e) => set('mustAbove', e.target.value)} />
           </div>
+          <p className="cf-p">Up to that amount, customers can also choose to pay all on delivery.</p>
+        </Section>
+      ) : off}
 
-          {form.enabled ? (
-          <div style={ui.tip} aria-label="How the advance is paid">
-            <strong style={ui.tipTitle}>On each order</strong>
-            The shopper pays the advance at your Shopify checkout, with the payment methods you set up in Shopify.
-            The order then shows in Shopify as Partially paid, and its balance is the cash to collect.
-          </div>
-          ) : null}
+      {form.enabled ? (
+        <Section title="On each order">
+          <p className="cf-p">The customer pays the advance at your Shopify checkout. The order then shows in Shopify as Partially paid, and its balance is the cash to collect.</p>
+        </Section>
+      ) : null}
+
+      {/* Phase 112: is the COD form (with Partial COD inside) live on the store? */}
+      <Section title="On your store" right={<LiveStatus seenAt={data.codFormSeenAt} />}>
+        <div className="pc-li">
+          <p className="cf-p">
+            {!data.codFormSeenAt
+              ? 'Add the COD button to your product page first. Partial COD shows inside that form.'
+              : live
+                ? 'Completed: shoppers see Partial COD in your COD form.'
+                : 'The COD button is live. Turn Partial COD on to show it in the form.'}
+          </p>
+          {!data.codFormSeenAt && onSetupButton ? <Button kind="l" small onClick={onSetupButton}>Set up the COD button</Button> : null}
         </div>
+      </Section>
 
-        <aside style={ui.side} aria-label="On your store and preview">
-          <div style={ui.sticky}>
-            {/* Phase 112: is the COD form (with Partial COD inside) live on the store? */}
-            <div style={ui.liveCard} aria-label="On your store">
-              <div style={ui.sideRow}>
-                <span style={ui.sideHead}>On your store</span>
-                <LiveStatus seenAt={data.codFormSeenAt} />
-              </div>
-              <p style={ui.liveText}>
-                {!data.codFormSeenAt
-                  ? 'Add the COD button to your product page first (theme editor or Canvas). Partial COD shows inside that form.'
-                  : data.settings.enabled
-                    ? 'Completed: shoppers see Partial COD in your COD form.'
-                    : 'The COD button is live. Turn Partial COD on and save to show it in the form.'}
-              </p>
-              {!data.codFormSeenAt && (onSetupButton || onBack) ? (
-                <button type="button" onClick={onSetupButton || onBack} style={ui.liveLink}>Set up the COD button →</button>
-              ) : null}
-            </div>
-            {form.enabled ? (<>
-            <div style={ui.sideRow}>
-              <span style={ui.sideHead}>Preview</span>
-              <label style={ui.sampleLabel}>
-                Order total
-                <span style={ui.sampleBox}>
-                  <span style={ui.affixSign}>{sign}</span>
-                  <input aria-label="Sample order total" type="number" min="1" value={sample} onChange={(e) => setSample(e.target.value)} style={ui.sampleInput} />
-                </span>
-              </label>
-            </div>
-            <Preview s={form} total={total} currency={data.currency} />
-            </>) : null}
-          </div>
-        </aside>
-      </div>
-    </div>
+      <SaveFoot error={error} saved={saved} dirty={dirty} saving={saving} onSave={() => save()} />
+    </Page>
   );
 }
 
-const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-const ui = {
-  page: { maxWidth: 1080, margin: '0 auto', padding: '20px 20px 64px', fontFamily: FONT, color: '#111827' },
-  back: { background: 'none', border: 'none', padding: '4px 0', marginBottom: 8, color: '#005BD3', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' },
-  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 16 },
-  title: { fontSize: 20, fontWeight: 650, margin: 0, letterSpacing: '-.01em' },
-  sub: { margin: '4px 0 0', fontSize: 13.5, color: '#6B7280', maxWidth: 640, lineHeight: 1.6 },
-  pill: { fontSize: 12.5, fontWeight: 700, borderRadius: 999, padding: '5px 12px', background: '#F3F4F6', color: '#4B5563', whiteSpace: 'nowrap' },
-  pillOn: { background: '#DCFCE7', color: '#166534' },
-  locked: { background: '#F2F7FE', border: '1px solid #C6DCF8', color: '#13315C', borderRadius: 10, padding: '12px 14px', fontSize: 14, marginBottom: 16 },
-  link: { color: ACCENT, fontWeight: 700, textDecoration: 'none' },
-  cols: { display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap' },
-  main: { flex: '1 1 460px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14 },
-  card: { background: '#fff', border: '1px solid #E5E7EB', borderRadius: 14, overflow: 'hidden' },
-  section: { padding: '16px 20px', borderBottom: '1px solid #F3F4F6' },
-  sectionHead: { marginBottom: 12 },
-  sectionTitle: { fontSize: 15, fontWeight: 700, margin: 0 },
-  sectionHint: { fontSize: 12.5, color: '#6B7280', margin: '2px 0 0' },
-  sectionBody: { display: 'flex', flexDirection: 'column', gap: 12 },
-  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 },
-  field: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 },
-  label: { fontSize: 13, fontWeight: 600, color: '#374151' },
-  input: { height: 38, border: '1px solid #D1D5DB', borderRadius: 8, padding: '0 10px', fontSize: 14, fontFamily: 'inherit', width: '100%', boxSizing: 'border-box', background: '#fff' },
-  affix: { display: 'flex', alignItems: 'center', height: 38, border: '1px solid #D1D5DB', borderRadius: 8, background: '#fff', overflow: 'hidden' },
-  affixSign: { padding: '0 10px', color: '#6B7280', fontSize: 14, background: '#F9FAFB', alignSelf: 'stretch', display: 'flex', alignItems: 'center' },
-  affixInput: { flex: 1, minWidth: 0, height: '100%', border: 'none', outline: 'none', padding: '0 10px', fontSize: 14, fontFamily: 'inherit' },
-  srOnly: { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap', border: 0 },
-  switchRow: { display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', position: 'relative' },
-  switchTrack: { width: 40, height: 22, borderRadius: 999, background: '#D1D5DB', position: 'relative', flex: '0 0 auto', transition: 'background .15s' },
-  switchKnob: { position: 'absolute', top: 2, left: 2, width: 18, height: 18, borderRadius: '50%', background: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,.2)', transition: 'transform .15s' },
-  switchText: { fontSize: 14, fontWeight: 600 },
-  segment: { display: 'inline-flex', alignSelf: 'flex-start', background: '#F3F4F6', borderRadius: 10, padding: 3, gap: 2 },
-  segBtn: { position: 'relative', padding: '7px 14px', borderRadius: 8, fontSize: 13.5, fontWeight: 600, color: '#4B5563', cursor: 'pointer' },
-  segOn: { background: '#fff', color: '#111827', boxShadow: '0 1px 2px rgba(0,0,0,.08)' },
-  footer: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 20px', background: '#FAFAFA' },
-  error: { background: '#FFF4F4', border: '1px solid #FED3D1', color: '#8E1F0B', borderRadius: 8, padding: '8px 12px', fontSize: 13.5, margin: 0 },
-  ok: { color: '#0C5132', fontSize: 14, fontWeight: 600, margin: 0 },
-  unsaved: { color: '#8A6116', fontSize: 13, fontWeight: 600, margin: 0 },
-  save: { height: 38, padding: '0 22px', borderRadius: 10, border: 'none', background: ACCENT, color: '#fff', fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit', flex: '0 0 auto' },
-  tip: { fontSize: 12.5, color: '#4B5563', lineHeight: 1.6, background: '#F9FAFB', border: '1px solid #F3F4F6', borderRadius: 10, padding: '10px 12px' },
-  tipTitle: { display: 'block', color: '#111827', fontSize: 13, marginBottom: 2 },
-  side: { flex: '0 1 360px', minWidth: 280, alignSelf: 'stretch' },
-  sticky: { position: 'sticky', top: 16 },
-  liveCard: { background: '#fff', border: '1px solid #E5E7EB', borderRadius: 12, padding: '12px 14px', marginBottom: 16 },
-  liveText: { fontSize: 13, color: '#4B5563', margin: '2px 0 0', lineHeight: 1.5 },
-  liveLink: { background: 'none', border: 0, padding: 0, marginTop: 8, color: '#005BD3', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' },
-  sideHead: { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#6B7280' },
-  sideRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
-  sampleLabel: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#6B7280', fontWeight: 600 },
-  sampleBox: { display: 'flex', alignItems: 'center', height: 30, border: '1px solid #D1D5DB', borderRadius: 8, overflow: 'hidden', background: '#fff' },
-  sampleInput: { width: 80, height: '100%', border: 'none', outline: 'none', padding: '0 8px', fontSize: 13, fontFamily: 'inherit' },
-  device: { background: '#fff', border: '1px solid #E5E7EB', borderRadius: 16, padding: 16, boxShadow: '0 8px 24px rgba(17,24,39,.06)', fontSize: 13 },
-  pvSec: { fontSize: 13, fontWeight: 700, margin: '0 0 4px' },
-  pvOpt: { display: 'flex', gap: 10, alignItems: 'flex-start', border: '1px solid #D4D4D8', borderRadius: 10, padding: 10, marginTop: 8 },
-  pvOptOn: { borderColor: '#18181B', boxShadow: '0 0 0 1px #18181B' },
-  pvRadio: { width: 16, height: 16, borderRadius: '50%', border: '1.5px solid #A1A1AA', flex: '0 0 auto', marginTop: 1, boxSizing: 'border-box' },
-  pvRadioOn: { border: '5px solid #18181B' },
-  pvSub: { display: 'block', fontSize: 12, color: '#52525B', marginTop: 4, lineHeight: 1.45 },
-  pvPlace: { marginTop: 12, minHeight: 40, borderRadius: 10, background: '#18181B', color: '#fff', fontWeight: 700, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'center' },
-  pvNone: { fontSize: 12.5, color: '#6B7280', background: '#F9FAFB', border: '1px dashed #E5E7EB', borderRadius: 10, padding: 12 },
-};
+const CSS = `
+.pc-li{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap}.pc-li p{flex:1 1 240px}
+.pc-o{display:flex;gap:10px;align-items:flex-start;margin-top:8px;padding:10px;border:1px solid #D4D4D8;border-radius:10px;font-size:13px}.pc-o.on{border-color:#18181B;box-shadow:0 0 0 1px #18181B}
+.pc-o i{flex:none;width:16px;height:16px;margin-top:1px;border-radius:50%;border:1.5px solid #A1A1AA}.pc-o.on i{border:5px solid #18181B}
+.pc-o strong,.pc-o small{display:block}.pc-o small,.pc-m{margin-top:4px;font-size:12px;line-height:1.45;color:#52525B}.pc-m{margin-top:8px}
+`;

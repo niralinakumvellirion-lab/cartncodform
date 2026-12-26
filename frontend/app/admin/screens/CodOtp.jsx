@@ -2,8 +2,12 @@
 
 import React, { useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
+import { useStoreProduct } from '../../../lib/storeProduct';
 import { useCurrency, currencySymbol } from '../components/money';
 import InlineStyle from '../../components/InlineStyle';
+import { Button, Foot, Loading, Note, Option, Page, Section, Side, Switch } from '../look';
+import { FormPreview } from './CodFormDesign';
+import { CodStyle, Off, OnOff, PlanNote, SaveFoot, TITLE, useFormDesign } from './CodParts';
 import { copyText } from './OrderTracking';
 
 /**
@@ -17,27 +21,14 @@ import { copyText } from './OrderTracking';
  * count also once the month's SMS are used up.
  * Phase 179 — more SMS than the plan's (`extra`): early access stores buy a pack by UPI and we add it once the money
  * came; Shopify stores switch on "Keep sending" with a monthly limit, on their Shopify bill. Always in rupees.
- * Renders only; rules live in backend/utils/codOtp.js.
+ * Renders only; rules live in backend/utils/codOtp.js. Phase 191: a tab of the Cash on delivery page.
  */
 
-const ACCENT = '#303030';
-// The QR is for a computer (scan it with the phone); on the phone itself a link opens the UPI app.
-const CSS = '.otp-open{display:none}@media (max-width:640px){.otp-qr{display:none}.otp-open{display:inline-flex}}';
 const inr = (n) => {
   const v = Number(n) || 0;
   return `₹${v.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })}`;
 };
 const count = (n) => (Number(n) || 0).toLocaleString('en-IN');
-
-function plansHref() {
-  if (typeof window === 'undefined') return '/admin/plans';
-  return `/admin/plans${window.location.search || ''}`;
-}
-
-function whatsappHref() {
-  if (typeof window === 'undefined') return '/admin/whatsapp';
-  return `/admin/whatsapp${window.location.search || ''}`;
-}
 
 /** W6c: Meta's review of the OTP message -> { text, retry } (retry: a create that can be tried again). */
 export function templateLine(status, reason) {
@@ -68,7 +59,38 @@ function settingsOf(d) {
   return { ...d.settings, ...(e && e.way === 'shopify' ? { overOn: !!e.on, overLimit: e.limit } : null) };
 }
 
-export default function CodOtp({ shop, onBack = null }) {
+/** The code step on the COD form, as in backend/routes/proxy.js. way: sms | whatsapp | whatsapp_in, '' = no code is asked. */
+function Preview({ way, shop }) {
+  const product = useStoreProduct(shop);
+  const design = useFormDesign(shop);
+  return (
+    <div className="lo-win cf-win">
+      <FormPreview design={design} product={product}>
+        {way ? (
+          <>
+            <p className="cfd-sec">Delivery details</p>
+            <label>Phone number <i className="req">*</i></label>
+            <span className="cfd-in is-big">98765 43210</span>
+            {way === 'whatsapp_in' ? (
+              <span className="cfd-btn is-line">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M21 12a8.500 8.500 0 0 1-12.600 7.400L3 21l1.600-5.200A8.500 8.500 0 1 1 21 12z" /></svg>
+                Verify on WhatsApp
+              </span>
+            ) : (
+              <>
+                <label>{way === 'whatsapp' ? 'Code from WhatsApp' : 'Code from the SMS'}</label>
+                <span className="otp-bx" aria-hidden="true">{['4', '8', '2', '9', '', ''].map((n, k) => <i key={k} className={k === 4 ? 'at' : ''}>{n}</i>)}</span>
+                <span className="cfd-btn is-line">Verify</span>
+              </>
+            )}
+          </>
+        ) : null}
+      </FormPreview>
+    </div>
+  );
+}
+
+export default function CodOtp({ shop, frame = {}, onSaved = null }) {
   const [data, setData] = useState(null);
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
@@ -101,11 +123,13 @@ export default function CodOtp({ shop, onBack = null }) {
     setError('');
     setSaved(false);
     try {
-      apply(await apiSend(`/api/cod-otp/${encodeURIComponent(shop)}`, 'PUT', {
+      const d = await apiSend(`/api/cod-otp/${encodeURIComponent(shop)}`, 'PUT', {
         enabled: !!values.enabled, mode: values.mode, above: Number(values.above),
         ...(values.overOn === undefined ? null : { overOn: !!values.overOn, overLimit: Number(values.overLimit) }),
-      }));
+      });
+      apply(d);
       setSaved(true);
+      if (onSaved) onSaved(d);
     } catch (err) {
       setError(err.message || 'Could not save. Please try again.');
     } finally {
@@ -128,16 +152,11 @@ export default function CodOtp({ shop, onBack = null }) {
     }
   }
 
-  const back = onBack ? <button type="button" onClick={onBack} style={ui.back}>← Cash on delivery</button> : null;
-  const title = <h1 style={ui.title}>Phone OTP &amp; saved address</h1>;
-
   if (!data || !form) {
     return (
-      <div style={ui.page}>
-        {back}
-        {title}
-        {error ? <p role="alert" style={ui.error}>{error}</p> : <p style={ui.sub} role="status">Loading…</p>}
-      </div>
+      <Page title={TITLE} {...frame} side={<Side />} note={error ? <Note bad>{error}</Note> : null}>
+        <CodStyle />{error ? null : <Loading label="Loading the OTP settings" />}
+      </Page>
     );
   }
 
@@ -154,25 +173,15 @@ export default function CodOtp({ shop, onBack = null }) {
   // W6f: the shopper sends the code to the seller's number. No Meta template is needed, so its review isn't shown.
   // `way` is the way it would use with the switch on (an older backend only has `channel`).
   const inbound = (data.way === undefined ? data.channel : data.way) === 'whatsapp_in';
-  const header = (
-    <div style={ui.header}>
-      {title}
-      <span style={{ ...ui.pill, ...(on ? ui.pillOn : waiting || paused ? ui.pillWait : null) }}>
-        {on ? 'Live on COD form' : waiting ? 'Waiting for Meta' : paused ? 'Paused' : 'Off'}
-      </span>
-    </div>
+  const off = (
+    <Off title="Real phone numbers, faster orders">Customers verify their phone on the COD form, and their address fills in by itself next time.</Off>
   );
 
   if (!data.allowed) {
     return (
-      <div style={ui.page}>
-        {back}
-        {header}
-        <div role="status" style={ui.locked}>
-          Phone OTP is included in the {data.upgradePlanName} plan. You are on the {data.planName} plan.{' '}
-          <a href={plansHref()} style={ui.link}>See plan</a>
-        </div>
-      </div>
+      <Page title={TITLE} {...frame} note={<PlanNote name="Phone OTP" data={data} />} side={<Side><Preview way="sms" shop={shop} /></Side>}>
+        <CodStyle /><InlineStyle css={CSS} />{off}
+      </Page>
     );
   }
 
@@ -183,245 +192,150 @@ export default function CodOtp({ shop, onBack = null }) {
   const packs = (extra && extra.packs) || [];
   const buying = pack ? packs.find((p) => p.sms === pack) || null : null;
 
+  const money = (value, onChange, more) => (
+    <span className="lo-ix otp-n"><span>{more.sign}</span><input className="lo-i" type="number" step="1" min={more.min} aria-label={more.name} value={value} onChange={onChange} /></span>
+  );
+
   return (
-    <div style={ui.page}>
+    <Page
+      title={TITLE}
+      {...frame}
+      right={(
+        <OnOff status={!enabledNow || on ? '' : waiting ? 'Waiting for Meta' : paused ? 'Paused' : 'Not live yet'}
+          on={form.enabled} disabled={saving} onChange={(v) => save({ ...form, enabled: v })}
+          name={showSms ? 'Ask shoppers to verify their phone with an OTP' : 'Ask for a WhatsApp code before COD orders'}>Ask for a phone OTP</OnOff>
+      )}
+      note={!wa.connected && !viaSms ? (
+        <Note icon="wa" action={<Button small href="/admin/whatsapp">Connect WhatsApp</Button>}>WhatsApp is not connected.</Note>
+      ) : null}
+      side={<Side><Preview shop={shop} way={!form.enabled ? '' : inbound ? 'whatsapp_in' : viaSms || (smsUsedUp && !wa.connected) ? 'sms' : 'whatsapp'} /></Side>}
+    >
+      <CodStyle />
       <InlineStyle css={CSS} />
-      {back}
-      {header}
-      {!wa.connected && !viaSms ? (
-        <p role="status" style={ui.note}>
-          WhatsApp is not connected. <a href={whatsappHref()} style={ui.link}>Connect WhatsApp</a>
-        </p>
+      {form.enabled ? (
+        <Section title="When to ask">
+          <div role="radiogroup" aria-label="When to ask for the OTP" className="cf-ops is-col">
+            <div className="otp-ab">
+              <Option name="otp-mode" checked={form.mode === 'above'} onChange={() => set('mode', 'above')}>Orders of</Option>
+              {money(form.above, (e) => { set('above', e.target.value); if (form.mode !== 'above') set('mode', 'above'); }, { sign: sym, min: '1', name: 'Order amount' })}
+              <span>and above</span>
+            </div>
+            <Option name="otp-mode" checked={form.mode === 'all'} onChange={() => set('mode', 'all')}>All COD orders</Option>
+          </div>
+        </Section>
+      ) : off}
+
+      {wa.connected && !viaSms ? (
+        <Section title="WhatsApp">
+          <dl className="otp-dl" data-testid="otp-whatsapp">
+            {inbound ? (
+              <>
+                <div><dt>Code</dt><dd>Sent by the shopper on WhatsApp</dd></div>
+                <div><dt>Sent to</dt><dd>{wa.number || 'Your WhatsApp number'}</dd></div>
+                <div><dt>Cost</dt><dd>Free</dd></div>
+              </>
+            ) : (
+              <>
+                <div><dt>Sent from</dt><dd>{wa.number || 'Your WhatsApp number'}</dd></div>
+                <div>
+                  <dt>Code message</dt>
+                  <dd>
+                    {tpl.text}
+                    {tpl.retry && data.settings.enabled ? <button type="button" className="lo-a" onClick={() => save(data.settings)} disabled={saving}>Try again</button> : null}
+                  </dd>
+                </div>
+                <div><dt>Cost</dt><dd>About ₹0.12 a code, billed to you by Meta</dd></div>
+              </>
+            )}
+          </dl>
+        </Section>
       ) : null}
 
-      <div style={ui.card} aria-label="Phone OTP settings">
-        <section style={ui.section}>
-          <h2 style={ui.h2}>On or off</h2>
-          <label style={ui.switchRow}>
-            <input
-              type="checkbox"
-              role="switch"
-              aria-checked={!!form.enabled}
-              checked={!!form.enabled}
-              onChange={(e) => set('enabled', e.target.checked)}
-              style={ui.srOnly}
-            />
-            <span aria-hidden="true" style={{ ...ui.switchTrack, ...(form.enabled ? { background: '#29845A' } : null) }}>
-              <span style={{ ...ui.switchKnob, ...(form.enabled ? { transform: 'translateX(18px)' } : null) }} />
-            </span>
-            <span style={ui.switchText}>{showSms ? 'Ask shoppers to verify their phone with an OTP' : 'Ask for a WhatsApp code before COD orders'}</span>
-          </label>
-        </section>
+      {showSms ? (
+        <Section title="SMS this month">
+          <p className="cf-p" data-testid="otp-usage">
+            <b>{data.used}</b> of {data.quota} used · {left} left · included in your {data.planName} plan
+          </p>
+          <div className="otp-br" aria-hidden="true">
+            <span style={{ width: `${Math.min(100, Math.round((data.used / Math.max(1, data.quota)) * 100))}%` }} />
+          </div>
 
-        {form.enabled ? (
-          <section style={ui.section}>
-            <h2 style={ui.h2}>When to ask</h2>
-            <div role="radiogroup" aria-label="When to ask for the OTP" style={ui.radios}>
-              <label style={ui.radio}>
-                <input type="radio" name="otp-mode" checked={form.mode === 'above'} onChange={() => set('mode', 'above')} />
-                <span>Orders of</span>
-                <span style={ui.affix}>
-                  <span style={ui.affixSign}>{sym}</span>
-                  <input
-                    aria-label="Order amount"
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={form.above}
-                    onChange={(e) => { set('above', e.target.value); if (form.mode !== 'above') set('mode', 'above'); }}
-                    style={ui.affixInput}
-                  />
-                </span>
-                <span>and above</span>
-              </label>
-              <label style={ui.radio}>
-                <input type="radio" name="otp-mode" checked={form.mode === 'all'} onChange={() => set('mode', 'all')} />
-                <span>All COD orders</span>
-              </label>
+          {extra && (extra.left > 0 || extra.pending || packs.length) ? (
+            <div className="otp-ex" data-testid="otp-extra">
+              <span>
+                {extra.pending
+                  ? `${count(extra.pending.sms)} SMS · ${inr(extra.pending.amount)} · checking your payment`
+                  : <><b>{count(extra.left)}</b> extra SMS left</>}
+              </span>
+              {packs.length && !buying ? (
+                <Button kind="l" small onClick={() => { setPack(packs[0].sms); setCopied(false); setError(''); }}>Get more SMS</Button>
+              ) : null}
             </div>
-          </section>
-        ) : null}
+          ) : null}
 
-        {wa.connected && !viaSms && inbound ? (
-          <section style={ui.section}>
-            <h2 style={ui.h2}>WhatsApp</h2>
-            <dl style={ui.list} data-testid="otp-whatsapp">
-              <div style={ui.listRow}><dt style={ui.dt}>Code</dt><dd style={ui.dd}>Sent by the shopper on WhatsApp</dd></div>
-              <div style={ui.listRow}><dt style={ui.dt}>Sent to</dt><dd style={ui.dd}>{wa.number || 'Your WhatsApp number'}</dd></div>
-              <div style={ui.listRow}><dt style={ui.dt}>Cost</dt><dd style={ui.dd}>Free</dd></div>
-            </dl>
-          </section>
-        ) : wa.connected && !viaSms ? (
-          <section style={ui.section}>
-            <h2 style={ui.h2}>WhatsApp</h2>
-            <dl style={ui.list} data-testid="otp-whatsapp">
-              <div style={ui.listRow}><dt style={ui.dt}>Sent from</dt><dd style={ui.dd}>{wa.number || 'Your WhatsApp number'}</dd></div>
-              <div style={ui.listRow}>
-                <dt style={ui.dt}>Code message</dt>
-                <dd style={ui.dd}>
-                  {tpl.text}
-                  {tpl.retry && data.settings.enabled ? (
-                    <button type="button" onClick={() => save(data.settings)} disabled={saving} style={ui.inlineBtn}>Try again</button>
-                  ) : null}
-                </dd>
+          {buying ? (
+            <div data-testid="otp-buy">
+              <div role="radiogroup" aria-label="How many SMS" className="cf-ops is-col otp-pk">
+                {packs.map((p) => (
+                  <Option key={p.sms} name="otp-pack" checked={p.sms === buying.sms} onChange={() => setPack(p.sms)}>{count(p.sms)} SMS · {inr(p.amount)}</Option>
+                ))}
               </div>
-              <div style={ui.listRow}><dt style={ui.dt}>Cost</dt><dd style={ui.dd}>About ₹0.12 a code, billed to you by Meta</dd></div>
-            </dl>
-          </section>
-        ) : null}
-
-        {showSms ? (
-          <section style={ui.section}>
-            <h2 style={ui.h2}>SMS this month</h2>
-            <p style={ui.usage} data-testid="otp-usage">
-              <strong>{data.used}</strong> of {data.quota} used · {left} left · included in your {data.planName} plan
-            </p>
-            <div style={ui.bar} aria-hidden="true">
-              <span style={{ ...ui.barFill, width: `${Math.min(100, Math.round((data.used / Math.max(1, data.quota)) * 100))}%` }} />
-            </div>
-
-            {extra && (extra.left > 0 || extra.pending || packs.length) ? (
-              <div style={ui.extraRow} data-testid="otp-extra">
-                <span>
-                  {extra.pending
-                    ? `${count(extra.pending.sms)} SMS · ${inr(extra.pending.amount)} · checking your payment`
-                    : <><strong>{count(extra.left)}</strong> extra SMS left</>}
-                </span>
-                {packs.length && !buying ? (
-                  <button type="button" onClick={() => { setPack(packs[0].sms); setCopied(false); setError(''); }} style={ui.inlineBtn}>Get more SMS</button>
-                ) : null}
-              </div>
-            ) : null}
-
-            {buying ? (
-              <div data-testid="otp-buy">
-                <div role="radiogroup" aria-label="How many SMS" style={{ ...ui.radios, marginTop: 14 }}>
-                  {packs.map((p) => (
-                    <label key={p.sms} style={ui.radio}>
-                      <input type="radio" name="otp-pack" checked={p.sms === buying.sms} onChange={() => setPack(p.sms)} />
-                      <span>{count(p.sms)} SMS · {inr(p.amount)}</span>
-                    </label>
-                  ))}
-                </div>
-                <div style={ui.pay}>
-                  <img className="otp-qr" src={buying.qr} alt={`UPI QR code for ${inr(buying.amount)}`} width={132} height={132} />
-                  <dl style={{ ...ui.list, flex: '1 1 220px' }}>
-                    <div style={ui.listRow}>
-                      <dt style={ui.payDt}>UPI ID</dt>
-                      <dd style={ui.dd}>
-                        {extra.upiId}
-                        <button type="button" onClick={async () => setCopied(await copyText(extra.upiId))} style={ui.inlineBtn}>{copied ? 'Copied' : 'Copy'}</button>
-                      </dd>
-                    </div>
-                    <div style={ui.listRow}><dt style={ui.payDt}>Amount</dt><dd style={ui.dd}>{inr(buying.amount)}</dd></div>
-                    <div style={ui.listRow}><dt style={ui.payDt}>Note</dt><dd style={ui.dd}>{extra.note}</dd></div>
-                  </dl>
-                  <a className="otp-open" href={buying.link} target="_top" style={ui.openUpi}>Open UPI app</a>
-                </div>
-              </div>
-            ) : null}
-
-            {extra && extra.way === 'shopify' ? (
-              <div style={{ marginTop: 16 }} data-testid="otp-over">
-                <label style={ui.switchRow}>
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    aria-checked={!!form.overOn}
-                    checked={!!form.overOn}
-                    onChange={(e) => set('overOn', e.target.checked)}
-                    style={ui.srOnly}
-                  />
-                  <span aria-hidden="true" style={{ ...ui.switchTrack, background: form.overOn ? '#29845A' : '#D1D5DB' }}>
-                    <span style={{ ...ui.switchKnob, ...(form.overOn ? { transform: 'translateX(18px)' } : null) }} />
-                  </span>
-                  <span style={ui.switchText}>Keep sending after {count(data.quota)} · about {inr(extra.price)} each on your Shopify bill</span>
-                </label>
-                {form.overOn ? (
-                  <div style={{ ...ui.radio, cursor: 'default', marginTop: 12 }}>
-                    <span>Up to</span>
-                    <span style={ui.affix}>
-                      <span style={ui.affixSign}>₹</span>
-                      <input
-                        aria-label="Monthly limit in rupees"
-                        type="number"
-                        min="60"
-                        step="1"
-                        value={form.overLimit}
-                        onChange={(e) => set('overLimit', e.target.value)}
-                        style={ui.affixInput}
-                      />
-                    </span>
-                    <span>a month</span>
-                    {extra.used > 0 ? <span style={{ color: '#6B7280' }}>{count(extra.used)} SMS, {inr(extra.used * extra.price)} so far</span> : null}
+              <div className="otp-pay">
+                <img className="otp-qr" src={buying.qr} alt={`UPI QR code for ${inr(buying.amount)}`} width={132} height={132} />
+                <dl className="otp-dl">
+                  <div>
+                    <dt>UPI ID</dt>
+                    <dd>
+                      {extra.upiId}
+                      <button type="button" className="lo-a" onClick={async () => setCopied(await copyText(extra.upiId))}>{copied ? 'Copied' : 'Copy'}</button>
+                    </dd>
                   </div>
-                ) : null}
+                  <div><dt>Amount</dt><dd>{inr(buying.amount)}</dd></div>
+                  <div><dt>Note</dt><dd>{extra.note}</dd></div>
+                </dl>
+                <a className="lo-btn is-l otp-open" href={buying.link} target="_top">Open UPI app</a>
               </div>
-            ) : null}
-          </section>
-        ) : null}
+            </div>
+          ) : null}
 
-        {buying ? (
-          <div style={ui.footer}>
-            <button type="button" onClick={() => { setPack(null); setError(''); }} disabled={saving} style={ui.footBack}>Back</button>
-            {error ? <p role="alert" style={ui.error}>{error}</p> : null}
-            <button type="button" onClick={paid} disabled={saving} style={ui.save}>{saving ? 'Sending…' : `I have paid ${inr(buying.amount)}`}</button>
-          </div>
-        ) : <div style={ui.footer}>
-          <div style={{ minHeight: 20 }}>
-            {error ? <p role="alert" style={ui.error}>{error}</p> : null}
-            {saved ? <p role="status" style={ui.ok}>Saved.</p> : null}
-            {!error && !saved && dirty ? <p style={ui.unsaved}>Unsaved changes.</p> : null}
-          </div>
-          <button type="button" onClick={() => save()} disabled={saving} style={ui.save}>{saving ? 'Saving…' : 'Save'}</button>
-        </div>}
-      </div>
-    </div>
+          {extra && extra.way === 'shopify' ? (
+            <div className="otp-ov" data-testid="otp-over">
+              <div>
+                <span>Keep sending after {count(data.quota)} · about {inr(extra.price)} each on your Shopify bill</span>
+                <Switch on={form.overOn} label={`Keep sending after ${count(data.quota)} · about ${inr(extra.price)} each on your Shopify bill`} onChange={(v) => set('overOn', v)} />
+              </div>
+              {form.overOn ? (
+                <div className="otp-ab">
+                  <span>Up to</span>
+                  {money(form.overLimit, (e) => set('overLimit', e.target.value), { sign: '₹', min: '60', name: 'Monthly limit in rupees' })}
+                  <span>a month</span>
+                  {extra.used > 0 ? <span className="lo-q">{count(extra.used)} SMS, {inr(extra.used * extra.price)} so far</span> : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </Section>
+      ) : null}
+
+      {buying ? (
+        <Foot stick>
+          <Button kind="l" onClick={() => { setPack(null); setError(''); }} disabled={saving}>Back</Button>
+          {error ? <p role="alert" className="lo-er">{error}</p> : null}
+          <Button onClick={paid} disabled={saving}>{saving ? 'Sending…' : `I have paid ${inr(buying.amount)}`}</Button>
+        </Foot>
+      ) : <SaveFoot error={error} saved={saved} dirty={dirty} saving={saving} onSave={() => save()} />}
+    </Page>
   );
 }
 
-const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-const ui = {
-  page: { maxWidth: 760, margin: '0 auto', padding: '20px 20px 64px', fontFamily: FONT, color: '#111827' },
-  back: { background: 'none', border: 'none', padding: '4px 0', marginBottom: 8, color: '#005BD3', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' },
-  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 16 },
-  title: { fontSize: 20, fontWeight: 650, margin: 0, letterSpacing: '-.01em' },
-  sub: { margin: '4px 0 0', fontSize: 13.5, color: '#6B7280', maxWidth: 560, lineHeight: 1.6 },
-  pill: { fontSize: 12.5, fontWeight: 700, borderRadius: 999, padding: '5px 12px', background: '#F3F4F6', color: '#4B5563', whiteSpace: 'nowrap' },
-  pillOn: { background: '#DCFCE7', color: '#166534' },
-  pillWait: { background: '#FFF1D6', color: '#8A6116' },
-  locked: { background: '#F2F7FE', border: '1px solid #C6DCF8', color: '#13315C', borderRadius: 10, padding: '12px 14px', fontSize: 14 },
-  note: { background: '#F2F7FE', border: '1px solid #C6DCF8', color: '#13315C', borderRadius: 10, padding: '10px 14px', fontSize: 13.5, margin: '0 0 14px' },
-  link: { color: ACCENT, fontWeight: 700, textDecoration: 'underline' },
-  card: { background: '#fff', border: '1px solid #E5E7EB', borderRadius: 14, overflow: 'hidden' },
-  section: { padding: '16px 20px', borderBottom: '1px solid #F3F4F6' },
-  h2: { fontSize: 15, fontWeight: 700, margin: '0 0 12px' },
-  srOnly: { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap', border: 0 },
-  switchRow: { display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', position: 'relative' },
-  switchTrack: { width: 40, height: 22, borderRadius: 999, background: '#D1D5DB', position: 'relative', flex: '0 0 auto', transition: 'background .15s' },
-  switchKnob: { position: 'absolute', top: 2, left: 2, width: 18, height: 18, borderRadius: '50%', background: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,.2)', transition: 'transform .15s' },
-  switchText: { fontSize: 14, fontWeight: 600 },
-  radios: { display: 'flex', flexDirection: 'column', gap: 10 },
-  radio: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, flexWrap: 'wrap', cursor: 'pointer' },
-  affix: { display: 'inline-flex', alignItems: 'center', height: 34, border: '1px solid #D1D5DB', borderRadius: 8, background: '#fff', overflow: 'hidden', width: 104 },
-  affixSign: { padding: '0 8px', color: '#6B7280', fontSize: 14, background: '#F9FAFB', alignSelf: 'stretch', display: 'flex', alignItems: 'center' },
-  affixInput: { flex: 1, minWidth: 0, height: '100%', border: 'none', outline: 'none', padding: '0 8px', fontSize: 14, fontFamily: 'inherit' },
-  usage: { fontSize: 14, margin: 0 },
-  list: { margin: 0, display: 'flex', flexDirection: 'column', gap: 8 },
-  listRow: { display: 'flex', gap: 12, alignItems: 'baseline', fontSize: 14, flexWrap: 'wrap' },
-  dt: { width: 104, flex: '0 0 auto', color: '#6B7280', margin: 0 },
-  dd: { margin: 0, flex: '1 1 140px', minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' },
-  inlineBtn: { background: 'none', border: 'none', padding: 0, color: '#005BD3', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' },
-  bar: { height: 6, background: '#F3F4F6', borderRadius: 999, overflow: 'hidden', marginTop: 8 },
-  barFill: { display: 'block', height: '100%', background: '#29845A' },
-  extraRow: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginTop: 14, fontSize: 14 },
-  pay: { display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap', marginTop: 16 },
-  payDt: { width: 64, flex: '0 0 auto', color: '#6B7280', margin: 0 },
-  openUpi: { height: 38, padding: '0 16px', alignItems: 'center', borderRadius: 10, border: '1px solid #D1D5DB', color: ACCENT, fontWeight: 700, fontSize: 14, textDecoration: 'none', whiteSpace: 'nowrap' },
-  footBack: { height: 38, padding: '0 16px', borderRadius: 10, border: '1px solid #D1D5DB', background: '#fff', color: ACCENT, fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' },
-  footer: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '14px 20px', background: '#FAFAFA' },
-  error: { background: '#FFF4F4', border: '1px solid #FED3D1', color: '#8E1F0B', borderRadius: 8, padding: '8px 12px', fontSize: 13.5, margin: 0 },
-  ok: { color: '#0C5132', fontSize: 14, fontWeight: 600, margin: 0 },
-  unsaved: { color: '#8A6116', fontSize: 13, fontWeight: 600, margin: 0 },
-  save: { whiteSpace: 'nowrap', height: 38, padding: '0 22px', borderRadius: 10, border: 'none', background: ACCENT, color: '#fff', fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' },
-};
+// The QR is for a computer (scan it with the phone); on the phone itself a link opens the UPI app.
+const CSS = `
+.otp-ab{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;font-weight:500;color:#0B0B12}.otp-n{width:132px}.otp-n>.lo-i{height:38px;padding:0 10px 0 8px}
+.otp-dl{display:grid;gap:10px}.otp-dl>div{display:flex;flex-wrap:wrap;gap:2px 16px}.otp-dl dt{flex:none;width:104px;color:#6B6560}.otp-dl dd{display:flex;flex-wrap:wrap;gap:2px 12px;flex:1 1 180px;font-weight:550;color:#0B0B12}
+.otp-br{height:6px;margin-top:10px;border-radius:99px;background:#EFEDE9;overflow:hidden}.otp-br span{display:block;height:100%;border-radius:99px;background:#29845A}
+.lo-se b{font-weight:600;color:#0B0B12}.otp-ex{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;margin-top:14px;color:#57534E}
+.otp-pk{margin-top:12px}.otp-pay{display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin-top:18px}.otp-pay .otp-dl{flex:1 1 220px}.otp-pay dt{width:62px}.otp-qr{border-radius:12px}
+.otp-ov{display:grid;gap:14px;margin-top:16px;padding-top:16px;border-top:1px solid #EFEDE9}.otp-ov>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:16px;font-weight:550;color:#1C1917}
+.otp-bx{display:flex;gap:6px;margin-top:4px}.otp-bx i{display:grid;place-items:center;flex:1;height:44px;border:1px solid #71717A;border-radius:9px;font-size:17px;font-weight:600}.otp-bx i:empty{border-color:#D4D4D8}.otp-bx i.at{border-color:#18181B;box-shadow:0 0 0 1px #18181B}
+.lo-btn.otp-open{display:none}@media (max-width:640px){.otp-qr{display:none}.lo-btn.otp-open{display:inline-flex}}
+`;

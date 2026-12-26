@@ -1,5 +1,6 @@
 'use client';
 import InlineStyle from '../../../components/InlineStyle';
+import { Icon, Places } from '../../look';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { GOOGLE_FONTS_HREF } from './lib';
 import _eng from '../../lib/emailEngine';
@@ -63,6 +64,8 @@ export function fitScale(boxW, emailW, boxH, emailH) {
 
 /** Never shrink the preview below this; on short screens it scrolls quietly instead (phase 76). */
 export const MIN_FIT = 0.6;
+/** The phone's email is narrow, so it can stay bigger and still fit the width. */
+const MIN_FIT_PHONE = 0.8;
 
 /**
  * Preview only: the empty "Your offer photo appears here" box keeps the photo's full shape (~470 px tall) and pushed
@@ -78,18 +81,13 @@ export function compactPhotoBox(doc) {
   return true;
 }
 
-/** Height the email may use: the stage's max height minus its padding/border and the bars above the email. */
+/** Height the email may use: what the dark side leaves under the choices and the subject. */
 function usableHeight(container, box) {
-  if (!container || !box || typeof window === 'undefined') return 0;
-  const stage = container.parentElement || container;
-  const cs = window.getComputedStyle(stage);
-  let maxH = parseFloat(cs.maxHeight);
-  if (!isFinite(maxH) || maxH <= 0) maxH = window.innerHeight - 24;
-  const chrome = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
-    + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
-  const above = box.getBoundingClientRect().top - container.getBoundingClientRect().top;
-  return Math.max(1, maxH - chrome - above - 16); // 16 = mailbox padding 8 + 8
+  if (!container || !box) return 0;
+  return Math.max(0, container.clientHeight - (box.getBoundingClientRect().top - container.getBoundingClientRect().top));
 }
+
+const ZOOM = { fit: 'M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.300 15.300 20 20M8 10.500h5M10.500 8v5', actual: 'M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.300 15.300 20 20M8 10.500h5' };
 
 export default function PreviewStage({
   draft,
@@ -98,7 +96,6 @@ export default function PreviewStage({
   onDeviceViewChange,
   viewMode = 'fit',          // 'fit' | 'actual'
   onViewModeChange,
-  noPhoto = false,
   highlight = null,          // { key, n } — the field just changed (phase 70)
 }) {
   const containerRef = useRef(null);
@@ -172,10 +169,11 @@ export default function PreviewStage({
     if (!cW) return;
     const h = measureNatH(iframeRef.current);
     setNatH(h);
-    const whole = fitScale(Math.max(cW - 16, 1), iW, usableHeight(c, boxRef.current), h);
-    const byWidth = fitScale(Math.max(cW - 16, 1), iW);
-    const tooSmall = whole < MIN_FIT;
-    setScale(tooSmall ? Math.min(byWidth, MIN_FIT) : whole);
+    const least = deviceView === 'desktop' ? MIN_FIT : MIN_FIT_PHONE;
+    const whole = fitScale(cW, iW, usableHeight(c, boxRef.current), h);
+    const byWidth = fitScale(cW, iW);
+    const tooSmall = whole < least;
+    setScale(tooSmall ? Math.min(byWidth, least) : whole);
     setScrolls(tooSmall);
     requestAnimationFrame(checkMore);
   }, [deviceView, viewMode, checkMore]);
@@ -236,143 +234,57 @@ export default function PreviewStage({
   }, [draft, store]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const iW   = deviceView === 'desktop' ? DESKTOP_W : MOBILE_W;
-  const pct  = Math.round(scale * 100);
   const visW = viewMode === 'actual' ? iW : Math.max(1, Math.round(iW * scale));
   const visH = viewMode === 'actual' ? Math.max(60, natH) : Math.max(1, Math.round(natH * scale));
 
-  const SEG_BTN = (active) => ({
-    padding: '5px 14px', fontSize: 11, fontWeight: 700, border: 'none', cursor: 'pointer',
-    background: active ? '#16161a' : 'transparent',
-    color: active ? '#fff' : '#6a6a76',
-    outline: 'none',
-  });
+  const actual = viewMode === 'actual';
+  const showing = hlKey && HL_LABELS[hlKey];
 
   return (
-    <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-
-      {/* Controls bar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingBottom: 10, flexWrap: 'wrap', flexShrink: 0 }}>
-
-        {/* Device segment */}
-        <div style={{ display: 'flex', border: '1.5px solid #e5e5ea', borderRadius: 8, overflow: 'hidden' }}>
-          {[['desktop', 'Desktop'], ['mobile', 'Mobile']].map(([k, label]) => (
-            <button
-              key={k} type="button"
-              onClick={() => onDeviceViewChange && onDeviceViewChange(k)}
-              style={SEG_BTN(deviceView === k)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {/* View-mode segment */}
-        <div style={{ display: 'flex', border: '1.5px solid #e5e5ea', borderRadius: 8, overflow: 'hidden' }}>
-          <button
-            type="button"
-            onClick={() => onViewModeChange && onViewModeChange('fit')}
-            style={SEG_BTN(viewMode === 'fit')}
-          >
-            {viewMode === 'fit' ? `Fit · ${pct}%` : 'Fit to width'}
-          </button>
-          <button
-            type="button"
-            onClick={() => onViewModeChange && onViewModeChange('actual')}
-            style={SEG_BTN(viewMode === 'actual')}
-          >
-            Actual size
-          </button>
-        </div>
-
-        {/* What just changed (phase 70) */}
-        <span role="status" aria-live="polite" style={{
-          fontSize: 11, fontWeight: 600, padding: '2px 9px', borderRadius: 20, flexShrink: 0,
-          background: '#EAF4FF', color: '#00527C', border: '1px solid #A6D4FF',
-          visibility: hlKey && HL_LABELS[hlKey] ? 'visible' : 'hidden',
-        }}>
-          {hlKey && hlKey !== 'subject' && hlCount === 0 && HL_MISSING[hlKey]
-            ? `${HL_LABELS[hlKey]}: ${HL_MISSING[hlKey]}`
-            : `Showing: ${hlKey ? HL_LABELS[hlKey] : ''}`}
-        </span>
-
-        {/* Photo status pill */}
-        {draft && (
-          <span style={{
-            fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 20, flexShrink: 0,
-            background: noPhoto ? '#fef3c7' : '#f0fdf4',
-            color:      noPhoto ? '#b45309' : '#166534',
-            border:     `1px solid ${noPhoto ? '#fde68a' : '#bbf7d0'}`,
-          }}>
-            {noPhoto ? 'No photo yet' : 'Photo added'}
-          </span>
-        )}
+    <div ref={containerRef} className="es-pv">
+      <InlineStyle css={CSS} />
+      <div className="es-pl">
+        <Places label="Where they read it" value={deviceView} list={[['mobile', 'Phone'], ['desktop', 'Computer']]} onChange={(v) => onDeviceViewChange && onDeviceViewChange(v)} />
+        <button type="button" aria-pressed={actual} aria-label="Actual size" title={actual ? 'See the whole email' : 'Actual size'} onClick={() => onViewModeChange && onViewModeChange(actual ? 'fit' : 'actual')}><Icon d={ZOOM[viewMode]} /></button>
       </div>
 
-      {/* Inbox line: the subject is not inside the email, so show it here (phase 70) */}
-      {draft && (
-        <div data-testid="inbox-line" style={{
-          display: 'flex', gap: 8, alignItems: 'baseline', margin: '0 8px 6px', padding: '7px 10px', borderRadius: 8,
-          background: '#fff', fontSize: 12.5, color: '#303030', minWidth: 0,
-          boxShadow: hlKey === 'subject' ? '0 0 0 2px #005BD3, 0 0 0 6px rgba(0,91,211,.14)' : '0 0 0 1px #E3E3E3',
-          transition: 'box-shadow .2s',
+      <div className="lo-win es-ma" style={{ width: actual ? iW : visW }}>
+        {/* Inbox line: the subject is not inside the email, so show it here (phase 70) */}
+        <header data-testid="inbox-line" className={hlKey === 'subject' ? 'on' : ''}>
+          <b>{(draft && draft.subject) || 'Email subject'}</b>
+          <small>{(store && store.shopName) || 'Your store'}, notifications@shopireachboost.com</small>
+        </header>
+        {/* Scrolls with wheel or trackpad, scrollbar hidden (phase 72) */}
+        <div ref={boxRef} data-testid="mailbox" className="es-mailbox" onScroll={checkMore} style={{
+          overflowY: viewMode === 'actual' || scrolls ? 'auto' : 'hidden',
+          overflowX: viewMode === 'actual' ? 'auto' : 'hidden',
         }}>
-          <span style={{ fontWeight: 650, flexShrink: 0 }}>{(store && store.shopName) || 'Your store'}</span>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: draft.subject ? '#303030' : '#8A8A8A' }}>
-            {draft.subject || 'Add a subject in Words'}
-          </span>
-        </div>
-      )}
-
-      {/* Mailbox area — scrolls with wheel/trackpad, scrollbar hidden (phase 72) */}
-      <InlineStyle css={'.es-mailbox{scrollbar-width:none;-ms-overflow-style:none}.es-mailbox::-webkit-scrollbar{display:none;width:0;height:0}'} />
-      <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-      <div ref={boxRef} data-testid="mailbox" className="es-mailbox" onScroll={checkMore} style={{
-        flex: 1,
-        minHeight: 0,
-        overflowY: viewMode === 'actual' || scrolls ? 'auto' : 'hidden',
-        overflowX: viewMode === 'actual' ? 'auto' : 'hidden',
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'flex-start',
-        padding: 8,
-      }}>
-        <div style={{
-          width: visW, height: visH,
-          overflow: 'hidden',
-          borderRadius: deviceView === 'mobile' ? 20 : 6,
-          boxShadow: '0 8px 32px rgba(0,0,0,0.18), 0 2px 6px rgba(0,0,0,0.08)',
-          position: 'relative',
-          background: '#f3f4f6',
-          flexShrink: 0,
-        }}>
-          <div style={{
-            position: 'absolute', top: 0, left: 0,
-            width: iW, height: natH,
-            transform: viewMode === 'actual' ? 'none' : `scale(${scale})`,
-            transformOrigin: 'top left',
-          }}>
-            <iframe
-              ref={iframeRef}
-              title="Email preview"
-              sandbox="allow-same-origin"
-              tabIndex={-1}
-              aria-hidden="true"
-              style={{
-                display: 'block', width: '100%', height: natH,
-                border: 'none', background: '#f3f4f6', pointerEvents: 'none',
-              }}
-            />
+          <div className="es-pg" style={{ width: visW, height: visH }}>
+            <div style={{ width: iW, height: natH, transform: viewMode === 'actual' ? 'none' : `scale(${scale})` }}>
+              <iframe ref={iframeRef} title="Email preview" sandbox="allow-same-origin" tabIndex={-1} aria-hidden="true" style={{ height: natH }} />
+            </div>
           </div>
         </div>
+        {/* Soft fade while more of the email is below */}
+        <div data-testid="more-fade" aria-hidden="true" className={more && (viewMode === 'actual' || scrolls) ? 'on' : ''} />
       </div>
-      {/* Soft fade while more of the email is below */}
-      <div data-testid="more-fade" aria-hidden="true" style={{
-        position: 'absolute', left: 0, right: 0, bottom: 0, height: 56, pointerEvents: 'none',
-        borderRadius: '0 0 10px 10px',
-        background: 'linear-gradient(to bottom, rgba(232,232,238,0), rgba(232,232,238,.95))',
-        opacity: more && (viewMode === 'actual' || scrolls) ? 1 : 0, transition: 'opacity .2s',
-      }} />
-      </div>
+
+      {/* What just changed (phase 70) */}
+      <span role="status" className={`es-hl${showing ? ' on' : ''}`}>
+        {showing && hlKey !== 'subject' && hlCount === 0 && HL_MISSING[hlKey] ? `${showing}: ${HL_MISSING[hlKey]}` : showing || ''}
+      </span>
     </div>
   );
 }
+
+const CSS = `
+.es-pv{position:relative;display:flex;flex-direction:column;align-items:center;flex:1;align-self:stretch;gap:18px;min-width:0;min-height:0}
+.es-pl{position:relative;flex:none;align-self:stretch}.es-pl>button{position:absolute;right:0;top:-2px;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;color:rgba(255,255,255,.72);transition:background .16s}.es-pl>button:hover{color:#fff;background:rgba(255,255,255,.12)}
+.es-ma{position:relative;display:flex;flex-direction:column;max-width:100%;min-height:0}
+.es-ma>header{flex:none;padding:12px 16px;border-bottom:1px solid #EFEDE9;transition:box-shadow .2s;border-radius:18px 18px 0 0}.es-ma>header.on{box-shadow:inset 0 0 0 2px #4F46E5}.es-ma b{display:block;font-weight:600;color:#0B0B12;overflow-wrap:anywhere}.es-ma small{display:block;font-size:12.5px;line-height:18px;color:#6B6560;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.es-mailbox{min-height:0;background:#f3f4f6;scrollbar-width:none;-ms-overflow-style:none}.es-mailbox::-webkit-scrollbar{display:none;width:0;height:0}
+.es-pg{position:relative;overflow:hidden}.es-pg>div{position:absolute;top:0;left:0;transform-origin:top left}.es-pg iframe{display:block;width:100%;border:0;background:#f3f4f6;pointer-events:none}
+.es-ma>[data-testid=more-fade]{position:absolute;inset:auto 0 0;height:56px;pointer-events:none;background:linear-gradient(transparent,rgba(11,11,18,.26));opacity:0;transition:opacity .2s}.es-ma>[data-testid=more-fade].on{opacity:1}
+.es-hl{position:absolute;bottom:14px;left:50%;max-width:100%;transform:translate(-50%,8px);padding:0 14px;border-radius:99px;background:#0B0B12;color:#fff;font-size:13px;line-height:30px;font-weight:550;text-align:center;box-shadow:0 0 0 1px rgba(255,255,255,.2);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}.es-hl.on{opacity:1;transform:translate(-50%,0)}
+@media (max-width:759px){.es-pv{flex:none;height:560px}.es-hl{line-height:20px;padding:6px 14px}}
+`;

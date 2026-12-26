@@ -161,8 +161,7 @@ describe('desktop', () => {
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.getByText('Pincode checker is off')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: 'Turn on Pincode checker' }));
-    expect(screen.getByRole('table')).toBeInTheDocument();
-    await save();
+    expect(await screen.findByRole('table')).toBeInTheDocument();
     expect(sent().enabled).toBe(true);
     expect(screen.getByText('Add the pincode checker to your product page.')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Add to product page' })).toHaveLength(1);

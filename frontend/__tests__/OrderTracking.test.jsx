@@ -1,5 +1,5 @@
 /**
- * Order tracking settings (phase 144): Turn on, the link, the look, Save, and the shipped orders list.
+ * Order tracking (phase 144; two tabs since phase 191): Turn on, the link, the look, Save, and the shipped orders.
  */
 import React from 'react';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
@@ -29,6 +29,8 @@ async function open({ settings = SETTINGS, saved = true, wide = true, orders = {
     ? screen.queryByTitle('Tracking page preview') || screen.queryByRole('button', { name: 'Preview' })
     : screen.queryByRole('switch') || screen.queryByRole('button', { name: 'Turn on' })).toBeTruthy());
 }
+/** The orders stand in their own tab, with their number once they are there. */
+const openOrders = () => fireEvent.click(screen.getByRole('button', { name: /^Shipped orders/ }));
 const calls = (part) => apiGet.mock.calls.filter((c) => c[0].includes(part)).length;
 
 beforeEach(() => { jest.clearAllMocks(); });
@@ -41,17 +43,22 @@ test('tabs: All and the stages that have orders; "+" while there are more pages'
 
 test('first visit: one button, no list and no Shopify call; Turn on saves it on', async () => {
   await open({ saved: false, settings: { ...SETTINGS, enabled: false } });
-  expect(screen.getByRole('heading', { name: 'Show shoppers where their order is' })).toBeInTheDocument();
+  expect(screen.getByText('Show shoppers where their order is')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Shipped orders/ })).toBeNull();
   expect(screen.queryByRole('switch')).toBeNull();
   expect(calls('/orders')).toBe(0);
   fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
   expect(await screen.findByRole('switch', { name: 'Show tracking page' })).toBeChecked();
   expect(apiSend).toHaveBeenCalledWith(`/api/order-tracking/${SHOP}/config`, 'PUT', { settings: { ...SETTINGS, enabled: true } });
+  await waitFor(() => expect(calls('/orders')).toBe(1));
+  openOrders();
   await screen.findByText('#1042');
 });
 
 test('messages to shoppers are not on this screen yet', async () => {
   await open();
+  expect(document.body.textContent).not.toMatch(/Push|Email|WhatsApp|coming soon/i);
+  openOrders();
   expect(document.body.textContent).not.toMatch(/Push|Email|WhatsApp|coming soon/i);
 });
 
@@ -71,14 +78,15 @@ test('own colours open in place; Discard puts them back, Save sends them', async
   expect(apiSend.mock.calls[0][2].settings).toEqual({ ...SETTINGS, look: 'own', corners: 26 });
 });
 
-test('a failed save says so and keeps the change', async () => {
+test('a failed save says so; the switch stays as it was, an edit is kept', async () => {
   await open();
-  apiSend.mockRejectedValueOnce(new Error('Could not save. Please try again.'));
+  apiSend.mockRejectedValue(new Error('Could not save. Please try again.'));
   fireEvent.click(screen.getByRole('switch', { name: 'Show tracking page' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not save. Please try again.');
-  expect(screen.getByRole('switch', { name: 'Show tracking page' })).not.toBeChecked();
-  expect(screen.queryByText('Page link')).toBeNull(); // nothing to link to while it is off
+  expect(screen.getByRole('switch', { name: 'Show tracking page' })).toBeChecked();
+  fireEvent.click(screen.getByLabelText('My own colours'));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })); });
+  expect(screen.getByLabelText('My own colours')).toBeChecked();
 });
 
 test('Copy and Add to menu both copy the link; Add to menu opens the store\'s menus', async () => {
@@ -107,12 +115,14 @@ test('when the clipboard is blocked: the older way, and the link itself if that 
 
 test('desktop list: every column, safe links, tabs', async () => {
   await open();
+  openOrders();
   await screen.findByText('#1042');
+  expect(screen.getByRole('button', { name: 'Shipped orders 4' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Order', 'Items', 'Courier', 'Status', 'Delivery', 'To collect']);
   expect(screen.getByRole('link', { name: '#1042' })).toHaveAttribute('href', 'shopify://admin/orders/1042');
   expect(screen.getAllByRole('link', { name: 'Delhivery' })[0]).toHaveAttribute('rel', 'noopener noreferrer');
   expect(within(screen.getByText('#1040').closest('tr')).getAllByRole('cell').map((c) => c.textContent)).toEqual(['#1040', 'Blue cotton kurta + 1', 'Delhivery', 'In transit', '–', 'Paid']);
-  fireEvent.click(screen.getByRole('tab', { name: 'Delivery attempted 1' }));
+  fireEvent.click(within(screen.getByRole('group', { name: 'Delivery status' })).getByRole('button', { name: 'Delivery attempted 1' }));
   expect(screen.queryByText('#1042')).toBeNull();
   expect(screen.getByText('#1041')).toBeInTheDocument();
 });
@@ -122,6 +132,7 @@ test('Show more adds the next page once; an error keeps the rows', async () => {
   await open({ orders: (url) => (url.includes('after=')
     ? (fail ? Promise.reject(new Error('Could not load orders from Shopify. Please try again.')) : Promise.resolve({ orders: [ORDERS[3], row(1038, 'shipped', 'Shipped')], next: 'c2' }))
     : Promise.resolve({ orders: ORDERS, next: 'c1' })) });
+  openOrders();
   await screen.findByText('#1042');
   fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
   await screen.findByText('#1038');
@@ -135,21 +146,26 @@ test('Show more adds the next page once; an error keeps the rows', async () => {
 
 test('no shipped orders, and Shopify not answering, are two different things', async () => {
   await open({ orders: { orders: [], next: null } });
-  expect(await screen.findByRole('heading', { name: 'No shipped orders in the last 60 days' })).toBeInTheDocument();
+  openOrders();
+  expect(await screen.findByText('No shipped orders in the last 60 days')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Open orders' })).toHaveAttribute('href', 'shopify://admin/orders');
 });
 test('Shopify not answering: Try again', async () => {
   await open({ orders: () => Promise.reject(new Error('Could not load orders from Shopify. Please try again.')) });
-  await screen.findByRole('heading', { name: /Could not load orders/ });
+  openOrders();
+  await screen.findByText(/Could not load orders/);
+  expect(screen.queryByText(/No shipped orders/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await waitFor(() => expect(calls('/orders')).toBe(2));
 });
 
 test('phone: three columns, and the preview opens over the screen', async () => {
   await open({ wide: false });
+  openOrders();
   await screen.findByText('#1042');
   expect(screen.queryAllByRole('columnheader')).toHaveLength(0);
   expect(within(screen.getByText('#1042').closest('tr')).getAllByRole('cell').map((c) => c.textContent)).toEqual(['#1042', 'Out for delivery', '₹1,499']);
+  fireEvent.click(screen.getByRole('button', { name: 'Tracking page' }));
   expect(screen.queryByTitle('Tracking page preview')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
   expect(within(screen.getByRole('dialog')).getByTitle('Tracking page preview')).toHaveAttribute('sandbox', 'allow-scripts');
@@ -165,7 +181,7 @@ test('Mobile and Desktop previews: the same page, laid out at a real desktop wid
   fireEvent.click(screen.getByRole('button', { name: 'Desktop' }));
   expect(screen.getByTitle('Tracking page preview')).toBe(frame); // not reloaded
   expect(frame.closest('.otx-dvc')).toHaveClass('is-desktop');
-  expect(document.querySelector('.otx style').textContent).toMatch(/is-desktop \.otx-screen iframe\{width:1024px/);
+  expect([...document.querySelectorAll('style')].map((s) => s.textContent).join('')).toMatch(/is-desktop \.otx-screen iframe\{width:1024px/);
   const post = jest.spyOn(frame.contentWindow, 'postMessage');
   fireEvent.click(screen.getByLabelText('My own colours'));
   expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'ccft', look: 'own' }), '*');
@@ -187,15 +203,16 @@ test('large preview: opens over the screen from the preview card and closes with
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-test('off: no preview; switching on shows it straight away, before Save', async () => {
+test('off: no preview; the switch is saved at once and shows it', async () => {
   await open({ settings: { ...SETTINGS, enabled: false } });
   await act(async () => {});
   expect(screen.queryByTitle('Tracking page preview')).toBeNull();
   expect(screen.queryByRole('complementary', { name: 'Preview' })).toBeNull();
   fireEvent.click(screen.getByRole('switch', { name: 'Show tracking page' }));
-  expect(screen.getByTitle('Tracking page preview')).toBeInTheDocument();
+  expect(await screen.findByTitle('Tracking page preview')).toBeInTheDocument();
+  expect(apiSend.mock.calls[0][2].settings.enabled).toBe(true);
   fireEvent.click(screen.getByRole('switch', { name: 'Show tracking page' }));
-  expect(screen.queryByTitle('Tracking page preview')).toBeNull();
+  await waitFor(() => expect(screen.queryByTitle('Tracking page preview')).toBeNull());
 });
 
 test('off: no Preview button on a phone', async () => {
@@ -218,27 +235,30 @@ test('phone: the Preview sheet has both sizes too', async () => {
   fireEvent.click(sheet.getByRole('button', { name: 'Desktop' }));
   expect(sheet.getByTitle('Tracking page preview').closest('.otx-dvc')).toHaveClass('is-desktop');
   fireEvent.click(sheet.getByRole('button', { name: 'Mobile' }));
-  expect(sheet.getByTitle('Tracking page preview').parentNode).toBe(screen.getByRole('dialog'));
+  expect(sheet.getByTitle('Tracking page preview').closest('.otx-dvc')).toHaveClass('is-mobile');
 });
 
-test('the Save bar is always there, sticks to the top of the whole page and says what is unsaved', async () => {
+test('Save is always there, stays in view at the foot of the sheet, and can be pressed only when something changed', async () => {
   await open();
   const bar = screen.getByRole('region', { name: 'Save changes' });
-  expect(bar.parentNode).toHaveClass('otx'); // sticks for the full page, not just the settings card
-  expect(document.querySelector('.otx style').textContent).toMatch(/\.otx-bar\{position:sticky;top:8px/);
-  expect(bar).toHaveTextContent('All changes saved');
+  expect(bar.querySelector('.lo-foot')).toHaveClass('is-stick'); // the shared footer that stays in view
+  expect(within(bar).getByRole('button', { name: 'Save' })).toBeDisabled();
   expect(within(bar).queryByRole('button', { name: 'Discard' })).toBeNull();
-  fireEvent.click(screen.getByRole('switch', { name: 'Show tracking page' }));
-  expect(bar).toHaveTextContent('Unsaved changes');
+  fireEvent.click(screen.getByLabelText('My own colours'));
+  expect(within(bar).getByRole('button', { name: 'Discard' })).toBeEnabled();
   fireEvent.click(within(bar).getByRole('button', { name: 'Save' }));
   await within(bar).findByRole('button', { name: 'Saved' });
-  expect(bar).toHaveTextContent('All changes saved');
+  expect(within(bar).getByRole('button', { name: 'Saved' })).toBeDisabled();
+  expect(within(bar).queryByRole('button', { name: 'Discard' })).toBeNull();
+  // An edit left on the page can be saved from the orders too.
+  openOrders();
+  expect(screen.queryByRole('region', { name: 'Save changes' })).toBeNull();
 });
 
 test('settings that do not load: says so, with Try again', async () => {
   setWidth(true);
   apiGet.mockRejectedValue(new Error('Could not load order tracking.'));
   render(<OrderTracking shop={SHOP} />);
-  expect(await screen.findByRole('heading', { name: 'Could not load order tracking.' })).toBeInTheDocument();
+  expect(await screen.findByText('Could not load order tracking.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
 });

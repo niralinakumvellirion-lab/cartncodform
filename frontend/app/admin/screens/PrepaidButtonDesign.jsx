@@ -6,7 +6,10 @@
  * every value again (backend/utils/prepaidOffer.sanitizeSettings).
  */
 import React from 'react';
+import InlineStyle from '../../components/InlineStyle';
 import CORE from '../../../lib/prepaidButton';
+import { Field, Option, Section } from '../look';
+import { Colour } from './CodParts';
 
 const STYLES = [['solid', 'Solid'], ['gradient', 'Gradient'], ['glow', 'Glow'], ['glass', 'Glass'], ['outline', 'Outline'], ['raised', '3D raised'], ['tint', 'Soft tint']];
 const SHAPES = [['pill', 'Pill'], ['rounded', 'Rounded'], ['square', 'Square']];
@@ -20,26 +23,16 @@ export function activeLook(form) {
   return hit ? hit.id : '';
 }
 
-function Section({ title, children }) {
+export function Radios({ name, label, hideLabel = false, value, options, onChange, grid = false }) {
   return (
-    <section className="ppd-sec" aria-label={title}>
-      <h2 className="ppd-h">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-export function Radios({ name, label, hideLabel = false, value, options, onChange, grid = '' }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="ppd-field">
-      {hideLabel ? null : <span className="ppd-lbl">{label}</span>}
-      <div className={`ppd-radios ${grid}`}>
+    <div role="radiogroup" aria-label={label} className="pp-f">
+      {hideLabel ? null : <span>{label}</span>}
+      <div className={`cf-ops${grid ? ' is-g' : ''}`}>
         {options.map(([v, l]) => (
-          <label key={v} className="ppd-radio">
-            <input type="radio" name={`ppd-${name}`} checked={value === v} onChange={() => onChange(v)} />
-            {name === 'icon' && CORE.ICONS[v] ? <span className="ppd-ic" aria-hidden="true" dangerouslySetInnerHTML={{ __html: CORE.ICONS[v] }} /> : null}
+          <Option key={v} name={`ppd-${name}`} checked={value === v} onChange={() => onChange(v)}>
+            {name === 'icon' && CORE.ICONS[v] ? <i className="pp-ic" aria-hidden="true" dangerouslySetInnerHTML={{ __html: CORE.ICONS[v] }} /> : null}
             {l}
-          </label>
+          </Option>
         ))}
       </div>
     </div>
@@ -50,18 +43,8 @@ export function Radios({ name, label, hideLabel = false, value, options, onChang
 function ColorField({ label, value, shown, auto, onChange }) {
   const ok = CORE.HEX.test(value || '') || (auto !== undefined && !value);
   return (
-    <div className="ppd-field">
-      <span className="ppd-lblrow">
-        <span className="ppd-lbl">{label}</span>
-        {auto !== undefined && value ? <button type="button" className="ppd-link" aria-label={`${label}: automatic`} onClick={() => onChange('')}>Auto</button> : null}
-      </span>
-      <span className="ppd-color">
-        <input type="color" aria-label={`Pick the ${label.toLowerCase()}`} value={(value ? shown : auto) || shown} onChange={(e) => onChange(e.target.value.toUpperCase())} />
-        <input type="text" className={ok ? 'ppd-in' : 'ppd-in is-bad'} aria-label={`${label} code`} aria-invalid={!ok} maxLength={7}
-          placeholder="Auto" value={value} onChange={(e) => onChange(e.target.value.trim())} />
-      </span>
-      {ok ? null : <span className="ppd-bad">Type a full colour code, like #15803D.</span>}
-    </div>
+    <Colour label={label} picker={`Pick the ${label.toLowerCase()}`} name={`${label} code`} value={value} shown={(value ? shown : auto) || shown} bad={!ok} placeholder="Auto" onChange={onChange}
+      action={auto !== undefined && value ? <button type="button" className="lo-a" aria-label={`${label}: automatic`} onClick={() => onChange('')}>Auto</button> : null} />
   );
 }
 
@@ -69,21 +52,18 @@ function ColorField({ label, value, shown, auto, onChange }) {
 function TextField({ label, value, max, onChange, add = '' }) {
   const next = `${String(value).trim()}${add}`.trim();
   return (
-    <div className="ppd-field">
-      <span className="ppd-lblrow">
-        <span className="ppd-lbl">{label}</span>
+    <div className="lo-f">
+      <span className="cf-lb">{label}
         {add && !String(value).includes('{saving}') && next.length <= max
-          ? <button type="button" className="ppd-link" aria-label={`Add saving to the ${label.toLowerCase()}`} onClick={() => onChange(next)}>Add saving</button>
+          ? <button type="button" className="lo-a" aria-label={`Add saving to the ${label.toLowerCase()}`} onClick={() => onChange(next)}>Add saving</button>
           : null}
       </span>
-      <input type="text" className="ppd-in" aria-label={label} maxLength={max} value={value} onChange={(e) => onChange(e.target.value)} />
+      <input type="text" className="lo-i" aria-label={label} maxLength={max} value={value} onChange={(e) => onChange(e.target.value)} />
     </div>
   );
 }
 
-function Check({ label, checked, onChange }) {
-  return <label className="ppd-radio"><input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />{label}</label>;
-}
+const Check = ({ label, checked, onChange }) => <Option type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)}>{label}</Option>;
 
 /** form: the settings being edited; shown: the same with complete colours only; set(patch). */
 export default function PrepaidButtonDesign({ form, shown, set }) {
@@ -92,14 +72,14 @@ export default function PrepaidButtonDesign({ form, shown, set }) {
   return (
     <>
       <Section title="Ready-made looks">
-        <div role="radiogroup" aria-label="Ready-made looks" className="ppd-looks">
+        <div role="radiogroup" aria-label="Ready-made looks" className="pp-ls">
           {CORE.LOOKS.map((l) => {
             const v = { ...l.values, attention: 'none', buttonSize: 'small', showPrice: false };
             return (
-              <label key={l.id} className={on === l.id ? 'ppd-look is-on' : 'ppd-look'}>
+              <label key={l.id} className="lo-rd is-box pp-lk">
                 {/* The real button, drawn small and still: the preview shows it move. */}
-                <span className="ccf-pp ppd-mini" aria-hidden="true" style={cssVars(CORE.vars(v))} dangerouslySetInnerHTML={{ __html: CORE.buttonHtml(v, { main: 'Pay online' }, true) }} />
-                <span className="ppd-radio"><input type="radio" name="ppd-look" aria-label={l.label} checked={on === l.id} onChange={() => set(l.values)} />{l.label}</span>
+                <span className="ccf-pp pp-mini" aria-hidden="true" style={cssVars(CORE.vars(v))} dangerouslySetInnerHTML={{ __html: CORE.buttonHtml(v, { main: 'Pay online' }, true) }} />
+                <span><input type="radio" name="ppd-look" aria-label={l.label} checked={on === l.id} onChange={() => set(l.values)} />{l.label}</span>
               </label>
             );
           })}
@@ -107,45 +87,42 @@ export default function PrepaidButtonDesign({ form, shown, set }) {
       </Section>
 
       <Section title="Button">
-        <div className={k.two ? 'ppd-cols ppd-cols4' : 'ppd-cols'}>
-          <label className="ppd-field">
-            <span className="ppd-lbl">Style</span>
-            <select className="ppd-in" value={form.buttonStyle} onChange={(e) => set({ buttonStyle: e.target.value })}>
+        <div className="lo-g cf-g">
+          <Field label="Style">
+            <select className="lo-i" aria-label="Style" value={form.buttonStyle} onChange={(e) => set({ buttonStyle: e.target.value })}>
               {STYLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
-          </label>
+          </Field>
           <ColorField label="Button colour" value={form.accentColor} shown={shown.accentColor} onChange={(v) => set({ accentColor: v })} />
           {k.two ? <ColorField label="Second colour" value={form.gradientTo} shown={shown.gradientTo || k.c2} auto={CORE.colors({ ...shown, gradientTo: '' }).c2} onChange={(v) => set({ gradientTo: v })} /> : null}
           <ColorField label="Text colour" value={form.buttonTextColor} shown={shown.buttonTextColor || k.text} auto={k.autoText} onChange={(v) => set({ buttonTextColor: v })} />
         </div>
-        <div className="ppd-cols ppd-cols2">
-          <Radios name="shape" label="Shape" value={form.buttonShape} options={SHAPES} onChange={(v) => set({ buttonShape: v })} />
-          <Radios name="size" label="Size" value={form.buttonSize} options={SIZES} onChange={(v) => set({ buttonSize: v })} />
-        </div>
-        <Radios name="icon" label="Icon" grid="ppd-grid6" value={form.buttonIcon} options={ICONS} onChange={(v) => set({ buttonIcon: v })} />
+        <Radios name="shape" label="Shape" value={form.buttonShape} options={SHAPES} onChange={(v) => set({ buttonShape: v })} />
+        <Radios name="size" label="Size" value={form.buttonSize} options={SIZES} onChange={(v) => set({ buttonSize: v })} />
+        <Radios name="icon" label="Icon" value={form.buttonIcon} options={ICONS} onChange={(v) => set({ buttonIcon: v })} />
       </Section>
 
       <Section title="Text">
-        <div className="ppd-cols ppd-cols2">
+        <div className="lo-g cf-g">
           {form.layout === 'button' ? null : <TextField label="Heading" max={60} value={form.heading} onChange={(v) => set({ heading: v })} />}
           <TextField label="Button text" max={40} add=", save {saving}" value={form.buttonText} onChange={(v) => set({ buttonText: v })} />
           {form.showBadge ? <TextField label="Badge text" max={30} add=" {saving}" value={form.badgeText} onChange={(v) => set({ badgeText: v })} /> : null}
         </div>
-        <div className="ppd-radios">
+        <div className="cf-ops">
           <Check label="Price on the button" checked={form.showPrice} onChange={(v) => set({ showPrice: v })} />
           <Check label="Savings badge" checked={form.showBadge} onChange={(v) => set({ showBadge: v })} />
         </div>
       </Section>
 
       <Section title="Movement">
-        <Radios name="move" label="Movement" hideLabel grid="ppd-grid4" value={form.attention} options={MOVES} onChange={(v) => set({ attention: v })} />
+        <Radios name="move" label="Movement" hideLabel grid value={form.attention} options={MOVES} onChange={(v) => set({ attention: v })} />
         {form.attention === 'none' ? null : (
-          <label className="ppd-range">
-            <span className="ppd-lbl">Repeat every {form.attentionEvery} seconds</span>
+          <label className="pp-ev">Repeat every {form.attentionEvery} seconds
             <input type="range" min={CORE.EVERY.min} max={CORE.EVERY.max} step="1" value={form.attentionEvery} onChange={(e) => set({ attentionEvery: Number(e.target.value) })} />
           </label>
         )}
       </Section>
+      <InlineStyle css={DESIGN_CSS} />
     </>
   );
 }
@@ -155,64 +132,13 @@ function cssVars(text) {
   return Object.fromEntries(text.split(';').map((p) => [p.slice(0, p.indexOf(':')), p.slice(p.indexOf(':') + 1)]));
 }
 
-export const DESIGN_CSS = `
-.ppd-sec{padding:16px 20px;border-bottom:1px solid #EBEBEB;display:flex;flex-direction:column;gap:12px}
-.ppd-h{font-size:15px;font-weight:700;margin:0}
-.ppd-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px}
-.ppd-cols2{grid-template-columns:repeat(2,minmax(0,1fr))}
-.ppd-cols4{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.ppd-field{display:flex;flex-direction:column;gap:6px;min-width:0}
-.ppd-lbl{font-size:13px;font-weight:600;color:#303030;white-space:nowrap}
-.ppd-lblrow{display:flex;align-items:baseline;justify-content:space-between;gap:4px}
-.ppd-link{border:0;background:none;padding:0;font:inherit;font-size:12.5px;font-weight:600;color:#005BD3;cursor:pointer}
-.ppd-in{height:38px;width:100%;box-sizing:border-box;border:1px solid #D1D5DB;border-radius:8px;padding:0 10px;font:inherit;font-size:14px;color:#111827;background:#fff}
-.ppd-in.is-bad{border-color:#D72C0D}
-.ppd-bad{font-size:12px;color:#D72C0D}
-.ppd-color{display:flex;gap:6px}
-.ppd-color .ppd-in{padding:0 8px}
-.ppd-color input[type=color]{flex:0 0 auto;width:36px;height:38px;box-sizing:border-box;padding:3px;border:1px solid #D1D5DB;border-radius:8px;background:#fff;cursor:pointer}
-.ppd-radios{display:flex;flex-wrap:wrap;gap:8px 18px;min-height:24px;align-items:center}
-.ppd-grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.ppd-grid6{display:grid;grid-template-columns:repeat(6,auto);justify-content:space-between;gap:8px}
-.ppd-radio{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;color:#303030;cursor:pointer;line-height:1.3;white-space:nowrap}
-.ppd-radio input{width:16px;height:16px;margin:0;flex:0 0 auto;accent-color:#303030;cursor:pointer}
-.ppd-ic{display:inline-flex}.ppd-ic svg{width:16px;height:16px}
-.ppd-looks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.ppd-look{display:flex;flex-direction:column;gap:10px;min-width:0;padding:12px;border:1px solid #E3E3E3;border-radius:10px;cursor:pointer}
-.ppd-look.is-on{border-color:#303030}
-.ppd-mini.ccf-pp{display:block;border:0;background:none;padding:0;pointer-events:none}
-.ppd-look .ppd-mini.ccf-pp .ccf-pp-btn{margin:0;font-size:13px;gap:6px;padding:0 4px;flex-wrap:nowrap}
-.ppd-look .ccf-pp-line{white-space:nowrap!important;gap:6px!important}
-.ppd-range{display:flex;align-items:center;gap:14px}
-.ppd-range input{flex:1;max-width:280px;accent-color:#303030}
-.ppd-page{display:flex;flex-direction:column}
-.ppd-page>button{align-self:flex-start}
-.ppd-footer{position:sticky;bottom:0;z-index:4;border-radius:0 0 14px 14px;border-top:1px solid #EBEBEB;margin-top:-1px}
-@media (max-width:1060px){
-  .ppd-grid6{grid-template-columns:repeat(3,minmax(0,1fr));justify-content:stretch}
-}
-@media (max-width:1000px){
-  .ppd-cols4,.ppd-looks,.ppd-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@media (max-width:899px){
-  .ppd-page{padding:12px 12px 40px!important}
-  .ppd-sec{padding:14px}
-  .ppd-footer{padding:12px 14px!important}
-  .ppd-cols,.ppd-cols2{grid-template-columns:minmax(0,1fr)}
-  .ppd-cols4,.ppd-grid4,.ppd-grid6{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .ppd-page input,.ppd-page select{font-size:16px!important}
-  .ppd-range{flex-direction:column;align-items:stretch;gap:6px}.ppd-range input{max-width:none}
-  .ppd-wrap{flex-direction:column;flex-wrap:nowrap!important;gap:12px!important}
-  .ppd-main{width:100%;flex:none!important}
-  .ppd-side{order:-1;position:sticky;top:0;z-index:5;flex:none!important;box-sizing:border-box;width:calc(100% + 24px);margin:0 -12px;padding:8px 12px;background:#F1F1F1;border-bottom:1px solid #E3E3E3}
-  .ppd-side>div{position:static!important}
-  .ppd-sample,.ppd-why{display:none!important}
-  .ppd-why.is-none{display:block!important}
-  .ppd-numbers{order:9;margin-top:16px}
-  .ppd-stats{flex-direction:column;flex-wrap:nowrap!important;gap:0!important;margin:0!important;background:#fff;border:1px solid #E5E7EB;border-radius:14px}
-  .ppd-stats>div{display:flex;flex:none!important;flex-direction:row-reverse;justify-content:space-between;align-items:center;border:0!important;border-radius:0!important;background:none!important;padding:10px 14px!important}
-  .ppd-stats>div+div{border-top:1px solid #EBEBEB!important}
-}
-@media (max-width:359px){.ppd-cols4{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:899px) and (max-height:480px){.ppd-side,.ppd-footer{position:static}}
+const DESIGN_CSS = `
+.pp-f{display:grid;gap:10px}.pp-f>span{font-weight:550;color:#1C1917}.lo-g+.pp-f,.pp-f+.pp-f{margin-top:18px}.pp-f+.lo-g{margin-top:16px}
+.pp-ic{display:inline-block;width:16px;height:16px;margin-right:6px;vertical-align:-3px}.pp-ic svg{display:block;width:16px;height:16px}
+.pp-ls{display:grid;grid-template-columns:repeat(auto-fill,minmax(134px,1fr));gap:10px}
+.lo-rd.pp-lk{flex-direction:column;gap:12px;min-width:0;padding:12px}.pp-lk>span:last-child{display:flex;gap:9px;white-space:nowrap}
+.pp-mini.ccf-pp{display:block;width:100%;border:0;background:none;padding:0;pointer-events:none}
+.pp-lk .pp-mini.ccf-pp .ccf-pp-btn{margin:0;font-size:13px;gap:6px;padding:0 4px;flex-wrap:nowrap}.pp-lk .ccf-pp-line{white-space:nowrap!important;gap:6px!important}
+.pp-ev{display:flex;align-items:center;gap:8px 16px;margin-top:18px;font-weight:550}.pp-ev input{flex:1;max-width:280px;accent-color:#0B0B12}
+@media (max-width:759px){.pp-ev{display:grid}.pp-ev input{max-width:none}}
 `;

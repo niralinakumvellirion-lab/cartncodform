@@ -2,8 +2,12 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { apiGet, apiSend } from '../../../lib/api';
-import { GOOGLE_FONTS_HREF, SEGMENTS, EMPTY_DRAFT, draftFromTemplate, STICKY_TOP } from './emailStudio/lib';
+import InlineStyle from '../../components/InlineStyle';
+import { Button, Empty, Field, Icon, Loading, Note, Option, Page, Section, Seg, Side } from '../look';
+import { adminHref } from '../components/EmptyState';
+import { GOOGLE_FONTS_HREF, SEGMENTS, TYPE_LABELS, VALID_TYPES, EMPTY_DRAFT, draftFromTemplate } from './emailStudio/lib';
 import { LAYOUT_INFO } from './emailStudio/layoutWires';
 import { COLORS } from './emailStudio/palette';
 import TemplatePicker from './emailStudio/TemplatePicker';
@@ -18,59 +22,22 @@ import { festivalDraft, wordsFor, emailName, isFestivalEmail, READY_DESIGNS } fr
 import { SECTION_HL } from './emailStudio/previewHighlight';
 import _eng from '../lib/emailEngine';
 
-const { PRESETS: ENGINE_PRESETS, DEFAULT_LAYOUT_BY_TYPE, renderEmail, designFromTemplate, FONT_ORDER, FONTS } = _eng || {};
+const { PRESETS: ENGINE_PRESETS, FONT_ORDER, FONTS } = _eng || {};
 
 const STARTER_TYPES = ['special_offer', 'festival', 'normal'];
 
-// ── Design tokens ─────────────────────────────────────────────────────────────
-const DS = {
-  fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-  btnPrimary: {
-    background: '#303030', color: '#fff', border: 'none', borderRadius: 9,
-    padding: '7px 18px', fontSize: 13, fontWeight: 700, cursor: 'pointer',
-  },
-  btnSecondary: {
-    background: '#f3f4f6', color: '#374151', border: '1px solid #e5e7eb', borderRadius: 9,
-    padding: '7px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer',
-  },
-  btnDanger: {
-    background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: 9,
-    padding: '7px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer',
-  },
-};
+// ── Tabs: the templates, then the parts of the chosen one. The ids are the ones previewHighlight.js knows ──
+const TABS = [
+  { id: 'templates', name: 'Templates', icon: 'mail' },
+  { id: 'words', name: 'Words', d: 'M5 7.500V5h14v2.500M12 5v14M9 19h6', tone: 'cart' },
+  { id: 'photo', name: 'Photo', d: 'M4 5h16v14H4zM4 16l5-5 4.500 4.500 2.500-2.500 4 4M15.500 9h.01', tone: 'back' },
+  { id: 'layout', name: 'Style', d: 'M4 5h16v14H4zM4 10h16M10 10v9', tone: 'look' },
+  { id: 'colours', name: 'Colours', d: 'M12 3.500s6 6.200 6 10.500a6 6 0 0 1-12 0c0-4.300 6-10.500 6-10.500z', tone: 'offer' },
+  { id: 'fonts', name: 'Fonts', d: 'M5.500 19 12 5l6.500 14M8 14h8', tone: 'look' },
+  { id: 'send', name: 'Send', d: 'M20 4 10.500 13.500M20 4l-6 16-3.500-6.500L4 10z', tone: 'done' },
+].map(({ d, name, ...t }) => ({ ...t, name: d ? <><Icon d={d} />{name}</> : name }));
 
-// ── Section (phase 60): numbered, one open at a time, plain summary when closed ──
-function NumberedCard({ n, id, title, label, summary, open, onToggle, children }) {
-  return (
-    <div className={`es-sec${open ? ' is-open' : ''}`}>
-      <button type="button" className="es-sechead" aria-expanded={open} aria-label={label || (typeof title === 'string' ? title : id)} onClick={() => onToggle(id)}>
-        <span className="es-secnum" aria-hidden="true">{n}</span>
-        <span className="es-seccopy">
-          <span className="es-sectitle">{title}</span>
-          {!open && summary ? <span className="es-secsum">{summary}</span> : null}
-        </span>
-        <span className="es-secaction">{open ? 'Close' : 'Edit'}</span>
-      </button>
-      {open && <div className="es-secbody">{children}</div>}
-    </div>
-  );
-}
-
-/** Plain one-line summaries for the closed sections. */
-export function sectionSummaries({ draft, store, layoutInfo = [], fonts = {}, defaultLayoutByType = {}, selectedId, dirty }) {
-  const d = draft || {};
-  const layoutKey = d.layout || defaultLayoutByType[d.type] || (layoutInfo[0] && layoutInfo[0].k);
-  const layout = layoutInfo.find((l) => l.k === layoutKey);
-  const font = fonts[d.hFont] || null;
-  return {
-    photo: d.imageUrl ? 'Photo added' : 'No photo yet',
-    layout: layout ? `${layout.n} · ${layout.d}` : 'Default layout',
-    colours: d.color || (store && store.primaryColor) || 'Your store colour',
-    fonts: font ? font.n : 'Default font',
-    words: d.subject ? `Subject: “${d.subject}”` : 'Add a subject and a message',
-    send: !selectedId ? 'Save the template first' : dirty ? 'Save your changes first' : 'Send a test, or send to your customers',
-  };
-}
+const people = (n) => `${n} ${n === 1 ? 'customer' : 'customers'}`;
 
 // ── Main screen ───────────────────────────────────────────────────────────────
 export default function EmailTemplatesScreen() {
@@ -89,7 +56,6 @@ export default function EmailTemplatesScreen() {
   const [festivalError, setFestivalError] = useState('');
   const festivalWords = useRef({}); // what the seller wrote, per kind
 
-  const photoCardRef        = useRef(null);
   const templateAutoSelected = useRef(false);
 
   // Store brand data
@@ -154,12 +120,15 @@ export default function EmailTemplatesScreen() {
   // Preview controls
   const [deviceView, setDeviceView] = useState('desktop'); // 'desktop' | 'mobile'
   const [viewMode, setViewMode]     = useState('fit');      // 'fit' | 'actual'
-  const [openCard, setOpenCard]     = useState('words');    // the section open ('' = none)
+  const [tab, setTab] = useState(templateParam || festivalParam ? (focusParam === 'photo' ? 'photo' : 'words') : 'templates');
   const [highlight, setHighlight]   = useState(null);       // { key, n } — outlined in the preview (phase 70)
   const hlN = useRef(0);
   const markChanged = (key) => { hlN.current += 1; setHighlight({ key, n: hlN.current }); };
 
   // ── Effects ──────────────────────────────────────────────────────────────────
+
+  // A small window has no room for the computer's email
+  useEffect(() => { if (window.innerWidth < 1100) setDeviceView('mobile'); }, []);
 
   // Load Google Fonts once
   useEffect(() => {
@@ -228,15 +197,8 @@ export default function EmailTemplatesScreen() {
     if (match) {
       templateAutoSelected.current = true;
       _doSelectTemplate(match);
-      if (focusParam === 'photo') {
-        setTimeout(() => {
-          const el = photoCardRef.current;
-          if (!el) return;
-          el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }, 80);
-      }
     }
-  }, [templates, templateParam, focusParam]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [templates, templateParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Broadcast count
   useEffect(() => {
@@ -357,7 +319,7 @@ export default function EmailTemplatesScreen() {
   }
 
   function selectTemplate(t) { tryNavigate(() => _doSelectTemplate(t)); }
-  function startNew()         { tryNavigate(_doStartNew); }
+  function startNew()         { tryNavigate(() => { _doStartNew(); setTab('words'); }); }
 
   async function saveTemplate() {
     if (saving || uploading) return;
@@ -442,7 +404,7 @@ export default function EmailTemplatesScreen() {
         offerText: data.offerText != null ? (data.offerText || '') : d.offerText,
       }));
       setSaveOk(false);
-      if (data.fallback) setGenNotice('AI unavailable — starter draft filled in.');
+      if (data.fallback) setGenNotice('The AI did not answer, so this is a starter text.');
     } catch (e) {
       setGenError(e.message || 'Generate failed. Please try again.');
     } finally {
@@ -510,508 +472,215 @@ export default function EmailTemplatesScreen() {
     setDraftField('cardBg', null);
   }
 
-  const showEditor     = isNew || !!selectedId;
-  const sendDisabled   = dirty || uploading;
-  const sendDisabledHint = sendDisabled ? 'Save your changes first' : '';
-  const noPhoto        = showEditor && !draft.imageUrl;
+  function openTab(id) {
+    setTab(id);
+    if (SECTION_HL[id]) markChanged(SECTION_HL[id]);
+  }
 
-  // ── Header JSX ────────────────────────────────────────────────────────────────
+  function discard() {
+    setDraft(savedDraft); setSaveError(null); setSaveOk(false); setFestivalKind(''); festivalWords.current = {};
+  }
 
-  const headerJSX = (
-    <div style={{
-      background: '#fff', borderBottom: '1px solid var(--line, #e5e5ea)',
-      padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 0, flexShrink: 0,
-    }}>
-      {festivalParam && (
-        <a href={`/admin/dashboard?festival=${encodeURIComponent(festivalParam)}&channel=email${shopParam ? `&shop=${encodeURIComponent(shopParam)}` : ''}`}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: '#616161', textDecoration: 'none', marginBottom: 8 }}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <polyline points="15 18 9 12 15 6"/>
-          </svg>
-          Back to {festivalParam}
-        </a>
-      )}
-      {festivalError && <p role="alert" style={{ fontSize: 12, color: '#8E1F0B', margin: '0 0 8px' }}>{festivalError}</p>}
-      {backParam === 'queue' && (
-        <a href="/admin/queue"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 4,
-                   fontSize: 12, fontWeight: 600, color: '#6b7280',
-                   textDecoration: 'none', marginBottom: 8 }}>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-               strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="15 18 9 12 15 6"/>
-          </svg>
-          Back to Queue
-        </a>
-      )}
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap', rowGap: 6 }}>
-        <div style={{ flex: 1, minWidth: 220 }}>
-          <TemplatePicker
-            templates={templates}
-            selectedId={selectedId}
-            isNew={isNew}
-            filter={filter}
-            onFilterChange={setFilter}
-            onSelect={selectTemplate}
-            onNew={startNew}
-            draft={draft}
-            setDraftField={setDraftField}
-            confirmDel={confirmDel}
-            setConfirmDel={setConfirmDel}
-            onDelete={deleteTemplate}
-            deleting={deleting}
-            compact={true}
-          />
-        </div>
+  const showEditor   = isNew || !!selectedId;
+  const waiting      = loading || seeding;
+  const at           = showEditor || waiting ? tab : 'templates';
+  const unsaved      = showEditor && (dirty || isNew);
+  const sendDisabled = dirty || uploading;
+  const problem      = typeof saveError === 'string' ? saveError : saveError && saveError.error;
+
+  // ── The foot: one line, always the next thing to press ────────────────────────
+
+  const saved = saveOk && !dirty ? <span className="es-ok" role="status">✓ Saved</span> : null;
+  let foot = null;
+  if (pendingNav) {
+    foot = (
+      <div className="lo-foot is-stick">
+        <p>Discard your changes?</p>
+        <Button kind="l" onClick={() => setPendingNav(null)}>Keep editing</Button>
+        <Button kind="bad" onClick={executeNav}>Discard</Button>
       </div>
-      {pendingNav && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 12, color: '#92400e', flex: 1 }}>Unsaved changes — discard and continue?</span>
-          <button style={{ ...DS.btnDanger, fontSize: 12, padding: '4px 10px' }} onClick={executeNav}>Discard</button>
-          <button style={{ ...DS.btnSecondary, fontSize: 12, padding: '4px 10px' }} onClick={() => setPendingNav(null)}>Keep editing</button>
-        </div>
-      )}
-      {(loading || seeding) && (
-        <p style={{ fontSize: 12, color: '#9ca3af', margin: '4px 0 0' }}>
-          {seeding ? 'Setting up starter templates…' : 'Loading…'}
-        </p>
-      )}
-      {!loading && !seeding && seedError && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '4px 0 0' }}>
-          <p style={{ fontSize: 12, color: '#dc2626', margin: 0, flex: 1 }}>{seedError}</p>
-          <button style={{ ...DS.btnSecondary, fontSize: 11, padding: '3px 8px' }} onClick={() => runSeed(templates.length)}>Try again</button>
-        </div>
-      )}
-      {!loading && loadError && <p style={{ fontSize: 12, color: '#dc2626', margin: '4px 0 0' }}>{loadError}</p>}
-      {justSeeded && !seedDismissed && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, padding: '5px 10px', margin: '6px 0 0' }}>
-          <p style={{ fontSize: 12, color: '#166534', margin: 0, flex: 1 }}>
-            {seedCount} starter template{seedCount !== 1 ? 's' : ''} ready. Edit them or send as-is.
-          </p>
-          <button style={{ background: 'none', border: 'none', fontSize: 16, cursor: 'pointer', color: '#166534', padding: 0 }} onClick={() => setSeedDismissed(true)} aria-label="Dismiss">×</button>
-        </div>
-      )}
-    </div>
-  );
-
-  // ── Preset chips row (always visible, below header) ───────────────────────────
-
-  const presetChipsJSX = ENGINE_PRESETS && (
-    <div style={{
-      display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center',
-      padding: '8px 12px 4px',
-      background: '#fff',
-    }}>
-      <span style={{ fontSize: 9, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.05em', flexShrink: 0 }}>Quick styles:</span>
-      {Object.keys(ENGINE_PRESETS).map(k => {
-        const p = ENGINE_PRESETS[k];
-        return (
-          <button key={k} type="button" onClick={() => applyPreset(k)} style={{
-            display: 'inline-flex', alignItems: 'center', gap: 5,
-            padding: '4px 10px', fontSize: 11, fontWeight: 700, borderRadius: 999, cursor: 'pointer',
-            background: '#f3f4f6', color: '#374151', border: '1.5px solid var(--line, #e5e5ea)', outline: 'none',
-          }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: p.color, flexShrink: 0 }} />
-            {p.name}
-          </button>
-        );
-      })}
-      <button type="button" onClick={surpriseMe} style={{
-        display: 'inline-flex', alignItems: 'center', gap: 5,
-        padding: '4px 10px', fontSize: 11, fontWeight: 700, borderRadius: 999, cursor: 'pointer',
-        background: 'var(--acc, #303030)', color: '#fff', border: 'none', outline: 'none',
-      }}>
-        Surprise me
-      </button>
-    </div>
-  );
-
-  // ── Panel: 6 numbered cards ───────────────────────────────────────────────────
-
-  const sums = sectionSummaries({ draft, store, layoutInfo: LAYOUT_INFO, fonts: FONTS || {}, defaultLayoutByType: DEFAULT_LAYOUT_BY_TYPE || {}, selectedId, dirty });
-  const toggleCard = (id) => {
-    const opening = openCard !== id;
-    setOpenCard((cur) => (cur === id ? '' : id));
-    if (opening && SECTION_HL[id]) markChanged(SECTION_HL[id]);
-  };
-  const panelJSX = !showEditor ? (
-    <div style={{ textAlign: 'center', padding: '40px 16px', color: '#9ca3af' }}>
-      <p style={{ fontSize: 22, margin: '0 0 10px', lineHeight: 1 }}>✉</p>
-      <p style={{ fontSize: 14, fontWeight: 600, color: '#374151', margin: '0 0 4px' }}>Select a template or create a new one</p>
-      <p style={{ fontSize: 12, margin: 0 }}>The preview updates as you type.</p>
-    </div>
-  ) : (
-    <>
-      {festival && (
-        <div className="es-fest" role="region" aria-label={`${festival.name} email`}>
-          <FestivalMessagePicker
-            festival={festival}
-            kind={festivalKind}
-            onKind={pickFestivalKind}
-            offer={festivalOffer.offer}
-            code={festivalOffer.code}
-            onOffer={changeFestivalOffer}
-          />
-          <p>Save the email, then send it in step 6. To send it later, add it in <a href="/admin/queue">Queue</a>.</p>
-        </div>
-      )}
-      <div className="es-secs" role="region" aria-label="Template sections">
-      {/* Card 1 — Offer photo */}
-      <NumberedCard n="1" id="photo" open={openCard === 'photo'} onToggle={toggleCard} summary={sums.photo} title="Offer photo">
-        <div ref={photoCardRef}>
-          <PhotoCard
-            key={photoCardKey}
-            draft={draft}
-            uploading={uploading}
-            photoError={photoError}
-            onUpload={handlePhotoUpload}
-            onRemove={handlePhotoRemove}
-            onClearError={() => setPhotoError('')}
-            bare
-          />
-        </div>
-      </NumberedCard>
-
-      {/* Card 2 — Layout */}
-      <NumberedCard n="2" id="layout" open={openCard === 'layout'} onToggle={toggleCard} summary={sums.layout} label="Layout" title={
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          Layout
-          {LAYOUT_INFO && LAYOUT_INFO.length > 0 && (
-            <span style={{
-              fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999,
-              background: 'var(--accsoft, #F1F1F1)', color: 'var(--acc, #005BD3)',
-              border: '1px solid var(--acc, #303030)',
-            }}>
-              {LAYOUT_INFO.length} styles
-            </span>
-          )}
-        </span>
-      }>
-        <LayoutCard draft={draft} setDraftField={setDraftField} saveError={saveError} bare />
-      </NumberedCard>
-
-      {/* Card 3 — Colours */}
-      <NumberedCard n="3" id="colours" open={openCard === 'colours'} onToggle={toggleCard} summary={sums.colours} title="Colours">
-        <ColourCard draft={draft} setDraftField={setDraftField} store={store} saveError={saveError} bare />
-      </NumberedCard>
-
-      {/* Card 4 — Fonts */}
-      <NumberedCard n="4" id="fonts" open={openCard === 'fonts'} onToggle={toggleCard} summary={sums.fonts} label="Fonts" title={
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          Fonts
-          {FONT_ORDER && FONT_ORDER.length > 0 && (
-            <span style={{
-              fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999,
-              background: 'var(--accsoft, #F1F1F1)', color: 'var(--acc, #005BD3)',
-              border: '1px solid var(--acc, #303030)',
-            }}>
-              {FONT_ORDER.length} families
-            </span>
-          )}
-        </span>
-      }>
-        <FontCard draft={draft} setDraftField={setDraftField} saveError={saveError} bare />
-      </NumberedCard>
-
-      {/* Card 5 — Words (includes Write with AI) */}
-      <NumberedCard n="5" id="words" open={openCard === 'words'} onToggle={toggleCard} summary={sums.words} title="Words">
-        {isNew && (
-          <div style={{ marginBottom: 14 }}>
-            <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4, display: 'block' }}>Type</label>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {['special_offer', 'festival', 'normal'].map(key => (
-                <button key={key} onClick={() => setDraftField('type', key)} style={{
-                  padding: '5px 12px', fontSize: 12, fontWeight: 700, borderRadius: 8, cursor: 'pointer',
-                  background: draft.type === key ? '#303030' : '#f3f4f6',
-                  color: draft.type === key ? '#fff' : '#374151',
-                  border: draft.type === key ? 'none' : '1px solid #e5e7eb',
-                }}>
-                  {{ special_offer: 'Special offer', festival: 'Festival', normal: 'Normal' }[key]}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Write with AI — moved from Send tab */}
-        <div style={{ background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: 12, padding: '14px 16px', marginBottom: 14 }}>
-          <p style={{ fontSize: 11, fontWeight: 700, color: '#303030', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 10px' }}>Write with AI</p>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 120 }}>
-              <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4, display: 'block' }}>Product (optional)</label>
-              <input
-                style={{ width: '100%', padding: '7px 10px', fontSize: 13, border: '1px solid #d1d5db', borderRadius: 8, outline: 'none', boxSizing: 'border-box', color: '#111827' }}
-                value={productTitle}
-                onChange={e => { setProductTitle(e.target.value); setGenError(''); setGenNotice(''); setGenConfirm(false); }}
-                placeholder="e.g. Banarasi Silk Kurti"
-              />
-            </div>
-            <button
-              style={{ background: '#303030', color: '#fff', border: 'none', borderRadius: 9, padding: '7px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: generating ? 0.7 : 1, flexShrink: 0 }}
-              onClick={handleGenerateClick}
-              disabled={generating}
-            >
-              {generating ? 'Generating…' : 'Generate'}
-            </button>
-          </div>
-          {genConfirm && (
-            <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12, color: '#374151', flex: 1 }}>Replace subject, body, and offer line?</span>
-              <button style={{ ...DS.btnSecondary, padding: '4px 10px', fontSize: 11 }} onClick={runGenerate}>Replace</button>
-              <button style={{ ...DS.btnSecondary, padding: '4px 10px', fontSize: 11 }} onClick={() => setGenConfirm(false)}>Cancel</button>
-            </div>
-          )}
-          {genNotice && <p style={{ fontSize: 11, color: '#92400e', background: '#fef3c7', borderRadius: 6, padding: '5px 8px', margin: '8px 0 0' }}>{genNotice}</p>}
-          {genError  && <p style={{ fontSize: 11, color: '#dc2626', margin: '8px 0 0' }}>{genError}</p>}
-        </div>
-
-        <WordsCard draft={draft} setDraftField={setDraftField} saveError={saveError} bare showName isNew={isNew} />
-      </NumberedCard>
-
-      {/* Card 6 — Send */}
-      <NumberedCard n="6" id="send" open={openCard === 'send'} onToggle={toggleCard} summary={sums.send} title="Send">
-        {selectedId && (
-          <div style={{ marginBottom: 14, background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 12, padding: '14px 16px' }}>
-            <p style={{ fontSize: 11, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 10px' }}>Send test</p>
-            {sendDisabledHint && <p style={{ fontSize: 11, color: '#b45309', background: '#fef3c7', borderRadius: 6, padding: '4px 8px', margin: '0 0 8px' }}>{sendDisabledHint}</p>}
-            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-              <div style={{ flex: 1, minWidth: 120 }}>
-                <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4, display: 'block' }}>Customer email</label>
-                <input
-                  style={{ width: '100%', padding: '7px 10px', fontSize: 13, border: '1px solid #d1d5db', borderRadius: 8, outline: 'none', boxSizing: 'border-box', color: '#111827' }}
-                  type="email"
-                  value={sendRecipient}
-                  onChange={e => { setSendRecipient(e.target.value); setSendResult(null); }}
-                  placeholder="customer@example.com"
-                  disabled={sendDisabled}
-                />
-              </div>
-              <button
-                style={{ ...DS.btnPrimary, opacity: sendDisabled ? 0.5 : 1, flexShrink: 0 }}
-                onClick={sendEmail}
-                disabled={sendDisabled || sending || !sendRecipient.trim()}
-              >
-                {sending ? 'Sending…' : 'Send'}
-              </button>
-            </div>
-            {sendResult?.ok && <p style={{ fontSize: 12, color: '#16a34a', margin: '8px 0 0' }}>Sent! ID: {sendResult.id}{sendResult.tip}</p>}
-            {sendResult && !sendResult.ok && <p style={{ fontSize: 12, color: '#dc2626', margin: '8px 0 0' }}>{sendResult.error}</p>}
-          </div>
-        )}
-
-        {selectedId && (
-          <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 12, padding: '14px 16px' }}>
-            <p style={{ fontSize: 11, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 10px' }}>Send to customers</p>
-            {sendDisabledHint && <p style={{ fontSize: 11, color: '#b45309', background: '#fef3c7', borderRadius: 6, padding: '4px 8px', margin: '0 0 8px' }}>{sendDisabledHint}</p>}
-            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 10 }}>
-              <div style={{ flex: 1, minWidth: 160 }}>
-                <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4, display: 'block' }}>Segment</label>
-                <select
-                  style={{ width: '100%', padding: '7px 10px', fontSize: 13, border: '1px solid #d1d5db', borderRadius: 8, outline: 'none', boxSizing: 'border-box', color: '#111827', cursor: 'pointer' }}
-                  value={broadcastSegment}
-                  disabled={sendDisabled}
-                  onChange={e => { setBroadcastSegment(e.target.value); setBroadcastConfirm(false); setBroadcastResult(null); }}
-                >
-                  {SEGMENTS.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
-                </select>
-              </div>
-            </div>
-            {broadcastCountLoading && <p style={{ fontSize: 12, color: '#9ca3af', margin: '0 0 8px' }}>Counting…</p>}
-            {!broadcastCountLoading && broadcastCount === 0 && <p style={{ fontSize: 12, color: '#9ca3af', margin: '0 0 8px' }}>No customers match this segment.</p>}
-            {!broadcastCountLoading && broadcastCount !== null && broadcastCount > 0 && broadcastCount <= 90 && (
-              <p style={{ fontSize: 12, color: '#374151', margin: '0 0 8px' }}>{broadcastCount} customers will receive this.</p>
-            )}
-            {!broadcastCountLoading && broadcastCount !== null && broadcastCount > 90 && (
-              <p style={{ fontSize: 11, color: '#92400e', background: '#fef3c7', borderRadius: 6, padding: '5px 8px', margin: '0 0 8px' }}>
-                Up to 90 emails can go out at once. {broadcastCount} customers match, so narrow the segment.
-              </p>
-            )}
-            {!broadcastConfirm ? (
-              <button
-                style={{ ...DS.btnPrimary, opacity: sendDisabled ? 0.5 : 1 }}
-                disabled={sendDisabled || broadcasting || broadcastCountLoading || broadcastCount === null || broadcastCount === 0 || broadcastCount > 90}
-                onClick={() => setBroadcastConfirm(true)}
-              >
-                Send to {broadcastCount ?? '…'} customers
-              </button>
-            ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12, color: '#374151' }}>Send to {broadcastCount} customers? This can&apos;t be undone.</span>
-                <button style={DS.btnPrimary} onClick={sendBroadcast} disabled={broadcasting}>{broadcasting ? 'Sending…' : 'Confirm send'}</button>
-                <button style={DS.btnSecondary} onClick={() => setBroadcastConfirm(false)}>Cancel</button>
-              </div>
-            )}
-            {broadcastResult?.ok && (
-              <p style={{ fontSize: 12, color: '#16a34a', margin: '8px 0 0' }}>
-                Sent to {broadcastResult.sent}{broadcastResult.failed > 0 ? `, failed ${broadcastResult.failed}` : ''}.{broadcastResult.tip}
-              </p>
-            )}
-            {broadcastResult && !broadcastResult.ok && (
-              <p style={{ fontSize: 12, color: '#dc2626', margin: '8px 0 0' }}>{broadcastResult.error}</p>
-            )}
-          </div>
-        )}
-
-        {!selectedId && (
-          <p style={{ fontSize: 12, color: '#9ca3af', margin: 0 }}>Save your template first to send a test or broadcast.</p>
-        )}
-      </NumberedCard>
+    );
+  } else if (unsaved || (showEditor && !['templates', 'send'].includes(at))) {
+    foot = (
+      <div className="lo-foot is-stick" role="region" aria-label={unsaved ? 'Unsaved changes' : 'Save'}>
+        {dirty ? <Button kind="l" disabled={saving} onClick={discard}>Discard</Button> : <i />}
+        {problem ? <span className="es-no" role="alert">{problem}</span> : saved}
+        <Button onClick={saveTemplate} disabled={saving || uploading || !unsaved}>{saving ? 'Saving…' : isNew ? 'Create' : 'Save'}</Button>
       </div>
-    </>
-  );
+    );
+  } else if (at === 'send' && broadcastConfirm) {
+    foot = (
+      <div className="lo-foot is-stick">
+        <p>Send to {people(broadcastCount)}? This can&apos;t be undone.</p>
+        <Button kind="l" onClick={() => setBroadcastConfirm(false)}>Cancel</Button>
+        <Button onClick={sendBroadcast} disabled={broadcasting}>Yes, send</Button>
+      </div>
+    );
+  } else if (at === 'send') {
+    foot = (
+      <div className="lo-foot is-stick">
+        <i />{saved}
+        <Button
+          disabled={sendDisabled || broadcasting || broadcastCountLoading || broadcastCount === null || broadcastCount === 0 || broadcastCount > 90}
+          onClick={() => setBroadcastConfirm(true)}
+        >
+          {broadcasting ? 'Sending…' : broadcastCount ? `Send to ${people(broadcastCount)}` : 'Send'}
+        </Button>
+      </div>
+    );
+  }
+
+  // ── The open tab ──────────────────────────────────────────────────────────────
+
+  const card = { draft, setDraftField, saveError };
+  const body = {
+    templates: () => (
+      <TemplatePicker
+        templates={templates} selectedId={selectedId} isNew={isNew} filter={filter} colour={store.primaryColor}
+        onFilterChange={setFilter} onSelect={selectTemplate} onOpen={() => openTab('words')}
+        confirmDel={confirmDel} setConfirmDel={setConfirmDel} onDelete={deleteTemplate} deleting={deleting}
+      />
+    ),
+    words: () => (
+      <Section className="lo-se es-ws">
+        {isNew && !festival ? <Seg label="Kind of template" value={draft.type} list={VALID_TYPES.map((k) => [k, TYPE_LABELS[k]])} onChange={(v) => setDraftField('type', v)} /> : null}
+        {festival ? (
+          <div role="region" aria-label={`${festival.name} email`}>
+            <FestivalMessagePicker
+              festival={festival}
+              kind={festivalKind}
+              onKind={pickFestivalKind}
+              offer={festivalOffer.offer}
+              code={festivalOffer.code}
+              onOffer={changeFestivalOffer}
+            />
+          </div>
+        ) : null}
+        <div className="lo-f">
+          <label htmlFor="es-ai">Write with AI</label>
+          <div className="es-go">
+            <input id="es-ai" className="lo-i" value={productTitle} placeholder="About a product (optional), e.g. Banarasi Silk Kurti"
+              onChange={(e) => { setProductTitle(e.target.value); setGenError(''); setGenNotice(''); setGenConfirm(false); }} />
+            <Button kind="l" onClick={handleGenerateClick} disabled={generating}>{generating ? 'Writing…' : 'Write'}</Button>
+          </div>
+          {genConfirm ? (
+            <div className="es-go es-cf">
+              <b>Replace the subject, message and offer line?</b>
+              <Button kind="l" small onClick={() => setGenConfirm(false)}>Cancel</Button>
+              <Button small onClick={runGenerate}>Replace</Button>
+            </div>
+          ) : null}
+          {genNotice ? <small role="status">{genNotice}</small> : null}
+          {genError ? <small className="lo-er" role="alert">{genError}</small> : null}
+        </div>
+        <WordsCard {...card} />
+      </Section>
+    ),
+    photo: () => (
+      <Section>
+        <PhotoCard
+          key={photoCardKey}
+          draft={draft}
+          uploading={uploading}
+          photoError={photoError}
+          onUpload={handlePhotoUpload}
+          onRemove={handlePhotoRemove}
+          onClearError={() => setPhotoError('')}
+        />
+      </Section>
+    ),
+    layout: () => <LayoutCard {...card} onPreset={applyPreset} onSurprise={surpriseMe} />,
+    colours: () => <ColourCard {...card} store={store} />,
+    fonts: () => <FontCard {...card} />,
+    send: () => (!selectedId || sendDisabled ? <Empty title={selectedId ? 'Save your changes first' : 'Save the template first'} /> : (
+      <>
+        <Section title="Send a test">
+          <form className="es-go" onSubmit={(e) => { e.preventDefault(); sendEmail(); }}>
+            <input className="lo-i" type="email" aria-label="Email address for the test" value={sendRecipient} placeholder="customer@example.com"
+              onChange={(e) => { setSendRecipient(e.target.value); setSendResult(null); }} />
+            <Button type="submit" kind="l" disabled={sending || !sendRecipient.trim()}>{sending ? 'Sending…' : 'Send'}</Button>
+          </form>
+          {sendResult ? <p className={sendResult.ok ? 'es-ok' : 'lo-er'} role={sendResult.ok ? 'status' : 'alert'}>{sendResult.ok ? `Sent.${sendResult.tip}` : sendResult.error}</p> : null}
+        </Section>
+        <Section title="Send to customers">
+          <div className="es-op" role="radiogroup" aria-label="Who gets it">
+            {SEGMENTS.map((s) => (
+              <Option key={s.key} name="email-segment" checked={broadcastSegment === s.key}
+                onChange={() => { setBroadcastSegment(s.key); setBroadcastConfirm(false); setBroadcastResult(null); }}>{s.label}</Option>
+            ))}
+          </div>
+          {!broadcastCountLoading && broadcastCount === 0 ? <p className="lo-q">No customers in this group</p> : null}
+          {!broadcastCountLoading && broadcastCount > 90 ? <p className="lo-er">{`Up to 90 emails can go out at once. This group has ${broadcastCount} customers, so choose a smaller one.`}</p> : null}
+          {broadcastResult?.ok ? <p className="es-ok" role="status">{`Sent to ${broadcastResult.sent}${broadcastResult.failed > 0 ? `, failed ${broadcastResult.failed}` : ''}.${broadcastResult.tip}`}</p> : null}
+          {broadcastResult && !broadcastResult.ok ? <p className="lo-er" role="alert">{broadcastResult.error}</p> : null}
+          {festival ? <p className="lo-q">To send it later, add it in <Link className="lo-a" href={adminHref('/admin/queue')}>Queue</Link>.</p> : null}
+        </Section>
+      </>
+    )),
+  }[at];
 
   // ── Render ────────────────────────────────────────────────────────────────────
 
+  const back = festivalParam
+    ? { label: festivalParam, href: `/admin/dashboard?festival=${encodeURIComponent(festivalParam)}&channel=email` }
+    : backParam === 'queue' ? { label: 'Queue', href: '/admin/queue' } : undefined;
+  const notes = [
+    festivalError ? <Note key="f" bad>{festivalError}</Note> : null,
+    !waiting && loadError ? <Note key="l" bad>{loadError}</Note> : null,
+    !waiting && seedError ? <Note key="s" bad action={<Button kind="l" small onClick={() => runSeed(templates.length)}>Try again</Button>}>{seedError}</Note> : null,
+    problem && !(unsaved && !pendingNav) ? <Note key="e" bad>{problem}</Note> : null,
+    justSeeded && !seedDismissed ? <Note key="n" closeLabel="Dismiss" onClose={() => setSeedDismissed(true)}>{`${seedCount} starter template${seedCount !== 1 ? 's are' : ' is'} ready`}</Note> : null,
+  ].filter(Boolean);
+
   return (
-    <div
-      className="es-root"
-      style={{ fontFamily: DS.fontFamily }}
+    <Page
+      title="Email templates"
+      back={back}
+      beside={showEditor && at !== 'templates' ? <span className="es-nm">{draft.name || 'New template'}</span> : null}
+      right={<Button kind="l" small onClick={startNew}>New template</Button>}
+      note={notes.length ? notes : null}
+      tabs={showEditor || waiting ? TABS : TABS.slice(0, 1)}
+      tab={at}
+      onTab={openTab}
+      side={(
+        <Side>
+          {showEditor ? (
+            <PreviewStage
+              draft={draft}
+              store={store}
+              deviceView={deviceView}
+              onDeviceViewChange={setDeviceView}
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              highlight={highlight}
+            />
+          ) : waiting ? null : <p className="es-pk">The template you pick shows here</p>}
+        </Side>
+      )}
     >
-      <div className="es-title">
-        {showEditor && (dirty || isNew) && (
-          <div className="es-unsaved" role="region" aria-label="Unsaved changes">
-            <span className="es-unsavedtext">{saving ? 'Saving…' : isNew && !dirty ? 'New template — not saved yet' : 'Unsaved changes'}</span>
-            {saveError ? <span className="es-unsavederr" role="alert">{typeof saveError === 'string' ? saveError : saveError.error}</span> : null}
-            <span style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="es-discard" disabled={saving} onClick={() => {
-                if (savedDraft) { setDraft(savedDraft); setSaveError(null); setSaveOk(false); setFestivalKind(''); festivalWords.current = {}; }
-                else _doStartNew();
-              }}>Discard</button>
-              <button type="button" className="es-save" onClick={saveTemplate} disabled={saving || uploading}>{saving ? 'Saving…' : isNew ? 'Create' : 'Save'}</button>
-            </span>
-          </div>
-        )}
-        <div className="es-titlerow">
-        <h1 style={{ fontSize: 20, fontWeight: 650, color: '#303030', margin: 0 }}>Email templates</h1>
-          {templates.length > 0 && <span className="es-badge">{templates.length} template{templates.length === 1 ? '' : 's'}</span>}
-          {saveOk && !dirty && <span className="es-ok" role="status">✓ Saved</span>}
-        </div>
-        {!(showEditor && (dirty || isNew)) && saveError ? <p className="es-err" role="alert">{typeof saveError === 'string' ? saveError : saveError.error}</p> : null}
-        <p style={{ fontSize: 13, color: '#616161', margin: '4px 0 0' }}>
-          The emails the app sends, and ones you send yourself. Pick a template to change its words, photo, colours and layout.
-        </p>
-      </div>
-      {/* head area */}
-      <div className="es-head">
-        {headerJSX}
-        {presetChipsJSX}
-      </div>
-
-      {/* stage area — sticky preview */}
-      <div className="es-stage">
-        <PreviewStage
-          draft={showEditor ? draft : null}
-          store={store}
-          deviceView={deviceView}
-          onDeviceViewChange={setDeviceView}
-          viewMode={viewMode}
-          onViewModeChange={setViewMode}
-          noPhoto={noPhoto}
-          highlight={highlight}
-        />
-      </div>
-
-      {/* panel area — stacked numbered cards */}
-      <div className="es-panel">
-        {panelJSX}
-      </div>
-
-      {/* Scoped CSS — tokens on wrapper only, not :root */}
-      <style dangerouslySetInnerHTML={{ __html: `
-        .es-root {
-          --bg: #f3f3f6;
-          --card: #fff;
-          --line: #e5e5ea;
-          --ink: #16161a;
-          --mut: #6a6a76;
-          --acc: #303030;
-          --accsoft: #F1F1F1;
-          --field: #fff;
-          --stage: #e8e8ee;
-          display: grid;
-          grid-template-columns: minmax(0,430px) minmax(0,1fr);
-          grid-template-areas: "title title" "head stage" "panel stage";
-          grid-template-rows: auto auto 1fr;
-          gap: 16px 22px;
-          align-items: start;
-          padding: 16px;
-          background: var(--bg);
-          box-sizing: border-box;
-          min-height: 520px;
-        }
-        .es-title { grid-area: title; }
-        .es-head {
-          grid-area: head;
-          background: var(--card);
-          border: 1px solid var(--line);
-          border-radius: 12px;
-          overflow: hidden;
-        }
-        .es-panel {
-          grid-area: panel;
-          display: flex;
-          flex-direction: column;
-          gap: 14px;
-          padding-bottom: 24px;
-        }
-        .es-stage {
-          grid-area: stage;
-          position: sticky;
-          top: ${STICKY_TOP}px;
-          background: var(--stage);
-          border: 1px solid var(--line);
-          border-radius: 16px;
-          padding: 14px;
-          max-height: calc(100vh - 24px);
-          overflow: hidden;
-          align-self: start;
-          display: flex;
-          flex-direction: column;
-        }
-        @media (max-width: 980px) {
-          .es-root {
-            grid-template-columns: minmax(0,1fr);
-            grid-template-areas: "title" "head" "stage" "panel";
-          }
-          .es-stage {
-            position: static;
-            max-height: 70vh;
-          }
-        }
-        .etpl-words-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
-        .es-root { background: #F1F1F1; }
-        .es-titlerow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-        .es-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 8px; background: #E3E3E3; color: #303030; font-size: 12px; font-weight: 550; }
-        .es-ok { font-size: 13px; color: #0C5132; }
-        .es-err { font-size: 13px; color: #8E1F0B; background: #FEE9E8; border-radius: 8px; padding: 8px 12px; margin: 10px 0 0; }
-        .es-unsaved { position: sticky; top: 8px; z-index: 20; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px 10px 16px; margin-bottom: 12px; border-radius: 12px; background: #1A1A1A; color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.18); }
-        .es-unsavedtext { font-size: 13px; font-weight: 600; flex: 1; }
-        .es-unsavederr { font-size: 13px; color: #FEC1B5; flex-basis: 100%; order: 3; }
-        .es-discard { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #4A4A4A; background: transparent; color: #fff; font-size: 13px; font-weight: 550; cursor: pointer; font-family: inherit; }
-        .es-save { height: 32px; padding: 0 16px; border-radius: 8px; border: 0; background: #fff; color: #1A1A1A; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; }
-        .es-unsaved button:focus-visible { outline: 2px solid #8CC4FF; outline-offset: 2px; }
-        .es-head { border: 0; box-shadow: 0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04); }
-        .es-secs { background: #fff; border-radius: 12px; box-shadow: 0 1px 0 0 rgba(26,26,26,.07), inset 0 -1px 0 0 rgba(0,0,0,.08), inset 1px 0 0 0 rgba(0,0,0,.04), inset -1px 0 0 0 rgba(0,0,0,.04); }
-        .es-fest { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 0 0 rgba(26,26,26,.07), inset 0 0 0 1px rgba(0,0,0,.05); }
-        .es-fest .fmk { margin-bottom: 10px; }
-        .es-fest p { font-size: 12px; line-height: 16px; color: #616161; margin: 0; }
-        .es-fest .fmk-offer p { grid-column: 1/-1; }
-        .es-fest a { color: #005BD3; }
-        .es-sec { border-top: 1px solid #EBEBEB; }
-        .es-sec:first-child { border-top: 0; }
-        .es-sechead { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; background: transparent; text-align: left; cursor: pointer; font-family: inherit; border-radius: 12px; }
-        .es-sechead:hover { background: #FAFAFA; }
-        .es-sechead:focus-visible { outline: 2px solid #005BD3; outline-offset: -2px; }
-        .es-secnum { width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid #B5B5B5; color: #616161; font-size: 12px; font-weight: 650; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-        .es-sec.is-open .es-secnum { border-color: #303030; background: #303030; color: #fff; }
-        .es-seccopy { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-        .es-sectitle { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; font-weight: 650; color: #303030; }
-        .es-secsum { font-size: 13px; line-height: 20px; color: #616161; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .es-secaction { font-size: 13px; font-weight: 550; color: #303030; flex-shrink: 0; height: 30px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 8px; box-shadow: 0 1px 0 #E3E3E3, inset 0 -1px 0 #B5B5B5, 0 0 0 1px #E3E3E3; background: #fff; }
-        .es-sec.is-open .es-secaction { box-shadow: none; background: transparent; color: #616161; }
-        .es-secbody { padding: 0 16px 18px 52px; }
-        @media (max-width: 640px) { .es-secbody { padding: 0 12px 16px; } .es-sechead { padding: 12px; } }
-      ` }} />
-    </div>
+      <InlineStyle css={CSS} />
+      {waiting ? <Loading label={seeding ? 'Setting up starter templates' : 'Loading your templates'} /> : body()}
+      {foot}
+    </Page>
   );
 }
+
+const CSS = `
+.es-nm{flex:0 1 auto;min-width:0;font-size:15px;color:#57534E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.es-pk{margin:auto;color:rgba(255,255,255,.72)}
+.es-ok{color:#15703A;font-weight:500}.lo-se>.es-ok,.lo-se>.lo-er,.lo-se>.lo-q{margin-top:14px}.lo-foot>.es-ok,.lo-foot>.es-no{margin:0 8px 0 auto}.es-no{color:#B42318;text-align:right}
+.es-tl{padding:16px 0 12px}.es-tl>.lo-seg{margin:0 12px 12px}.es-tl .lo-rw{display:grid;grid-template-columns:32px minmax(0,1fr) 92px 34px;padding-right:8px}.es-su{display:none;min-width:0;color:#57534E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.es-tl .lo-xx{position:relative;z-index:1}.es-st1{grid-column:3/5;justify-self:end;margin-right:8px}
+.es-de{display:flex;align-items:center;gap:8px;min-height:50px;padding:0 9px 0 16px}.es-de b{flex:1;font-weight:550;color:#0B0B12}
+.es-ws{display:grid;gap:18px}.es-ws>.lo-seg{justify-self:start}.es-go{display:flex;align-items:center;gap:8px}.es-go>.lo-i{flex:1;min-width:0}.es-cf{padding-top:4px}.es-cf b{flex:1;font-weight:550}
+.es-wo{grid-template-columns:repeat(2,minmax(0,1fr))}.es-wo [data-field=body]{grid-column:1/-1}.es-wo textarea{min-height:120px;max-height:320px;field-sizing:content}.es-lb{display:flex;justify-content:space-between}.es-lb i{font-style:normal;font-weight:400;color:#6B6560;font-variant-numeric:tabular-nums}
+.es-ph{display:grid;gap:14px}.es-dr{display:grid;justify-items:center;align-content:center;gap:4px;min-height:240px;padding:24px;border-radius:14px;border:1.5px dashed #C9C6C1!important;text-align:center!important;transition:border-color .16s}.es-dr:hover,.es-dr.on{border-color:var(--ac)!important}.es-dr .lo-ic{width:30px;height:30px;margin-bottom:8px;color:#78716C}.es-dr b{font-weight:600;color:#0B0B12}.es-dr small{font-size:13px;line-height:18px;color:#6B6560}
+.es-im{position:relative;border-radius:14px;overflow:hidden;background:repeating-conic-gradient(#EFEDE9 0 25%,#fff 0 50%) 0 0/16px 16px}.es-im img{display:block;width:100%;height:320px;object-fit:contain}.es-im span{position:absolute;inset:0;display:grid;place-items:center;background:rgba(255,255,255,.8);font-weight:600;color:#0B0B12}.es-pa{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.es-pa .lo-co{margin-left:8px}
+.es-ps{display:flex;flex-wrap:wrap;gap:8px}.es-ps i{width:10px;height:10px;border-radius:50%}
+.es-ly{--card:#fff;display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px}.es-ly .lo-rd{flex-direction:column;align-items:stretch;gap:10px;padding:12px}.es-ly svg{width:72px;height:54px;margin:0 auto;color:#A8A29E}.es-ly .lo-rd:has(input:checked) svg{color:#44403C}.es-ln{display:flex;align-items:center;gap:8px;font-size:13.5px;white-space:nowrap}.es-ln input{margin:0!important}
+.es-sws{display:grid;gap:14px}.es-sws>div{display:flex;flex-wrap:wrap;gap:8px}.es-au{display:inline-flex;align-items:center;gap:10px;justify-self:start;font-weight:500;color:#0B0B12}.es-au::before{content:"";width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #B9B5AF}.es-au.on::before{box-shadow:inset 0 0 0 5.5px var(--ac)}.es-au i{width:18px;height:18px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(28,25,23,.14)}
+.es-sw{position:relative;display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:9px;background:var(--sw);box-shadow:inset 0 0 0 1px rgba(28,25,23,.14);cursor:pointer}.es-sw.on::after{content:"";width:13px;height:7px;margin-top:-4px;border:solid #fff;border-width:0 0 2px 2px;transform:rotate(-45deg)}.es-sw.on.is-li::after{border-color:#0B0B12}
+.es-cu{background:var(--sw,conic-gradient(#ef4444,#f59e0b,#84cc16,#06b6d4,#3b82f6,#d946ef,#ef4444))}.es-cu input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.es-cu:focus-within{outline:2px solid var(--ac);outline-offset:2px}
+.es-fo{position:relative}.es-fo>button{background:#fff var(--dn) right 14px center/14px no-repeat;border:1px solid #D6D3CE!important;padding:0 36px 0 14px!important}.es-fo [role=listbox]{position:absolute;z-index:20;top:100%;left:0;right:0;max-height:300px;margin-top:6px;padding:6px;overflow-y:auto;border-radius:14px;background:#fff;box-shadow:0 0 0 1px rgba(28,25,23,.1),0 24px 40px -16px rgba(28,25,23,.3)}.es-fo [role=option]{display:flex;align-items:center;justify-content:space-between;min-height:36px;padding:0 10px;border-radius:9px;font-size:15px;font-weight:400;cursor:pointer}.es-fo [role=option]:hover,.es-fo [role=option]:focus-visible{background:#F4F3F0;outline:0}.es-fo [aria-selected=true]::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--ac)}
+.es-op{display:grid;gap:14px}.es-ws .fmk-offer{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:12px 16px}
+@media (min-width:1620px){.es-tl .lo-rw{grid-template-columns:32px minmax(0,1fr) minmax(0,1.6fr) 104px 34px}.es-su{display:block}.es-st1{grid-column:4/6}.es-nm{font-size:16px}.es-ly{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.es-ly svg{width:88px;height:66px}.es-im img{height:420px}.es-wo textarea{min-height:170px}}
+@media (max-width:759px){.es-nm{display:none}.es-ws .fmk-card small{display:none}.es-wo{grid-template-columns:minmax(0,1fr)}.es-tl .lo-rw{grid-template-columns:32px minmax(0,1fr) auto 34px;padding-right:0}.es-tl>.lo-seg{margin:4px 8px 8px}.es-tl .lo-seg button{padding:0 10px;font-size:13px}.es-ly{grid-template-columns:repeat(2,minmax(0,1fr))}.es-sw{width:34px;height:34px}.es-cf{flex-wrap:wrap}.es-cf b{flex:1 1 100%}.es-im img{height:240px}.lo-foot p{min-width:0}}
+`;

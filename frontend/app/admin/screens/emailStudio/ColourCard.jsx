@@ -1,180 +1,74 @@
 'use client';
-
+import { Section, Switch } from '../../look';
 import { PALETTE, COLORS, brandShades } from './palette';
 import _eng from '../../lib/emailEngine';
 
 const { bgDefaults, DEFAULT_LAYOUT_BY_TYPE } = _eng || {};
 
-const CARD_STYLE = { background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: '16px 20px', marginBottom: 12 };
-const LABEL_STYLE = { fontSize: 12, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 14px' };
-const SUB_LABEL_STYLE = { fontSize: 11, fontWeight: 700, color: '#6b7280', margin: '12px 0 6px', textTransform: 'uppercase', letterSpacing: '0.05em' };
+const isLight = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return r * 0.299 + g * 0.587 + b * 0.114 > 160;
+};
 
-function Swatch({ color, name, active, onClick }) {
+const Swatch = ({ colour, name, on, onClick }) => (
+  <button type="button" className={`es-sw${on ? ' on' : ''}${isLight(colour) ? ' is-li' : ''}`} style={{ '--sw': colour }}
+    aria-pressed={on} aria-label={name || colour} title={name || colour} onClick={onClick} />
+);
+
+/** The colour the app picks itself: the store's, or the one that goes with the layout. */
+const Own = ({ on, colour, onClick, children }) => (
+  <button type="button" className={`es-au${on ? ' on' : ''}`} aria-pressed={on} onClick={onClick}><i style={{ background: colour }} />{children}</button>
+);
+
+const errorOf = (saveError, field) => (saveError && typeof saveError === 'object' && saveError.field === field ? saveError.error : null);
+
+function Ground({ title, field, own, shades, draft, setDraftField, saveError }) {
+  const error = errorOf(saveError, field);
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      title={name || color}
-      onClick={onClick}
-      style={{
-        width: 28, height: 28,
-        borderRadius: 6,
-        border: active ? '2.5px solid #4f46e5' : '1.5px solid rgba(0,0,0,.12)',
-        background: color,
-        cursor: 'pointer',
-        outline: 'none',
-        flexShrink: 0,
-        boxShadow: active ? '0 0 0 2px #fff, 0 0 0 4px #4f46e5' : 'none',
-        transition: 'box-shadow .1s',
-      }}
-    />
-  );
-}
-
-function PaletteGrid({ label, value, onPick, allowAuto, autoLabel }) {
-  return (
-    <div style={{ marginBottom: 10 }}>
-      <p style={SUB_LABEL_STYLE}>{label}</p>
-
-      {allowAuto && (
-        <div style={{ marginBottom: 6 }}>
-          <button
-            type="button"
-            aria-pressed={value === null}
-            onClick={() => onPick(null)}
-            style={{
-              padding: '4px 10px', fontSize: 11, fontWeight: 700, borderRadius: 20, cursor: 'pointer',
-              background: value === null ? '#4f46e5' : '#f3f4f6',
-              color: value === null ? '#fff' : '#374151',
-              border: value === null ? 'none' : '1.5px solid #e5e7eb',
-              outline: 'none',
-            }}
-          >
-            {autoLabel || 'Auto'}
-          </button>
+    <Section title={title}>
+      <div className="es-sws">
+        <Own on={!draft[field]} colour={own} onClick={() => setDraftField(field, null)}>Same as the layout</Own>
+        <div>
+          {shades.map(({ name, value }) => <Swatch key={name} colour={value} name={name} on={draft[field] === value} onClick={() => setDraftField(field, value)} />)}
+          {PALETTE.flatMap((g) => g.c).map(([name, hex]) => <Swatch key={hex} colour={hex} name={name} on={draft[field] === hex} onClick={() => setDraftField(field, hex)} />)}
         </div>
-      )}
-
-      <div style={{ border: '1.5px solid #e5e7eb', borderRadius: 10, padding: '10px 12px' }}>
-        {PALETTE.map(group => (
-          <div key={group.g} style={{ marginBottom: 8 }}>
-            <p style={{ fontSize: 10, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 4px' }}>{group.g}</p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-              {group.c.map(([name, hex]) => (
-                <Swatch key={hex} color={hex} name={name} active={value === hex} onClick={() => onPick(hex)} />
-              ))}
-            </div>
-          </div>
-        ))}
       </div>
-    </div>
+      {error ? <p className="lo-er" role="alert">{error}</p> : null}
+    </Section>
   );
 }
 
-export default function ColourCard({ draft, setDraftField, store, saveError, bare }) {
-  const effectiveColor = draft.color || (store && store.primaryColor) || '#4f46e5';
-  const shades = brandShades(effectiveColor);
-
-  const effectiveLayout = draft.layout || (DEFAULT_LAYOUT_BY_TYPE && DEFAULT_LAYOUT_BY_TYPE[draft.type]) || 'letter';
-  const defaults = bgDefaults ? bgDefaults(effectiveLayout, effectiveColor) : { page: '#f2f2f4', card: '#ffffff' };
-
-  const colorErr  = saveError && typeof saveError === 'object' && saveError.field === 'color'  ? saveError.error : null;
-  const pageBgErr = saveError && typeof saveError === 'object' && saveError.field === 'pageBg' ? saveError.error : null;
-  const cardBgErr = saveError && typeof saveError === 'object' && saveError.field === 'cardBg' ? saveError.error : null;
-
-  const inner = (
+export default function ColourCard({ draft, setDraftField, store, saveError }) {
+  const storeColour = (store && store.primaryColor) || '#4f46e5';
+  const colour = draft.color || storeColour;
+  const shades = brandShades(colour);
+  const layout = draft.layout || (DEFAULT_LAYOUT_BY_TYPE && DEFAULT_LAYOUT_BY_TYPE[draft.type]) || 'letter';
+  const defaults = bgDefaults ? bgDefaults(layout, colour) : { page: '#f2f2f4', card: '#ffffff' };
+  const error = errorOf(saveError, 'color');
+  const ground = { shades, draft, setDraftField, saveError };
+  return (
     <>
-      {!bare && <p style={LABEL_STYLE}>Colour</p>}
-
-      {/* Brand colour */}
-      <p style={SUB_LABEL_STYLE}>Brand colour</p>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
-        {COLORS.map(hex => (
-          <Swatch key={hex} color={hex} active={effectiveColor === hex} onClick={() => setDraftField('color', hex)} name={hex} />
-        ))}
-        <label title="Custom colour" style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
-          <input
-            type="color"
-            value={effectiveColor}
-            onChange={e => setDraftField('color', e.target.value)}
-            style={{ width: 28, height: 28, padding: 0, border: '1.5px solid rgba(0,0,0,.12)', borderRadius: 6, cursor: 'pointer', outline: 'none', background: 'none' }}
-          />
-        </label>
-        {draft.color && (
-          <button
-            type="button"
-            onClick={() => setDraftField('color', null)}
-            style={{ padding: '4px 10px', fontSize: 11, fontWeight: 700, borderRadius: 20, cursor: 'pointer', background: '#f3f4f6', color: '#374151', border: '1.5px solid #e5e7eb', outline: 'none' }}
-          >
-            Auto
-          </button>
-        )}
-      </div>
-      {!draft.color && (
-        <p style={{ fontSize: 11, color: '#9ca3af', margin: '0 0 6px' }}>Using store brand colour ({effectiveColor})</p>
-      )}
-      {colorErr && <p style={{ fontSize: 11, color: '#dc2626', margin: '0 0 6px' }}>{colorErr}</p>}
-
-      {/* Brand shades (tints of effective colour) */}
-      {shades.length > 0 && (
-        <>
-          <p style={SUB_LABEL_STYLE}>Shades of brand colour</p>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-            {shades.map(({ name, value }) => (
-              <Swatch key={value} color={value} name={name}
-                active={draft.pageBg === value || draft.cardBg === value}
-                onClick={() => {}} />
-            ))}
+      <Section title="Main colour">
+        <div className="es-sws">
+          <Own on={!draft.color} colour={storeColour} onClick={() => setDraftField('color', null)}>Your store&apos;s colour</Own>
+          <div>
+            {COLORS.map((hex) => <Swatch key={hex} colour={hex} on={draft.color === hex} onClick={() => setDraftField('color', hex)} />)}
+            <label className={`es-sw es-cu${draft.color && !COLORS.includes(draft.color) ? ` on${isLight(draft.color) ? ' is-li' : ''}` : ''}`} title="Another colour"
+              style={{ '--sw': draft.color && !COLORS.includes(draft.color) ? draft.color : undefined }}>
+              <input type="color" aria-label="Another colour" value={colour} onChange={(e) => setDraftField('color', e.target.value)} />
+            </label>
           </div>
-        </>
-      )}
-
-      {/* Page background */}
-      <PaletteGrid
-        label={`Page background (auto: ${defaults.page})`}
-        value={draft.pageBg}
-        onPick={v => setDraftField('pageBg', v)}
-        allowAuto
-        autoLabel="Auto"
-      />
-      {pageBgErr && <p style={{ fontSize: 11, color: '#dc2626', margin: '-4px 0 6px' }}>{pageBgErr}</p>}
-
-      {/* Card background */}
-      <PaletteGrid
-        label={`Card background (auto: ${defaults.card})`}
-        value={draft.cardBg}
-        onPick={v => setDraftField('cardBg', v)}
-        allowAuto
-        autoLabel="Auto"
-      />
-      {cardBgErr && <p style={{ fontSize: 11, color: '#dc2626', margin: '-4px 0 6px' }}>{cardBgErr}</p>}
-
-      {/* Show logo toggle */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={!!draft.showLogo}
-          onClick={() => setDraftField('showLogo', !draft.showLogo)}
-          style={{
-            width: 36, height: 20, borderRadius: 999, border: 'none', cursor: 'pointer', outline: 'none', flexShrink: 0,
-            background: draft.showLogo ? '#29845A' : '#d1d5db',
-            position: 'relative', transition: 'background .15s',
-          }}
-        >
-          <span style={{
-            position: 'absolute', top: 2, left: draft.showLogo ? 18 : 2,
-            width: 16, height: 16, borderRadius: '50%', background: '#fff',
-            transition: 'left .15s',
-          }} />
-        </button>
-        <span style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>Show store logo</span>
-        {draft.showLogo && store && !store.logoUrl && (
-          <span style={{ fontSize: 11, color: '#b45309' }}>No logo set in store settings</span>
-        )}
-      </div>
+        </div>
+        {error ? <p className="lo-er" role="alert">{error}</p> : null}
+      </Section>
+      <Ground title="Page background" field="pageBg" own={defaults.page} {...ground} />
+      <Ground title="Email background" field="cardBg" own={defaults.card} {...ground} />
+      <Section>
+        <div className="lo-on">
+          <Switch on={!!draft.showLogo} label="Show your logo" onChange={(on) => setDraftField('showLogo', on)} />Show your logo
+          {draft.showLogo && store && !store.logoUrl ? <span className="lo-ch is-wait">No logo in your store settings</span> : null}
+        </div>
+      </Section>
     </>
   );
-
-  return bare ? inner : <div style={CARD_STYLE}>{inner}</div>;
 }

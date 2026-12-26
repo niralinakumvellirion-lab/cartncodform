@@ -48,8 +48,10 @@ describe('Partial COD screen', () => {
     const sw = await screen.findByRole('switch');
     expect(screen.queryByLabelText('Advance (₹)')).not.toBeInTheDocument();
     expect(screen.queryByText('Pay ₹99 now')).not.toBeInTheDocument();
-    fireEvent.click(sw);
-    expect(screen.getByLabelText('Advance (₹)')).toBeInTheDocument();
+    apiSend.mockResolvedValue(reply({}, { enabled: true }));
+    fireEvent.click(sw); // saved at once
+    expect(await screen.findByLabelText('Advance (₹)')).toBeInTheDocument();
+    expect(apiSend.mock.calls[0][2]).toMatchObject({ enabled: true });
     expect(screen.getByText('Pay ₹99 now')).toBeInTheDocument();
     expect(screen.queryByText(/Razorpay/)).not.toBeInTheDocument();
   });
@@ -108,16 +110,15 @@ describe('Partial COD screen', () => {
   });
 });
 
-describe('COD page row', () => {
-  it('shows Partial COD on/off and opens its page', async () => {
+describe('COD page tab', () => {
+  it('says On, and opens with what is saved', async () => {
     apiGet.mockImplementation(async (url) => (url.startsWith('/api/partial-cod/')
       ? reply({}, { enabled: true, mustAbove: 2000 })
       : { settings: { enabled: false, discountType: 'percent', value: 5 }, allowed: true }));
     render(<CodHome shop={SHOP} />);
-    const row = screen.getByRole('button', { name: 'Partial COD' });
-    await waitFor(() => expect(row).toHaveTextContent(/On · .*99.* paid at checkout · a must above .*2,000/));
-    fireEvent.click(row);
-    expect(await screen.findByLabelText('Advance (₹)')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Partial COD' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Partial COD (On)' }));
+    expect(await screen.findByLabelText('Advance (₹)')).toHaveValue(99);
+    expect(screen.getByLabelText(/Must pay advance above/)).toHaveValue(2000);
+    expect(screen.getByRole('switch', { name: 'Ask for a small advance on COD orders' })).toBeChecked();
   });
 });

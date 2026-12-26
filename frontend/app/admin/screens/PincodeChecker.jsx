@@ -307,11 +307,11 @@ export default function PincodeCheckerScreen({ shop }) {
     setOpen(null);
     setError('');
   }
-  async function save() {
+  async function save(next = settings) {
     setSaving(true);
     setError('');
     try {
-      const d = await apiSend(`${base}/config`, 'PUT', { settings: forServer(settings) });
+      const d = await apiSend(`${base}/config`, 'PUT', { settings: forServer(next) });
       setJustOn(!!d.settings.enabled && (justOn || !saved.enabled));
       setSettings(d.settings);
       setSaved(clone(d.settings));
@@ -397,7 +397,7 @@ export default function PincodeCheckerScreen({ shop }) {
     <Page
       title={NAME}
       beside={!dirty && justSaved ? <span className="lo-ch is-ok" role="status">Saved</span> : null}
-      right={<OnStore name={NAME} on={on} onChange={(enabled) => change({ enabled })} />}
+      right={<OnStore name={NAME} on={on} disabled={saving} onChange={(enabled) => save({ ...settings, enabled })} />}
       note={on && justOn && blockUrl ? <AddToPage href={blockUrl} what="the pincode checker" where="Put it above Add to cart" quiet={dirty} /> : null}
       side={wide ? (
         <Side auto><LivePreview shop={shop} settings={settings} store={store} product={product} price={money((product && product.price) || 999)} /></Side>
@@ -426,7 +426,7 @@ export default function PincodeCheckerScreen({ shop }) {
           {blockUrl && !justOn ? <Section><Line name="On your product page"><Button kind="l" small href={blockUrl} external>Add to product page</Button></Line></Section> : null}
         </>
       ) : <Empty title="Pincode checker is off">Shoppers type their pincode on the product page and see the delivery date, and whether they can pay cash on delivery.</Empty>}
-      <SaveFoot dirty={dirty} saving={saving} error={error} onSave={save} onDiscard={discard} />
+      <SaveFoot dirty={dirty} saving={saving} error={error} onSave={() => save()} onDiscard={discard} />
     </Page>
   );
 }

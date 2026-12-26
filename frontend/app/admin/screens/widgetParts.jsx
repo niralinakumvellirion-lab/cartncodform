@@ -38,19 +38,19 @@ export function useBigScreen() {
   return big;
 }
 
-/** The page's own on/off switch, at the end of the title line. */
+/** The page's own on/off switch, at the end of the title line. It saves at once, on every page. */
 export const OnStore = ({ name, on, onChange, disabled, children = 'Show on store' }) => (
   <span className="lo-on">{children}<Switch on={on} label={`Turn on ${name}`} disabled={disabled} onChange={onChange} /></span>
 );
 
 /** Discard on the left, Save on the right, under the settings while something is not saved yet. */
 export function SaveFoot({ dirty, saving, error, onSave, onDiscard }) {
-  if (!dirty) return null;
+  if (!dirty) return error ? <div className="lo-foot is-stick wg-foot"><p className="lo-er" role="alert">{error}</p></div> : null; // the switch could not be saved
   return (
     <div className="lo-foot is-stick wg-foot" role="region" aria-label="Unsaved changes">
       {error ? <p className="lo-er" role="alert">{error}</p> : null}
       <Button kind="l" onClick={onDiscard} disabled={saving}>Discard</Button>
-      <Button onClick={onSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+      <Button onClick={() => onSave()} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
     </div>
   );
 }

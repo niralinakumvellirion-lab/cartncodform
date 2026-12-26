@@ -168,12 +168,12 @@ export default function Reviews({ shop }) {
     const has = draft.photos.allowedTypes.includes(type);
     patchPhotos({ allowedTypes: has ? draft.photos.allowedTypes.filter((t) => t !== type) : [...draft.photos.allowedTypes, type] });
   }
-  async function save() {
+  async function save(next = draft) {
     setSaving(true);
     setSaveError('');
     setSaveField('');
     try {
-      const data = await apiSend(`/api/reviews/${encodeURIComponent(shop)}/settings`, 'PUT', { settings: draft });
+      const data = await apiSend(`/api/reviews/${encodeURIComponent(shop)}/settings`, 'PUT', { settings: next });
       const s = normalize(data && data.settings);
       setSaved(s);
       setDraft(s);
@@ -269,7 +269,7 @@ export default function Reviews({ shop }) {
       title="Reviews"
       beside={!dirty && justSaved ? <span className="lo-ch is-ok" role="status">Saved</span>
         : counts ? <span className={`lo-ch${waiting ? ' is-wait' : any ? ' is-ok' : ''}`}>{waiting ? `${waiting} waiting` : any ? 'All checked' : 'No reviews yet'}</span> : null}
-      right={<OnStore name="Reviews" on={draft.enabled} onChange={(v) => patch({ enabled: v })} />}
+      right={<OnStore name="Reviews" on={draft.enabled} disabled={saving} onChange={(v) => save({ ...draft, enabled: v })} />}
       note={!draft.enabled ? <Note icon="cart"><b>Reviews are off.</b> Shoppers can’t see or write them. The ones you have are kept.</Note>
         : !seenAt && themeHref ? <AddToPage href={themeHref} what="reviews" where="Put them below the product details" quiet={dirty} /> : null}
       tabs={[
@@ -290,7 +290,7 @@ export default function Reviews({ shop }) {
       {/* The list stays loaded behind the settings: its page, its filter and the count in the title. */}
       <div hidden={tab !== 'list'}>{list}</div>
       {tab === 'look' ? look : tab === 'write' ? write : null}
-      <SaveFoot dirty={dirty} saving={saving} error={typesError ? '' : saveError} onSave={save} onDiscard={discard} />
+      <SaveFoot dirty={dirty} saving={saving} error={typesError ? '' : saveError} onSave={() => save()} onDiscard={discard} />
     </Page>
   );
 }

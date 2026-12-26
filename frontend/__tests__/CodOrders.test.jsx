@@ -32,7 +32,7 @@ test('orders that need a call come first; chips show counts; All shows every ord
   expect(chip('Needs your call')).toHaveTextContent('1');
   expect(within(list()).getAllByRole('listitem')).toHaveLength(1);
   expect(within(list()).getByText('Asha Patel')).toBeInTheDocument();
-  expect(screen.getByText(/Call each shopper to check the order/)).toBeInTheDocument();
+  expect(screen.getByText(/Call each customer to check the order/)).toBeInTheDocument();
   fireEvent.click(chip('All'));
   expect(within(list()).getAllByRole('listitem')).toHaveLength(3);
   fireEvent.click(chip('Cancelled'));

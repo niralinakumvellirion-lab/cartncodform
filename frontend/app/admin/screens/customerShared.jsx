@@ -88,102 +88,36 @@ export const DS = {
   },
 };
 
-// --- Stage badge + reach icons, redesigned (see
-// audits/customers-ui-redesign-audit.txt). Replaces the old
-// getStageLabel/getStageBg/getStageColor helpers and the 3 emoji
-// spans, used by both the desktop and mobile row renders below.
-//
-// NOTE ON TWO REAL BUGS FOUND IN THE GIVEN StageBadge CODE, FIXED HERE:
-//  1. `const orders = customer.orders || 0` then `orders > 1` /
-//     `orders === 1` — but a profile's `orders` field is an OBJECT
-//     ({ count, ltv }), never a plain number (confirmed throughout
-//     this file's own pre-existing code: p.orders?.count,
-//     p.orders?.ltv). `orders > 1` on an object coerces via
-//     Object.prototype.toString -> "[object Object]" -> NaN, so that
-//     comparison (and orders === 1) would ALWAYS be false — "Repeat
-//     buyer" and "Bought once" would never render for ANY customer,
-//     no matter how many orders they have. Fixed to read
-//     customer.orders?.count.
-//  2. `customer.stage === 'lapsing'` — this file's own STAGE_CONFIG
-//     (still defined above, now otherwise unused) and every other
-//     stage check in this codebase use the PROFILE STAGE value
-//     'lapsed', not 'lapsing' ('lapsing' is a SIGNAL TYPE elsewhere
-//     in this app — a different enum). 'lapsing' would never match a
-//     real profile.stage value, so the "Going quiet" branch would
-//     never fire; every non-buying, no-cart profile would show
-//     "Visitor" even if actually lapsed. Fixed to check 'lapsed'.
+// The customer's stage as a chip. A profile's `orders` is an object ({ count, ltv }), and its quiet stage is called
+// 'lapsed' ('lapsing' is a signal type, another list).
 export function StageBadge({ customer }) {
   const orders = customer.orders?.count || 0;
   const hasCart = customer.identifiers?.cartTokens?.length > 0;
-
-  let label, color, bg;
-  if (orders > 1) {
-    label = 'Repeat buyer'; color = '#16a34a'; bg = '#dcfce7';
-  } else if (orders === 1) {
-    label = 'Bought once'; color = '#2563eb'; bg = '#dbeafe';
-  } else if (hasCart) {
-    label = 'Has cart'; color = '#d97706'; bg = '#fef3c7';
-  } else {
-    label = customer.stage === 'lapsed' ? 'Going quiet' : 'Visitor';
-    color = '#6b7280'; bg = '#f3f4f6';
-  }
-
-  return (
-    <span style={{
-      display: 'inline-flex',
-      alignItems: 'center',
-      padding: '2px 8px',
-      borderRadius: 20,
-      fontSize: 11,
-      fontWeight: 600,
-      color,
-      background: bg,
-      whiteSpace: 'nowrap',
-    }}>
-      {label}
-    </span>
-  );
+  const [label, tone] = orders > 1 ? ['Repeat buyer', 'is-ok']
+    : orders === 1 ? ['Bought once', 'is-tap']
+      : hasCart ? ['Has cart', 'is-wait']
+        : [customer.stage === 'lapsed' ? 'Going quiet' : 'Visitor', ''];
+  return <span className={`lo-ch ${tone}`.trim()}>{label}</span>;
 }
 
-export function ReachIcons({ customer }) {
-  const hasPush = customer.channels?.push?.subscribed;
-  const hasEmail = !!customer.channels?.email?.address;
-  const hasPhone = customer.identifiers?.phones?.length > 0;
+const REACH_ICONS = [
+  ['Notifications', 'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.700 21a2 2 0 0 1-3.400 0', (c) => c.channels?.push?.subscribed],
+  ['Email', 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7c0-1.100.9-2 2-2zM22 7l-10 7L2 7', (c) => !!c.channels?.email?.address],
+  ['Phone', 'M6.500 3.500h3l1.600 4.200-2 1.600a12 12 0 0 0 5.600 5.600l1.600-2 4.200 1.600v3c0 1.100-.9 2-2 2A15 15 0 0 1 4.500 5.500c0-1.100.9-2 2-2z', (c) => c.identifiers?.phones?.length > 0],
+];
 
+/** How a customer can be reached: dark when it works, faint when it does not. */
+export function ReachIcons({ customer }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      {/* Push bell */}
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-        stroke={hasPush ? '#005BD3' : '#d1d5db'} strokeWidth="2"
-        strokeLinecap="round" strokeLinejoin="round"
-        title="Push subscriber">
-        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-        <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-      </svg>
-      {/* Email */}
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-        stroke={hasEmail ? '#005BD3' : '#d1d5db'} strokeWidth="2"
-        strokeLinecap="round" strokeLinejoin="round"
-        title="Email subscriber">
-        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2
-          2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
-        <polyline points="22,6 12,13 2,6"/>
-      </svg>
-      {/* Phone */}
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-        stroke={hasPhone ? '#005BD3' : '#d1d5db'} strokeWidth="2"
-        strokeLinecap="round" strokeLinejoin="round"
-        title="Phone">
-        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0
-          0 1-8.63-3.07A19.5 19.5 0 0 1 4.69
-          12 19.79 19.79 0 0 1 1.61 3.38 2 2 0 0 1
-          3.6 1.18h3a2 2 0 0 1 2 1.72c.127.96.361
-          1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91
-          8.77a16 16 0 0 0 6.29 6.29l.91-.91a2 2 0
-          0 1 2.11-.45c.907.339 1.85.573 2.81.7A2
-          2 0 0 1 22 16.92z"/>
-      </svg>
-    </div>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+      {REACH_ICONS.map(([name, d, has]) => {
+        const on = !!has(customer);
+        return (
+          <svg key={name} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={on ? '#0B0B12' : '#D3D0CB'} strokeWidth="1.7"
+            strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={`${name}: ${on ? 'yes' : 'no'}`}><title>{`${name}: ${on ? 'yes' : 'no'}`}</title><path d={d} /></svg>
+        );
+      })}
+    </span>
   );
 }
 

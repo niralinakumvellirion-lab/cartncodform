@@ -11,8 +11,9 @@ const src = (f) => fs.readFileSync(path.join(__dirname, '..', 'app/admin/screens
 it('Customers: the bar sticks, and the page around it does not stop it', () => {
   expect(STICKY_BAR).toMatchObject({ position: 'sticky', top: 0 });
   const s = src('Customers.jsx');
-  expect(s).toMatch(/customers-search-bar"\s+style=\{\{\s+\.\.\.STICKY_BAR/);
-  expect(s).toMatch(/\.\.\.DS\.page, overflowX: 'clip'/); // hidden would switch sticky off
+  expect(s).toContain('data-testid="customers-search-bar" className="cu-bar" style={STICKY_BAR}');
+  const css = s.slice(s.indexOf('const CSS = `'));
+  expect(css).not.toMatch(/\.(lo|lo-in|lo-wk|lo-b|lo-l)\{[^}]*overflow/); // hidden would switch sticky off
 });
 
 it('Find my size: the search sits in its own sticky bar beside the list, not inside the heading box', () => {

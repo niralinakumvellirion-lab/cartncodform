@@ -278,12 +278,12 @@ export default function SizeFinderScreen({ shop }) {
     setRows(rows.map((r, idx) => (idx === i ? { ...r, [key]: key === 'size' ? value : fromUnit(value, unit) } : r)));
   }
 
-  async function save() {
+  async function save(next = settings) {
     setSaving(true);
     setError('');
     setMessage('');
     try {
-      const d = await apiSend(`/api/size-finder/${shop}/config`, 'PUT', { settings });
+      const d = await apiSend(`/api/size-finder/${shop}/config`, 'PUT', { settings: next });
       setSettings(d.settings);
       setSavedJson(JSON.stringify(d.settings));
       setMessage('Saved');
@@ -564,7 +564,7 @@ export default function SizeFinderScreen({ shop }) {
     <Page
       title={NAME}
       beside={!dirty && message ? <span className="lo-ch is-ok" role="status">{message}</span> : null}
-      right={live ? <OnStore name={NAME} on={!!settings.enabled} onChange={(enabled) => set({ enabled })} /> : null}
+      right={live ? <OnStore name={NAME} on={!!settings.enabled} disabled={saving} onChange={(enabled) => save({ ...settings, enabled })} /> : null}
       note={note}
       tabs={on ? [
         { id: 'chart', name: 'Size charts', icon: 'stock', tone: 'cart' },
@@ -625,7 +625,7 @@ export default function SizeFinderScreen({ shop }) {
             : <Empty title="Find my size is off">Shoppers answer a few quick questions and get the right size from your chart, so fewer orders come back.</Empty>}
         </>
       )}
-      {storeType !== '' && !choosing ? <SaveFoot dirty={dirty} saving={saving} error={error} onSave={save} onDiscard={discard} /> : null}
+      {storeType !== '' && !choosing ? <SaveFoot dirty={dirty} saving={saving} error={error} onSave={() => save()} onDiscard={discard} /> : null}
     </Page>
   );
 }

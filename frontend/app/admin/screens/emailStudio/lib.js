@@ -9,17 +9,15 @@ export const GOOGLE_FONTS_HREF =
   '&family=Oswald:wght@400;600&family=Bebas+Neue&family=Pacifico' +
   '&family=Dancing+Script:wght@400;700&family=Nunito:wght@400;800&display=swap';
 
-export const STICKY_TOP = 12;
-
 export const TYPE_LABELS = { special_offer: 'Special offer', festival: 'Festival', normal: 'Normal' };
 export const VALID_TYPES = ['special_offer', 'festival', 'normal'];
 
 export const SEGMENTS = [
-  { key: 'everyone',       label: 'All with email' },
+  { key: 'everyone',       label: 'Everyone with an email' },
   { key: 'email_captured', label: 'Email subscribers' },
-  { key: 'has_cart',       label: 'Abandoned cart' },
-  { key: 'bought_once',    label: 'One-time buyers' },
-  { key: 'going_quiet',    label: 'Re-engage (quiet)' },
+  { key: 'has_cart',       label: 'Left a cart behind' },
+  { key: 'bought_once',    label: 'Bought once' },
+  { key: 'going_quiet',    label: 'Going quiet' },
 ];
 
 export const MAX_LEN = {

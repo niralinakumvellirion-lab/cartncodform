@@ -81,14 +81,13 @@ describe('orders list', () => {
   });
 });
 
-describe('COD page row', () => {
-  it('shows On, the action and the flagged count, and opens the page', async () => {
+describe('COD page tab', () => {
+  it('says On, and opens with the switch on and the flagged phone', async () => {
     const CodHome = require('../app/admin/screens/CodHome').default;
     apiGet.mockImplementation(async (url) => (url.startsWith('/api/fake-order-check/') ? reply({ action: 'online' }, FLAGGED) : (url.includes('/orders') ? [] : {})));
     render(<CodHome shop={SHOP} />);
-    expect(await screen.findByText('On · Ask them to pay online · 1 flagged phone')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Fake order check' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Fake order check (On)' }));
     expect(await screen.findByRole('switch')).toBeChecked();
-    expect(screen.getByText('← Cash on delivery')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Unblock/ })).toBeInTheDocument();
   });
 });

@@ -158,10 +158,12 @@ describe('Back in stock screen', () => {
     expect(screen.queryByRole('switch', { name: 'Notify by email' })).toBeNull();
     expect(screen.getByRole('region', { name: 'Results' })).toBeInTheDocument(); // results stay visible
     fireEvent.click(screen.getByRole('switch', { name: 'Turn on Back in stock' }));
+    await screen.findByRole('group', { name: 'Back in stock' }); // saved at once
+    expect(apiSend.mock.calls[0][2].settings.enabled).toBe(true);
     openTab('Notify me button');
     expect(screen.getByLabelText('Button on the page')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Live preview' })).toBeInTheDocument();
-    expect((await saved()).enabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
 
   test('off and nobody asked yet: one line on what it does', async () => {

@@ -142,12 +142,12 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
     set({ channels: next });
   }
 
-  async function save() {
+  async function save(next = settings) {
     setSaving(true);
     setError('');
     setMessage('');
     try {
-      const d = await apiSend(`${K.api}/${shop}/config`, 'PUT', { settings });
+      const d = await apiSend(`${K.api}/${shop}/config`, 'PUT', { settings: next });
       setSettings(d.settings);
       setSavedJson(JSON.stringify(d.settings));
       setMessage('Saved');
@@ -345,7 +345,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
     <Page
       title={K.title}
       beside={!dirty && message ? <span className="lo-ch is-ok" role="status">{message}</span> : null}
-      right={<OnStore name={K.title} on={enabled} onChange={(v) => set({ enabled: v })} />}
+      right={<OnStore name={K.title} on={enabled} disabled={saving} onChange={(v) => save({ ...settings, enabled: v })} />}
       note={enabled && !seenAt ? (
         <AddToPage href={themeHref} what="the Notify me button" where="Put it under Add to cart" quiet={dirty} />
       ) : !enabled && asked ? <Note icon={K.icon}><b>{K.title} is off.</b> {K.off}</Note> : null}
@@ -361,7 +361,7 @@ export default function BackInStockScreen({ shop, kind = 'restock' }) {
       <InlineStyle css={CSS} />
       {!enabled ? (asked ? list : <Empty title={`${K.title} is off`}>{K.off}</Empty>)
         : tab === 'button' ? button : tab === 'alerts' ? alerts : list}
-      <SaveFoot dirty={dirty} saving={saving} error={error} onSave={save} onDiscard={discard} />
+      <SaveFoot dirty={dirty} saving={saving} error={error} onSave={() => save()} onDiscard={discard} />
     </Page>
   );
 }

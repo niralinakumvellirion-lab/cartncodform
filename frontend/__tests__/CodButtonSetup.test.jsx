@@ -75,31 +75,34 @@ describe('COD page', () => {
       : { settings: { enabled: false, discountType: 'percent', value: 5 }, allowed: true }));
   }
 
-  it('not live: step 1 "Set up" opens the setup card with both tabs', async () => {
+  it('not live: "Set up" opens the steps with both tabs', async () => {
     mockApi(partialReply());
     render(<CodHome shop={SHOP} />);
     // prepaid offer, partial COD, phone OTP (phase 113), fake order check (phase 117), COD On/Off (phase 140)
     await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(5));
     expect(apiGet.mock.calls.map(([url]) => url.split('/')[2]).sort()).toEqual(['cod', 'cod-otp', 'fake-order-check', 'partial-cod', 'prepaid-offer']);
-    fireEvent.click(screen.getByRole('button', { name: 'Set up the COD button' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Set up the COD button' }));
     expect(await screen.findByRole('tab', { name: 'Canvas (Sidekick)' })).toBeInTheDocument();
   });
 
-  it('live: step 1 is done and the row says Live', async () => {
+  it('live: nothing left to set up; Form design says it is live', async () => {
     mockApi(partialReply({ codFormSeenAt: new Date().toISOString() }));
     render(<CodHome shop={SHOP} />);
-    const row = screen.getByRole('button', { name: 'COD button on your store' });
-    await waitFor(() => expect(row).toHaveTextContent('Live · seen today'));
-    expect(screen.getByText(/Live on your store · seen today\./)).toBeInTheDocument();
+    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(5));
+    expect(screen.queryByRole('button', { name: 'Set up the COD button' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Form design' }));
+    await waitFor(() => expect(screen.getByTestId('cod-live')).toHaveTextContent('✓ Live on your store · seen today'));
   });
 });
 
-describe('Partial COD page: "On your store" on the right', () => {
+describe('Partial COD tab: "On your store"', () => {
   it('not live: says to add the button first, even with the switch off', async () => {
     apiGet.mockResolvedValue(partialReply());
-    render(<PartialCod shop={SHOP} onBack={() => {}} />);
+    const onSetupButton = jest.fn();
+    render(<PartialCod shop={SHOP} onSetupButton={onSetupButton} />);
     expect(await screen.findByText(/Add the COD button to your product page first/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Set up the COD button →' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Set up the COD button' }));
+    expect(onSetupButton).toHaveBeenCalled();
   });
 
   it('live and on: Completed', async () => {
@@ -133,11 +136,12 @@ describe('Phase 112c', () => {
       ? partialReply({ codFormSeenAt: seen })
       : { settings: { enabled: false, discountType: 'percent', value: 5 }, allowed: true }));
     render(<CodHome shop={SHOP} />);
-    const row = screen.getByRole('button', { name: 'COD button on your store' });
-    await waitFor(() => expect(row).toHaveTextContent('Not live yet'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Set up the COD button' }));
+    expect(screen.getByTestId('cod-live')).toHaveTextContent('Not live yet');
     seen = new Date().toISOString();
     fireEvent(window, new Event('focus'));
-    await waitFor(() => expect(row).toHaveTextContent('Live · seen today'));
+    await waitFor(() => expect(screen.getByTestId('cod-live')).toHaveTextContent('Live on your store · seen today'));
+    expect(screen.queryByRole('button', { name: 'Set up the COD button' })).toBeNull();
   });
 });
 

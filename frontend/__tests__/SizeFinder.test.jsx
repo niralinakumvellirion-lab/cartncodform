@@ -462,19 +462,17 @@ describe('on / off', () => {
     expect(screen.queryByRole('group', { name: 'What shoppers see' })).toBeNull();
     expect(screen.getByTestId('preview-card')).toHaveTextContent('Find my size'); // the button it would add
     fireEvent.click(screen.getByRole('switch', { name: 'Turn on Find my size' }));
-    expect(screen.getByRole('group', { name: 'Size charts' })).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: 'Size charts' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'What shoppers see' })).toBeInTheDocument();
-    const s = await saved();
-    expect(s.enabled).toBe(true);
+    expect(apiSend.mock.calls[0][2].settings.enabled).toBe(true); // saved at once
   });
 
   it('switching Off hides the settings and saves enabled: false', async () => {
     await renderScreen();
     fireEvent.click(screen.getByRole('switch', { name: 'Turn on Find my size' }));
-    expect(screen.queryByRole('group', { name: 'Size charts' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Size charts' })).toBeNull());
     expect(screen.queryByRole('group', { name: 'What shoppers see' })).toBeNull();
-    const s = await saved();
-    expect(s.enabled).toBe(false);
+    expect(apiSend.mock.calls[0][2].settings.enabled).toBe(false);
   });
 });
 

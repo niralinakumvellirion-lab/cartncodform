@@ -174,12 +174,12 @@ export default function PlayWinScreen({ shop }) {
     setError('');
     setMessage('');
   }
-  async function save() {
+  async function save(next = settings) {
     if (problem) { setError(problem); setTab('prizes'); return; }
     setSaving(true);
     setError('');
     try {
-      const clean = { ...settings, prizes: [...settings.prizes].sort((a, b) => a.minScore - b.minScore), cardLevels: cl, cardSmall: cs, flyPrizes: [...fl].sort((a, b) => a.gaps - b.gaps), truckPrizes: tp, popPrizes: pp };
+      const clean = { ...next, prizes: [...next.prizes].sort((a, b) => a.minScore - b.minScore), cardLevels: cl, cardSmall: cs, flyPrizes: [...fl].sort((a, b) => a.gaps - b.gaps), truckPrizes: tp, popPrizes: pp };
       const d = await apiSend(`/api/play-win/${shop}`, 'PUT', clean);
       setData(d);
       setSettings(d.settings);
@@ -305,7 +305,7 @@ export default function PlayWinScreen({ shop }) {
     <Page
       title="Play & win"
       beside={!dirty && message ? <span className="lo-ch is-ok" role="status">{message}</span> : null}
-      right={allowed ? <OnStore name="Play & win" on={enabled} onChange={(v) => set({ enabled: v })} /> : null}
+      right={allowed ? <OnStore name="Play & win" on={enabled} disabled={saving} onChange={(v) => save({ ...settings, enabled: v })} /> : null}
       note={enabled && allowed && !data.seenAt ? <AddToPage href={themeHref} what="Play & win" where="Put it under the price" quiet={dirty} />
         : !enabled && allowed && played ? <Note icon="gift"><b>Play & win is off.</b> {OFF}</Note> : null}
       tabs={enabled && allowed ? [
@@ -330,7 +330,7 @@ export default function PlayWinScreen({ shop }) {
         </Empty>
       ) : !enabled ? (played ? results : <Empty title="Play & win is off">{OFF}</Empty>)
         : tab === 'look' ? look : tab === 'prizes' ? prizes : tab === 'results' ? results : game}
-      <SaveFoot dirty={dirty} saving={saving} error={error === problem ? '' : error} onSave={save} onDiscard={discard} />
+      <SaveFoot dirty={dirty} saving={saving} error={error === problem ? '' : error} onSave={() => save()} onDiscard={discard} />
     </Page>
   );
 }
