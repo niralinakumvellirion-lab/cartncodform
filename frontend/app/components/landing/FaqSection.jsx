@@ -8,7 +8,7 @@ export const FAQS = [
   },
   {
     q: `What does ${inr(PRICE_MONTHLY)} a month include?`,
-    a: `All ${LIVE_APPS.length} apps on this page, for one store, with ${EMAILS_PER_MONTH.toLocaleString('en-IN')} emails and ${SMS_PER_MONTH} SMS codes a month. SMS codes after that cost ${inr(EXTRA_SMS, 2)} each. The only other cost is WhatsApp messages, and Meta bills those to your own WhatsApp Business account at its own rate.`,
+    a: `All ${LIVE_APPS.length} apps on this page, for one store, with ${EMAILS_PER_MONTH.toLocaleString('en-IN')} emails and ${SMS_PER_MONTH} OTP SMS a month. OTP SMS after that cost ${inr(EXTRA_SMS, 2)} each. The only other cost is WhatsApp messages, and Meta bills those to your own WhatsApp Business account at its own rate.`,
   },
   {
     q: 'How does WhatsApp work and who bills it?',
