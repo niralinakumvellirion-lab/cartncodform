@@ -60,14 +60,18 @@ export default function useOffers(shop, { active, month, linked, onError }) {
   const reset = useCallback(() => { setMake(null); setDraft(null); setRefused(''); setTested(''); }, []);
   const open = (o, id) => { const now = bare(o); setMake({ id: id || null, was: now, now }); setStep(0); setPlace('track'); setDraft(null); setRefused(''); setTested(''); };
   const edit = (now) => { setMake((m) => ({ ...m, now })); setRefused(''); setTested(''); };
+  const picking = useRef(false); // Shopify queues its product list: typing "cho" in the choice would open it three times
   const set = async (key, value) => {
     if (!isPick(value)) { edit(change(make.now, key, value)); return; }
+    if (picking.current) return;
+    picking.current = true;
     try {
       const p = await pickProduct();
       if (p) edit(change(make.now, key, value, p));
     } catch (e) {
       setRefused(e.message || 'Could not open your products. Please try again.');
     }
+    picking.current = false;
   };
   const go = (i) => { setStep(i); setTested(''); if (i > 3 && place === 'track') setPlace(linked ? 'whatsapp' : 'push'); };
   const flip = (key) => { const off = make.now.off; edit({ ...make.now, off: off.includes(key) ? off.filter((k) => k !== key) : [...off, key] }); };
