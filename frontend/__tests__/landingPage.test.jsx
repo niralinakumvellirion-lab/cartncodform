@@ -31,7 +31,7 @@ import PrivacyPage from '../app/privacy/page';
 import TermsPage from '../app/terms/page';
 import SecurityPage, { SECURITY_FACTS } from '../app/security/page';
 import { WA_POINTS } from '../app/components/landing/WhatsAppSection';
-import { GROUPS, ALL_APPS, LIVE_APPS, SOON_APPS, TIMELINE, PRICE_MONTHLY, META_RATE, TYPICAL_RATE, EXAMPLE, RTO_INPUTS, RTO_FACTS, rtoMonth } from '../app/components/landing/content';
+import { GROUPS, ALL_APPS, LIVE_APPS, SOON_APPS, TIMELINE, PRICE_MONTHLY, SMS_PER_MONTH, EXTRA_SMS, META_RATE, TYPICAL_RATE, EXAMPLE, RTO_INPUTS, RTO_FACTS, rtoMonth } from '../app/components/landing/content';
 
 const ROOT = path.join(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -51,7 +51,7 @@ const EVIDENCE = {
   'Prepaid offer': ['backend/utils/prepaidOffer.js'],
   'Fake order check': ['backend/utils/fakeOrderCheck.js'],
   'Order tracking': ['backend/services/orderTracking.js', 'backend/utils/trackingPage.js', 'backend/routes/orderTrackingProxy.js', 'frontend/app/admin/screens/OrderTracking.jsx'],
-  'COD OTP on WhatsApp': ['backend/utils/codOtp.js', 'backend/utils/whatsappTemplates.js', 'frontend/app/admin/screens/CodOtp.jsx'],
+  'COD OTP by SMS': ['backend/utils/sms.js', 'backend/utils/codOtp.js', 'frontend/app/admin/screens/CodOtp.jsx'],
   'WhatsApp messages': ['backend/services/whatsappAutomation.js', 'backend/services/whatsappSender.js'],
   'Web push': ['extensions/cartncodform-embed/assets/ccf-push.js'],
   Email: ['frontend/app/admin/screens/EmailTemplates.jsx', 'backend/utils/emailBroadcast.js'],
@@ -513,7 +513,15 @@ describe('early access, not the App Store', () => {
     const text = render(<PricingSection />).container.textContent;
     expect(text).toContain(`${EARLY_ACCESS.emailsPerMonth.toLocaleString('en-IN')} emails a month`);
     expect(text).toContain('Meta bills WhatsApp, no markup');
-    expect(renderAll().textContent).toContain('for one store, with 10,000 emails a month.');
+    expect(renderAll().textContent).toContain('for one store, with 10,000 emails and 500 SMS codes a month.');
+  });
+
+  it('phase 188: the SMS codes in the price are the ones the app gives, and the price of an extra one is the app’s', () => {
+    const { PLANS, ALL_IN_ONE } = require('../../backend/utils/plans');
+    expect(SMS_PER_MONTH).toBe(PLANS[ALL_IN_ONE].otpPerMonth);
+    expect(read('backend/utils/smsExtra.js')).toContain(`const PAISE = ${EXTRA_SMS * 100};`);
+    expect(render(<PricingSection />).container.textContent).toContain('500 SMS codes a month, then\u00a0₹0.60\u00a0each');
+    expect(render(<FaqSection />).container.textContent).toContain('SMS codes after that cost ₹0.60 each.');
   });
 
   it('names no competitor app', () => {
@@ -557,11 +565,11 @@ describe('copy', () => {
     expect(renderAll().textContent).not.toMatch(/\b(she|her|hers|herself)\b/i);
   });
 
-  it('the WhatsApp OTP claim matches the code: sent on WhatsApp from the seller’s own number', () => {
-    expect(read('backend/utils/codOtp.js')).toMatch(/async function sendOtpWhatsApp/);
-    expect(read('backend/utils/whatsappTemplates.js')).toMatch(/COD_OTP/);
+  it('the OTP claim matches the code: it goes by SMS', () => {
+    expect(read('backend/utils/sms.js')).toMatch(/async function sendOtpSms/);
+    expect(renderAll().textContent).not.toMatch(/OTP on WhatsApp|code on WhatsApp/i);
     const faq = render(<FaqSection />).container.textContent;
-    expect(faq).toContain('The COD form can also check the shopper’s phone on WhatsApp, with your own number.');
+    expect(faq).toContain('The COD form can also check the shopper’s phone with a code by SMS before the order is placed.');
     expect(faq).not.toMatch(/coming soon/i);
   });
 });

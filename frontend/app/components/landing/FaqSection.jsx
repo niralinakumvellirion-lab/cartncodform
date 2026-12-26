@@ -1,5 +1,5 @@
 import { PHONE_DISPLAY } from './contact';
-import { PRICE_MONTHLY, EMAILS_PER_MONTH, LIVE_APPS, inr } from './content';
+import { PRICE_MONTHLY, EMAILS_PER_MONTH, SMS_PER_MONTH, EXTRA_SMS, LIVE_APPS, inr } from './content';
 
 export const FAQS = [
   {
@@ -8,7 +8,7 @@ export const FAQS = [
   },
   {
     q: `What does ${inr(PRICE_MONTHLY)} a month include?`,
-    a: `All ${LIVE_APPS.length} apps on this page, for one store, with ${EMAILS_PER_MONTH.toLocaleString('en-IN')} emails a month. WhatsApp messages are the only other cost, and Meta bills those to your own WhatsApp Business account at its own rate.`,
+    a: `All ${LIVE_APPS.length} apps on this page, for one store, with ${EMAILS_PER_MONTH.toLocaleString('en-IN')} emails and ${SMS_PER_MONTH} SMS codes a month. SMS codes after that cost ${inr(EXTRA_SMS, 2)} each. The only other cost is WhatsApp messages, and Meta bills those to your own WhatsApp Business account at its own rate.`,
   },
   {
     q: 'How does WhatsApp work and who bills it?',
@@ -16,7 +16,7 @@ export const FAQS = [
   },
   {
     q: 'Can it stop fake COD orders?',
-    a: 'It stops the easy ones. The COD form takes only real Indian mobile numbers and pincodes on India Post’s list. When you mark an order as refused, later orders from the same phone or address are flagged. A prepaid offer and Partial COD get money paid online before the parcel ships. The COD form can also check the shopper’s phone on WhatsApp, with your own number.',
+    a: 'It stops the easy ones. The COD form takes only real Indian mobile numbers and pincodes on India Post’s list. When you mark an order as refused, later orders from the same phone or address are flagged. A prepaid offer and Partial COD get money paid online before the parcel ships. The COD form can also check the shopper’s phone with a code by SMS before the order is placed.',
   },
   {
     q: 'Do I need to edit my theme code?',
