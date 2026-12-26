@@ -334,7 +334,73 @@ describe('processCodShopifyOrders (poller)', () => {
   });
 });
 
+describe('pushNow: a new order goes to Shopify at once (phase 194)', () => {
+  const made = (calls) => calls.filter((c) => c.op === 'CcfCodDraftCreate').length;
+
+  test('sends that order only; the poller finds nothing left of it', async () => {
+    const calls = fakeShopify();
+    const [mine, other] = [await codOrder(), await codOrder()];
+    expect(await C.pushNow(mine._id)).toBe('created');
+    expect(made(calls)).toBe(1);
+    expect((await CodOrder.findById(mine._id).lean()).shopify).toMatchObject({ status: 'created', orderName: '#1023', attempts: 1 });
+    expect((await CodOrder.findById(other._id).lean()).shopify.status).toBe('pending');
+    expect(await C.pushNow(mine._id)).toBe('later');
+    expect((await C.processCodShopifyOrders()).created).toBe(1); // the other one
+    expect(made(calls)).toBe(2);
+  });
+
+  test('together with the poller: still one Shopify order', async () => {
+    const calls = fakeShopify();
+    const o = await codOrder();
+    await Promise.all([C.pushNow(o._id), C.processCodShopifyOrders(), C.pushNow(o._id)]);
+    expect(made(calls)).toBe(1);
+  });
+
+  test('Shopify does not answer: the order is tried again a minute later', async () => {
+    fakeShopify({ CcfCodDraftCreate: () => { throw new Error('timeout'); } });
+    const o = await codOrder();
+    expect(await C.pushNow(o._id)).toBe('failed');
+    const { shopify } = await CodOrder.findById(o._id).lean();
+    expect(shopify.status).toBe('failed');
+    expect(shopify.nextTryAt.getTime()).toBeGreaterThan(Date.now() + 50e3);
+    fakeShopify();
+    expect((await C.processCodShopifyOrders(later(61e3))).created).toBe(1);
+  });
+
+  test('a rush: five at a time, the rest wait for the poller', async () => {
+    let open;
+    const gate = new Promise((r) => { open = r; });
+    const calls = fakeShopify({
+      CcfCodDraftCreate: async () => { await gate; return { draftOrderCreate: { draftOrder: { id: DRAFT }, userErrors: [] } }; },
+    });
+    const orders = [];
+    for (let i = 0; i < 6; i += 1) orders.push(await codOrder());
+    const going = orders.slice(0, 5).map((o) => C.pushNow(o._id));
+    expect(await C.pushNow(orders[5]._id)).toBe('later');
+    expect((await CodOrder.findById(orders[5]._id).lean()).shopify).toMatchObject({ status: 'pending', attempts: 0 });
+    open();
+    expect(await Promise.all(going)).toEqual(Array(5).fill('created'));
+    expect((await C.processCodShopifyOrders()).created).toBe(1);
+    expect(made(calls)).toBe(6);
+  });
+
+  test('never throws', async () => {
+    expect(await C.pushNow(null)).toBe('later');
+    expect(await C.pushNow('not-an-id')).toBe('later');
+  });
+});
+
 describe('routes', () => {
+  // The order leaves for Shopify after the shopper has the answer.
+  async function settled(filter = { shopDomain: SHOP }) {
+    for (let i = 0; i < 100; i += 1) {
+      const o = await CodOrder.findOne(filter).lean();
+      if (o && !['pending', 'working'].includes(o.shopify.status)) return o;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw new Error('the order never left for Shopify');
+  }
+
   async function placeOrder(body) {
     const q = new URLSearchParams({ shop: SHOP, signature: 'valid' });
     const r = await fetch(`${base}/apps/cartncodform/cod-order?${q}`, {
@@ -344,17 +410,38 @@ describe('routes', () => {
     return { status: r.status, body: await r.json() };
   }
 
-  test('the COD form order is saved for Shopify (pending) with the product and variant ids, digits only', async () => {
-    shopifyGraphQL.mockResolvedValue({});
+  test('the COD form order is a Shopify order at once, with the product and variant ids, digits only', async () => {
+    const calls = fakeShopify();
     const r = await placeOrder({ productId: '9001', variantId: '42' });
     expect(r.status).toBe(201);
-    const o = await CodOrder.findOne({ shopDomain: SHOP }).lean();
+    const o = await settled();
     expect(o).toMatchObject({ productId: '9001', variantId: '42' });
-    expect(o.shopify.status).toBe('pending');
-    expect(o.shopify.nextTryAt).toBeInstanceOf(Date);
+    expect(o.shopify).toMatchObject({ status: 'created', orderName: '#1023' });
+    expect((await C.processCodShopifyOrders()).created).toBe(0);
+    expect(calls.filter((c) => c.op === 'CcfCodDraftCreate')).toHaveLength(1);
     await CodOrder.deleteMany({});
     await placeOrder({ productId: 'gid://shopify/Product/9001', variantId: '42; drop' });
-    expect(await CodOrder.findOne({ shopDomain: SHOP }).lean()).toMatchObject({ productId: '', variantId: '' });
+    expect(await settled()).toMatchObject({ productId: '', variantId: '' });
+  });
+
+  test('phase 194: the shopper has the answer before Shopify does, and the WhatsApp yes is saved first', async () => {
+    const { upsertProfile } = require('../services/profileService');
+    let open;
+    const gate = new Promise((r) => { open = r; });
+    let consentSaved = null;
+    fakeShopify({
+      CcfCodDraftCreate: async () => {
+        consentSaved = upsertProfile.mock.calls.length > 0;
+        await gate;
+        return { draftOrderCreate: { draftOrder: { id: DRAFT }, userErrors: [] } };
+      },
+    });
+    const r = await placeOrder({ productId: '9001', variantId: '42' }); // Shopify has not answered yet
+    expect(r.status).toBe(201);
+    expect((await CodOrder.findOne({ shopDomain: SHOP }).lean()).shopify.status).not.toBe('created');
+    open();
+    expect((await settled()).shopify.status).toBe('created');
+    expect(consentSaved).toBe(true);
   });
 
   test('orders/cancelled marks only that shop\'s matching COD order cancelled; a bad HMAC is refused', async () => {

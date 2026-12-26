@@ -217,7 +217,7 @@ async function sendNewCodOrderEmail(order, ownerEmail, opts = {}) {
 
     if (error) throw new Error(error.message || JSON.stringify(error));
 
-    console.log(`Email sent: new_cod_order to ${ownerEmail}`);
+    console.log('[email] new_cod_order sent'); // never the address (CLAUDE.md)
     return { success: true };
   } catch (err) {
     console.error(`Email failed: ${err.message}`);

@@ -3,10 +3,11 @@
 /**
  * Phase AR8 — COD form orders become real Shopify orders (App Store audit 4.4).
  *
- * The COD form saves a CodOrder with shopify.status 'pending'. The poller (server.js, every 30 s) calls
- * processCodShopifyOrders(), which creates a draft order and completes it as payment pending: the order
- * shows in the store's Shopify Orders, stock is committed, and Shopify sends orders/create (which queues
- * the WhatsApp order confirmation for shoppers who agreed to WhatsApp).
+ * The COD form saves a CodOrder with shopify.status 'pending' and calls pushNow() (phase 194), which creates a
+ * draft order and completes it as payment pending: the order shows in the store's Shopify Orders, stock is
+ * committed, and Shopify sends orders/create (which sends the WhatsApp order confirmation to shoppers who
+ * agreed to WhatsApp). The poller (server.js, every 30 s, processCodShopifyOrders()) takes what is left:
+ * orders that failed, that a restart cut off, or that came while many others were on their way.
  *
  * Phase AR9 — Partial COD: the shopper paid an "Advance" line at Shopify checkout (services/advanceCheckout.js).
  * Those CodOrders have shopify.mode 'edit': the poller edits the paid order instead (runAdvanceEdit) — adds
@@ -317,7 +318,7 @@ async function finishEdit(order, o, now, currency) {
       cod_payment: { paid: advance, due: Math.max(0, round2(codTotal(order) - advance)) },
       tags: 'cartncodform', // isCodFormOrder
     };
-    await require('./whatsappAutomation').queueOrderConfirmation(order.shopDomain, sold);
+    await require('./whatsappAutomation').confirmOrder(order.shopDomain, sold);
     await require('./orderOffers').start(order.shopDomain, sold, now); // phase 186
   } catch (_) { /* never stops the order */ }
   return result;
@@ -424,10 +425,11 @@ async function pushOne(order, now = new Date()) {
   }
 }
 
-/** Take the next order that is due (pending, a failed one whose wait is over, or a stuck 'working'). */
-function claimNext(now) {
+/** Take the next order that is due (pending, a failed one whose wait is over, or a stuck 'working'); `only`: this one. */
+function claimNext(now, only = null) {
   return CodOrder.findOneAndUpdate(
     {
+      ...(only ? { _id: only } : {}),
       $or: [
         { 'shopify.status': { $in: ['pending', 'failed'] }, 'shopify.nextTryAt': { $lte: now } },
         { 'shopify.status': 'working', 'shopify.updatedAt': { $lte: new Date(now.getTime() - STALE_WORKING_MS) } },
@@ -447,6 +449,27 @@ async function processCodShopifyOrders(now = new Date()) {
     out[await pushOne(order, now)] += 1;
   }
   return out;
+}
+
+let onTheWay = 0;
+
+/**
+ * Phase 194: a new COD form order goes to Shopify at once, not at the poller's next look. The order is claimed
+ * first, so the poller never makes it a second time. While PER_TICK are on their way the poller takes it.
+ * Never throws. -> 'created' | 'failed' | 'skipped' | 'later'
+ */
+async function pushNow(orderId, now = new Date()) {
+  if (!orderId || onTheWay >= PER_TICK) return 'later';
+  onTheWay += 1;
+  try {
+    const order = await claimNext(now, orderId);
+    return order ? await pushOne(order, now) : 'later';
+  } catch (err) {
+    console.error(`[cod-shopify] order ${orderId} not sent right away (${err && err.name})`);
+    return 'later';
+  } finally {
+    onTheWay -= 1;
+  }
 }
 
 /** The seller's Try again: this shop's failed orders go back in line. -> number put back */
@@ -476,6 +499,7 @@ function isCodFormOrder(order) {
 
 module.exports = {
   processCodShopifyOrders,
+  pushNow,
   pushOne,
   retryFailed,
   markCancelledFromShopify,

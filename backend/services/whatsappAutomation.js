@@ -516,6 +516,16 @@ async function queueOrderConfirmation(shopDomain, order) {
 }
 
 /**
+ * orders/create: queue the order confirmation and send it at once (phase 194), not at the poller's next look.
+ * The caller only waits for the queue. Never throws. -> { queued, reason }
+ */
+async function confirmOrder(shopDomain, order) {
+  const res = await queueOrderConfirmation(shopDomain, order);
+  if (res.queued) sendNow(shopDomain, 'order_confirmation', order.id);
+  return res;
+}
+
+/**
  * Phase 185: tell the customer their order was shipped, is out for delivery or has arrived (services/shippingUpdates
  * decides when). Never throws. -> { queued, reason }
  */
@@ -794,16 +804,61 @@ async function addMissingPhotoTemplates(now = new Date(), { force = false } = {}
   return asked;
 }
 
+const depsWith = (overrides) => ({
+  sendWhatsAppTemplate: sender.sendWhatsAppTemplate,
+  isQuietNow,
+  productImage,
+  addImageTemplate: (shop) => ensureOne(lower(shop), T.CART_IMAGE),
+  syncPendingCustom: custom.syncPendingCustom, // W8: a seller's version Meta decided on without a webhook
+  ...overrides,
+});
+
+// The next due row (or the one asked for), claimed: nobody else sends it.
+function claimRow(now, only = {}) {
+  return WhatsAppOutbox.findOneAndUpdate(
+    { ...only, status: 'queued', sendAfter: { $lte: now } },
+    { $set: { status: 'sending', claimedAt: now, updatedAt: now }, $inc: { attempts: 1 } },
+    { sort: { sendAfter: 1 }, new: true }
+  ).lean();
+}
+
+async function sendClaimed(row, now, deps) {
+  try {
+    return await sendOne(row, now, deps);
+  } catch (err) {
+    console.error(`[whatsapp-auto] send failed for ${row.shopDomain}: ${err.message}`);
+    return finish(row, 'failed', 'error');
+  }
+}
+
+let sendingNow = 0;
+
+/**
+ * Phase 194: send one queued message at once. The row is claimed first, so the poller never sends it again, and it
+ * keeps the poller's rules (sendOne). While BATCH are on their way the poller takes it. Never throws.
+ * -> 'sent' | 'skipped' | 'failed' | 'deferred' | 'later'
+ */
+async function sendNow(shopDomain, kind, refId, now = new Date(), overrides = {}) {
+  if (sendingNow >= BATCH) return 'later';
+  sendingNow += 1;
+  const shop = lower(shopDomain);
+  try {
+    const row = await claimRow(now, { shopDomain: shop, kind, refId: String(refId) });
+    if (!row) return 'later';
+    const outcome = await sendClaimed(row, now, depsWith(overrides));
+    console.log(`[whatsapp-auto] ${shop} ${kind}: ${outcome} right away`);
+    return outcome;
+  } catch (err) {
+    console.error(`[whatsapp-auto] ${shop} ${kind} not sent right away: ${err.message}`);
+    return 'later';
+  } finally {
+    sendingNow -= 1;
+  }
+}
+
 /** Poller step: send due rows. -> { sent, skipped, failed, deferred } */
 async function processWhatsAppOutbox(now = new Date(), overrides = {}) {
-  const deps = {
-    sendWhatsAppTemplate: sender.sendWhatsAppTemplate,
-    isQuietNow,
-    productImage,
-    addImageTemplate: (shop) => ensureOne(lower(shop), T.CART_IMAGE),
-    syncPendingCustom: custom.syncPendingCustom, // W8: a seller's version Meta decided on without a webhook
-    ...overrides,
-  };
+  const deps = depsWith(overrides);
   const summary = { sent: 0, skipped: 0, failed: 0, deferred: 0 };
   await WhatsAppOutbox.updateMany(
     { status: 'sending', claimedAt: { $lt: new Date(now.getTime() - STUCK_MS) } },
@@ -819,19 +874,9 @@ async function processWhatsAppOutbox(now = new Date(), overrides = {}) {
     console.error(`[whatsapp-auto] custom template check failed: ${err.message}`);
   }
   for (let i = 0; i < BATCH; i += 1) {
-    const row = await WhatsAppOutbox.findOneAndUpdate(
-      { status: 'queued', sendAfter: { $lte: now } },
-      { $set: { status: 'sending', claimedAt: now, updatedAt: now }, $inc: { attempts: 1 } },
-      { sort: { sendAfter: 1 }, new: true }
-    ).lean();
+    const row = await claimRow(now);
     if (!row) break;
-    let outcome;
-    try {
-      outcome = await sendOne(row, now, deps);
-    } catch (err) {
-      console.error(`[whatsapp-auto] send failed for ${row.shopDomain}: ${err.message}`);
-      outcome = await finish(row, 'failed', 'error');
-    }
+    const outcome = await sendClaimed(row, now, deps);
     if (summary[outcome] != null) summary[outcome] += 1;
   }
   if (summary.sent || summary.failed) {
@@ -850,6 +895,8 @@ module.exports = {
   templateSummary,
   testTemplate,
   queueOrderConfirmation,
+  confirmOrder,
+  sendNow,
   queueOrderUpdate,
   queueAbandonedCart,
   cancelCartReminders,

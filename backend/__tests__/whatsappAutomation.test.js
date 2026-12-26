@@ -413,6 +413,67 @@ describe('processWhatsAppOutbox', () => {
     await Promise.all([run(), run()]);
     expect(send).toHaveBeenCalledTimes(1);
   });
+
+  describe('right away (phase 194)', () => {
+    const now = (id, extra = {}) => auto.sendNow(SHOP, 'order_confirmation', id, new Date(), {
+      sendWhatsAppTemplate: send, isQuietNow: notQuiet, productImage: jest.fn().mockResolvedValue(null), ...extra,
+    });
+
+    test('sends that order only, and the poller never sends it again', async () => {
+      await setup();
+      await auto.queueOrderConfirmation(SHOP, order());
+      await auto.queueOrderConfirmation(SHOP, order({ id: 2 }));
+      send.mockResolvedValue({ sent: true, wamid: 'w' });
+      expect(await now(5550001)).toBe('sent');
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(await WhatsAppOutbox.findOne({ refId: '5550001' }).lean()).toMatchObject({ status: 'sent', wamid: 'w', attempts: 1 });
+      expect(await now(5550001)).toBe('later');
+      expect(await run()).toMatchObject({ sent: 1 }); // the other one
+      expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    test('together with the poller: one message', async () => {
+      await setup();
+      await auto.queueOrderConfirmation(SHOP, order());
+      send.mockImplementation(async () => { await new Promise((r) => setTimeout(r, 20)); return { sent: true, wamid: 'w' }; });
+      await Promise.all([now(5550001), run(), now(5550001)]);
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    test('keeps the rules of the poller: consent, and a temporary Meta error waits for it', async () => {
+      await setup();
+      await auto.queueOrderConfirmation(SHOP, order());
+      send.mockResolvedValue({ sent: false, reason: 'api_error', errorCode: 131016 });
+      expect(await now(5550001)).toBe('deferred');
+      send.mockResolvedValue({ sent: true, wamid: 'w' });
+      expect(await run(later(6 * MIN))).toMatchObject({ sent: 1 });
+      await auto.queueOrderConfirmation(SHOP, order({ id: 3 }));
+      await Profile.deleteMany({});
+      expect(await now(3)).toBe('skipped');
+    });
+
+    test('something breaks: it never throws', async () => {
+      await setup();
+      await auto.queueOrderConfirmation(SHOP, order());
+      send.mockRejectedValue(new Error('boom'));
+      expect(await now(5550001)).toBe('failed');
+      expect(await now(undefined)).toBe('later');
+    });
+
+    test('confirmOrder answers once it is queued and sends once, also when Shopify calls twice', async () => {
+      const sender = require('../services/whatsappSender');
+      let open;
+      const gate = new Promise((r) => { open = r; });
+      const real = jest.spyOn(sender, 'sendWhatsAppTemplate').mockImplementation(async () => { await gate; return { sent: true, wamid: 'w' }; });
+      await setup();
+      expect(await auto.confirmOrder(SHOP, order())).toEqual({ queued: true, reason: null }); // Meta has not answered yet
+      expect((await auto.confirmOrder(SHOP, order())).queued).toBe(false);
+      open();
+      for (let i = 0; i < 100 && !(await WhatsAppOutbox.exists({ status: 'sent' })); i += 1) await new Promise((r) => setTimeout(r, 20));
+      expect(await WhatsAppOutbox.find().lean()).toMatchObject([{ status: 'sent', attempts: 1 }]);
+      expect(real).toHaveBeenCalledTimes(1);
+    });
+  });
 });
 
 // ---------------------------------------------------------------- W7: cart reminder with the product photo

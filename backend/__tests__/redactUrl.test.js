@@ -38,6 +38,13 @@ describe('redactUrl', () => {
     expect(redactUrl('/api/unsubscribe/eyJhbGciOi.secret')).toBe('/api/unsubscribe/[redacted]');
   });
 
+  test("hides the signed code of a message's button, in the path and as ?k= (phase 194)", () => {
+    expect(redactUrl('/go/track/c2hvcA.sig_1')).toBe('/go/track/[redacted]');
+    expect(redactUrl('/go/item/c2hvcA.sig_1?x=1')).toBe('/go/item/[redacted]?x=1');
+    expect(redactUrl('/go/offer/c2hvcA.sig_1')).toBe('/go/offer/[redacted]');
+    expect(redactUrl('/apps/cartncodform/track?k=c2hvcA.sig_1&shop=s.myshopify.com')).toBe('/apps/cartncodform/track?k=[redacted]&shop=s.myshopify.com');
+  });
+
   test('leaves harmless URLs alone', () => {
     expect(redactUrl('/')).toBe('/');
     expect(redactUrl('/api/events')).toBe('/api/events');
@@ -50,6 +57,11 @@ describe('redactUrl', () => {
     expect(redactUrl(undefined)).toBe('');
     expect(redactUrl(null)).toBe('');
   });
+});
+
+test("no email address in the log (phase 194)", () => {
+  const src = fs.readFileSync(path.join(__dirname, '../utils/email.js'), 'utf8');
+  expect(src).not.toMatch(/console\.\w+\([^\n]*\$\{(ownerEmail|to|email|[\w.]+\.email)\}/);
 });
 
 test('server.js logs only the redacted URL', () => {

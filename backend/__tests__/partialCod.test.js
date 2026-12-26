@@ -38,7 +38,7 @@ jest.mock('../utils/email', () => ({
 jest.mock('../utils/pushNotification', () => ({ sendPushToStore: jest.fn() }));
 jest.mock('../services/whatsappAutomation', () => ({
   ...jest.requireActual('../services/whatsappAutomation'),
-  queueOrderConfirmation: jest.fn(async () => ({ queued: true })),
+  confirmOrder: jest.fn(async () => ({ queued: true })),
 }));
 
 const express = require('express');
@@ -52,7 +52,7 @@ const { shopifyGraphQL } = require('../utils/shopifyGraphQL');
 const { fetchShopInfo } = require('../utils/shopify');
 const { _lastRecheck } = require('../utils/storeCurrency');
 const { sendNewCodOrderEmail } = require('../utils/email');
-const { queueOrderConfirmation } = require('../services/whatsappAutomation');
+const { confirmOrder } = require('../services/whatsappAutomation');
 const { ensureHideCod } = require('../services/hideCodCustomization');
 const pc = require('../utils/partialCod');
 const adv = require('../services/advanceCheckout');
@@ -406,7 +406,7 @@ describe('POST /cod-order with "Pay advance"', () => {
     expect(r.status).toBe(201);
     const saved = await CodOrder.findOne({}).lean();
     expect(saved.advance.amount).toBe(0);
-    expect(saved.shopify).toMatchObject({ status: 'pending', mode: '' });
+    expect(saved.shopify.mode).toBe(''); // its way to Shopify: codShopifyOrder.test.js
   });
 });
 
@@ -493,9 +493,9 @@ describe('poller: the advance order edit', () => {
     expect(call('CcfEditCommit').vars.staffNote).toMatch(/advance was paid\. Collect ₹801\.00/);
     const saved = await CodOrder.findOne({}).lean();
     expect(saved.shopify).toMatchObject({ status: 'created', total: 1000, error: '' });
-    expect(queueOrderConfirmation).toHaveBeenCalledWith(SHOP, expect.objectContaining({ id: '9001', name: '#1005', total_price: '1000.00', phone: '9825031847' }));
+    expect(confirmOrder).toHaveBeenCalledWith(SHOP, expect.objectContaining({ id: '9001', name: '#1005', total_price: '1000.00', phone: '9825031847' }));
     // Phase 182: the message can show the product and what is left to pay.
-    const sent = queueOrderConfirmation.mock.calls[0][1];
+    const sent = confirmOrder.mock.calls[0][1];
     expect(sent.line_items[0].title).toBeTruthy();
     expect(sent.cod_payment).toEqual({ paid: 99, due: 801 });
   });
@@ -543,7 +543,7 @@ describe('poller: the advance order edit', () => {
     const s = (await CodOrder.findOne({}).lean()).shopify;
     expect(s).toMatchObject({ status: 'failed', error: 'invalid', attempts: 1 });
     expect(s.nextTryAt).toBeTruthy();
-    expect(queueOrderConfirmation).not.toHaveBeenCalled();
+    expect(confirmOrder).not.toHaveBeenCalled();
   });
 
   it('no write_order_edits permission -> permission', () => {

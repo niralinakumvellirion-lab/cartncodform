@@ -1,5 +1,5 @@
 // Make a request URL safe to log: secrets, one-time codes, signatures and shopper PII in the query
-// string (and the token in /api/unsubscribe/<token>) become [redacted]. Everything else, such as
+// string (and the token in /api/unsubscribe/<token> or /go/track/<code>) become [redacted]. Everything else, such as
 // shop, product_id or timestamp, stays readable for debugging.
 const SENSITIVE_KEYS = new Set([
   // Meta webhook verification
@@ -26,10 +26,12 @@ const SENSITIVE_KEYS = new Set([
   'phone',
   'q',
   'search',
+  // the signed code of a message's button (utils/orderLink.js): it opens the shopper's order
+  'k',
 ]);
 
 // Paths whose segment after the prefix is itself a secret.
-const TOKEN_PATHS = [/^(\/api\/unsubscribe\/)[^/?#]+/i];
+const TOKEN_PATHS = [/^(\/api\/unsubscribe\/)[^/?#]+/i, /^(\/go\/[a-z]+\/)[^/?#]+/i];
 
 function keyOf(rawKey) {
   let key;
