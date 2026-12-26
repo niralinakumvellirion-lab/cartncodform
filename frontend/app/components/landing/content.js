@@ -3,6 +3,8 @@
 
 export const PRICE_MONTHLY = 2000; // early access, ₹ per month (founder, 2026-12-21)
 export const EMAILS_PER_MONTH = 10000; // early access limit, same as EARLY_ACCESS in backend/utils/plans.js (founder, 2026-12-23)
+export const SMS_PER_MONTH = 500; // code SMS in the plan, same as otpPerMonth in backend/utils/plans.js
+export const EXTRA_SMS = 0.6; // ₹ for each one after that, same as PRICE in backend/utils/smsExtra.js (founder, 2026-12-25)
 
 // Meta's India rates per delivered message, before 18% GST (docs/whatsapp-competitor-pricing.md, checked 2026-12-21).
 export const META_RATE = { utility: 0.115, marketing: 0.8631 };
@@ -37,8 +39,8 @@ export const GROUPS = [
       { icon: 'offer', name: 'Prepaid offer', line: 'A one-time code to pay online instead', replaces: 'a COD to prepaid app' },
       // utils/fakeOrderCheck.js
       { icon: 'shield', name: 'Fake order check', line: 'Flags repeat orders from refused phones and addresses', replaces: 'a COD risk app' },
-      // utils/codOtp.js sendOtpWhatsApp (W6, main ffa0898)
-      { icon: 'lock', name: 'COD OTP on WhatsApp', line: 'A code on WhatsApp checks the phone', replaces: 'an OTP app' },
+      // utils/sms.js sendOtpSms: SMS first (phase 178, live 2026-12-26), the store's WhatsApp as the backup
+      { icon: 'lock', name: 'COD OTP by SMS', line: 'An SMS code checks the phone before the order', replaces: 'an OTP app' },
       // backend/services/orderTracking.js, backend/utils/trackingPage.js (phase 144). It sends no messages yet.
       { icon: 'truck', name: 'Order tracking', line: 'Shoppers see where their order is and the cash to keep ready', replaces: 'an order tracking app' },
     ],
@@ -176,5 +178,6 @@ export const PLAN_POINTS = [
   `All ${LIVE_APPS.length} apps, nothing locked`,
   'Meta bills WhatsApp, no markup',
   `${EMAILS_PER_MONTH.toLocaleString('en-IN')} emails a month`,
+  `${SMS_PER_MONTH} SMS codes a month, then\u00a0${inr(EXTRA_SMS, 2)}\u00a0each`, // on a phone it breaks after the comma
   'Set up with you on a call',
 ];
