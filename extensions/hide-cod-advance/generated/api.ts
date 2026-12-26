@@ -3231,4 +3231,4 @@ export enum WeightUnit {
 export type CartPaymentMethodsTransformRunInputQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type CartPaymentMethodsTransformRunInputQuery = { __typename?: 'Input', cart: { __typename?: 'Cart', advanceAttr?: { __typename?: 'Attribute', value?: string | null } | null, lines: Array<{ __typename?: 'CartLine', merchandise: { __typename: 'CustomProduct', title: string } | { __typename: 'ProductVariant' } }> }, paymentMethods: Array<{ __typename?: 'PaymentCustomizationPaymentMethod', id: string, name: string }> };
+export type CartPaymentMethodsTransformRunInputQuery = { __typename?: 'Input', cart: { __typename?: 'Cart', advanceAttr?: { __typename?: 'Attribute', value?: string | null } | null, discountApplications: Array<{ __typename?: 'DiscountApplication', payOnline?: { __typename?: 'Metafield', value: string } | null }>, lines: Array<{ __typename?: 'CartLine', merchandise: { __typename: 'CustomProduct', title: string } | { __typename: 'ProductVariant' } }> }, paymentMethods: Array<{ __typename?: 'PaymentCustomizationPaymentMethod', id: string, name: string }> };

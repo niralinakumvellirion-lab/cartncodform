@@ -65,7 +65,7 @@ export const isPick = (value) => value === PICK;
 export async function pickProduct() {
   const bridge = typeof window !== 'undefined' ? window.shopify : null;
   if (!bridge || !bridge.resourcePicker) throw new Error('Products can be chosen inside Shopify only.');
-  const [p] = (await bridge.resourcePicker({ type: 'product', action: 'select', multiple: false, filter: { variants: false } })) || [];
+  const [p] = (await bridge.resourcePicker({ type: 'product', action: 'select', multiple: false, filter: { variants: false, draft: false, archived: false } })) || [];
   if (!p) return null;
   const image = (p.images || [])[0] || {};
   return { productId: String(p.id).split('/').pop(), title: p.title, handle: p.handle || null, image: image.originalSrc || image.url || image.src || null };

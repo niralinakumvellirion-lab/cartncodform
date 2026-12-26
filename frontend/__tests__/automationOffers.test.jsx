@@ -159,6 +159,15 @@ describe('writing an offer', () => {
     window.shopify.resourcePicker.mockResolvedValueOnce(undefined); // closed without choosing
     await pick('What they buy', '__pick');
     expect(screen.getByRole('combobox', { name: 'What they buy' })).toHaveValue('any');
+    let close;
+    window.shopify.resourcePicker.mockClear().mockReturnValueOnce(new Promise((r) => { close = r; }));
+    await pick('What they buy', '__pick');
+    await pick('What they buy', '__pick'); // a second letter typed while it is open
+    expect(window.shopify.resourcePicker).toHaveBeenCalledTimes(1);
+    expect(window.shopify.resourcePicker.mock.calls[0][0].filter).toEqual({ variants: false, draft: false, archived: false });
+    await act(async () => close(undefined));
+    await pick('What they buy', '__pick'); // closed, so it can open again
+    expect(screen.getByRole('combobox', { name: 'What they buy' })).toHaveValue('p:77');
   });
 
   test('what the customer sees at each step and place', async () => {
