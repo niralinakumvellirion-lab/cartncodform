@@ -142,23 +142,6 @@ export default function PriceEditor({ shopDomain, frame }) {
     <Page
       title="Discounts"
       {...frame}
-      note={<>
-        {result && result.needsPermission ? (
-          <Note bad onClose={() => setResult(null)} action={<Button small disabled={approving} onClick={approvePermission}>Approve permission</Button>}>
-            <b>The app needs your permission to change prices.</b> Approve it once, then apply the price again.
-            {result.updatedProducts > 0 ? ` ${result.updatedProducts} product${result.updatedProducts === 1 ? ' was' : 's were'} already updated.` : ''}
-          </Note>
-        ) : null}
-        {done ? (
-          <Note bad={failed.length > 0 || !result.updatedProducts} onClose={() => setResult(null)}>
-            <b>{result.updatedProducts > 0
-              ? `Price updated on ${result.updatedProducts} product${s(result.updatedProducts)} (${result.updatedVariants} variant${s(result.updatedVariants)})`
-              : 'No prices were changed'}</b>
-            {failed.map((r) => <span key={r.productId || r.title} className="pe-x">{r.title || `Product ${r.productId}`}: {r.error}</span>)}
-          </Note>
-        ) : null}
-        {error ? <Note bad onClose={() => setError('')}>{error}</Note> : null}
-      </>}
       side={(
         <Side auto>
           <Shop store={String(shopDomain || '').split('.')[0]} photo={first && first.image}>
@@ -171,6 +154,21 @@ export default function PriceEditor({ shopDomain, frame }) {
       )}
     >
       <InlineStyle css={PARTS_CSS + CSS} />
+      {result && result.needsPermission ? (
+        <Note bad onClose={() => setResult(null)} action={<Button small disabled={approving} onClick={approvePermission}>Approve permission</Button>}>
+          <b>The app needs your permission to change prices.</b> Approve it once, then apply the price again.
+          {result.updatedProducts > 0 ? ` ${result.updatedProducts} product${result.updatedProducts === 1 ? ' was' : 's were'} already updated.` : ''}
+        </Note>
+      ) : null}
+      {done ? (
+        <Note bad={failed.length > 0 || !result.updatedProducts} onClose={() => setResult(null)}>
+          <b>{result.updatedProducts > 0
+            ? `Price updated on ${result.updatedProducts} product${s(result.updatedProducts)} (${result.updatedVariants} variant${s(result.updatedVariants)})`
+            : 'No prices were changed'}</b>
+          {failed.map((r) => <span key={r.productId || r.title} className="pe-x">{r.title || `Product ${r.productId}`}: {r.error}</span>)}
+        </Note>
+      ) : null}
+      {error ? <Note bad onClose={() => setError('')}>{error}</Note> : null}
       <Section title="Products">
         <div className="ds-op" role="radiogroup" aria-label="Apply to">
           <Option name="pe-scope" value="picked" checked={!all} onChange={() => { setScope('picked'); setResult(null); }}>Picked products</Option>
@@ -221,7 +219,7 @@ export default function PriceEditor({ shopDomain, frame }) {
 
 const CSS = `
 .pe-l{margin-top:12px}.pe-l ul{margin:0 -12px 10px}.pe-l .lo-rw{padding-right:12px}.pe-g{max-width:560px}
-.pe-n{display:flex!important;align-items:baseline;gap:10px;margin-top:2px}.pe-n b{font-weight:600;font-size:18px;line-height:26px;color:#0B0B12}.pe-n s{color:#78716C}
+.pe-n{display:flex!important;align-items:baseline;gap:10px;margin-top:2px}.pe-n b{font-weight:600;font-size:18px;line-height:26px;color:#0B0B12}.pe-n s{color:#6B6560}
 .pe-x{display:block}
 @media (max-width:759px){.pe-v{display:none}}
 `;

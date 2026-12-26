@@ -304,7 +304,7 @@ export default function CodOrders({ shop, onOrders, live = false }) {
 const CSS = `
 .co-nt .lo-nx{margin:-2px 0 4px;padding:8px 4px 12px 12px;border:0;border-bottom:1px solid #EFEDE9;border-radius:0;box-shadow:none;background:none}
 .co-se{display:flex;flex-direction:column;flex:1;min-height:460px}
-.co-tp{display:flex;align-items:center;gap:10px 18px;padding:2px 8px 10px;flex-wrap:wrap}.co-tp p{color:#6B6560}.co-tp small{margin-left:3px;font-size:13px;font-weight:500;color:#78716C}
+.co-tp{display:flex;align-items:center;gap:10px 18px;padding:2px 8px 10px;flex-wrap:wrap}.co-tp p{color:#6B6560}.co-tp small{margin-left:3px;font-size:13px;font-weight:500;color:#6B6560}
 .co-none{padding:28px 12px;color:#57534E}
 .co-hd,.co-row{display:grid;grid-template-columns:100px minmax(0,1fr) minmax(0,1.5fr) 76px 138px 216px;column-gap:14px;align-items:center;padding:0 10px 0 12px}
 .co-hd{height:32px;font-size:13.5px;color:#6B6560;white-space:nowrap}.co-hd>.co-ct,.co-hd>.co-ver{display:none}

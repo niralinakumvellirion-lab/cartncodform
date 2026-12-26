@@ -104,13 +104,13 @@ describe('editor', () => {
     fireEvent.change(screen.getByLabelText('Your offer'), { target: { value: '20% off' } });
     fireEvent.change(screen.getByLabelText(/Discount code/), { target: { value: 'FEST20' } });
     expect(subject()).toHaveValue('Christmas offer: 20% off');
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalled());
     const [url, method, body] = apiSend.mock.calls[0];
     expect([url, method]).toEqual(['/api/email-templates', 'POST']);
     expect(body).toMatchObject({ name: 'Christmas: Special offer', type: 'festival', layout: 'pop', offerText: '20% off', note: 'Use code FEST20 at checkout', ctaUrl: `https://${SHOP}` });
     // saved: the choices are still there
-    await screen.findByText('✓ Saved');
+    await screen.findByText('Saved.');
     expect(screen.getAllByRole('radio')).toHaveLength(6);
   });
 

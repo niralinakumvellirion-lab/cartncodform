@@ -194,9 +194,9 @@ const CSS = `
 .stp-h{margin:0;font-family:var(--disp,inherit);font-size:19px;line-height:26px;font-weight:600;letter-spacing:-.02em;color:#0B0B12}
 .stp-bar{position:sticky;top:0;z-index:20;padding:14px 0 10px;background:#fff}
 .stp-searchwrap{position:relative;max-width:620px}
-.stp-sicon{position:absolute;left:14px;top:50%;transform:translateY(-50%);display:flex;color:#78716C}
+.stp-sicon{position:absolute;left:14px;top:50%;transform:translateY(-50%);display:flex;color:#6B6560}
 .stp-input{display:block;width:100%;height:44px;padding:0 44px 0 42px;border:1px solid #D6D3CE;border-radius:12px;background:#fff;font:inherit;font-size:15px;color:#0B0B12}
-.stp-input:hover{border-color:#B9B5AF}.stp-input::placeholder{color:#A8A29E}.stp-input::-webkit-search-cancel-button{display:none}
+.stp-input:hover{border-color:#B9B5AF}.stp-input::placeholder{color:#6F6862}.stp-input::-webkit-search-cancel-button{display:none}
 .stp-clear{position:absolute;right:8px;top:50%;display:grid;place-items:center;width:28px;height:28px;padding:0;transform:translateY(-50%);border:0;border-radius:50%;background:#F1F0ED;color:#57534E}
 .stp-ic{display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--c,#57534E) 9%,#fff);color:var(--c,#57534E)}
 .stp-results,.stp-list{margin:0 -12px}

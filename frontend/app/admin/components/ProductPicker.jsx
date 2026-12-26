@@ -161,7 +161,7 @@ export function ProductPicker({ shop, value, onChange }) {
 
 const CSS = `
 .pk,.pk-now{border:1px solid #D6D3CE;border-radius:12px;font-weight:400;overflow:hidden}
-.pk>input{display:block;width:100%;height:42px;padding:0 14px;border:0;border-bottom:1px solid #EFEDE9;background:none;outline-offset:-2px!important;font-size:14px}.pk>input::placeholder{color:#A8A29E}
+.pk>input{display:block;width:100%;height:42px;padding:0 14px;border:0;border-bottom:1px solid #EFEDE9;background:none;outline-offset:-2px!important;font-size:14px}.pk>input::placeholder{color:#6F6862}
 .pk-l{max-height:232px;overflow-y:auto}.pk-l button{display:flex;align-items:center;gap:11px;width:100%;min-height:48px;padding:6px 14px;outline-offset:-2px!important}.pk-l button:hover{background:#F4F3F0}.pk-l button span,.pk-now span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pk img{flex:none;width:34px;height:34px;border-radius:9px;object-fit:cover}.pk-now img{flex:none;width:34px;height:34px;border-radius:9px;object-fit:cover}
 .pk-w{display:grid;gap:18px;padding:18px 14px}.pk-w .lo-wr{width:55%}.pk-e{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:8px 14px;color:#57534E}

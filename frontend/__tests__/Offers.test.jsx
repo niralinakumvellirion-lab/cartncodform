@@ -118,7 +118,7 @@ describe('actions', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Kurtas/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Open offer' }));
     expect(screen.getByLabelText('Offer name')).toHaveValue('Kurtas');
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to your offers' }));
     expect(await screen.findByText('Store-wide')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Use template: Volume discount' }));
     expect(screen.getByLabelText('Offer name')).toHaveValue('Volume discount');
@@ -143,7 +143,7 @@ describe('actions', () => {
     expect(screen.getByLabelText('Offer name')).toHaveValue('Buy 1, get 1 free');
     expect(screen.getByLabelText('Tier 2 buy quantity')).toHaveValue(2);
     expect(screen.getByLabelText('Tier 2 free quantity')).toHaveValue(3);
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to your offers' }));
     expect(await screen.findByText('Store-wide')).toBeInTheDocument();
   });
 

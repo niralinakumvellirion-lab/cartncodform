@@ -34,7 +34,7 @@ describe('settings page', () => {
     expect(await screen.findByRole('switch')).toBeChecked();
     expect(screen.getByRole('radio', { name: /Only warn me/ })).toBeChecked();
     fireEvent.click(screen.getByRole('radio', { name: /Block cash on delivery/ }));
-    expect(screen.getByText('Unsaved changes.')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(apiSend).toHaveBeenCalledWith(`/api/fake-order-check/${SHOP}`, 'PUT', { enabled: true, action: 'block' }));
     expect(await screen.findByText('Saved.')).toBeInTheDocument();

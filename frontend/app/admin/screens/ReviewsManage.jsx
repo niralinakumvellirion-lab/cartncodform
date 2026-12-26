@@ -190,7 +190,7 @@ export default function ReviewsManage({ shop, onOpenSettings, onCounts }) {
 }
 
 const CSS = `
-.rm{display:flex;flex-direction:column}.rm-tb{align-self:flex-start;margin:4px 12px 8px}.rm-tb small{margin-left:3px;font-size:12.5px;font-weight:500;color:#78716C;font-variant-numeric:tabular-nums}
+.rm{display:flex;flex-direction:column}.rm-tb{align-self:flex-start;margin:4px 12px 8px}.rm-tb small{margin-left:3px;font-size:12.5px;font-weight:500;color:#6B6560;font-variant-numeric:tabular-nums}
 .rm .lo-nx{margin:4px 12px 12px;border-radius:14px}
 .rm-c{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 24px;padding:16px 12px 18px}.rm-c+.rm-c{border-top:1px solid #EFEDE9}
 .rm-st{display:inline-flex;gap:1px}.rm-st svg{width:16px;height:16px;fill:#E1DFDB}.rm-st .is-on{fill:#F59E0B}

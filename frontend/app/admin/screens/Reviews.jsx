@@ -6,8 +6,8 @@ import { apiGet, apiSend } from '../../../lib/api';
 import { useStoreProduct } from '../../../lib/storeProduct';
 import { seenLabel } from '../components/CodButtonSetup';
 import { addProductBlockUrl } from '../../../lib/themeEditor';
-import { Field, Loading, Note, Option, Page, Section, Side, Switch } from '../look';
-import { AddToPage, Line, OnPage, OnStore, SaveFoot, States, WidgetStyle, useStoreFace } from './widgetParts';
+import { Field, Loading, Note, Option, Page, SaveBar, Section, Side, Switch } from '../look';
+import { AddToPage, Line, OnPage, OnStore, States, WidgetStyle, useStoreFace } from './widgetParts';
 import ReviewsManage from './ReviewsManage';
 import { SAMPLE_PRODUCT } from './StickyCartPreview';
 
@@ -290,7 +290,7 @@ export default function Reviews({ shop }) {
       {/* The list stays loaded behind the settings: its page, its filter and the count in the title. */}
       <div hidden={tab !== 'list'}>{list}</div>
       {tab === 'look' ? look : tab === 'write' ? write : null}
-      <SaveFoot dirty={dirty} saving={saving} error={typesError ? '' : saveError} onSave={() => save()} onDiscard={discard} />
+      <SaveBar dirty={dirty} saving={saving} error={typesError ? '' : saveError} onSave={() => save()} onDiscard={discard} />
     </Page>
   );
 }

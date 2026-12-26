@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiGet } from '../../../lib/api';
 import InlineStyle from '../../components/InlineStyle';
-import { Button, Field, Foot, Icon, Note, Switch } from '../look';
+import { Button, Field, Icon, Note } from '../look';
 
 export const TITLE = 'Cash on delivery';
 export const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -23,23 +23,6 @@ export function useFormDesign(shop) {
   }, [shop]);
   return design;
 }
-
-/** At the end of the title line: the switch, saved at once like on every page. name: what it does, in full. status: why it is on but does nothing yet. */
-export const OnOff = ({ status, name, on, disabled, onChange, children }) => (
-  <>
-    {status ? <span className="lo-ch is-wait">{status}</span> : null}
-    <span className="lo-on">{children}<Switch on={on} label={name || children} disabled={disabled} onChange={onChange} /></span>
-  </>
-);
-
-/** Save, only while there is something to save, and what happened to the last one (the switch saves by itself). */
-export const SaveFoot = ({ error, saved, dirty, saving, onSave }) => (dirty || error || saved ? (
-  <Foot stick>
-    {error ? <p role="alert" className="lo-er">{error}</p>
-      : saved ? <p role="status" className="cf-ok">Saved.</p> : <p>Unsaved changes.</p>}
-    {dirty ? <Button onClick={() => onSave()} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button> : null}
-  </Foot>
-) : null);
 
 /** Something the store's plan does not have. */
 export const PlanNote = ({ name, data }) => (
@@ -108,8 +91,8 @@ export const CodStyle = () => <InlineStyle css={CSS} />;
 const CSS = `
 .cf-dot{display:block;flex:none;width:7px;height:7px;margin-left:-1px;border-radius:50%;background:#16A34A}.cf-dot.is-wait{background:#E8900C}
 .cf-dot>i,.cf-lk>i,.cf-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.cf-lk{display:block}.lo-tb .cf-lk .lo-ic{display:block;width:14px;height:14px;color:#78716C}
-.lo-foot>p.cf-ok{color:#15703A}.lo-foot>p.lo-er{color:#B42318}
+.cf-lk{display:block}.lo-tb .cf-lk .lo-ic{display:block;width:14px;height:14px;color:#6B6560}
+
 .cf-off{display:grid;align-content:center;justify-items:center;gap:6px;flex:1;min-height:240px;padding:32px 24px;text-align:center;color:#57534E}
 .cf-off b{font-family:var(--disp);font-weight:600;font-size:19px;line-height:26px;letter-spacing:-.025em;color:#0B0B12}.cf-off p{max-width:400px;text-wrap:balance}
 .cf-off+.lo-se{border-top:1px solid #EFEDE9}

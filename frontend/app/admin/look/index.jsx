@@ -3,8 +3,9 @@
 // The parts every admin page is made of (phase 191): the Automation page's look, so all pages belong together.
 // Styles: look/styles.js, loaded once in app/admin/layout.js. A page:
 //   <Page title="Reels" right={<Switch …/>} tabs={[{ id, name, icon, tone }]} tab={tab} onTab={setTab} side={<Side>…</Side>}>…</Page>
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import Link from 'next/link';
+import { SaveBar as BridgeSaveBar } from '@shopify/app-bridge-react';
 import InlineStyle from '../../components/InlineStyle';
 import { iconPath } from '../automation/model';
 import { Phone } from '../automation/parts';
@@ -54,13 +55,18 @@ export const Note = ({ bad, icon, onClose, closeLabel = 'Close', action, childre
   </div>
 );
 
-function Tabs({ tabs, tab, onTab, label }) {
-  // Phones: the tabs scroll sideways. A link that opens the last one has to show it.
+/** Phones: the tabs scroll sideways, on one line. Shows the open one (a link can open the last). open: what it depends on. */
+export function useOpenTab(open) {
   const row = useRef(null);
   useEffect(() => {
     const el = row.current; const on = el && el.querySelector('.on');
     if (on && el.scrollWidth > el.clientWidth) el.scrollLeft = Math.max(0, on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2);
-  }, [tab]);
+  }, [open]);
+  return row;
+}
+
+function Tabs({ tabs, tab, onTab, label }) {
+  const row = useOpenTab(tab);
   return (
     <div className="lo-tabs" ref={row} role="group" aria-label={label}>
       {tabs.map((t) => (
@@ -124,15 +130,72 @@ export const MessagePhone = ({ way, title, body, photo, store, off, link, button
   </div>
 );
 
-export const Section = ({ title, note, right, children, ...more }) => (
+/** back: { label, onClick } when it stands one step inside a tab, e.g. one offer of the list. */
+export const Section = ({ title, note, right, back, children, ...more }) => (
   <section className="lo-se" {...more}>
-    {title ? <h2 className="lo-h">{title}{note ? <small>{note}</small> : null}{right ? <span className="lo-r">{right}</span> : null}</h2> : null}
+    {title ? (
+      <div className="lo-h">
+        {back ? <button type="button" className="lo-bk" aria-label={`Back to ${back.label}`} onClick={back.onClick}><Icon name="left" /></button> : null}
+        <h2>{title}</h2>{note ? <small>{note}</small> : null}{right ? <span className="lo-r">{right}</span> : null}
+      </div>
+    ) : null}
     {children}
   </section>
 );
 
+/** A tab's own on/off, first in the sheet: the line above the tabs stays the same on all of them (phase 193). children: what
+ *  it does. status: why it is on but does nothing yet. title and back: when it belongs to one thing of a list, e.g. one offer. */
+export const TabSwitch = ({ children, title, back, name, status, on, ...more }) => (
+  <Section title={title || children} back={back} right={<>{status ? <span className="lo-ch is-wait">{status}</span> : null}{title ? children : null}<Switch on={on} label={name || children} {...more} /></>} />
+);
+
 /** Back or Cancel on the left, the main button on the right, on one line. stick: stays in view under a long form. */
-export const Foot = ({ stick, children }) => <div className={`lo-foot${stick ? ' is-stick' : ''}`}>{children}</div>;
+export const Foot = ({ stick, children, ...more }) => <div className={`lo-foot${stick ? ' is-stick' : ''}`} {...more}>{children}</div>;
+
+/* Saving (phase 193): Shopify wants every form to use its own bar at the top of the admin. While it shows, Shopify
+   keeps the seller on the page (its menu, our links, reloading), so nothing typed is lost. */
+const never = () => () => {};
+const hasBar = () => !!(window.shopify && window.shopify.saveBar && window.shopify.saveBar.show);
+/** Is Shopify's save bar there? Not in the tests, and not when a page is opened outside Shopify. */
+export const useShopifyBar = () => useSyncExternalStore(never, hasBar, () => false);
+
+/** Before a button of ours leaves a form (a tab, Back): with unsaved changes Shopify's bar shakes and `go` waits. */
+export function leaveFirst(go) {
+  const bar = typeof window !== 'undefined' && window.shopify && window.shopify.saveBar;
+  if (bar && bar.leaveConfirmation) bar.leaveConfirmation().then(go);
+  else go();
+}
+
+/** Shopify's bar alone; nothing where it is missing. */
+export function ShopifyBar({ open, saving, disabled, onSave, onDiscard }) {
+  const id = `save-${useId().replace(/:/g, '')}`;
+  if (!useShopifyBar()) return null;
+  return (
+    <BridgeSaveBar id={id} open={!!open}>
+      <button type="button" variant="primary" disabled={!!(saving || disabled)} loading={saving ? '' : undefined} onClick={() => onSave()}>Save</button>
+      <button type="button" disabled={!!saving} onClick={() => onDiscard()}>Discard</button>
+    </BridgeSaveBar>
+  );
+}
+
+/** Save and Discard of a form, while something is not saved yet. What went wrong stays on the page, in view.
+ *  saved: say that it worked, for a page without its own "Saved". Without Shopify's bar both buttons stand under the form. */
+export function SaveBar({ dirty, saving, disabled, error, saved, onSave, onDiscard, ...more }) {
+  const shopify = useShopifyBar();
+  const done = !!saved && !dirty && !error;
+  useEffect(() => {
+    if (shopify && done && window.shopify.toast) window.shopify.toast.show('Saved');
+  }, [shopify, done]);
+  const wrong = error ? <p className="lo-er" role="alert">{error}</p> : null;
+  if (shopify) return <><ShopifyBar open={dirty} saving={saving} disabled={disabled} onSave={onSave} onDiscard={onDiscard} />{wrong ? <Foot stick {...more}>{wrong}</Foot> : null}</>;
+  if (!dirty) return wrong || done ? <Foot stick {...more}>{wrong || <p role="status">Saved.</p>}</Foot> : null;
+  return (
+    <Foot stick role="region" aria-label="Unsaved changes" {...more}>
+      <Button kind="l" onClick={() => onDiscard()} disabled={saving}>Discard</Button>{wrong}
+      <Button onClick={() => onSave()} disabled={saving || disabled}>{saving ? 'Saving…' : 'Save'}</Button>
+    </Foot>
+  );
+}
 
 /** A label with its field: <Field label="Heading"><input className="lo-i" …/></Field>. hint only when the field can't be understood without it. */
 export const Field = ({ label, hint, error, children, ...more }) => (

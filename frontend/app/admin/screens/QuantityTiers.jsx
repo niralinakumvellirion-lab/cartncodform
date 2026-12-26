@@ -7,7 +7,7 @@ import { apiSend } from '../../../lib/api';
 import { TierPreview } from './QuantityTiersPreview';
 import { useCurrency, currencySymbol } from '../components/money';
 import { activateEmbedUrl, addProductBlockUrl } from '../../../lib/themeEditor';
-import { Button, Field, Foot, Icon, Note, Option, Page, Places, Side, Switch, Window } from '../look';
+import { Button, Field, Icon, Note, Option, Page, Places, SaveBar, Side, Switch, TabSwitch, Window, leaveFirst } from '../look';
 import { Fold, Group, Hex, PARTS_CSS, Picked, Shop } from './discountParts';
 
 // ── Defaults matching board 2 of the "Birthday and Tier Offers" canvas ──────
@@ -538,6 +538,9 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
     setSyncError('');
   }
 
+  // Nothing typed into a new offer yet: Back needs no question.
+  const back = () => (!offerId && snapNow === firstSnap.current ? onBack() : leaveFirst(onBack));
+
   // Turned on since the last save (the theme editor prompt shows once per turning on).
   const turnedOn = useRef(false);
 
@@ -677,13 +680,6 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
     <Page
       title="Discounts"
       {...frame}
-      right={(
-        <span className="lo-on">Show on store<Switch on={enabled} label="Enable quantity tiers" data-testid="qt-switch"
-          onChange={(on) => { if (on) turnedOn.current = true; setEnabled(on); }} /></span>
-      )}
-      note={!dirty && !saving && syncStatus === 'failed' ? (
-        <Note bad action={<Button small onClick={handleSyncAgain}>Sync again</Button>}>Saved, but the Shopify sync failed: {syncError}</Note>
-      ) : null}
       side={(
         <Side auto aria-label="Live preview" data-testid="qt-preview">
           <Seen config={previewConfig} store={shopDomain} sym={sym} place={place} onPlace={setPlace} />
@@ -691,7 +687,12 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
       )}
     >
       <InlineStyle css={PARTS_CSS + CSS} />
+      {!dirty && !saving && syncStatus === 'failed' ? (
+        <Note bad action={<Button small onClick={handleSyncAgain}>Sync again</Button>}>Saved, but the Shopify sync failed: {syncError}</Note>
+      ) : null}
       <div className="qt" role="group" aria-label="Quantity tiers">
+        <TabSwitch title={offerId ? 'Edit offer' : 'New offer'} back={onBack ? { label: 'your offers', onClick: back } : null} name="Enable quantity tiers" data-testid="qt-switch"
+          on={enabled} onChange={(on) => { if (on) turnedOn.current = true; setEnabled(on); }}>Show on store</TabSwitch>
         <div className="lo-se">
           <Field label="Offer name" hint="Only you see it. It is also the discount’s name in Shopify." error={errors.name}>
             <input className="lo-i qt-n" type="text" aria-label="Offer name" value={name} maxLength={60}
@@ -875,15 +876,8 @@ export default function QuantityTiers({ offer, shopDomain, onSaved, onBack, them
         </ul>
       </div>
 
-      <Foot stick>
-        <Button kind="l" onClick={onBack || discard} disabled={saving}>Back</Button>
-        <div className="qt-s" data-testid={dirty || saving || syncStatus ? 'tiers-savebar' : undefined} role={dirty || saving ? 'region' : 'status'} aria-label={dirty || saving ? 'Unsaved changes' : undefined}>
-          {dirty && syncStatus === 'failed' ? <span className="lo-er" role="alert">{syncError}</span>
-            : !dirty && !saving && syncStatus === 'synced' ? <span>Saved</span> : null}
-          {offerId && dirty ? <Button kind="l" onClick={discard} disabled={saving}>Discard</Button> : null}
-          {dirty || saving ? <Button onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button> : null}
-        </div>
-      </Foot>
+      <SaveBar data-testid="tiers-savebar" dirty={dirty} saving={saving} error={dirty && syncStatus === 'failed' ? syncError : ''} saved={!saving && syncStatus === 'synced'}
+        onSave={handleSave} onDiscard={discard} />
 
       {embedPrompt ? (
         <Window title="Your offer is on. One last step." onClose={() => setEmbedPrompt(false)} footer={<>
@@ -909,7 +903,6 @@ const CSS = `
 .qt-e{margin:0 0 12px}
 .qt-p{display:flex;align-items:center;gap:12px 22px;min-height:46px}.qt-p+.qt-p{border-top:1px solid #EFEDE9}.qt-p>b{flex:0 0 58px;font-weight:550;color:#0B0B12;white-space:nowrap}.qt-p>.lo-btn,.qt-gi{margin-left:auto}.qt-gi{display:flex;align-items:center;gap:10px;min-width:0}.qt-gi>span{min-width:0;color:#0B0B12;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .qt-st{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px 0 10px;border-radius:99px;font-weight:500;color:#0B0B12;box-shadow:inset 0 0 0 1px #D6D3CE;white-space:nowrap}.qt-st:hover{background:#F4F3F0}.qt-st i,.qt-sw{width:14px;height:14px;border-radius:50%}.qt-sw{display:inline-block;margin-left:8px;vertical-align:-2px;box-shadow:inset 0 0 0 1px rgba(28,25,23,.16)}
-.qt-s{display:flex;align-items:center;gap:12px;min-width:0;font-weight:550}
 .qt-ct{padding:16px 18px 22px}.qt-ct h4{margin:0 0 4px;font-size:16px;line-height:22px;font-weight:600;color:#0B0B12}.qt-ln{display:flex;align-items:center;gap:12px;margin-top:18px;padding-top:16px;border-top:1px solid #EFEDE9}.qt-ln>span{display:grid;place-items:center;width:56px;height:56px;border-radius:10px;background:#F1F0ED;color:#B9B5AF}.qt-ln p{flex:1;font-weight:550;color:#0B0B12}
 .qt-em{display:flex;align-items:center;justify-content:space-between;height:46px;margin-bottom:14px;padding:0 10px 0 16px;border-radius:12px;background:#F4F3F0;color:#6B6560}.qt-em b{padding:0 14px;border-radius:8px;background:#0B0B12;color:#fff;font-size:13px;line-height:28px;font-weight:600}
 @media (max-width:759px){

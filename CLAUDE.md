@@ -22,6 +22,7 @@ Product plan: `docs/cartncodform-v2-product-plan.md`. Target UI: `docs/cartncodf
 - LLM calls go through `backend/utils/ai.js`, are cached in Mongo, and are never made per-customer at send time.
 - Message copy resolves in the poller at send time, not when the job is scheduled.
 - Every admin page has one look, the Automation page's (the website's): build with the parts in `frontend/app/admin/look/` (`Page`, tabs, the white sheet, the dark side, `Section`, `Field`, `Window`…), never with Polaris. New colours: `var(--ac)`, the tones `.t-look` to `.t-offer`.
+- Forms save in Shopify's own bar: `SaveBar` from `look/` (`dirty`, `onSave`, `onDiscard`), never a Save button of our own; before our code leaves a form (a tab, Back, `router.push`): `leaveFirst(go)`. A tab changes only what is below it: a tab's own switch is `TabSwitch`, first in the sheet, and `right` and `note` of `Page` are the same on every tab. Texts at least 4.5:1 (nothing lighter than `#6F6862` on white) (Built for Shopify rules, phase 193).
 - One phase per prompt. Branch `phase-<x>-<slug>`. Don't start the next phase.
 - Audit files go in `/audits/`. Pre-audit before edits, self-audit after. Stop after writing the self-audit.
 

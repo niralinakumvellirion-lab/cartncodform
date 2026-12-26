@@ -132,9 +132,9 @@ export const Shop = ({ store, bar, over, wide, page, photo, children }) => (
 export const PARTS_CSS = `
 .ds-sh button{text-align:center}
 .ds-p{display:flex;flex-direction:column;flex:1;min-width:0}.ds-p[hidden],.ds-in[hidden]{display:none}
-.ds-nv{display:flex;align-items:center;gap:12px;flex:1;min-width:0}.ds-l .lo-nm{flex:0 0 250px}.ds-l .lo-nm.is-q{color:#78716C}.ds-l .lo-nm:last-child{flex:1}
+.ds-nv{display:flex;align-items:center;gap:12px;flex:1;min-width:0}.ds-l .lo-nm{flex:0 0 250px}.ds-l .lo-nm.is-q{color:#6B6560}.ds-l .lo-nm:last-child{flex:1}
 .ds-v{flex:1;min-width:0;color:#57534E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ds-ar{flex:none;width:36px;display:grid;place-items:center;color:#78716C}.ds-ar .lo-ic{width:16px;height:16px;transition:transform .2s}.ds-ar.is-up .lo-ic{transform:rotate(180deg)}
+.ds-ar{flex:none;width:36px;display:grid;place-items:center;color:#6B6560}.ds-ar .lo-ic{width:16px;height:16px;transition:transform .2s}.ds-ar.is-up .lo-ic{transform:rotate(180deg)}
 .ds-in{display:grid;gap:18px;padding:6px 16px 20px 56px;animation:lo-in .26s var(--ease)}
 .ds-in .lo-g{grid-template-columns:repeat(auto-fit,minmax(168px,1fr))}
 .ds-in .ds-wg{grid-template-columns:repeat(2,minmax(0,1fr))}.ds-wg .is-w{grid-column:1/-1}.ds-in .lo-ix>.lo-i{height:38px}.ds-p>.ds-l:last-of-type{padding-bottom:16px}
@@ -152,7 +152,7 @@ export const PARTS_CSS = `
 .ds-ad .lo-btn{flex:none}
 .ds-un{width:7px;height:7px;border-radius:50%;background:#D97706}
 .ds-own{display:inline-block;width:6px;height:6px;margin-left:6px;border-radius:50%;background:#0B0B12;vertical-align:2px}
-.ds-fo{display:contents}.ds-fo .lo-foot p.lo-er{color:#B42318;font-weight:500}
+
 .lo-rw>.lo-xx{position:relative;z-index:1;margin:0 -6px}
 .ds-sh{position:relative;max-width:372px;flex:none;min-height:520px;display:flex;flex-direction:column}.ds-sh.is-wide{max-width:none}
 .ds-st{flex:none;padding:16px 18px 13px;text-align:center;font:600 15px/20px var(--disp);letter-spacing:-.02em;color:#0B0B12;text-transform:capitalize;border-bottom:1px solid #EFEDE9}

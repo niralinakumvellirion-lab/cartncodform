@@ -145,9 +145,6 @@ export default function Offers({ shopDomain, frame, onOffers }) {
     <Page
       title="Discounts"
       {...frame}
-      note={loadError
-        ? <Note bad action={<Button small onClick={load}>Try again</Button>}>{loadError}</Note>
-        : rowError ? <Note bad onClose={() => setRowError('')}>{rowError}</Note> : null}
       side={offers && !phone ? (
         <Side auto>
           <OfferSeen key={shown.id || 'new'} offer={shown} store={shopDomain} themeColor={themeColor} popupAsks={popupAsks} />
@@ -156,6 +153,9 @@ export default function Offers({ shopDomain, frame, onOffers }) {
       ) : null}
     >
       <InlineStyle css={PARTS_CSS + CSS} />
+      {loadError
+        ? <Note bad action={<Button small onClick={load}>Try again</Button>}>{loadError}</Note>
+        : rowError ? <Note bad onClose={() => setRowError('')}>{rowError}</Note> : null}
       {!offers ? (loadError ? null : <Loading label="Loading your offers" />) : (
         <section data-tour="offers" aria-label="Upsell offers">
           {offers.length ? (<>

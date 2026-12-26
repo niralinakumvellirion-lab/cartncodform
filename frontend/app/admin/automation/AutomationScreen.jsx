@@ -8,6 +8,7 @@ import { displayFont, landingFont } from '../../components/landing/font';
 import { apiGet } from '../../../lib/api';
 import { adminHref } from '../components/EmptyState';
 import PagesMenu from '../components/PagesMenu';
+import { ShopifyBar, leaveFirst, useOpenTab, useShopifyBar } from '../look';
 import { useMoney } from '../components/money';
 import { NAV_GROUPS, visibleTabs } from '../components/navGroups';
 import { LIST } from '../components/navStyles';
@@ -109,16 +110,19 @@ export default function AutomationScreen({ shop }) {
       if (now && now.account && now.account.status !== 'connected') router.push(adminHref('/admin/whatsapp'));
     },
   });
-  const link = () => (connect.ready ? connect.start() : router.push(adminHref('/admin/whatsapp')));
+  const link = () => (connect.ready ? connect.start() : leaveFirst(() => router.push(adminHref('/admin/whatsapp'))));
 
   // Changed words that are not saved: ask before leaving them, also when a link on the page is pressed.
   const now = m && m.ways[way];
   const kept = now ? { title: now.title, body: way === 'whatsapp' && now.latest ? now.latest : now.body } : null;
   const changed = offering ? of.changed : !!draft && !!kept && (draft.title !== kept.title || draft.body !== kept.body);
-  const guard = (go) => () => (changed ? setLeaving(() => go) : go());
+  // Phase 193: saving happens in Shopify's own bar, which also keeps the seller here. A new offer has "Start offer" instead.
+  const shopifyBar = useShopifyBar();
+  const barred = shopifyBar && (!offering || !!(of.make && of.make.id));
+  const guard = (go) => () => (!changed ? go() : barred ? leaveFirst(go) : setLeaving(() => go));
   const stopEditing = () => { setDraft(null); setRefused(''); setLeaving(null); of.reset(); };
   useEffect(() => {
-    if (!changed) return undefined;
+    if (!changed || barred) return undefined;
     const onLink = (e) => {
       const a = e.target.closest && e.target.closest('a[href^="/"]');
       if (!a || a.target || e.metaKey || e.ctrlKey) return;
@@ -130,13 +134,14 @@ export default function AutomationScreen({ shop }) {
     document.addEventListener('click', onLink, true);
     window.addEventListener('beforeunload', onUnload);
     return () => { document.removeEventListener('click', onLink, true); window.removeEventListener('beforeunload', onUnload); };
-  }, [changed, router]);
+  }, [changed, barred, router]);
 
   const closeSheet = guard(() => { stopEditing(); setSheet(false); });
   const closeRef = useRef(closeSheet);
   closeRef.current = closeSheet;
   const shown = phone && (offering ? !!of.make : sheet);
   const box = useRef(null);
+  const tabsRow = useOpenTab(page && phone ? `${by} ${tab}` : '');
   useEffect(() => {
     if (!shown) return undefined;
     const back = document.activeElement;
@@ -305,13 +310,16 @@ export default function AutomationScreen({ shop }) {
       <button type="button" className="bt" onClick={() => setLeaving(null)}>Stay</button>
     </>
   ) : null;
-  const foot = (cls) => (ask ? <div className={`${cls} is-q`}>{ask}</div> : (
+  const foot = (cls) => (ask ? <div className={`${cls} is-q`}>{ask}</div> : barred && changed ? null : (
     <div className={cls}>
-      <button type="button" className="bt is-l" onClick={stopEditing}>Cancel</button>
-      <button type="button" className="bt" disabled={same || saving} onClick={save}>Save</button>
+      <button type="button" className="bt is-l" disabled={saving} onClick={stopEditing}>Cancel</button>
+      {barred ? null : <button type="button" className="bt" disabled={same || saving} onClick={save}>Save</button>}
     </div>
   ));
-  const x = { of, page, messages, nums, product, money, size, phone, isNew, linked, connect, link, guard, ask };
+  const x = { of, page, messages, nums, product, money, size, phone, isNew, linked, connect, link, guard, ask, barred };
+  const bar = offering
+    ? <ShopifyBar open={barred && changed} saving={of.busy} disabled={of.wordsChanged && !of.wordsReady} onSave={of.save} onDiscard={of.undo} />
+    : <ShopifyBar open={changed} saving={saving} disabled={same} onSave={save} onDiscard={stopEditing} />;
 
   // The one thing to do next, most important first.
   const problem = error || connect.err;
@@ -324,8 +332,6 @@ export default function AutomationScreen({ shop }) {
   ) : askLink ? (
     <div className="nx"><Icon name="wa" /><p><b>Notifications and emails are on.</b> <span>Connect WhatsApp to send there too.</span></p>
       <button type="button" className="bt" disabled={connect.busy} onClick={link}>Connect</button></div>
-  ) : offering && of.data && of.data.whatsapp.checking ? (
-    <div className="nx"><Icon name="wa" /><p><b>Meta is checking your offer messages.</b> <span>Until then they go out as notifications or emails.</span></p></div>
   ) : waiting ? (
     <div className="nx"><Icon name="wa" /><p><b>WhatsApp is connected.</b> <span>Meta checks the messages first, up to 24 hours.</span></p></div>
   ) : null;
@@ -339,13 +345,15 @@ export default function AutomationScreen({ shop }) {
   const limits = <Limits limits={page.limits} phone={phone} onSave={(b) => savePage(b, (p) => ({ ...p, limits: { ...p.limits, ...b } }))} />;
   const all = <Switch on={page.enabled} label="Send automatically" onChange={(enabled) => savePage({ enabled }, (p) => ({ ...p, enabled }))} />;
   const tabRow = (
-    <div className="wk-t">
+    <div className="wk-t" ref={tabsRow}>
       {tabs.map((t, i) => (
         <button type="button" key={t.id} className={`tb ${t.tone}${i === at ? ' on' : ''}`} aria-pressed={i === at} onClick={openTab(by, t.id)}><Icon name={t.icon} />{t.name}</button>
       ))}
     </div>
   );
 
+  const checking = offering && of.data && of.data.whatsapp.checking && !of.make
+    ? <div className="nx is-in"><Icon name="wa" /><p><b>Meta is checking your offer messages.</b> <span>Until then they go out as notifications or emails.</span></p></div> : null;
   const wait = of.failed
     ? <div className="nx is-bad" role="alert"><Icon name="price" /><p>{of.failed}</p><button type="button" className="bt" onClick={of.load}>Try again</button></div>
     : <div className="of-w" role="status" aria-label="Loading your offers"><div className="wr" /><div className="wr" /><div className="wr" /></div>;
@@ -356,8 +364,8 @@ export default function AutomationScreen({ shop }) {
         {head(
           <>
             <div className="au-top">{title}{all}</div>
-            {next}{seg}
-            <div className="wk">{tabRow}<div className="pl" data-tour="auto">{!offering ? list : of.data ? <OfferList x={x} /> : wait}</div></div>
+            {bar}{next}{seg}
+            <div className="wk">{tabRow}<div className="pl" data-tour="auto">{checking}{!offering ? list : of.data ? <OfferList x={x} /> : wait}</div></div>
             {limits}
           </>
         )}
@@ -389,13 +397,13 @@ export default function AutomationScreen({ shop }) {
         {isNew ? null : <Choice className="au-mo" label="Month" value={month} list={[['now', 'This month'], ['last', 'Last month']]} onChange={setMonth} />}
         <div className="au-all"><span>Send automatically</span>{all}</div>
       </div>
-      {next}
+      {bar}{next}
       <div className={`wk${at === 0 ? ' is-first' : ''}`}>
         <div className="wk-bg" aria-hidden="true"><b /></div>
         {tabRow}
         <div className="wk-b">
           <div className="wk-l">
-            {offering ? (of.data ? <OfferDesk x={x} /> : wait) : editing ? <div className="fd"><h2>{m.name}<small>{WAYS[way].name}</small></h2>{fields}{foot('ft')}</div> : (
+            {checking}{offering ? (of.data ? <OfferDesk x={x} /> : wait) : editing ? <div className="fd"><h2>{m.name}<small>{WAYS[way].name}</small></h2>{fields}{foot('ft')}</div> : (
               <>
                 {isNew ? <div className="hd"><span>Message</span><span>Goes out when</span></div>
                   : <div className="hd"><span>Message</span><span>Sent</span><span>Tapped</span><span>Orders</span><span>Earned</span></div>}

@@ -4,9 +4,9 @@ import React, { useEffect, useState } from 'react';
 import { apiGet, apiSend } from '../../../lib/api';
 import { useStoreProduct } from '../../../lib/storeProduct';
 import InlineStyle from '../../components/InlineStyle';
-import { Button, Loading, Note, Option, Page, Section, Side } from '../look';
+import { Button, Loading, Note, Option, Page, SaveBar, Section, Side, TabSwitch } from '../look';
 import { FormPreview } from './CodFormDesign';
-import { CodStyle, Off, OnOff, SaveFoot, TITLE, useFormDesign } from './CodParts';
+import { CodStyle, Off, TITLE, useFormDesign } from './CodParts';
 
 /**
  * Phase 117 — Fake order check (COD). The seller marks "Parcel refused" / "Fake order" on a COD order;
@@ -99,6 +99,12 @@ export default function FakeOrderCheck({ shop, frame = {}, onSaved = null }) {
     }
   }
 
+  function discard() {
+    setForm({ ...data.settings });
+    setError('');
+    setSaved(false);
+  }
+
   async function unblock(key) {
     setBusy(key);
     setError('');
@@ -114,8 +120,8 @@ export default function FakeOrderCheck({ shop, frame = {}, onSaved = null }) {
 
   if (!data || !form) {
     return (
-      <Page title={TITLE} {...frame} side={<Side />} note={error ? <Note bad>{error}</Note> : null}>
-        <CodStyle />{error ? null : <Loading label="Loading the fake order check" />}
+      <Page title={TITLE} {...frame} side={<Side />}>
+        <CodStyle />{error ? <Note bad>{error}</Note> : <Loading label="Loading the fake order check" />}
       </Page>
     );
   }
@@ -126,14 +132,12 @@ export default function FakeOrderCheck({ shop, frame = {}, onSaved = null }) {
     <Page
       title={TITLE}
       {...frame}
-      right={(
-        <OnOff on={form.enabled} disabled={saving} onChange={(v) => save({ ...form, enabled: v })}
-          name="Check new COD orders for refused or fake orders before">Check new COD orders</OnOff>
-      )}
       side={<Side><Preview form={form} shop={shop} /></Side>}
     >
       <CodStyle />
       <InlineStyle css={CSS} />
+      <TabSwitch on={form.enabled} disabled={saving} onChange={(v) => save({ ...form, enabled: v })}
+        name="Check new COD orders for refused or fake orders before">Check new COD orders</TabSwitch>
       {form.enabled ? (
         <Section title="When a risky phone or address orders again">
           <div role="radiogroup" aria-label="When a risky phone or address orders again" className="cf-ops is-col">
@@ -166,7 +170,7 @@ export default function FakeOrderCheck({ shop, frame = {}, onSaved = null }) {
         ) : <p className="cf-p">No one yet. Tap Parcel refused or Fake order on a COD order to add them here.</p>}
       </Section>
 
-      <SaveFoot error={error} saved={saved} dirty={dirty} saving={saving} onSave={() => save()} />
+      <SaveBar error={error} saved={saved} dirty={dirty} saving={saving} onSave={() => save()} onDiscard={discard} />
     </Page>
   );
 }

@@ -19,7 +19,7 @@ export const DETAIL_CSS = `
 .ud{min-height:min(600px,calc(100vh - 170px))}
 .ud .lo-nu{padding:2px 0 16px}
 .ud-r{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding-bottom:12px}.ud-r>.is-e{margin-left:auto}
-.ud-q{position:relative;display:flex;align-items:center;flex:1 1 220px;min-width:0}.ud-q .lo-ic{position:absolute;left:13px;width:16px;height:16px;color:#78716C;pointer-events:none}.ud-q .lo-i{padding-left:38px;border-radius:99px;height:38px}
+.ud-q{position:relative;display:flex;align-items:center;flex:1 1 220px;min-width:0}.ud-q .lo-ic{position:absolute;left:13px;width:16px;height:16px;color:#6B6560;pointer-events:none}.ud-q .lo-i{padding-left:38px;border-radius:99px;height:38px}
 .ud-n{padding:2px 0 8px;font-size:13.5px;color:#6B6560}
 .ud-w{margin:0 -12px}
 .ud .lo-rw{min-height:56px}.ud .lo-nm small{line-height:18px}.ud .lo-sq{border-radius:50%;font-size:12px;font-weight:600;color:#57534E}
